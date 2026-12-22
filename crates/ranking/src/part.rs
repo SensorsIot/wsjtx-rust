@@ -298,6 +298,7 @@ impl Ranking {
             mode: station.operating_mode(),
             selection: self.selection(),
             ignore: self.ignore_list.clone(),
+            kept_callsigns: station.kept_callsigns(),
             wanted: settings.wanted_list(),
             heard_by: band_picture.heard_by(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),

@@ -91,6 +91,10 @@ package WstxQSO {
                    an own transmission ('CL-050-06'). The QSO owns it. */
         }
         attribute busyWith : String[0..1];
+        attribute keptCallsigns : String[0..*] {
+            doc /* The callsigns of the other stations whose kept unlogged QSO would go on at a
+                   start now ('CL-010-34'). The QSO owns it; ranking is bound to it. */
+        }
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
         attribute houndVerified : Boolean;
         attribute signalReportRange : SignalReportRange;
@@ -224,7 +228,7 @@ package WstxQSO {
             entry; then starting;
             state starting {
                 doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier
-                       one go on ('CL-010-34'). */
+                       one go on ('CL-010-34'), with Auto on or off. */
             }
             state active {
                 state calling;
@@ -313,6 +317,21 @@ package WstxQSO {
                 accept SignalReportReceived via decodedMessagePort
                 if notEmpty(messageToSend) and settingsPort.callFirst and not autoOn
                 then active.rogerSignalReport;
+            transition answeredWithRogerReport first active.calling
+                accept received : RogerSignalReportReceived via decodedMessagePort
+                if notEmpty(messageToSend) and settingsPort.callFirst and not autoOn
+                    and EarlierQSOGoesOn(received)
+                then active.rogers;
+            transition answeredWithRogers first active.calling
+                accept received : RogersReceived via decodedMessagePort
+                if notEmpty(messageToSend) and settingsPort.callFirst and not autoOn
+                    and EarlierQSOGoesOn(received)
+                then active.signoff;
+            transition answeredWithSignoff first active.calling
+                accept received : SignoffReceived via decodedMessagePort
+                if notEmpty(messageToSend) and settingsPort.callFirst and not autoOn
+                    and EarlierQSOGoesOn(received)
+                then active.signoff;
 
             transition cqEndedByHound first active.calling
                 accept when activityInForce == Activity::hound then halted;
@@ -338,6 +357,10 @@ package WstxQSO {
                 via decodedMessagePort
                 if activityInForce == Activity::hound
                 do send new CompletedQSO() via completedQSOPort then logged;
+            transition signoffInReplying first active.replying
+                accept received : SignoffReceived via decodedMessagePort
+                if activityInForce != Activity::hound and EarlierQSOGoesOn(received)
+                then active.signoff;
 
             transition reportInSignalReport first active.signalReport
                 accept SignalReportReceived via decodedMessagePort then active.rogerSignalReport;
@@ -345,6 +368,9 @@ package WstxQSO {
                 accept RogerSignalReportReceived via decodedMessagePort then active.rogers;
             transition rogersInSignalReport first active.signalReport accept RogersReceived
                 via decodedMessagePort then active.signoff;
+            transition signoffInSignalReport first active.signalReport
+                accept received : SignoffReceived via decodedMessagePort
+                if EarlierQSOGoesOn(received) then active.signoff;
 
             transition gridInRogerSignalReport first active.rogerSignalReport
                 accept GridReceived via decodedMessagePort
@@ -483,6 +509,13 @@ package WstxQSO {
                Two stations in a QSO transmit in opposite ones. */
         enum even;
         enum odd;
+    }
+
+    calc def EarlierQSOGoesOn {
+        doc /* Whether a kept unlogged QSO with the station that sends the message goes on at it, at
+               Call 1st or in a new QSO with him ('CL-010-34'). */
+        in received : Message;
+        return : Boolean;
     }
 
     calc def TxOffsetChoice {

@@ -78,6 +78,10 @@ impl Ends {
         Context::read(&self.0.qso, |qso| qso.message_to_send().map(str::to_owned)).flatten()
     }
 
+    fn kept_callsigns(&self) -> Vec<String> {
+        Context::read(&self.0.qso, QSO::kept_callsigns).unwrap_or_default()
+    }
+
     fn call_station(&self, received_message: ranking::DecodedMessage) {
         let call_station = CallStation {
             received_message: received_message.convert(),
@@ -670,6 +674,10 @@ impl wstx_ranking::StationSeam for Ends {
     fn other_callsign(&self) -> Option<String> {
         self.0.a_priori_context().other_callsign
     }
+
+    fn kept_callsigns(&self) -> Vec<String> {
+        self.kept_callsigns()
+    }
 }
 
 impl wstx_ranking::AutoSeam for Ends {
@@ -744,6 +752,11 @@ impl wstx_qso::SettingsSeam for Ends {
     fn selected_contest(&self) -> Option<Contest> {
         self.0
             .settings(|settings| settings.values.selected_contest.clone())
+    }
+
+    fn contest_selected_at(&self) -> Option<String> {
+        self.0
+            .settings(|settings| settings.values.contest_selected_at.clone())
     }
 }
 
@@ -1031,6 +1044,10 @@ impl wstx_auto::StationSeam for Ends {
 
     fn sending_psk_spots(&self) -> Vec<String> {
         self.sending_psk_spots()
+    }
+
+    fn kept_callsigns(&self) -> Vec<String> {
+        self.kept_callsigns()
     }
 }
 

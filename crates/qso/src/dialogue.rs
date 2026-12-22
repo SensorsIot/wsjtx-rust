@@ -36,6 +36,17 @@ impl Dialogue {
         self.entries.iter().any(|entry| !entry.transmitted)
     }
 
+    /// Puts the entries of an earlier QSO before its own; the count of the message sent stays.
+    pub fn follow(&mut self, earlier: Self) {
+        let own = std::mem::replace(&mut self.entries, earlier.entries);
+        self.entries.extend(own);
+        let over = self
+            .entries
+            .len()
+            .saturating_sub(dialogue_limits::MAX_ENTRIES);
+        self.entries.drain(..over);
+    }
+
     /// Enters a message of the other station.
     pub fn enter_received(&mut self, text: &str, snr_db: i32, period_start_ms: i64) {
         self.enter(false, text, Some(snr_db), period_start_ms);

@@ -113,7 +113,10 @@ fn a_call_and_the_signoffs() {
     );
     let v = &views(&m)[0];
     assert!(v.to("HB9BLA"));
-    assert!(!v.calls("HB9BLA"));
+    assert!(!v.calls("HB9BLA", &[]));
+    assert!(!v.calls("HB9BLA", &["W9XYZ".to_string()]));
+    assert!(v.calls("HB9BLA", &["K1ABC".to_string()]));
+    assert!(!v.calls("W9XYZ", &["K1ABC".to_string()]));
     let m = message(
         "HB9BLA K1ABC -05",
         standard(
@@ -123,7 +126,7 @@ fn a_call_and_the_signoffs() {
             "-05",
         ),
     );
-    assert!(views(&m)[0].calls("HB9BLA"));
+    assert!(views(&m)[0].calls("HB9BLA", &[]));
     let m = message(
         "W9XYZ K1ABC RRR",
         standard(
@@ -153,7 +156,9 @@ fn a_dxpedition_message_gives_two_views_of_the_fox() {
     assert_eq!(v[0].addressee, Some(DXpeditionAddressee::FirstCallsign));
     assert_eq!(v[0].signoff, Some(Signoff::Rr73));
     assert_eq!(v[1].addressee, Some(DXpeditionAddressee::SecondCallsign));
-    assert!(v[1].calls("HB9BLA"));
+    assert!(v[1].calls("HB9BLA", &[]));
+    // Its RR73 lets no QSO go on, whoever is kept.
+    assert!(!v[0].calls("K1ABC", &["KH1/KH7Z".to_string()]));
     assert!(v.iter().all(|x| x.other.as_deref() == Some("KH1/KH7Z")));
 }
 

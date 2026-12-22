@@ -244,8 +244,21 @@ pub(crate) fn date_of_ms(ms: i64) -> String {
 
 /// The start of a record ('qso_date' and 'time_on') in ms of UTC; none when unreadable.
 pub(crate) fn record_start_ms(record: &ShackLogRecord) -> Option<i64> {
-    let date = record.qso_date.trim();
-    let time = record.time_on.trim();
+    adif_moment_ms(&record.qso_date, &record.time_on)
+}
+
+/// The end of a record ('qso_date_off' and 'time_off') in ms of UTC, its start where it lacks one
+/// ('CL-124-02').
+pub(crate) fn record_end_ms(record: &ShackLogRecord) -> Option<i64> {
+    let (date, time) = (record.qso_date_off.as_deref(), record.time_off.as_deref());
+    date.zip(time)
+        .and_then(|(date, time)| adif_moment_ms(date, time))
+        .or_else(|| record_start_ms(record))
+}
+
+/// An ADIF date and time in ms of UTC; none when unreadable.
+fn adif_moment_ms(date: &str, time: &str) -> Option<i64> {
+    let (date, time) = (date.trim(), time.trim());
     if date.len() != 8 || !date.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }

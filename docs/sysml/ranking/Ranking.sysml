@@ -35,6 +35,10 @@ package WstxRanking {
         attribute operatingMode : OperatingMode;
         attribute autoOn : Boolean;
         attribute otherCallsign : String[0..1];
+        attribute keptCallsigns : String[0..*] {
+            doc /* The other stations whose unlogged QSO the QSO keeps to go on ('CL-010-34'): an
+                   RR73 or a 73 of one of them calls the station ('CL-097-02'). */
+        }
 
         attribute ignoreList : String[0..*] ordered {
             doc /* The entries of the stations ranking gives no rank, in the order they were put

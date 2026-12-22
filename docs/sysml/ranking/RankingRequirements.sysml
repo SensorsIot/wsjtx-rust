@@ -166,12 +166,15 @@ package WstxRankingRequirements {
              off no decoded message fails this line. While the station's band is unknown no
              callsign is worked.
              A decoded message of a station that calls the station is one whose message goes to
-             the shack's callsign and is no RR73 and no 73. A station that calls the station is
-             halted at the first line that fails for it, and its why is callsOwnCallsignText,
-             joiner and that one line; the ignore list, the grey CQ, the own message and the two
-             band lines are written without that prefix. The worked line, the callsign guard, the
-             CQ line, the minimum SNR, the WorkedBefore line and the CQ directive list are not
-             asked of a station that calls the station: it is answered also when worked.
+             the shack's callsign and is no RR73 and no 73, or is an RR73 or a 73 of a station in
+             keptCallsigns, whose unlogged QSO it lets go on ('CL-010-34'); an RR73 of a
+             DXpedition message, which starts no QSO ('CL-010-01'), is none. A station that calls
+             the station is halted at the first line that fails for it, and its why is
+             callsOwnCallsignText, joiner and that one line; the ignore list, the grey CQ, the own
+             message and the two band lines are written without that prefix. The worked line, the
+             callsign guard, the CQ line, the minimum SNR, the WorkedBefore line and the CQ
+             directive list are not asked of a station that calls the station: it is answered also
+             when worked.
              The other station's callsign has fewer than three characters, no digit or no letter,
              or ends in /R: callsignGuard. The decoded message is no CQ and, with treat73AsCQ, no
              RR73 or 73 to another callsign than the shack's: notCQ.
@@ -240,7 +243,22 @@ package WstxRankingRequirements {
     {
         subject ranking : WstxRanking::Ranking;
         @CaseLevel { level = 1; }
-        enum def MessageUnderStrategy { enum aCQ; enum callsOwnCallsign; }
+        enum def MessageUnderStrategy {
+            enum aCQ; enum callsOwnCallsign;
+            enum rr73OfKept {
+                doc /* An RR73 to the shack's callsign of a station in keptCallsigns: a rank as a
+                       station that calls the station has it. */
+            }
+            enum signoffOfKept { doc /* His 73: as rr73OfKept. */ }
+            enum rr73OfNotKept {
+                doc /* An RR73 to the shack's callsign of a station not in keptCallsigns while
+                       another station is: no rank, why notCQ. */
+            }
+            enum dxpeditionRr73OfKept {
+                doc /* The shack's callsign as the first callsign of a DXpedition message of a
+                       station in keptCallsigns: no rank, why notCQ. */
+            }
+        }
         enum def SignoffAsCQ { enum asCQ; enum notAsCQ; }
         enum def USStateSource { enum fromWorkedSet; enum fromQSOExchange; }
         enum def MinimumSnr {
@@ -287,7 +305,7 @@ package WstxRankingRequirements {
             ref :> ranking.settingsPort.operatingStrategies;
             ref :> ranking.bandPicturePort.decodedMessage; }
         in rankedMessage : MessageUnderStrategy default MessageUnderStrategy::aCQ {
-            ref :> ranking.bandPicturePort.decodedMessage; }
+            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.keptCallsigns; }
         in signoffAsCQ : SignoffAsCQ default SignoffAsCQ::asCQ {
             ref :> ranking.settingsPort.operatingStrategies; }
         in per : WorkedBeforeScope default WorkedBeforeScope::thisBand {
@@ -895,9 +913,10 @@ package WstxRankingRequirements {
              The wanted list is the settings' (settingsPort.wantedList) as ranking reads it for
              the evaluation. An entry matches a callsign as an entry of the ignore list matches it
              (CL-042-09). A station is wanted while an entry matches its callsign and the shack
-             log's records (CL-010-13) hold no QSO with that callsign whose start ('qso_date' and
-             'time_on') lies at or after the entry's addedUTCMs, on any band and in any
-             OperatingMode.
+             log's records (CL-010-13) hold no QSO with that callsign whose end ('qso_date_off'
+             and 'time_off') lies at or after the entry's addedUTCMs, on any band and in any
+             OperatingMode; of a record that lacks a field of its end the start counts
+             ('qso_date' and 'time_on').
              A decoded message of a wanted station can be called when the tests made before the
              wanted line pass it (CL-097-02 under an operating strategy, CL-063-04 under a
              contest), and its callsign passes the callsign guard of CL-097-02 and it is a CQ, an
@@ -913,7 +932,7 @@ package WstxRankingRequirements {
              first in the order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-124-001'> 'A wanted station ranked first while it can be called' {
@@ -939,7 +958,21 @@ package WstxRankingRequirements {
                        wanted. */
             }
         }
-        enum def WantedLog { enum notLogged; enum loggedBeforeAdded; enum loggedAfterAdded; }
+        enum def WantedLog {
+            enum notLogged; enum loggedBeforeAdded; enum loggedAfterAdded;
+            enum startedBeforeEndedAfter {
+                doc /* The QSO starts before the entry was added and ends at that very second: not
+                       wanted. */
+            }
+            enum withoutEndStartedAfter {
+                doc /* A record without 'time_off' that starts after the entry was added: not
+                       wanted. */
+            }
+            enum withoutEndStartedBefore {
+                doc /* A record without 'time_off' that starts before the entry was added:
+                       wanted. */
+            }
+        }
         in wantedEntryForm : WantedEntryForm default WantedEntryForm::exactCallsign {
             ref :> ranking.settingsPort.wantedList; }
         in wantedMessage : WantedMessage default WantedMessage::aCQ {
@@ -957,10 +990,12 @@ package WstxRankingRequirements {
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
         subject ranking : WstxRanking::Ranking;
         doc /* While the station is active, ranking MUST report each exact entry of the wanted list
-             with whose callsign a QSO that starts at or after the entry's addedUTCMs is logged,
+             with whose callsign a QSO that ends at or after the entry's addedUTCMs is logged,
              on any band and in any OperatingMode, so that the settings take the entry off the
              list (WantedWorked via settingsPort); a pattern stays until the operator takes it
              off.
+             The end is judged as CL-124-02 says, so that a QSO that goes on from before the entry
+             was added ('CL-010-34') takes the entry off all the same.
              An entry is exact when it contains neither "*" nor "?"; it matches that callsign
              only (CL-124-02), so that a QSO with K1ABC/P leaves the entry K1ABC on the list.
              Ranking gives WantedWorked, naming the entry, for each exact entry of the wanted list
@@ -972,7 +1007,7 @@ package WstxRankingRequirements {
              halts being wanted by CL-124-02. */
         @CoderChoice { what = "the occasions on which ranking gives WantedWorked"; }
         require 'CL-010-13' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-124-002'> 'A worked exact entry reported, a pattern kept' {
@@ -981,6 +1016,13 @@ package WstxRankingRequirements {
         enum def WorkedEntry {
             enum exactWorked; enum exactWorkedBeforeAdded; enum exactWorkedWithSuffix;
             enum patternWorked;
+            enum exactStartedBeforeEndedAfter {
+                doc /* The QSO starts before the entry was added and ends after it: WantedWorked. */
+            }
+            enum exactWithoutEndStartedAfter {
+                doc /* A record without 'time_off' that starts after the entry was added:
+                       WantedWorked. */
+            }
         }
         enum def WorkedTrigger {
             enum recordsChanged; enum wantedListChanged;
@@ -1052,7 +1094,7 @@ package WstxRankingRequirements {
         @CoderChoice { what = "which recorded OperatorAlerts the dedupe time counts, and how"; }
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-042-006'> 'OperatorAlerts recorded, kept and cleared' {
@@ -1065,6 +1107,13 @@ package WstxRankingRequirements {
         enum def AlertCase {
             enum candidate; enum notCandidate; enum wanted; enum callsOwnStation;
             enum callsFromQSOOtherStation; enum ignoredCallsOwnStation;
+            enum rr73OfKept {
+                doc /* An RR73 to the shack's callsign of a station in keptCallsigns rings. */
+            }
+            enum rr73OfNotKept {
+                doc /* An RR73 to the shack's callsign of a station not in keptCallsigns: no
+                       OperatorAlert. */
+            }
             enum dxpeditionRR73ToShack {
                 doc /* The shack's callsign as the first callsign; the Fox's hashed callsign
                        filled in. */
@@ -1093,7 +1142,7 @@ package WstxRankingRequirements {
             ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests; }
         in alertResult : AlertCase default AlertCase::candidate {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.otherCallsign;
-            ref :> ranking.ignoreList; }
+            ref :> ranking.keptCallsigns; ref :> ranking.ignoreList; }
         in alertRepeat : RepeatMoment default RepeatMoment::firstAlert {
             ref :> ranking.bandPicturePort.decodedMessage;
             ref :> ranking.settingsPort.wantedList; }
@@ -1263,7 +1312,7 @@ package WstxRankingRequirements {
                 + "the station ranks every station that can be called, a new Multiplier before "
                 + "none and then by the points, the rule of 'CL-063-04'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-063-006'> 'The RankedMessages and their order under a contest' {
@@ -1273,6 +1322,10 @@ package WstxRankingRequirements {
             enum aCQ; enum callsOwnCallsign;
             enum signoffToOther { doc /* Its run: qsoValue keyUnknown. */ }
             enum fieldDayQSOExchangeToMe { doc /* Its run: qsoValue keyUnknown. */ }
+            enum rr73OfKept {
+                doc /* An RR73 to the shack's callsign of a station in keptCallsigns: ranked as a
+                       station that calls the station; its run: qsoValue keyUnknown. */
+            }
             enum roverUnderBandGrid;
         }
         enum def CallersFirst { enum callersRanked; enum callersNotRanked; }
@@ -1286,7 +1339,8 @@ package WstxRankingRequirements {
             }
         }
         in contestMessage : ContestMessage default ContestMessage::aCQ {
-            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests; }
+            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests;
+            ref :> ranking.keptCallsigns; }
         in callersFirst : CallersFirst default CallersFirst::callersRanked {
             ref :> ranking.settingsPort.contests; }
         in qsoValue : ContestQSOValue default ContestQSOValue::newMultiplier {
@@ -1294,6 +1348,7 @@ package WstxRankingRequirements {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests; }
         assert constraint noKeyWithoutGrid {
             (contestMessage != ContestMessage::fieldDayQSOExchangeToMe
+                and contestMessage != ContestMessage::rr73OfKept
                 and contestMessage != ContestMessage::signoffToOther)
                 or (qsoValue != ContestQSOValue::newMultiplier
                     and qsoValue != ContestQSOValue::noNewMultiplier

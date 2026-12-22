@@ -45,6 +45,7 @@ struct World {
     asked_hz: Option<f64>,
     last_transmission_start_ms: Option<i64>,
     heard_by: Vec<String>,
+    kept_callsigns: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -164,6 +165,9 @@ impl StationSeam for Fake {
     fn sending_psk_spots(&self) -> Vec<String> {
         Vec::new()
     }
+    fn kept_callsigns(&self) -> Vec<String> {
+        self.0.borrow().kept_callsigns.clone()
+    }
 }
 
 impl World {
@@ -223,6 +227,7 @@ impl Bench {
             asked_hz: None,
             last_transmission_start_ms: None,
             heard_by: Vec::new(),
+            kept_callsigns: Vec::new(),
         };
         world(&mut start);
         let world = Rc::new(RefCell::new(start));
@@ -366,6 +371,54 @@ fn the_station_left_at_a_list_is_followed_by_the_next_of_that_list() {
     bench.ended(false);
     assert_eq!(bench.given(), ["call W9XYZ"]);
     assert_eq!(bench.auto.retry_pauses().len(), 1);
+}
+
+/// "HB9BLA <from> RR73".
+fn rr73(from: &str, period: i64) -> DecodedMessage {
+    let mut message = standard("HB9BLA", from, "RR73", period, 800.0);
+    let Some(PayloadFields::Standard(fields)) = &mut message.fields else {
+        panic!("a standard message");
+    };
+    fields.exchange.exchange_kind = QSOExchangeKind::RogerOr73;
+    fields.exchange.text_value = Some("RR73".to_owned());
+    message
+}
+
+#[test]
+fn the_rr73_of_a_kept_station_is_answered_in_his_retry_pause() {
+    for kept in [false, true] {
+        let mut bench = Bench::new(|s| s.auto_keys.leave_calls = Some(1));
+        bench.list(0, vec![ranked(cq("K1ABC", 0, 800.0), 0)]);
+        bench.transmit(1);
+        bench.list(2, Vec::new());
+        assert_eq!(bench.given(), ["call K1ABC", "halt"]);
+        bench.ended(false);
+        if kept {
+            bench.world.borrow_mut().kept_callsigns = vec!["K1ABC".to_owned()];
+        }
+        bench.list(4, vec![ranked(rr73("K1ABC", 4), 0)]);
+        let expected: &[&str] = if kept { &["call K1ABC"] } else { &[] };
+        assert_eq!(bench.given(), expected);
+    }
+}
+
+#[test]
+fn a_silent_station_is_left_for_the_rr73_of_a_kept_one() {
+    for kept in [false, true] {
+        let mut bench = Bench::new(|s| {
+            s.auto_keys.leave_calls = Some(9);
+            s.auto_keys.leave_for_calling_stations = true;
+        });
+        bench.list(0, vec![ranked(cq("W9XYZ", 0, 900.0), 0)]);
+        bench.transmit(1);
+        bench.given();
+        if kept {
+            bench.world.borrow_mut().kept_callsigns = vec!["K1ABC".to_owned()];
+        }
+        bench.list(2, vec![ranked(rr73("K1ABC", 2), 0)]);
+        let expected: &[&str] = if kept { &["halt"] } else { &[] };
+        assert_eq!(bench.given(), expected);
+    }
 }
 
 #[test]

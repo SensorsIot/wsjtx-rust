@@ -31,6 +31,8 @@ pub trait SettingsSeam {
     fn fox_verification_url(&self) -> String;
     /// SettingsPort::selectedContest.
     fn selected_contest(&self) -> Option<Contest>;
+    /// SettingsPort::contestSelectedAt.
+    fn contest_selected_at(&self) -> Option<String>;
 }
 
 /// The attributes of SettingsSeam whose changes the QSO is told. It reads the others when it needs

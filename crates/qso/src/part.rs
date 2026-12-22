@@ -64,7 +64,8 @@ const HOUND_DRAWN_OFFSETS: u64 = 1999;
 /// One object serves the station for its whole run, also while no QSO is active: from logged and
 /// from halted its life returns to starting by itself at once, with nothing of the QSO that ended
 /// but `fox_verification_result` ('CL-011-04'). It keeps a QSO with a station that ended unlogged:
-/// a start on his next message to the shack's callsign lets that QSO go on ('CL-010-34').
+/// a start on his next message to the shack's callsign lets that QSO go on, and so does his
+/// continuing it in a new QSO ('CL-010-34').
 pub struct QSO {
     seams: QSOSeams,
     /// activityInForce as the QSO has last taken it.
@@ -298,6 +299,21 @@ impl QSO {
         self.active.as_ref()?.busy_with.as_deref()
     }
 
+    /// QSO::keptCallsigns, judged now: it changes with the time too ('CL-010-34').
+    pub fn kept_callsigns(&self) -> Vec<String> {
+        let Some(own) = self.own() else {
+            return Vec::new();
+        };
+        self.unlogged
+            .alikes(self.now_ms())
+            .filter(|kept| {
+                let now = self.alike_now(&kept.other_callsign, &own.callsign);
+                now.as_ref() == Some(kept)
+            })
+            .map(|kept| kept.other_callsign.clone())
+            .collect()
+    }
+
     /// QSO::qsoExchangeSent.
     pub fn qso_exchange_sent(&self) -> Option<&QSOExchange> {
         self.active.as_ref()?.exchange_sent.as_ref()
@@ -462,26 +478,25 @@ impl QSO {
             return None;
         }
         let reading = Reading::of(message).filter(|reading| !reading.multi_message)?;
-        let plain = |party: &Party| {
-            matches!(party, Party::Station { hashed: false, .. })
-                .then(|| party.callsign().map(str::to_string))
-                .flatten()
-        };
-        let callsign = plain(&reading.from)?;
-        let (_, said) = reading
-            .to
-            .iter()
-            .find(|(to, _)| plain(to).as_deref() == Some(active.own.callsign.as_str()))?;
-        let step = match said.class(activity)? {
-            Class::Grid => Step::SignalReport,
-            Class::Report => Step::RogerSignalReport,
-            _ => return None,
-        };
+        let callsign = reading.from.callsign()?.to_string();
+        let said = reading.said_to(&active.own.callsign)?;
+        let class = said.class(activity)?;
         if callsign == active.own.callsign || !allows_callsign(&callsign) {
             return None;
         }
         let now_ms = self.now_ms();
-        let alike = self.alike_now(&callsign, &active.own.callsign);
+        let alike = self
+            .alike_now(&callsign, &active.own.callsign)
+            .filter(|alike| self.unlogged.find(alike, now_ms).is_some());
+        if alike.is_none() {
+            // Of a station whose QSO does not go on only a plain call begins one.
+            let parties = [&reading.from, &reading.to.first()?.0];
+            let is_plain = |party: &&Party| matches!(party, Party::Station { hashed: false, .. });
+            if !parties.iter().all(is_plain) || !matches!(class, Class::Grid | Class::Report) {
+                return None;
+            }
+        }
+        let step = Step::of_start(activity, Some(said));
         let mut basis = self.basis_of_start(message.snr_db, false);
         self.keep_serial_sent(&mut basis, alike.as_ref(), now_ms);
         let texts = messages::with_station(&active.own, &callsign, &basis)?;
@@ -491,10 +506,14 @@ impl QSO {
         let active = self.active.as_mut()?;
         active.answer(step, other, basis, texts);
         if let Some(earlier) = alike.and_then(|alike| self.unlogged.take(&alike, now_ms)) {
+            active.forget_cq();
             active.go_on_as(earlier);
         }
         active.started_by(message.period_start_ms);
         active.take(message, said, activity, now_ms);
+        if *said == (Said::Rogers { rr73: true }) {
+            self.seams.station.set_previous_rr73_ms(now_ms);
+        }
         if activity != Activity::Hound {
             self.take_tx_offset_clear_of(&his_signals_hz, true);
         }
@@ -518,7 +537,11 @@ impl QSO {
         own_callsign: &str,
         dial_hz: Option<f64>,
     ) -> Option<Alike> {
+        let settings = &self.seams.settings;
         Some(Alike {
+            contest: settings
+                .selected_contest()
+                .map(|contest| (contest.id, settings.contest_selected_at())),
             other_callsign: other_callsign.to_string(),
             band: band(dial_hz?)?,
             operating_mode: self.seams.station.operating_mode(),
@@ -584,7 +607,7 @@ impl QSO {
     fn count(&mut self, message: &DecodedMessage, reading: &Reading) {
         let now_ms = self.now_ms();
         let activity = self.activity;
-        let Some(active) = &mut self.active else {
+        let Some(active) = &self.active else {
             return;
         };
         let Some(said) = reading.said_to(&active.own.callsign) else {
@@ -596,12 +619,25 @@ impl QSO {
         if active.has_counted(message) {
             return;
         }
+        let earlier = self.continued_by(class, now_ms);
+        let goes_on = earlier.is_some();
+        let Some(active) = &mut self.active else {
+            return;
+        };
+        if let Some(earlier) = earlier {
+            active.go_on_as(earlier);
+        }
         active.take(message, said, activity, now_ms);
         let is_rr73 = *said == Said::Rogers { rr73: true };
         if is_rr73 {
             self.seams.station.set_previous_rr73_ms(now_ms);
         }
-        let next = if activity != Activity::Hound {
+        let next = if goes_on && activity != Activity::Hound {
+            active.step = Step::of_start(activity, Some(said));
+            active.halted = false;
+            active.started_by(message.period_start_ms);
+            return;
+        } else if activity != Activity::Hound {
             let tx4_sent = active.tx4_sent;
             let period_start_ms = message.period_start_ms;
             active.furthest_of_period(period_start_ms, |from| from.after(class, tx4_sent))
@@ -622,6 +658,19 @@ impl QSO {
             Next::Stay | Next::Go(_) => {}
             Next::Complete => self.complete(),
         }
+    }
+
+    /// The kept QSO the other station goes on with by the first message counted in a new one: only
+    /// what he sends after a signal report says that he does ('CL-010-34').
+    fn continued_by(&mut self, class: Class, now_ms: i64) -> Option<Active> {
+        let active = self.active.as_ref()?;
+        if !active.has_counted_none()
+            || !matches!(class, Class::RogerReport | Class::Rogers | Class::Signoff)
+        {
+            return None;
+        }
+        let alike = self.alike_now(&active.other.as_ref()?.callsign, &active.own.callsign)?;
+        self.unlogged.take(&alike, now_ms)
     }
 
     /// The busy move ('CL-010-11').

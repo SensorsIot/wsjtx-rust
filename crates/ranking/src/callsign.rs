@@ -39,9 +39,20 @@ pub(crate) struct View {
 }
 
 impl View {
-    /// The message goes to the shack's callsign and is no RR73 and no 73 ('CL-097-02').
-    pub(crate) fn calls(&self, my_call: &str) -> bool {
-        self.to(my_call) && !matches!(self.signoff, Some(Signoff::Rr73 | Signoff::SeventyThree))
+    /// The message goes to the shack's callsign and is no RR73 and no 73, or is one of a station in
+    /// keptCallsigns, whose unlogged QSO it lets go on; an RR73 of a DXpedition message lets none
+    /// ('CL-097-02').
+    pub(crate) fn calls(&self, my_call: &str, kept_callsigns: &[String]) -> bool {
+        let is_kept = || {
+            self.addressee.is_none()
+                && self.other.as_deref().is_some_and(|other| {
+                    kept_callsigns
+                        .iter()
+                        .any(|kept| kept.trim().eq_ignore_ascii_case(other))
+                })
+        };
+        self.to(my_call)
+            && (!matches!(self.signoff, Some(Signoff::Rr73 | Signoff::SeventyThree)) || is_kept())
     }
 
     /// The message goes to the shack's callsign.
@@ -61,13 +72,18 @@ impl View {
 }
 
 /// Whether a RankedMessage is of a station that calls the station: its decoded message, as this
-/// RankedMessage reads it, goes to the shack's callsign and is no RR73 and no 73 ('CL-097-02').
-pub fn calls_the_station(ranked: &RankedMessage, callsign: &str) -> bool {
+/// RankedMessage reads it, goes to the shack's callsign and is no RR73 and no 73, or is one of a
+/// station in `kept_callsigns` (QSO::keptCallsigns) ('CL-097-02').
+pub fn calls_the_station(
+    ranked: &RankedMessage,
+    callsign: &str,
+    kept_callsigns: &[String],
+) -> bool {
     let callsign = callsign.trim().to_ascii_uppercase();
     views(&ranked.decoded_message)
         .iter()
         .find(|view| view.addressee == ranked.dxpedition_addressee)
-        .is_some_and(|view| view.calls(&callsign))
+        .is_some_and(|view| view.calls(&callsign, kept_callsigns))
 }
 
 /// The views of a decoded message: one, or two for a DXpedition message, in the order of

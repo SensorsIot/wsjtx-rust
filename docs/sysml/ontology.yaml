@@ -1344,7 +1344,8 @@ repetitionLimit:
   limits: "One for the shack, for every QSO while Auto is off, also while it calls CQ. Under
     Auto it does not apply: the leave rule of the contest or strategy in force ends an
     unanswered QSO, and Auto ends its CQ by its own count. Reaching it halts the sending, not
-    the QSO: a message of the other station after it starts the sending again."
+    the QSO: the other station's next message that changes the message to send starts the
+    sending again, without the operator."
   source: "ours: WSJT-X halts after a time without the operator (its Tx watchdog)"
 
 SplitOperation:

@@ -11,6 +11,7 @@ fn with(other_callsign: &str) -> Alike {
         operating_mode: OperatingMode::Ft8,
         activity: Activity::None,
         own_callsign: "HB9BLA".to_string(),
+        contest: None,
     }
 }
 
@@ -72,6 +73,10 @@ fn only_a_qso_alike_in_everything_is_found() {
         },
         Alike {
             own_callsign: "HB9XYZ".to_string(),
+            ..with("K1ABC")
+        },
+        Alike {
+            contest: Some(("ww_digi".to_string(), None)),
             ..with("K1ABC")
         },
     ];

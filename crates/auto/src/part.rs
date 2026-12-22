@@ -466,7 +466,11 @@ impl Auto {
 
     /// Whether a RankedMessage is of a station that calls the station ('CL-097-02').
     fn calls_the_station(&self, ranked: &RankedMessage) -> bool {
-        calls_the_station(ranked, &self.seams.settings.callsign())
+        calls_the_station(
+            ranked,
+            &self.seams.settings.callsign(),
+            &self.seams.station.kept_callsigns(),
+        )
     }
 
     /// Whether a station that calls the station, other than the QSO's, can be called in a list.

@@ -70,6 +70,17 @@ fn dates_and_moments() {
 }
 
 #[test]
+fn the_end_of_a_record_is_its_start_where_it_lacks_one() {
+    let mut r = record("K1ABC", "20261214", None, "FT8");
+    let start = record_start_ms(&r);
+    assert_eq!(record_end_ms(&r), start);
+    r.time_off = Some("000130".to_string());
+    assert_eq!(record_end_ms(&r), start);
+    r.qso_date_off = Some("20261215".to_string());
+    assert_eq!(record_end_ms(&r), moment_ms("2026-12-15T00:01:30Z"));
+}
+
+#[test]
 fn a_record_counts_ever_on_its_band_and_in_its_mode() {
     let file = Arc::new(empty_file());
     let index = CountryIndex::new(&file);

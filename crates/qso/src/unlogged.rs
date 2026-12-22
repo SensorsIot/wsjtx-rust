@@ -19,6 +19,8 @@ pub struct Alike {
     pub activity: Activity,
     /// The shack's callsign in its messages.
     pub own_callsign: String,
+    /// The selected contest's id and the moment of its selection; None: none is selected.
+    pub contest: Option<(String, Option<String>)>,
 }
 
 #[derive(Debug)]
@@ -56,6 +58,14 @@ impl UnloggedQSOs {
             .iter()
             .find(|kept| kept.alike == *alike && kept.is_kept_at(now_ms))
             .map(|kept| &kept.qso)
+    }
+
+    /// What each QSO still kept must have alike with a start.
+    pub fn alikes(&self, now_ms: i64) -> impl Iterator<Item = &Alike> {
+        self.0
+            .iter()
+            .filter(move |kept| kept.is_kept_at(now_ms))
+            .map(|kept| &kept.alike)
     }
 
     /// Gives the QSO that goes on, or drops the one a logged QSO leaves behind.

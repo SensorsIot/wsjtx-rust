@@ -99,6 +99,8 @@ pub trait StationSeam {
     fn heard_by(&self) -> Vec<String>;
     /// Auto::sendingPSKSpots.
     fn sending_psk_spots(&self) -> Vec<String>;
+    /// Auto::keptCallsigns.
+    fn kept_callsigns(&self) -> Vec<String>;
 }
 
 /// The attributes of StationSeam whose changes Auto is told. It reads the others when it takes a

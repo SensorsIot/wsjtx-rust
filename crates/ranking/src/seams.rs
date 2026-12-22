@@ -112,9 +112,11 @@ pub trait StationSeam {
     fn auto_on(&self) -> bool;
     /// Ranking::otherCallsign.
     fn other_callsign(&self) -> Option<String>;
+    /// Ranking::keptCallsigns. Ranking reads it when it evaluates and is told of no change.
+    fn kept_callsigns(&self) -> Vec<String>;
 }
 
-/// The attributes of Ranking that StationSeam reads.
+/// The attributes of StationSeam whose changes Ranking is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
     /// Ranking::selectedStrategy.

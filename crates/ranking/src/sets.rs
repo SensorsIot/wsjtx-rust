@@ -10,7 +10,7 @@ use crate::country::CountryIndex;
 use crate::evaluate::{Inputs, Selection};
 use crate::settings::{Contest, CountryFile, WindowKind, WorkedSince};
 use crate::shack_log::ShackLogRecord;
-use crate::worked::{date_of_ms, record_start_ms, WorkedSet};
+use crate::worked::{date_of_ms, record_end_ms, WorkedSet};
 
 /// The sets as they are since the latest `renew`.
 pub(crate) struct Sets {
@@ -21,8 +21,8 @@ pub(crate) struct Sets {
 /// What is formed of one state of the records.
 struct LogSets {
     records: Arc<Vec<ShackLogRecord>>,
-    /// Of each callsign in upper case, the start of its latest QSO.
-    latest_start: HashMap<String, i64>,
+    /// Of each callsign in upper case, the latest end of a QSO.
+    latest_end: HashMap<String, i64>,
     /// The worked set of every record of the shack log.
     all: WorkedSet,
     window: Option<(WindowBasis, WorkedSet)>,
@@ -121,20 +121,20 @@ impl Sets {
         self.log.count.as_ref().map(|(_, count)| count)
     }
 
-    /// Whether a QSO with the callsign started at `since_ms` or later, without regard to letter
-    /// case.
+    /// Whether a QSO with the callsign ended at `since_ms` or later, without regard to letter case
+    /// ('CL-124-02').
     pub(crate) fn worked_since(&self, callsign: &str, since_ms: i64) -> bool {
         self.log
-            .latest_start
+            .latest_end
             .get(&callsign.trim().to_ascii_uppercase())
-            .is_some_and(|start| *start >= since_ms)
+            .is_some_and(|end| *end >= since_ms)
     }
 }
 
 impl LogSets {
     fn new(records: Arc<Vec<ShackLogRecord>>, country: &CountryIndex) -> Self {
         Self {
-            latest_start: latest_starts(&records),
+            latest_end: latest_ends(&records),
             // Without a window the moment does not matter.
             all: WorkedSet::new(&records, country, None, 0),
             window: None,
@@ -177,14 +177,14 @@ impl LogSets {
     }
 }
 
-fn latest_starts(records: &[ShackLogRecord]) -> HashMap<String, i64> {
+fn latest_ends(records: &[ShackLogRecord]) -> HashMap<String, i64> {
     let mut latest = HashMap::new();
     for record in records {
-        if let Some(start) = record_start_ms(record) {
+        if let Some(end) = record_end_ms(record) {
             let of_call = latest
                 .entry(record.call.trim().to_ascii_uppercase())
-                .or_insert(start);
-            *of_call = start.max(*of_call);
+                .or_insert(end);
+            *of_call = end.max(*of_call);
         }
     }
     latest

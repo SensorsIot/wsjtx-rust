@@ -43,6 +43,7 @@ fn inputs(selection: Selection) -> Inputs {
         mode: OperatingMode::Ft8,
         selection,
         ignore: Vec::new(),
+        kept_callsigns: Vec::new(),
         wanted: Vec::new(),
         heard_by: Vec::new(),
         psk_spots_in_use: false,
@@ -196,14 +197,16 @@ fn the_count_is_formed_anew_when_its_basis_changes_only() {
 }
 
 #[test]
-fn worked_since_takes_the_latest_start_in_any_letter_case() {
+fn worked_since_takes_the_latest_end_in_any_letter_case() {
     let file = country_file();
     let mut log = records();
     log.reverse();
+    log[0].qso_date_off = Some("20261214".to_string());
+    log[0].time_off = Some("121000".to_string());
     let mut sets = Sets::new(&file);
     sets.renew_log(&file, Arc::new(log));
-    let start = noon("2026-12-14");
-    assert!(sets.worked_since(" k1abc ", start));
-    assert!(!sets.worked_since("K1ABC", start + 1));
+    let end = noon("2026-12-14") + 600_000;
+    assert!(sets.worked_since(" k1abc ", end));
+    assert!(!sets.worked_since("K1ABC", end + 1));
     assert!(!sets.worked_since("W9XYZ", 0));
 }

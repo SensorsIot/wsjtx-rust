@@ -270,24 +270,36 @@ impl Active {
         }
     }
 
-    /// Goes on as an earlier QSO with its other station that ended unlogged ('CL-010-34'); the
-    /// received message of the start is taken after it.
+    /// Goes on as an earlier QSO with its other station that ended unlogged ('CL-010-34'), before it
+    /// has counted a message: what it has sent itself follows that of the earlier one, and the
+    /// message that lets it go on is taken after it.
     pub fn go_on_as(&mut self, earlier: Self) {
         if let (Some(other), Some(before)) = (&mut self.other, earlier.other) {
             other.grid = other.grid.take().or(before.grid);
         }
-        self.serial_sent = earlier.serial_sent;
+        self.serial_sent = self.serial_sent.or(earlier.serial_sent);
         self.counted = earlier.counted;
-        self.dialogue = earlier.dialogue;
-        self.tx4_sent = earlier.tx4_sent;
-        self.exchange_sent = earlier.exchange_sent;
+        self.dialogue.follow(earlier.dialogue);
+        self.tx4_sent |= earlier.tx4_sent;
+        self.exchange_sent = self.exchange_sent.take().or(earlier.exchange_sent);
         self.exchange_rcvd = earlier.exchange_rcvd;
         self.started_ms = earlier.started_ms;
-        self.first_sent_ms = earlier.first_sent_ms;
-        self.first_tx2_ms = earlier.first_tx2_ms;
-        self.first_tx3_ms = earlier.first_tx3_ms;
-        // A CQ that ran before the start is no message of it.
+        self.first_sent_ms = earlier.first_sent_ms.or(self.first_sent_ms);
+        self.first_tx2_ms = earlier.first_tx2_ms.or(self.first_tx2_ms);
+        self.first_tx3_ms = earlier.first_tx3_ms.or(self.first_tx3_ms);
+    }
+
+    /// Drops what it has of the CQ that ran before a station called: the CQ is no part of an
+    /// earlier QSO that goes on.
+    pub fn forget_cq(&mut self) {
+        self.dialogue = Dialogue::default();
+        self.first_sent_ms = None;
         self.older_texts.clear();
+    }
+
+    /// Whether it has counted no message yet.
+    pub fn has_counted_none(&self) -> bool {
+        self.counted.is_empty()
     }
 
     /// The message of its state, also while its sending is halted.

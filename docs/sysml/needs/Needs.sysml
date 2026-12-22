@@ -262,7 +262,7 @@ package WstxNeeds {
         doc /* When a station's QSO takes a QSO start, from the manual selector or from Auto, the
              shack MUST carry the QSO on message by message, by itself, until it is completed and
              in the shack log, or halted. When it is completed, an exact entry of the wanted list
-             with the other station's callsign, added before the second in which the QSO starts,
+             with the other station's callsign, added before the second in which the QSO ends,
              is off the list, and a pattern stays on it. The one exception is a write error of the
              shack log: the QSO is then not logged, an exact entry stays on the list, and the
              ShackUI shows it ('CL-010-04').
@@ -311,9 +311,9 @@ package WstxNeeds {
         enum def WantedEntryKind {
             enum noEntry;
             enum exactEntry { doc /* The other station's exact callsign, added before the second
-                in which the QSO starts. */ }
+                in which the QSO ends. */ }
             enum patternEntry { doc /* A pattern that matches the other station's callsign, added
-                before the second in which the QSO starts. */ }
+                before the second in which the QSO ends. */ }
         }
         in startedBy : StartedBy default StartedBy::byManualSelector {
             ref :> shack.stations.manualSelector.startPort;

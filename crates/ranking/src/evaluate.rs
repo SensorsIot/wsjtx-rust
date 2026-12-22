@@ -56,6 +56,7 @@ pub(crate) struct Inputs {
     pub mode: OperatingMode,
     pub selection: Selection,
     pub ignore: Vec<String>,
+    pub kept_callsigns: Vec<String>,
     pub wanted: Vec<WantedEntry>,
     pub heard_by: Vec<String>,
     pub psk_spots_in_use: bool,
@@ -306,7 +307,7 @@ impl<'a> Evaluation<'a> {
             entry: Entry {
                 message: rm,
                 other: view.other.clone(),
-                calls_station: view.calls(my_call),
+                calls_station: view.calls(my_call, &self.inputs.kept_callsigns),
                 dxcc_name: entity.map(|e| e.name.clone()),
             },
             group: outcome.group,
@@ -352,7 +353,7 @@ impl<'a> Evaluation<'a> {
         if let Some(why) = self.wanted_why(view, call, !below_minimum(keys, message)) {
             return Outcome::ranked(Group::Wanted, why);
         }
-        let calls = view.calls(my_call);
+        let calls = view.calls(my_call, &self.inputs.kept_callsigns);
         let prefixed = |why: &str| {
             if calls {
                 format!(
@@ -471,7 +472,7 @@ impl<'a> Evaluation<'a> {
         if result.duplicate_qso {
             return Outcome::unranked(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
         }
-        let calls = view.calls(my_call);
+        let calls = view.calls(my_call, &self.inputs.kept_callsigns);
         if !calls {
             let guarded = match contest.duplicate_qso_rule {
                 crate::settings::DuplicateQSORule::PerBandGrid => {
