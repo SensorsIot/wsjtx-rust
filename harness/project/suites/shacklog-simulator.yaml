@@ -1,0 +1,25 @@
+- suite: shacklog-simulator
+  reservations: simulator
+  run: cargo test --locked -p wstx-shacklog -- --ignored --show-output --test-threads=1
+  filter: >-
+    python harness/general/core/tools/filter_run.py shacklog-simulator {filter}
+    @libtest cargo test --locked -p wstx-shacklog -- --ignored --show-output --test-threads=1
+  paths:
+  - crates/shacklog/
+  - crates/bandpicture/
+  - crates/ranking/
+  - crates/receive/
+  - crates/settings/
+  - crates/shacktime/
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/shacklog/
+  - crates/bandpicture/
+  - crates/ranking/
+  - crates/receive/
+  - crates/settings/
+  - crates/shacktime/
+  - Cargo.toml
+  - Cargo.lock
+  needs: "Rust (cargo) on the Windows PC. TC-012-001, TC-011-030, TC-000-011 and TC-000-013 at CaseLevel 3, the tests that carry #[ignore] in crates/shacklog and no others: the ExternalLog simulator (crates/shacklog/tests/external_log_simulator/) over UDP on the PC's loopback interface, and the TQSL simulator (the bin target tqsl-simulator) in place of TQSL, each started by the test itself on one thread. No datagram to 127.0.0.1:2237, no upload to LoTW, no radio and no live service."

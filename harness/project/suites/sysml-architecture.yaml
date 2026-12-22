@@ -2,7 +2,7 @@
 - suite: sysml-architecture
   run: "python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p \"test_a*.py\" -q"
   filter: >-
-    python harness/project/tools/filter_run.py sysml-architecture {filter}
+    python harness/general/core/tools/filter_run.py sysml-architecture {filter}
     @unittest python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p "test_a*.py" -q
   paths:
   - harness/general

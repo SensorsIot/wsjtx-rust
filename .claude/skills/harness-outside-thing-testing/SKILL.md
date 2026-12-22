@@ -14,7 +14,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=cecda90efaff4acd8b2e2dcfee6e6269965dc133ef51753d71c3987ed52f36fd -->
-<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=bf92e609c2fd50c4b4669ffb9f587c0f8f5cac69d61f87dfbd691cd1ac3e7e69 -->
+<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=c57d1bda5f70542a702240bce9fb6b548fb381f0a603edb25d9a523e1ae015bb -->
 
 ## This project
 
@@ -29,8 +29,10 @@ The simulators of this project:
   brings one.
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
-  The principal is present while the IC-7300 is used, so he can intervene. No role but the tester
-  and the TestWriter needs to know a transceiver exists.
+  The IC-7300 is used on the principal's word. While he is away it transmits at 5 % RF power at
+  most, in short transmissions on a free spot, with no QSO, no CQ and no call to a station; a QSO
+  needs him at the radio. No role but the tester and the TestWriter needs to know a transceiver
+  exists.
 - The IC-7300 is on COM3 with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
   MHz USB-D), AGC SLOW. The official WSJT-X 3.3.0-beta4 runs beside it as `WSTX-Comparison`
   (Rig=None, no CAT or PTT).
@@ -62,11 +64,10 @@ The simulators of this project:
   `14 0A`) is the radio's control from `0000` to `0255`, not watts; the level read back is what
   counts, and CI-V writes only on a difference. On 20 m at -19 dB, `0128` gave Po 34-43 %;
   `0003`, `0013` and `0026` gave 0 to 1 %.
-- The principal's consent for the real IC-7300, once it may be used again (wsjtx-rust#354):
-  "Transmitting is not a concern: tests transmit at 1 % RF power, except QSO tests." A test
-  keys only after RF POWER is set to `0003` with read-back, only on 10, 15, 20 or 40 m, and
-  afterwards puts back the power and every setting it changed. A QSO test keys its SWR check at
-  `0128` and its QSO at `0255`.
+- The principal's consent for the real IC-7300: "You are allowed to test transmit with max. 5%
+  power". A test keys only after the RF power is set to 5 % or less and read back, only on 10, 15,
+  20 or 40 m, and afterwards puts back the power and every setting it changed and reads them back.
+  A QSO test, and any higher power, is agreed with the principal, who is at the radio.
 - The real transceiver is not operated during a heavy gate, nor while the principal operates,
   unless agreed.
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
@@ -77,4 +78,4 @@ The simulators of this project:
   `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
   ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
-<!-- harness-forwarder-v1 sha256=ce61701c781c7fea5ea6d115101f90c5640ef0f7d5037caf6a73d55f495cd40a -->
+<!-- harness-forwarder-v1 sha256=5c97fb637761d2ba0689e34c1b485e39962ead158dba3e73394f74cdbcf7b63a -->

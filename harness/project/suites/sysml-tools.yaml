@@ -1,7 +1,7 @@
 - suite: sysml-tools
   run: "python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p \"test_[!adre]*.py\" -q"
   filter: >-
-    python harness/project/tools/filter_run.py sysml-tools {filter}
+    python harness/general/core/tools/filter_run.py sysml-tools {filter}
     @unittest python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p "test_[!adre]*.py" -q
   paths:
   - docs/sysml/

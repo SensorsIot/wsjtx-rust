@@ -1,9 +1,11 @@
 # The project's settings of the harness.
 project: wsjtx-rust
-packs: [python]
+packs: [python, rust]
 main: main
 remote: origin
 execution_mode: local
+# One TestSuite for each crate, made from its Cargo.toml; harness/project/suites/ holds the others.
+crate_suites: true
 # A push of these paths only is a change to the harness. The list declares no product path.
 harness_paths:
   - harness/
@@ -48,19 +50,19 @@ simulator_runs:
       WSTX_TEST_BAND_PLAY: "{0.0.0.00000000}.{a1f4b91b-2229-4544-8766-2143cdfefb8a}"      # CABLE Input
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
-  shack: [docs/sysml/shack/]
-  shacktime: [docs/sysml/shacktime/]
-  receive: [docs/sysml/receive/]
-  bandpicture: [docs/sysml/bandpicture/]
-  transmit: [docs/sysml/transmit/]
-  radiocontroller: [docs/sysml/radiocontroller/]
-  shacksettings: [docs/sysml/settings/]
-  shacklog: [docs/sysml/shacklog/]
-  qso: [docs/sysml/qso/]
-  ranking: [docs/sysml/ranking/]
-  auto: [docs/sysml/auto/]
-  manualselector: [docs/sysml/manualselector/]
-  ui: [docs/sysml/ui/]
+  shack: [docs/sysml/shack/, crates/shack/]
+  shacktime: [docs/sysml/shacktime/, crates/shacktime/]
+  receive: [docs/sysml/receive/, crates/receive/]
+  bandpicture: [docs/sysml/bandpicture/, crates/bandpicture/]
+  transmit: [docs/sysml/transmit/, crates/transmit/]
+  radiocontroller: [docs/sysml/radiocontroller/, crates/radiocontroller/, crates/hamlib/]
+  shacksettings: [docs/sysml/settings/, crates/settings/]
+  shacklog: [docs/sysml/shacklog/, crates/shacklog/]
+  qso: [docs/sysml/qso/, crates/qso/]
+  ranking: [docs/sysml/ranking/, crates/ranking/]
+  auto: [docs/sysml/auto/, crates/auto/]
+  manualselector: [docs/sysml/manualselector/, crates/manualselector/]
+  ui: [docs/sysml/ui/, crates/ui/]
   needs: [docs/sysml/needs/]
   carriers: [docs/sysml/carriers/]
   agent: [docs/sysml/agent/]
@@ -73,8 +75,10 @@ parts:
   pcclock: [docs/sysml/pcclock/]
   pskreporter: [docs/sysml/pskreporter/]
   radio: [docs/sysml/radio/]
+  pcaudio: [docs/sysml/pcaudio/]
   shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, fixtures/]
   tools: [tools/]
+  workspace: [Cargo.toml, Cargo.lock]
   repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md]
 model:
   paths: [docs/sysml/, tools/sysml/architecture-oracle.json]
@@ -92,13 +96,13 @@ model:
   variables: WSTX_
   spellings: {treat73AsCQ: treat_73_as_cq, onePlusPer3000Km: one_plus_per_3000_km, onePlusPer500KmUp: one_plus_per_500_km_up}
   code: {rust: server/src, javascript: client}
-  sources: [client, server, tests]
-  citations: [server, client, tests, fixtures, harness/project, docs/harness, .harness, README.md]
+  sources: [client, crates, server, tests]
+  citations: [server, client, crates, tests, fixtures, harness/project, docs/harness, .harness, README.md]
   history:
-    paths: [server, client, tests, fixtures, README.md, Cargo.toml, rust-toolchain.toml]
+    paths: [server, client, crates, tests, fixtures, README.md, Cargo.toml, rust-toolchain.toml]
     outside: [server/third-party]
   strings: [tests, server/tests, fixtures]
-  exceptions: harness/project/comment-exceptions.json
+  exceptions: tools/comment-exceptions.json
   hooks: harness/project/product-knows-no-test.txt
   # The model's older revisions are in the notes form; `equivalence` against them reads these.
   notes:
