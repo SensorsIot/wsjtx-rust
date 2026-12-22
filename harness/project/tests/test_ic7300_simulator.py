@@ -111,7 +111,8 @@ class Settings(unittest.TestCase):
         self.assertFalse(self.marker.exists())
 
     def test_a_setting_that_points_the_tests_at_the_real_radio_is_refused(self):
-        for name in ("WSTX_TEST_RADIO_PORT", "WSTX_TEST_IC7300_PLAY", "wstx_test_radio_baud"):
+        for name in ("WSTX_TEST_RADIO_PORT", "WSTX_TEST_IC7300_PLAY", "wstx_test_radio_baud",
+                     "WSJT_RUST_TEST_RADIO_PORT", "WSJT_RUST_TEST_IC7300_PLAY", "wsjt_rust_test_radio_baud"):
             with self.subTest(name=name):
                 r = self.run_tool(self.entry(environment={name: "COM3"}))
                 self.assertEqual(r.returncode, 2, r.stderr)
@@ -149,9 +150,13 @@ class Settings(unittest.TestCase):
 class Environment(unittest.TestCase):
     def test_the_command_gets_the_setting_and_no_variable_of_the_real_radio(self):
         base = {"PATH": "p", "WSTX_TEST_RADIO_PORT": "COM3", "WSTX_TEST_RADIO_BAUD": "9600",
-                "WSTX_TEST_IC7300_PLAY": "{codec}", "wstx_test_ic7300_record": "{codec}", "WSTX_TEST_OTHER": "kept"}
+                "WSTX_TEST_IC7300_PLAY": "{codec}", "wstx_test_ic7300_record": "{codec}", "WSTX_TEST_OTHER": "kept",
+                "WSJT_RUST_TEST_RADIO_PORT": "COM3", "WSJT_RUST_TEST_RADIO_BAUD": "9600",
+                "WSJT_RUST_TEST_IC7300_PLAY": "{codec}", "wsjt_rust_test_ic7300_record": "{codec}",
+                "WSJT_RUST_TEST_OTHER": "kept"}
         env = tool.environment(base, {"WSTX_TEST_CABLE_PLAY": "{play}"})
-        self.assertEqual(env, {"PATH": "p", "WSTX_TEST_OTHER": "kept", "WSTX_TEST_CABLE_PLAY": "{play}"})
+        self.assertEqual(env, {"PATH": "p", "WSTX_TEST_OTHER": "kept", "WSJT_RUST_TEST_OTHER": "kept",
+                               "WSTX_TEST_CABLE_PLAY": "{play}"})
 
 
 class Serve(unittest.TestCase):

@@ -12,7 +12,7 @@ names the simulator's checkout (`folder`) and its Python (`python`), the serial 
 simulator serves (`port`, its end of the com0com pair, never COM3 of the real IC-7300 nor COM4,
 which the product's tests open)
 at `baud`, and the `environment` COMMAND gets: the AudioEndpoint ids of the virtual cable. COMMAND
-never gets a variable WSTX_TEST_RADIO_* or WSTX_TEST_IC7300_*, which would point a test at the
+never gets a variable of WITHHELD, which would point a test at the
 real IC-7300, and the setting may not give one.
 
 The simulator runs in this tool's own process under its Python, with its own classes; nothing of
@@ -42,7 +42,8 @@ from pathlib import Path
 INCONCLUSIVE = 77     # the suite's exit code that gate.py reads as INCONCLUSIVE
 CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 GATE_TOOLS = Path(__file__).resolve().parents[2] / "general" / "core" / "tools"
-WITHHELD = ("WSTX_TEST_RADIO_", "WSTX_TEST_IC7300_")   # they point a test at the real IC-7300
+# They point a test at the real IC-7300, under the former name of the program and under its present one.
+WITHHELD = tuple(program + kind for program in ("WSTX_", "WSJT_RUST_") for kind in ("TEST_RADIO_", "TEST_IC7300_"))
 REFUSED_PORTS = {"COM3": "the real IC-7300's", "COM4": "the product's end of the pair"}
 GRACE_SECONDS = 30    # how long a child is given to set back what it started after Ctrl-C
 OPEN_SECONDS = 10     # how long the first opening of the port is tried
