@@ -95,8 +95,8 @@ package WstxCarriers {
         end port shackSide;
         end port farSide;
         attribute exitCode : Integer[0..1] {
-            doc /* The exit code of TQSL's last run, which says whether LoTW took the records of
-                   its file; absent before TQSL has ended. */
+            doc /* The exit code of TQSL's last run, which says how the run ended; absent before
+                   TQSL has ended. What each code means for the records says 'CL-010-33'. */
         }
     }
 

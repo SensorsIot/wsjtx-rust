@@ -572,9 +572,8 @@ package WstxNeeds {
         enum def UploadEnd {
             enum taken; enum failed;
             enum skipped {
-                doc /* TQSL ends with exit code 9: no record is marked, and lotwUploadFailure
-                       stands. At the next end of the shack the same records and a new one go,
-                       TQSL ends with 0, and all are marked. */
+                doc /* TQSL ends with exit code 9, and at the next end of the shack, with a new
+                       record added, with 0. */
             }
             enum noStationLocation;
         }

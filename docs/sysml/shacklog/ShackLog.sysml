@@ -205,12 +205,11 @@ package WstxShackLog {
         doc /* Why an upload to LoTW failed, and how many records it left not yet sent. */
         attribute cause : LoTWUploadCause;
         attribute exitCode : Integer[0..1] {
-            doc /* TQSL's exit code; present only for tqslSkippedQSOs and tqslFailed. */
+            doc /* TQSL's exit code; present only for tqslFailed. */
         }
         attribute notSent : Integer;
         assert constraint codeWithFailure {
-            (cause == LoTWUploadCause::tqslSkippedQSOs or cause == LoTWUploadCause::tqslFailed)
-                == (size(exitCode) == 1)
+            (cause == LoTWUploadCause::tqslFailed) == (size(exitCode) == 1)
         }
     }
 
