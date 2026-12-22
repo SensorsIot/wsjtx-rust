@@ -375,7 +375,7 @@ package WsjtRustShackLogRequirements {
         @CoderChoice {
             what = "the fault of a last record without <eor> that also lacks a required field";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -571,7 +571,7 @@ package WsjtRustShackLogRequirements {
             what = "WSJT-X sends a QSO to its UDP server also when the write to its log failed; "
                 + "the shack gives the external log only a QSO it has logged ('CL-112-05').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-040-01'> 'The links to the external logs' {

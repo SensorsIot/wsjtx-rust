@@ -117,6 +117,7 @@ package WsjtRustShackLog {
         }
         attribute firstLine : String = "wsjt-rust shack log" {
             doc /* The first line written. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute formerFirstLine : String = "WSTX-Rust shack log" {
             doc /* The first line the program wrote under its former name, only read. */
@@ -351,6 +352,7 @@ package WsjtRustShackLog {
         attribute pulseSeconds : Integer = 15;
         attribute instanceName : String = "wsjt-rust" {
             doc /* The program name. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute udpTargetsMax : Integer = 16;
         attribute decodeHoldShare : Real = 0.6 {

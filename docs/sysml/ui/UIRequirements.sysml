@@ -951,7 +951,7 @@ package WsjtRustUIRequirements {
             what = "the name of the file an export gives the browser: wsjt-rust_log.adi for the "
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def ShackSettingsSection {

@@ -307,7 +307,7 @@ package WsjtRustBandPictureRequirements {
                 + "(mqtt.pskreporter.info), its topics pskr/filter/v2 and its page, by which a / "
                 + "in a callsign is written as . in the topic; ISRG Root X1 and X2";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     state def FeedLife {

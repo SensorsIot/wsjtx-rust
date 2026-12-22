@@ -234,7 +234,7 @@ package WsjtRustShackRequirements {
             what = "by which means the PC shows the log file read error, as long as the operator "
                 + "sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -525,7 +525,7 @@ package WsjtRustShackRequirements {
             what = "the largest request target and header section the listener takes, as the "
                 + "HTTP library gives them";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
@@ -734,7 +734,7 @@ package WsjtRustShackRequirements {
                 + "crates/ui/page/manifest.webmanifest; crates/ui/page/icon_192.png; "
                 + "crates/ui/page/icon_512.png";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-003-007'> 'The BrowserPage, its files and their build' {
@@ -790,7 +790,7 @@ package WsjtRustShackRequirements {
              A socket that does not take a message within outputMs is closed; one closed for
              its silence or its output ends without a close message. No socket ends for its age.
              A slow socket delays no other. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-005'> 'The sockets, their values and events, and their bounds' {
@@ -1012,7 +1012,7 @@ package WsjtRustShackRequirements {
                 + "crates/ui/page/icon_512.png";
         }
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
