@@ -1,16 +1,17 @@
 //! The far end of the operator link: an HTTP/1.1 client and a WebSocket client (RFC 9112, RFC
 //! 6455), written for the tests, so that the product's HTTP is judged by another.
 
+use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::channel;
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
 use std::time::Duration;
 
 use super::json::Json;
-use super::{HANGS, SILENCE};
+use super::HANGS;
 
 /// What an HTTP connection reads from and writes to.
 pub trait Wire: Read + Write + Send {}
@@ -326,10 +327,123 @@ pub fn opening(origin: &str, path: &str, subprotocol: &str) -> Request {
 pub const ACCEPT: &str = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=";
 
 /// The socket of a BrowserPage.
-pub struct Socket {
-    stream: Arc<Mutex<TcpStream>>,
-    arrived: Receiver<Arrived>,
-    answers_pings: Arc<AtomicBool>,
+pub struct Socket(Arc<PageEnd>);
+
+/// The page's end of a socket: its connection and what has arrived over it.
+struct PageEnd {
+    stream: Mutex<TcpStream>,
+    answers_pings: AtomicBool,
+    pings: AtomicU64,
+    inbox: Mutex<Inbox>,
+    came: Condvar,
+}
+
+#[derive(Default)]
+struct Inbox {
+    waiting: VecDeque<Arrived>,
+    /// How many have arrived so far; a pong is none of them.
+    count: u64,
+    /// The last of the test's own pings that was answered, and `count` at its pong.
+    answered: Option<(u64, u64)>,
+    ended: bool,
+}
+
+impl PageEnd {
+    /// Takes in what one frame gives; false at the end of the connection.
+    fn take(&self, frame: Option<(u8, Vec<u8>)>) -> bool {
+        let arrived = match frame {
+            Some((PONG, payload)) => {
+                // A pong to no ping of ours says nothing.
+                if let Ok(ping) = payload.try_into().map(u64::from_be_bytes) {
+                    let mut inbox = self.inbox.lock().expect("the inbox");
+                    inbox.answered = Some((ping, inbox.count));
+                    self.came.notify_all();
+                }
+                return true;
+            }
+            Some((PING, payload)) => {
+                // Answered before it is given on, so that a ping of the test's own goes out after.
+                if self.answers_pings.load(Ordering::SeqCst) {
+                    // A connection that has ended takes none; the next read tells it.
+                    let _ = self.write(PONG, &payload);
+                }
+                Arrived::Ping
+            }
+            Some((TEXT, payload)) => Arrived::Text(String::from_utf8(payload).expect("UTF-8")),
+            Some((CLOSE, payload)) => Arrived::Close(
+                payload
+                    .get(..2)
+                    .map(|code| u16::from_be_bytes([code[0], code[1]])),
+            ),
+            Some(_) => Arrived::Binary,
+            None => Arrived::Ended,
+        };
+        let goes_on = arrived != Arrived::Ended;
+        let mut inbox = self.inbox.lock().expect("the inbox");
+        inbox.ended = !goes_on;
+        inbox.count += 1;
+        inbox.waiting.push_back(arrived);
+        self.came.notify_all();
+        goes_on
+    }
+
+    fn write(&self, opcode: u8, payload: &[u8]) -> io::Result<()> {
+        write_frame(
+            &mut self.stream.lock().expect("the socket"),
+            opcode,
+            payload,
+        )
+    }
+
+    /// Sends a ping and waits for its pong: how many had arrived by then, or None once the
+    /// connection has ended.
+    #[track_caller]
+    fn round_trip(&self) -> Option<u64> {
+        let ping = self.pings.fetch_add(1, Ordering::SeqCst) + 1;
+        // A connection that has ended takes none; its end arrives.
+        let _ = self.write(PING, &ping.to_be_bytes());
+        let answered = |inbox: &Inbox| inbox.answered.filter(|(of, _)| *of == ping);
+        let inbox = self.inbox.lock().expect("the inbox");
+        let (inbox, _) = self
+            .came
+            .wait_timeout_while(inbox, HANGS, |i| !i.ended && answered(i).is_none())
+            .expect("the inbox");
+        let count = answered(&inbox).map(|(_, count)| count);
+        assert!(count.is_some() || inbox.ended, "the ping is answered");
+        count.filter(|_| !inbox.ended)
+    }
+
+    /// Waits until the link has worked off all it was given before the call and what it sent has
+    /// arrived, or the connection has ended.
+    ///
+    /// The link answers a ping before it sends more, sends all that is due at the time on the
+    /// clock, and only then takes in the changes it was given. So what was given before a ping is
+    /// taken in after its pong at the latest and arrives before the pong of the ping after the
+    /// next; a round trip that brings something may leave more, and the count begins anew.
+    #[track_caller]
+    fn settle(&self) {
+        let (mut before, mut quiet) = (None, 0);
+        while quiet < 2 {
+            let Some(count) = self.round_trip() else {
+                return;
+            };
+            quiet = if before == Some(count) { quiet + 1 } else { 0 };
+            before = Some(count);
+        }
+    }
+}
+
+/// A socket to settle whoever holds it; nothing happens once it is gone.
+pub struct Settling(Weak<PageEnd>);
+
+impl Settling {
+    /// `Socket::settle`.
+    #[track_caller]
+    pub fn settle(&self) {
+        if let Some(end) = self.0.upgrade() {
+            end.settle();
+        }
+    }
 }
 
 impl Socket {
@@ -337,52 +451,38 @@ impl Socket {
     #[track_caller]
     pub fn open(address: &str, request: &Request) -> Result<Self, Answer> {
         let (stream, waiting) = upgrade(address, request)?;
-        let answers_pings = Arc::new(AtomicBool::new(true));
-        let (give, arrived) = channel();
         let mut from = stream.try_clone().expect("the reading end");
         from.set_read_timeout(None).expect("no time limit");
-        let stream = Arc::new(Mutex::new(stream));
-        let (to, pongs) = (stream.clone(), answers_pings.clone());
+        let end = Arc::new(PageEnd {
+            stream: Mutex::new(stream),
+            answers_pings: AtomicBool::new(true),
+            pings: AtomicU64::new(0),
+            inbox: Mutex::default(),
+            came: Condvar::new(),
+        });
+        let reads = end.clone();
         thread::spawn(move || {
             let mut incoming = Incoming::new(waiting);
-            loop {
-                let frame = match read_frame(&mut from, &mut incoming) {
-                    Some((PING, payload)) => {
-                        if pongs.load(Ordering::SeqCst) {
-                            // A connection that has ended takes none; the next read tells it.
-                            let _ =
-                                write_frame(&mut to.lock().expect("the socket"), PONG, &payload);
-                        }
-                        Arrived::Ping
-                    }
-                    Some((TEXT, payload)) => {
-                        Arrived::Text(String::from_utf8(payload).expect("UTF-8"))
-                    }
-                    Some((CLOSE, payload)) => Arrived::Close(
-                        payload
-                            .get(..2)
-                            .map(|code| u16::from_be_bytes([code[0], code[1]])),
-                    ),
-                    Some((PONG, _)) => continue,
-                    Some(_) => Arrived::Binary,
-                    None => Arrived::Ended,
-                };
-                let last = frame == Arrived::Ended;
-                if give.send(frame).is_err() || last {
-                    return;
-                }
-            }
+            while reads.take(read_frame(&mut from, &mut incoming)) {}
         });
-        Ok(Socket {
-            stream,
-            arrived,
-            answers_pings,
-        })
+        Ok(Socket(end))
     }
 
     /// From now on a ping gets no answer, or gets one again.
     pub fn answer_pings(&self, answered: bool) {
-        self.answers_pings.store(answered, Ordering::SeqCst);
+        self.0.answers_pings.store(answered, Ordering::SeqCst);
+    }
+
+    /// Waits until the link has worked off all it was given and what it sent has arrived: at the
+    /// time on the clock nothing more comes. What has arrived stays for the reads after it.
+    #[track_caller]
+    pub fn settle(&self) {
+        self.0.settle();
+    }
+
+    /// The same for another holder.
+    pub fn settling(&self) -> Settling {
+        Settling(Arc::downgrade(&self.0))
     }
 
     #[track_caller]
@@ -397,27 +497,30 @@ impl Socket {
 
     #[track_caller]
     fn frame(&self, opcode: u8, payload: &[u8]) {
-        write_frame(
-            &mut self.stream.lock().expect("the socket"),
-            opcode,
-            payload,
-        )
-        .expect("the message goes out");
+        let sent = self.0.write(opcode, payload);
+        sent.expect("the message goes out");
     }
 
-    /// The next that comes.
+    /// The next that comes; Ended again and again once the connection has ended.
     #[track_caller]
     pub fn next(&self) -> Arrived {
-        self.arrived.recv_timeout(HANGS).expect("something comes")
+        let inbox = self.0.inbox.lock().expect("the inbox");
+        let (mut inbox, _) = self
+            .0
+            .came
+            .wait_timeout_while(inbox, HANGS, |i| i.waiting.is_empty() && !i.ended)
+            .expect("the inbox");
+        let next = inbox.waiting.pop_front();
+        assert!(next.is_some() || inbox.ended, "something comes");
+        next.unwrap_or(Arrived::Ended)
     }
 
-    /// The next that comes within SILENCE.
-    pub fn next_soon(&self) -> Option<Arrived> {
-        match self.arrived.recv_timeout(SILENCE) {
-            Ok(arrived) => Some(arrived),
-            Err(RecvTimeoutError::Timeout) => None,
-            Err(RecvTimeoutError::Disconnected) => Some(Arrived::Ended),
-        }
+    /// Everything that comes at the time on the clock, once the link has settled.
+    #[track_caller]
+    pub fn arrived_settled(&self) -> Vec<Arrived> {
+        self.settle();
+        let mut inbox = self.0.inbox.lock().expect("the inbox");
+        inbox.waiting.drain(..).collect()
     }
 
     /// The next text message, as JSON; the pings before it are passed over.
@@ -443,11 +546,12 @@ impl Socket {
         }
     }
 
-    /// Every message that comes until none comes for SILENCE.
+    /// Every message that comes at the time on the clock, once the link has settled; the socket is
+    /// still open.
     #[track_caller]
-    pub fn messages_until_silence(&self) -> Vec<Json> {
+    pub fn messages_settled(&self) -> Vec<Json> {
         let mut messages = Vec::new();
-        while let Some(arrived) = self.next_soon() {
+        for arrived in self.arrived_settled() {
             match arrived {
                 Arrived::Text(text) => messages.push(Json::read(&text)),
                 Arrived::Ping => {}
@@ -472,25 +576,35 @@ impl Socket {
 
 impl Drop for Socket {
     fn drop(&mut self) {
-        if let Ok(stream) = self.stream.lock() {
+        if let Ok(stream) = self.0.stream.lock() {
             let _ = stream.shutdown(Shutdown::Both);
         }
     }
 }
 
-/// A socket whose BrowserPage takes nothing: it is open, and nothing of it is read.
-pub struct StuckSocket(TcpStream);
+/// A socket whose BrowserPage takes nothing: it is open, and nothing of it is read but by
+/// `send_taken`.
+pub struct StuckSocket(TcpStream, Incoming);
 
 impl StuckSocket {
     #[track_caller]
     pub fn open(address: &str, request: &Request) -> Self {
-        let (stream, _) = upgrade(address, request).expect("the socket opens");
-        StuckSocket(stream)
+        let (stream, waiting) = upgrade(address, request).expect("the socket opens");
+        StuckSocket(stream, Incoming::new(waiting))
     }
 
+    /// Sends a message and returns once the link has taken it: it reads until the pong of a ping
+    /// sent after it, and nothing from then on.
     #[track_caller]
-    pub fn send(&mut self, text: &str) {
+    pub fn send_taken(&mut self, text: &str) {
         write_frame(&mut self.0, TEXT, text.as_bytes()).expect("the message goes out");
+        write_frame(&mut self.0, PING, b"taken").expect("the ping goes out");
+        loop {
+            let frame = read_frame(&mut self.0, &mut self.1).expect("the socket stays open");
+            if frame == (PONG, b"taken".to_vec()) {
+                return;
+            }
+        }
     }
 
     /// Whether the far end has closed the connection: a write into it fails.
@@ -501,8 +615,7 @@ impl StuckSocket {
 
     /// Takes all that still comes, and tells whether a close message is among it.
     pub fn drains_to_a_close_message(mut self) -> bool {
-        let mut incoming = Incoming::new(Vec::new());
-        while let Some((opcode, _)) = read_frame(&mut self.0, &mut incoming) {
+        while let Some((opcode, _)) = read_frame(&mut self.0, &mut self.1) {
             if opcode == CLOSE {
                 return true;
             }

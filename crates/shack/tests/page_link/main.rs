@@ -83,13 +83,18 @@ impl LinkedPage {
         }
     }
 
-    /// A mark kept on the window: gone once the page has loaded itself again.
+    /// A mark kept on the window: gone once the page has loaded itself again, and no longer valid
+    /// from the moment it begins to.
     pub fn mark(&mut self) {
-        self.eval("window.wstxTestMark = 1");
+        self.eval(
+            "window.wstxTestMark = 1; window.wstxTestLeaves = false; \
+             window.navigation.addEventListener('navigate', () => { window.wstxTestLeaves = true; }); 1",
+        );
     }
 
     pub fn marked(&mut self) -> bool {
-        self.eval("window.wstxTestMark === 1") == Json::Bool(true)
+        self.eval("window.wstxTestMark === 1 && window.wstxTestLeaves === false")
+            == Json::Bool(true)
     }
 }
 

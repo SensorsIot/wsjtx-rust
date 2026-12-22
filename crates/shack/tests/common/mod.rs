@@ -26,23 +26,20 @@ pub mod signal;
 pub mod uis;
 pub mod web;
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
-use std::sync::Arc;
-use std::thread;
+use std::sync::{Arc, Mutex};
+use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
-use wstx_shack::{OperatorLink, PassedTimeMs, PassedTimeSeam, ShackTimeSeam};
+use wstx_shack::{PassedTimeMs, PassedTimeSeam, ShackTimeSeam};
 use wstx_shacktime::{CurrentTimeMs, PcTimeSeam, TimeOfDayMs};
 
 /// The longest a test waits for what must come: a protection against hanging, never a
 /// requirement.
 pub const HANGS: Duration = Duration::from_secs(60);
-
-/// How long a test looks for what must not come: several looks of the link's threads at the passed
-/// time. A shorter or longer time never makes a correct product fail.
-pub const SILENCE: Duration = Duration::from_millis(5 * OperatorLink::RUN_INTERVAL_MS);
 
 /// Noon UTC, the start of an even FT8 and FT4 period, in ms since the Unix epoch.
 pub const T0: i64 = 1_797_249_600_000;
@@ -85,23 +82,49 @@ pub fn wait_until(what: &str, mut holds: impl FnMut() -> bool) {
     wait_for(what, || holds().then_some(()));
 }
 
-/// The one clock of a test: the time of day of the PC and the passed time, stepped together.
+/// The one clock of a test: the time of day of the PC and the passed time, stepped together. It
+/// keeps which threads read the passed time and how often, so that a test can wait until a thread
+/// of the shack has seen a step.
 #[derive(Clone)]
-pub struct TestClock(Arc<AtomicI64>);
+pub struct TestClock(Arc<ClockState>);
+
+struct ClockState {
+    now: AtomicI64,
+    /// The time each thread read last, and how often in a row it read that time.
+    readers: Mutex<HashMap<ThreadId, (i64, u64)>>,
+}
 
 impl TestClock {
     pub fn at(time_of_day_ms: i64) -> Self {
-        TestClock(Arc::new(AtomicI64::new(time_of_day_ms)))
+        TestClock(Arc::new(ClockState {
+            now: AtomicI64::new(time_of_day_ms),
+            readers: Mutex::default(),
+        }))
     }
 
     pub fn now(&self) -> i64 {
-        self.0.load(Ordering::SeqCst)
+        self.0.now.load(Ordering::SeqCst)
     }
 
     /// Goes on by this many ms.
     pub fn step(&self, ms: i64) {
         assert!(ms >= 0, "time never goes back");
-        self.0.fetch_add(ms, Ordering::SeqCst);
+        self.0.now.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    /// The threads that have read the passed time so far.
+    pub fn readers(&self) -> HashSet<ThreadId> {
+        let readers = self.0.readers.lock().expect("the readers");
+        readers.keys().copied().collect()
+    }
+
+    /// How often the thread has read the passed time as it is now.
+    pub fn reads_now(&self, thread: ThreadId) -> u64 {
+        let readers = self.0.readers.lock().expect("the readers");
+        match readers.get(&thread) {
+            Some((at, reads)) if *at == self.now() => *reads,
+            _ => 0,
+        }
     }
 
     /// Goes on to this time of day.
@@ -112,7 +135,14 @@ impl TestClock {
 
 impl PassedTimeSeam for TestClock {
     fn read(&self) -> PassedTimeMs {
-        PassedTimeMs(self.now() - T0)
+        let mut readers = self.0.readers.lock().expect("the readers");
+        let now = self.now();
+        let (at, reads) = readers.entry(thread::current().id()).or_insert((now, 0));
+        if *at != now {
+            (*at, *reads) = (now, 0);
+        }
+        *reads += 1;
+        PassedTimeMs(now - T0)
     }
 }
 

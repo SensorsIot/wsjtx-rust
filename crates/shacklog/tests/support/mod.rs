@@ -427,6 +427,42 @@ impl Drop for Link {
     }
 }
 
+/// Another UDP, passed through unchanged, which counts the datagrams its links give the shack log:
+/// the sign that a datagram sent to it has been taken.
+pub struct TakenUdp {
+    pub inner: Box<dyn UdpSeam>,
+    pub taken: Rc<Cell<usize>>,
+}
+
+struct TakenOpening(Box<dyn UdpOpening>, Rc<Cell<usize>>);
+
+struct TakenLink(Box<dyn UdpLink>, Rc<Cell<usize>>);
+
+impl UdpSeam for TakenUdp {
+    fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
+        let opening = self.inner.open(opening);
+        Box::new(TakenOpening(opening, self.taken.clone()))
+    }
+}
+
+impl UdpOpening for TakenOpening {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
+        let link = self.0.ended()?;
+        Some(link.map(|link| Box::new(TakenLink(link, self.1.clone())) as Box<dyn UdpLink>))
+    }
+}
+
+impl UdpLink for TakenLink {
+    fn send(&mut self, datagram: &[u8]) -> io::Result<()> {
+        self.0.send(datagram)
+    }
+    fn received(&mut self) -> Vec<Vec<u8>> {
+        let datagrams = self.0.received();
+        self.1.set(self.1.get() + datagrams.len());
+        datagrams
+    }
+}
+
 impl Udp {
     pub fn events(&self) -> Vec<UdpEvent> {
         self.0.borrow().events.clone()
@@ -717,6 +753,8 @@ pub struct Bench {
 pub struct PcSeams {
     /// OperatingSystemUdp in place of the UDP TestFake.
     pub udp: bool,
+    /// How many datagrams the shack log has taken from the PC's UDP ('TakenUdp').
+    pub udp_taken: Rc<Cell<usize>>,
     /// OperatingSystemTqsl, and an UploadFolder on this folder, in place of their TestFakes.
     pub tqsl_upload_folder: Option<PathBuf>,
     /// The real settings in place of their TestFake.
@@ -867,7 +905,10 @@ impl Bench {
                 inner: self.log_folder(),
             }),
             udp: match self.pc.udp {
-                true => Box::new(OperatingSystemUdp::new()),
+                true => Box::new(TakenUdp {
+                    inner: Box::new(OperatingSystemUdp::new()),
+                    taken: self.pc.udp_taken.clone(),
+                }),
                 false => Box::new(self.udp.clone()),
             },
             tqsl: match &self.pc.tqsl_upload_folder {

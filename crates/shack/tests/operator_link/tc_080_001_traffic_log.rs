@@ -25,10 +25,10 @@ fn line(at: i64, browser_page: u64, bytes: usize) -> TrafficLine {
     }
 }
 
-/// The texts that come until none comes for SILENCE.
+/// The texts among all that come at the time on the clock.
 fn texts(socket: &Socket) -> Vec<String> {
     let mut texts = Vec::new();
-    while let Some(arrived) = socket.next_soon() {
+    for arrived in socket.arrived_settled() {
         match arrived {
             Arrived::Text(text) => texts.push(text),
             Arrived::Ping => {}

@@ -289,7 +289,7 @@ fn a_change_of_a_value_goes_to_the_socket_once() {
         message.at(&["values"]).clone(),
         Json::read(r#"{"band":"20m"}"#)
     );
-    for mut more in socket.messages_until_silence() {
+    for mut more in socket.messages_settled() {
         if *more.at(&["type"]) == Json::text("values") {
             panic!("the change once: {more:?}");
         }

@@ -47,6 +47,15 @@ fn step(link: &TestLink) {
     thread::sleep(Duration::from_millis(real as u64));
 }
 
+/// Both pages are still open, and all that goes out to them at the time on the clock has: the
+/// bytes counted then are those of two pages, whole.
+#[track_caller]
+fn all_carried(pages: &[Socket; 2]) {
+    for page in pages {
+        page.messages_settled();
+    }
+}
+
 /// The bytes of the link byte log of messages that went out after `from`, to `to`.
 fn bytes_between(link: &TestLink, from: i64, to: i64) -> usize {
     let lines = link.traffic.0.lock().expect("the lines");
@@ -100,6 +109,7 @@ fn two_pages_at_thin_on_a_busy_band_stay_within_thin_bytes_per_second() {
     let from = link.clock.now();
     let until = from + MEASUREMENT_SECONDS * 1000;
     busy_band(&link, until);
+    all_carried(&pages);
     let bytes = bytes_between(&link, from, until);
     let budget = THIN_BYTES_PER_SECOND as usize * MEASUREMENT_SECONDS as usize;
     assert!(
@@ -115,7 +125,7 @@ fn two_pages_at_thin_on_a_busy_band_stay_within_thin_bytes_per_second() {
 #[test]
 fn two_idle_pages_at_off_stay_within_idle_bytes_per_second() {
     let link = TestLink::start();
-    let _pages = two_pages(&link);
+    let pages = two_pages(&link);
     let from = link.clock.now();
     let until = from + MEASUREMENT_SECONDS * 1000;
     let mut first_sample = 0;
@@ -125,6 +135,7 @@ fn two_idle_pages_at_off_stay_within_idle_bytes_per_second() {
         first_sample += 512;
         step(&link);
     }
+    all_carried(&pages);
     let bytes = bytes_between(&link, from, until);
     let budget = IDLE_BYTES_PER_SECOND as usize * MEASUREMENT_SECONDS as usize;
     assert!(
@@ -146,7 +157,7 @@ fn a_value_changed_is_shown_within_status_shown_ms() {
     }
     busy_band(&link, T0 + 15_000);
     for page in &pages {
-        while page.next_soon().is_some() {}
+        page.messages_settled();
     }
     // From here the clock goes with the real time.
     let (clock, from) = (link.clock.clone(), link.clock.now());

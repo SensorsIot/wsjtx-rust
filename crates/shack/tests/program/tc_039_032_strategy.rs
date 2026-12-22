@@ -17,10 +17,10 @@ fn active(folder: &TestFolder) -> TestProgram {
 }
 
 #[track_caller]
-fn unchanged_and_not_kept(program: &TestProgram, folder_program: &std::path::Path) {
+fn unchanged_and_not_kept(program: &TestProgram) {
     program.run(PERIOD_MS);
     assert_eq!(program.selected_strategy(A).as_deref(), Some(DEFAULT));
-    assert_eq!(kept_record(folder_program, "A"), None, "no record written");
+    assert_eq!(program.record_kept("A"), None, "no record written");
 }
 
 // Proves: TC-039-032-P
@@ -49,7 +49,7 @@ fn the_selected_strategy_named_again_changes_nothing() {
     let folder = TestFolder::new();
     let program = active(&folder);
     let _answer = program.select_strategy(A, DEFAULT);
-    unchanged_and_not_kept(&program, &program.program_directory);
+    unchanged_and_not_kept(&program);
 }
 
 // Proves: TC-039-032-N
@@ -59,10 +59,10 @@ fn an_unknown_name_changes_nothing() {
     let folder = TestFolder::new();
     let program = active(&folder);
     let _answer = program.select_strategy(A, "Nobody's");
-    unchanged_and_not_kept(&program, &program.program_directory);
+    unchanged_and_not_kept(&program);
     // A name differs also in its case alone: only the exact name is held.
     let _answer = program.select_strategy(A, "default");
-    unchanged_and_not_kept(&program, &program.program_directory);
+    unchanged_and_not_kept(&program);
 }
 
 // Proves: TC-039-032-P

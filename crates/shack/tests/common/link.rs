@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::sync::{Arc, Mutex};
+use std::thread::ThreadId;
 
 use wstx_settings::StationLetter;
 use wstx_shack::{
@@ -11,8 +12,8 @@ use wstx_shack::{
 
 use super::json::Json;
 use super::uis::TestUis;
-use super::web::{self, Answer, Request, Socket};
-use super::{TestClock, TestFolder, T0};
+use super::web::{self, Answer, Request, Settling, Socket};
+use super::{wait_until, TestClock, TestFolder, T0};
 
 /// The commit of the program under test, as a build has it.
 pub const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -81,6 +82,7 @@ impl Setup {
             uis,
             clock: clock.clone(),
             traffic,
+            sockets: Mutex::default(),
         })
     }
 }
@@ -91,6 +93,8 @@ pub struct TestLink {
     pub uis: Arc<TestUis>,
     pub clock: TestClock,
     pub traffic: FakeTrafficLog,
+    /// The sockets opened by `socket`.
+    sockets: Mutex<Vec<Settling>>,
 }
 
 impl TestLink {
@@ -151,7 +155,18 @@ impl TestLink {
     /// A socket at its opening: nothing of it is read yet.
     #[track_caller]
     pub fn socket(&self) -> Socket {
-        Socket::open(&self.address(), &self.opening()).expect("the socket opens")
+        let socket = Socket::open(&self.address(), &self.opening()).expect("the socket opens");
+        let mut sockets = self.sockets.lock().expect("the sockets");
+        sockets.push(socket.settling());
+        socket
+    }
+
+    /// Every socket of `socket` has settled.
+    #[track_caller]
+    fn settle(&self) {
+        for socket in self.sockets.lock().expect("the sockets").iter() {
+            socket.settle();
+        }
     }
 
     /// A socket whose opening is over, with the messages of the opening.
@@ -169,12 +184,46 @@ impl TestLink {
         }
     }
 
-    /// The clock goes on by `ms`, and the link's threads have seen it.
+    /// The clock goes on by `ms`: what was given before is worked off at the time before the step,
+    /// and every socket has settled at the time after it.
+    #[track_caller]
     pub fn pass(&self, ms: i64) {
+        self.settle();
         self.clock.step(ms);
-        std::thread::sleep(std::time::Duration::from_millis(
-            3 * OperatorLink::RUN_INTERVAL_MS,
-        ));
+        self.settle();
+    }
+
+    /// How many messages went out to the socket of this number, by the link byte log.
+    pub fn messages_to(&self, browser_page: u64) -> usize {
+        let lines = self.traffic.0.lock().expect("the lines");
+        let of_page = lines.iter().filter(|l| l.browser_page == browser_page);
+        of_page.count()
+    }
+
+    /// The number of the socket opened last, by the link byte log.
+    pub fn last_page(&self) -> u64 {
+        let lines = self.traffic.0.lock().expect("the lines");
+        let pages = lines.iter().map(|l| l.browser_page);
+        pages.max().expect("a message to a page")
+    }
+
+    /// Waits until the socket of this number, which `thread` of the link runs, holds output that
+    /// its page does not take: the thread looks at the clock again and again and sends nothing
+    /// more. A socket with a message to send sends it within three looks; the looks beyond them
+    /// are for the bytes still on their way into the connection's buffers.
+    #[track_caller]
+    pub fn wait_output_held(&self, thread: ThreadId, browser_page: u64) {
+        const LOOKS: u64 = 20;
+        let mut from = self.clock.reads_now(thread);
+        let mut sent = self.messages_to(browser_page);
+        wait_until("the output held", || {
+            let looks = self.clock.reads_now(thread);
+            let now = self.messages_to(browser_page);
+            if now != sent {
+                (sent, from) = (now, looks);
+            }
+            looks >= from + LOOKS
+        });
     }
 
     /// The socket asks this detail of the station's waterfall, and has its answer.

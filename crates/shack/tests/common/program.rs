@@ -15,6 +15,7 @@
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
 //!   step waits for the shack's threads to follow it.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -23,8 +24,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::thread;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Socket, Type};
@@ -996,16 +997,70 @@ pub struct TestPace {
     /// The rounds a held thread may still take ('let_one_round').
     passes: Mutex<BTreeMap<String, u32>>,
     changed: Condvar,
-    /// Each thread's rounds so far, and when it last came.
-    rounds: Mutex<BTreeMap<String, (u64, Instant)>>,
+    rounds: Arc<Rounds>,
+}
+
+/// The rounds of the threads, by their names.
+#[derive(Default)]
+struct Rounds {
+    of: Mutex<BTreeMap<String, Round>>,
     came: Condvar,
 }
 
-/// A thread that has not come for this long has ended, or is busy for longer than a step: the
-/// clock does not wait for it.
-const ROUND_GONE: Duration = Duration::from_millis(500);
-/// The longest a step of the clock waits for the threads.
-const STEP_WAIT_MAX: Duration = Duration::from_millis(250);
+#[derive(Default)]
+struct Round {
+    begun: u64,
+    /// The thread that takes them; none once it has ended.
+    on: Option<ThreadId>,
+}
+
+/// Stands in the thread's own storage, which the PC drops as the thread ends, however it ends.
+struct RoundsEnd {
+    rounds: Weak<Rounds>,
+    name: String,
+    thread: ThreadId,
+}
+
+impl Drop for RoundsEnd {
+    fn drop(&mut self) {
+        let Some(rounds) = self.rounds.upgrade() else {
+            return;
+        };
+        if let Some(round) = lock(&rounds.of).get_mut(&self.name) {
+            // The name may be another thread's already.
+            if round.on == Some(self.thread) {
+                round.on = None;
+            }
+        }
+        rounds.came.notify_all();
+    }
+}
+
+thread_local! {
+    static ROUNDS_ENDS: RefCell<Vec<RoundsEnd>> = const { RefCell::new(Vec::new()) };
+}
+
+impl Rounds {
+    /// The thread of this name begins a round, on the thread that calls.
+    fn begin(self: &Arc<Self>, name: &str) {
+        let thread = thread::current().id();
+        let is_new = {
+            let mut of = lock(&self.of);
+            let round = of.entry(name.to_owned()).or_default();
+            round.begun += 1;
+            round.on.replace(thread) != Some(thread)
+        };
+        if is_new {
+            let end = RoundsEnd {
+                rounds: Arc::downgrade(self),
+                name: name.to_owned(),
+                thread,
+            };
+            ROUNDS_ENDS.with(|ends| ends.borrow_mut().push(end));
+        }
+        self.came.notify_all();
+    }
+}
 
 fn thread_name(thread: ShackThread) -> String {
     format!("{thread:?}")
@@ -1013,32 +1068,58 @@ fn thread_name(thread: ShackThread) -> String {
 
 impl TestPace {
     /// Takes the step of the clock, then waits until every thread that runs and is not held has
-    /// begun a new round, which reads the clock after the step; at most STEP_WAIT_MAX. With no
-    /// such thread the step takes its own length in real time.
-    fn follow(&self, step_ms: i64, step: impl FnOnce()) {
+    /// begun a new round, which reads the clock after the step, or has ended, or until the shack
+    /// is `over`: its threads begin no more rounds then, and may wait for each other's end. With
+    /// no thread to wait for the step takes its own length in real time.
+    #[track_caller]
+    pub fn follow(&self, step_ms: i64, step: impl FnOnce(), over: impl Fn() -> bool) {
+        if let Err(threads) = self.try_follow(step_ms, step, over) {
+            panic!("no round after a step of the clock: {threads:?}");
+        }
+    }
+
+    /// The same; the threads that have begun no round within HANGS, where there are any.
+    fn try_follow(
+        &self,
+        step_ms: i64,
+        step: impl FnOnce(),
+        over: impl Fn() -> bool,
+    ) -> Result<(), Vec<String>> {
         step();
-        let held = lock(&self.held).clone();
         let started = Instant::now();
-        let rounds = lock(&self.rounds);
+        let held = lock(&self.held).clone();
+        let mut rounds = lock(&self.rounds.of);
         let before: Vec<(String, u64)> = rounds
             .iter()
-            .filter(|(name, (_, at))| !held.contains(*name) && at.elapsed() < ROUND_GONE)
-            .map(|(name, (count, _))| (name.clone(), *count))
+            .filter(|(name, round)| round.on.is_some() && !held.contains(*name))
+            .map(|(name, round)| (name.clone(), round.begun))
             .collect();
-        if before.is_empty() {
+        if before.is_empty() || over() {
             drop(rounds);
             thread::sleep(Duration::from_millis(step_ms as u64));
-            return;
+            return Ok(());
         }
-        let followed = |now: &BTreeMap<String, (u64, Instant)>| {
-            before.iter().all(|(name, count)| now[name].0 > *count)
+        let behind = |now: &BTreeMap<String, Round>| -> Vec<String> {
+            let mut behind = before.clone();
+            behind.retain(|(name, begun)| now[name].begun == *begun && now[name].on.is_some());
+            behind.into_iter().map(|(name, _)| name).collect()
         };
-        let _ = self
-            .came
-            .wait_timeout_while(rounds, STEP_WAIT_MAX, |now| {
-                !followed(now) && started.elapsed() < STEP_WAIT_MAX
-            })
-            .unwrap_or_else(|p| p.into_inner());
+        loop {
+            let waited = behind(&rounds);
+            if waited.is_empty() || over() {
+                return Ok(());
+            }
+            if started.elapsed() >= HANGS {
+                return Err(waited);
+            }
+            // A round or an end wakes it; `over` is looked at in between.
+            rounds = self
+                .rounds
+                .came
+                .wait_timeout(rounds, Duration::from_millis(20))
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
     }
 
     /// The thread waits before its next events until `release`.
@@ -1093,21 +1174,16 @@ impl TestPace {
 
     /// The rounds the thread has begun so far.
     pub fn rounds(&self, thread: ShackThread) -> u64 {
-        lock(&self.rounds)
+        lock(&self.rounds.of)
             .get(&thread_name(thread))
-            .map_or(0, |round| round.0)
+            .map_or(0, |round| round.begun)
     }
 }
 
 impl ThreadPaceSeam for TestPace {
     fn before_events(&self, thread: ShackThread) {
         let name = thread_name(thread);
-        {
-            let mut rounds = lock(&self.rounds);
-            let round = rounds.entry(name.clone()).or_insert((0, Instant::now()));
-            *round = (round.0 + 1, Instant::now());
-        }
-        self.came.notify_all();
+        self.rounds.begin(&name);
         let mut held = lock(&self.held);
         while held.contains(&name) {
             if self.pass_once(&name) {
@@ -1439,6 +1515,27 @@ pub struct TestStorage {
     files: FileStorage,
     web_bind: String,
     pub hold: Arc<AtomicBool>,
+    keepings: Arc<Keepings>,
+}
+
+/// How many keepings the settings have asked for, and how many of them the files have ended.
+#[derive(Default)]
+pub struct Keepings {
+    begun: AtomicUsize,
+    ended: AtomicUsize,
+}
+
+impl Keepings {
+    /// What `read` gives of the files where no keeping ran from its beginning to its end; none
+    /// where one did.
+    pub fn read_between<T>(&self, read: impl FnOnce() -> T) -> Option<T> {
+        let ended = self.ended.load(Ordering::SeqCst);
+        if self.begun.load(Ordering::SeqCst) != ended {
+            return None;
+        }
+        let found = read();
+        (self.begun.load(Ordering::SeqCst) == ended).then_some(found)
+    }
 }
 
 impl TestStorage {
@@ -1448,12 +1545,15 @@ impl TestStorage {
         ends: Sender<(KeepingId, KeepOutcome)>,
         hold: Arc<AtomicBool>,
         ends_held: Arc<AtomicUsize>,
+        keepings: Arc<Keepings>,
         web_bind: Option<String>,
     ) -> Self {
         let (own, kept) = mpsc::channel::<(KeepingId, KeepOutcome)>();
         let held = Arc::clone(&hold);
+        let counted = Arc::clone(&keepings);
         thread::spawn(move || {
             for end in kept {
+                counted.ended.fetch_add(1, Ordering::SeqCst);
                 if held.load(Ordering::SeqCst) {
                     ends_held.fetch_add(1, Ordering::SeqCst);
                 }
@@ -1469,6 +1569,7 @@ impl TestStorage {
             files: FileStorage::new(program_directory, own),
             web_bind: web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port())),
             hold,
+            keepings,
         }
     }
 }
@@ -1501,6 +1602,7 @@ impl StorageSeam for TestStorage {
     }
 
     fn keep(&mut self, keeping: KeepingId, step: KeepStep) {
+        self.keepings.begun.fetch_add(1, Ordering::SeqCst);
         self.files.keep(keeping, step);
     }
 }
@@ -1632,6 +1734,7 @@ pub struct TestProgram {
     pub storage_hold: Arc<AtomicBool>,
     /// The ends of keepings that waited for `storage_hold`, so far.
     pub storage_ends_held: Arc<AtomicUsize>,
+    keepings: Arc<Keepings>,
     pub standard_output: Text,
     pub standard_error: Text,
     pub program_directory: PathBuf,
@@ -1697,6 +1800,7 @@ impl TestProgram {
         };
         let storage_hold: Arc<AtomicBool> = Arc::default();
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
+        let keepings: Arc<Keepings> = Arc::default();
         let standard_output = Text::default();
         let standard_error = Text::default();
         let directory = start.program_directory.clone();
@@ -1709,6 +1813,7 @@ impl TestProgram {
                 (cat.clone(), flex.clone(), audio.clone(), audio.clone());
             let (session, tqsl, hold) = (session.clone(), tqsl.clone(), storage_hold.clone());
             let ends_held = storage_ends_held.clone();
+            let counted = keepings.clone();
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
             let storage_directory = directory.clone();
             let web_bind = start.web_bind.clone();
@@ -1748,6 +1853,7 @@ impl TestProgram {
                         ends,
                         hold,
                         ends_held,
+                        counted,
                         web_bind,
                     ))
                 }),
@@ -1798,6 +1904,7 @@ impl TestProgram {
             tqsl,
             storage_hold,
             storage_ends_held,
+            keepings,
             standard_output,
             standard_error,
             program_directory: directory,
@@ -1831,11 +1938,13 @@ impl TestProgram {
     /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
     /// shack has begun a round after it ('TestPace'). The threads wait in real time between their
     /// rounds, so a wait of the product in real time stays shorter than a step on the clock.
+    #[track_caller]
     pub fn run(&self, ms: i64) {
+        let over = || self.life() == ShackLife::Ended;
         let mut left = ms;
         while left > 0 {
             let step = left.min(STEP_MS);
-            self.pace.follow(step, || self.clock.step(step));
+            self.pace.follow(step, || self.clock.step(step), over);
             left -= step;
         }
     }
@@ -1867,11 +1976,20 @@ impl TestProgram {
         self.seen().changes.clone()
     }
 
-    /// What the UIs have shown up to now, every change the program sent before taken in.
+    /// What the UIs have shown up to now, every change the program sent before taken in, and those
+    /// it shows together whole: it sends them under one lock, which `has_station` waits for. What
+    /// comes after that wait may be the rest of such a group, or the beginning of the next; with
+    /// nothing after it, every group taken in is whole.
     fn seen(&self) -> MutexGuard<'_, Shown> {
         let mut shown = lock(&self.shown);
-        shown.take_in();
-        shown
+        loop {
+            let before = shown.changes.len();
+            let _ = self.uis.has_station(LETTERS[0]);
+            shown.take_in();
+            if shown.changes.len() == before {
+                return shown;
+            }
+        }
     }
 
     pub fn shack_value(&self, name: ShackValueName) -> Option<ShackValue> {
@@ -2172,6 +2290,18 @@ impl TestProgram {
             found.is_some()
         });
         found.expect("the settings read")
+    }
+
+    /// The record of the letter the settings files hold, read while no keeping runs: none means
+    /// that none was kept, not that a file is away for the moment.
+    pub fn record_kept(&self, letter: &str) -> Option<StationRecord> {
+        let mut found = None;
+        self.run_until("the settings files at rest", |p| {
+            let read = || kept_record(&p.program_directory, letter);
+            found = p.keepings.read_between(read);
+            found.is_some()
+        });
+        found.expect("the settings files read")
     }
 
     /// Waits until the stations are the first `offered` letters, at most six, and the first
@@ -2511,13 +2641,12 @@ impl TestProgram {
 
     /// The clock goes on until the shack has ended; then waits for the program's threads.
     pub fn run_to_end(&mut self) -> ExitCode {
-        let program = self.program.take().expect("the program");
         let limit = self.clock.now() + 4 * PERIOD_MS;
-        while program.life() != ShackLife::Ended {
+        while self.life() != ShackLife::Ended {
             assert!(self.clock.now() < limit, "the shack did not end");
             self.run(STEP_MS);
         }
-        program.wait()
+        self.program.take().expect("the program").wait()
     }
 
     /// The operator closes the program, and it ends.
@@ -2599,12 +2728,15 @@ impl Drop for TestProgram {
             self.tqsl.ends.store(true, Ordering::SeqCst);
             self.storage_hold.store(false, Ordering::SeqCst);
             self.cat.call_returns();
+            let over = || program.life() == ShackLife::Ended;
             for _ in 0..600 {
-                if program.life() == ShackLife::Ended {
+                if over() {
                     break;
                 }
-                self.clock.step(STEP_MS);
-                thread::sleep(Duration::from_millis(2));
+                let step = || self.clock.step(STEP_MS);
+                if self.pace.try_follow(STEP_MS, step, over).is_err() {
+                    break;
+                }
             }
         }
         if program.life() == ShackLife::Ended {

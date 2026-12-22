@@ -4,14 +4,13 @@
 //! The relay gives the page another build in the station.status of its new socket, as a new
 //! program would.
 
-use std::thread;
 use std::time::Instant;
 
 use wstx_settings::Json;
 use wstx_settings::StationLetter::A;
 use wstx_ui::StationValue;
 
-use crate::common::{HANGS, SILENCE};
+use crate::common::HANGS;
 use crate::{shows, swr_text, LinkedPage, FIRST_SWR, SHACK_TIME_SHOWN};
 
 const UPDATED: &str = "document.querySelector('[data-entry=\"shack_updated\"]') !== null";
@@ -41,11 +40,23 @@ fn other_build_seen(page: &mut LinkedPage) {
 /// passes, as the program's clock does.
 const TIME_STEP_MS: i64 = 5_000;
 
-/// Not reloaded for a while, as the shack's time goes on.
+/// The shack's time goes on by a step, and the page has worked off the station.tick of it: the bar
+/// shows another time, or the page has loaded itself again. The page looks whether it loads itself
+/// again in the same piece of work in which it shows the time (page.mjs, `changed`).
+fn time_goes_on(page: &mut LinkedPage) {
+    const SHOWN: &str = "document.querySelector('[data-ui=\"shack\"] \
+         [data-value=\"current_time_ms\"]')?.textContent ?? ''";
+    let Json::String(before) = page.eval(SHOWN) else {
+        panic!("the time's text");
+    };
+    page.clock.step(TIME_STEP_MS);
+    page.wait("the next shack time", &format!("({SHOWN}) !== '{before}'"));
+}
+
+/// Not reloaded, and no reload begun, as the shack's time goes on.
 fn stays(page: &mut LinkedPage) {
     for _ in 0..4 {
-        page.clock.step(TIME_STEP_MS);
-        thread::sleep(SILENCE);
+        time_goes_on(page);
         assert!(page.marked(), "no reload");
     }
 }
@@ -55,9 +66,19 @@ fn reloads(page: &mut LinkedPage, what: &str) {
     let start = Instant::now();
     while page.eval("window.wstxTestMark === undefined") != Json::Bool(true) {
         assert!(start.elapsed() < HANGS, "{what}");
-        page.clock.step(TIME_STEP_MS);
-        thread::sleep(SILENCE);
+        time_goes_on(page);
     }
+}
+
+/// `marked` tells a reload from its beginning, while the page still stands.
+#[test]
+fn a_reload_begun_takes_the_mark() {
+    let mut page = LinkedPage::open();
+    page.mark();
+    assert!(page.marked());
+    let begun = page.eval("window.location.reload(); window.wstxTestLeaves === true");
+    assert_eq!(begun, Json::Bool(true));
+    page.wait("reloaded", "window.wstxTestMark === undefined");
 }
 
 fn connected(page: &mut LinkedPage) {

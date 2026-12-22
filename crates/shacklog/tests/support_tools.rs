@@ -136,6 +136,44 @@ fn udp_fake_records_opening_sending_arriving_and_closing() {
 }
 
 #[test]
+fn taken_udp_passes_all_on_and_counts_what_the_shack_log_takes() {
+    let udp = Udp::default();
+    let taken = Rc::new(Cell::new(0));
+    let mut counted = TakenUdp {
+        inner: Box::new(udp.clone()),
+        taken: taken.clone(),
+    };
+    let opening = LinkOpening {
+        address: "127.0.0.1".into(),
+        port: 52_001,
+        multicast: MulticastOptions {
+            ttl: 1,
+            interface: None,
+            loopback: true,
+        },
+    };
+    let mut link = counted.open(&opening).ended().unwrap().unwrap();
+    link.send(&CLOSE_A).unwrap();
+    assert!(link.received().is_empty());
+    udp.arrive(0, vec![1, 2]);
+    assert_eq!(taken.get(), 0, "arrived and not taken");
+    assert_eq!(link.received(), vec![vec![1, 2]]);
+    assert_eq!(taken.get(), 1);
+    drop(link);
+    assert_eq!(
+        udp.events(),
+        vec![
+            UdpEvent::Opened(0, opening.clone()),
+            UdpEvent::Sent(0, CLOSE_A.to_vec()),
+            UdpEvent::Closed(0),
+        ]
+    );
+    let at = endpoint("127.0.0.1", 52_001);
+    udp.0.borrow_mut().refuse_open.push(at);
+    assert!(counted.open(&opening).ended().unwrap().is_err());
+}
+
+#[test]
 fn udp_fake_ends_a_pending_opening_once_it_resolves() {
     let udp = Udp::default();
     let opening = LinkOpening {

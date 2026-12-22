@@ -221,8 +221,9 @@ fn higher_schema_from_the_external_log_raises_the_header_schema() {
     assert!(!received.is_empty());
     sim.send_to_last_source(&wire::heartbeat_bytes(MAX, "JTAlert", MAX))
         .unwrap_or_else(|e| panic!("inconclusive: the simulator cannot send: {e}"));
-    let until = Instant::now() + Duration::from_millis(500);
-    while Instant::now() < until {
+    let until = Instant::now() + WITHIN;
+    while b.pc.udp_taken.get() == 0 {
+        assert!(Instant::now() < until, "the shack log takes the datagram");
         b.run();
         std::thread::sleep(Duration::from_millis(10));
     }

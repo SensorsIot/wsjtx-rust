@@ -146,11 +146,7 @@ fn without_a_record_the_first_start_values_hold() {
     let program = TestProgram::start_active(&Start::in_folder(&folder, RadioSetup::Cat));
     first_start_values(&program);
     program.run(PERIOD_MS);
-    assert_eq!(
-        kept_record(&program.program_directory, "A"),
-        None,
-        "nothing kept"
-    );
+    assert_eq!(program.record_kept("A"), None, "nothing kept");
 }
 
 // Proves: TC-045-001-P

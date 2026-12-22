@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FlexStandIn, Happened, OnlyPort, Record, TestAudio, TestPace,
+    self, Band, CatRadio, FlexStandIn, Happened, Keepings, OnlyPort, Record, TestAudio, TestPace,
     TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
@@ -188,6 +188,27 @@ fn the_clock_steps_both_times_together() {
 }
 
 #[test]
+fn the_clock_counts_the_reads_of_each_thread_at_the_time_it_shows() {
+    let clock = TestClock::at(T0);
+    assert!(clock.readers().is_empty());
+    let own = thread::current().id();
+    let _ = (clock.read(), clock.read());
+    assert_eq!(clock.reads_now(own), 2);
+    clock.step(1);
+    assert_eq!(clock.reads_now(own), 0, "none since the step");
+    let _ = clock.read();
+    assert_eq!(clock.reads_now(own), 1);
+    let other = clock.clone();
+    let read = thread::spawn(move || {
+        let _ = other.read();
+        thread::current().id()
+    });
+    let other = read.join().unwrap();
+    assert_eq!(clock.reads_now(other), 1);
+    assert_eq!(clock.readers(), [own, other].into());
+}
+
+#[test]
 fn a_folder_is_the_tests_own_and_gone_with_it() {
     let (one, other) = (TestFolder::new(), TestFolder::new());
     assert_ne!(one.path(), other.path());
@@ -251,6 +272,73 @@ fn a_socket_gives_each_message_whole_answers_a_ping_and_tells_its_end() {
     assert_eq!(socket.next(), Arrived::Text("{\"a\"".into()));
     assert_eq!(socket.next(), Arrived::Close(Some(1003)));
     assert_eq!(socket.next(), Arrived::Ended);
+}
+
+/// The payload of the next masked ping of the page.
+fn ping_payload(stream: &mut std::net::TcpStream, length: usize) -> Vec<u8> {
+    let mut frame = vec![0; 6 + length];
+    stream.read_exact(&mut frame).unwrap();
+    assert_eq!(frame[..2], [0x89, 0x80 | length as u8], "a masked ping");
+    let mask = frame[2..6].to_vec();
+    let payload = frame[6..].iter().zip(mask.iter().cycle());
+    payload.map(|(byte, mask)| byte ^ mask).collect()
+}
+
+fn pong(stream: &mut std::net::TcpStream, payload: &[u8]) {
+    let head = [0x8A, payload.len() as u8];
+    stream.write_all(&[&head, payload].concat()).unwrap();
+}
+
+/// A slow far end: what comes late, and in a later round trip, is there all the same; and the end
+/// of the connection ends the wait.
+#[test]
+fn a_socket_settles_once_two_round_trips_bring_nothing() {
+    let (seen, pings) = std::sync::mpsc::channel();
+    let address = socket_server(move |mut stream| {
+        for text in [b'a', b'b', 0, 0] {
+            let payload = ping_payload(&mut stream, 8);
+            if text != 0 {
+                thread::sleep(Duration::from_millis(300));
+                stream.write_all(&[0x81, 1, text]).unwrap();
+            }
+            seen.send(()).unwrap();
+            pong(&mut stream, &payload);
+        }
+        // The next ping is met by the end.
+        ping_payload(&mut stream, 8);
+        stream.write_all(&[0x81, 1, b'c']).unwrap();
+    });
+    let opening = web::opening("http://x", "/ws", "wstx.v1");
+    let socket = Socket::open(&address, &opening).unwrap_or_else(|a| panic!("{a:?}"));
+    let settling = socket.settling();
+    settling.settle();
+    assert_eq!(pings.try_iter().count(), 4);
+    let text = |text: &str| Arrived::Text(text.into());
+    assert_eq!(socket.next(), text("a"), "what settling took in stays");
+    assert_eq!(
+        socket.arrived_settled(),
+        [text("b"), text("c"), Arrived::Ended]
+    );
+    assert_eq!(socket.next(), Arrived::Ended);
+    drop(socket);
+    settling.settle();
+}
+
+#[test]
+fn a_stuck_socket_returns_once_its_message_is_taken() {
+    let address = socket_server(|mut stream| {
+        let mut text = [0; 7];
+        stream.read_exact(&mut text).unwrap();
+        assert_eq!(text[..2], [0x81, 0x81], "a masked text of one byte");
+        let payload = ping_payload(&mut stream, 5);
+        stream.write_all(&[0x81, 1, b'a']).unwrap();
+        pong(&mut stream, &payload);
+        stream.write_all(&[0x88, 0]).unwrap();
+    });
+    let opening = web::opening("http://x", "/ws", "wstx.v1");
+    let mut socket = StuckSocket::open(&address, &opening);
+    socket.send_taken("x");
+    assert!(socket.drains_to_a_close_message(), "the rest is unread");
 }
 
 #[test]
@@ -656,6 +744,7 @@ fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
         ends,
         Arc::default(),
         Arc::default(),
+        Arc::default(),
         None,
     );
     let KeptRead::Read(KeptPart::ShackSettings(first)) =
@@ -688,13 +777,17 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
     let (ends, ended) = std::sync::mpsc::channel();
     let hold = Arc::new(AtomicBool::new(true));
     let ends_held: Arc<AtomicUsize> = Arc::default();
+    let keepings: Arc<Keepings> = Arc::default();
     let mut storage = TestStorage::new(
         folder.path().to_owned(),
         ends,
         Arc::clone(&hold),
         Arc::clone(&ends_held),
+        Arc::clone(&keepings),
         None,
     );
+    let kept = || program::kept_settings(folder.path()).is_some();
+    assert_eq!(keepings.read_between(kept), Some(false), "none asked for");
     let step = wstx_settings::KeepStep::Parts {
         directory: None,
         set_aside: Vec::new(),
@@ -703,8 +796,13 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
             "127.0.0.1:8080".into(),
         )))],
     };
+    let again = step.clone();
     storage.keep(wstx_settings::KeepingId(1), step);
     common::wait_until("the end held", || ends_held.load(Ordering::SeqCst) == 1);
+    assert_eq!(keepings.read_between(kept), Some(true), "it has ended");
+    let read_while_one_begins =
+        keepings.read_between(|| storage.keep(wstx_settings::KeepingId(2), again));
+    assert_eq!(read_while_one_begins, None, "a read beside a keeping");
     assert!(
         ended.recv_timeout(Duration::from_millis(100)).is_err(),
         "it waits"
@@ -761,6 +859,48 @@ fn the_thread_pace_lets_a_held_thread_take_one_round() {
     common::wait_until("the thread goes on", || {
         pace.rounds(ShackThread::Log) > before + 2
     });
+}
+
+/// A thread slower than any fixed wait: the step ends with its next round.
+#[test]
+fn a_step_of_the_clock_waits_for_the_round_of_a_slow_thread() {
+    let pace = Arc::new(TestPace::default());
+    let (go, goes) = std::sync::mpsc::channel::<()>();
+    let taken = Arc::clone(&pace);
+    let slow = thread::spawn(move || {
+        taken.before_events(ShackThread::Log);
+        goes.recv().unwrap();
+        thread::sleep(Duration::from_millis(700));
+        taken.before_events(ShackThread::Log);
+    });
+    common::wait_until("its first round", || pace.rounds(ShackThread::Log) == 1);
+    let step = || go.send(()).unwrap();
+    pace.follow(1, step, || false);
+    assert_eq!(pace.rounds(ShackThread::Log), 2);
+    slow.join().unwrap();
+}
+
+/// Neither a thread that has ended, nor one held, nor any once the shack is over.
+#[test]
+fn a_step_of_the_clock_does_not_wait_for_a_thread_that_begins_no_round() {
+    let pace = Arc::new(TestPace::default());
+    let (end, ends) = std::sync::mpsc::channel::<()>();
+    let taken = Arc::clone(&pace);
+    let ending = thread::spawn(move || {
+        taken.before_events(ShackThread::Station(A));
+        let _ = ends.recv();
+    });
+    common::wait_until("its round", || pace.rounds(ShackThread::Station(A)) == 1);
+    // Over before its end, then its end while the step waits.
+    pace.follow(1, || {}, || true);
+    pace.follow(1, || end.send(()).unwrap(), || false);
+    ending.join().unwrap();
+    pace.follow(1, || {}, || false);
+    pace.hold(ShackThread::Log);
+    let _log = rounds_of(&pace, ShackThread::Log);
+    pace.wait_held(ShackThread::Log);
+    pace.follow(1, || {}, || false);
+    pace.release_all();
 }
 
 #[test]

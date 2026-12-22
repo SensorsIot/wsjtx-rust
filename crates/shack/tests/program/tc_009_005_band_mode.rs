@@ -167,11 +167,7 @@ fn the_same_mode_changes_nothing() {
         "{values:?}"
     );
     assert_eq!(program.cat.get(|c| c.dial_hz), DIAL_20M_FT8);
-    assert_eq!(
-        kept_record(&program.program_directory, "A"),
-        None,
-        "no change kept"
-    );
+    assert_eq!(program.record_kept("A"), None, "no change kept");
 }
 
 // Proves: TC-009-005-N

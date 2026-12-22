@@ -17,15 +17,15 @@ use crate::common::json::Json;
 use crate::common::link::{spectrum, TestLink};
 use crate::common::uis::{detailed_row, thin_row};
 use crate::common::web::{Arrived, Socket, StuckSocket};
-use crate::common::{wait_until, HANGS, SILENCE};
+use crate::common::{wait_until, HANGS};
 
 fn number(n: u64) -> Json {
     Json::Number(n.to_string())
 }
 
-/// The messages that come until none comes for SILENCE, by their type.
+/// The messages of this type among all that come at the time on the clock.
 fn of_type(socket: &Socket, kind: &str) -> Vec<Json> {
-    let mut messages = socket.messages_until_silence();
+    let mut messages = socket.messages_settled();
     messages.retain_mut(|m| *m.at(&["type"]) == Json::text(kind));
     messages
 }
@@ -82,7 +82,7 @@ fn at_detail_every_row_of_the_station_goes() {
         link.uis.item(A, detailed_row(first_sample));
     }
     link.pass(EVENT_DELAY_MS);
-    let mut messages = socket.messages_until_silence();
+    let mut messages = socket.messages_settled();
     let found = rows(&mut messages, "detailed_spectrum_row", "A");
     assert_eq!(found, [0, 512, 1024, 1536].map(number));
 }
@@ -95,19 +95,19 @@ fn at_thin_a_row_goes_at_most_once_per_thin_row_ms() {
     link.subscribe(&socket, "thin", 1, "A");
     link.uis.item(A, thin_row(0));
     link.pass(EVENT_DELAY_MS);
-    let mut first = socket.messages_until_silence();
+    let mut first = socket.messages_settled();
     assert_eq!(rows(&mut first, "spectrum_row", "A").len(), 1);
     // More rows just before thinRowMs has gone: none of them yet.
     for first_sample in [512, 1024, 1536] {
         link.uis.item(A, thin_row(first_sample));
     }
     link.pass(THIN_ROW_MS - EVENT_DELAY_MS - 1);
-    let mut before = socket.messages_until_silence();
+    let mut before = socket.messages_settled();
     assert_eq!(rows(&mut before, "spectrum_row", "A"), Vec::<Json>::new());
     link.pass(1);
     link.uis.item(A, thin_row(2048));
     link.pass(EVENT_DELAY_MS);
-    let mut at = socket.messages_until_silence();
+    let mut at = socket.messages_settled();
     assert_eq!(
         rows(&mut at, "spectrum_row", "A").len(),
         1,
@@ -128,7 +128,7 @@ fn at_off_no_row_goes() {
     link.uis.item(A, detailed_row(512));
     link.uis.item(A, thin_row(512));
     link.pass(THIN_ROW_MS);
-    let mut messages = socket.messages_until_silence();
+    let mut messages = socket.messages_settled();
     assert!(rows(&mut messages, "detailed_spectrum_row", "A").is_empty());
     assert!(rows(&mut messages, "spectrum_row", "A").is_empty());
 }
@@ -143,7 +143,7 @@ fn the_rows_of_a_station_not_asked_for_do_not_go() {
     link.uis.item(B, detailed_row(0));
     link.uis.item(A, detailed_row(0));
     link.pass(EVENT_DELAY_MS);
-    let mut messages = socket.messages_until_silence();
+    let mut messages = socket.messages_settled();
     assert!(rows(&mut messages, "detailed_spectrum_row", "B").is_empty());
     assert_eq!(rows(&mut messages, "detailed_spectrum_row", "A").len(), 1);
 }
@@ -159,9 +159,9 @@ fn the_detail_of_one_socket_is_not_anothers() {
     link.subscribe(&asking, "detail", 1, "A");
     link.uis.item(A, detailed_row(0));
     link.pass(EVENT_DELAY_MS);
-    let mut messages = other.messages_until_silence();
+    let mut messages = other.messages_settled();
     assert!(rows(&mut messages, "detailed_spectrum_row", "A").is_empty());
-    let mut asked = asking.messages_until_silence();
+    let mut asked = asking.messages_settled();
     assert_eq!(rows(&mut asked, "detailed_spectrum_row", "A").len(), 1);
 }
 
@@ -198,20 +198,15 @@ fn a_value_that_changes_fast_goes_once_per_event_delay_with_its_latest() {
         link.uis.value(A, StationValue::Band(Some(band.into())));
     }
     link.pass(EVENT_DELAY_MS - 1);
-    let mut early = socket.messages_until_silence();
+    let mut early = socket.messages_settled();
     let early = values_of(&mut early, "A", "band");
     assert!(
         early.len() <= 1,
         "at most once before eventDelayMs: {early:?}"
     );
     link.pass(1);
-    // The latest must come: it is waited for, up to HANGS, and what follows it until silence.
     let mut all = early;
-    while all.last() != Some(&Json::text("15m")) {
-        let mut message = socket.message();
-        all.extend(values_of(std::slice::from_mut(&mut message), "A", "band"));
-    }
-    let mut after = socket.messages_until_silence();
+    let mut after = socket.messages_settled();
     all.extend(values_of(&mut after, "A", "band"));
     assert!(all.len() <= 2, "at most once per eventDelayMs: {all:?}");
     assert_eq!(all.last(), Some(&Json::text("15m")));
@@ -243,7 +238,7 @@ fn countdown_once_per_countdown_ms(detail: Option<&str>) {
     link.uis.value(A, StationValue::TuneOn(true));
     link.uis.value(A, StationValue::TuneRemainingSeconds(30));
     link.pass(EVENT_DELAY_MS);
-    let mut first = socket.messages_until_silence();
+    let mut first = socket.messages_settled();
     let first = values_of(&mut first, "A", "tune_remaining_seconds");
     assert_eq!(first, [Json::Number("30".into())]);
     // One second at a time, the seconds alone, until just before countdownThinMs from T0.
@@ -251,14 +246,14 @@ fn countdown_once_per_countdown_ms(detail: Option<&str>) {
     for left in [29, 28, 27] {
         link.uis.value(A, StationValue::TuneRemainingSeconds(left));
         link.pass(1000);
-        let mut messages = socket.messages_until_silence();
+        let mut messages = socket.messages_settled();
         seen.extend(values_of(&mut messages, "A", "tune_remaining_seconds"));
     }
     assert!(seen.is_empty(), "none before countdownThinMs: {seen:?}");
     // By countdownThinMs after the first at the latest: one, with the latest seconds.
     link.uis.value(A, StationValue::TuneRemainingSeconds(26));
     link.pass(COUNTDOWN_THIN_MS - 3000);
-    let mut messages = socket.messages_until_silence();
+    let mut messages = socket.messages_settled();
     let at = values_of(&mut messages, "A", "tune_remaining_seconds");
     assert_eq!(at, [Json::Number("26".into())]);
 }
@@ -274,7 +269,7 @@ fn at_detail_the_tunes_seconds_go_as_they_change() {
     link.pass(EVENT_DELAY_MS);
     link.uis.value(A, StationValue::TuneRemainingSeconds(29));
     link.pass(EVENT_DELAY_MS);
-    let mut messages = socket.messages_until_silence();
+    let mut messages = socket.messages_settled();
     let seen = values_of(&mut messages, "A", "tune_remaining_seconds");
     assert_eq!(seen.last(), Some(&Json::Number("29".into())));
     assert_eq!(seen.len(), 2, "{seen:?}");
@@ -290,7 +285,7 @@ fn a_change_of_on_air_is_carried() {
     link.pass(EVENT_DELAY_MS);
     link.uis.value(A, StationValue::OnAir(false));
     link.pass(EVENT_DELAY_MS);
-    let mut messages = socket.messages_until_silence();
+    let mut messages = socket.messages_settled();
     let seen = values_of(&mut messages, "A", "on_air");
     assert_eq!(seen, [Json::Bool(true), Json::Bool(false)]);
 }
@@ -305,10 +300,7 @@ fn a_heartbeat_and_a_ping_go_every_heartbeat_ms() {
     link.pass(HEARTBEAT_MS - 1);
     assert!(of_type(&socket, "heartbeat").is_empty());
     link.pass(1);
-    let mut arrived = Vec::new();
-    while let Some(next) = socket.next_soon() {
-        arrived.push(next);
-    }
+    let arrived = socket.arrived_settled();
     let heartbeats = arrived
         .iter()
         .filter(|a| matches!(a, Arrived::Text(t) if t.contains("\"heartbeat\"")))
@@ -330,7 +322,7 @@ fn a_silent_socket_is_closed_at_the_heartbeat_after_silent_ms() {
     while gone + HEARTBEAT_MS < SILENT_MS {
         link.pass(HEARTBEAT_MS);
         gone += HEARTBEAT_MS;
-        while let Some(next) = silent.next_soon() {
+        for next in silent.arrived_settled() {
             assert!(
                 !matches!(next, Arrived::Ended | Arrived::Close(_)),
                 "at {gone}"
@@ -343,10 +335,10 @@ fn a_silent_socket_is_closed_at_the_heartbeat_after_silent_ms() {
     for _ in 0..12 {
         link.pass(HEARTBEAT_MS);
     }
-    answering.messages_until_silence();
+    answering.messages_settled();
     link.uis.value(A, StationValue::AutoOn(true));
     link.pass(EVENT_DELAY_MS);
-    let mut messages = answering.messages_until_silence();
+    let mut messages = answering.messages_settled();
     assert_eq!(values_of(&mut messages, "A", "auto_on"), [Json::Bool(true)]);
 }
 
@@ -368,7 +360,7 @@ fn one_tick_shares(socket: &Socket) -> String {
 fn a_tick_goes_once_per_tick_detail_ms_at_detail() {
     let (link, socket) = opened();
     link.subscribe(&socket, "detail", 1, "A");
-    socket.messages_until_silence();
+    socket.messages_settled();
     link.pass(TICK_DETAIL_MS);
     let shares = one_tick_shares(&socket);
     assert!(!shares.contains('A'), "A never given: {shares}");
@@ -391,7 +383,7 @@ fn a_tick_goes_once_per_tick_detail_ms_at_detail() {
 fn a_tick_goes_once_per_tick_thin_ms_at_off() {
     let (link, socket) = opened();
     link.pass(TICK_THIN_MS);
-    socket.messages_until_silence();
+    socket.messages_settled();
     let mut ticks = 0;
     for _ in 0..TICK_THIN_MS / TICK_DETAIL_MS - 1 {
         link.pass(TICK_DETAIL_MS);
@@ -411,23 +403,36 @@ fn a_tick_goes_once_per_tick_thin_ms_at_off() {
 // Factor: slowSocket=true
 #[test]
 fn a_socket_that_takes_nothing_is_closed_at_output_ms_and_delays_no_other() {
-    let (link, other) = opened();
-    let mut stuck = StuckSocket::open(&link.address(), &link.opening());
-    stuck.send(&spectrum("detail", 1, "A"));
-    link.subscribe(&other, "detail", 1, "B");
-    thread::sleep(SILENCE);
     // Far more than the buffers of the connection hold.
-    for row in 0..3000 {
+    const ROWS: u64 = 3000;
+    let (link, other) = opened();
+    let before = link.clock.readers();
+    let mut stuck = StuckSocket::open(&link.address(), &link.opening());
+    stuck.send_taken(&spectrum("detail", 1, "A"));
+    let threads: Vec<_> = link.clock.readers().difference(&before).copied().collect();
+    let [stuck_thread] = threads[..] else {
+        panic!("the one thread of the stuck socket: {threads:?}");
+    };
+    let stuck_page = link.last_page();
+    link.subscribe(&other, "detail", 1, "B");
+    for row in 0..ROWS {
         link.uis.item(A, detailed_row(row * 512));
     }
-    thread::sleep(SILENCE);
-    other.messages_until_silence();
+    // Its output stops being taken at the time on the clock now.
+    link.wait_output_held(stuck_thread, stuck_page);
+    let sent = link.messages_to(stuck_page);
+    assert!((sent as u64) < ROWS, "the connection took every row");
+    other.messages_settled();
     // The other socket goes on while the stuck one holds its output.
     link.uis.value(B, StationValue::AutoOn(true));
     link.pass(EVENT_DELAY_MS);
-    let mut messages = other.messages_until_silence();
+    let mut messages = other.messages_settled();
     assert_eq!(values_of(&mut messages, "B", "auto_on"), [Json::Bool(true)]);
     link.pass(OUTPUT_MS - EVENT_DELAY_MS - 1);
+    // A socket that ends at a look at the clock has no second look at the same time.
+    wait_until("the stuck socket at the time just before outputMs", || {
+        stuck.ended() || link.clock.reads_now(stuck_thread) >= 2
+    });
     assert!(!stuck.ended(), "open just before outputMs");
     link.pass(1);
     wait_until("the stuck socket is closed", || stuck.ended());

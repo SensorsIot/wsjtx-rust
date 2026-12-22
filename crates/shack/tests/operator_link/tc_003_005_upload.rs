@@ -14,7 +14,7 @@ use crate::common::base64;
 use crate::common::json::Json;
 use crate::common::link::{assert_answer_headers, assert_refused, TestLink};
 use crate::common::web::Answer;
-use crate::common::{HANGS, SILENCE};
+use crate::common::{wait_until, HANGS};
 
 const ID: &str = "3f2b8c1e-9a4d-4f6b-8c2d-1e5f7a9b0c3d";
 const OTHER_ID: &str = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
@@ -158,21 +158,31 @@ fn while_the_shack_log_takes_the_file_the_requests_wait() {
     link.post(PATH, &part(ID, 10, 0, &file[..5]));
     link.uis.hold();
     let (give, answers) = channel();
-    for body in [part(ID, 10, 5, &file[5..]), reservation(ID, 10)] {
+    let ask = |body: String| {
         let (address, request, give) = (link.address(), link.post_of(PATH, &body), give.clone());
         thread::spawn(move || {
             let answer = crate::common::web::ask(&address, &request);
             give.send(answer).expect("the test waits");
         });
-        // The last part first.
-        if answers.recv_timeout(SILENCE).is_ok() {
-            panic!("an answer before the shack log has taken the file");
-        }
-    }
+    };
+    // The last part first: the shack log has the file.
+    ask(part(ID, 10, 5, &file[5..]));
     assert!(matches!(
         link.uis.request(),
         UiAct::Shack(ShackAct::LogImport(_))
     ));
+    // Then the reservation: the upload looks at the clock as it takes a request, each on the
+    // thread of its connection.
+    let before = link.clock.readers();
+    ask(reservation(ID, 10));
+    wait_until("the reservation at the upload", || {
+        link.clock.readers().len() > before.len()
+    });
+    assert!(
+        answers.try_recv().is_err(),
+        "an answer before the shack log has taken the file"
+    );
+    // An answer given too early is no ImportResult, which only the shack log gives.
     link.uis.answer_next(imported(&file));
     link.uis.release();
     for _ in 0..2 {
