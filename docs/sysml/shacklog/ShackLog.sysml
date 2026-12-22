@@ -124,9 +124,9 @@ package WstxShackLog {
         @DiffersFromSource {
             what = "WSJT-X writes no QSL field and no field of its own; the record adds "
                 + "'lotw_qsl_sent' and 'lotw_qslsdate', by which the shack log uploads each record "
-                + "to LoTW once ('CL-010-33'), 'lotw_qsl_rcvd' to 'eqsl_qslrdate', which a log "
-                + "import brings, and 'app_wstxrust_contact_id', the QSO's identity, of which the "
-                + "shack log has one record each ('CL-010-23').";
+                + "to LoTW until an upload with it is taken ('CL-010-33'), 'lotw_qsl_rcvd' to "
+                + "'eqsl_qslrdate', which a log import brings, and 'app_wstxrust_contact_id', the "
+                + "QSO's identity, of which the shack log has one record each ('CL-010-23').";
         }
         attribute call : String;
         attribute gridsquare : String[0..1];
@@ -159,12 +159,12 @@ package WstxShackLog {
         attribute 'arrl_sect' : String[0..1];
         attribute 'state' : String[0..1];
         attribute 'lotw_qsl_sent' : String {
-            doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once the record is
-                   uploaded to LoTW, N while it is not yet sent, which the shack log writes into
-                   each record it keeps of a CompletedQSO ('CL-010-33'). */
+            doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once an upload
+                   to LoTW with the record is taken, N while it is not yet sent, which the shack
+                   log writes into each record it keeps of a CompletedQSO ('CL-010-33'). */
         }
         attribute 'lotw_qslsdate' : String[0..1] {
-            doc /* The day the record was uploaded to LoTW, YYYYMMDD. */
+            doc /* The day of the upload to LoTW that was taken with the record, YYYYMMDD. */
         }
         attribute 'lotw_qsl_rcvd' : String[0..1] {
             doc /* This, 'qsl_rcvd' and 'eqsl_qsl_rcvd': a value of the ADIF enumeration QSL
