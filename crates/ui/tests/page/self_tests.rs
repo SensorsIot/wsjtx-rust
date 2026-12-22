@@ -286,11 +286,19 @@ fn at_most_at_once_browsers_run_and_each_leaves_nothing() {
     let sampler = {
         let done = done.clone();
         std::thread::spawn(move || {
+            // One reading takes long under load and joins several moments: it may name a browser
+            // that ended while it read beside the one that took its turn. Each number is given
+            // once, so a browser in two readings in a row ran at the moment between them.
             let mut most = 0;
+            let mut before = browsers_running();
+            let mut seen = !before.is_empty();
             while !done.load(Ordering::SeqCst) {
-                most = most.max(browsers_running().len());
+                let now = browsers_running();
+                most = most.max(before.intersection(&now).count());
+                seen |= !now.is_empty();
+                before = now;
             }
-            most
+            (seen, most)
         })
     };
     let (profiles, given) = mpsc::channel();
@@ -315,12 +323,12 @@ fn at_most_at_once_browsers_run_and_each_leaves_nothing() {
         .filter(|&failed| failed)
         .count();
     done.store(true, Ordering::SeqCst);
-    let most = sampler.join().expect("the sampler");
+    let (seen, most) = sampler.join().expect("the sampler");
     let profiles: Vec<_> = given.iter().collect();
     println!("the most browsers of this process at once: {most}");
     assert_eq!(failed, 1, "one test failed");
     assert_eq!(profiles.len(), 2 * crate::browser::AT_ONCE);
-    assert!(most >= 1, "the browsers were seen");
+    assert!(seen, "the browsers were seen");
     assert!(
         most <= crate::browser::AT_ONCE,
         "{most} browsers ran at once"

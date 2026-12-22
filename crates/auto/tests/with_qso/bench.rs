@@ -319,6 +319,9 @@ impl StationSeam for Around {
     fn sending_psk_spots(&self) -> Vec<String> {
         self.values.borrow().sending_psk_spots.clone()
     }
+    fn kept_callsigns(&self) -> Vec<String> {
+        self.of_qso(|q| q.kept_callsigns())
+    }
 }
 
 /// How the list of a period comes.

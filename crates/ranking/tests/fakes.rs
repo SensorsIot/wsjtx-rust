@@ -101,9 +101,11 @@ fn fake_station_and_log_give_their_values() {
         operating_mode: wstx_ranking::settings::OperatingMode::Ft8,
         auto_on: false,
         other_callsign: None,
+        kept_callsigns: vec!["K1ABC".into()],
     }));
     let fake = FakeStation(station.clone());
     assert_eq!(fake.band().as_deref(), Some("20m"));
+    assert_eq!(fake.kept_callsigns(), ["K1ABC"]);
     station.borrow_mut().auto_on = true;
     assert!(fake.auto_on());
 

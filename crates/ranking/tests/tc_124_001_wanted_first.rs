@@ -9,6 +9,7 @@ mod common;
 use common::*;
 use wstx_ranking::band_picture::DecodedMessage;
 use wstx_ranking::settings::{DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands};
+use wstx_ranking::shack_log::ShackLogRecord;
 use wstx_ranking::{
     ContestRankingResult, IgnoreCommand, RankedList, RankedMessage, RankingResultKind, WhyText,
 };
@@ -302,11 +303,47 @@ fn wanted_station_that_calls_the_station_below_the_minimum_is_wanted() {
 // Factor: wantedLog=loggedBeforeAdded
 // Proves: TC-124-001-P
 #[test]
-fn qso_logged_before_the_entry_was_added_keeps_the_station_wanted() {
-    let setup = Setup {
-        records: vec![rec("K1ABC", Some("40m"), T0_DATE, "105959")],
+fn qso_that_ended_a_second_before_the_entry_was_added_keeps_the_station_wanted() {
+    let list = period(
+        with_qso(k1abc_from("105800").ended(T0_DATE, "105959")),
+        k1abc_cq(),
+    );
+    assert_wanted_first(&list, "CQ K1ABC FN42", "K1ABC");
+}
+
+/// A QSO with K1ABC that started on 2026-12-14 at this time; the record names no end.
+fn k1abc_from(time_on: &str) -> ShackLogRecord {
+    rec("K1ABC", Some("40m"), T0_DATE, time_on)
+}
+
+fn with_qso(record: ShackLogRecord) -> Setup {
+    Setup {
+        records: vec![record],
         ..base()
-    };
+    }
+}
+
+// Factor: wantedLog=startedBeforeEndedAfter
+// Proves: TC-124-001-P
+#[test]
+fn qso_that_started_before_and_ended_at_the_second_of_the_adding_ends_wanted() {
+    let setup = with_qso(k1abc_from("105800").ended(T0_DATE, "110000"));
+    assert_not_wanted(ranked(&period(setup, k1abc_cq()), "CQ K1ABC FN42"));
+}
+
+// Factor: wantedLog=withoutEndStartedAfter
+// Proves: TC-124-001-P
+#[test]
+fn record_without_an_end_that_started_after_the_adding_ends_wanted() {
+    let setup = with_qso(k1abc_from("113000"));
+    assert_not_wanted(ranked(&period(setup, k1abc_cq()), "CQ K1ABC FN42"));
+}
+
+// Factor: wantedLog=withoutEndStartedBefore
+// Proves: TC-124-001-P
+#[test]
+fn record_without_an_end_that_started_before_the_adding_keeps_the_station_wanted() {
+    let setup = with_qso(k1abc_from("105959"));
     assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1ABC");
 }
 
@@ -315,7 +352,7 @@ fn qso_logged_before_the_entry_was_added_keeps_the_station_wanted() {
 #[test]
 fn qso_logged_after_the_entry_was_added_ends_wanted() {
     let setup = Setup {
-        records: vec![rec("K1ABC", Some("40m"), T0_DATE, "113000").ft4()],
+        records: vec![k1abc_from("113000").ended(T0_DATE, "113130").ft4()],
         ..base()
     };
     let list = period(setup, k1abc_cq());
@@ -328,14 +365,11 @@ fn qso_logged_after_the_entry_was_added_ends_wanted() {
     );
 }
 
-// Factor: wantedLog=logged at the second of addedUTCMs
+// Factor: wantedLog=a record without an end that starts at the second of addedUTCMs
 // Proves: TC-124-001-E
 #[test]
-fn qso_starting_at_the_moment_the_entry_was_added_ends_wanted() {
-    let setup = Setup {
-        records: vec![rec("K1ABC", Some("40m"), T0_DATE, "110000")],
-        ..base()
-    };
+fn record_without_an_end_that_started_at_the_second_of_the_adding_ends_wanted() {
+    let setup = with_qso(k1abc_from("110000"));
     assert_not_wanted(ranked(&period(setup, k1abc_cq()), "CQ K1ABC FN42"));
 }
 

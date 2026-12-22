@@ -67,18 +67,13 @@ fn his_73_in_rogers_before_the_tx4_went_on_the_air_gives_tx5_and_its_start_compl
     assert_completed(&mut b);
 }
 
-// Factor: tx4Sent=false; the Tx4 of the QSO before, from the requirement
+// Factor: tx4Sent=false; the Tx4 of the QSO before with him, which was logged, from the requirement
 // Proves: TC-007-010-N
 #[test]
 fn a_tx4_of_the_qso_before_does_not_count_for_the_next_one() {
     let mut b = in_rogers_after_tx4();
-    b.halt();
-    let calls = b.take();
-    assert_eq!(
-        ended(&calls),
-        [false],
-        "inconclusive: the halt ends it unlogged"
-    );
+    b.hear(to_me("73"));
+    assert_completed(&mut b);
     b.call(to_me("R-12"));
     assert_in(&mut b, State::Rogers, "a new QSO in rogers");
     b.hear(to_me("73"));

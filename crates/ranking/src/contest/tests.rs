@@ -24,6 +24,7 @@ pub(crate) fn contest(
         notes: Vec::new(),
         ranking_keys: RankingKeys {
             bands: None,
+            skip_worked: None,
             worked_before_thing: Vec::new(),
             worked_before_scope: None,
             worked_before_basis: None,

@@ -134,6 +134,63 @@ fn station_that_calls_the_station_is_ranked_while_callers_come_first() {
     assert_eq!(why(&r), WhyText::CALLS_OWN_CALLSIGN_TEXT, "{r:#?}");
 }
 
+/// The base run with an unlogged QSO with this station kept (keptCallsigns).
+fn kept(callsign: &str) -> Setup {
+    Setup {
+        kept_callsigns: vec![callsign.into()],
+        ..base()
+    }
+}
+
+/// The kept station's sign-off to the shack's callsign is ranked as a station that calls it.
+fn assert_kept_calls(word: &str) {
+    let r = rank_alone(
+        kept("K1ABC"),
+        std_msg(SHACK_CALL, "K1ABC", exch_roger(word)),
+    );
+    assert_eq!(r.rank, Some(0), "{r:#?}");
+    assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
+    assert_eq!(why(&r), WhyText::CALLS_OWN_CALLSIGN_TEXT, "{r:#?}");
+}
+
+// Factor: rankedMessage=rr73OfKept
+// Proves: TC-039-030-P
+#[test]
+fn rr73_of_a_station_whose_unlogged_qso_is_kept_calls_the_station() {
+    assert_kept_calls("RR73");
+}
+
+// Factor: rankedMessage=signoffOfKept
+// Proves: TC-039-030-P
+#[test]
+fn a_73_of_a_station_whose_unlogged_qso_is_kept_calls_the_station() {
+    assert_kept_calls("73");
+}
+
+// Factor: rankedMessage=rr73OfNotKept
+// Proves: TC-039-030-N
+#[test]
+fn rr73_of_a_station_not_kept_does_not_call_the_station_while_another_is_kept() {
+    let r = rank_alone(
+        kept("W1AW"),
+        std_msg(SHACK_CALL, "K1ABC", exch_roger("RR73")),
+    );
+    assert_halted(&r, WhyText::NOT_CQ);
+}
+
+// Factor: rankedMessage=dxpeditionRr73OfKept
+// Proves: TC-039-030-N
+#[test]
+fn rr73_in_a_dxpedition_message_of_a_kept_station_does_not_call_the_station() {
+    let message = dxpedition(SHACK_CALL, "W1AW", "K1ABC", fixture_snr_db());
+    let mut bench = Bench::start(kept("K1ABC"));
+    let list = bench.period(vec![message]);
+    assert!(!list.ranked_messages.is_empty());
+    for r in &list.ranked_messages {
+        assert_halted(r, WhyText::NOT_CQ);
+    }
+}
+
 // Factor: rankedMessage=an RR73 or 73 to another callsign
 // Proves: TC-039-030-E
 #[test]

@@ -56,6 +56,9 @@ impl SettingsSeam for Around {
     fn selected_contest(&self) -> Option<Contest> {
         None
     }
+    fn contest_selected_at(&self) -> Option<String> {
+        None
+    }
 }
 
 impl StationSeam for Around {

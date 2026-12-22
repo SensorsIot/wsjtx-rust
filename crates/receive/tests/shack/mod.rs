@@ -687,6 +687,10 @@ impl rk::StationSeam for StationOfRanking {
     fn other_callsign(&self) -> Option<String> {
         self.world.borrow().context.other_callsign.clone()
     }
+    /// No QSO stands here, so none is kept.
+    fn kept_callsigns(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

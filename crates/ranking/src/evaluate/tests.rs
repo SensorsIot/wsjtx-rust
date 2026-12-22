@@ -4,6 +4,7 @@ use crate::settings::{CQDirectiveList, DXCCEntityList, USStateFilter};
 fn keys(included: &[&str], excluded: &[&str]) -> RankingKeys {
     RankingKeys {
         bands: None,
+        skip_worked: None,
         worked_before_thing: Vec::new(),
         worked_before_scope: None,
         worked_before_basis: None,

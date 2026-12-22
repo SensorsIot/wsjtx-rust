@@ -365,6 +365,30 @@ fn a_started_qso_that_goes_on_at_a_change_is_counted_anew() {
     assert_eq!(b.asked(), [Asked::Halt]);
 }
 
+// Factor: origin=calledAgainAfterLeaving
+// Proves: TC-039-043-P
+#[test]
+fn called_again_after_a_leaving_he_is_counted_from_zero_though_the_qso_is_started() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    nothing_for(&mut b, 1, &[to_me("-12")]);
+    nothing_for(&mut b, 2, &[]);
+    b.round(vec![]);
+    assert_eq!(b.asked(), [Asked::Halt]);
+    let start = b.next_of_his_parity();
+    b.list_of(start, vec![to_me("-12")], AS_EVER);
+    assert_eq!(b.asked(), [answered(&to_me("-12"))]);
+    let started = b.shack.borrow().qso.started();
+    assert!(started, "inconclusive: the earlier QSO goes on");
+    assert_eq!(b.remaining(), 3);
+    // The message he was called on is no progress when he repeats it.
+    nothing_for(&mut b, 2, &[to_me("-12")]);
+    assert_eq!(b.remaining(), 1);
+    b.round(vec![]);
+    assert_eq!(b.asked(), [Asked::Halt]);
+    assert_left(&b, LeaveReason::Repetitions);
+}
+
 // Factor: ending=receiveNotReady
 // Proves: TC-039-043-P
 #[test]
@@ -489,7 +513,29 @@ fn a_caller_without_a_rank_leaves_nobody() {
     assert_eq!(b.auto.left(), None);
 }
 
-// Factor: caller=noCaller; a 73 and an RR73 to the shack's callsign do not call the station
+// Factor: caller=keptCallerSignsOff
+// Factor: caller=keptCallerSignsOff; his 73 too, from the requirement
+// Proves: TC-039-043-P
+#[test]
+fn a_station_whose_unlogged_qso_is_kept_is_a_caller_with_its_rr73() {
+    for tail in ["RR73", "73"] {
+        let kept = |q: &mut shack::Bench| {
+            q.call(standard(OWN, OTHER, "-12"));
+            q.transmit();
+            q.halt();
+            assert_eq!(q.qso.kept_callsigns(), [OTHER], "inconclusive");
+        };
+        let mut b = Bench::with(keys(), |_| {}, |_| {}, kept);
+        called_him(&mut b);
+        let signs_off = heard(standard(OWN, OTHER, tail));
+        let left_at = b.round(vec![cq(HIS), signs_off.clone()]);
+        assert_eq!(b.asked(), [Asked::Halt, answered(&signs_off)], "{tail}");
+        left_for_a_caller(&b, left_at);
+        assert_eq!(b.other().as_deref(), Some(OTHER));
+    }
+}
+
+// Factor: caller=noCaller; the 73 or RR73 of a station not kept does not call the station
 // Proves: TC-039-043-N
 #[test]
 fn a_73_or_rr73_to_the_station_is_no_caller() {

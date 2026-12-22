@@ -136,6 +136,111 @@ fn a_start_after_the_limit_sends_with_a_count_of_its_own() {
     reaches_the_limit(&mut b);
 }
 
+/// The limit is reached in this state; then his message is counted.
+fn heard_after_the_limit(state: State, call_first: bool, tail: &str) -> Bench {
+    let mut b = Bench::in_state_with(state, |s| {
+        limited(s);
+        s.settings.push(SettingChange::CallFirst(call_first));
+    });
+    reaches_the_limit(&mut b);
+    assert!(b.active());
+    b.take();
+    b.hear(to_me(tail));
+    b
+}
+
+/// After the limit in this state his message lets the QSO go on in `next` with this text, which
+/// is present until a limit of its own.
+#[track_caller]
+fn goes_on(state: State, tail: &str, next: State, text: &str) {
+    let mut b = heard_after_the_limit(state, true, tail);
+    assert_eq!(b.step(), next.step(), "{tail}");
+    assert_eq!(b.text().as_deref(), Some(text), "{tail}");
+    assert_eq!(ended(&b.take()), [false; 0], "{tail}");
+    reaches_the_limit(&mut b);
+}
+
+// Factor: afterLimit=gridInReplying
+// Proves: TC-008-001-P
+#[test]
+fn after_the_limit_his_grid_locator_lets_the_qso_go_on_with_tx2() {
+    let text = "K1ABC HB9BLA -07";
+    goes_on(State::Replying, "FN42", State::SignalReport, text);
+}
+
+// Factor: afterLimit=reportInReplying
+// Proves: TC-008-001-P
+#[test]
+fn after_the_limit_his_report_lets_the_qso_go_on_with_tx3() {
+    let text = "K1ABC HB9BLA R-07";
+    goes_on(State::Replying, "-12", State::RogerSignalReport, text);
+}
+
+// Factor: afterLimit=reportInReplying, callFirst=off
+// Proves: TC-008-001-P
+#[test]
+fn after_the_limit_the_qso_goes_on_with_call_1st_off_too() {
+    let mut b = heard_after_the_limit(State::Replying, false, "-12");
+    assert_eq!(b.step(), State::RogerSignalReport.step());
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    assert_eq!(ended(&b.take()), [false; 0]);
+}
+
+// Factor: afterLimit=rogerReportInSignalReport
+// Proves: TC-008-001-P
+#[test]
+fn after_the_limit_his_r_and_report_lets_the_qso_go_on_with_tx4() {
+    let text = "K1ABC HB9BLA RRR";
+    goes_on(State::SignalReport, "R-12", State::Rogers, text);
+}
+
+/// After the limit in rogerSignalReport his message gives Tx5, whose start logs the QSO.
+fn signs_off_after_the_limit(tail: &str) {
+    let mut b = heard_after_the_limit(State::RogerSignalReport, true, tail);
+    assert_eq!(b.step(), State::Signoff.step(), "{tail}");
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{tail}");
+    assert_eq!(completed(&b.take()), [], "{tail}: before Tx5");
+    b.transmit();
+    let calls = b.take();
+    assert_eq!(completed(&calls).len(), 1, "{tail}");
+    assert_eq!(ended(&calls), [true], "{tail}");
+}
+
+// Factor: afterLimit=rrrInRogerSignalReport
+// Proves: TC-008-001-P
+#[test]
+fn after_the_limit_his_rrr_gives_tx5_and_the_qso_is_logged() {
+    signs_off_after_the_limit("RRR");
+}
+
+// Factor: afterLimit=rr73InRogerSignalReport
+// Proves: TC-008-001-P
+#[test]
+fn after_the_limit_his_rr73_gives_tx5_and_the_qso_is_logged() {
+    signs_off_after_the_limit("RR73");
+}
+
+// Factor: afterLimit=seventyThreeInRogerSignalReport
+// Proves: TC-008-001-P
+#[test]
+fn after_the_limit_his_73_gives_tx5_and_the_qso_is_logged() {
+    signs_off_after_the_limit("73");
+}
+
+// Factor: afterLimit=seventyThreeInRogers
+// Proves: TC-008-001-P
+#[test]
+fn after_the_limit_with_tx4_his_73_completes_the_qso_and_nothing_is_sent() {
+    let mut b = heard_after_the_limit(State::Rogers, true, "73");
+    assert_eq!(b.text(), None);
+    assert!(!b.active());
+    let calls = b.take();
+    assert_eq!(completed(&calls).len(), 1, "{calls:?}");
+    assert_eq!(ended(&calls), [true]);
+    let present = |c: &&Call| matches!(c, Call::Message(Some(_), _));
+    assert_eq!(calls.iter().filter(present).count(), 0, "{calls:?}");
+}
+
 // Factor: whose=callingCQ
 // Proves: TC-008-001-P
 #[test]

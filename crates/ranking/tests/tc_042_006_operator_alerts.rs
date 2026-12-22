@@ -152,6 +152,33 @@ fn station_that_calls_the_station_rings() {
     assert_eq!(h[0].callsign, "JA1XYZ");
 }
 
+/// The alerts of JA1XYZ's RR73 to the station while the unlogged QSO with this station is kept.
+fn rr73_while_kept(callsign: &str) -> Vec<OperatorAlertEntry> {
+    let setup = Setup {
+        kept_callsigns: vec![callsign.into()],
+        ..Setup::default()
+    };
+    alerts(setup, std_msg(SHACK_CALL, "JA1XYZ", exch_roger("RR73")))
+}
+
+// Factor: alertResult=rr73OfKept
+// Proves: TC-042-006-P
+#[test]
+fn rr73_of_a_station_whose_unlogged_qso_is_kept_rings() {
+    let h = rr73_while_kept("JA1XYZ");
+    assert_eq!(h.len(), 1, "{h:#?}");
+    assert!(h[0].calls_own_station);
+    assert_eq!(h[0].sound, Some(OperatorAlertSound::OldPhone));
+}
+
+// Factor: alertResult=rr73OfNotKept
+// Proves: TC-042-006-N
+#[test]
+fn rr73_of_a_station_not_kept_causes_no_alert() {
+    let h = rr73_while_kept("K1ABC");
+    assert!(h.is_empty(), "{h:#?}");
+}
+
 // Factor: alertResult=callsOwnStation, whatever is selected and whatever its RankedMessage
 // Proves: TC-042-006-E
 #[test]

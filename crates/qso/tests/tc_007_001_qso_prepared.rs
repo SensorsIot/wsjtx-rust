@@ -66,10 +66,6 @@ fn assert_still_calling(b: &mut Bench, why: &str) {
 fn no_message_but_a_grid_or_report_to_the_shack_s_callsign_answers_the_cq() {
     let mut b = cq();
     let no_answers = [
-        to_me("R-12"),
-        to_me("RRR"),
-        to_me("RR73"),
-        to_me("73"),
         to_me(""),
         his_cq(),
         standard(OTHER, HIS, "FN42"),
@@ -82,6 +78,30 @@ fn no_message_but_a_grid_or_report_to_the_shack_s_callsign_answers_the_cq() {
         let text = message.content.clone();
         b.hear(message);
         assert_still_calling(&mut b, &text);
+    }
+}
+
+/// Without a QSO with him that ended unlogged, his message leaves the CQ as it is.
+fn continues_no_qso(tail: &str) {
+    let mut b = cq();
+    b.hear(to_me(tail));
+    assert_still_calling(&mut b, tail);
+}
+
+// Factor: trigger=callFirstContinuing, addressee=toMeRogerSignalReport
+// Proves: TC-007-001-N
+#[test]
+fn an_r_and_report_of_a_station_without_an_earlier_qso_answers_no_cq() {
+    continues_no_qso("R-12");
+}
+
+// Factor: trigger=callFirstContinuing, addressee=toMeRr73
+// Factor: trigger=callFirstContinuing, addressee=toMeRr73; his RRR and his 73 too, from the requirement
+// Proves: TC-007-001-N
+#[test]
+fn an_rr73_rrr_or_73_of_a_station_without_an_earlier_qso_answers_no_cq() {
+    for tail in ["RR73", "RRR", "73"] {
+        continues_no_qso(tail);
     }
 }
 

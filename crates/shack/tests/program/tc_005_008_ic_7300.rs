@@ -33,7 +33,7 @@ use wstx_radiocontroller::{
     ChooseBand, ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, RadioMode,
 };
 use wstx_settings::StationLetter::A;
-use wstx_settings::{OperatingMode, RadioKind, SaveShack, SettingChange};
+use wstx_settings::{OperatingMode, RadioKind, SettingChange};
 use wstx_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
 use wstx_ui::{
     ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, StationAct, StationItem,
@@ -41,8 +41,8 @@ use wstx_ui::{
 };
 
 use crate::common::program::{
-    first_settings, free_port, on_the_pc_at, put_settings, taken, HamlibEnd, DIAL_20M_FT8,
-    PERIOD_MS, USB_DATA,
+    first_settings, free_port, on_the_pc_at, put_settings, save_anew_on_the_pc, taken, HamlibEnd,
+    DIAL_20M_FT8, PERIOD_MS, USB_DATA,
 };
 use crate::common::TestFolder;
 
@@ -374,14 +374,14 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
     until("the IC-7300 in the radio list", STEP_MAX, || {
         ic_7300().is_some()
     });
-    let save = SaveShack {
-        expected_revision: shown.revision(),
-        changes: vec![
+    let answer = save_anew_on_the_pc(
+        || shown.revision(),
+        |save| act(uis, UiAct::Shack(ShackAct::SaveShack(save))),
+        vec![
             SettingChange::Radio(ic_7300()),
             SettingChange::SliceCount(1),
         ],
-    };
-    let answer = act(uis, UiAct::Shack(ShackAct::SaveShack(save)));
+    );
     assert!(taken(&answer), "the radio named: {answer:?}");
     until("the slice live and station A active", STEP_MAX, || {
         shown.last_station_value(StationValueName::SliceLive) == Some(StationValue::SliceLive(true))

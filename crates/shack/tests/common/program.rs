@@ -2233,10 +2233,15 @@ impl TestProgram {
         });
     }
 
-    /// The QSO goes on to its end: OTHER gives its report, our Tx4 goes out, OTHER gives its 73,
-    /// and the QSO is logged.
+    /// A QSO with OTHER from our CQ to its end.
     pub fn qso_completed(&self, letter: StationLetter) {
         self.qso_started(letter);
+        self.qso_goes_to_its_end(letter);
+    }
+
+    /// The QSO of `qso_started` goes on to its end: OTHER gives its report, our Tx4 goes out,
+    /// OTHER gives its 73, and the QSO is logged.
+    pub fn qso_goes_to_its_end(&self, letter: StationLetter) {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
         self.run_until("our report on the air", |p| p.on_air(letter));
         let at = self.period_start() + PERIOD_MS;
@@ -2700,6 +2705,34 @@ pub fn on_the_pc_at(
         standard_output,
         standard_error,
         pc_session_ends,
+    }
+}
+
+/// `TestProgram::save_anew` in the PC's own time: the changes saved against the revision shown,
+/// read anew and given again after a revisionConflict. The radio controller saves its Radio choice
+/// ('CL-044-15') and the transmitter twin its txLevels ('CL-044-12') on their own, so the revision
+/// read right after the start may be gone by the save.
+#[track_caller]
+pub fn save_anew_on_the_pc(
+    revision: impl Fn() -> Option<i64>,
+    save: impl Fn(SaveShack) -> ActAnswer,
+    changes: Vec<SettingChange>,
+) -> ActAnswer {
+    let mut conflicts = 0;
+    loop {
+        let read = revision();
+        let answer = save(SaveShack {
+            expected_revision: read,
+            changes: changes.clone(),
+        });
+        let conflict = settings_refused(&answer)
+            .is_some_and(|r| r.reason == SettingsRefusal::RevisionConflict);
+        if !conflict {
+            return answer;
+        }
+        conflicts += 1;
+        assert!(conflicts < 5, "the revision keeps changing: {answer:?}");
+        wait_until("the revision anew", || revision() != read);
     }
 }
 
