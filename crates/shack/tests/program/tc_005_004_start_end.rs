@@ -172,29 +172,65 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     let _ = other.0.wait();
 }
 
-// Proves: TC-005-004-N
-// Factor: shackStart=shackLogUnusable
-#[test]
-fn a_log_file_that_cannot_be_read_ends_the_start_and_names_its_path() {
+/// A start with a log file that cannot be read, `held` held from its first moment. `before_the_end`
+/// brings the order of the log's read and the station, and releases the thread. Whether a station
+/// stands at the end is not promised: the stations start while the shack waits for the read, and
+/// only a start ended at once, without that wait, starts none ('CL-005-09').
+#[track_caller]
+fn unreadable_log_ends_the_start(held: ShackThread, before_the_end: impl FnOnce(&TestProgram)) {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.hold_at_start = vec![held];
     let log = log_file(&start.program_directory);
     // A directory where the file should stand: it is there and cannot be read.
     fs::create_dir_all(&log).expect("the unreadable log file");
-    let program = TestProgram::start(&start);
+    let mut program = TestProgram::start(&start);
+    before_the_end(&program);
     program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
     assert_eq!(
         program.start_refusal(),
         Some(ShackStartRefusal::ShackLogUnusable)
     );
-    let told = program.record.all();
+    // Every thread has ended: nothing is keyed after what is read here.
+    program.run_to_end();
+    let all = program.record.all();
+    let told = program
+        .record
+        .first(|h| *h == Happened::ReadError(log.clone()));
+    let ended = program.record.first(|h| *h == Happened::PcReleased);
     assert!(
-        told.contains(&Happened::ReadError(log.clone())),
-        "the operator is told the path {}: {told:?}",
+        told.is_some(),
+        "the operator is told the path {}: {all:?}",
         log.display()
     );
-    assert!(program.stations().is_empty());
-    assert_eq!(program.record.first(is_key), None);
+    assert!(ended.is_some(), "the shack ended: {all:?}");
+    assert!(told < ended, "told before the end: {all:?}");
+    assert_eq!(program.record.first(is_key), None, "nothing keyed");
+}
+
+// Proves: TC-005-004-N
+// Factor: shackStart=shackLogUnusable
+#[test]
+fn a_log_file_that_cannot_be_read_ends_the_start_and_names_its_path() {
+    unreadable_log_ends_the_start(ShackThread::Shack, |program| {
+        // The log thread's second round begins once its read has ended: the shack finds the
+        // readError in its first round.
+        wait_until("the read ended", || {
+            program.pace.rounds(ShackThread::Log) >= 2
+        });
+        program.pace.release(ShackThread::Shack);
+    });
+}
+
+// Proves: TC-005-004-N
+// Factor: shackStart=shackLogUnusable
+#[test]
+fn a_log_read_that_fails_after_a_station_started_ends_the_start_and_names_its_path() {
+    unreadable_log_ends_the_start(ShackThread::Log, |program| {
+        program.run_until("A there", |p| p.stations().contains(&A));
+        assert_eq!(program.life(), ShackLife::Startup, "the read is waited for");
+        program.pace.release(ShackThread::Log);
+    });
 }
 
 // Proves: TC-005-004-N
