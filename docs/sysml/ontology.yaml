@@ -1754,12 +1754,12 @@ closing:
   group: act
   is: "The operator's stopping of the shack in the ShackUI, which ends the shack once he confirms
     it."
-  for: "The shack ends only when the operator means it, with all that was handed to the shack log
-    carried out and the radio released."
+  for: "The shack ends itself only when the operator means it, with all that was handed to the
+    shack log carried out and the radio released."
   limits: "The ShackUI asks him to confirm, on the page where he stops it; the shack takes the
     confirmed closing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; how long the shack waits before it ends, the
-    shack's life says. Closing a BrowserPage, a tab, a window or the browser is none and ends
+    shack's life says. Closing a BrowserPage, its tab, its window or the browser is none and ends
     nothing. Where he stops it the operator reads the shack as the server: his word in the texts
     shown to him, no second term."
   not: [EmergencyHalt, HaltQSO]

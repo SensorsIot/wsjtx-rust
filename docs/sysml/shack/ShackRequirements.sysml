@@ -196,13 +196,16 @@ package WstxShackRequirements {
              Nothing the shack does keys the radio: not its start, a radio link that comes back
              or a slice attached again. A station transmits only by a QSO start or a Tune (life of
              OwnStation).
-             In service, only a confirmed closing ends the shack: the operator's, or the end of the
-             PC's session. Closing a BrowserPage, its tab, its window or the whole browser, also
-             the last one open, never ends it: the shack stays in service, and its stations go on
-             with what they do, a QSO, a transmission and Auto included. A request of the PC to
-             close the program's window (Windows' close request to the process, without force)
-             changes nothing, in every state of life: the shack goes on as it was, asks nothing,
-             and still follows the end of the PC's session after it, which closes it as ever.
+             In service, the shack ends itself only at a confirmed closing: the operator's, or the
+             end of the PC's session. An end of the process from outside, its console closed or
+             interrupted (Ctrl+C) or the process ended by force, is not covered: this rule
+             promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
+             browser, also the last one open, never ends the shack: it stays in service, and its
+             stations go on with what they do, a QSO, a transmission and Auto included. The shack
+             follows the end of the PC's session by a window the program never shows. A close
+             request of the PC to that window changes nothing, in every state of life: the shack
+             goes on as it was, asks nothing, and still follows the end of the PC's session after
+             it, which closes it as ever. No other window of the program is meant.
              The ShackUI asks the operator to confirm the closing ('CL-010-31'); the shack takes
              only a confirmed one (ShackCloseAnswer). The shack then closes: it gives every
              station ShutDownStation, so that every transmission and Tune ends at once and every
@@ -276,10 +279,11 @@ package WstxShackRequirements {
                 doc /* The shack stays in service and its stations go on; the confirmed closing then
                        ends it. */
             }
-            enum programWindow {
-                doc /* The PC's close request to the program, without force: nothing changes, and
-                       the end of the PC's session after it still closes the shack in order; its
-                       run: closeAnswer pcEnds. */
+            enum sessionWindow {
+                doc /* The PC's close request to the never shown window itself, by which the shack
+                       follows the end of the PC's session, and to no other window: nothing
+                       changes, and the end of the PC's session after it still closes the shack in
+                       order; its run: closeAnswer pcEnds. */
             }
         }
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
