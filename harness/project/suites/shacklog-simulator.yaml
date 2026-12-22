@@ -1,9 +1,9 @@
 - suite: shacklog-simulator
   reservations: simulator
-  run: cargo test --locked -p wstx-shacklog -- --ignored --show-output --test-threads=1
+  run: cargo test --locked -p "*-shacklog" -- --ignored --show-output --test-threads=1
   filter: >-
     python harness/general/core/tools/filter_run.py shacklog-simulator {filter}
-    @libtest cargo test --locked -p wstx-shacklog -- --ignored --show-output --test-threads=1
+    @libtest cargo test --locked -p "*-shacklog" -- --ignored --show-output --test-threads=1
   paths:
   - crates/shacklog/
   - crates/bandpicture/

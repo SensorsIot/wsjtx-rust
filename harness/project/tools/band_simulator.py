@@ -22,7 +22,7 @@ the band is prepared and started, the program runs those tests by their exact na
 is stopped. While they run, each event of the band (band_events) is written to stderr as a line
 `band_simulator: event JSON`. A program with no test to run, and a listing (`--list`), run without
 a band. COMMAND
-gets no variable WSTX_TEST_RADIO_* or WSTX_TEST_IC7300_*, and the setting may not give one.
+gets no variable of WITHHELD (ic7300_simulator.py), and the setting may not give one.
 tone: a tone of 1000 Hz at -24 dBFS plays on the `tone` device while COMMAND runs.
 
 At the end, also after an error or Ctrl-C, the band is stopped and its server ended, or the
