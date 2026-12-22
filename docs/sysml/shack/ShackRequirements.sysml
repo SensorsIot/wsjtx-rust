@@ -241,7 +241,7 @@ package WstxShackRequirements {
             what = "by which means the PC shows the log file read error, as long as the operator "
                 + "sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {

@@ -1167,10 +1167,10 @@ package WstxUIRequirements {
              shows 'Starting', and while the shack closes (shackLifePort::shackClosing) 'Stopping',
              and in both not the closing; while the shack closes no page shows the closing's
              question.
-             Every text the operator reads about the end of the shack says that the server stops,
-             never that a program or the shack closes: also the help of the button and of the
-             answers, why a control is disabled meanwhile, and the message of the refusal
-             shackClosing of a log import (ImportRefused).
+             Every text the ShackUI shows about the end of the shack says that the server stops,
+             never that a program or the shack closes: also the help of the button and of Yes, why
+             a control is disabled meanwhile, and the message of the refusal shackClosing of a log
+             import (ImportRefused). Only the help of No says that the server goes on.
              The slice count, shown only while the radio offers more than one slice
              (radioControllerPort::slicesOffered), offers 1 to slicesOffered and shows the setting
              sliceCount; a choice gives the settings a SaveShack of sliceCount.
@@ -1199,9 +1199,9 @@ package WstxUIRequirements {
         }
         @LeftOpen {
             what = "the wording of the texts about the end of the shack that are not quoted, as "
-                + "long as each says that the server stops";
+                + "long as each says that the server stops, and the help of No that it goes on";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
