@@ -172,6 +172,32 @@ fn assert_says_the_server_stops(text: &str) {
     assert_no_program_closes(text);
 }
 
+/// The text says that the server goes on, or that it does not stop, in whatever words; nothing in
+/// it says that something stops, or that a program or the shack closes.
+#[track_caller]
+fn assert_says_the_server_goes_on(text: &str) {
+    let has = |clause: &str, words: &[&str]| words.iter().any(|word| clause.contains(word));
+    let denied = |clause: &str| has(clause, &["not", "n't", "never", "no "]);
+    let stops = |clause: &str| clause.contains("stop");
+    let goes_on = |clause: &str| {
+        let words = [
+            "keep", "run", "go on", "goes on", "continu", "stay", "remain",
+        ];
+        has(clause, &words) && !denied(clause)
+    };
+    let lower = text.to_lowercase();
+    let mut clauses = lower.split(['.', ';']);
+    assert!(
+        !clauses.clone().any(|c| stops(c) && !denied(c)),
+        "nothing stops: {text}"
+    );
+    assert!(
+        clauses.any(|c| c.contains("server") && (stops(c) || goes_on(c))),
+        "the server goes on: {text}"
+    );
+    assert_no_program_closes(text);
+}
+
 // Proves: TC-010-022-P
 // Factor: closing=confirmed
 #[test]
@@ -181,11 +207,9 @@ fn the_help_of_the_button_and_of_the_answers_is_about_the_server() {
     assert_says_the_server_stops(&button.expect("the help of the button"));
     let yes = page.help(&format!("{question} {}", control("yes")));
     assert_says_the_server_stops(&yes.expect("the help of Yes"));
-    // No stops nothing: its help may say that the server goes on.
+    // Only the help of No says that the server goes on.
     let no = page.help(&format!("{question} {}", control("no")));
-    let no = no.expect("the help of No");
-    assert!(no.to_lowercase().contains("server"), "the server: {no}");
-    assert_no_program_closes(&no);
+    assert_says_the_server_goes_on(&no.expect("the help of No"));
 }
 
 // Proves: TC-010-022-P
