@@ -39,6 +39,7 @@ package WstxQSO {
         port foxVerificationPort : FoxVerificationPort;
         port qsoReceivePort : ~QSOReceivePort;
         port haltQSOPort : ~HaltQSOPort;
+        port freeSlotMovePort : ~FreeSlotMovePort;
         port shackTimePort : ~ShackTimePort;
 
         attribute operatingMode : OperatingMode;
@@ -520,8 +521,9 @@ package WstxQSO {
 
     calc def TxOffsetChoice {
         doc /* The Tx offset the choice takes from the free slots, by Auto's 'CL-039-09', for a
-               call, a CQ, a move or a call from a CQ; none for a move with no candidate left.
-               Auto and the QSO ('CL-010-11') take it. */
+               call, a CQ, a move, a call from a CQ or the operator's free slot ('CL-010-35'); none
+               for a move with no candidate left, and none for the free slot with no free one left.
+               Auto and the QSO ('CL-010-11', 'CL-010-35') take it. */
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
@@ -539,6 +541,10 @@ package WstxQSO {
         enum forCQ;
         enum forMove;
         enum forCallFromCQ;
+        enum forFreeSlot {
+            doc /* The move to the quietest free slot the operator asks for ('CL-010-35'). */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
     }
 
     attribute def TxChoice {
@@ -636,6 +642,26 @@ package WstxQSO {
     }
 
     item def HaltQSO;
+
+    port def FreeSlotMovePort {
+        doc /* Written from the waterfall's side: the operator's request for the quietest free slot
+               goes out, and NoFreeSlot comes back. The QSO uses the conjugate and answers each
+               request before it takes the next. */
+        @BuildStatus { build = BuildProgress::planned; }
+        out item moveToFreeSlot : MoveToFreeSlot;
+        in item noFreeSlot : NoFreeSlot;
+    }
+
+    item def MoveToFreeSlot {
+        doc /* The operator's request to the QSO to move the Tx offset to the quietest free slot
+               ('CL-010-35'). */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    item def NoFreeSlot {
+        doc /* A MoveToFreeSlot refused: there is no free slot to move to, and nothing moved. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
 
     attribute def QSOExchange {
         attribute exchangeKind : QSOExchangeKind;

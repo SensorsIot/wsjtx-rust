@@ -416,7 +416,8 @@
       ["ui.controls.operatingModePort", "operatingModePort"],
       ["ui.controls.strategySelectionPort", "strategySelectionPort"],
       ["ui.controls.tunePort", "transmit.tunePort"],
-      ["ui.rxFrequency.manualChoicePort", "manualSelector.rxFrequencyChoicePort"]
+      ["ui.rxFrequency.manualChoicePort", "manualSelector.rxFrequencyChoicePort"],
+      ["ui.waterfall.freeSlotMovePort", "qso.freeSlotMovePort"]
     ]
   },
   "contracts": {
@@ -432,6 +433,7 @@
     "WstxPCClock::PCTimePort": {"items": {}},
     "WstxQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WstxQSO::CompletedQSO"], "contestSerialSent": ["out", "WstxQSO::ContestSerialSent"]}},
     "WstxQSO::FoxVerificationPort": {"items": {"answer": ["in", "WstxQSO::FoxVerificationAnswer"], "query": ["out", "WstxQSO::FoxVerificationQuery"]}},
+    "WstxQSO::FreeSlotMovePort": {"items": {"moveToFreeSlot": ["out", "WstxQSO::MoveToFreeSlot"], "noFreeSlot": ["in", "WstxQSO::NoFreeSlot"]}},
     "WstxQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WstxQSO::HaltQSO"]}},
     "WstxQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WstxTransmit::SetTxOffset"], "transmissionStarted": ["in", "WstxQSO::TransmissionStarted"]}},
     "WstxQSO::StartPort": {"items": {"callStation": ["out", "WstxQSO::CallStation"], "haltQSO": ["out", "WstxQSO::HaltQSO"], "qsoEnded": ["in", "WstxQSO::QSOEnded"], "startCQ": ["out", "WstxQSO::StartCQ"]}},
@@ -603,6 +605,7 @@
     "ShackEnvironment.shack.stations.qso.completedQSOPort": "WstxQSO::CompletedQSOPort",
     "ShackEnvironment.shack.stations.qso.decodedMessagePort": "~WstxBandPicture::DecodedMessagePort",
     "ShackEnvironment.shack.stations.qso.foxVerificationPort": "WstxQSO::FoxVerificationPort",
+    "ShackEnvironment.shack.stations.qso.freeSlotMovePort": "~WstxQSO::FreeSlotMovePort",
     "ShackEnvironment.shack.stations.qso.haltQSOPort": "~WstxQSO::HaltQSOPort",
     "ShackEnvironment.shack.stations.qso.messageToSendPort": "WstxQSO::MessageToSendPort",
     "ShackEnvironment.shack.stations.qso.qsoReceivePort": "~WstxReceive::QSOReceivePort",
@@ -654,7 +657,8 @@
     "ShackEnvironment.shack.stations.ui.rxFrequency.rxFrequencyPort": "~WstxBandPicture::RxFrequencyPort",
     "ShackEnvironment.shack.stations.ui.rxFrequency.sentMessagePort": "~WstxTransmit::SentMessagePort",
     "ShackEnvironment.shack.stations.ui.uiPort": "WstxUI::UIPort",
-    "ShackEnvironment.shack.stations.ui.waterfall.receiveWaterfallPort": "~WstxReceive::ReceiveWaterfallPort",
+    "ShackEnvironment.shack.stations.ui.waterfall.freeSlotMovePort": "WstxQSO::FreeSlotMovePort",
+    "ShackEnvironment.shack.stations.ui.waterfall.receiveWaterfallPort":"~WstxReceive::ReceiveWaterfallPort",
     "ShackEnvironment.shack.stations.ui.waterfall.txOffsetPort": "~WstxTransmit::TxOffsetPort"
   },
   "references": {

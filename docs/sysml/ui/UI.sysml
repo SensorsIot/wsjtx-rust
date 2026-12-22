@@ -12,6 +12,7 @@ package WstxUI {
     private import WstxRanking::RankedMessagePort;
     private import WstxTransmit::SentMessagePort;
     private import WstxQSO::HaltQSOPort;
+    private import WstxQSO::FreeSlotMovePort;
     private import WstxSettings::OperatingModePort;
     private import WstxSettings::StrategySelectionPort;
     private import WstxReceive::ReceiveWaterfallPort;
@@ -117,6 +118,7 @@ package WstxUI {
     part def Waterfall {
         port receiveWaterfallPort : ~ReceiveWaterfallPort;
         port txOffsetPort : ~TxOffsetPort;
+        port freeSlotMovePort : FreeSlotMovePort;
         attribute operatingMode : OperatingMode;
         attribute band : String[0..1];
         attribute autoOn : Boolean;

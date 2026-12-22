@@ -1065,7 +1065,8 @@ package WstxQSORequirements {
              clear of him ('CL-039-09'). Under the Hound its rules hold (CL-024-04). StartCQ moves
              no offset.
              Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so,
-             by the busy move and under the Hound by its rules (CL-024-04).
+             by the busy move, to the free slot the operator asks for ('CL-010-35') and under the
+             Hound by its rules (CL-024-04).
              The busy move: when the other station becomes busy with a callsign, or busy with
              another callsign (busyWith, CL-010-28), the QSO asks transmit, before its next
              transmission, for the offset TxOffsetChoice takes for a move ('CL-039-09'), from the
@@ -1152,6 +1153,76 @@ package WstxQSORequirements {
             ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.qsoReceivePort.freeSlotStatus;
             ref :> qso.messageToSendPort.setTxOffset; }
         objective { verify 'CL-010-11'; }
+    }
+
+    requirement <'CL-010-35'> 'The Tx offset moved to the quietest free slot' {
+        subject qso : WstxQSO::QSO;
+        doc /* When the operator asks for it at the waterfall (MoveToFreeSlot via
+             freeSlotMovePort), the QSO MUST move the Tx offset to the quietest free slot, or
+             answer that there is none and move nothing (NoFreeSlot).
+             The offset is the one TxOffsetChoice takes for it (forFreeSlot): the choice for a move
+             ('CL-039-09'), in which a candidate counts only when its whole signal lies within one
+             free slot (FreeSlotStatus::slots, 'CL-065-01'). So this choice never falls back to a
+             candidate on a decoded station and is never made by nearness.
+             While the QSO has an other station, the choice is clear of the signals of his newest
+             period, as at the busy move ('CL-010-11'). During a CQ and without a QSO no clearance
+             is kept.
+             The QSO reads the free slots receive gives it (qsoReceivePort.freeSlotStatus) and
+             txOffset at the moment it takes the request. With a choice it asks transmit once
+             (SetTxOffset) and answers nothing. With none, also while receive gives no free slot
+             status, it asks nothing and answers NoFreeSlot.
+             It does so with holdTx on or off, with or without a QSO, during a CQ, during a
+             transmission or a Tune, and under the Hound, whose own rules ('CL-024-04') go on after
+             it. While autoOn is true it does nothing and answers nothing ('CL-119-09').
+             The Rx offset, ownParity, messageToSend and the state of the QSO (life) stay as they
+             are. From which transmission on the new Tx offset counts, 'CL-009-03' says.
+             The Tx offset stays there until it is moved again; the starts, the busy move and the
+             Hound move it by their rules. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-010-025'> 'The quietest free slot, or none' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def FreeSlotsGiven {
+            enum severalFree {
+                doc /* Several free slots, the quietest not the nearest, and a quieter offset beside
+                       them that is not free. */
+            }
+            enum noneFree { doc /* A decoded station on each candidate. */ }
+            enum onlyAtTxOffset {
+                doc /* A free slot only where the signal of the current Tx offset is. */
+            }
+            enum notGiven { doc /* Receive gives no free slot status. */ }
+        }
+        enum def QSOAtRequest {
+            enum noQSO;
+            enum stationAtQuietest {
+                doc /* The QSO has an other station whose signal is within the clearance of the
+                       quietest free slot: the choice is the quietest one clear of him. */
+            }
+        }
+        in freeSlotsGiven : FreeSlotsGiven default FreeSlotsGiven::severalFree {
+            ref :> qso.qsoReceivePort.freeSlotStatus; ref :> qso.messageToSendPort.txOffset;
+            ref :> qso.messageToSendPort.setTxOffset; ref :> qso.freeSlotMovePort.noFreeSlot; }
+        in qsoAtRequest : QSOAtRequest default QSOAtRequest::noQSO {
+            ref :> qso.aPrioriContext; ref :> qso.decodedMessagePort.decodedMessage; }
+        in holdTxOn : Boolean default false { ref :> qso.settingsPort.holdTx; }
+        in underAuto : Boolean default false { ref :> qso.autoOn; }
+        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
+            ref :> qso.operatingMode; }
+        objective { verify 'CL-010-35'; }
+    }
+
+    verification <'TC-010-026'> 'A press of Free in the StationUI moves the Tx offset' {
+        subject station : WstxShack::OwnStation;
+        @CaseLevel { level = 2; }
+        in freeSlotThere : Boolean default true {
+            doc /* False: NoFreeSlot comes back to the StationUI, and the Tx offset stays. */
+            ref :> station.ui.waterfall.freeSlotMovePort.moveToFreeSlot;
+            ref :> station.ui.waterfall.freeSlotMovePort.noFreeSlot;
+            ref :> station.receive.freeSlotStatus; ref :> station.transmit.txOffset; }
+        objective { verify 'CL-010-35' { in :>> qso = station.qso; } }
     }
 
     requirement <'CL-024-04'> 'The Hound' {

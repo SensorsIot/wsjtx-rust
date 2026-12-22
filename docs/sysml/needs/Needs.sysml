@@ -236,6 +236,7 @@ package WstxNeeds {
             in :>> rxFrequency = environment.shack.stations.ui.rxFrequency; }
         require WstxUIRequirements::'CL-006-08' {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
+        require WstxQSORequirements::'CL-010-35' { in :>> qso = environment.shack.stations.qso; }
         require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }

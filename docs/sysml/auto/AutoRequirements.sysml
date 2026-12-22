@@ -655,8 +655,9 @@ package WstxAutoRequirements {
              txChoice names each choice and the level of its offset (TxChoice), also a choice made
              by nearness and one that keeps the current Tx offset; a move with no candidate left
              makes no choice and leaves txChoice as it was.
-             The QSO takes its offset by this choice ('CL-010-11'): at a start with a station
-             without Auto for a call or for a call from a CQ, and at its busy move for a move. */
+             The QSO takes its offset by this choice too: at a start with a station without Auto
+             for a call or for a call from a CQ, at its busy move for a move ('CL-010-11'), and at
+             the operator's request for a free slot, among the free ones alone ('CL-010-35'). */
         @CoderChoice { what = "his signals where the list Auto took has none of his"; }
         @CoderChoice { what = "the Tx offset after a CallStation that starts nothing"; }
         @BuildStatus { build = BuildProgress::built; }
