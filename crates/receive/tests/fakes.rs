@@ -1,14 +1,15 @@
 //! The own tests of what the tests of the part Receive share: the signal maker, the reference of
 //! the spectrum rows and the free slots, the readers of the reference outputs, of a child's report
-//! and of the model, and the TestFake of the decoder's pace.
+//! and of the model, the finder of the recordings, and the TestFake of the decoder's pace.
 
 mod common;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use common::reference::{of_period, parse_codec, parse_jt9, Expected};
+use common::reference::{of_period, parse_codec, parse_jt9, recording_from, Expected};
 use common::signal::*;
 use common::spectrum::{self, Rows};
 use common::{child, hold, model, Pace, T0};
@@ -324,6 +325,101 @@ fn reader_of_the_model_gives_its_values() {
     assert_eq!(model::numbers("DecodeQuality", "levelDTS").len(), 3);
     assert!(model::text("DecodeQuality", "ft8Recording").ends_with(".wav"));
     assert!(model::figure("ft8BandwidthHz") > 0.0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The finder of the recordings.
+
+/// A made-up folder tree, removed with its test: the main checkout `home/main` with `wsjtx` beside
+/// it, and its linked worktree `elsewhere/side`.
+struct Checkouts(PathBuf);
+
+impl Checkouts {
+    fn new(test: &str) -> Checkouts {
+        let name = format!("wstx-receive-{}-{test}", std::process::id());
+        let tree = Checkouts(std::env::temp_dir().join(name));
+        let git_folder = tree.0.join("home/main/.git/worktrees/side");
+        std::fs::create_dir_all(&git_folder).unwrap();
+        tree.link(git_folder.to_str().unwrap());
+        tree
+    }
+
+    fn worktree(&self) -> PathBuf {
+        self.0.join("elsewhere/side")
+    }
+
+    /// Writes the worktree's `.git` file as git does.
+    fn link(&self, git_folder: &str) {
+        let text = format!("gitdir: {}\n", git_folder.replace('\\', "/"));
+        self.file("elsewhere/side/.git", &text);
+    }
+
+    fn file(&self, path: &str, text: &str) {
+        let path = self.0.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    /// What the file holds that the worktree finds for this recording.
+    fn found(&self, name: &str) -> String {
+        read_text(&recording_from(&self.worktree(), name))
+    }
+}
+
+impl Drop for Checkouts {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn linked_worktree_elsewhere_finds_the_recordings_of_the_main_checkout() {
+    let tree = Checkouts::new("linked");
+    let kept = [
+        ("made-up-1", "home/main/migration-data/recordings"),
+        ("made-up-2", "home/main/.git/migration-data/recordings"),
+        ("made-up-3", "home/wsjtx/samples/FT8"),
+        ("made-up-4", "home/wsjtx/samples/FT4"),
+    ];
+    for (name, folder) in kept {
+        tree.file(&format!("{folder}/{name}.wav"), folder);
+    }
+    for (name, folder) in kept {
+        assert_eq!(tree.found(name), folder);
+    }
+    // As git writes it with worktree.useRelativePaths.
+    tree.link("../../home/main/.git/worktrees/side");
+    for (name, folder) in kept {
+        assert_eq!(tree.found(name), folder, "by a relative link");
+    }
+}
+
+#[test]
+fn recording_above_the_worktree_goes_before_that_of_the_main_checkout() {
+    let tree = Checkouts::new("order");
+    let folder = "migration-data/recordings/made-up.wav";
+    tree.file(&format!("home/main/{folder}"), "main");
+    tree.file(&format!("elsewhere/{folder}"), "above");
+    assert_eq!(tree.found("made-up"), "above");
+}
+
+#[test]
+fn missing_recording_fails_and_names_the_places_looked_in() {
+    let tree = Checkouts::new("missing");
+    let failure = std::panic::catch_unwind(|| recording_from(&tree.worktree(), "made-up"))
+        .expect_err("a recording that is nowhere fails the test");
+    let said = failure.downcast_ref::<String>().unwrap().replace('\\', "/");
+    assert!(said.contains("made-up.wav"), "{said}");
+    for place in [
+        "elsewhere/side/migration-data/recordings",
+        "elsewhere/migration-data/recordings",
+        "home/main/migration-data/recordings",
+        "home/main/.git/migration-data/recordings",
+        "home/wsjtx/samples/FT8",
+        "home/wsjtx/samples/FT4",
+    ] {
+        assert!(said.lines().any(|l| l.ends_with(place)), "{place}: {said}");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -165,17 +165,50 @@ pub fn recorded(folder: &str) -> Vec<String> {
 /// A recording, which is not in this repository: WSJT-X's samples in the checkout `wsjtx` beside
 /// the project, and ft8_lib's recordings in the project's `migration-data/recordings`.
 pub fn recording(name: &str) -> PathBuf {
-    let root = repository_file(".")
-        .canonicalize()
-        .expect("the repository's folder");
-    let places = [
+    recording_from(&repository_file("."), name)
+}
+
+/// A recording as the checkout at this folder finds it: in the folders above the checkout, then,
+/// for a linked worktree, in those above its git folder, among them the main checkout.
+pub fn recording_from(checkout: &Path, name: &str) -> PathBuf {
+    let checkout = checkout.canonicalize().expect("the checkout's folder");
+    let git_folder = linked_git_folder(&checkout);
+    let above = checkout
+        .ancestors()
+        .chain(git_folder.iter().flat_map(|g| g.ancestors()));
+    let kept = [
         "migration-data/recordings",
         ".git/migration-data/recordings",
+        "wsjtx/samples/FT8",
+        "wsjtx/samples/FT4",
     ];
-    let samples = ["wsjtx/samples/FT8", "wsjtx/samples/FT4"];
+    let places: Vec<PathBuf> = above
+        .flat_map(|folder| kept.map(|k| folder.join(k)))
+        .collect();
     let file = format!("{name}.wav");
-    root.ancestors()
-        .flat_map(|a| places.iter().chain(&samples).map(|p| a.join(p).join(&file)))
-        .find(|p| p.is_file())
-        .unwrap_or_else(|| panic!("the recording {file} above {}", root.display()))
+    places
+        .iter()
+        .map(|place| place.join(&file))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| {
+            let places: Vec<String> = places.iter().map(|p| p.display().to_string()).collect();
+            panic!(
+                "the recording {file} is in none of these folders:\n{}",
+                places.join("\n")
+            )
+        })
+}
+
+/// The folder a linked worktree's `.git` file names, `<main checkout>/.git/worktrees/<name>`, as a
+/// whole path or from the worktree on. In the main checkout `.git` is a folder.
+fn linked_git_folder(checkout: &Path) -> Option<PathBuf> {
+    let link = checkout.join(".git");
+    if !link.is_file() {
+        return None;
+    }
+    let text = read_text(&link);
+    let folder = text
+        .strip_prefix("gitdir:")
+        .unwrap_or_else(|| panic!("{} names no git folder: {text}", link.display()));
+    Some(checkout.join(folder.trim()))
 }

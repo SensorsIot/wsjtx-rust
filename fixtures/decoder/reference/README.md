@@ -34,5 +34,6 @@ named by the environment variable `WSTX_EXPORT`, without it to `target/tmp/refer
 prints how many lines `calls.txt` has.
 
 The recordings are not in this repository: `fixtures/decoder/` holds no audio of other stations.
-The tests look for them in `migration-data/recordings` and in `wsjtx/samples/` of the folders above
-the checkout.
+The tests look for them in `migration-data/recordings`, `.git/migration-data/recordings` and
+`wsjtx/samples/` of the folders above the checkout, then, from a linked worktree, of those above the
+git folder its `.git` file names, among them the main checkout.
