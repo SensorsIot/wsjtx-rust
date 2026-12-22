@@ -74,12 +74,10 @@ program name:
   limits: "So in every text, file name and wire name allowing it. Else: a package of the model
     WsjtRust and its folder's name, the marks' WstxMarks; code and tools without a hyphen wsjt_rust;
     environment variable WSJT_RUST_; ADIF's programid and the program's part of an APP_ field (no
-    underscore) WSJTRUST; MQTT client identifier (letters and digits) wsjtrust. The former name is
-    WSTX Rust, only in WstxMarks, where the shack reads what an older version left, and in the file
-    by which the two exclude each other."
+    underscore) WSJTRUST; MQTT client identifier (letters and digits) wsjtrust. The former name,
+    WSTX Rust, stands only in WstxMarks."
   not: [Shack, WSJT-X]
-  replaces: ["WSTX Rust (as the present name of the program; also as wstx, WSTX, WSTX-Rust,
-    WSTXRUST)"]
+  replaces: [WSTX Rust, WSTX-Rust, WSTXRUST, WSTX]
   source: "ours"
 
 shackInService:

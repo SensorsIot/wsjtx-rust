@@ -165,16 +165,10 @@ package WsjtRustShackRequirements {
              shack log has carried out all that was handed to them, and the shack log's upload to
              LoTW has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
-             (startRefusal otherShack). Another shack is also one of a version of the program under
-             its former name: of the shack and such a version only one runs on the PC, the one that
-             starts first. Each of the two holds the file WstxRust\shack.lock in the PC's directory
-             of program data for all users open for itself alone for its whole run, and a start that
-             finds it so held is one while another shack runs; this path keeps the former name.
-             The start waits until the shack log has read its file
+             (startRefusal otherShack). The start waits until the shack log has read its file
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
-             on the PC it runs on, before it ends: 'Log file read error · <path>', the path that of
-             the file whose read failed, the log file or the former one ('CL-010-23').
+             on the PC it runs on, before it ends: 'Log file read error · <path of the log file>'.
              An operator link that cannot listen ends the start (listenerRefused, 'CL-003-07').
              Another shack and a refused listener end the start at once, without waiting for the
              read. A start so ended starts no station and keys nothing. The shack gives whether it
@@ -237,7 +231,7 @@ package WsjtRustShackRequirements {
             what = "by which means the PC shows the log file read error, as long as the operator "
                 + "sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -499,11 +493,9 @@ package WsjtRustShackRequirements {
              connection then.
              TLS is used only when WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY both name files; an
              empty variable names a file that cannot be read; a relative path counts from the
-             program's directory. Where the environment has neither variable, WSTX_TLS_CERT and
-             WSTX_TLS_KEY, their former names, stand for them in every rule here; where it has one
-             of the two, also an empty one, the former two count nothing. A listener beyond
-             loopback (127.0.0.0/8, ::1) needs TLS and webOrigin. No credential is asked: whoever
-             reaches the listener is taken by the rules of the operator link.
+             program's directory. A listener beyond loopback (127.0.0.0/8, ::1) needs TLS and
+             webOrigin. No credential is asked: whoever reaches the listener is taken by the
+             rules of the operator link.
              The origin is webOrigin, whose scheme is the listener's, else the listener's scheme,
              address and port.
              The checks, in this order; the first that applies refuses the listener, and the
@@ -547,9 +539,6 @@ package WsjtRustShackRequirements {
         in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
         in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
         in atClosing : LinkAtClosing default LinkAtClosing::running { ref :> link; }
-        in formerVariables : Boolean default false {
-            doc /* The environment names the TLS files in WSTX_TLS_CERT and WSTX_TLS_KEY alone. */
-            ref :> link; }
         objective { verify 'CL-003-07'; }
     }
 
@@ -779,11 +768,8 @@ package WsjtRustShackRequirements {
              at the detail the BrowserPage has asked for that station, and close a socket that is
              silent or does not take its output, without delaying another.
              An opening is checked in this order, each answered without a body, and the first
-             decides: the Origin (403), neither subprotocol of SocketProtocol offered (400), one
-             socket beyond socketsMax (503). Where an opening offers wsjt-rust.v1, that is taken,
-             else wstx.v1, and the answer names the one taken: so a BrowserPage of an older version,
-             which offers wstx.v1 alone, gets the station.status by which it loads itself again
-             ('CL-051-02'). A text message is checked in this order, the first that fails
+             decides: the Origin (403), the subprotocol wsjt-rust.v1 (400), one socket beyond
+             socketsMax (503). A text message is checked in this order, the first that fails
              answered as a refusal and the socket left open: not JSON (invalidJSON); not an
              object of exactly v, type, id and station, id an integer from 0 to maxCount, type and
              station strings (invalidRequest); v other than 1 (unsupportedVersion); a type the
@@ -814,9 +800,6 @@ package WsjtRustShackRequirements {
         in transmitRow : Boolean default false { ref :> link.ui; }
         in stationNotAsked : Boolean default false {
             doc /* The rows are of a station whose rows the socket did not ask for. */
-            ref :> link.socketProtocol; }
-        in formerSubprotocol : Boolean default false {
-            doc /* The opening offers wstx.v1 alone. */
             ref :> link.socketProtocol; }
         objective { verify 'CL-003-02'; }
     }

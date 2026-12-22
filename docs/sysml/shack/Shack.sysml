@@ -789,8 +789,7 @@ package WsjtRustShack {
 
     attribute def SocketProtocol {
         doc /* The socket of a BrowserPage: the GET of /ws with the shack's origin and the
-               subprotocol wsjt-rust.v1, or wstx.v1 from a BrowserPage of a version of the program
-               under its former name ('CL-003-02'); text messages of one JSON object each, at most
+               subprotocol wsjt-rust.v1; text messages of one JSON object each, at most
                LinkLimits::controlBytes from the BrowserPage; a binary message closes it with
                1003. At the socket's opening the shack sends station.status with the program's
                version and build, then every value whole. The BrowserPage sends {v, type, id,

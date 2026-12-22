@@ -97,24 +97,12 @@ package WsjtRustShackLogRequirements {
              comes meanwhile is taken after the read, in the order it came. An ExportLog, an
              ExportCabrillo and a LogAgain among it are answered before the first change is
              written, so without a QSO that came meanwhile.
-             Only when the PC's operating system answers that the log file does not exist, the
-             shack log reads the former log file (LogFile::formerFileName) in the runDirectory, by
-             the same rules. The former log file is never changed and never removed, and it is not
-             read while the log file stands there.
              logFileRead says how the read ended. It is noLogFile only when the PC's operating
-             system answers that neither file, or not their directory, exists: the shack log starts
+             system answers that the file or its directory does not exist: the shack log starts
              empty. Every other failure, a directory that
              stands there but cannot be read among them, is readError, and so is a file that is not
              as the shack log keeps it, one with an 'app_wsjtrust_contact_id' twice among them: the
              shack's start ends ('CL-005-09'), and the file is left as it is.
-             A file of either name is as the shack log keeps it with the first line
-             LogFile::firstLine and also with the former one, LogFile::formerFirstLine. In a file
-             of either name the former names of the program's own fields are read as the
-             present ones: 'app_wstxrust_contact_id' as 'app_wsjtrust_contact_id', and likewise the
-             fields of what the file keeps with the records (contestSelections, nextContestSerial,
-             lotwUploadFailure). An id twice is judged over both names, and a file with a record
-             that has both is not as the shack log keeps it. What the shack log writes into the log
-             file has the present first line and the present names only.
              The shack log has one record for each 'app_wsjtrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -140,11 +128,10 @@ package WsjtRustShackLogRequirements {
              nowhere, and when no later write of the run succeeds, the next start has both as the
              file holds them. The shack goes on, and the next change is written as ever.
              The shack log creates no directory: a write into one that does not exist is a write
-             error. After noLogFile, and after a read of the former log file, the first write that
-             succeeds creates the log file with the whole log, in a directory that stands there by
-             then. Until then the shack log looks for the log file just before each write: one that
-             stands there makes the write a write error and is left as it is; one that appears only
-             after that look is replaced.
+             error. After noLogFile the first write that succeeds creates the file, in a directory
+             that stands there by then. Until then the shack log looks for a log file just before
+             each write: one that stands there makes the write a write error and is left as it is;
+             one that appears only after that look is replaced.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
              ADIF file (ADIFFile): the line "ADIF Export", then one line for each of the fields
              adif_ver 3.1.8, created_timestamp (the UTC of the shack time of the export, YYYYMMDD
@@ -193,17 +180,6 @@ package WsjtRustShackLogRequirements {
                 doc /* The log file stands in the runDirectory as the shack log keeps it. */
             }
             enum noLogFile; enum readError;
-            enum formerFileAlone {
-                doc /* Only the former log file stands there, with the former first line and the
-                       former field names, and contestSelections, nextContestSerial and
-                       lotwUploadFailure are kept in it under theirs: it is read whole, these three
-                       too, the first change is written to the log file, and the former log file is
-                       left as it is; its run: logUse recordAdded. */
-            }
-            enum bothFiles {
-                doc /* The log file and the former one stand there: the log file is read, the former
-                       one is not. */
-            }
         }
         enum def FileLocked {
             doc /* How long another program has the file locked when the read at the start meets
@@ -337,9 +313,6 @@ package WsjtRustShackLogRequirements {
              named. A last record without "<eor>" is named malformed, also when it lacks one of these
              fields. Every field ShackLogRecord does not name is left out and is no fault. An empty
              value is an absent field. An 'app_wsjtrust_contact_id' is kept in lower case.
-             A field 'app_wstxrust_contact_id' is read as 'app_wsjtrust_contact_id', whose former
-             name it is; a record with both has that field twice. The fault of a field under its
-             former name names the present one (ADIFault::field).
              Values are kept as written.
              A record is present when its 'app_wsjtrust_contact_id' is in the shack log or was
              added before it from this file, or when such a record has the same callsign without
@@ -384,13 +357,7 @@ package WsjtRustShackLogRequirements {
         enum def ImportContent {
             enum presentRecords; enum newRecords; enum presentInFile; enum severalPresent;
         }
-        enum def IdGiven {
-            enum idAbsent; enum upperCaseUUID;
-            enum formerFieldName {
-                doc /* The id of a record present stands in 'app_wstxrust_contact_id': nothing is
-                       added. */
-            }
-        }
+        enum def IdGiven { enum idAbsent; enum upperCaseUUID; }
         in importContent : ImportContent default ImportContent::presentRecords {
             ref :> shackLog.logFilePort.logImport; }
         in idGiven : IdGiven default IdGiven::idAbsent {
