@@ -20,6 +20,7 @@ pub mod messages;
 pub mod real;
 
 use std::cell::{Cell, RefCell};
+use std::mem::discriminant;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
@@ -113,6 +114,7 @@ pub struct Values {
 /// The shack before the QSO starts.
 pub struct Start {
     pub values: Values,
+    /// The operator's values; one a test adds takes the place of an earlier one of its setting.
     pub settings: Vec<SettingChange>,
     pub contest: Option<&'static str>,
     pub random_seed: u64,
@@ -417,7 +419,8 @@ impl Bench {
         let clock = SharedMs::new(T0);
         let passed = SharedMs::new(5_000_000);
         let shack_time = real::shack_time(clock.clone());
-        let settings = RealSettings::start(shack_time.clone(), folder.path(), start.settings);
+        let values = each_setting_once(start.settings);
+        let settings = RealSettings::start(shack_time.clone(), folder.path(), values);
         if let Some(contest) = start.contest {
             settings.select_contest(contest);
         }
@@ -792,6 +795,20 @@ impl Bench {
         assert_eq!(self.other(), None);
         assert_eq!(self.step(), 0);
     }
+}
+
+/// Each setting with the last value given for it, in the place of its first: a SaveShack that
+/// names one twice is refused. The display settings, which the QSO does not read, count as one.
+fn each_setting_once(given: Vec<SettingChange>) -> Vec<SettingChange> {
+    let mut once: Vec<SettingChange> = Vec::new();
+    for change in given {
+        let kind = discriminant(&change);
+        match once.iter_mut().find(|c| discriminant(*c) == kind) {
+            Some(earlier) => *earlier = change,
+            None => once.push(change),
+        }
+    }
+    once
 }
 
 /// A free slot status of FT8 whose grid offsets from `low` to `high` are free of decoded stations,
