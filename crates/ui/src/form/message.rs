@@ -126,7 +126,7 @@ fn import_refused(reason: &ImportRefusalReason) -> (&'static str, &'static str) 
     match reason {
         ImportRefusalReason::ShackClosing => (
             "shackClosing",
-            "The shack is closing. Import the file after its next start.",
+            "The server is stopping. Import the file after its next start.",
         ),
         ImportRefusalReason::AutoOn => (
             "autoOn",

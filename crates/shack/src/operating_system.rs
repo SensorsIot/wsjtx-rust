@@ -25,8 +25,8 @@ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, PostMessageW,
-    PostQuitMessage, RegisterClassW, MSG, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_QUERYENDSESSION,
-    WNDCLASSW, WS_OVERLAPPED,
+    PostQuitMessage, RegisterClassW, MSG, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION,
+    WM_QUERYENDSESSION, WNDCLASSW, WS_OVERLAPPED,
 };
 
 use crate::limits::link_traffic_log;
@@ -152,6 +152,9 @@ thread_local! {
     static SESSION: RefCell<Option<Arc<Session>>> = const { RefCell::new(None) };
 }
 
+/// Ends the session window and its thread. Not WM_CLOSE, which any program may send the window.
+const WM_SESSION_DROPPED: u32 = WM_APP;
+
 /// PcSessionSeam by a window that is not shown, on a thread of its own.
 pub struct OperatingSystemPcSession {
     session: Arc<Session>,
@@ -206,8 +209,8 @@ impl Drop for OperatingSystemPcSession {
         self.session.release();
         if let Some(window) = self.window {
             // SAFETY: PostMessageW takes any handle: the window's, whose thread has not ended, since
-            // only this WM_CLOSE ends it.
-            unsafe { PostMessageW(window as HWND, WM_CLOSE, 0, 0) };
+            // only this message ends it.
+            unsafe { PostMessageW(window as HWND, WM_SESSION_DROPPED, 0, 0) };
         }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -287,7 +290,10 @@ unsafe extern "system" fn session_window_message(
             }
             0
         }
-        WM_CLOSE => {
+        // DefWindowProcW would destroy the window, and the end of the session would go unseen
+        // ('CL-005-09').
+        WM_CLOSE => 0,
+        WM_SESSION_DROPPED => {
             // SAFETY: the window is this thread's.
             unsafe { DestroyWindow(window) };
             0

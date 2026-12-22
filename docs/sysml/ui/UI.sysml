@@ -152,8 +152,9 @@ package WstxUI {
     }
 
     port def ShackLifePort {
-        doc /* Written from the ShackUI's side: the confirmed closing goes out; whether the shack
-               closes comes in. The shack uses the conjugate. */
+        doc /* Written from the ShackUI's side: the confirmed closing, by which the operator stops
+               the shack, goes out; whether the shack closes comes in. The shack uses the
+               conjugate. */
         in attribute shackClosing : Boolean;
         out item shackCloseAnswer : ShackCloseAnswer {
             doc /* The operator's confirmed closing. */
@@ -161,8 +162,8 @@ package WstxUI {
     }
 
     item def ShackCloseAnswer {
-        doc /* The operator has closed the program in the ShackUI and has said yes to the page's
-               question ('CL-010-31'); it is given only on yes. */
+        doc /* The operator has asked in the ShackUI to stop the shack and has said yes to the
+               page's question ('CL-010-31'); it is given only on yes. */
     }
 
     port def HaltRequestPort {
