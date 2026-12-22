@@ -712,23 +712,22 @@ package WstxRadioController {
             doc /* As ADIF writes it in lower case. */
         }
         attribute dialFrequency : FrequencyValue[0..1] {
-            doc /* The working frequency chosen on the band; absent, the choice is of the band's
-                   own dial frequency ('CL-008-11'). */
+            doc /* The working frequency chosen on the band, in whole Hz; absent, the choice is of
+                   the band's own dial frequency ('CL-008-11'). */
         }
     }
 
     attribute def BandOffer {
         doc /* One working frequency of the station's OperatingMode, offered for the station. */
         attribute band : String;
-        attribute dialFrequency : FrequencyValue;
+        attribute dialFrequency : FrequencyValue {
+            doc /* In whole Hz. */
+        }
         attribute outsideRadio : Boolean {
             doc /* Its dialFrequency lies outside what the radio can be set to or transmit on. */
         }
-        attribute chosen : Boolean {
-            doc /* Its band is the station's band and its dialFrequency is desiredDialFrequency. At
-                   most one offer is chosen; none is while desiredDialFrequency is no working
-                   frequency of the OperatingMode on the station's band, as after an edit, or on a
-                   band without one for a new OperatingMode. */
+        attribute desired : Boolean {
+            doc /* It is the offer the slice twin keeps its slice at ('CL-008-11'). */
         }
     }
 

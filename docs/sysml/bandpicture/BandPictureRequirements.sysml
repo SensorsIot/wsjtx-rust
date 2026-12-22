@@ -27,8 +27,9 @@ package WstxBandPictureRequirements {
              At each change of the station's band it gives the shack log a DecodesCleared with its
              station's letter, also while the station is not active. Every change of the value of
              band is a change of the band, also from absent to a band and from a band to absent;
-             the band taken up at the shack's start is the value it begins with and no change. The
-             kept decoded messages stay at a change of the band.
+             the band taken up at the shack's start is the value it begins with and no change, and a
+             change of the dial frequency on the same band is none, so it gives no DecodesCleared.
+             The kept decoded messages stay at a change of the band.
              With each NewSource of receive the numbers start from 0 again, and the kept decoded
              messages are dropped. A gap of known length in the slice audio keeps the source.
              When receive halts being ready (receiveReady false), the band picture forgets the
@@ -45,13 +46,20 @@ package WstxBandPictureRequirements {
         subject bandPicture : WstxBandPicture::BandPicture;
         @CaseLevel { level = 1; }
         enum def SourceEvent { enum noEvent; enum newSourceGiven; enum receiveHalted; }
-        enum def BandEvent { enum bandKept; enum bandChanged; }
+        enum def BandEvent {
+            enum bandKept; enum bandChanged;
+            enum dialOnSameBand {
+                doc /* The dial frequency changes and the band stays: no DecodesCleared goes out,
+                       and the kept decoded messages stay. */
+            }
+        }
         in sourceEvent : SourceEvent default SourceEvent::noEvent {
             ref :> bandPicture.decodingPort.newSource;
             ref :> bandPicture.rxFrequencyPort.newSource;
             ref :> bandPicture.decodingPort.receiveReady; }
         in bandEvent : BandEvent default BandEvent::bandKept {
-            ref :> bandPicture.band; ref :> bandPicture.stationReportsPort.decodesCleared; }
+            ref :> bandPicture.band; ref :> bandPicture.dialFrequency;
+            ref :> bandPicture.stationReportsPort.decodesCleared; }
         in operatingMode : WstxSettings::OperatingMode default WstxSettings::OperatingMode::ft8 {
             ref :> bandPicture.operatingMode; ref :> bandPicture.stationReportsPort.stationDecode; }
         objective { verify 'CL-008-03'; }
@@ -77,8 +85,9 @@ package WstxBandPictureRequirements {
              time at its arrival where the sent time lies ahead. A spot is recent until its time
              is PSKSpotLimits::heardWindowSeconds old. The shack time is taken here in whole
              seconds, rounded down. A spot counts while it is recent, of the
-             station's band and of its OperatingMode; without a band none counts. The newest
-             spot is the one with the latest time, of two with the same time the later come.
+             station's band and of its OperatingMode, whatever its frequency on that band, so also
+             one from before a change of the dial frequency on it; without a band none counts. The
+             newest spot is the one with the latest time, of two with the same time the later come.
              The band picture keeps at most PSKSpotLimits::heardMax other stations that heard the
              shack's callsign, over every band and OperatingMode; for one more when it is full
              it first gives up those with no recent spot, then, while it is still full, the one

@@ -1863,9 +1863,12 @@ package WstxRadioControllerRequirements {
              bands stand in the order of their first working frequency, the offers of one band
              together: first the dial frequency of the band, then its others in the order of the
              working frequencies. Each has outsideRadio true where its own dialFrequency would be
-             refused outsideRadio, and chosen as BandOffer says. It follows each change of the
-             working frequencies, of the OperatingMode, of the radio's ranges, of the band and of
-             desiredDialFrequency.
+             refused outsideRadio, and desired true where its band is the station's band and its
+             dialFrequency is desiredDialFrequency: at most one is desired, and none while
+             desiredDialFrequency is no working frequency of the OperatingMode on that band, as
+             after an edit, or on a band without one for a new OperatingMode. bandOffers follows
+             each change of the working frequencies, of the OperatingMode, of the radio's ranges,
+             of the band and of desiredDialFrequency.
              An edit of the working frequencies moves no dial: it counts at the next ChooseBand,
              change of the OperatingMode, change of the radio settings (as 'CL-005-15' says) or
              start of the program.
@@ -1956,9 +1959,11 @@ package WstxRadioControllerRequirements {
                        absent, and no band is refused for it. */
             }
             enum severalOffers {
-                doc /* The station's band has several offers: the preferred working frequency stands
-                       first, though it is the later one of the working frequencies, each offer has
-                       its own outsideRadio, and one is chosen; its run: dialRow preferredLater. */
+                doc /* The station's band has two offers: its preferred working frequency, the later
+                       one of the working frequencies, lies inside the radio's ranges and stands
+                       first with outsideRadio false; the other lies outside them and stands after
+                       it with outsideRadio true; the first is the desired one; its run: dialRow
+                       preferredLater. */
             }
         }
         in source : BandSource default BandSource::chosen {
@@ -1990,10 +1995,10 @@ package WstxRadioControllerRequirements {
              (desiredDialFrequency) before its slice is live, for a
              FlexRadio and for a radio over CAT alike, and not take the dial the radio has then as
              the station's band.
-             The band is the one taken up at the shack's start or chosen since ('CL-008-11'). At
-             the program's start the desired dial frequency is the dial frequency of the band for
-             the station's OperatingMode. A change of the radio settings changes neither the band
-             nor the OperatingMode, and keeps desiredDialFrequency while it is still a working
+             The band is the one taken up at the shack's start or chosen since, and at the program's
+             start the desired dial frequency is the one taken up with it ('CL-008-11'). A change
+             of the radio settings changes neither the band nor the OperatingMode, and keeps
+             desiredDialFrequency while it is still a working
              frequency of the OperatingMode on the band, so that the station does not leave the
              frequency chosen, also when an edit has added a preferred one; else it becomes the
              dial frequency of the band as the working frequencies give it then. While the station
