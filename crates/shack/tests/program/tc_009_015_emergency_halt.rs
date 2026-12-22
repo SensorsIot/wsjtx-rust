@@ -100,10 +100,11 @@ fn auto_off_by_halt(program: &TestProgram, letter: StationLetter) {
 fn the_operator_halts_a_qso_in_progress_and_nothing_of_it_is_sent_or_logged() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Cat);
-    program.calls_cq(A);
+    // Off the air the radio is released already, and the halt sends it no release ('CL-008-09');
+    // without the halt our report would go out again in the next own period.
+    program.qso_waits_for_answer(A);
     let from = operator_halts(&program);
     every_station_shows(&program, HaltCause::OperatorAsked);
-    released_after(&program, from);
     program.run_until("no message to send", |p| p.message_to_send(A).is_none());
     nothing_keyed_from(&program, from);
     assert!(!program.logged(A), "nothing logged");

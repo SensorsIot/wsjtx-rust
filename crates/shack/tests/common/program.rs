@@ -2003,7 +2003,28 @@ impl TestProgram {
 
     /// A SaveShack in the ShackUI with these changes, as the operator gives it: a view change
     /// without a revision, any other against the revision shown ('CL-005-07').
+    ///
+    /// After a revisionConflict it reads the revision anew and saves again, as the operator does:
+    /// the radio controller saves its Radio choice after its search ('CL-044-15') and the
+    /// transmitter twin its txLevels ('CL-044-12') on their own, each raising the revision, so
+    /// the one read may be gone by the save. A test of the revisionConflict itself gives its one
+    /// SaveShack by `shack_act`.
     pub fn save(&self, changes: Vec<SettingChange>) -> ActAnswer {
+        let mut conflicts = 0;
+        loop {
+            let read = self.revision();
+            let answer = wait_answer(self, &self.save_later(changes.clone()));
+            if !revision_conflict(&answer) {
+                return answer;
+            }
+            conflicts += 1;
+            assert!(conflicts < 5, "the revision keeps changing: {answer:?}");
+            self.run_until("the revision anew", |p| p.revision() != read);
+        }
+    }
+
+    /// One SaveShack of `save`, given once; the receiver of its answer at once.
+    pub fn save_later(&self, changes: Vec<SettingChange>) -> Receiver<ActAnswer> {
         let expected_revision = match is_view_change(&changes) {
             true => None,
             false => self.revision(),
@@ -2012,7 +2033,7 @@ impl TestProgram {
             expected_revision,
             changes,
         };
-        self.shack_act(ShackAct::SaveShack(save))
+        self.act_later(UiAct::Shack(ShackAct::SaveShack(save)))
     }
 
     /// The revision of the settings the ShackUI shows.
@@ -2051,14 +2072,14 @@ impl TestProgram {
         let choice = SettingChange::Radio(Some(self.radio_choice(radio)));
         let more = self.slice_count().map_or(true, |shown| slices > shown);
         if !more {
-            let answer = self.save_anew(vec![choice, SettingChange::SliceCount(slices)]);
+            let answer = self.save(vec![choice, SettingChange::SliceCount(slices)]);
             assert!(taken(&answer), "the radio named: {answer:?}");
             return;
         }
-        let answer = self.save_anew(vec![choice]);
+        let answer = self.save(vec![choice]);
         assert!(taken(&answer), "the radio named: {answer:?}");
         self.run_until("the slices of the radio named", |p| {
-            let answer = p.save_anew(vec![SettingChange::SliceCount(slices)]);
+            let answer = p.save(vec![SettingChange::SliceCount(slices)]);
             let Some(refused) = settings_refused(&answer) else {
                 assert!(taken(&answer), "the slices named: {answer:?}");
                 return true;
@@ -2075,25 +2096,6 @@ impl TestProgram {
         match self.shack_value(ShackValueName::SliceCount) {
             Some(ShackValue::SliceCount(count)) => Some(count),
             _ => None,
-        }
-    }
-
-    /// `save`, read anew and given again after a revisionConflict: the radio controller saves
-    /// its own Radio choice after its search ('CL-044-15'), so the revision read may be gone by
-    /// the save, and the operator reads it anew.
-    pub fn save_anew(&self, changes: Vec<SettingChange>) -> ActAnswer {
-        let mut conflicts = 0;
-        loop {
-            let read = self.revision();
-            let answer = self.save(changes.clone());
-            let conflict = settings_refused(&answer)
-                .is_some_and(|r| r.reason == SettingsRefusal::RevisionConflict);
-            if !conflict {
-                return answer;
-            }
-            conflicts += 1;
-            assert!(conflicts < 5, "the revision keeps changing: {answer:?}");
-            self.run_until("the revision anew", |p| p.revision() != read);
         }
     }
 
@@ -2207,11 +2209,35 @@ impl TestProgram {
             .collect()
     }
 
-    /// The station calls CQ and has a QSO in progress, not yet on the air.
+    /// The station calls CQ and is not on the air: over CAT it has sent the CQ and listens in the
+    /// period after it, the next CQ still to send. The stand-in FlexRadio keys nothing
+    /// ('CL-013-09'), so there the CQ is to send and nothing goes out.
     pub fn calls_cq(&self, letter: StationLetter) {
-        let answer = self.station_act(letter, StationAct::StartCq(StartCQ));
-        assert!(taken(&answer), "StartCQ: {answer:?}");
+        match self.radio {
+            RadioSetup::Cat => {
+                self.calls_cq_on_air(letter);
+                self.run_until("the CQ sent", |p| !p.on_air(letter) && !p.keyed());
+            }
+            RadioSetup::Flex(_) => {
+                let answer = self.station_act(letter, StationAct::StartCq(StartCQ));
+                assert!(taken(&answer), "StartCQ: {answer:?}");
+            }
+        }
         self.run_until("the CQ to send", |p| p.message_to_send(letter).is_some());
+    }
+
+    /// A QSO with OTHER is in progress and not on the air: our report has gone out, and the
+    /// station listens for OTHER's answer in the period after it, the report still to repeat.
+    pub fn qso_waits_for_answer(&self, letter: StationLetter) {
+        self.qso_started(letter);
+        let sent = self.sent_messages(letter);
+        self.run_until("our report sent", |p| {
+            p.sent_messages(letter) > sent && !p.on_air(letter) && !p.keyed()
+        });
+        assert!(
+            self.message_to_send(letter).is_some(),
+            "the QSO in progress"
+        );
     }
 
     /// The station calls CQ and OTHER answers it: the QSO has started, with OTHER's report to
@@ -2516,6 +2542,11 @@ pub fn settings_refused(answer: &ActAnswer) -> Option<SettingsRefused> {
     }
 }
 
+/// Whether the answer refuses a save with revisionConflict.
+pub fn revision_conflict(answer: &ActAnswer) -> bool {
+    settings_refused(answer).is_some_and(|r| r.reason == SettingsRefusal::RevisionConflict)
+}
+
 /// Whether these changes are a view change: one view value at least and no other
 /// ('CL-005-02': stationUIShown, stationUIPlaces and the waterfall's Zero, Gain, Speed and height).
 pub fn is_view_change(changes: &[SettingChange]) -> bool {
@@ -2708,7 +2739,7 @@ pub fn on_the_pc_at(
     }
 }
 
-/// `TestProgram::save_anew` in the PC's own time: the changes saved against the revision shown,
+/// `TestProgram::save` in the PC's own time: the changes saved against the revision shown,
 /// read anew and given again after a revisionConflict. The radio controller saves its Radio choice
 /// ('CL-044-15') and the transmitter twin its txLevels ('CL-044-12') on their own, so the revision
 /// read right after the start may be gone by the save.
@@ -2725,9 +2756,7 @@ pub fn save_anew_on_the_pc(
             expected_revision: read,
             changes: changes.clone(),
         });
-        let conflict = settings_refused(&answer)
-            .is_some_and(|r| r.reason == SettingsRefusal::RevisionConflict);
-        if !conflict {
+        if !revision_conflict(&answer) {
             return answer;
         }
         conflicts += 1;

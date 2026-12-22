@@ -31,7 +31,7 @@ fn worked(pattern: &str) -> WantedWorked {
     }
 }
 
-/// A QSO with K1ABC that started on 2026-12-14 at this time; the record names no end.
+/// A QSO with K1ABC that started at this time on the day of T0; the record names no end.
 fn k1abc_from(time_on: &str) -> ShackLogRecord {
     rec("K1ABC", Some("20m"), T0_DATE, time_on)
 }
