@@ -11,7 +11,7 @@ use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_ui::StationValue;
 
 use crate::common::HANGS;
-use crate::{shows, swr_text, LinkedPage, FIRST_SWR, SHACK_TIME_SHOWN};
+use crate::{meters, shows, swr_text, LinkedPage, CHANGED_SWR, FIRST_SWR, SHACK_TIME_SHOWN};
 
 const UPDATED: &str = "document.querySelector('[data-entry=\"shack_updated\"]') !== null";
 
@@ -33,7 +33,19 @@ fn builds(page: &LinkedPage) -> (String, String) {
 fn other_build_seen(page: &mut LinkedPage) {
     let (own, other) = builds(page);
     page.relay.swap_on_sockets(&own, &other);
+    socket_lost(page, CHANGED_SWR);
+}
+
+/// The page loses its socket, and the meters change to another SWR than it shows: only its new
+/// socket can give that.
+fn socket_lost(page: &mut LinkedPage, swr_times_ten: i64) {
+    assert_eq!(
+        page.eval(&shows("meters", &swr_text(swr_times_ten))),
+        Json::Bool(false),
+        "another SWR than the page shows"
+    );
     page.relay.cut_all();
+    page.link.uis.shack_value(meters(swr_times_ten));
 }
 
 /// The shack's time goes on by this much at each step: the link gives its station.tick as it
@@ -81,13 +93,18 @@ fn a_reload_begun_takes_the_mark() {
     page.wait("reloaded", "window.wsjtRustTestMark === undefined");
 }
 
-fn connected(page: &mut LinkedPage) {
+/// The page shows what its new socket gave: the SWR of `socket_lost`. The link counts the time to
+/// its next station.tick from the socket's opening, so the shack's time goes on only after this.
+fn connected(page: &mut LinkedPage, swr_times_ten: i64) {
+    page.wait(
+        "the new socket's values",
+        &shows("meters", &swr_text(swr_times_ten)),
+    );
     page.wait(
         "connected again",
         "document.querySelectorAll('[data-ui][data-stale]').length === 0",
     );
     page.wait("the shack time", SHACK_TIME_SHOWN);
-    page.wait("the values", &shows("meters", &swr_text(FIRST_SWR)));
 }
 
 // Proves: TC-051-006-P
@@ -96,8 +113,8 @@ fn connected(page: &mut LinkedPage) {
 fn the_pages_own_build_loads_nothing() {
     let mut page = LinkedPage::open();
     page.mark();
-    page.relay.cut_all();
-    connected(&mut page);
+    socket_lost(&mut page, CHANGED_SWR);
+    connected(&mut page, CHANGED_SWR);
     stays(&mut page);
     assert_eq!(page.eval(UPDATED), Json::Bool(false));
 }
@@ -112,13 +129,13 @@ fn another_build_reloads_once_and_then_shows_the_entry() {
     page.mark();
     other_build_seen(&mut page);
     page.wait("reloaded", "window.wsjtRustTestMark === undefined");
-    connected(&mut page);
+    connected(&mut page, CHANGED_SWR);
     let (_, other) = builds(&page);
     let kept = page.eval("sessionStorage.getItem('wsjt-rust.reloaded_build')");
     assert_eq!(kept, Json::String(other));
     page.mark();
-    page.relay.cut_all();
-    connected(&mut page);
+    socket_lost(&mut page, FIRST_SWR);
+    connected(&mut page, FIRST_SWR);
     page.wait("the entry shackUpdated", UPDATED);
     stays(&mut page);
 }
@@ -135,7 +152,7 @@ fn a_build_already_reloaded_for_shows_the_entry_alone() {
     ));
     page.mark();
     other_build_seen(&mut page);
-    connected(&mut page);
+    connected(&mut page, CHANGED_SWR);
     page.wait("the entry shackUpdated", UPDATED);
     stays(&mut page);
 }
@@ -150,7 +167,7 @@ fn waits_for_the_act(begin: impl FnOnce(&mut LinkedPage), end: impl FnOnce(&mut 
     begin(&mut page);
     page.mark();
     other_build_seen(&mut page);
-    connected(&mut page);
+    connected(&mut page, CHANGED_SWR);
     page.wait("the entry shackUpdated", UPDATED);
     stays(&mut page);
     end(&mut page);
@@ -244,7 +261,7 @@ fn a_click_on_the_entry_reloads_at_once() {
     page.link.uis.value(A, StationValue::OnAir(true));
     page.mark();
     other_build_seen(&mut page);
-    connected(&mut page);
+    connected(&mut page, CHANGED_SWR);
     page.wait("the entry shackUpdated", UPDATED);
     page.eval("document.querySelector('[data-entry=\"shack_updated\"]').click()");
     page.wait("reloaded", "window.wsjtRustTestMark === undefined");
