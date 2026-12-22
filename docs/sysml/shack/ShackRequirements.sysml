@@ -1,11 +1,11 @@
-package WstxShackRequirements {
+package WsjtRustShackRequirements {
     doc /* The rules of the shack and their test cases. */
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
     private import WstxMarks::*;
 
     requirement <'CL-008-20'> 'The emergency halt' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* When the operator asks for an emergency halt in the ShackUI or a StationUI, or a
              twin of the radio controller sees a cause of one, the shack MUST halt every station
              at once: whatever a station does with the radio halts, and nothing transmits again
@@ -74,7 +74,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-009-015'> 'An emergency halt from each cause' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
         enum def StationAtHalt {
             enum inStartup; enum inReceive; enum qsoInProgress; enum onTheAir; enum inTune;
@@ -155,7 +155,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-005-09'> 'The shack started and ended' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* When the program starts, the shack MUST start its parts and its stations, as many
              as the radio offers slices, at most six, each named by its letter, A to F, unless
              another shack runs on the PC, the shack log cannot read its file or the operator link
@@ -165,10 +165,12 @@ package WstxShackRequirements {
              shack log has carried out all that was handed to them, and the shack log's upload to
              LoTW has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
-             (startRefusal otherShack). The start waits until the shack log has read its file
+             (startRefusal otherShack). Another shack is also one of a version of the program under
+             its former name. The start waits until the shack log has read its file
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
-             on the PC it runs on, before it ends: 'Log file read error · <path of the log file>'.
+             on the PC it runs on, before it ends: 'Log file read error · <path>', the path that of
+             the file whose read failed, the log file or the former one ('CL-010-23').
              An operator link that cannot listen ends the start (listenerRefused, 'CL-003-07').
              Another shack and a refused listener end the start at once, without waiting for the
              read. A start so ended starts no station and keys nothing. The shack gives whether it
@@ -235,7 +237,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
         enum def ShackStart { enum alone; enum otherShack; enum shackLogUnusable; }
         enum def RadioAt {
@@ -286,7 +288,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-005-19'> 'The program\'s directory' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* When the program starts, the shack MUST take as the program's directory the one in
              which the file of the running program stands, whatever the working directory of the
              process, and give it to all that uses it: the settings ('CL-005-01'), the link
@@ -298,13 +300,13 @@ package WstxShackRequirements {
     }
 
     verification <'TC-005-014'> 'The program started from another working directory' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         objective { verify 'CL-005-19'; }
     }
 
     requirement <'CL-045-04'> 'The state kept and taken up' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST keep its own state and the state of each station with the settings at
              every change of it, take both up at the next start of the program, and keep nothing
              that would transmit by itself.
@@ -327,8 +329,8 @@ package WstxShackRequirements {
              Not kept, since it would transmit by itself: Auto, off at every start
              ('CL-081-01'); a QSO in progress, which is not resumed; a Tune; a transmission.
              Taking the state up keys nothing ('CL-005-09'). */
-        require WstxSettingsRequirements::'CL-005-02' { in :>> settings = shack.settings; }
-        require WstxSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-005-02' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
         @DiffersFromSource {
             what = "WSJT-X keeps its band, mode and offsets for each instance when it closes and "
                 + "follows the rig's dial at its start; the shack keeps the state of the shack "
@@ -339,7 +341,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-045-004'> 'The state kept and taken up at the next start' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         enum def KeptState {
             enum stationRecord; enum stationUIShown; enum stationUIPlace; enum sliceCount;
@@ -359,7 +361,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-119-09'> 'A change refused while it would hurt what runs' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* The owner of a value MUST refuse a change of it that the operator or an agent asks
              for while something that uses the value runs: Auto, a QSO, from the manual selector or
              from Auto, a transmission, a Tune, a station that has an operating strategy selected,
@@ -419,7 +421,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-005-006'> 'Changes while what uses them runs' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
         enum def RequestKind {
             enum changes; enum halts; enum reads; enum exports; enum partOwnRequest;
@@ -470,7 +472,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-005-008'> 'Every part up with the shack and ended before it ends' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         enum def RadioKind { enum cat; enum flexRadio; }
         in radioKind : RadioKind default RadioKind::cat { ref :> shack.radioController; }
@@ -478,7 +480,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-07'> 'The listener' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link.rs; "
                 + "crates/shack/src/operator_link/listener.rs; "
@@ -491,11 +493,13 @@ package WstxShackRequirements {
              the environment names both its files, under the shack's origin, take a request until
              the shack has ended (ended of its life), its closing among it, and end every
              connection then.
-             TLS is used only when WSTX_TLS_CERT and WSTX_TLS_KEY both name files; an empty
-             variable names a file that cannot be read; a relative path counts from the
-             program's directory. A listener beyond loopback (127.0.0.0/8, ::1) needs TLS and
-             webOrigin. No credential is asked: whoever reaches the listener is taken by the
-             rules of the operator link.
+             TLS is used only when WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY both name files; an
+             empty variable names a file that cannot be read; a relative path counts from the
+             program's directory. Where the environment has neither variable, WSTX_TLS_CERT and
+             WSTX_TLS_KEY, their former names, stand for them in every rule here; where it has one
+             of the two, also an empty one, the former two count nothing. A listener beyond
+             loopback (127.0.0.0/8, ::1) needs TLS and webOrigin. No credential is asked: whoever
+             reaches the listener is taken by the rules of the operator link.
              The origin is webOrigin, whose scheme is the listener's, else the listener's scheme,
              address and port.
              The checks, in this order; the first that applies refuses the listener, and the
@@ -508,8 +512,8 @@ package WstxShackRequirements {
              apply, and the first decides. A refused listener ends the shack's start
              (listenerRefused), and the code of its check is written to the standard error.
              It speaks HTTP/1.1, over TLS too; TLS is 1.3 or 1.2. Listening, it writes to the
-             standard output 'WSTX address ' with its scheme, :// and its address and port, then
-             'WSTX listening ' with the origin. Every answer carries AnswerHeaders.
+             standard output 'wsjt-rust address ' with its scheme, :// and its address and port,
+             then 'wsjt-rust listening ' with the origin. Every answer carries AnswerHeaders.
              When the shack has ended every request that waits or is not answered, every socket
              and every connection ends without an answer and without a close message. */
         @FollowsSource {
@@ -524,7 +528,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def ListenSetup { enum plain; enum tls; enum named; enum remote; }
         enum def ListenRefusal {
@@ -539,11 +543,14 @@ package WstxShackRequirements {
         in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
         in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
         in atClosing : LinkAtClosing default LinkAtClosing::running { ref :> link; }
+        in formerVariables : Boolean default false {
+            doc /* The environment names the TLS files in WSTX_TLS_CERT and WSTX_TLS_KEY alone. */
+            ref :> link; }
         objective { verify 'CL-003-07'; }
     }
 
     requirement <'CL-003-08'> 'Every flow of the UI carried' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link.rs; "
                 + "crates/shack/src/operator_link/connection.rs; "
@@ -657,7 +664,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def LinkFeature {
             enum request; enum setting;
@@ -677,7 +684,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-09'> 'Answers coded for the thin link' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link/page_files.rs; "
                 + "crates/shack/src/operator_link/http.rs";
@@ -696,7 +703,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-003-003'> 'The coding of the answers' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def CodingChoice { enum gzip; enum notChosen; enum neither; }
         enum def CodedAnswer { enum file; enum other; }
@@ -706,7 +713,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-16'> 'The BrowserPage served' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         doc /* Until the shack has ended, the operator link MUST serve the BrowserPage, its files
              and its manifest, so that a browser loads it from the shack's address and installs it
              as an app, with nothing else to install.
@@ -715,7 +722,8 @@ package WstxShackRequirements {
              hold no value of a station. The BrowserPage carries its build as data-build of its
              body (ClientBuild); the station.status the socket sends at its opening carries the
              program's (SocketProtocol); equal builds mean the BrowserPage is the one served.
-             Every answer to the GET of / carries one header x-wstx-source-commit (SourceCommit).
+             Every answer to the GET of / carries one header x-wsjt-rust-source-commit
+             (SourceCommit).
              The manifest names the shack and its icons, has the origin as start and scope and
              the display standalone. */
         @ImplementedIn {
@@ -729,7 +737,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-003-007'> 'The BrowserPage, its files and their build' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def PageItem { enum page; enum file; enum manifest; }
         in served : PageItem default PageItem::page { ref :> link.clientBuild; }
@@ -738,7 +746,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-12'> 'Every refusal and failure names its cause and the next step' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link/answers.rs; crates/shack/src/socket.rs; "
                 + "crates/ui/src/form.rs; crates/ui/src/form/message.rs";
@@ -754,7 +762,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-02'> 'One socket for each BrowserPage' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link/page_socket.rs; "
                 + "crates/shack/src/operator_link/page_feed.rs; "
@@ -767,8 +775,11 @@ package WstxShackRequirements {
              at the detail the BrowserPage has asked for that station, and close a socket that is
              silent or does not take its output, without delaying another.
              An opening is checked in this order, each answered without a body, and the first
-             decides: the Origin (403), the subprotocol wstx.v1 (400), one socket beyond
-             socketsMax (503). A text message is checked in this order, the first that fails
+             decides: the Origin (403), neither subprotocol of SocketProtocol offered (400), one
+             socket beyond socketsMax (503). Where an opening offers wsjt-rust.v1, that is taken,
+             else wstx.v1, and the answer names the one taken: so a BrowserPage of an older version,
+             which offers wstx.v1 alone, gets the station.status by which it loads itself again
+             ('CL-051-02'). A text message is checked in this order, the first that fails
              answered as a refusal and the socket left open: not JSON (invalidJSON); not an
              object of exactly v, type, id and station, id an integer from 0 to maxCount, type and
              station strings (invalidRequest); v other than 1 (unsupportedVersion); a type the
@@ -782,7 +793,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-007-005'> 'The sockets, their values and events, and their bounds' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def SpectrumDetail { enum off; enum thin; enum detail; }
         enum def ValueChange {
@@ -800,11 +811,14 @@ package WstxShackRequirements {
         in stationNotAsked : Boolean default false {
             doc /* The rows are of a station whose rows the socket did not ask for. */
             ref :> link.socketProtocol; }
+        in formerSubprotocol : Boolean default false {
+            doc /* The opening offers wstx.v1 alone. */
+            ref :> link.socketProtocol; }
         objective { verify 'CL-003-02'; }
     }
 
     requirement <'CL-003-05'> 'The link byte log' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link.rs; crates/shack/src/operating_system.rs";
         }
@@ -819,7 +833,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-080-001'> 'The bytes of the link logged' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         in rotate : Boolean default false { ref :> link.linkTrafficLog.rotateBytes; }
         in lineNotWritten : Boolean default false { ref :> link.linkTrafficLog.fileName; }
@@ -827,7 +841,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-13'> 'A log file uploaded in parts' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/log_import.rs; crates/shack/src/log_import/base64.rs; "
                 + "crates/shack/src/operator_link/requests.rs; crates/ui/src/form.rs; "
@@ -864,7 +878,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-003-005'> 'The upload of a log file' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def UploadProgress { enum betweenParts; enum whileImporting; enum afterEnd; }
         in again : Boolean default false { ref :> link.uploadLimits; }
@@ -875,7 +889,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-10'> 'The link stays within its budget' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link/page_socket.rs; "
                 + "crates/shack/src/operator_link/page_feed.rs; "
@@ -888,7 +902,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-003-008'> 'The link measured against its budget' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def LinkLoad { enum thinBusyBand; enum offIdle; }
         in load : LinkLoad default LinkLoad::thinBusyBand {
@@ -899,7 +913,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-04'> 'The BrowserPage\'s link to the shack' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/ui/page/link.mjs; crates/ui/page/page.mjs; "
                 + "crates/shack/src/operator_link/page_feed.rs";
@@ -929,7 +943,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 3; }
         enum def ReturnAt { enum firstAttempt; enum afterThree; }
         in back : ReturnAt default ReturnAt::firstAttempt { ref :> link.socketProtocol; }
@@ -939,7 +953,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-051-02'> 'A new build of the BrowserPage taken up' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/ui/page/page.mjs; crates/shack/src/operator_link/page_files.rs; "
                 + "crates/shack/src/socket.rs";
@@ -959,7 +973,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-051-006'> 'Another build seen, with and without an act in work' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 3; }
         enum def BuildSeen { enum own; enum other; enum otherReloaded; }
         enum def ActInWork {
@@ -977,7 +991,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-103-01'> 'An app window of its own' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         doc /* The operator link MUST show the BrowserPage in an app window of its own, without
              tabs, address bar or toolbars, and each window the BrowserPage opens for a detached
              StationUI ('CL-010-30') as one more such window.
@@ -987,7 +1001,7 @@ package WstxShackRequirements {
              default browser. On another PC, an Android phone or an iPhone the BrowserPage is
              installed as an app from the shack's address, by the manifest the operator link
              serves ('CL-003-16'), with nothing else to install; the device trusts the root of
-             the shack's certificate chain (WSTX_TLS_CERT, 'CL-003-07') once.
+             the shack's certificate chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
              On a PC each window opens at the size and place it had when it was last closed, a
              detached StationUI's where stationUIPlaces keeps it. The BrowserPage offers no
              full-screen control: it fills its app window. */
@@ -1001,7 +1015,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 4; }
         enum def WindowDevice { enum shacksPC; enum shacksPCWithoutEdge; enum otherPC; enum phone; }
         in device : WindowDevice default WindowDevice::shacksPC {
@@ -1012,7 +1026,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-003-17'> 'ShackAgent requests carried to the agent link' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link.rs; "
                 + "crates/shack/src/operator_link/connection.rs; crates/shack/src/agent_link.rs";
@@ -1031,7 +1045,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-003-009'> 'An agent request carried' {
-        subject link : WstxShack::OperatorLink;
+        subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 1; }
         in fromBrowser : Boolean default false { ref :> link; ref :> link.ui; }
         in oversize : Boolean default false { ref :> link; }
@@ -1040,7 +1054,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-012-01'> 'The MCP endpoint' {
-        subject link : WstxShack::AgentLink;
+        subject link : WsjtRustShack::AgentLink;
         @ImplementedIn {
             module = "crates/shack/src/agent_link.rs; crates/shack/src/operator_link/answers.rs";
         }
@@ -1126,7 +1140,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-020-005'> 'The MCP endpoint, its versions and its refusals' {
-        subject link : WstxShack::AgentLink;
+        subject link : WsjtRustShack::AgentLink;
         @CaseLevel { level = 3; }
         enum def RequestVersion { enum modern; enum handshake; }
         enum def EndpointMethod {
@@ -1148,7 +1162,7 @@ package WstxShackRequirements {
     }
 
     requirement <'CL-012-02'> 'The operator\'s acts as tools' {
-        subject link : WstxShack::AgentLink;
+        subject link : WsjtRustShack::AgentLink;
         @ImplementedIn {
             module = "crates/shack/src/agent_link.rs; crates/shack/src/agent_link/tools.rs; "
                 + "crates/shack/src/operator_link/requests.rs; crates/shack/src/log_import.rs; "
@@ -1226,7 +1240,7 @@ package WstxShackRequirements {
     }
 
     verification <'TC-020-001'> 'The operator\'s acts through the tools' {
-        subject link : WstxShack::AgentLink;
+        subject link : WsjtRustShack::AgentLink;
         @CaseLevel { level = 1; }
         enum def ToolUse {
             enum readValue; enum readStationValue;

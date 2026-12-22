@@ -1,17 +1,17 @@
-package WstxSettings {
+package WsjtRustSettings {
     doc /* The shack's settings and what they give the stations. */
     private import ScalarValues::*;
     private import SequenceFunctions::size;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
-    private import WstxQSO::QSO::Activity;
-    private import WstxRadioController::SplitOperation;
-    private import WstxRadioController::BandLevel;
-    private import WstxRadioController::BandPower;
-    private import WstxRadioController::HamlibRig;
-    private import WstxShackTime::ShackTimePort;
-    private import WstxCarriers::HTTP;
-    private import WstxCarriers::OperatingSystem;
+    private import WsjtRustQSO::QSO::Activity;
+    private import WsjtRustRadioController::SplitOperation;
+    private import WsjtRustRadioController::BandLevel;
+    private import WsjtRustRadioController::BandPower;
+    private import WsjtRustRadioController::HamlibRig;
+    private import WsjtRustShackTime::ShackTimePort;
+    private import WsjtRustCarriers::HTTP;
+    private import WsjtRustCarriers::OperatingSystem;
 
     part def ShackSettings {
         @ImplementedIn {
@@ -459,7 +459,7 @@ package WstxSettings {
                    ('CL-013-02'). Else a whole number from 1 to 65535. */
         }
         attribute udpTargets : UDPTarget[0..*] ordered {
-            doc /* The UDPTargets, at most WstxShackLog::ProtocolValues::udpTargetsMax: at first
+            doc /* The UDPTargets, at most WsjtRustShackLog::ProtocolValues::udpTargetsMax: at first
                    one, 127.0.0.1 at port 2237, enabled, selecting every UDPMessage, with
                    multicastTtl 1 and no multicastInterface ('CL-040-01'). WSJT-X's UDP Server. */
             @FollowsSource {
@@ -952,7 +952,7 @@ package WstxSettings {
                    (stationUIPlaces[3].stationLetter, keptTxLevels[2].band, contests[3].id).
                    The list itself is named, without a place, when it has more members than the
                    limit its rule names (strategyLimits,
-                   WstxShackLog::ProtocolValues::udpTargetsMax), when it is empty and needs a
+                   WsjtRustShackLog::ProtocolValues::udpTargetsMax), when it is empty and needs a
                    member, and when it has members and must be empty (cqWords,
                    contests[2].cqWords, udpTargets, rankingKeys.regionContinents,
                    contests[2].rankingKeys.order). A number of members that follows only from each

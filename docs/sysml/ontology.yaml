@@ -65,6 +65,21 @@ Shack:
   source: "ours: WSJT-X runs one station per program instance, each with its own settings and
     log"
 
+program name:
+  group: value
+  is: "What the program is called: wsjt-rust, always in small letters."
+  for: "Whoever meets the program, the operator, another program or a service on the internet,
+    meets it under one name."
+  limits: "So in every text, file name and wire name that allows it. Else: a package of the model
+    WsjtRust and its folder's name; code and tools without a hyphen wsjt_rust; an environment
+    variable WSJT_RUST_; ADIF's programid and the program's part of an APP_ field, which holds no
+    underscore, WSJTRUST; the MQTT client identifier, letters and digits only, wsjtrust. The former
+    name is WSTX Rust (wstx, WSTX, WSTX-Rust, WSTXRUST), only where the shack reads what an older
+    version left behind. The repository has its own name."
+  not: [Shack, WSJT-X]
+  replaces: ["WSTX Rust (as the present name of the program)"]
+  source: "ours"
+
 shackInService:
   group: value
   is: "Whether the shack is in service: from the end of its start without a refusal until it has
