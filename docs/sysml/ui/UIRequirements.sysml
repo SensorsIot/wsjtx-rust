@@ -487,6 +487,9 @@ package WstxUIRequirements {
              The two choices stay as they were when the other button opened them: a change of
              wantedList meanwhile does not turn one into its opposite, and the settings refuse a
              request the list does not fit by then (entryExists, entryUnknown, 'CL-039-01').
+             On a row whose message names no callsign that transmitted it, as with a hashed
+             callsign receive has not resolved, a click, a tap or Enter gives no DX call and the
+             other button offers nothing.
              While Auto is on, no act on a row gives anything (CL-010-16); choices still open when
              Auto goes on close and give nothing. */
         @FollowsSource {

@@ -396,8 +396,8 @@ package WstxNeeds {
              ('CL-008-11'). The operator asks each owner, for the shack in the ShackUI
              (shackSettingsUI) and for a station in its StationUI (modeChoice, bandChoice,
              strategySelection, the station's own Tx power and propagation mode among them); a
-             StationUI changes nothing of the shack but the contest, an exact callsign of the wanted
-             list ('CL-037-05') and the waterfall's adjustments, Zero, Gain, Speed and its height,
+             StationUI changes nothing of the shack but the contest, an entry of the wanted list
+             ('CL-005-07') and the waterfall's adjustments, Zero, Gain, Speed and its height,
              which change the shack's display settings for every StationUI (settingsUI).
              A change that would hurt what runs is refused and takes no effect ('CL-119-09'). At
              a change of the radio settings ('CL-005-02') the radio controller connects anew by
