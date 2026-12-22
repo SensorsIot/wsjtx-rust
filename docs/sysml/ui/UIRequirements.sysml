@@ -39,11 +39,20 @@ package WstxUIRequirements {
              minHeightPx the parts stack and the page scrolls up and down, never sideways, down to
              screenLayout::phoneWidthPx. Both sizes are edges: a window of exactly minWidthPx by
              minHeightPx has the side-by-side layout.
-             The controls hold the band selector, which offers the bands the slice twin gives
-             (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which asks the
-             station (SetOperatingMode); the dial frequency the slice actually has; the period
-             bar (CL-010-14); the transmit line (CL-111-04); Settings (CL-227-02), Help and the
-             buttons (CL-037-04).
+             The controls hold the band selector, which offers the working frequencies the slice
+             twin gives (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which
+             asks the station (SetOperatingMode); the dial frequency the slice actually has; the
+             period bar (CL-010-14); the transmit line (CL-111-04); Settings (CL-227-02), Help and
+             the buttons (CL-037-04).
+             The band selector shows one entry for each BandOffer, in their order: of a band with
+             one offer the band ('40m'); of a band with several, each as '<band> · <dialFrequency
+             in MHz with six decimals> MHz' ('20m · 14.090000 MHz'), the number in the same form as
+             the dial frequency beside it. The entry chosen gives one ChooseBand: with band and
+             dialFrequency where the band has several offers, with the band alone where it has one.
+             The selector shows as selected the offer that is chosen (BandOffer::chosen); while
+             none is, the station's band alone, which is then none of the entries, so that every
+             entry can be chosen. Until the slice twin gives the new choice, and after a refusal,
+             it shows the one before.
              A band or OperatingMode chosen gives its request at once and asks nothing; a refusal
              ('CL-119-09') shows in words in the result line, as its owner gives it
              (bandChoicePort::bandRefusal for the band).
@@ -65,7 +74,7 @@ package WstxUIRequirements {
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -86,7 +95,13 @@ package WstxUIRequirements {
         }
         enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
         enum def SelectionChange { enum 'none'; enum bandTaken; enum modeTaken; enum bandRefused;
-            enum modeRefused; }
+            enum modeRefused;
+            enum frequencyTaken {
+                doc /* An entry of a band with several offers is chosen: one request with the band
+                       and the frequency, and the entry shows as selected once the slice twin gives
+                       it. */
+            }
+        }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
         in window : WindowSize default WindowSize::wide { ref :> ui.controls; }
         in readiness : ReadinessShown default ReadinessShown::allReady {
@@ -94,6 +109,7 @@ package WstxUIRequirements {
         in selection : SelectionChange default SelectionChange::'none' {
             ref :> ui.controls.bandChoicePort.chooseBand;
             ref :> ui.controls.bandChoicePort.bandRefusal;
+            ref :> ui.controls.bandChoicePort.bandOffers;
             ref :> ui.controls.operatingModePort.setOperatingMode; }
         in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
         in erase : EraseUsed default EraseUsed::'none' {
@@ -229,9 +245,10 @@ package WstxUIRequirements {
              and PSK Reporter; links to WSJT-X's online User Guide.
              A control of a function the radio cannot do over its link (missing from
              bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
-             a band offered with outsideRadio is disabled, its help 'The radio cannot transmit on
-             <band>'. Each change of either enables or disables them anew. */
-        @BuildStatus { build = BuildProgress::built; }
+             an offer with outsideRadio is disabled by itself, the other offers of its band are not,
+             its help 'The radio cannot transmit on <the entry as it shows>' (CL-010-16). Each
+             change of either enables or disables them anew. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-017-001'> 'Help, notices and what the radio cannot do' {

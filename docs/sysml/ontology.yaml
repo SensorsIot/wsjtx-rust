@@ -275,10 +275,10 @@ SliceTwin:
     frequency and RadioMode, its split, and the audio it receives."
   for: "Each station's slice stays on the band and OperatingMode the operator chose in the
     program, and the station hears through it alone."
-  limits: "It owns its station's band and the desired dial frequency, found from the band the
-    operator chooses and its station's OperatingMode in the working frequencies, and keeps its
-    slice there; a dial turned at the radio it sets back. It serves its one station. The actual
-    values are what the radio reports, absent until then."
+  limits: "It owns its station's band and the desired dial frequency, found in the working
+    frequencies from its station's OperatingMode and the band the operator chooses, or the one of
+    them he chooses on it, and keeps its slice there; a dial turned at the radio it sets back. It
+    serves its one station. The actual values are what the radio reports, absent until then."
   specializes: [twin]
   not: [Slice]
   source: "ours"
@@ -1163,7 +1163,8 @@ OperatingMode:
 band:
   group: value
   is: "The amateur band a station works on, such as 20m."
-  for: "A station's working frequency, audio drive and output power are chosen per band."
+  for: "A station's working frequencies are listed, and its audio drive and output power chosen, per
+    band."
   limits: "Its station's slice twin owns it: taken up from the StationRecord at the shack's
     start, else 20m, then the band chosen; the station, its ranking and Auto and the transmitter
     twin read it. The operator chooses it in the controls, which ask the slice twin, and the
@@ -1175,7 +1176,8 @@ band:
 dial frequency:
   group: value
   is: "The frequency a slice is tuned to; every offset counts from it."
-  for: "A station is on the working frequency of its band and mode."
+  for: "A station is on a working frequency of its band and mode: the band's own, or another one of
+    the band the operator chose."
   limits: "The slice twin keeps the desired one and reports the actual one; the controls read the
     actual one from the slice twin, the station's other parts through receive. It does not
     change while the transmitter is keyed."
@@ -1196,8 +1198,10 @@ RadioMode:
 
 workingFrequencies:
   group: value
-  is: "The dial frequency of each band for each OperatingMode: a setting of the shack."
-  for: "Every station finds its frequency from band and mode by one table."
+  is: "The dial frequencies of each band for each OperatingMode, one or several: a setting of the
+    shack."
+  for: "Every station finds its frequency by one table: from band and mode, or the one of them the
+    operator chooses."
   limits: "The settings own them; the slice twins read them."
   source: "WSJT-X (Working Frequencies)"
 

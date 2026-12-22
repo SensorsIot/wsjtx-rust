@@ -199,8 +199,8 @@ package WstxRadioController {
                    owns it. */
         }
         attribute bandOffers : BandOffer[0..*] ordered {
-            doc /* The bands the operator can choose for the station ('CL-008-11'). The slice twin
-                   owns it. */
+            doc /* The working frequencies the operator can choose for the station, each with its
+                   band ('CL-008-11'). The slice twin owns it. */
         }
         attribute radioAbilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the radio controller gives it. */
@@ -214,7 +214,8 @@ package WstxRadioController {
         }
         attribute desiredDialFrequency : FrequencyValue[0..1] {
             doc /* The dial frequency the slice twin keeps its slice at, and opens it on
-                   ('CL-005-15'); absent while the station has no band. A dial the radio reports
+                   ('CL-005-15'): that of the station's band, or the working frequency of it the
+                   operator chose; absent while the station has no band. A dial the radio reports
                    never becomes it ('CL-008-11'). The slice twin owns it. */
         }
         attribute actualDialFrequency : FrequencyValue[0..1] {
@@ -689,10 +690,10 @@ package WstxRadioController {
 
     port def BandChoicePort {
         doc /* Written from the slice twin's side: the station's band, the dial frequency the slice
-               actually has, why the last choice was not taken, the bands offered, what the radio
-               can do, and whether the AudioEndpoint or the stream of the slice audio is there and
-               why not go out; the operator's choice of a band comes in. The controls use the
-               conjugate. */
+               actually has, why the last choice was not taken, the working frequencies offered,
+               what the radio can do, and whether the AudioEndpoint or the stream of the slice
+               audio is there and why not go out; the operator's choice of a band or of one working
+               frequency of it comes in. The controls use the conjugate. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute bandRefusal : BandRefusal[0..1];
@@ -700,20 +701,35 @@ package WstxRadioController {
         out attribute radioAbilities : RadioAbility[0..*];
         out attribute audioCondition : AudioCondition;
         in item chooseBand : ChooseBand {
-            doc /* The operator chooses a band for the station. */
+            doc /* The operator chooses a band, or one working frequency of it, for the station. */
         }
     }
 
     item def ChooseBand {
-        doc /* The operator's choice of a band for the station, as ADIF writes it in lower case. */
-        attribute band : String;
+        doc /* The operator's choice of a band, or of one working frequency of it, for the
+               station. */
+        attribute band : String {
+            doc /* As ADIF writes it in lower case. */
+        }
+        attribute dialFrequency : FrequencyValue[0..1] {
+            doc /* The working frequency chosen on the band; absent, the choice is of the band's
+                   own dial frequency ('CL-008-11'). */
+        }
     }
 
     attribute def BandOffer {
-        doc /* A band offered for the station, and whether its dial frequency lies outside what
-               the radio can be set to or transmit on. */
+        doc /* One working frequency of the station's OperatingMode, offered for the station. */
         attribute band : String;
-        attribute outsideRadio : Boolean;
+        attribute dialFrequency : FrequencyValue;
+        attribute outsideRadio : Boolean {
+            doc /* Its dialFrequency lies outside what the radio can be set to or transmit on. */
+        }
+        attribute chosen : Boolean {
+            doc /* Its band is the station's band and its dialFrequency is desiredDialFrequency. At
+                   most one offer is chosen; none is while desiredDialFrequency is no working
+                   frequency of the OperatingMode on the station's band, as after an edit, or on a
+                   band without one for a new OperatingMode. */
+        }
     }
 
     enum def BandRefusal {
@@ -728,10 +744,12 @@ package WstxRadioController {
             doc /* A transmission or a Tune is on at the station ('CL-119-09'). */
         }
         enum noWorkingFrequency {
-            doc /* The band has no working frequency for the station's OperatingMode. */
+            doc /* The band has no working frequency for the station's OperatingMode, or the
+                   dialFrequency named is none of that OperatingMode on that band. */
         }
         enum outsideRadio {
-            doc /* The dial frequency lies outside what the radio can be set to or transmit on. */
+            doc /* The frequency chosen lies outside what the radio can be set to or transmit on.
+                   */
         }
     }
 
