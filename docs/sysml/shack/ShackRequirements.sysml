@@ -167,7 +167,10 @@ package WsjtRustShackRequirements {
              One shack runs on a PC: a start while another shack runs on it ends at once
              (startRefusal otherShack). Another shack is also one of a version of the program under
              its former name: of the shack and such a version only one runs on the PC, the one that
-             starts first. The start waits until the shack log has read its file
+             starts first. Each of the two holds the file WstxRust\shack.lock in the PC's directory
+             of program data for all users open for itself alone for its whole run, and a start that
+             finds it so held is one while another shack runs; this path keeps the former name.
+             The start waits until the shack log has read its file
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
              on the PC it runs on, before it ends: 'Log file read error · <path>', the path that of
