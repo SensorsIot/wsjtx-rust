@@ -107,12 +107,19 @@ package WsjtRustShackLog {
     }
 
     attribute def LogFile {
-        doc /* The names of the shack log's file in the runDirectory ('CL-010-23'). */
+        doc /* The names of the shack log's file in the runDirectory and the text of its first line,
+               without the end of the line ('CL-010-23'). */
         attribute fileName : String = "wsjt-rust-shacklog.adi" {
             doc /* The log file. */
         }
         attribute formerFileName : String = "wstx-shacklog.adi" {
             doc /* The former log file: that of the program under its former name, only read. */
+        }
+        attribute firstLine : String = "wsjt-rust shack log" {
+            doc /* The first line written. */
+        }
+        attribute formerFirstLine : String = "WSTX-Rust shack log" {
+            doc /* The first line the program wrote under its former name, only read. */
         }
     }
 

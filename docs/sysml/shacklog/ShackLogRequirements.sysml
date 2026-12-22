@@ -107,12 +107,14 @@ package WsjtRustShackLogRequirements {
              stands there but cannot be read among them, is readError, and so is a file that is not
              as the shack log keeps it, one with an 'app_wsjtrust_contact_id' twice among them: the
              shack's start ends ('CL-005-09'), and the file is left as it is.
-             In a file of either name the former names of the program's own fields are read as the
+             A file of either name is as the shack log keeps it with the first line
+             LogFile::firstLine and also with the former one, LogFile::formerFirstLine. In a file
+             of either name the former names of the program's own fields are read as the
              present ones: 'app_wstxrust_contact_id' as 'app_wsjtrust_contact_id', and likewise the
              fields of what the file keeps with the records (contestSelections, nextContestSerial,
              lotwUploadFailure). An id twice is judged over both names, and a file with a record
-             that has both is not as the shack log keeps it. What is written has the present names
-             only.
+             that has both is not as the shack log keeps it. What the shack log writes into the log
+             file has the present first line and the present names only.
              The shack log has one record for each 'app_wsjtrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -192,9 +194,11 @@ package WsjtRustShackLogRequirements {
             }
             enum noLogFile; enum readError;
             enum formerFileAlone {
-                doc /* Only the former log file stands there, with the former field names: it is
-                       read whole, the first change is written to the log file, and the former log
-                       file is left as it is; its run: logUse recordAdded. */
+                doc /* Only the former log file stands there, with the former first line and the
+                       former field names, and contestSelections, nextContestSerial and
+                       lotwUploadFailure are kept in it under theirs: it is read whole, these three
+                       too, the first change is written to the log file, and the former log file is
+                       left as it is; its run: logUse recordAdded. */
             }
             enum bothFiles {
                 doc /* The log file and the former one stand there: the log file is read, the former
@@ -334,7 +338,8 @@ package WsjtRustShackLogRequirements {
              fields. Every field ShackLogRecord does not name is left out and is no fault. An empty
              value is an absent field. An 'app_wsjtrust_contact_id' is kept in lower case.
              A field 'app_wstxrust_contact_id' is read as 'app_wsjtrust_contact_id', whose former
-             name it is; a record with both has that field twice.
+             name it is; a record with both has that field twice. The fault of a field under its
+             former name names the present one (ADIFault::field).
              Values are kept as written.
              A record is present when its 'app_wsjtrust_contact_id' is in the shack log or was
              added before it from this file, or when such a record has the same callsign without
