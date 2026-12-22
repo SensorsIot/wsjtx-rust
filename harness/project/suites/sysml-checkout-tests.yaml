@@ -2,11 +2,12 @@
 - suite: sysml-checkout-tests
   run: "python -m unittest discover -s harness/project/model-tests -p \"test_tool_*.py\" -q"
   filter: >-
-    python harness/project/tools/filter_run.py sysml-checkout-tests {filter}
+    python harness/general/core/tools/filter_run.py sysml-checkout-tests {filter}
     @unittest python -m unittest discover -s harness/project/model-tests -p "test_tool_*.py" -q
   paths:
   - harness/general
   - docs/sysml/
+  - tools/comment-exceptions.json
   - tools/sysml/architecture-oracle.json
   - docs/WSTX Rust FSD.md
   - crates/
@@ -27,6 +28,7 @@
   - harness/general/core/tools/proofs.py
   - harness/general/core/tools/project.py
   - docs/sysml/
+  - tools/comment-exceptions.json
   - tools/sysml/architecture-oracle.json
   - docs/WSTX Rust FSD.md
   - crates/

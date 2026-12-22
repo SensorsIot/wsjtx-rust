@@ -4,7 +4,12 @@
 //! It calls Hamlib and names how each call ended, and decides nothing else. What each exchange calls
 //! and what the filler owes beside it stand at HamlibSeam.
 
+#![deny(unsafe_code)]
+
+// Hamlib is a C library: its functions are declared in `ffi` and called in `rig`.
+#[allow(unsafe_code)]
 mod ffi;
+#[allow(unsafe_code)]
 mod rig;
 #[cfg(test)]
 mod tests;

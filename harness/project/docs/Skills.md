@@ -17,12 +17,6 @@ for this project only stands here. `empty` means the project adds nothing to tha
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
   the model tool compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
-- The crates that need `unsafe`: `wstx-shacktime` (`crates/shacktime/`), only to read Windows'
-  performance counter and its frequency (`QueryPerformanceCounter`,
-  `QueryPerformanceFrequency`) for the PC's monotonic time (`PCTimePort::monotonicMs`);
-  `wstx-hamlib` (`crates/hamlib/`), only the binding to the Hamlib library (CatLink); `wstx-shack`
-  (`crates/shack/`), only in `operating_system.rs`, to learn of the PC's logoff and shutdown
-  ('CL-005-09').
 
 ## conformance-review
 
@@ -190,7 +184,8 @@ empty
 
 - The recorded test inputs are in `.git/migration-data/` of the main checkout.
 - A TestSuite with a test that reads a value of the SysmlModel names that file of the SysmlModel
-  in `paths` and `select`, a TimingTest also in `timing_inputs`.
+  in `paths` and `select`, a TimingTest also in `timing_inputs`. A crate's own
+  TestSuite has no file: its `Cargo.toml` names the SysmlModel's file as `test_inputs`.
 - No test uses a secret.
 - The old software is no source for the TestWriter: neither `D:/Github/wsjtx-rust-old`, nor the
   tag `old-software`, nor its folders `server/` and `client/` in the history of git. The hook

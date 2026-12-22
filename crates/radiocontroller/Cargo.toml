@@ -20,3 +20,7 @@ wstx-transmit = { path = "../transmit" }
 [dev-dependencies]
 # The tests drive the real Transmit, whose operations take its types.
 wstx-qso = { path = "../qso" }
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = ["docs/sysml/settings/Settings.sysml"]

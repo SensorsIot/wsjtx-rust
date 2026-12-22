@@ -6,8 +6,7 @@
   everything else is product. A HarnessChangeRequest has its issue in `SensorsIot/harness`.
 - **4.3** The harness paths are the list `harness_paths` of `harness/project/config.yaml`.
   The list declares no product path; the gate cannot see
-  that, so the HarnessExaminer of a change to the list does. The entry of a new TestSuite for new product coverage
-  belongs to the ProductChangeRequest.
+  that, so the HarnessExaminer of a change to the list does.
 - **4.4** The experiment folder is `D:/wstx-tmp/experiments/<issue>/`, never committed. Its
   scripts read the recordings under `.git/migration-data/recordings/`, the logs, the old
   software at `D:/Github/wsjtx-rust-old` and WSJT-X at `D:/Github/wsjtx`;

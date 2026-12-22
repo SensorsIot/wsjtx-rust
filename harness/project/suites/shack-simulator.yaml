@@ -5,7 +5,7 @@
     cargo test --locked -p wstx-shack -- --ignored --show-output --test-threads=1
   filter: >-
     python harness/project/tools/ic7300_simulator.py -- python harness/project/tools/band_simulator.py band --
-    python harness/project/tools/filter_run.py shack-simulator {filter}
+    python harness/general/core/tools/filter_run.py shack-simulator {filter}
     @libtest cargo test --locked -p wstx-shack -- --ignored --show-output --test-threads=1
   paths:
   - harness/project/tools/ic7300_simulator.py

@@ -13,3 +13,12 @@ wstx-bandpicture = { path = "../bandpicture" }
 wstx-ranking = { path = "../ranking" }
 wstx-settings = { path = "../settings" }
 wstx-shacktime = { path = "../shacktime" }
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = [
+    "docs/sysml/receive/Receive.sysml",
+    "docs/sysml/settings/Settings.sysml",
+    "fixtures/decoder/",
+    "fixtures/transmit/",
+]

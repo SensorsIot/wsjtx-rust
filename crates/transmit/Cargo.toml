@@ -13,3 +13,7 @@ wstx-qso = { path = "../qso" }
 wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
 wstx-shacktime = { path = "../shacktime" }
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = ["fixtures/transmit/"]

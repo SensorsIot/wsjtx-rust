@@ -1,10 +1,10 @@
-# The tests of the project harness (harness/project/tests/): the registry's filter forms
-# and filter_run.py, the check that a simulator answers, the tools that start the simulators
-# around a suite, and what the project adds to the roles.
+# The tests of the project harness (harness/project/tests/): the filter forms of the registry, the
+# check that a simulator answers, the tools that start the simulators around a suite, and what the
+# project adds to the roles.
 - suite: harness-tests
   run: python -m unittest discover -s harness/project/tests -v
   filter: >-
-    python harness/project/tools/filter_run.py harness-tests {filter}
+    python harness/general/core/tools/filter_run.py harness-tests {filter}
     @unittest python -m unittest discover -s harness/project/tests -v
   paths:
   - harness/project/suites/
@@ -17,4 +17,4 @@
   - harness/project/tests/
   - harness/project/config.yaml
   - harness/general
-  needs: "Python 3.12 with PyYAML, cargo and Node 24 for the fixtures of filter_run.py. Windows PC. test_filter_forms.py reads every suite file and builds a fixture Cargo crate, a Cargo workspace with test targets, a node --test file and a unittest module in a temporary folder, on which it runs filter_run.py. test_simulator_ready.py starts its own stand-ins on 127.0.0.1 and runs simulator_ready.py against them; no simulator. test_ic7300_simulator.py and test_band_simulator.py run ic7300_simulator.py and band_simulator.py with stand-ins of the simulators and of their MCP session, and test programs that are Python scripts; rustc names cargo's runner variable. test_simulator_identity.py stands in for git and the simulators' Pythons. test_role_access.py judges paths with the limits that roles.access of the pinned harness puts together from harness/project/config.yaml, through role_guard.allowed; it runs no command. No station, radio or network."
+  needs: "Python 3.12 with PyYAML and cargo. Windows PC. test_filter_forms.py reads every suite file. test_simulator_ready.py starts its own stand-ins on 127.0.0.1 and runs simulator_ready.py against them; no simulator. test_ic7300_simulator.py and test_band_simulator.py run ic7300_simulator.py and band_simulator.py with stand-ins of the simulators and of their MCP session, and test programs that are Python scripts; rustc names cargo's runner variable. test_simulator_identity.py stands in for git and the simulators' Pythons. test_role_access.py judges paths with the limits that roles.access of the pinned harness puts together from harness/project/config.yaml, through role_guard.allowed; it runs no command. No station, radio or network."

@@ -6,3 +6,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+inputs = ["docs/sysml/settings/dxcc-entity-numbers.json"]
+test_inputs = ["docs/sysml/settings/Settings.sysml"]

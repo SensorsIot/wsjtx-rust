@@ -28,3 +28,7 @@ wstx-transmit = { path = "../transmit" }
 [[test]]
 name = "transmit_on_the_radio"
 path = "../transmit/tests/with_radio/main_radio.rs"
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = ["fixtures/transmit/"]

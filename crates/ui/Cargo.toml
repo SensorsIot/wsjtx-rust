@@ -30,3 +30,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = ["docs/sysml/"]
+node_tests = ["crates/ui/tests/modules/"]

@@ -2,7 +2,7 @@
   reservations: live-service
   run: cargo test --locked -p wstx-settings --test live_services -- --ignored --show-output
   filter: >-
-    python harness/project/tools/filter_run.py settings-live {filter}
+    python harness/general/core/tools/filter_run.py settings-live {filter}
     @libtest cargo test --locked -p wstx-settings --test live_services -- --ignored --show-output
   paths:
   - crates/settings/

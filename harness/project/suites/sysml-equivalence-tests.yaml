@@ -4,7 +4,7 @@
 - suite: sysml-equivalence-tests
   run: "python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p \"test_e*.py\" -q"
   filter: >-
-    python harness/project/tools/filter_run.py sysml-equivalence-tests {filter}
+    python harness/general/core/tools/filter_run.py sysml-equivalence-tests {filter}
     @unittest python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p "test_e*.py" -q
   paths:
   - harness/general

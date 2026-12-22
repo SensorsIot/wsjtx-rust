@@ -14,7 +14,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=3c31cbbd5b37fe074418e427c8048811c92c3507fc94b7b1104593072dfa3972 -->
-<!-- source harness/project/docs/Skills.md#coding sha256=2188b0c137b347568562728a4810f55caf07b6353483ef53e8aad158a7081d86 -->
+<!-- source harness/project/docs/Skills.md#coding sha256=5c0ab32d92b345b5147130962d906fda6e359f7bbc4095d2709799fbc65ed5b6 -->
 
 ## This project
 
@@ -30,11 +30,5 @@ If the source is missing, stop and report it; do not substitute another checkout
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
   the model tool compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
-- The crates that need `unsafe`: `wstx-shacktime` (`crates/shacktime/`), only to read Windows'
-  performance counter and its frequency (`QueryPerformanceCounter`,
-  `QueryPerformanceFrequency`) for the PC's monotonic time (`PCTimePort::monotonicMs`);
-  `wstx-hamlib` (`crates/hamlib/`), only the binding to the Hamlib library (CatLink); `wstx-shack`
-  (`crates/shack/`), only in `operating_system.rs`, to learn of the PC's logoff and shutdown
-  ('CL-005-09').
 
-<!-- harness-forwarder-v1 sha256=aee1c4d6964d87eb5e777531f60d8b49d27ae3d7bd66b4df013f38d030f02c4a -->
+<!-- harness-forwarder-v1 sha256=5eee42f06bc949bc59b3ceac32edece398357099444fd3b65414050ee6319120 -->

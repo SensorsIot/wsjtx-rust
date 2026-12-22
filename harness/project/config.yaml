@@ -4,6 +4,8 @@ packs: [python, rust]
 main: main
 remote: origin
 execution_mode: local
+# One TestSuite for each crate, made from its Cargo.toml; harness/project/suites/ holds the others.
+crate_suites: true
 # A push of these paths only is a change to the harness. The list declares no product path.
 harness_paths:
   - harness/
@@ -100,7 +102,7 @@ model:
     paths: [server, client, crates, tests, fixtures, README.md, Cargo.toml, rust-toolchain.toml]
     outside: [server/third-party]
   strings: [tests, server/tests, fixtures]
-  exceptions: harness/project/comment-exceptions.json
+  exceptions: tools/comment-exceptions.json
   hooks: harness/project/product-knows-no-test.txt
   # The model's older revisions are in the notes form; `equivalence` against them reads these.
   notes:
@@ -147,19 +149,16 @@ roles:
   # History search and raw commit ids stay open.
   coder:
     commands:
-    - '(CARGO_BUILD_JOBS=\d+ )?cargo (build|test|clippy|fmt|check)( .*)?'
     - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     deny: &old_software ['\bgit\b.*(\bold-software\b|[\s:/](server|client)/)',
                          "\\bgit\\b.*\\b(show|grep|log|diff|ls-tree|cat-file|blame)\\b.*''"]
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**"]
   reviewer:
     commands:
-    - '(CARGO_BUILD_JOBS=\d+ )?cargo (build|test|clippy|fmt|check)( .*)?'
     - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"]
   test-writer:
     commands:
-    - '(CARGO_BUILD_JOBS=\d+ )?cargo (build|test|clippy|fmt|check)( .*)?'
     - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     writes: ["D:/wstx-tmp/live/{issue}/**"]
     deny: *old_software
@@ -167,7 +166,6 @@ roles:
     tools: ["mcp__ft8-band-simulator__*"]
   tester:
     commands:
-    - '(CARGO_BUILD_JOBS=\d+ )?cargo (build|test|clippy|fmt|check)( .*)?'
     - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     writes: ["D:/wstx-tmp/live/{issue}/**"]
     reads: ["D:/wstx-tmp/live/{issue}/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"]

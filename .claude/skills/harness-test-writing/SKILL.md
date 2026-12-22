@@ -13,14 +13,15 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=7e7537bd9e534cca703b9167df6468e946f93382fbb1966517fffe4f73a0df0c -->
-<!-- source harness/project/docs/Skills.md#test-writing sha256=b7fbcb757993a7c4783d0de76630773faeb20818dc7b57e6939071a7f4cda0ad -->
+<!-- canonical-source-sha256=f7dd352235b49714935aa581b3f84f9af86e35a380b302921090652ecfc62543 -->
+<!-- source harness/project/docs/Skills.md#test-writing sha256=233b86c7ee9afac7b58c71585d88f9224079c17b514c03ed4e933fa8874391f8 -->
 
 ## This project
 
 - The recorded test inputs are in `.git/migration-data/` of the main checkout.
 - A TestSuite with a test that reads a value of the SysmlModel names that file of the SysmlModel
-  in `paths` and `select`, a TimingTest also in `timing_inputs`.
+  in `paths` and `select`, a TimingTest also in `timing_inputs`. A crate's own
+  TestSuite has no file: its `Cargo.toml` names the SysmlModel's file as `test_inputs`.
 - No test uses a secret.
 - The old software is no source for the TestWriter: neither `D:/Github/wsjtx-rust-old`, nor the
   tag `old-software`, nor its folders `server/` and `client/` in the history of git. The hook
@@ -30,4 +31,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A test uses the code's constant of a value of the SysmlModel and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=f98b40d3945302030ad6d566832167655092a27d9d8e2d39b4b62e43ce41873d -->
+<!-- harness-forwarder-v1 sha256=7867a95e4d4950a01b37e25ff7a1718634031b0abac5c0298a1a7024a6b5fb6e -->

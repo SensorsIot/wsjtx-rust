@@ -21,3 +21,7 @@ rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "
 # One provider in the whole build, the product's: with two, rustls has no process default.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki-roots = "1"
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = ["docs/sysml/receive/Receive.sysml", "docs/sysml/settings/Settings.sysml"]
