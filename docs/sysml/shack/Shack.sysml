@@ -893,6 +893,8 @@ package WstxShack {
         bind ranking.operatingMode = operatingMode;
         bind auto.operatingMode = operatingMode;
         bind ranking.otherCallsign = qso.aPrioriContext.otherCallsign;
+        bind ranking.keptCallsigns = qso.keptCallsigns;
+        bind auto.keptCallsigns = qso.keptCallsigns;
         attribute autoOn : Boolean default false {
             doc /* Auto is on at the station, false at its start and not kept ('CL-045-04'). The
                    station owns it. */

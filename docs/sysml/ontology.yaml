@@ -527,7 +527,8 @@ QSO:
     and logged at once, or unlogged by Halt QSO or the emergency halt; its slice gone and
     the shack's end halt it as Halt QSO does. Nothing else ends it. It completes by its own
     RR73 or 73 sent, the other's 73 received after its RRR went on the air, or as a Hound the
-    Fox's RR73; reports exchanged alone complete nothing."
+    Fox's RR73; reports exchanged alone complete nothing. Unlogged, it goes on when he soon
+    calls the station again."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
@@ -846,8 +847,9 @@ CompletedQSO:
     names them."
   for: "The shack log, the external log and LoTW take the same record, in the form the
     amateur world reads."
-  limits: "Made once, at the completion; never for a QSO that only called CQ or was halted.
-    Its times are UTC on the shack time; a field without a value is absent."
+  limits: "Made once, at the completion; never for a QSO that only called CQ, nor for a halted
+    one that does not go on. Its times are UTC on the shack time; a field without a value is
+    absent."
   not: [QSO, ShackLogRecord]
   replaces: [LogRecord]
   source: "ADIF"
@@ -1342,7 +1344,8 @@ repetitionLimit:
   limits: "One for the shack, for every QSO while Auto is off, also while it calls CQ. Under
     Auto it does not apply: the leave rule of the contest or strategy in force ends an
     unanswered QSO, and Auto ends its CQ by its own count. Reaching it halts the sending, not
-    the QSO: a message of the other station after it starts the sending again."
+    the QSO: the other station's next message that changes the message to send starts the
+    sending again, without the operator."
   source: "ours: WSJT-X halts after a time without the operator (its Tx watchdog)"
 
 SplitOperation:
@@ -1637,7 +1640,9 @@ HaltQSO:
   for: "The operator leaves a QSO without halting his station."
   limits: "The operator gives it with Halt QSO; an emergency halt, a slice that is gone and the
     station's end give it too. It lets a transmission on the air run to its end. A start that waits
-    for the QSO's end is given after it. It changes nothing in another station."
+    for the QSO's end is given after it. It changes nothing in another station. The QSO it ends
+    goes on when its other station soon calls the station again, on the same band in the same
+    OperatingMode."
   not: [EmergencyHalt]
   also: Halt QSO
   replaces: [Cancel contact, StopQSO, stop]

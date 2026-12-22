@@ -104,15 +104,16 @@ package WstxAutoRequirements {
              brings what it needs. A QSO is in progress while startPort.qsoActive is true with an
              otherCallsign, a CQ while it is true without one.
              A RankedMessage can be called when it has a rank, its station is not in its retry
-             pause on the station's band and OperatingMode (CL-097-04) or its message calls the
-             station, and, at the first pick
-             after a QSO ended, logged or ended by another, it is not that QSO's other station:
-             he is left out there. Of the ranking results of one callsign the first in the list
-             counts. Auto keeps no list of the stations it worked: ranking gives a worked station
-             no rank, by the worked line of 'CL-097-02' while the strategy's skipWorked is on and
-             by the duplicate QSO of 'CL-063-04', but a wanted one ('CL-124-02') and, under an
-             operating strategy, one that calls the station. With skipWorked off Auto may call a
-             station worked on the band in the OperatingMode again.
+             pause on the station's band and OperatingMode (CL-097-04) or its message is one of a
+             station that calls the station, by 'CL-097-02' with keptCallsigns as Auto reads it at
+             the list, and, at the first pick after a QSO ended, logged or ended by another, it is
+             not that QSO's other station: he is left out there. Of the ranking results of one
+             callsign the first in the list counts. Auto keeps no list of the stations it worked:
+             ranking gives a worked station no rank, by the worked line of 'CL-097-02' while the
+             strategy's skipWorked is on and by the duplicate QSO of 'CL-063-04', but a wanted one
+             ('CL-124-02') and, under an operating strategy, one that calls the station. With
+             skipWorked off Auto may call a station worked on the band in the OperatingMode
+             again.
              At a list it takes while waiting without a context reason, Auto calls the first
              RankedMessage that can be called: it sets the Tx offset by the Tx offset choice
              (CL-039-09) and gives CallStation with that result's decoded message (startPort).
@@ -164,6 +165,10 @@ package WstxAutoRequirements {
                 doc /* The first station of the list is in his retry pause on the station's band and
                        OperatingMode and calls the station: Auto calls him. */
             }
+            enum firstInRetryPauseSignsOff {
+                doc /* The first station of the list is in his retry pause and in keptCallsigns, and
+                       sends an RR73 to the shack's callsign: Auto calls him. */
+            }
             enum firstOfEndedQSO {
                 doc /* The first station of the list, a wanted one, is the other station of the QSO
                        logged last: Auto calls the next one at this list, and the first again at a
@@ -186,6 +191,7 @@ package WstxAutoRequirements {
         }
         in pickList : PickList default PickList::firstCallable {
             ref :> auto.rankedListPort.rankedList; ref :> auto.retryPauses;
+            ref :> auto.keptCallsigns;
             ref :> auto.startPort.callStation; ref :> auto.startPort.qsoActive;
             ref :> auto.settingsPort.callsign; }
         in pickBefore : PickBefore default PickBefore::noEndBefore {
@@ -240,6 +246,8 @@ package WstxAutoRequirements {
              far that QSO is from being left (leaveCount).
              The QSO is the one in progress (CL-039-05), whoever started it, and the other station
              is its otherCallsign; the QSO says whether it is started (startPort, QSO::started).
+             At the CallStation Auto gives for it the counts start at 0 and it has no progress,
+             also where an earlier QSO with him goes on ('CL-010-34').
              For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, for
              untilLogged the period of the first list Auto takes stands for his newest decoded
              message until a list it takes carries one of his, and no message of his is left out
@@ -283,8 +291,8 @@ package WstxAutoRequirements {
              selection, the decoded message Auto called him on is not to the shack's callsign, and
              no list Auto took since brought progress. At a list Auto takes while the QSO is a call
              without progress and no context reason applies (CL-039-05), in which a station that
-             calls the station can be called (CL-039-05; a decoded message to the shack's callsign
-             that is no RR73 and no 73, as 'CL-097-02' defines it), Auto leaves him at that list
+             calls the station can be called (CL-039-05, which names what calls the station; an RR73
+             or a 73 of a station in keptCallsigns does), Auto leaves him at that list
              with the reason callingStation, also while he is busy (CL-097-06) and also where the
              LeaveMode leaves him at that list. At that list Auto calls the first RankedMessage of
              a station that calls the station that can be called, in the order of the list
@@ -345,6 +353,10 @@ package WstxAutoRequirements {
         enum def QSOOrigin {
             enum calledByAuto; enum inProgressAtAutoStart; enum notSendingAtAutoStart;
             enum goesOnAtSelectionChange;
+            enum calledAgainAfterLeaving {
+                doc /* Auto left him, and calls him again on his message to the shack's callsign,
+                       the QSO started already: the counts start at 0. */
+            }
         }
         enum def QSOEnd {
             enum noHaltQSO; enum receiveNotReady; enum sendsNoMore; enum bandBecomesUnknown;
@@ -363,6 +375,10 @@ package WstxAutoRequirements {
                 doc /* A station that calls the station can be called in a list while the call has
                        no progress: Auto leaves him there with callingStation, his retry pause
                        starts, and Auto calls the caller at that list. */
+            }
+            enum keptCallerSignsOff {
+                doc /* As callerInList, the caller a station in keptCallsigns that sends an RR73 to
+                       the shack's callsign. */
             }
             enum callersInListOrder {
                 doc /* Two stations that call the station and a wanted station before them in the
@@ -418,6 +434,7 @@ package WstxAutoRequirements {
             ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
         in caller : CallerCase default CallerCase::noCaller {
             ref :> auto.rankedListPort.rankedList; ref :> auto.settingsPort.callsign;
+            ref :> auto.keptCallsigns;
             ref :> auto.startPort.callStation; ref :> auto.startPort.haltQSO;
             ref :> auto.left; ref :> auto.retryPauses; ref :> auto.freeSlotsPort.receiveReady; }
         objective { verify 'CL-097-04'; }

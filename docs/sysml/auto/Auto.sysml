@@ -39,6 +39,10 @@ package WstxAuto {
         attribute pskSpotsInUse : Boolean;
         attribute heardBy : String[0..*];
         attribute sendingPSKSpots : String[0..*];
+        attribute keptCallsigns : String[0..*] {
+            doc /* The other stations whose unlogged QSO the QSO keeps to go on ('CL-010-34'), by
+                   which Auto knows a station that calls the station ('CL-097-02'). */
+        }
 
         attribute freeSlotChoiceLimits : FreeSlotChoiceLimits;
         attribute moveOffLimits : MoveOffLimits;
