@@ -68,7 +68,8 @@ fn tool_error(agent: &TestAgent, rpc: &Rpc, status: i64, code: &str, field: Opti
 fn a_value_of_the_shack_is_read() {
     let agent = agent();
     agent.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
-    let value = taken(&agent, &Rpc::read("callsign", None, MODERN), READ_TOOL);
+    let rpc = Rpc::call("wsjt_rust_read", r#"{"view":"callsign"}"#, MODERN);
+    let value = taken(&agent, &rpc, "wsjt_rust_read");
     assert_eq!(value, Json::text("K1ABC"));
     agent.uis.assert_no_request();
 }
@@ -143,7 +144,7 @@ fn the_radio_list_is_read() {
 fn a_shack_act_goes_to_its_owner_as_the_operators() {
     let agent = agent();
     let rpc = Rpc::act(None, "emergency_halt_request", r#"{"v":1}"#, MODERN);
-    let answer = taken(&agent, &rpc, SHACK_TOOL);
+    let answer = taken(&agent, &rpc, "wsjt_rust_shack");
     assert_eq!(answer, Json::read(r#"{"v":1}"#));
     assert_eq!(
         agent.uis.request(),
@@ -157,7 +158,8 @@ fn a_shack_act_goes_to_its_owner_as_the_operators() {
 fn a_station_act_goes_to_the_station_named() {
     let agent = agent();
     let rpc = Rpc::act(Some(B), "set_auto", r#"{"v":1,"on":true}"#, MODERN);
-    assert_eq!(taken(&agent, &rpc, STATION_TOOL), Json::read(r#"{"v":1}"#));
+    let answer = taken(&agent, &rpc, "wsjt_rust_station");
+    assert_eq!(answer, Json::read(r#"{"v":1}"#));
     assert_eq!(
         agent.uis.request(),
         UiAct::Station(B, StationAct::SetAuto(SetAuto { on: true }))
@@ -245,7 +247,8 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
         .iter()
         .map(|t| t.clone().at(&["name"]).clone())
         .collect();
-    assert_eq!(names, [READ_TOOL, SHACK_TOOL, STATION_TOOL].map(Json::text));
+    let expected = ["wsjt_rust_read", "wsjt_rust_shack", "wsjt_rust_station"];
+    assert_eq!(names, expected.map(Json::text));
     for mut tool in tools {
         let name = tool.at(&["name"]).clone();
         assert!(matches!(tool.at(&["title"]), Json::Text(t) if !t.is_empty()));

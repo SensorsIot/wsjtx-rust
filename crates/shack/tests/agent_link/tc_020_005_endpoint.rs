@@ -1,7 +1,7 @@
 //! TC-020-005: the MCP endpoint on the operator link's listener, its versions and its refusals in
 //! the order of their checks ('CL-012-01').
 
-use wsjt_rust_shack::mcp_endpoint::{BODY_BYTES_MAX, PATH, SERVER_NAME};
+use wsjt_rust_shack::mcp_endpoint::{BODY_BYTES_MAX, PATH};
 use wsjt_rust_shack::protocol_versions::{HANDSHAKE, MODERN};
 use wsjt_rust_ui::ShackValue;
 
@@ -49,7 +49,7 @@ fn assert_endpoint_refusal(answer: &Answer, status: u16, code: &str) {
 /// The endpoint's name and the program's version, as a result names its server.
 #[track_caller]
 fn assert_server_info(mut info: Json) {
-    assert_eq!(info.at(&["name"]).clone(), Json::text(SERVER_NAME));
+    assert_eq!(info.at(&["name"]).clone(), Json::text("wsjt-rust"));
     assert!(matches!(info.at(&["version"]), Json::Text(v) if !v.is_empty()));
 }
 

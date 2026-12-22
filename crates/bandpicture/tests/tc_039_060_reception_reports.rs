@@ -180,7 +180,7 @@ fn stations_decoded_go_to_the_collector_at_the_first_send_moment() {
         Receiver {
             callsign: SHACK.into(),
             grid: "JN37VL".into(),
-            software: format!("{DECODING_SOFTWARE_NAME} {PROGRAM_VERSION}"),
+            software: format!("wsjt-rust {PROGRAM_VERSION}"),
             antenna: ANTENNA_INFORMATION.into(),
             rig: "IC-7300".into(),
         }

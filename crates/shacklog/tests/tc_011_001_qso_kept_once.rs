@@ -11,6 +11,17 @@ use support::adif::*;
 use support::*;
 use wsjt_rust_shacklog::*;
 
+/// How often the log file, in the export's form ('CL-010-23'), holds the QSO's id.
+fn ids_in_the_file(b: &Bench, q: &CompletedQSO) -> usize {
+    let id = &q.app_wsjtrust_contact_id;
+    let text = fs::read_to_string(b.log_file()).expect("the log file");
+    text.matches(&format!(
+        "<app_wsjtrust_contact_id:{}>{id}",
+        id.chars().count()
+    ))
+    .count()
+}
+
 // Proves: TC-011-001-P
 #[test]
 fn completed_qso_is_kept_once_and_reported_once_as_kept() {
@@ -26,6 +37,7 @@ fn completed_qso_is_kept_once_and_reported_once_as_kept() {
     assert_eq!(b.kept(), [log_qso("A", &q)]);
     assert!(b.told(ShackLogValue::Records));
     assert!(b.log().not_logged_qsos().is_empty());
+    assert_eq!(ids_in_the_file(&b, &q), 1);
 
     b.restart();
     assert_eq!(
@@ -50,6 +62,7 @@ fn completed_qso_whose_id_the_shack_log_holds_adds_nothing_and_is_reported_nowhe
     assert_eq!(b.records(), [record_of(&q)]);
     assert!(b.kept().is_empty(), "no QSOKept");
     assert!(b.log().not_logged_qsos().is_empty(), "no entry");
+    assert_eq!(ids_in_the_file(&b, &q), 1);
 }
 
 // Factor: writing=lockedBriefly

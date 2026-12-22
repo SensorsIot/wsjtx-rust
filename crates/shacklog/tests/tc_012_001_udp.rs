@@ -104,7 +104,7 @@ fn heartbeats(sim: &ExternalLogSimulator) -> Vec<ReceivedDatagram> {
 #[track_caller]
 fn assert_heartbeat(d: &ReceivedDatagram, schema: u32) {
     let w = wire::read_sent(&d.bytes);
-    assert_eq!(w.id, station_id("A"));
+    assert_eq!(w.id, "wsjt-rust - A");
     assert_eq!(w.schema, schema);
     assert_eq!(
         w.message,

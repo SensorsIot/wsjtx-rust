@@ -477,8 +477,7 @@ fn export_adif_gives_export_log_and_the_file_as_a_download() {
     page.click(&format!("{} {}", section("files"), control("export_adif")));
     assert_eq!(page.one_post().shack_act(), ShackAct::ExportLog(ExportLog));
     page.settle();
-    let name = page.word("EXPORT_FILES", "ADIF");
-    assert_eq!(files(&mut page), vec![quoted(&name)]);
+    assert_eq!(files(&mut page), vec![quoted("wsjt-rust_log.adi")]);
 }
 
 // Proves: TC-039-021-P
@@ -513,8 +512,7 @@ fn export_cabrillo_of_the_contest_chosen_gives_the_file_as_a_download() {
         ShackAct::ExportCabrillo(request)
     );
     page.settle();
-    let name = page.word("EXPORT_FILES", "CABRILLO");
-    assert_eq!(files(&mut page), vec![quoted(&name)]);
+    assert_eq!(files(&mut page), vec![quoted("wsjt-rust_cabrillo.log")]);
 }
 
 // Proves: TC-039-021-P

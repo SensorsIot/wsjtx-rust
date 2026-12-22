@@ -248,24 +248,47 @@ fn without_a_callsign_no_attempt_begins_until_the_shack_has_one() {
     until_session(&mut b, &broker, 0, &topics(SHACK, OTHER));
 }
 
+/// The client identifier of the session a shack of this callsign makes.
+#[track_caller]
+fn client_id_of(callsign: &str) -> String {
+    let broker = Broker::default();
+    let mut setup = Setup::default();
+    setup.settings.callsign = callsign.into();
+    let mut b = linked(setup, &broker);
+    let in_topic = callsign.replace('/', ".");
+    until_session(&mut b, &broker, 0, &topics(&in_topic, OTHER));
+    broker.connect(0).expect("a CONNECT").client_id
+}
+
 // Factor: callsignLonger=true
-// The "/" is left out before the 11 are counted.
+// The "/" is left out before the 7 are counted.
 // Proves: TC-039-052-P
 #[test]
-fn client_identifier_takes_the_first_11_letters_and_digits_of_a_longer_callsign() {
-    for (callsign, in_topic) in [
-        ("VP2EDL1ABCDE", "VP2EDL1ABCDE"),
-        ("VP2E/DL1ABCD", "VP2E.DL1ABCD"),
+fn client_identifier_takes_the_first_7_letters_and_digits_of_a_longer_callsign() {
+    for (callsign, expected) in [
+        // 8 letters and digits, one more than fit.
+        ("VP2EDL1A", "wsjtrustVP2EDL1"),
+        ("VP2E/DL1A", "wsjtrustVP2EDL1"),
+        ("VP2EDL1ABCDE", "wsjtrustVP2EDL1"),
+        ("VP2E/DL1ABCD", "wsjtrustVP2EDL1"),
     ] {
-        let broker = Broker::default();
-        let mut setup = Setup::default();
-        setup.settings.callsign = callsign.into();
-        let mut b = linked(setup, &broker);
-        until_session(&mut b, &broker, 0, &topics(in_topic, OTHER));
-        let client_id = broker.connect(0).expect("a CONNECT").client_id;
-        let expected = format!("wsjtrustVP2EDL1{SHACK_ID}A");
-        assert_eq!(client_id, expected, "{callsign}");
-        assert_eq!(client_id.len(), 23);
+        let client_id = client_id_of(callsign);
+        assert_eq!(client_id, format!("{expected}{SHACK_ID}A"), "{callsign}");
+        assert_eq!(client_id.len(), 23, "{callsign}");
+    }
+}
+
+// With the "/" counted, the second would lose its last character.
+// Proves: TC-039-052-E
+#[test]
+fn client_identifier_holds_a_callsign_of_7_letters_and_digits_whole() {
+    for (callsign, expected) in [
+        ("HB9ABCD", "wsjtrustHB9ABCD"),
+        ("HB9BLA/P", "wsjtrustHB9BLAP"),
+    ] {
+        let client_id = client_id_of(callsign);
+        assert_eq!(client_id, format!("{expected}{SHACK_ID}A"), "{callsign}");
+        assert_eq!(client_id.len(), 23, "{callsign}");
     }
 }
 

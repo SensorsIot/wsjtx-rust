@@ -76,7 +76,12 @@ fn opened() -> (TestLink, Socket) {
 // Factor: spectrumDetail=detail
 #[test]
 fn at_detail_every_row_of_the_station_goes() {
-    let (link, socket) = opened();
+    let link = TestLink::start();
+    let opening = link
+        .opening()
+        .instead("Sec-WebSocket-Protocol", "wsjt-rust.v1");
+    let socket = Socket::open(&link.address(), &opening).unwrap_or_else(|a| panic!("{a:?}"));
+    socket.messages_settled();
     link.subscribe(&socket, "detail", 7, "A");
     for first_sample in [0, 512, 1024, 1536] {
         link.uis.item(A, detailed_row(first_sample));

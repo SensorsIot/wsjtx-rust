@@ -136,6 +136,35 @@ fn the_program_directory_is_that_of_the_running_file() {
     assert_eq!(Some(program_directory().as_path()), program.parent());
 }
 
+/// The environment names the TLS files ('CL-003-07'); what the listener does with them, the tests
+/// of TC-003-002 in tests/program and tests/operator_link show. The environment belongs to a
+/// process, so the test runs itself again in one of its own.
+// Factor: setup=tls
+// Proves: TC-003-002-P
+#[test]
+fn the_tls_files_are_those_the_environment_names() {
+    const CHILD: &str = "WSJT_RUST_TEST_READS_TLS";
+    if std::env::var_os(CHILD).is_some() {
+        let seams = product();
+        assert_eq!(seams.tls_cert, Some("cert.pem".into()));
+        assert_eq!(seams.tls_key, Some("key.pem".into()));
+        return;
+    }
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "program::tests::the_tls_files_are_those_the_environment_names",
+        ])
+        .env(CHILD, "1")
+        .env("WSJT_RUST_TLS_CERT", "cert.pem")
+        .env("WSJT_RUST_TLS_KEY", "key.pem")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&child.stdout);
+    assert!(child.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "the test ran again: {said}");
+}
+
 #[test]
 fn a_thread_that_panics_ends_the_program_as_failed() {
     let (shared, _queues) = shared();

@@ -68,6 +68,9 @@ fn a_lost_socket_is_stale_with_link_lost_and_the_new_one_shows_its_own() {
         "document.querySelector('[data-ui=\"station\"][data-station=\"B\"]') === null",
     );
     assert!(page.relay.socket_openings() > openings);
+    let asked = page.relay.subprotocols();
+    assert!(asked.len() > openings, "{asked:?}");
+    assert!(asked.iter().all(|s| s == "wsjt-rust.v1"), "{asked:?}");
 }
 
 /// One attempt at a time, as long as it is open: back after three refused.

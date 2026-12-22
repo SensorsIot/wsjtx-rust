@@ -60,7 +60,10 @@ fn link_gets_a_heartbeat_for_each_station_at_its_opening_and_every_pulse() {
     let first = heartbeats(&b, 0);
     assert_eq!(first.len(), 2, "one for each station");
     let ids: Vec<&str> = first.iter().map(|d| d.id.as_str()).collect();
-    assert!(ids.contains(&station_id("A").as_str()) && ids.contains(&station_id("B").as_str()));
+    assert!(
+        ids.contains(&"wsjt-rust - A") && ids.contains(&"wsjt-rust - B"),
+        "{ids:?}"
+    );
     for d in &first {
         assert_eq!(d.schema, FIRST);
         assert_eq!(

@@ -37,6 +37,9 @@ fn the_page_carries_the_build_the_socket_names_and_the_commit() {
     let index = std::str::from_utf8(INDEX.bytes).expect("a text");
     assert!(index.contains(BUILD_PLACE));
     assert_eq!(page, index.replacen(BUILD_PLACE, &build, 1));
+    let (_, title) = page.split_once("<title>").expect("a title");
+    let (title, _) = title.split_once("</title>").expect("its end");
+    assert!(title.contains("wsjt-rust"), "the program's name: {title}");
 
     let socket = link.socket();
     let mut status = socket.message();
@@ -98,7 +101,10 @@ fn the_manifest_names_the_shack_its_icons_its_origin_and_standalone() {
     let answer = link.get("/manifest.webmanifest");
     assert_eq!(answer.status, 200);
     let mut manifest = answer.json();
-    assert!(matches!(manifest.at(&["name"]), Json::Text(n) if !n.is_empty()));
+    let Json::Text(name) = manifest.at(&["name"]).clone() else {
+        panic!("its name");
+    };
+    assert!(name.contains("wsjt-rust"), "the program's name: {name}");
     assert_eq!(manifest.at(&["display"]).clone(), Json::text("standalone"));
     let root = format!("{}/", link.origin());
     assert_eq!(resolved(&link.origin(), manifest.at(&["start_url"])), root);
