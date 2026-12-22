@@ -28,6 +28,12 @@ pub mod tu_window {
     pub const LAST_RR73_S: i64 = 3;
 }
 
+/// QSO::UnloggedQSOLimits.
+pub mod unlogged_qso_limits {
+    /// keptMinutes.
+    pub const KEPT_MINUTES: i64 = 30;
+}
+
 /// QSO::HoundLimits.
 pub mod hound_limits {
     /// callingMs.

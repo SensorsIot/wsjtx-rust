@@ -61,9 +61,14 @@ impl View {
 }
 
 /// Whether a RankedMessage is of a station that calls the station: its decoded message, as this
-/// RankedMessage reads it, goes to the shack's callsign and is no RR73 and no 73 ('CL-097-02').
-pub fn calls_the_station(ranked: &RankedMessage, callsign: &str) -> bool {
-    let _ = (ranked, callsign);
+/// RankedMessage reads it, goes to the shack's callsign and is no RR73 and no 73, or is one of a
+/// station in `kept_callsigns` (QSO::keptCallsigns) ('CL-097-02').
+pub fn calls_the_station(
+    ranked: &RankedMessage,
+    callsign: &str,
+    kept_callsigns: &[String],
+) -> bool {
+    let _ = (ranked, callsign, kept_callsigns);
     todo!()
 }
 

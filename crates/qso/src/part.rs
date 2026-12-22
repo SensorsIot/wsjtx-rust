@@ -37,7 +37,9 @@ pub struct QSOSeams {
 ///
 /// One object serves the station for its whole run, also while no QSO is active: from logged and
 /// from halted its life returns to starting by itself at once, with nothing of the QSO that ended
-/// but `fox_verification_result` ('CL-011-04').
+/// but `fox_verification_result` ('CL-011-04'). It keeps a QSO with a station that ended unlogged:
+/// a start on his next message to the shack's callsign lets that QSO go on, and so does his
+/// continuing it in a new QSO ('CL-010-34').
 pub struct QSO {}
 
 impl QSO {
@@ -119,6 +121,11 @@ impl QSO {
 
     /// QSO::busyWith.
     pub fn busy_with(&self) -> Option<&str> {
+        todo!()
+    }
+
+    /// QSO::keptCallsigns, judged now: it changes with the time too ('CL-010-34').
+    pub fn kept_callsigns(&self) -> Vec<String> {
         todo!()
     }
 
