@@ -65,10 +65,12 @@ def python(code):
 
 
 class Session:
-    """A stand-in of the MCP session: records each call; `devices` is what band_devices gives."""
+    """A stand-in of the MCP session: records each call; `devices` is what band_devices gives,
+    `stations` the frequency of each station band_prepare gives, by its call."""
 
-    def __init__(self, devices=DEVICES, events=()):
+    def __init__(self, devices=DEVICES, events=(), stations=None):
         self.calls, self.devices, self.events = [], devices, list(events)
+        self.stations = [{"call": c, "frequency_hz": f} for c, f in (stations or {}).items()]
 
     @contextlib.asynccontextmanager
     async def opened(self, server):
@@ -77,6 +79,8 @@ class Session:
             if name == "band_events":     # one event a call, as if the band made one at a time
                 cursor = values["cursor"]
                 return {"records": self.events[cursor:cursor + 1], "next": cursor + 1}
+            if name == "band_prepare":
+                return {"band": {"stations": self.stations}}
             return self.devices if name == "band_devices" else {}
         yield call
 
@@ -110,6 +114,14 @@ class Runner(unittest.TestCase):
         self.assertEqual(self.modes(session), ["FT8", "FT4"])
         self.assertIn(("band_prepare", {"dut_call": "K1ABC", "mode": "FT8"}), session.calls)
         self.assertIn(("band_start", {"input_device_key": "in", "output_device_key": "out"}), session.calls)
+
+    def test_a_station_below_the_lowest_frequency_moves_to_it_before_the_band_starts_and_no_other(self):
+        session = Session(stations={"XF4TMJ": 200, "W1AW": 299.9, "A2XAA": 300, "D2UY": 450})
+        self.assertEqual(tool.runner(SETTING, self.argv([FT4]), session.opened), 0)
+        self.assertEqual(session.names(), ["band_prepare", "station_configure", "station_configure",
+                                           "band_start", "band_stop"])
+        self.assertEqual([values for name, values in session.calls if name == "station_configure"],
+                         [{"call": c, "fields": {"frequency_hz": 300}} for c in ("XF4TMJ", "W1AW")])
 
     def test_a_test_whose_name_holds_another_modes_test_name_runs_in_its_own_mode(self):
         session, ft8, ft4 = Session(), "m::a_qso", "m::a_qso_in_ft4"
