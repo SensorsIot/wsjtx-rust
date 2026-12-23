@@ -1033,7 +1033,7 @@ package WsjtRustUIRequirements {
             what = "how the list of the values a log import corrected or left out is laid out, as "
                 + "long as the operator can reach every entry";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {

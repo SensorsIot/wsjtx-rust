@@ -415,7 +415,21 @@ package WsjtRustShackLogRequirements {
                 + "it; white space around a value that a count gives stays, so ' LoTW' is not "
                 + "LoTW";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice {
+            what = "when two values of a field read differently: when what they read as, after the "
+                + "corrections, differs in any character, letter case included, so that '20M' and "
+                + "'20m' differ and the second has an entry repeatedField; an "
+                + "'app_wsjtrust_contact_id' reads in lower case, so its case makes no difference";
+        }
+        @CoderChoice {
+            what = "the letter case of the programid of the shack log's own export: WSJTRUST counts "
+                + "in capitals only, as the shack log writes it";
+        }
+        @CoderChoice {
+            what = "several tabs or line ends one after the other: each becomes one blank, a "
+                + "carriage return with its line feed being one line end";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
