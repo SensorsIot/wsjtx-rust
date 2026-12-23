@@ -162,10 +162,10 @@ UI:
   for: "The operator sees each owner's values as the owner gives them, and each of his actions
     reaches the owner as a request; so no rule and no value lives where its owner does not
     control it."
-  limits: "A view: it computes nothing, owns no rule and no value and keeps no copy; it shows
-    what each owner gives it and turns the operator's actions into requests to that owner, which
-    takes or refuses them. The owner of anything the operator must see has a connection to a
-    UI."
+  limits: "A view: it computes nothing but the seconds it counts between two values of their
+    owner, owns no rule and no value and keeps no copy; it shows what each owner gives it and
+    turns the operator's actions into requests to that owner, which takes or refuses them. The
+    owner of anything the operator must see has a connection to a UI."
   not: [Operator]
   replaces: [frontend, screen (as a part), view (as a part)]
   source: "ours: WSJT-X's main window, which computes much itself"
@@ -388,7 +388,7 @@ ShackTime:
   for: "All stations cut, decode and send their periods on the time the band keeps, also when
     the PC clock is off, without ever setting the PC clock."
   limits: "One for the shack: every reader gets the same time at once and keeps no time of its
-    own. The shack time is given also while not synchronized; whether to act on it is the
+    own; only a UI counts its seconds on for show. The shack time is given also while not synchronized; whether to act on it is the
     reader's rule."
   specializes: [twin]
   has: [clockCorrection, ShackTimeCondition]

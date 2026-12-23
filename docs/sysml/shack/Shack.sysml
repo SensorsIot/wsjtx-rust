@@ -640,7 +640,8 @@ package WsjtRustShack {
         doc /* The operator link: every flow between the operator and the ShackUI and each
                StationUI, carried by HTTP between the shack and each BrowserPage: the operator's
                acts as requests and their answers, the BrowserPage's own files, and one socket for
-               each BrowserPage over which every change of an owner is pushed. */
+               each BrowserPage over which the values it is given are pushed, with every change
+               of them, and the events ('CL-003-08'). */
         end operator : ~UIPort :>> farSide;
         end ui : UIPort :>> shackSide;
         attribute linkLimits : LinkLimits;
@@ -789,11 +790,17 @@ package WsjtRustShack {
                subprotocol wsjt-rust.v1; text messages of one JSON object each, at most
                LinkLimits::controlBytes from the BrowserPage; a binary message closes it with
                1003. At the socket's opening the shack sends station.status with the program's
-               version and build, then every value whole. The BrowserPage sends {v, type, id,
-               station}: spectrum.off, spectrum.thin and spectrum.detail, each for the station of
-               that letter and answered by spectrum.subscription. The shack sends heartbeat and a
-               ping every heartbeatMs, and closes at the next heartbeat a socket that answered no
-               ping for silentMs. A socket has a detail for each station, off at first, and what
+               version and build, then what 'CL-003-08' gives at the opening, and last that the
+               opening is whole. The BrowserPage sends {v, type, id, station}: spectrum.off,
+               spectrum.thin and spectrum.detail, each for the station of that letter and answered
+               by spectrum.subscription. It sends {v, type, id} for a tab of Settings:
+               settings.<section>, the section of ShackSettingsSection in snake case, opens that
+               tab in place of the one before, and settings.off closes it; at the socket's opening
+               no tab is open. The shack answers each with settings.subscription: the id and the
+               section, with every value of the tab whole, or the id and the section off. The shack
+               sends heartbeat and a ping every heartbeatMs, each waiting for the end of a message
+               that is going out, and closes at the next heartbeat a socket that answered no ping
+               for silentMs. A socket has a detail for each station, off at first, and what
                follows of a station goes by that station's. It gets each change within
                eventDelayMs, a value that changes faster at most once per eventDelayMs with its
                latest; a change of the Tune's seconds left alone goes at most once per
