@@ -160,7 +160,7 @@ export function openLink({ openSocket, after, changed, connected, status }) {
     cancelTimer();
     const silent = socket;
     cancelTimer = after(() => {
-      // Lost first: whatever its closing brings then comes from a socket that is no longer the one.
+      // Lost first: its own close event, also one fired at once, then finds another socket or none.
       lost(silent);
       silent.close();
     }, SILENT_MS);
