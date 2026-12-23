@@ -274,7 +274,7 @@ package WsjtRustSettingsRequirements {
              short name, a mapped drive).
              Where it names the missing directory, it is kept in the small file alone, whatever
              that directory holds and whether it is there or not, and fails, as 'CL-005-02' says,
-             only where the small file cannot be written.
+             only where the small file cannot be written or its copy cannot be kept ('CL-005-21').
              Where it names another directory, 'CL-005-02' holds for it as in any run, but that
              nothing is kept in the directory the settings are in now, the missing one.
              In the missing directory by its own path the settings write, create, rename and

@@ -368,9 +368,13 @@ package WsjtRustShackRequirements {
              copy of it (LogFile), and the two files of the link byte log (LinkTrafficLog), these
              into the folder Logs ('CL-005-19'). Each goes byte for byte, whether or not it can be
              used. A TLS file is not taken over.
-             A change of the settings that an earlier version left unfinished counts as not made:
-             the files go as they were before it, and those of a settingsDirectory elsewhere are
-             again as they were before it.
+             A change of the settings that an earlier version left unfinished counts as not made, as
+             'CL-005-02' says of a change during which the run ended. The files taken over go as
+             they were before it. Those of a settingsDirectory elsewhere count as they were before
+             it from this start on, also while the shack cannot put them back yet, because the
+             directory is missing ('CL-005-01') or a file is held; that ends no start, and they are
+             put back once a change can be kept there. Only a file of the program's directory that
+             cannot be taken over as it was before the change is a failure to take over.
              One of these files in the dataDirectory, usable or not, is enough that nothing is taken
              over; the folder Logs does not count. An unfinished change of the settings in the
              dataDirectory counts as not made before the shack looks for these files there. The
@@ -385,8 +389,7 @@ package WsjtRustShackRequirements {
              Where the program ended in the middle of the taking over, or could not remove the files
              of one that failed, the taking over counts as not made: the next start removes the
              files it had put there, and no other, and takes over again.
-             The files in the program's directory stay unchanged, and the version before still works
-             with them. */
+             The files in the program's directory stay unchanged. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
