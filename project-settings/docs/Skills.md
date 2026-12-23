@@ -84,10 +84,14 @@ The simulators of this project:
   brings one.
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
-  The IC-7300 is used on the principal's word. While he is away it transmits at 5 % RF power at
+  The tester, the TestWriter and the coordinator use the IC-7300 whenever their work needs it, without
+  asking, within the limits below and under its reservation; `capacity.py device` says whether it is
+  there. While the principal is away it transmits at 5 % RF power at
   most, in short transmissions on a free spot, with no QSO, no CQ and no call to a station; a QSO
   needs him at the radio. No role but the tester and the TestWriter needs to know a transceiver
   exists.
+- The FLEX-6600 stands at a remote site with little power. Everything is prepared first; the principal
+  switches it on, a run takes minutes, and he is told when to switch it off. It transmits only on his word.
 - The IC-7300 is on the port `machine:radio-port` with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
   MHz USB-D), AGC SLOW. The official WSJT-X 3.3.0-beta4 runs beside it as `WSTX-Comparison`
   (Rig=None, no CAT or PTT).
