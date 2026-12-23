@@ -359,8 +359,8 @@ package WsjtRustShack {
                    could not be used at the start, whether they wait for the operator's word to
                    write new settings and for which directory, the CountryFile's status and the
                    attribution of the MostWantedList; the operator's change there asks the
-                   settings for it, a fetch and the writing of new settings among them, and the settings answer that
-                   they took, refused or failed it. It flows both ways. */
+                   settings for it, a fetch and the writing of new settings among them, and the
+                   settings answer that they took, refused or failed it. It flows both ways. */
         }
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {
