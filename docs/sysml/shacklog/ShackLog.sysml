@@ -109,6 +109,13 @@ package WsjtRustShackLog {
     attribute def LogFile {
         doc /* The shack log's file in the settings' runDirectory ('CL-010-23'). */
         attribute fileName : String = "wsjt-rust-shacklog.adi";
+        attribute formNumber : Integer = 2 {
+            doc /* The form number of the log file as the shack log keeps it now. It stands in the
+                   file's header as the field 'app_wsjtrust_form_number'; an export carries none.
+                   A copy of a file of an earlier form ('CL-010-39') is named as SettingsFiles names
+                   one (wsjt-rust-shacklog.form-1-1.adi). */
+        }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     port def WorkedBeforePort {

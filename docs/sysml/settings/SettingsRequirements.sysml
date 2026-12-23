@@ -217,17 +217,17 @@ package WsjtRustSettingsRequirements {
              what the parts asked them to keep) from the settingsDirectory, and name what they
              could not use (unusableSaved, renamedStrategies).
              One shack runs on a PC ('CL-005-09'), so one run holds the settings at a time.
-             The settingsDirectory is the directory a small file in the program's directory
-             ('CL-005-19') names, and the program's directory while there is no such file or it
+             The settingsDirectory is the directory a small file in the dataDirectory
+             ('CL-005-19') names, and the dataDirectory while there is no such file or it
              cannot be used. SettingsFiles gives the form of the files, when the small file cannot
              be used, and the name of a part kept aside.
-             A missing directory is one the small file names at the start, be it the program's
-             directory by its path, and that does not exist or cannot be read then. The settings
+             A missing directory is one the small file names at the start, be it the dataDirectory
+             by its path, and that does not exist or cannot be read then. The settings
              give the directory they took and whether it is missing (runDirectory), the same for
              the whole run.
              Settings that the settingsDirectory does not hold count as never kept, and with a
              missing directory all settings do. Without one each part counts by itself, also in a
-             program's directory that cannot be read: one whose file cannot be read for any other
+             dataDirectory that cannot be read: one whose file cannot be read for any other
              reason than that it is not there is a kept part that cannot be used.
              unusableSaved names settingsDirectory when the small file cannot be used, and with a
              missing directory, then settingsDirectory only. Without a small file unusableSaved
@@ -269,7 +269,7 @@ package WsjtRustSettingsRequirements {
              This change names the missing directory when the written text of its path does,
              without regard to letter case, "/" for "\", several separators in a row for one
              (D:\\radio for D:\radio, but for the two that begin a network path), a closing
-             separator, "." and ".."; a change to absent names the program's directory, by the
+             separator, "." and ".."; a change to absent names the dataDirectory, by the
              text of its path. Every other path names another directory, also one inside the
              missing directory and one that leads to the missing directory another way (a link, a
              short name, a mapped drive).
@@ -279,8 +279,8 @@ package WsjtRustSettingsRequirements {
              Where it names another directory, 'CL-005-02' holds for it as in any run, but that
              nothing is kept in the directory the settings are in now, the missing one.
              In the missing directory by its own path the settings write, create, rename and
-             remove none of their files for the whole run, but for the small file where the
-             program's directory is the missing one.
+             remove none of their files for the whole run, but for the small file and its copy
+             ('CL-005-21') where the dataDirectory is the missing one.
              The change taken raises revision as every change does ('CL-005-07'). The raised value
              is kept only where this change writes the settings; otherwise the next start has the
              revision as it finds it kept, 0 where none is. The rest of the run goes on by this
@@ -292,7 +292,7 @@ package WsjtRustSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -406,6 +406,68 @@ package WsjtRustSettingsRequirements {
         objective { verify 'CL-005-01'; }
     }
 
+    requirement <'CL-005-21'> 'Kept settings of every earlier version' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        doc /* At the shack's start the settings MUST read a file of theirs that an earlier version
+             of the program kept with every value it holds, and keep that file unchanged as a copy
+             before they first change it.
+             A file is of an earlier version while its form number is lower than
+             SettingsFiles::formNumber; a file without one has form 1. This holds for every JSON
+             file of the settings, the small file and that of audioLastNames among them. The text
+             of the CountryFile is read as country-files.com gives it, whichever version kept it.
+             Every value of such a file counts as kept, also one that has another name or form now;
+             a value the present version does not have is passed over, and one the file lacks has
+             what SettingsFiles says of it. Reading writes nothing; the file gets the present form
+             with its next change.
+             The first change of such a file, its taking away among them, keeps the copy in the same
+             step, in the file's directory under the name SettingsFiles gives. A copy is never read,
+             overwritten or deleted. Where it cannot be kept, the change fails and changes nothing,
+             as one that cannot be kept ('CL-005-02').
+             A file of an earlier version that cannot be converted, a file with a form number above
+             SettingsFiles::formNumber, which is one of a newer version, and a file whose form
+             number is no Integer from 1 on cannot be used, with what 'CL-005-01', SettingsFiles
+             and, for audioLastNames, 'CL-044-07' say of such a file; a part then kept aside gets no
+             copy beside it. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-022-014'> 'Kept settings of another version read and changed' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        @CaseLevel { level = 1; }
+        enum def KeptForm {
+            enum present;
+            enum earlier { doc /* The file of every part, with a value for each it can hold. */ }
+            enum newer;
+        }
+        enum def ChangeAfter {
+            enum 'none';
+            enum first {
+                doc /* The copy stands beside the file, which has the change in the present form;
+                       its run: keptForm earlier. */
+            }
+            enum second { doc /* No further copy; its run: keptForm earlier. */ }
+            enum copyNotKept {
+                doc /* The change fails with storageUnavailable and the file is unchanged; its run:
+                       keptForm earlier. */
+            }
+        }
+        enum def Conversion {
+            enum converted;
+            enum notConverted { doc /* its run: keptForm earlier */ }
+        }
+        in keptForm : KeptForm default KeptForm::present {
+            ref :> settings.settingsPort; ref :> settings.unusableSaved; }
+        in changeAfter : ChangeAfter default ChangeAfter::'none' {
+            ref :> settings.settingsPort.saveShack;
+            ref :> settings.settingsPort.settingsFailed; }
+        in conversion : Conversion default Conversion::converted {
+            ref :> settings.unusableSaved; }
+        assert constraint copyOfAnEarlierFormOnly {
+            (changeAfter != ChangeAfter::copyNotKept and conversion == Conversion::converted)
+                or keptForm == KeptForm::earlier }
+        objective { verify 'CL-005-21'; }
+    }
+
     requirement <'CL-005-02'> 'A change of the settings saved' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator, an agent or a part asks for a change of the settings
@@ -463,11 +525,11 @@ package WsjtRustSettingsRequirements {
              one after the other, so of two changes of one value, from two places or not, the
              one taken last stands. From a request until it is kept, refused or failed, saving is
              true; the shack waits for it at its end ('CL-005-09').
-             A change of settingsDirectory is kept in the small file in the program's directory
+             A change of settingsDirectory is kept in the small file in the dataDirectory
              and takes effect at the next start of the program ('CL-005-01'). A SaveShack that
              names it is kept whole in one step: the other values it names in the settings where
              they are kept now, the small file, and, where the new directory, for a change to
-             absent the program's directory, holds no settings (SettingsFiles), the settings as
+             absent the dataDirectory, holds no settings (SettingsFiles), the settings as
              they are after this change written there, audioLastNames with them, and a
              ContestFile among them only where the operator's is in use ('CL-098-02'), the
              directory created in that step where it does not exist. All of it is kept, or
@@ -499,7 +561,7 @@ package WsjtRustSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
