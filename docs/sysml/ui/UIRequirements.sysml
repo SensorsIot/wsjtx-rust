@@ -29,9 +29,10 @@ package WsjtRustUIRequirements {
              (CL-010-31), and the rest of the Tune (CL-037-04). The next value stands in its place
              at once. A value that is stale ('CL-003-04') or not given does not run, and the
              period bar stays as given (CL-010-14).
-             A refusal of a request shows in words in the result line until the next request; a
-             request taken shows nothing more there. A text of the station, a callsign or a
-             message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
+             A refusal of a request shows in words in the result line until the next request, but
+             where a rule shows it at its field (CL-227-01, CL-227-02, CL-097-12) it shows there;
+             a request taken shows nothing more in the result line. A text of the station, a
+             callsign or a message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
              is on: only the halts act', and a row, the waterfall and the strip give nothing;
@@ -169,11 +170,11 @@ package WsjtRustUIRequirements {
              in the ShackUI's Settings (CL-227-01).
              Tab moves the focus from control to control, with the focus visible; Enter and Space
              press the control that has the focus; Enter in the field of a setting gives its text,
-             and in an entry of a new member of the wanted list or of the working frequencies it
-             does what its Add does (CL-227-01); the arrow keys step an offset field that has the
-             focus (CL-050-01); Esc closes the open question, else the open overlay, and does
-             nothing else. Every other key does what the browser does with it, and none of them
-             gives a request of its own.
+             and in a field of a new member of the wanted list or of the working frequencies
+             (CL-227-01) or of a new entry of the ignore list (CL-039-04) it does what its Add
+             does; the arrow keys step an offset field that has the focus (CL-050-01); Esc closes
+             the open question, else the open overlay, and does nothing else. Every other key does
+             what the browser does with it, and none of them gives a request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
              Shift-click, a drag of the divider, the wheel) stand with the part that takes them;
@@ -1047,9 +1048,11 @@ package WsjtRustUIRequirements {
              close control or outside the drawer. Leaving gives a text once: again only after he
              has typed in the field anew, and a text its field refuses counts as given in this.
              Esc gives nothing, nor does the window itself losing the focus. A text that asks for
-             the value its owner gives already is no change: nothing is given, and a reason beside
-             it goes. Enter in an entry of a new member of the wanted list or of the working
-             frequencies does what its Add does; leaving the entry gives nothing.
+             the value its owner gives already is no change, unless a request of that field still
+             waits for its answer: nothing is given, and a reason beside it goes; while such a
+             request waits, the text is given. Enter in an entry of a new member of the wanted
+             list or of the working frequencies does what its Add does; leaving the entry gives
+             nothing.
              Typed and not yet taken are: a text in a field not left yet; a text left while the
              tab takes no change, which is not given by that, so that the next Enter in its field
              or leaving of it gives it once the tab takes changes; a text given that waits for
