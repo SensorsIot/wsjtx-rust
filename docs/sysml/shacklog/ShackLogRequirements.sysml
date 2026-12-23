@@ -229,11 +229,11 @@ package WsjtRustShackLogRequirements {
         }
         enum def ChangeAfter {
             enum 'none';
-            enum first {
+            enum firstChange {
                 doc /* The copy stands beside the log file, which has the change in the present
                        form; its run: keptForm earlier. */
             }
-            enum second { doc /* No further copy; its run: keptForm earlier. */ }
+            enum secondChange { doc /* No further copy; its run: keptForm earlier. */ }
             enum copyNotKept {
                 doc /* The change meets a write error and the log file is unchanged; its run:
                        keptForm earlier. */

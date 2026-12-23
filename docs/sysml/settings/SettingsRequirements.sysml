@@ -441,11 +441,11 @@ package WsjtRustSettingsRequirements {
         }
         enum def ChangeAfter {
             enum 'none';
-            enum first {
+            enum firstChange {
                 doc /* The copy stands beside the file, which has the change in the present form;
                        its run: keptForm earlier. */
             }
-            enum second { doc /* No further copy; its run: keptForm earlier. */ }
+            enum secondChange { doc /* No further copy; its run: keptForm earlier. */ }
             enum copyNotKept {
                 doc /* The change fails with storageUnavailable and the file is unchanged; its run:
                        keptForm earlier. */

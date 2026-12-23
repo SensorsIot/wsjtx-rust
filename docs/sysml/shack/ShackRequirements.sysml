@@ -604,8 +604,8 @@ package WsjtRustShackRequirements {
              TLS is used only when WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY both name files; an
              empty variable names a file that cannot be read; a relative path counts from the
              dataDirectory ('CL-005-19'), in every run. A listener beyond loopback (127.0.0.0/8,
-             ::1) needs TLS and webOrigin. No credential is asked: whoever reaches the listener is taken by the
-             rules of the operator link.
+             ::1) needs TLS and webOrigin. No credential is asked: whoever reaches the listener is
+             taken by the rules of the operator link.
              The origin is webOrigin, whose scheme is the listener's, else the listener's scheme,
              address and port.
              The checks, in this order; the first that applies refuses the listener, and the
