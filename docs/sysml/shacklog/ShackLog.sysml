@@ -526,14 +526,17 @@ package WsjtRustShackLog {
         }
         attribute extent : LeftOutExtent;
         attribute call : String[0..1] {
-            doc /* The record's call as the file writes it, also a faulty one, at most its first 32
-                   characters; absent when the file gives none. */
+            doc /* The value taken of the record's call; without one the first value the file gives
+                   of it, faulty, and where no count applies to that value or its tag is malformed,
+                   the text after its tag up to the next tag or the end of the file. At most its
+                   first 32 characters; absent when the file gives none. */
         }
         attribute qsoDate : String[0..1] {
-            doc /* The record's 'qso_date', written as call is. */
+            doc /* The record's 'qso_date', chosen and cut as call is. */
         }
         attribute field : String {
-            doc /* The name of the field, at most its first 64 characters. */
+            doc /* The name of the field as the file writes it, at most its first 64 characters; for
+                   missingRequiredField as ShackLogRecord names it. */
         }
         attribute reason : ADIFaultKind;
     }
@@ -563,7 +566,7 @@ package WsjtRustShackLog {
 
     enum def ADIFaultKind {
         doc /* Why a log import left out a value or a record of its file ('CL-010-18'). */
-        enum malformed { doc /* A tag with ":" that is no field's tag. */ }
+        enum malformed { doc /* The value's tag has ":" but is no field's tag. */ }
         enum lengthMismatch { doc /* The length of the value's tag fits by no count. */ }
         enum fieldTooLong {
             doc /* The value or the name of the field is over its limit of LogLimits. */

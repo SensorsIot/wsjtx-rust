@@ -956,10 +956,10 @@ package WsjtRustUIRequirements {
             what = "how the list of what a log import left out is laid out, as long as the "
                 + "operator can reach every entry";
         }
-        @Conflict {
-            what = "the result of a log import stands until the page is loaded anew "
-                + "(ShackSettingsSection::files), while a page whose socket is back after a new "
-                + "start of the program equals a freshly loaded one without a reload ('CL-003-04')";
+        @NotStated {
+            what = "by what a BrowserPage knows a new start of the program from a socket only lost "
+                + "and opened again, since station.status names only the version and the build; "
+                + "meanwhile the result of a log import after a new socket is not promised";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -994,14 +994,15 @@ package WsjtRustUIRequirements {
             doc /* The import of a log, with its result (ImportResult): the records added, present,
                  confirmed and left out, the values left out, and for each entry of leftOut its
                  record number, callsign, date, field and reason in words; the result stands until
-                 the next import or until the page is loaded anew. An import refused shows its
-                 message alone (ImportRefused). Export ADIF, of every record (ExportLog); Export
-                 Cabrillo, of the contest the operator chooses among those of the file in use, with
-                 its header, or why it was refused (CabrilloRefused); either export gives the file
-                 to the browser as a download; the country file with Update; the UDPTargets of the
-                 external logs, each with its address, enabled, its UDPMessages, its multicastTtl
-                 and its multicastInterface; the operator link's webBind and webOrigin, shown and
-                 not changed, since no SaveShack changes them;
+                 the next import, until the page is loaded anew or until the program starts anew
+                 ('CL-003-04'). An import refused shows its message alone (ImportRefused). Export
+                 ADIF, of every record (ExportLog); Export Cabrillo, of the contest the operator
+                 chooses among those of the file in use, with its header, or why it was refused
+                 (CabrilloRefused); either export gives the file to the browser as a download; the
+                 country file with Update; the UDPTargets of the external logs, each with its
+                 address, enabled, its UDPMessages, its multicastTtl and its multicastInterface;
+                 the operator link's webBind and webOrigin, shown and not changed, since no
+                 SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the program';
                  the upload to LoTW: the TQSL path and the station location, with 'Without a
                  station location nothing is uploaded'. */

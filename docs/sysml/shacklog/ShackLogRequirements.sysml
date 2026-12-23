@@ -26,20 +26,21 @@ package WsjtRustShackLogRequirements {
              gives a file without a QSO line.
              The header is the settings' cabrilloHeader, and the own callsign of the QSO lines the
              shack's callsign (settingsPort), as the settings hold them when the request comes.
-             The text of the file, every line ending with a line feed: the line START-OF-LOG:3.0;
-             then the header, one line for each value of CabrilloHeader, its tag, ":", a blank and
-             the value, empty while absent: LOCATION location, CONTEST contestName, CALLSIGN
-             headerCallsign, CATEGORY-OPERATOR categoryOperator, CATEGORY-TRANSMITTER
-             categoryTransmitter, CATEGORY-POWER categoryPower, CATEGORY-ASSISTED categoryAssisted,
-             CATEGORY-BAND categoryBand, CLAIMED-SCORE claimedScore, OPERATORS operators, CLUB
-             club, NAME operatorName, ADDRESS address1, ADDRESS address2, in this order; then one
-             QSO line for each QSO; then the line END-OF-LOG:.
+             The text of the file, in UTF-8, every line ending with a line feed: the line
+             START-OF-LOG:3.0; then the header, one line for each value of CabrilloHeader, its tag,
+             ":", a blank and the value, empty while absent: LOCATION location, CONTEST
+             contestName, CALLSIGN headerCallsign, CATEGORY-OPERATOR categoryOperator,
+             CATEGORY-TRANSMITTER categoryTransmitter, CATEGORY-POWER categoryPower,
+             CATEGORY-ASSISTED categoryAssisted, CATEGORY-BAND categoryBand, CLAIMED-SCORE
+             claimedScore, OPERATORS operators, CLUB club, NAME operatorName, ADDRESS address1,
+             ADDRESS address2, in this order; then one QSO line for each QSO; then the line
+             END-OF-LOG:.
              A QSO line: "QSO:", a blank, the frequency right-aligned in 5 characters, a blank,
              DG, a blank, 'qso_date' as YYYY-MM-DD, a blank, 'time_on' as HHMM, a blank, the own
              callsign left-aligned in 12 characters, a blank, the QSO exchange transmitted
              left-aligned in 13, a blank, 'call' left-aligned in 12, a blank, and the QSO exchange
-             received left-aligned in 13. A value longer than its width is written whole; an
-             absent one is empty.
+             received left-aligned in 13. A width counts characters, not bytes. A value longer than
+             its width is written whole; an absent one is empty.
              The frequency: for a record of a band from 6m up the band's Cabrillo name (6m 50, 4m
              70, 2m 144, 1.25m 222, 70cm 432, 33cm 902, 23cm 1.2G, 13cm 2.3G, 9cm 3.4G, 6cm 5.7G,
              3cm 10G, 1.25cm 24G, 6mm 47G, 4mm 75G, 2.5mm 134G, 2mm 241G, 1mm LIGHT); else its
@@ -295,14 +296,18 @@ package WsjtRustShackLogRequirements {
              indicator of one letter or without, and ">". A name is any characters but ",", ":",
              "<", ">", "{", "}" and control characters. The end tags are "<eoh>" and "<eor>". A
              name and an end tag are read in either case; a name is kept in lower case (A to Z).
-             Anything else between "<" and ">" is text when it has no ":", as the tag that ends a
-             file of LoTW; with ":" it is a value left out, malformed, its field the text before the
-             first ":".
+             A tag begins at the last "<" before its ">"; a "<" that another "<" follows before the
+             next ">" is text. Anything else between "<" and ">" is text when it has no ":", as the
+             tag that ends a file of LoTW; with ":" it is a malformed tag, a faulty value of the
+             field that the text before the first ":" names. After the last end tag of the file a
+             malformed tag is text.
              What stands before an "<eoh>", from the start of the file or from the "<eor>" before
              it, is a header, whether or not the file begins with a tag; a file without "<eoh>" has
-             none. Nothing of a header is a record or counts as left out. A record ends with
-             "<eor>"; an "<eor>" with no field since the last "<eor>" or "<eoh>" ends none. Text
-             outside values is a comment and is ignored, whatever characters it has.
+             none. Nothing of a header is a record or counts as left out. The first programid of a
+             header counts for the records after it up to the next header; a header without one has
+             none for them. A record ends with "<eor>"; an "<eor>" with no field's tag since the
+             last end tag ends none, and a malformed tag between the two has no entry. Text outside
+             values is a comment and is ignored, whatever characters it has.
              A length counts bytes of the file or characters. For each value the first of these
              counts that applies is taken, and the order counts: a file that counts bytes can look
              right by characters, since a blank is swallowed unseen.
@@ -312,41 +317,43 @@ package WsjtRustShackLogRequirements {
              3. The count in bytes, when white space follows the value directly; the text after it
              is a comment.
              4. The count in characters, on the condition of 3.
-             A count that ends inside a character or beyond the end of the file does not apply. In a
-             file whose header has programid WSJTRUST, the shack log's own export, 2 and 4 alone are
+             A count that ends inside a character or beyond the end of the file does not apply. For
+             the records of programid WSJTRUST, the shack log's own export, 2 and 4 alone are
              tried. When none applies, the value is faulty. Reading goes on at the next tag after
              the value, or, when none applies, after the field's own tag.
              An empty value is an absent field. The first value of a field in its record that is not
              faulty is taken; each later one that is not empty is left out as repeatedField,
              whatever else is wrong with it. A value's fault is named in this order, and the first
-             that applies is named: no count applies (lengthMismatch); the value is longer than
+             that applies is named: its tag is malformed (malformed) or no count applies
+             (lengthMismatch), which cannot both apply; the value is longer than
              LogLimits::importValueCharactersMax or its name longer than
              LogLimits::fieldNameCharactersMax (fieldTooLong); it has a control character, but for
              tab, carriage return and line feed in 'comment', name and every further field
              (unsupportedCharacter); it is outside the limits for a file (invalidValue). Every two
-             neighbouring faults can both apply to one value.
+             other neighbouring faults can both apply to one value.
              The limits for a file, whose letters are A to Z in either case: call,
              'station_callsign' and operator 1 to 32 letters, digits and "/"; a grid a Maidenhead
              locator of 2, 4, 6 or 8 characters; mode and submode 1 to 32 letters, digits and "-"; a
              signal report at most 16 characters; a date a day of the calendar from 1930 on; a time
              HHMM or HHMMSS; band and 'prop_mode' of their ADIF enumerations in either case; freq,
              'freq_rx' and 'tx_pwr' positive decimals; 'app_wsjtrust_contact_id' a UUID once in
-             lower case; every other field as ShackLogRecord says. 'comment', name, 'sat_name',
-             'sat_mode' and every further field take any value. Letters beyond ASCII are kept
-             wherever these limits allow them.
+             lower case; the statuses and vias of a QSL as ShackLogRecord says. 'comment', name,
+             stx, 'stx_string', srx, 'srx_string', 'contest_id', 'class', 'arrl_sect', 'state',
+             'sat_name', 'sat_mode' and every further field take any value. Letters beyond ASCII
+             are kept wherever these limits allow them.
              A record without a value taken of call, 'qso_date', 'time_on' or mode is left out
              whole, with one entry in ImportResult::leftOut: its field is the first of the four, in
              this order, without a value taken, and its reason the first fault of that field's
              values in the file, else missingRequiredField. Nothing else of it has an entry. Every
-             other record is taken; each of its values that is faulty, malformed or repeated is left
-             out with an entry, also where the record is present, and counts as absent, an
-             'app_wsjtrust_contact_id' and a 'lotw_qsl_sent' too.
+             other record is taken; each of its values that is faulty or repeated is left out with
+             an entry, also where the record is present or a later value of the field is taken, and
+             counts as absent, an 'app_wsjtrust_contact_id' and a 'lotw_qsl_sent' too.
              A value is kept as written, an 'app_wsjtrust_contact_id' in lower case. Every field
              ShackLogRecord does not name is kept as a further field, without its type indicator.
-             A file whose header has programid LoTW, in either case, is LoTW's report, which names
-             LoTW's own confirmation 'qsl_rcvd': its 'qsl_rcvd' and 'qslrdate' are read as
-             'lotw_qsl_rcvd' and 'lotw_qslrdate', unless the record has a usable value of those, and
-             a record of it without a usable 'lotw_qsl_sent' gets Y, since LoTW holds it.
+             The records of programid LoTW, in either case, are LoTW's report, which names LoTW's
+             own confirmation 'qsl_rcvd': there 'qsl_rcvd' is another name of the field
+             'lotw_qsl_rcvd' and 'qslrdate' of 'lotw_qslrdate', and a record without a usable
+             'lotw_qsl_sent' gets Y, since LoTW holds it.
              A record is present when its 'app_wsjtrust_contact_id' is in the shack log or was
              added before it from this file, or when such a record has the same callsign without
              regard to letter case, the same effective band, the same ADIF mode ('CL-010-04') and
@@ -381,34 +388,6 @@ package WsjtRustShackLogRequirements {
             what = "ADIF 3.1.8 allows only ASCII in an ADI file; a log import also takes UTF-8 and "
                 + "Windows-1252 and lengths counted in bytes or in characters, as other log "
                 + "programs write them ('CL-010-18').";
-        }
-        @NotStated {
-            what = "where a tag begins when a second < comes before the next >, as in the comment "
-                + "a < b before a field's tag; meanwhile neither reading is promised";
-        }
-        @NotStated {
-            what = "what a malformed tag belongs to: whether one with no field's tag beside it "
-                + "makes a record at the next <eor>, whether one after the last <eor> has an "
-                + "entry, and whether one whose field is call, qso_date, time_on or mode gives the "
-                + "reason of a record left out; meanwhile none of it is promised";
-        }
-        @NotStated {
-            what = "which header's programid counts in a file with several headers; meanwhile the "
-                + "reading of such a file by programid is not promised";
-        }
-        @NotStated {
-            what = "what becomes of qsl_rcvd and qslrdate in LoTW's report when the record has a "
-                + "usable lotw_qsl_rcvd or lotw_qslrdate: read as written they would count as a "
-                + "QSL card; meanwhile neither is promised";
-        }
-        @NotStated {
-            what = "whether a faulty value of call, qso_date, time_on or mode has an entry when a "
-                + "later value of that field is taken; meanwhile it is not promised";
-        }
-        @NotStated {
-            what = "which call and qso_date a LeftOutEntry shows when the record gives several, "
-                + "and what it shows of one whose length fits by no count, so that its end is not "
-                + "known; meanwhile neither is promised";
         }
         @CoderChoice { what = "when autoOn is judged"; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
