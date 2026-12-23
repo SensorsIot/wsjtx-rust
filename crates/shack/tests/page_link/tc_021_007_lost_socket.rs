@@ -5,12 +5,15 @@
 //! The value that changes while the socket is lost is the transmitter's meters, which the
 //! ShackUI's bar always shows.
 
+use std::time::{Duration, Instant};
+
 use wsjt_rust_settings::Json;
 use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_shack::socket_protocol::{HEARTBEAT_MS, SILENT_MS};
 use wsjt_rust_ui::StationValue;
 
 use crate::browser::Browser;
-use crate::common::TestClock;
+use crate::common::{wait_until, TestClock};
 use crate::{
     attached, listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR,
     SHACK_TIME_SHOWN,
@@ -73,6 +76,81 @@ fn a_lost_socket_is_stale_with_link_lost_and_the_new_one_shows_its_own() {
     assert!(asked.iter().all(|s| s == "wsjt-rust.v1"), "{asked:?}");
 }
 
+/// The network goes silent and closes nothing, while the shack goes on sending: the page finds the
+/// loss by itself, and comes back by itself once bytes pass again.
+// Proves: TC-021-007-P
+// Factor: loss=silent
+#[test]
+fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
+    let mut page = LinkedPage::open();
+    let _runs = page.clock.run_on();
+    page.mark();
+    let openings = page.relay.socket_openings();
+    page.relay.hold();
+    page.link.uis.shack_value(meters(CHANGED_SWR));
+    assert_lost(&mut page);
+    page.relay.release();
+    assert_back(&mut page, CHANGED_SWR);
+    assert!(page.relay.socket_openings() > openings, "a new socket");
+    assert!(page.marked(), "no reload");
+}
+
+/// The attempt after the loss is taken and brings nothing: the page gives it up and begins another
+/// while the first is still held, so not because of anything it learned of the first.
+// Proves: TC-021-007-P
+// Factor: loss=silentAtOpening
+#[test]
+fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
+    let mut page = LinkedPage::open();
+    let _runs = page.clock.run_on();
+    page.mark();
+    let openings = page.relay.socket_openings();
+    page.relay.hold();
+    page.relay.cut_all();
+    assert_lost(&mut page);
+    page.link.uis.shack_value(meters(CHANGED_SWR));
+    let relay = page.relay.clone();
+    wait_until("the attempt that is held", || {
+        relay.socket_openings() == openings + 1
+    });
+    wait_until("the attempt after it", || {
+        relay.socket_openings() == openings + 2
+    });
+    assert_lost(&mut page);
+    page.relay.release();
+    assert_back(&mut page, CHANGED_SWR);
+    assert_eq!(
+        page.relay.socket_openings(),
+        openings + 2,
+        "back by the attempt after the one given up"
+    );
+    assert!(page.marked(), "no reload");
+}
+
+/// Nothing changes in the shack for longer than silentMs: what it sends by itself keeps the socket.
+/// Then the socket is lost and comes back as in the base run.
+// Proves: TC-021-007-P
+// Factor: quietShack=true
+#[test]
+fn a_quiet_shack_loses_no_socket() {
+    let mut page = LinkedPage::open();
+    let _runs = page.clock.run_on();
+    let openings = page.relay.socket_openings();
+    let quiet = Duration::from_millis((SILENT_MS + HEARTBEAT_MS) as u64);
+    let start = Instant::now();
+    while start.elapsed() < quiet {
+        assert_eq!(page.eval(STALE), Json::Number("0".into()), "never stale");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(page.relay.socket_openings(), openings, "the same socket");
+    page.relay.refuse_next(usize::MAX);
+    page.relay.cut_all();
+    assert_lost(&mut page);
+    page.link.uis.shack_value(meters(CHANGED_SWR));
+    page.relay.refuse_next(0);
+    assert_back(&mut page, CHANGED_SWR);
+}
+
 /// One attempt at a time, as long as it is open: back after three refused.
 // Proves: TC-021-007-P
 // Factor: back=afterThree
@@ -123,6 +201,8 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
         "the fresh page's meters",
         &shows("meters", &swr_text(CHANGED_SWR)),
     );
+    // The shack's clock stands: a page that heard nothing for long while the other loaded is back.
+    assert_back(&mut page, CHANGED_SWR);
     let body = "document.body.innerText";
     assert_eq!(page.eval(body), fresh.eval(body));
     let values = "[...document.querySelectorAll('[data-value]')].map(e => e.dataset.value + '=' + e.textContent).join('|')";

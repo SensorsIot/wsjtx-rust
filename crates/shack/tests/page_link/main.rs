@@ -33,7 +33,8 @@ pub struct LinkedPage {
     pub link: TestLink,
     pub browser: Browser,
     pub folder: TestFolder,
-    /// The link's clock: it stands still until a test steps it.
+    /// The link's clock: it stands still until a test steps it or has it run on, and while it
+    /// stands the shack sends no heartbeat. A test that lasts silentMs has it run on.
     pub clock: TestClock,
 }
 

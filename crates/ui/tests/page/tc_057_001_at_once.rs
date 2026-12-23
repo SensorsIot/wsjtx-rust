@@ -27,7 +27,7 @@ fn a_period_shows_whole_at_its_ranked_list() {
         messages(&mut page),
         vec!["CQ K1ABC FN42", "CQ DL1XYZ JO62", "CQ JA1AAA PM95"]
     );
-    page.advance(15_000);
+    page.advance_with_heartbeats(15_000);
     assert_eq!(messages(&mut page).len(), 3, "nothing on a timer");
 }
 
@@ -49,7 +49,7 @@ fn before_its_ranked_list_nothing_of_the_period_shows() {
         Vec::<String>::new(),
         "before the RankedList"
     );
-    page.advance(15_000);
+    page.advance_with_heartbeats(15_000);
     assert_eq!(
         messages(&mut page),
         Vec::<String>::new(),

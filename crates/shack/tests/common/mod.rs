@@ -6,7 +6,7 @@
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
 //! - `link`: an operator link that listens, over `uis`.
 //! - `mcp`: an agent of the tests' own, and an agent link over `uis`.
-//! - `relay`: the network between a browser and the link, which a test can cut.
+//! - `relay`: the network between a browser and the link, which a test can cut or hold back.
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
 //! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
 
@@ -30,8 +30,9 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::thread::{self, ThreadId};
+use std::thread::{self, JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
 use wsjt_rust_shack::{PassedTimeMs, PassedTimeSeam, ShackTimeSeam};
@@ -112,6 +113,19 @@ impl TestClock {
         self.0.now.fetch_add(ms, Ordering::SeqCst);
     }
 
+    /// Runs on with real time until what it returns is dropped.
+    pub fn run_on(&self) -> RunningClock {
+        let clock = self.clone();
+        let (end, ended) = mpsc::channel();
+        let thread = thread::spawn(move || {
+            let (from, start) = (clock.now(), Instant::now());
+            while ended.recv_timeout(Duration::from_millis(20)) == Err(RecvTimeoutError::Timeout) {
+                clock.step_to(from + start.elapsed().as_millis() as i64);
+            }
+        });
+        RunningClock(Some((end, thread)))
+    }
+
     /// The threads that have read the passed time so far.
     pub fn readers(&self) -> HashSet<ThreadId> {
         let readers = self.0.readers.lock().expect("the readers");
@@ -130,6 +144,19 @@ impl TestClock {
     /// Goes on to this time of day.
     pub fn step_to(&self, time_of_day_ms: i64) {
         self.step(time_of_day_ms - self.now());
+    }
+}
+
+/// A TestClock that runs on with real time; nothing else steps it meanwhile. Dropped, it stands.
+#[must_use]
+pub struct RunningClock(Option<(Sender<()>, JoinHandle<()>)>);
+
+impl Drop for RunningClock {
+    fn drop(&mut self) {
+        if let Some((end, thread)) = self.0.take() {
+            drop(end);
+            let _ = thread.join();
+        }
     }
 }
 
