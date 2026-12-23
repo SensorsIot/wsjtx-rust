@@ -205,7 +205,8 @@ package WsjtRustShackRequirements {
              In awaitingSettings and in service, the shack ends itself only at a confirmed closing:
              the operator's, or the end of the PC's session.
              An end of the process from outside, its console closed or interrupted (Ctrl+C) or
-             the process ended by force, is not covered: this rule promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
+             the process ended by force, is not covered: this rule promises nothing for it.
+             Closing a BrowserPage, its tab, its window or the whole
              browser, also the last one open, never ends the shack: it stays in service, and its
              stations go on with what they do, a QSO, a transmission and Auto included. The shack
              follows the end of the PC's session by a window the program never shows. A close

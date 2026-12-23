@@ -114,6 +114,7 @@
       ["settingsPort.selectedContest", "selectedContest"],
       ["settingsPort.selectionEnd", "selectionEnd"],
       ["settingsPort.settingsDirectory", "settingsDirectory"],
+      ["settingsPort.settingsQuestion", "settingsQuestion"],
       ["settingsPort.shackContinent", "shackContinent"],
       ["settingsPort.shackId", "shackId"],
       ["settingsPort.sliceCount", "sliceCount"],
