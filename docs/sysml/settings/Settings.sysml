@@ -1040,7 +1040,8 @@ package WsjtRustSettings {
                but ".txt" for countryFile (shack_settings.json, country_file.txt).
                The file of countryFile is the text of the CountryFile as it was fetched, byte for
                byte, without a form number. Every other file is one JSON object in UTF-8 with the
-               member form_number, the formNumber of the version that wrote it, and these members:
+               member form_number, the present form number of the version that wrote it, and these
+               members:
                shackSettings: each value of ShackSettings that a SaveShack can name
                (SettingChange) but settingsDirectory, displaySettings whole as one member; and
                stationRecords, shackId, revision, contestKeys, workingFrequencies, webBind,
@@ -1062,8 +1063,8 @@ package WsjtRustSettings {
                after a small letter or a digit, and before the last capital of a run of capitals
                that a small letter follows (retain_qso_comment, treat73_as_cq,
                one_plus_per3000_km, ft8_ft4).
-               These are the rules of the present form; a file of an earlier one is read as
-               'CL-005-21' says.
+               These are the rules of the present form, and the present form number is 2; a file of
+               an earlier form is read as 'CL-005-21' says.
                A member these rules do not name is passed over, in every object of every JSON file
                of the settings, and is gone from the file once that file is next written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
@@ -1098,10 +1099,6 @@ package WsjtRustSettings {
                stands in the file's directory under its name with ".form-", its form number, "-" and
                the first free number from 1 before the ending (shack_settings.form-1-1.json). A
                file of another name that a keeping leaves there is none of the settings' files. */
-        attribute formNumber : Integer = 2 {
-            doc /* The form number of the JSON files of the settings as these rules give them. */
-        }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
         @CoderChoice { what = "the files, their names and their form"; }
         @CoderChoice { what = "when a directory holds settings"; }
         @CoderChoice { what = "a change of settingsDirectory to absent takes the small file away"; }

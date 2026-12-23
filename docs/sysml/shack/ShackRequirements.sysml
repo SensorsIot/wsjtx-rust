@@ -320,23 +320,30 @@ package WsjtRustShackRequirements {
     requirement <'CL-005-19'> 'Where the program\'s files stand' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the program starts, the shack MUST take as the place of its files the
-             dataDirectory (DataDirectory), whatever the version, the directory of the program's
-             file and the working directory of the process, and give it to all that uses it: the
-             settings ('CL-005-01'), the link byte log ('CL-003-05') and the listener for the
-             relative paths of its TLS files ('CL-003-07').
-             The shack asks Windows for the folder of the local application data and builds no path
-             from a drive or a user name.
+             dataDirectory, whatever the version, the directory of the program's file and the
+             working directory of the process, and give it to all that uses it: the settings
+             ('CL-005-01'), the link byte log ('CL-003-05') and the listener for the relative paths
+             of its TLS files ('CL-003-07').
+             The dataDirectory is the folder wsjt-rust in the folder Windows names as the local
+             application data of the user who runs the program; the link byte log stands in its
+             folder Logs. The shack asks Windows for the folder of the local application data and
+             builds no path from a drive or a user name.
              Once no other shack runs ('CL-005-09'), and before the settings and the shack log read
-             anything, the shack creates the dataDirectory and its logsFolder where they do not
+             anything, the shack creates the dataDirectory and its folder Logs where they do not
              exist. A dataDirectory that cannot be created ends the start ('CL-005-09'); without
-             its logsFolder only lines of the link byte log are lost ('CL-003-05').
+             its folder Logs only lines of the link byte log are lost ('CL-003-05').
              The program writes, changes and removes nothing in the program's directory, the one in
              which the file of the running program stands, nor in the working directory, and
-             takes nothing from them but what 'CL-005-20' takes over; excepted is a directory the
-             operator names, as the settingsDirectory or by the absolute path of a TLS file. The
-             files by which a change is made in one step stand beside the file they replace. The
-             claim that one shack runs on the PC stands outside the dataDirectory, since it is one
-             for all users of the PC. */
+             takes nothing from them but what 'CL-005-20' takes over; excepted are the dataDirectory
+             itself, from which nothing is taken over where the program's file stands in it, and a
+             directory the operator names, as the settingsDirectory or by the absolute path of a TLS
+             file. The files by which a change is made in one step stand beside the file they
+             replace, the record of a change of the settings in the dataDirectory, also when the
+             settings stand elsewhere. The claim that one shack runs on the PC stands outside the
+             dataDirectory, since it is one for all users of the PC. */
+        @FollowsSource {
+            reference = "Windows Known Folders: FOLDERID_LocalAppData";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -359,16 +366,20 @@ package WsjtRustShackRequirements {
              The files are the small file, that of each SavedPart and of audioLastNames, every part
              kept aside and every copy of an earlier form (SettingsFiles), the log file and every
              copy of it (LogFile), and the two files of the link byte log (LinkTrafficLog), these
-             into the logsFolder. Each goes byte for byte, whether or not it can be used. A
-             change of the settings that was not finished there counts as not made: the files go
-             as they were before it. A TLS file is not taken over.
+             into the folder Logs ('CL-005-19'). Each goes byte for byte, whether or not it can be
+             used. A change of the settings that was not finished there counts as not made: the
+             files go as they were before it. A TLS file is not taken over.
              One of these files in the dataDirectory, usable or not, is enough that nothing is taken
-             over; the logsFolder does not count. Nothing in the dataDirectory is overwritten.
-             A failure to take over, also the end of the program in the middle of it, leaves none of
-             these files in the dataDirectory, so that the next start takes over again. It ends
-             the start (dataDirectoryNotReady, 'CL-005-09'), since a shack that started empty would
-             fill the dataDirectory and leave the QSOs behind for good. A file of the link byte
-             log that cannot be taken over is no failure: it alone is missing.
+             over; the folder Logs does not count. Nothing in the dataDirectory is overwritten.
+             A dataDirectory that is there but cannot be read, so that nobody can tell whether it
+             holds one of these files, is not ready: the start ends as when it cannot be created.
+             After a failure to take over, the dataDirectory holds none of these files, so that the
+             next start takes over again. The failure ends the start (dataDirectoryNotReady,
+             'CL-005-09'), since a shack that started empty would fill the dataDirectory and leave
+             the QSOs behind for good. A file of the link byte log that cannot be taken over is no
+             failure: it alone is missing.
+             Where the program ended in the middle of the taking over, it counts as not made: the
+             next start removes the files it had put there, and no other, and takes over again.
              The files in the program's directory stay unchanged, and the version before still works
              with them. */
         @BuildStatus { build = BuildProgress::planned; }
@@ -391,6 +402,9 @@ package WsjtRustShackRequirements {
                 doc /* Nothing is taken over and nothing overwritten; its run: programDirectory
                        everyFile. */
             }
+            enum cannotBeRead {
+                doc /* The start ends with its text on the PC and no station started. */
+            }
         }
         enum def TakingOver {
             enum succeeds;
@@ -399,12 +413,16 @@ package WsjtRustShackRequirements {
                        files in the dataDirectory, and the next start takes them over; its run:
                        programDirectory everyFile. */
             }
+            enum programEndsInMiddle {
+                doc /* The next start removes the files put there, leaves every other file in the
+                       dataDirectory and takes over again; its run: programDirectory everyFile. */
+            }
         }
         in programDirectory : ProgramDirectoryHolds default ProgramDirectoryHolds::nothingKept {
-            ref :> shack.dataDirectory; ref :> shack.settings.settingsPort;
-            ref :> shack.shackLog.records; }
+            ref :> shack.settings.settingsPort; ref :> shack.shackLog.records; }
         in dataDirectory : DataDirectoryHolds default DataDirectoryHolds::nothingKept {
-            ref :> shack.dataDirectory; }
+            ref :> shack.settings.settingsPort; ref :> shack.shackLog.records;
+            ref :> shack.startRefusal; }
         in takingOver : TakingOver default TakingOver::succeeds { ref :> shack.startRefusal; }
         assert constraint failureNeedsFiles {
             takingOver == TakingOver::succeeds
@@ -922,7 +940,7 @@ package WsjtRustShackRequirements {
         doc /* Until the shack has ended, the operator link MUST write to the link byte log
              (LinkTrafficLog) one line for each message it pushes, as the message goes out: its
              time on the shack time, its BrowserPage and its bytes; written to fileName in the
-             dataDirectory's logsFolder ('CL-005-19'); at rotateBytes the file moves to
+             dataDirectory's folder for it ('CL-005-19'); at rotateBytes the file moves to
              link-traffic.1.log in the place of the older one.
              Nothing of it goes on a socket or into an answer; writing it never makes a message
              wait; a line that cannot be written is lost and nothing else changes. */

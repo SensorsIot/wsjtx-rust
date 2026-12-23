@@ -226,9 +226,9 @@ package WsjtRustSettingsRequirements {
              give the directory they took and whether it is missing (runDirectory), the same for
              the whole run.
              Settings that the settingsDirectory does not hold count as never kept, and with a
-             missing directory all settings do. Without one each part counts by itself, also in a
-             dataDirectory that cannot be read: one whose file cannot be read for any other
-             reason than that it is not there is a kept part that cannot be used.
+             missing directory all settings do. Without one each part counts by itself: one whose
+             file cannot be read for any other reason than that it is not there is a kept part that
+             cannot be used.
              unusableSaved names settingsDirectory when the small file cannot be used, and with a
              missing directory, then settingsDirectory only. Without a small file unusableSaved
              does not name settingsDirectory.
@@ -411,8 +411,8 @@ package WsjtRustSettingsRequirements {
         doc /* At the shack's start the settings MUST read a file of theirs that an earlier version
              of the program kept with every value it holds, and keep that file unchanged as a copy
              before they first change it.
-             A file is of an earlier version while its form number is lower than
-             SettingsFiles::formNumber; a file without one has form 1. This holds for every JSON
+             A file is of an earlier version while its form number is lower than the present form
+             number (SettingsFiles); a file without one has form 1. This holds for every JSON
              file of the settings, the small file and that of audioLastNames among them. The text
              of the CountryFile is read as country-files.com gives it, whichever version kept it.
              Every value of such a file counts as kept, also one that has another name or form now;
@@ -424,7 +424,7 @@ package WsjtRustSettingsRequirements {
              overwritten or deleted. Where it cannot be kept, the change fails and changes nothing,
              as one that cannot be kept ('CL-005-02').
              A file of an earlier version that cannot be converted, a file with a form number above
-             SettingsFiles::formNumber, which is one of a newer version, and a file whose form
+             the present form number, which is one of a newer version, and a file whose form
              number is no Integer from 1 on cannot be used, with what 'CL-005-01', SettingsFiles
              and, for audioLastNames, 'CL-044-07' say of such a file; a part then kept aside gets no
              copy beside it. */

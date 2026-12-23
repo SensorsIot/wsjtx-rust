@@ -122,7 +122,6 @@ package WsjtRustShack {
         attribute startRefusal : ShackStartRefusal[0..1] {
             doc /* Why the shack's start ended. The shack owns it. */
         }
-        attribute dataDirectory : DataDirectory;
         attribute shackEndLimits : ShackEndLimits;
         attribute behaviorBaseline : BehaviorBaseline;
         attribute closeWaitOver : Boolean {
@@ -483,27 +482,15 @@ package WsjtRustShack {
         attribute closeWaitMs : Integer = 2000;
     }
 
-    attribute def DataDirectory {
-        doc /* The dataDirectory: the folder folderName in the folder Windows names as the local
-               application data of the user who runs the program ('CL-005-19'). */
-        @FollowsSource {
-            reference = "Windows Known Folders: FOLDERID_LocalAppData";
-        }
-        attribute folderName : String = "wsjt-rust";
-        attribute logsFolder : String = "Logs" {
-            doc /* The folder in the dataDirectory in which the link byte log stands. */
-        }
-        @BuildStatus { build = BuildProgress::planned; }
-    }
-
     enum def ShackStartRefusal {
         doc /* Why a start of the shack ended. */
         enum otherShack {
             doc /* Another shack runs on the PC. */
         }
         enum dataDirectoryNotReady {
-            doc /* The dataDirectory could not be created ('CL-005-19'), or the files of an earlier
-                   version could not be taken over into it ('CL-005-20'). */
+            doc /* The dataDirectory could not be created ('CL-005-19'), is there but cannot be
+                   read, or the files of an earlier version could not be taken over into it
+                   ('CL-005-20'). */
         }
         enum shackLogUnusable {
             doc /* The shack log's read of its file at the start ended with readError
