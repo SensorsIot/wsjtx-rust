@@ -919,7 +919,10 @@ package WsjtRustUIRequirements {
             ref :> stationControls.houndVerified; }
         in tuneSeconds : TuneSeconds default TuneSeconds::asGiven {
             ref :> stationControls.tunePort.tuneRemainingSeconds; }
-        objective { verify 'CL-037-04'; verify 'CL-010-16'; }
+        objective {
+            verify 'CL-037-04';
+            verify 'CL-010-16' { in :>> ui = stationControls.that as WsjtRustUI::StationUI; }
+        }
     }
 
     requirement <'CL-050-05'> 'What the station transmits next' {

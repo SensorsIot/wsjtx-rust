@@ -647,12 +647,12 @@ package WsjtRustShackRequirements {
              change of them while that tab is open; it has at most one tab open, and is given no
              change of a value of another. A change of a value of a tab is given with the revision
              that counts it, never after it.
-             At the opening it is given these events whole too, in this order: for each station the periods Band Activity shows (CL-057-03)
-             and the one whose RankedList has not come yet, of each its RankedMessages as ranking
-             last gave them and after them its RankedList; and for each station the latest rows of
-             Rx Frequency, decoded messages and own transmissions, at most
-             RxFrequencyRows::atOpening, oldest first, each decoded message with its
-             RankedMessage. Each of these events is given once and stands once in the value of
+             At the opening it is given these events too, in this order: for each station the
+             periods Band Activity shows (CL-057-03) and the one whose RankedList has not come yet,
+             of each its RankedMessages as ranking last gave them and after them its RankedList;
+             and for each station the latest rows of Rx Frequency, decoded messages and own
+             transmissions, at most RxFrequencyRows::atOpening, oldest first, each decoded message
+             with its RankedMessage. Each of these events is given once and stands once in the value of
              its name: a RankedMessage that has gone with its period does not go again with its
              row of Rx Frequency; source and messageNumber join the two. From then on the
              BrowserPage is given each change of a value given at the opening and each event as it
