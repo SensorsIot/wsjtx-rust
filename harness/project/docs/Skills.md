@@ -109,7 +109,7 @@ The simulators of this project:
   reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
-  (`reserve.py run simulator --by <role> --minutes <N> -- <command>`).
+  (`reserve.py run simulator --by <role> -- <command>`).
 - An open contact on the simulator is never the principal's: who holds its reservation aborts it and takes
   the simulator. A stop that a test triggers never aborts a contact at or after RR73 or 73.
 - No simulated contact reaches the real logbook, the principal's logger, Club Log or PSK Reporter.
