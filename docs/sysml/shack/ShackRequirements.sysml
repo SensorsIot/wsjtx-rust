@@ -371,10 +371,11 @@ package WsjtRustShackRequirements {
              A change of the settings that an earlier version left unfinished counts as not made, as
              'CL-005-02' says of a change during which the run ended. The files taken over go as
              they were before it. Those of a settingsDirectory elsewhere count as they were before
-             it from this start on, also while the shack cannot put them back yet, because the
-             directory is missing ('CL-005-01') or a file is held; that ends no start, and they are
-             put back once a change can be kept there. Only a file of the program's directory that
-             cannot be taken over as it was before the change is a failure to take over.
+             it at every start that finds that directory, also while a file there is held and cannot
+             be put back yet; they are put back once a change can be kept there. With a missing
+             directory 'CL-005-01' holds unchanged. Neither ends a start: only a file of the
+             program's directory that cannot be taken over as it was before the change is a failure
+             to take over.
              One of these files in the dataDirectory, usable or not, is enough that nothing is taken
              over; the folder Logs does not count. An unfinished change of the settings in the
              dataDirectory counts as not made before the shack looks for these files there. The
