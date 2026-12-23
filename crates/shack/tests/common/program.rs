@@ -90,6 +90,7 @@ pub const OUTPUT: &str = "{test-output}";
 pub const DIAL_20M_FT8: f64 = 14_074_000.0;
 pub const DIAL_20M_FT4: f64 = 14_080_000.0;
 pub const DIAL_40M_FT8: f64 = 7_074_000.0;
+pub const DIAL_40M_FT4: f64 = 7_047_500.0;
 pub const PERIOD_MS: i64 = 15_000;
 /// How far the clock goes in one step of `TestProgram::run`.
 pub const STEP_MS: i64 = 100;

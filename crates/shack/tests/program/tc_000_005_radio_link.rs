@@ -11,7 +11,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wsjt_rust_qso::StartCQ;
-use wsjt_rust_radiocontroller::{HaltCause, HamlibAnswer, HamlibExchange, RadioNotReady};
+use wsjt_rust_radiocontroller::{
+    link_times, HaltCause, HamlibAnswer, HamlibExchange, RadioNotReady,
+};
 use wsjt_rust_settings::OperatingMode::Ft8;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_shack::{UiAct, UiChange};
@@ -36,7 +38,8 @@ const KEY_FOLLOWED: &str = "fault_clear: the simulator transmits again at a key"
 
 const TURNED_HZ: f64 = 14_076_500.0;
 
-/// Two own periods of FT8 and a margin: within it a message to send is due at least once.
+/// A station's own periods of FT8 begin 30 s apart. This is longer, so that one of them begins
+/// within it and a message to send is due at least once.
 const AN_OWN_PERIOD: Duration = Duration::from_secs(40);
 
 /// The orders that set the simulator back, given when it is dropped. One given already changes
@@ -163,7 +166,8 @@ fn a_lost_link_is_shown_with_the_wait_and_a_start_transmits_nothing_without_a_ha
         })
     };
     run.until("a second wait shown", STEP_MAX, || waits().len() >= 2);
-    assert_eq!(waits()[..2], [1000, 2000]);
+    let first = link_times::FIRST_RETRY_SECONDS * 1000;
+    assert_eq!(waits()[..2], [first, 2 * first]);
     assert_eq!(not_ready(&run), [RadioNotReady::LinkMissing]);
     assert_eq!((keys(&run), sent(&run)), (0, 0), "nothing transmitted");
     assert_eq!(halts(&run), [], "no emergency halt");

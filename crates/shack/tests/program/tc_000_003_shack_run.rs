@@ -16,12 +16,9 @@ use wsjt_rust_ui::{ShackAct, ShackValue, ShackValueName, StationAct, StationChos
 
 use crate::common::program::{
     is_key, log_file, taken, RadioSetup, Start, TestProgram, CALLSIGN, DIAL_20M_FT4, DIAL_20M_FT8,
-    DIAL_40M_FT8, LETTERS, OTHER, PERIOD_MS, STEP_MS,
+    DIAL_40M_FT4, DIAL_40M_FT8, LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::TestFolder;
-
-/// The working frequency of 40 m in FT4 of the test's settings.
-const DIAL_40M_FT4: f64 = 7_047_500.0;
 
 /// What a station works on, with the dial its slice then has.
 type Work = (&'static str, OperatingMode, f64);

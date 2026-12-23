@@ -20,13 +20,11 @@ use wsjt_rust_ui::{
 };
 
 use crate::common::program::{
-    is_key, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, DIAL_20M_FT8, GRID, OTHER,
-    OTHER_GRID, PERIOD_MS,
+    is_key, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, DIAL_20M_FT8, DIAL_40M_FT4,
+    GRID, OTHER, OTHER_GRID, PERIOD_MS,
 };
 use crate::common::{signal, TestFolder};
 
-/// The working frequency of 40 m in FT4 of the test's settings.
-const DIAL_40M_FT4: f64 = 7_047_500.0;
 const NEW_GRID: &str = "JN47";
 /// A station in Japan, farther from the shack than OTHER in the United States, and heard weaker.
 const FAR: &str = "JA1XYZ";
