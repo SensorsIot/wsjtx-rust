@@ -565,33 +565,61 @@ fn each_kind_of_a_fault_shows_in_its_own_words() {
     assert_eq!(entries.len(), kinds.len(), "each its own: {entries:?}");
 }
 
+/// Each record has three faulty values: more entries than the browser takes as the arguments of one
+/// call, which lies between 100,000 and 150,000.
 // Proves: TC-039-021-E
 // Factor: section=files, logFile=importWithFaults
 #[test]
-fn the_last_of_the_entries_of_a_large_import_can_be_reached() {
-    let last = model_attribute("needs/Needs.sysml", "undisturbedRecords");
+fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
+    const FIELDS: [&str; 3] = ["band", "mode", "gridsquare"];
+    let records = model_attribute("needs/Needs.sysml", "undisturbedRecords");
     let mut page = opened(shack_base());
-    let faults = (1..=last)
-        .map(|n| fault(ADIFaultKind::InvalidValue, n, "band", None))
+    let faults: Vec<ADIFault> = (1..=records)
+        .flat_map(|n| FIELDS.map(|field| fault(ADIFaultKind::InvalidValue, n, field, None)))
         .collect();
-    let taken = import_taken([last, 0, 0], faults);
+    let count = faults.len();
+    let taken = import_taken([records, 0, 0], faults);
     answer_with(&mut page, "log_import", &taken);
     import_a_file(&mut page);
-    assert_counts(&page.shown_text(&import_result()), &[last]);
+    page.wait(
+        &format!(
+            "(__wsjtRust.text({}) || '').includes('{count}')",
+            quoted(&import_result())
+        ),
+        "the counts of the import",
+    );
+    page.settle();
+    assert_counts(&page.shown_text(&import_result()), &[records, count]);
+    assert_eq!(page.count(&import_faults()), count, "every entry");
 
-    // Scrolled to its end, the last entry lies on top where the operator looks at it.
-    let reached = page.eval(&format!(
-        "(() => {{ const all = __wsjtRust.all({}); const e = all[all.length - 1]; \
-         if (!e) return 'no entry'; e.scrollIntoView({{ block: 'nearest' }}); \
-         const b = e.getBoundingClientRect(); \
-         const top = document.elementFromPoint(b.left + 5, (b.top + b.bottom) / 2); \
-         return e.contains(top) ? e.textContent : 'covered or outside the window'; }})()",
+    // Compared in the page: the first entry that does not name its record and its field.
+    let wrong = page.eval(&format!(
+        "(() => {{ const fields = ['{}']; const all = __wsjtRust.all({}); \
+         const at = all.findIndex((e, i) => {{ const text = e.textContent; \
+         const record = String(Math.floor(i / fields.length) + 1); \
+         return !text.match(/\\d+/g)?.includes(record) \
+         || !text.includes(fields[i % fields.length]); }}); \
+         return at < 0 ? null : `entry ${{at}}: ${{all[at].textContent}}`; }})()",
+        FIELDS.join("','"),
         quoted(&import_faults())
     ));
-    let Json::String(text) = reached else {
-        panic!("a text: {}", reached.text());
-    };
-    assert!(numbers(&text).contains(&last), "{last} in {text}");
+    assert_eq!(wrong, Json::Null, "each entry names its own value");
+
+    // Scrolled to, an entry lies on top where the operator looks at it.
+    for at in [0, count / 2, count - 1] {
+        let reached = page.eval(&format!(
+            "(() => {{ const e = __wsjtRust.all({})[{at}]; \
+             e.scrollIntoView({{ block: 'nearest' }}); const b = e.getBoundingClientRect(); \
+             const top = document.elementFromPoint(b.left + 5, (b.top + b.bottom) / 2); \
+             return e.contains(top); }})()",
+            quoted(&import_faults())
+        ));
+        assert_eq!(
+            reached,
+            Json::Bool(true),
+            "entry {at} is covered or outside the window"
+        );
+    }
 }
 
 /// An Integer attribute of a file in docs/sysml/ that has one of this name.
