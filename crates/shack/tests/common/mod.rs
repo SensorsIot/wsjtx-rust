@@ -1,4 +1,4 @@
-//! What the tests of the VerificationCases of WstxShack share. fakes.rs tests every helper and
+//! What the tests of the VerificationCases of WsjtRustShack share. fakes.rs tests every helper and
 //! TestFake of it.
 //!
 //! - `gzip`: a reader of gzip of the tests' own.
@@ -34,8 +34,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
-use wstx_shack::{PassedTimeMs, PassedTimeSeam, ShackTimeSeam};
-use wstx_shacktime::{CurrentTimeMs, PcTimeSeam, TimeOfDayMs};
+use wsjt_rust_shack::{PassedTimeMs, PassedTimeSeam, ShackTimeSeam};
+use wsjt_rust_shacktime::{CurrentTimeMs, PcTimeSeam, TimeOfDayMs};
 
 /// The longest a test waits for what must come: a protection against hanging, never a
 /// requirement.
@@ -173,7 +173,7 @@ impl TestFolder {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let name = format!("wstx-shack-test-{}-{n}", std::process::id());
+            let name = format!("wsjt-rust-shack-test-{}-{n}", std::process::id());
             let path = parent.join(name);
             match fs::create_dir(&path) {
                 Ok(()) => return TestFolder(path),

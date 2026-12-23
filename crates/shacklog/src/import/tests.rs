@@ -40,9 +40,9 @@ fn a_record_beyond_two_minutes_or_on_another_band_is_added() {
          <call:6>DL1ABC <qso_date:8>20240101 <time_on:4>1200 <mode:3>FT8 <band:3>40m <eor>",
     );
     assert_eq!((m.added, m.present, m.confirmed), (2, 0, 0));
-    assert_eq!(m.records[1].app_wstxrust_contact_id, "new-1");
+    assert_eq!(m.records[1].app_wsjtrust_contact_id, "new-1");
     assert_eq!(m.records[1].lotw_qsl_sent, "N");
-    assert_eq!(m.records[2].app_wstxrust_contact_id, "new-2");
+    assert_eq!(m.records[2].app_wsjtrust_contact_id, "new-2");
 }
 
 #[test]
@@ -63,7 +63,7 @@ fn of_several_records_of_the_same_qso_the_first_is_present_also_one_of_the_file(
 fn a_record_is_present_by_its_id_in_either_case() {
     let m = merged(
         "<call:6>OTHER1 <qso_date:8>20200101 <time_on:4>0000 <mode:2>CW \
-         <app_wstxrust_contact_id:36>AAAAAAAA-0000-4000-8000-000000000001 <eor>",
+         <app_wsjtrust_contact_id:36>AAAAAAAA-0000-4000-8000-000000000001 <eor>",
     );
     assert_eq!((m.added, m.present, m.confirmed), (0, 1, 0));
     assert!(!m.changes_anything());

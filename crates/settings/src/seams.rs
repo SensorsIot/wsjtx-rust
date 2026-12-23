@@ -16,7 +16,7 @@ pub trait SettingsPortSeam {
     fn answer(&mut self, connection: SettingsConnection, answer: SettingsAnswer);
 }
 
-/// The attributes of ShackSettings the shack binds (WstxShack::Shack, the binds of settings).
+/// The attributes of ShackSettings the shack binds (WsjtRustShack::Shack, the binds of settings).
 pub trait ShackSeam {
     /// ShackSettings::autoOnAtStations.
     fn auto_on_at_stations(&self) -> Vec<bool>;
@@ -58,7 +58,7 @@ pub enum ShackAttribute {
     SelectedStrategies,
 }
 
-/// ShackSettings::shackTimePort (~WstxShackTime::ShackTimePort).
+/// ShackSettings::shackTimePort (~WsjtRustShackTime::ShackTimePort).
 pub trait ShackTimeSeam {
     /// ShackTimePort::currentTimeMs, ms of UTC.
     fn current_time_ms(&self) -> i64;

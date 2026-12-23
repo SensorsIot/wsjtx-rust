@@ -1,24 +1,25 @@
-//! What WstxUI itself defines of what crosses the ports of the UIs, and the answer of an act.
+//! What WsjtRustUI itself defines of what crosses the ports of the UIs, and the answer of an act.
 
 use crate::flows::AnswerItem;
-use wstx_ranking::DXpeditionAddressee;
+use wsjt_rust_ranking::DXpeditionAddressee;
 
-/// WstxUI::ShackCloseAnswer: the closing is confirmed. The page asks, and gives nothing at a No.
+/// WsjtRustUI::ShackCloseAnswer: the closing is confirmed. The page asks, and gives nothing at a
+/// No.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ShackCloseAnswer;
 
-/// WstxUI::EmergencyHaltRequest.
+/// WsjtRustUI::EmergencyHaltRequest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EmergencyHaltRequest;
 
-/// WstxUI::SetAuto.
+/// WsjtRustUI::SetAuto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SetAuto {
     /// on.
     pub on: bool,
 }
 
-/// WstxUI::TransmitCondition.
+/// WsjtRustUI::TransmitCondition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmitCondition {
     /// on.
@@ -33,7 +34,7 @@ pub enum TransmitCondition {
     SliceNotLive,
 }
 
-/// WstxUI::OffReason.
+/// WsjtRustUI::OffReason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OffReason {
     /// offByEmergencyHalt.
@@ -42,14 +43,14 @@ pub enum OffReason {
     OffByOperator,
 }
 
-/// WstxSettings::MostWantedList as the link carries it, with its date alone ('CL-003-08').
+/// WsjtRustSettings::MostWantedList as the link carries it, with its date alone ('CL-003-08').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedListDate {
     /// date.
     pub date: String,
 }
 
-/// WstxManualSelector::StationChosen as the link carries it: it names its RankedMessage. The
+/// WsjtRustManualSelector::StationChosen as the link carries it: it names its RankedMessage. The
 /// station gives the manual selector the RankedMessage itself (StationUI::ranked_message).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationChosen {
@@ -76,7 +77,7 @@ pub struct RankedMessageRef {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ActId(pub u64);
 
-/// WstxUI::UIPort::actAnswer. Every act gets exactly one.
+/// WsjtRustUI::UIPort::actAnswer. Every act gets exactly one.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ActAnswer {
     /// The owner has the act and gives no item of its own for it; a refusal it shows as a value

@@ -1,4 +1,4 @@
-//! WstxReceive::Receive.
+//! WsjtRustReceive::Receive.
 
 #![forbid(unsafe_code)]
 

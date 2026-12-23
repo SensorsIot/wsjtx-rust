@@ -5,15 +5,15 @@
 //! changes. The filler of a seam calls no operation of Transmit while Transmit calls it, and it
 //! does not wait: an item is handed on after the call.
 
-use wstx_qso::{Message, TransmissionStarted};
-use wstx_receive::{OperatingSystemPassedTime, PackedText, PassedTimeMs};
-use wstx_shacktime::TxBeginValues;
+use wsjt_rust_qso::{Message, TransmissionStarted};
+use wsjt_rust_receive::{OperatingSystemPassedTime, PackedText, PassedTimeMs};
+use wsjt_rust_shacktime::TxBeginValues;
 
 use crate::port::{
     HaltAudio, ReleaseTransmitter, RequestTransmitter, Tone, TransmitterNeed, Waveform,
 };
 
-/// Transmit::txBeginPort (~WstxShackTime::TxBeginPort).
+/// Transmit::txBeginPort (~WsjtRustShackTime::TxBeginPort).
 pub trait ShackTimeSeam {
     /// The values of TxBeginPort, read now, all of one moment.
     fn read(&self) -> TxBeginValues;
@@ -28,17 +28,17 @@ pub trait PassedTimeSeam {
 
 impl PassedTimeSeam for OperatingSystemPassedTime {
     fn read(&self) -> PassedTimeMs {
-        wstx_receive::PassedTimeSeam::read(self)
+        wsjt_rust_receive::PassedTimeSeam::read(self)
     }
 }
 
-/// Transmit::messageToSendPort (~WstxQSO::MessageToSendPort), its out item.
+/// Transmit::messageToSendPort (~WsjtRustQSO::MessageToSendPort), its out item.
 pub trait QsoSeam {
     /// MessageToSendPort::transmissionStarted.
     fn transmission_started(&mut self, transmission_started: TransmissionStarted);
 }
 
-/// Transmit::hashedCallsignsPort (~WstxReceive::HashedCallsignsPort), its out item.
+/// Transmit::hashedCallsignsPort (~WsjtRustReceive::HashedCallsignsPort), its out item.
 pub trait ReceiveSeam {
     /// HashedCallsignsPort::packedText.
     fn packed_text(&mut self, packed_text: PackedText);

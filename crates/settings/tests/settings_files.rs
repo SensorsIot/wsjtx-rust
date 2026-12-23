@@ -1,6 +1,6 @@
 //! What only real files show of the settings' VerificationCases: the product's own FileStorage
 //! keeps in a folder of the test's own, and the next start of the shack reads what stands there.
-//! The names of the files are those of WstxSettings::SettingsFiles.
+//! The names of the files are those of WsjtRustSettings::SettingsFiles.
 
 mod common;
 
@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 use common::files::*;
 use common::json::{quoted, Json};
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 fn own_contests() -> Vec<Contest> {
     vec![
@@ -629,7 +629,7 @@ fn change_fails_where_the_programs_directory_cannot_be_written() {
 }
 
 /// Names the folder to the process whose run the next test ends during a change.
-const STOPPED_RUN: &str = "WSTX_SETTINGS_TEST_STOPPED_RUN";
+const STOPPED_RUN: &str = "WSJT_RUST_SETTINGS_TEST_STOPPED_RUN";
 
 /// The change number n of the run that is stopped: another settingsDirectory, and a callsign
 /// that says which.

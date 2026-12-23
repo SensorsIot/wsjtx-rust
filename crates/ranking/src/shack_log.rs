@@ -1,6 +1,6 @@
-//! WstxShackLog: the definitions that cross Ranking::workedBeforePort.
+//! WsjtRustShackLog: the definitions that cross Ranking::workedBeforePort.
 
-/// WstxShackLog::ShackLogRecord.
+/// WsjtRustShackLog::ShackLogRecord.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ShackLogRecord {
     /// call.
@@ -81,6 +81,6 @@ pub struct ShackLogRecord {
     pub eqsl_qsl_rcvd: Option<String>,
     /// eqsl_qslrdate.
     pub eqsl_qslrdate: Option<String>,
-    /// app_wstxrust_contact_id.
-    pub app_wstxrust_contact_id: String,
+    /// app_wsjtrust_contact_id.
+    pub app_wsjtrust_contact_id: String,
 }

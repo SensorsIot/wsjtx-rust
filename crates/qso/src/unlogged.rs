@@ -1,6 +1,6 @@
 //! The QSOs that ended unlogged and go on when their station calls again ('CL-010-34').
 
-use wstx_settings::{Activity, OperatingMode};
+use wsjt_rust_settings::{Activity, OperatingMode};
 
 use crate::active::Active;
 use crate::limits::unlogged_qso_limits;

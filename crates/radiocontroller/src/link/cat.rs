@@ -1,7 +1,7 @@
 //! A radio through CAT: one exchange at a time through Hamlib ('CL-008-06'), its search on the
 //! serial ports ('CL-044-15', 'CL-044-22') and its values.
 
-use wstx_settings::{at_same_place, CatPlace, RadioPlace, StationLetter, SERIAL_RATES};
+use wsjt_rust_settings::{at_same_place, CatPlace, RadioPlace, StationLetter, SERIAL_RATES};
 
 use super::{again, By, Fail, Kept, Link, Stop, Until, Value, OTHER};
 use crate::core::{Core, Port};

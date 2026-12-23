@@ -8,20 +8,20 @@
 //! (the official WSJT-X beside it with Rig=None does not count), and with the reservation
 //! IC-7300 held by the run:
 //! - the radio on, at its USB port COM3 with the USB Audio CODEC; CI-V address 94, at the rate
-//!   `WSTX_TEST_RADIO_BAUD` gives (115200 when unset; the principal's IC-7300 answers at 9600);
-//!   USB SEND and USB Keying (CW and RTTY) OFF, so that a port opened does not key it; a dummy
-//!   load or an antenna with an SWR near 1 on it;
+//!   `WSJT_RUST_TEST_RADIO_BAUD` gives (115200 when unset; the principal's IC-7300 answers at
+//!   9600); USB SEND and USB Keying (CW and RTTY) OFF, so that a port opened does not key it; a
+//!   dummy load or an antenna with an SWR near 1 on it;
 //! - its USB MOD input taken from USB in the data mode, for the level finding;
 //! - no simulator and no virtual cable: the tests that need them skip with a line `SKIPPED`.
 //!
-//! The command, from the worktree, in PowerShell (`WSTX_TEST_IC7300_PLAY` is the id of the
+//! The command, from the worktree, in PowerShell (`WSJT_RUST_TEST_IC7300_PLAY` is the id of the
 //! CODEC's render AudioEndpoint, "Speakers", as for TC-005-008 of crates/shack):
 //!
 //! ```text
-//! $env:WSTX_TEST_RADIO_PORT = 'COM3'
-//! $env:WSTX_TEST_RADIO_BAUD = '9600'
-//! $env:WSTX_TEST_IC7300_PLAY = '{0.0.0.00000000}.{6af6d44e-2898-4a56-b799-1f1ecdcc6631}'
-//! python harness/general/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wstx-hamlib -- --ignored --show-output --test-threads=1
+//! $env:WSJT_RUST_TEST_RADIO_PORT = 'COM3'
+//! $env:WSJT_RUST_TEST_RADIO_BAUD = '9600'
+//! $env:WSJT_RUST_TEST_IC7300_PLAY = '{0.0.0.00000000}.{6af6d44e-2898-4a56-b799-1f1ecdcc6631}'
+//! python $HARNESS_PATH/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wsjt-rust-hamlib -- --ignored --show-output --test-threads=1
 //! ```
 //!
 //! On the real radio a test that keys does so only after RF POWER (CI-V `14 0A`) is `0003` by
@@ -38,13 +38,13 @@ use std::sync::OnceLock;
 /// The port of the IC-7300 simulator, through the com0com pair COM4/COM5.
 pub const SIMULATOR_PORT: &str = "COM4";
 /// The name of the environment variable that gives the real radio's port.
-pub const PORT_VARIABLE: &str = "WSTX_TEST_RADIO_PORT";
+pub const PORT_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_PORT";
 /// The name of the one that gives the real radio's CI-V rate in baud.
-pub const BAUD_VARIABLE: &str = "WSTX_TEST_RADIO_BAUD";
+pub const BAUD_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_BAUD";
 /// The CI-V rate where `BAUD_VARIABLE` is unset: the simulator's.
 pub const DEFAULT_BAUD: i64 = 115_200;
 /// The name of the one that gives the id of the real radio's render AudioEndpoint.
-pub const PLAY_VARIABLE: &str = "WSTX_TEST_IC7300_PLAY";
+pub const PLAY_VARIABLE: &str = "WSJT_RUST_TEST_IC7300_PLAY";
 
 /// The lowest and the highest dial in Hz of 40, 20, 15 and 10 m, the bands a test may key on.
 pub const BANDS_HZ: [(f64, f64); 4] = [

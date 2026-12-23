@@ -7,9 +7,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use rustls::ServerConfig;
-use wstx_settings::{Json, ToJson};
-use wstx_shacktime::CurrentTimeMs;
-use wstx_ui::{ShackActName, StationActName};
+use wsjt_rust_settings::{Json, ToJson};
+use wsjt_rust_shacktime::CurrentTimeMs;
+use wsjt_rust_ui::{ShackActName, StationActName};
 
 use super::answers::{
     LinkAnswer, FORBIDDEN_ORIGIN, INVALID_REQUEST, NOT_FOUND, REQUEST_TOO_LARGE,

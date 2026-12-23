@@ -14,7 +14,7 @@ pub(crate) struct Receiver {
     pub rig_information: String,
 }
 
-/// WstxBandPicture::SenderRecord.
+/// WsjtRustBandPicture::SenderRecord.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SenderRecord {
     pub callsign: String,

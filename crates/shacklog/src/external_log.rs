@@ -1,11 +1,13 @@
-//! WstxShackLog::ExternalLogLink: the links to the UDPTargets and what goes over them
+//! WsjtRustShackLog::ExternalLogLink: the links to the UDPTargets and what goes over them
 //! ('CL-040-01', 'CL-040-07', 'CL-040-04', 'CL-040-10', 'CL-112-05').
 
 use std::net::Ipv4Addr;
 
-use wstx_bandpicture::{Activity, OperatingMode, QSOExchangeKind, StationDecode, StationStatus};
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_settings::{UDPMessage, UDPTarget};
+use wsjt_rust_bandpicture::{
+    Activity, OperatingMode, QSOExchangeKind, StationDecode, StationStatus,
+};
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_settings::{UDPMessage, UDPTarget};
 
 use crate::dates;
 use crate::figures::operating_mode_figures::{FT4_PERIOD_MS, FT8_PERIOD_MS};

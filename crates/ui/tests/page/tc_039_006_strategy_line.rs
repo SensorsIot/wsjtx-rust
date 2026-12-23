@@ -1,14 +1,14 @@
 //! TC-039-006 'The operating strategy line' (CL-039-04), of a StationUI.
 
 use crate::prelude::*;
-use wstx_ranking::{
+use wsjt_rust_ranking::{
     ContestTally, IgnoreCommand, RankingRefusalReason, RankingRefused, RankingRequest,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Contest, SelectContest, SelectionEnd,
     SettingsRefusal, SettingsRefused, SettingsRequest, SettingsTaken,
 };
-use wstx_ui::AnswerItem;
+use wsjt_rust_ui::AnswerItem;
 
 /// The selector of the strategy and the contest, in the controls, by the act it gives: it gives
 /// both, so either name finds it (page.mjs, data-act).
@@ -24,7 +24,7 @@ fn selector() -> String {
 /// The texts of the selector's options in their order, with the label of their group.
 fn options(page: &mut Page) -> Vec<(String, String)> {
     let found = page.eval(&format!(
-        "[...__wstx.one({}).options].map(o => [o.parentElement.label || '', o.text.trim()])",
+        "[...__wsjtRust.one({}).options].map(o => [o.parentElement.label || '', o.text.trim()])",
         quoted(&selector())
     ));
     let Json::Array(pairs) = found else {
@@ -55,7 +55,7 @@ impl TextOf for Json {
 /// The option of the selector with this text is chosen, as the operator chooses it.
 fn choose_option(page: &mut Page, text: &str) {
     let chosen = page.eval(&format!(
-        "(() => {{ const s = __wstx.one({}); const o = [...s.options].find(o => o.text.trim() === {}); \
+        "(() => {{ const s = __wsjtRust.one({}); const o = [...s.options].find(o => o.text.trim() === {}); \
          if (!o) return false; s.value = o.value; \
          s.dispatchEvent(new Event('input', {{ bubbles: true }})); \
          s.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()",
@@ -69,7 +69,7 @@ fn choose_option(page: &mut Page, text: &str) {
 /// The text the selector shows as chosen.
 fn chosen(page: &mut Page) -> String {
     page.eval(&format!(
-        "(() => {{ const s = __wstx.one({}); return s.options[s.selectedIndex].text.trim(); }})()",
+        "(() => {{ const s = __wsjtRust.one({}); return s.options[s.selectedIndex].text.trim(); }})()",
         quoted(&selector())
     ))
     .text_of()
@@ -231,7 +231,10 @@ fn a_strategy_chosen_under_a_contest_first_ends_the_selection_then_sets_the_stra
     page.settle();
     assert_eq!(page.posts().len(), 1, "nothing before it is taken");
     release(&mut page);
-    page.wait("__wstx.records.posts.length >= 2", "the strategy follows");
+    page.wait(
+        "__wsjtRust.records.posts.length >= 2",
+        "the strategy follows",
+    );
     let posts = page.posts();
     assert_eq!(posts[1].name, "set_operating_strategy");
     assert_eq!(body_text(&posts[1], "name"), Some(other));

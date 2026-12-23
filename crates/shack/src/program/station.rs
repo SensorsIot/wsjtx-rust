@@ -15,23 +15,23 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use wstx_auto::{Auto, AutoSeams};
-use wstx_bandpicture::{
+use wsjt_rust_auto::{Auto, AutoSeams};
+use wsjt_rust_bandpicture::{
     BandPicture, BandPictureSeams, BuiltInRoots, NameResolutionSeam, PSKSpotLink,
 };
-use wstx_manualselector::{ManualSelector, ManualSelectorSeams, NotForStation, StationChosen};
-use wstx_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, QSO};
-use wstx_radiocontroller::{HaltCause, SliceAudioValues};
-use wstx_ranking::{Ranking, RankingRefused, RankingSeams};
-use wstx_receive::{
+use wsjt_rust_manualselector::{ManualSelector, ManualSelectorSeams, NotForStation, StationChosen};
+use wsjt_rust_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, QSO};
+use wsjt_rust_radiocontroller::{HaltCause, SliceAudioValues};
+use wsjt_rust_ranking::{Ranking, RankingRefused, RankingSeams};
+use wsjt_rust_receive::{
     APrioriContext, HashedCallsign, OperatingSystemDecoderPace, PeriodParity, Receive, ReceiveSeams,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     Activity, OperatingMode, OperatingStrategy, SettingsAnswer, SettingsConnection,
     SettingsRequest, StationLetter,
 };
-use wstx_shacklog::ShackLogValue;
-use wstx_ui::{
+use wsjt_rust_shacklog::ShackLogValue;
+use wsjt_rust_ui::{
     ActAnswer, ActId, AnswerItem, StationAct, StationItem, StationUI, StationUISeams,
     StationValue as UiValue,
 };
@@ -315,7 +315,7 @@ struct StationThread {
     handing_on: bool,
     /// What the readers of the QSO, of Transmit and of the hashed callsigns were last told.
     qso_told: APrioriContext,
-    slice_twin_told: Option<wstx_radiocontroller::StationValues>,
+    slice_twin_told: Option<wsjt_rust_radiocontroller::StationValues>,
     on_air_told: bool,
     hashed_callsigns_told: HashSet<HashedCallsign>,
     /// Whether all the station hands over in shutdown has been sent.
@@ -378,7 +378,7 @@ impl StationThread {
             shack_log: Ends::of(&ctx),
             shack_time: Box::new(ctx.shared.clock.clone()),
             fox_verification: (start.fox_verification)(),
-            random: Box::new(wstx_qso::OperatingSystemRandom),
+            random: Box::new(wsjt_rust_qso::OperatingSystemRandom),
         })));
         let receive = Receive::new(
             ReceiveSeams {
@@ -409,7 +409,7 @@ impl StationThread {
                 Box::new(BuiltInRoots),
             )),
             name_resolution: start.name_resolution,
-            random: Box::new(wstx_bandpicture::OperatingSystemRandom),
+            random: Box::new(wsjt_rust_bandpicture::OperatingSystemRandom),
             program_version: PROGRAM_VERSION.to_owned(),
         });
         ctx.band_picture.replace(Some(band_picture));
@@ -654,10 +654,11 @@ impl StationThread {
         if now.other_callsign != before.other_callsign {
             self.ctx.step(|station| {
                 station.at_band_picture(|band_picture| {
-                    band_picture.station_changed(wstx_bandpicture::StationAttribute::OtherCallsign);
+                    band_picture
+                        .station_changed(wsjt_rust_bandpicture::StationAttribute::OtherCallsign);
                 });
                 station.at_ranking(|ranking| {
-                    ranking.station_changed(wstx_ranking::StationAttribute::OtherCallsign);
+                    ranking.station_changed(wsjt_rust_ranking::StationAttribute::OtherCallsign);
                 });
             });
         }
@@ -665,11 +666,13 @@ impl StationThread {
     }
 
     fn tell_slice_twin(&mut self) {
-        let values = self.ctx.own(|own| wstx_radiocontroller::StationValues {
-            operating_mode: own.operating_mode,
-            auto_on: own.auto_on,
-            qso_active: self.qso_told.qso_active,
-        });
+        let values = self
+            .ctx
+            .own(|own| wsjt_rust_radiocontroller::StationValues {
+                operating_mode: own.operating_mode,
+                auto_on: own.auto_on,
+                qso_active: self.qso_told.qso_active,
+            });
         if self.slice_twin_told != Some(values) {
             self.slice_twin_told = Some(values);
             self.ctx
@@ -681,7 +684,7 @@ impl StationThread {
         let on_air = self.ctx.transmit().on_air;
         if std::mem::replace(&mut self.on_air_told, on_air) != on_air {
             self.at_receive(|receive| {
-                receive.station_changed(wstx_receive::StationAttribute::OnAir);
+                receive.station_changed(wsjt_rust_receive::StationAttribute::OnAir);
             });
         }
     }
@@ -698,11 +701,11 @@ impl StationThread {
 
     /// A value of the OwnStation has changed; `ctx.own` has it.
     fn own_changed(&mut self, value: StationValue) {
-        use wstx_auto::StationAttribute as ForAuto;
-        use wstx_bandpicture::StationAttribute as ForBandPicture;
-        use wstx_qso::StationAttribute as ForQso;
-        use wstx_ranking::StationAttribute as ForRanking;
-        use wstx_receive::StationAttribute as ForReceive;
+        use wsjt_rust_auto::StationAttribute as ForAuto;
+        use wsjt_rust_bandpicture::StationAttribute as ForBandPicture;
+        use wsjt_rust_qso::StationAttribute as ForQso;
+        use wsjt_rust_ranking::StationAttribute as ForRanking;
+        use wsjt_rust_receive::StationAttribute as ForReceive;
         match value {
             StationValue::OperatingMode => {
                 let operating_mode = self.ctx.own(|own| own.operating_mode);
@@ -774,9 +777,9 @@ impl StationThread {
                 Selector::Manual(manual_selector)
             };
         }
-        self.at_qso(|qso| qso.station_changed(wstx_qso::StationAttribute::AutoOn));
+        self.at_qso(|qso| qso.station_changed(wsjt_rust_qso::StationAttribute::AutoOn));
         self.at_ranking(|ranking| {
-            ranking.station_changed(wstx_ranking::StationAttribute::AutoOn);
+            ranking.station_changed(wsjt_rust_ranking::StationAttribute::AutoOn);
         });
     }
 
@@ -789,7 +792,7 @@ impl StationThread {
         self.ctx.receive_ready.set(receive_ready);
         self.at_band_picture(BandPicture::receive_ready_changed);
         self.at_ranking(|ranking| {
-            ranking.band_picture_changed(wstx_ranking::BandPictureAttribute::ReceiveReady);
+            ranking.band_picture_changed(wsjt_rust_ranking::BandPictureAttribute::ReceiveReady);
         });
         self.at_auto(Auto::receive_ready_changed);
         self.at_own(OwnStation::run);
@@ -797,8 +800,8 @@ impl StationThread {
 
     /// The dial frequency comes before the rest, so that receive has it when the audio runs.
     fn slice_audio_changed(&mut self, values: SliceAudioValues) {
-        use wstx_bandpicture::StationAttribute as ForBandPicture;
-        use wstx_receive::SliceAudioAttribute as ForReceive;
+        use wsjt_rust_bandpicture::StationAttribute as ForBandPicture;
+        use wsjt_rust_receive::SliceAudioAttribute as ForReceive;
         let before = self.ctx.slice_audio.replace(values);
         if values.actual_dial_frequency_hz != before.actual_dial_frequency_hz {
             self.at_receive(|receive| {
@@ -831,16 +834,18 @@ impl StationThread {
 
     /// The OwnStation takes the settings before any other part is told of them.
     fn settings_changed(&mut self) {
-        use wstx_auto::SettingsAttribute as ForAuto;
-        use wstx_bandpicture::SettingsAttribute as ForBandPicture;
-        use wstx_ranking::SettingsAttribute as ForRanking;
+        use wsjt_rust_auto::SettingsAttribute as ForAuto;
+        use wsjt_rust_bandpicture::SettingsAttribute as ForBandPicture;
+        use wsjt_rust_ranking::SettingsAttribute as ForRanking;
         let now = self.ctx.shared.settings();
         let before = self.ctx.settings.replace(Arc::clone(&now));
         self.at_own(OwnStation::settings_changed);
         let same_country_file = Arc::ptr_eq(&now.country_file, &before.country_file);
         let (now, before) = (&now.values, &before.values);
         if now.repetition_limit != before.repetition_limit {
-            self.at_qso(|qso| qso.settings_changed(wstx_qso::SettingsAttribute::RepetitionLimit));
+            self.at_qso(|qso| {
+                qso.settings_changed(wsjt_rust_qso::SettingsAttribute::RepetitionLimit)
+            });
         }
         let callsign = now.callsign != before.callsign;
         let grid_locator = now.grid_locator != before.grid_locator;
@@ -1021,6 +1026,14 @@ impl StationThread {
                 self.ask_settings(id, SettingsRequest::SaveShack(save_shack));
                 return None;
             }
+            StationAct::CreateEntry(create_entry) => {
+                self.ask_settings(id, SettingsRequest::CreateEntry(create_entry));
+                return None;
+            }
+            StationAct::DeleteEntry(delete_entry) => {
+                self.ask_settings(id, SettingsRequest::DeleteEntry(delete_entry));
+                return None;
+            }
             StationAct::SelectContest(select_contest) => {
                 self.ask_settings(id, SettingsRequest::SelectContest(select_contest));
                 return None;
@@ -1046,7 +1059,7 @@ impl StationThread {
     }
 
     /// The act names no list, so it comes as Band Activity's. Both lists are answered alike.
-    fn station_chosen(&mut self, chosen: wstx_ui::StationChosen) -> ActAnswer {
+    fn station_chosen(&mut self, chosen: wsjt_rust_ui::StationChosen) -> ActAnswer {
         let named = chosen.ranked_message;
         let kept = Context::call(&self.ctx.band_picture, |band_picture| {
             band_picture

@@ -1,9 +1,9 @@
-package WstxShackTimeRequirements {
+package WsjtRustShackTimeRequirements {
     doc /* The rules of the shack time and their test cases. */
     private import WstxMarks::*;
 
     requirement <'CL-043-01'> 'The shack time kept' {
-        subject shackTime : WstxShackTime::ShackTime;
+        subject shackTime : WsjtRustShackTime::ShackTime;
         doc /* While the shack runs, the shack time MUST give every reader the same time at once,
              the PC clock's time of day plus the clock correction, take each clock correction the
              stations' receives ask for, but for the one named below, and tell whether it is
@@ -41,7 +41,7 @@ package WstxShackTimeRequirements {
     }
 
     verification <'TC-043-002'> 'The clock correction and the condition of the shack time' {
-        subject shackTime : WstxShackTime::ShackTime;
+        subject shackTime : WsjtRustShackTime::ShackTime;
         @CaseLevel { level = 1; }
         enum def RequestsMade {
             enum oneRequest {
@@ -127,7 +127,7 @@ package WstxShackTimeRequirements {
     }
 
     verification <'TC-043-005'> 'The time of day of the real PC clock' {
-        subject shackTime : WstxShackTime::ShackTime;
+        subject shackTime : WsjtRustShackTime::ShackTime;
         @CaseLevel { level = 3; }
         objective { verify 'CL-043-01'; }
     }

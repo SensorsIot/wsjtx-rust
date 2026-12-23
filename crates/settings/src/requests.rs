@@ -187,6 +187,19 @@ fn operator_connection(connection: SettingsConnection) -> Result<(), Refusal> {
     }
 }
 
+/// A CreateEntry or a DeleteEntry over a connection that carries it: the ShackUI's for every
+/// collection, a StationUI's for the wanted list alone ('CL-005-07').
+fn entry_connection(
+    connection: SettingsConnection,
+    collection: SettingsCollection,
+) -> Result<(), Refusal> {
+    match connection {
+        SettingsConnection::ShackSettingsUI => Ok(()),
+        SettingsConnection::SettingsUI(_) if collection == SettingsCollection::WantedList => Ok(()),
+        _ => Err(invalid(Some("collection".into()))),
+    }
+}
+
 fn keep(mut after: Store, part: KeptPartKind) -> Action {
     after.derive();
     Action::Keep {
@@ -717,9 +730,7 @@ fn create_entry(
     create: &CreateEntry,
 ) -> Result<Action, Refusal> {
     use SettingsCollection as S;
-    if connection != SettingsConnection::ShackSettingsUI {
-        return Err(invalid(Some("collection".into())));
-    }
+    entry_connection(connection, create.collection)?;
     if matches!(create.collection, S::StationRecords | S::ContestKeys) {
         return Err(invalid(Some("collection".into())));
     }
@@ -940,7 +951,8 @@ fn delete_entry(
     delete: &DeleteEntry,
 ) -> Result<Action, Refusal> {
     use SettingsCollection as S;
-    if connection != SettingsConnection::ShackSettingsUI || delete.collection == S::StationRecords {
+    entry_connection(connection, delete.collection)?;
+    if delete.collection == S::StationRecords {
         return Err(invalid(Some("collection".into())));
     }
     revision_form(connection, delete.expected_revision)?;

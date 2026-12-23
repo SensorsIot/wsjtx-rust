@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wstx_qso::{QSOEnded, StartCQ};
-use wstx_ranking::band_picture::{
+use wsjt_rust_qso::{QSOEnded, StartCQ};
+use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, FreeTextFields, PayloadFields, StandardFields,
 };
-use wstx_ranking::qso::{QSOExchange, QSOExchangeKind};
-use wstx_ranking::RankedMessage;
+use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::RankedMessage;
 
 use super::{ManualSelector, ManualSelectorSeams};
 use crate::port::{NotForStation, StationChosen};

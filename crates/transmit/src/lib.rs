@@ -1,4 +1,4 @@
-//! WstxTransmit::Transmit.
+//! WsjtRustTransmit::Transmit.
 //!
 //! The Transmit of every station runs on the radio thread, beside the RadioController, so that
 //! neither the start nor the release of a transmission waits for a station's decoding or ranking.
@@ -39,7 +39,7 @@ pub use seams::{
     PassedTimeSeam, QsoSeam, ReceiveSeam, RxFrequencySeam, ShackTimeSeam, TransmitterTwinSeam,
 };
 
-// The definition of WstxTransmit that the QSO's port carries.
-pub use wstx_qso::SetTxOffset;
+// The definition of WsjtRustTransmit that the QSO's port carries.
+pub use wsjt_rust_qso::SetTxOffset;
 // The passed time and its filler are receive's.
-pub use wstx_receive::{OperatingSystemPassedTime, PassedTimeMs};
+pub use wsjt_rust_receive::{OperatingSystemPassedTime, PassedTimeMs};

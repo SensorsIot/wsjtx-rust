@@ -1,9 +1,9 @@
 //! What stands behind the FlexRadio's seam while its link is not there: no FlexRadio is ever found.
 
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     AudioPacket, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, SessionEnd,
 };
-use wstx_shacktime::TimeOfDayMs;
+use wsjt_rust_shacktime::TimeOfDayMs;
 
 /// FlexSessionSeam without a FlexRadio. It opens no socket.
 #[derive(Default)]

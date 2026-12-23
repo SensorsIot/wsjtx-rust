@@ -1,5 +1,5 @@
-use wstx_settings::{FaultyField, Json};
-use wstx_ui::{ActAnswer, AnswerItemName};
+use wsjt_rust_settings::{FaultyField, Json};
+use wsjt_rust_ui::{ActAnswer, AnswerItemName};
 
 use super::{first_small, refused_item, status, LinkAnswer, INVALID_REQUEST, NOT_FOUND};
 use crate::log_import::{LogImportAnswer, LogImportTaken};

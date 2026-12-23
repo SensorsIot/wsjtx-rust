@@ -14,10 +14,10 @@ mod common;
 use common::apriori::{reference, GRID, OTHER, TX_HZ};
 use common::signal::*;
 use common::*;
-use wstx_receive::cq_only_rule::AFTER_S;
-use wstx_receive::DecoderPoint::Begun;
-use wstx_receive::FT8DecoderRun::{Final, First};
-use wstx_receive::{APrioriContext, SetRxOffset};
+use wsjt_rust_receive::cq_only_rule::AFTER_S;
+use wsjt_rust_receive::DecoderPoint::Begun;
+use wsjt_rust_receive::FT8DecoderRun::{Final, First};
+use wsjt_rust_receive::{APrioriContext, SetRxOffset};
 
 const P: i64 = 15_000;
 

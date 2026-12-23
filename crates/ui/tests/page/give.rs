@@ -1,23 +1,23 @@
 //! What the owners give the UIs in the tests: the base values of the ShackUI and of a StationUI,
 //! each a value its owner can give, and the items of a period, all of the real types.
 
-use wstx_bandpicture::FeedCondition;
-use wstx_radiocontroller::{AudioCondition, BandOffer, LevelMode, RadioAbility};
-use wstx_ranking::band_picture::{
+use wsjt_rust_bandpicture::FeedCondition;
+use wsjt_rust_radiocontroller::{AudioCondition, BandOffer, LevelMode, RadioAbility};
+use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage as RankedDecoded, MessageFamily,
     PayloadFields, StandardFields,
 };
-use wstx_ranking::qso::{QSOExchange, QSOExchangeKind};
-use wstx_ranking::receive::PeriodDecoded;
-use wstx_ranking::settings::Continent as RankingContinent;
-use wstx_ranking::{DisplayedDXCCEntity, GridDistance, Highlight, RankedList, RankedMessage};
-use wstx_settings::{
+use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::receive::PeriodDecoded;
+use wsjt_rust_ranking::settings::Continent as RankingContinent;
+use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, Highlight, RankedList, RankedMessage};
+use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, Continent, DisplaySettings,
     OperatingMode, RadioChoice, RadioKind, RunDirectory, StationLetter, Theme, WaterfallRows,
 };
-use wstx_shacklog::LogFileRead;
-use wstx_shacktime::{CurrentTimeMs, ShackTimeCondition};
-use wstx_ui::{ShackValue, SourcedItem, StationItem, StationValue, TransmitCondition};
+use wsjt_rust_shacklog::LogFileRead;
+use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
+use wsjt_rust_ui::{ShackValue, SourcedItem, StationItem, StationValue, TransmitCondition};
 
 /// The start of the base period: 12:00:00 UTC, an even FT8 period.
 pub const T0: i64 = 1_797_768_000_000;
@@ -110,6 +110,44 @@ pub fn shack_base() -> Vec<ShackValue> {
     ]
 }
 
+/// A working frequency offered for the station, inside the radio and not the desired one.
+pub fn offer(band: &str, dial_frequency_hz: i64) -> BandOffer {
+    BandOffer {
+        band: band.into(),
+        dial_frequency_hz,
+        outside_radio: false,
+        desired: false,
+    }
+}
+
+/// The offer, which the slice twin keeps its slice at.
+pub fn desired(offer: BandOffer) -> BandOffer {
+    BandOffer {
+        desired: true,
+        ..offer
+    }
+}
+
+/// The offer, outside what the radio can be set to or transmit on.
+pub fn outside(offer: BandOffer) -> BandOffer {
+    BandOffer {
+        outside_radio: true,
+        ..offer
+    }
+}
+
+/// What the slice twin gives when the station on 20 m goes from 14.074 to 14.090 MHz: the dial and
+/// the desired offer change, the band stays.
+pub fn dial_on_the_same_band() -> Vec<StationValue> {
+    vec![
+        StationValue::ActualDialFrequency(Some(14_090_000.0)),
+        StationValue::BandOffers(vec![
+            offer("20m", 14_074_000),
+            desired(offer("20m", 14_090_000)),
+        ]),
+    ]
+}
+
 /// The StationUI's values of a station on 20 m FT8, receiving, Auto off, nothing wrong.
 pub fn station_base(station: StationLetter) -> Vec<StationValue> {
     let abilities = vec![
@@ -121,13 +159,11 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         RadioAbility::ReadPower,
         RadioAbility::ReadSwr,
     ];
-    let offers = ["40m", "20m", "15m"]
-        .iter()
-        .map(|band| BandOffer {
-            band: (*band).into(),
-            outside_radio: false,
-        })
-        .collect();
+    let offers = vec![
+        offer("40m", 7_074_000),
+        desired(offer("20m", 14_074_000)),
+        offer("15m", 21_074_000),
+    ];
     vec![
         StationValue::StationLetter(station),
         StationValue::OperatingMode(OperatingMode::Ft8),
@@ -202,7 +238,7 @@ pub fn with_shack(mut values: Vec<ShackValue>, changed: ShackValue) -> Vec<Shack
 /// The values with one of them not given.
 pub fn without_station(
     mut values: Vec<StationValue>,
-    name: wstx_ui::StationValueName,
+    name: wsjt_rust_ui::StationValueName,
 ) -> Vec<StationValue> {
     values.retain(|v| v.name() != name);
     values
@@ -350,7 +386,7 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
         decoded_message: decoded(number, content, period_start_ms),
         dxpedition_addressee: None,
         rank: Some(1),
-        result_kind: Some(wstx_ranking::RankingResultKind::Candidate),
+        result_kind: Some(wsjt_rust_ranking::RankingResultKind::Candidate),
         grey: false,
         why: Some("new DXCC".into()),
         contest_result: None,

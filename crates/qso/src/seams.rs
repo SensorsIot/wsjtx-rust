@@ -4,14 +4,14 @@
 //! on the QSO is handed on after the call. Which seam reaches another thread says the crate's
 //! doc.
 
-use wstx_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
-use wstx_settings::{Activity, Contest, OperatingMode};
-use wstx_shacklog::{CompletedQSO, ContestSerialSent};
-use wstx_shacktime::CurrentTimeMs;
+use wsjt_rust_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
+use wsjt_rust_settings::{Activity, Contest, OperatingMode};
+use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};
+use wsjt_rust_shacktime::CurrentTimeMs;
 
 use crate::port::{FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, SetTxOffset};
 
-/// QSO::settingsPort (~WstxSettings::SettingsPort).
+/// QSO::settingsPort (~WsjtRustSettings::SettingsPort).
 pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
@@ -43,8 +43,8 @@ pub enum SettingsAttribute {
     RepetitionLimit,
 }
 
-/// The attributes of QSO the station binds (WstxShack, the station's binds of qso), and those of
-/// them the QSO sets. The station keeps what it is given, and the next read gives it.
+/// The attributes of QSO the station binds (WsjtRustShack, the station's binds of qso), and those
+/// of them the QSO sets. The station keeps what it is given, and the next read gives it.
 pub trait StationSeam {
     /// QSO::operatingMode.
     fn operating_mode(&self) -> OperatingMode;
@@ -114,7 +114,7 @@ pub trait TransmitSeam {
     fn tx_offset_hz(&self) -> f64;
 }
 
-/// QSO::qsoReceivePort (~WstxReceive::QSOReceivePort).
+/// QSO::qsoReceivePort (~WsjtRustReceive::QSOReceivePort).
 pub trait ReceiveSeam {
     /// QSOReceivePort::sliceLive.
     fn slice_live(&self) -> bool;
@@ -137,13 +137,13 @@ pub trait ShackLogSeam {
     /// that carries the serial, none at a repeat ('CL-010-12'). It comes before the CompletedQSO of
     /// its QSO, and also where that QSO is halted later.
     fn contest_serial_sent(&mut self, contest_serial_sent: ContestSerialSent);
-    /// CompletedQSOPort::completedQSO. Its `app_wstxrust_contact_id` is the QSO's identity, a
+    /// CompletedQSOPort::completedQSO. Its `app_wsjtrust_contact_id` is the QSO's identity, a
     /// random UUID of version 4 in lower case, a new one for each QSO ('CL-085-02'); a QSO that
     /// goes on after it ended unlogged gives one record ('CL-010-34').
     fn completed_qso(&mut self, completed_qso: CompletedQSO);
 }
 
-/// QSO::shackTimePort (~WstxShackTime::ShackTimePort).
+/// QSO::shackTimePort (~WsjtRustShackTime::ShackTimePort).
 pub trait ShackTimeSeam {
     /// ShackTimePort::currentTimeMs, read now.
     fn current_time(&self) -> CurrentTimeMs;

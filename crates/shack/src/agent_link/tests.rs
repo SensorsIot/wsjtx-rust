@@ -1,4 +1,4 @@
-use wstx_settings::Json;
+use wsjt_rust_settings::Json;
 
 use super::{read_body, refused, version, AgentRequest, Body, Era, RpcRequest};
 use crate::limits::mcp_endpoint::BODY_BYTES_MAX;
@@ -206,7 +206,7 @@ fn the_version_of_a_request_follows_its_meta_and_its_headers() {
 #[test]
 fn a_modern_result_says_that_it_is_complete() {
     let server = format!(
-        r#""_meta":{{"io.modelcontextprotocol/serverInfo":{{"name":"wstx-rust","version":"{}"}}}}"#,
+        r#""_meta":{{"io.modelcontextprotocol/serverInfo":{{"name":"wsjt-rust","version":"{}"}}}}"#,
         env!("CARGO_PKG_VERSION")
     );
     assert_eq!(

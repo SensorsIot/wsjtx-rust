@@ -1,8 +1,8 @@
 //! TC-007-006 'A decoded message's row' (CL-010-09), in Band Activity on the page.
 
 use crate::prelude::*;
-use wstx_ranking::{DXpeditionAddressee, Highlight, RankedMessage};
-use wstx_settings::{Activity, OperatingMode};
+use wsjt_rust_ranking::{DXpeditionAddressee, Highlight, RankedMessage};
+use wsjt_rust_settings::{Activity, OperatingMode};
 
 /// A row of Band Activity.
 fn row() -> String {
@@ -60,7 +60,7 @@ fn a_standard_message_with_a_grid_shows_each_column() {
         assert!(headers.contains(header), "the header {header}");
     }
     let family = page.eval(&format!(
-        "getComputedStyle(__wstx.one({})).fontFamily",
+        "getComputedStyle(__wsjtRust.one({})).fontFamily",
         quoted(&cell("message"))
     ));
     assert!(
@@ -108,7 +108,7 @@ fn a_narrow_window_shows_a_compact_row_of_two_lines_without_headers() {
     let mut page = Page::open(opening);
     let [_, top, _, bottom] = place(&mut page, &row());
     let line = number(&page.eval(&format!(
-        "parseFloat(getComputedStyle(__wstx.one({})).lineHeight) || 16",
+        "parseFloat(getComputedStyle(__wsjtRust.one({})).lineHeight) || 16",
         quoted(&cell("message"))
     )));
     assert!(
@@ -251,7 +251,9 @@ fn empty_with(items: Vec<SourcedItem>) -> String {
 fn empty_list(complete: bool) -> Vec<SourcedItem> {
     let mut list = ranked_list(T0, Vec::new());
     list.period_decoded.complete = complete;
-    vec![sourced(wstx_ui::StationItem::RankedList(Box::new(list)))]
+    vec![sourced(wsjt_rust_ui::StationItem::RankedList(Box::new(
+        list,
+    )))]
 }
 
 // Proves: TC-007-006-P

@@ -1,9 +1,9 @@
 //! TC-039-004 "Auto calls the most valuable station". Base run: Auto waits without a context reason,
 //! no QSO has ended, and the first station of a complete list can be called.
 
-use wstx_auto::{SettingsAttribute, WaitReason};
-use wstx_qso::unlogged_qso_limits::KEPT_MINUTES;
-use wstx_settings::{Activity, AutoKeys, Contest};
+use wsjt_rust_auto::{SettingsAttribute, WaitReason};
+use wsjt_rust_qso::unlogged_qso_limits::KEPT_MINUTES;
+use wsjt_rust_settings::{Activity, AutoKeys, Contest};
 
 use crate::bench::*;
 

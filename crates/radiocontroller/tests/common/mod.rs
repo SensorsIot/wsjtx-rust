@@ -25,8 +25,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_qso::{Message, PeriodParity, TransmissionStarted};
-use wstx_radiocontroller::{
+use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
+use wsjt_rust_radiocontroller::{
     AudioBlock, BandLevel, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand,
     FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
     LevelMode, NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
@@ -34,12 +34,12 @@ use wstx_radiocontroller::{
     SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation, StationValues,
     TransmitSeam, TransmitterTwinValues,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
     WorkingFrequency,
 };
-use wstx_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
-use wstx_transmit::{
+use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
+use wsjt_rust_transmit::{
     AudioEnded, AudioStarted, FindLevel, HaltAudio, PassedTimeMs, PassedTimeSeam,
     ReleaseTransmitter, RequestTransmitter, SetTune, Tone, Transmit, TransmitSeams,
     TransmitterNeed, TransmitterRefusal, TransmitterRefused, TransmitterTwinSeam, TransmitterUse,
@@ -50,11 +50,14 @@ use flex::FakeFlex;
 use radio::{kind, FakeRadio, X};
 use sound::{FakeInput, FakeOutput, FakePorts};
 
-pub use wstx_settings::StationLetter::{A, B, C, D};
+pub use wsjt_rust_settings::StationLetter::{A, B, C, D};
 
 /// The PC's time of day at the start of each test: an even period of FT8 begins.
 pub const T0: i64 = 1_800_000_000_000;
 pub const DIAL_20M_FT8: f64 = 14_074_000.0;
+/// The other row of FT8 on 20 m in WSJT-X's default_frequency_list (DXpedition), not marked
+/// preferred.
+pub const DIAL_20M_FT8_OTHER: f64 = 14_090_000.0;
 pub const DIAL_20M_FT4: f64 = 14_080_000.0;
 pub const DIAL_40M_FT8: f64 = 7_074_000.0;
 pub const DIAL_80M_FT8: f64 = 3_573_000.0;
@@ -129,7 +132,7 @@ impl SliceTwinTimeSeam for SharedShackTime {
     }
 }
 
-impl wstx_transmit::ShackTimeSeam for SharedShackTime {
+impl wsjt_rust_transmit::ShackTimeSeam for SharedShackTime {
     fn read(&self) -> TxBeginValues {
         self.0.read_tx_begin()
     }
@@ -313,17 +316,17 @@ impl TransmitterTwinSeam for TransmitEnd {
     }
 }
 
-impl wstx_transmit::QsoSeam for TransmitEnd {
+impl wsjt_rust_transmit::QsoSeam for TransmitEnd {
     fn transmission_started(&mut self, _: TransmissionStarted) {
         self.events.push(Event::TransmissionStarted(self.letter));
     }
 }
 
-impl wstx_transmit::ReceiveSeam for TransmitEnd {
-    fn packed_text(&mut self, _: wstx_receive::PackedText) {}
+impl wsjt_rust_transmit::ReceiveSeam for TransmitEnd {
+    fn packed_text(&mut self, _: wsjt_rust_receive::PackedText) {}
 }
 
-impl wstx_transmit::RxFrequencySeam for TransmitEnd {
+impl wsjt_rust_transmit::RxFrequencySeam for TransmitEnd {
     fn sent_message(&mut self, _: Message) {}
 }
 
@@ -799,9 +802,22 @@ impl World {
         self.change(|s| s.gui_client = Some("another".into()));
     }
 
+    /// The operator chooses a band alone.
     pub fn choose_band(&mut self, letter: StationLetter, band: &str) {
-        let band = band.into();
-        self.rc.choose_band(letter, ChooseBand { band });
+        self.choose(letter, band, None);
+    }
+
+    /// The operator chooses one working frequency of a band.
+    pub fn choose_frequency(&mut self, letter: StationLetter, band: &str, dial_hz: f64) {
+        self.choose(letter, band, Some(dial_hz));
+    }
+
+    pub fn choose(&mut self, letter: StationLetter, band: &str, dial_hz: Option<f64>) {
+        let choose_band = ChooseBand {
+            band: band.into(),
+            dial_frequency_hz: dial_hz.map(|hz| hz as i64),
+        };
+        self.rc.choose_band(letter, choose_band);
         self.pump();
     }
 

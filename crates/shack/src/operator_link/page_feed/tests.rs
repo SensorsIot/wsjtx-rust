@@ -1,4 +1,4 @@
-use wstx_settings::{Json, StationLetter};
+use wsjt_rust_settings::{Json, StationLetter};
 
 use super::{Next, PageFeed, Shown};
 use crate::socket::{ServerMessage, SpectrumDetail};

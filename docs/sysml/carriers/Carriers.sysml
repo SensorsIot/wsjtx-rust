@@ -1,4 +1,4 @@
-package WstxCarriers {
+package WsjtRustCarriers {
     doc /* The carriers of the shack's connections to the outside, each a connection definition
            with an end on the shack's side and one on the far side. A connection's own
            definition specializes its carrier and redefines its two ends; what is the
@@ -95,8 +95,8 @@ package WstxCarriers {
         end port shackSide;
         end port farSide;
         attribute exitCode : Integer[0..1] {
-            doc /* The exit code of TQSL's last run, which says whether LoTW took the records of
-                   its file; absent before TQSL has ended. */
+            doc /* The exit code of TQSL's last run, which says how the run ended; absent before
+                   TQSL has ended. What each code means for the records says 'CL-010-33'. */
         }
     }
 

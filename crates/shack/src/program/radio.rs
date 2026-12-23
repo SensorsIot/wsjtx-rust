@@ -7,15 +7,15 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::Duration;
 
-use wstx_qso::{Message, TransmissionStarted};
-use wstx_radiocontroller::{
+use wsjt_rust_qso::{Message, TransmissionStarted};
+use wsjt_rust_radiocontroller::{
     AudioCondition, AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HaltCauseSeen,
     HaltTransmitter, HamlibSeam, RadioAbility, RadioController, RadioControllerSeams,
     RadioControllerSettings, SerialPortsSeam, SliceAudioValues, SliceTwinValues, StationValues,
 };
-use wstx_receive::{AudioBlock, PackedText};
-use wstx_settings::{SaveShack, SettingsConnection, SettingsRequest, StationLetter};
-use wstx_transmit::{
+use wsjt_rust_receive::{AudioBlock, PackedText};
+use wsjt_rust_settings::{SaveShack, SettingsConnection, SettingsRequest, StationLetter};
+use wsjt_rust_transmit::{
     AudioEnded, AudioStarted, HaltAudio, ReleaseTransmitter, RequestTransmitter, Tone, Transmit,
     TransmitSeams, TransmitterNeed, TransmitterRefused, Waveform,
 };
@@ -368,7 +368,7 @@ fn transmit_values(transmit: &Transmit, halts: u64) -> TransmitValues {
     }
 }
 
-impl wstx_radiocontroller::TransmitSeam for Given {
+impl wsjt_rust_radiocontroller::TransmitSeam for Given {
     fn approval_changed(&mut self, letter: StationLetter, approved: bool, shift_hz: i64) {
         self.step(move |radio| {
             radio.at_transmit(letter, |transmit| {
@@ -396,7 +396,7 @@ impl wstx_radiocontroller::TransmitSeam for Given {
     }
 }
 
-impl wstx_radiocontroller::ReceiveSeam for Given {
+impl wsjt_rust_radiocontroller::ReceiveSeam for Given {
     fn slice_audio_changed(&mut self, letter: StationLetter, values: SliceAudioValues) {
         self.to_station(letter, StationEvent::SliceAudioChanged(values));
     }
@@ -406,14 +406,14 @@ impl wstx_radiocontroller::ReceiveSeam for Given {
     }
 }
 
-impl wstx_radiocontroller::ShackSeam for Given {
+impl wsjt_rust_radiocontroller::ShackSeam for Given {
     fn halt_cause_seen(&mut self, halt_cause_seen: HaltCauseSeen) {
         self.step(RadioThread::count_halt);
         self.to_shack(ShackEvent::HaltCauseSeen(halt_cause_seen.halt_cause));
     }
 }
 
-impl wstx_radiocontroller::SettingsSeam for Given {
+impl wsjt_rust_radiocontroller::SettingsSeam for Given {
     fn save_shack(&mut self, save_shack: SaveShack) {
         self.to_shack(ShackEvent::SettingsRequest(
             SettingsConnection::RadioControllerSettings,
@@ -433,7 +433,7 @@ impl TransmitEnds {
     }
 }
 
-impl wstx_transmit::QsoSeam for TransmitEnds {
+impl wsjt_rust_transmit::QsoSeam for TransmitEnds {
     fn transmission_started(&mut self, transmission_started: TransmissionStarted) {
         self.1.to_station(
             self.0,
@@ -442,21 +442,21 @@ impl wstx_transmit::QsoSeam for TransmitEnds {
     }
 }
 
-impl wstx_transmit::ReceiveSeam for TransmitEnds {
+impl wsjt_rust_transmit::ReceiveSeam for TransmitEnds {
     fn packed_text(&mut self, packed_text: PackedText) {
         self.1
             .to_station(self.0, StationEvent::PackedText(packed_text));
     }
 }
 
-impl wstx_transmit::RxFrequencySeam for TransmitEnds {
+impl wsjt_rust_transmit::RxFrequencySeam for TransmitEnds {
     fn sent_message(&mut self, sent_message: Message) {
         self.1
             .to_station(self.0, StationEvent::SentMessage(sent_message));
     }
 }
 
-impl wstx_transmit::TransmitterTwinSeam for TransmitEnds {
+impl wsjt_rust_transmit::TransmitterTwinSeam for TransmitEnds {
     fn transmitter_need_changed(&mut self, transmitter_need: Option<TransmitterNeed>) {
         self.at_controller(move |controller, letter| {
             controller.transmitter_need_changed(letter, transmitter_need);

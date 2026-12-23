@@ -1,7 +1,7 @@
 //! A FlexRadio: its session through FlexSessionSeam ('CL-013-01', 'CL-013-02'), the shack's slices
 //! on it ('CL-008-04', 'CL-013-04') and their tuning ('CL-013-07').
 
-use wstx_settings::{RadioChoice, StationLetter};
+use wsjt_rust_settings::{RadioChoice, StationLetter};
 
 use super::{By, Fail, Link, Stop, Until, OTHER};
 use crate::core::{index, letter_char, letter_of, Core, DESIRED_RADIO_MODE, LETTERS};

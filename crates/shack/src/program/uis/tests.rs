@@ -3,8 +3,8 @@
 use std::sync::mpsc::channel;
 use std::sync::Arc;
 
-use wstx_settings::StationLetter::{A, B};
-use wstx_ui::{ActAnswer, ActId, EmergencyHaltRequest, ShackValue, StationAct, StationValue};
+use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_ui::{ActAnswer, ActId, EmergencyHaltRequest, ShackValue, StationAct, StationValue};
 
 use super::{Hub, UiEnds, Uis};
 use crate::operator_link::{Answered, UiAct, UiChange, UisSeam};
@@ -89,7 +89,7 @@ fn an_act_reaches_its_station_and_one_for_no_station_is_not_found() {
     let uis = Uis(Arc::clone(&shared));
     let act = |letter| {
         let (answered, answers) = answered();
-        let halt = StationAct::HaltQso(wstx_qso::HaltQSO);
+        let halt = StationAct::HaltQso(wsjt_rust_qso::HaltQSO);
         uis.act(UiAct::Station(letter, halt), answered);
         answers
     };
@@ -121,7 +121,7 @@ fn an_act_after_the_end_gets_no_answer() {
     let (shared, _queues) = shared();
     shared.end();
     let (answered, answers) = answered();
-    let halt = StationAct::HaltQso(wstx_qso::HaltQSO);
+    let halt = StationAct::HaltQso(wsjt_rust_qso::HaltQSO);
     Uis(shared).act(UiAct::Station(A, halt), answered);
     assert!(answers.recv().is_err());
 }

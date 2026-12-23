@@ -1,15 +1,15 @@
 //! TC-039-032 'An operating strategy selected, not selected and in force again' ('CL-063-03'), on
 //! the assembled program with the radio over CAT.
 
-use wstx_settings::StationLetter::A;
-use wstx_settings::{Activity, WhatRuns};
-use wstx_ui::{ActAnswer, AnswerItem, StrategySelectionRefused};
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{Activity, WhatRuns};
+use wsjt_rust_ui::{ActAnswer, AnswerItem, StrategySelectionRefused};
 
 use crate::common::program::{kept_record, taken, RadioSetup, Start, TestProgram, PERIOD_MS};
 use crate::common::TestFolder;
 
 /// The built-in strategy a station has at its first start.
-const DEFAULT: &str = wstx_settings::builtin_operating_strategies::DEFAULT_NAME;
+const DEFAULT: &str = wsjt_rust_settings::builtin_operating_strategies::DEFAULT_NAME;
 const MINE: &str = "Mine";
 
 fn active(folder: &TestFolder) -> TestProgram {

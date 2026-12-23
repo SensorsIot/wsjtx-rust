@@ -4,7 +4,7 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
 use crate::windows_serial_ports;
 
-/// WstxRadioController::SerialPortEntry.
+/// WsjtRustRadioController::SerialPortEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SerialPortEntry {
     /// name.

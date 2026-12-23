@@ -6,9 +6,9 @@
 mod common;
 
 use common::*;
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::settings::{Continent, OperatingMode, OperatorAlertSound, RegionKind};
-use wstx_ranking::{
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::settings::{Continent, OperatingMode, OperatorAlertSound, RegionKind};
+use wsjt_rust_ranking::{
     ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankingLimits, RankingRefusalReason,
     RankingRefused, RankingRequest, SettingsAttribute, StationAttribute,
 };

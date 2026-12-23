@@ -1,6 +1,6 @@
-//! The definitions of WstxReceive that cross the ports of Receive.
+//! The definitions of WsjtRustReceive that cross the ports of Receive.
 
-/// WstxReceive::PeriodDecoded.
+/// WsjtRustReceive::PeriodDecoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PeriodDecoded {
     /// periodStartMs.
@@ -17,11 +17,11 @@ pub struct PeriodDecoded {
     pub decoded_late: bool,
 }
 
-/// WstxReceive::NewSource.
+/// WsjtRustReceive::NewSource.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NewSource;
 
-/// WstxReceive::FT8DecoderRun.
+/// WsjtRustReceive::FT8DecoderRun.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FT8DecoderRun {
     /// first.
@@ -32,14 +32,14 @@ pub enum FT8DecoderRun {
     Final,
 }
 
-/// WstxReceive::SetRxOffset.
+/// WsjtRustReceive::SetRxOffset.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SetRxOffset {
     /// frequency.
     pub frequency_hz: f64,
 }
 
-/// WstxReceive::APrioriContext.
+/// WsjtRustReceive::APrioriContext.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct APrioriContext {
     /// otherCallsign.
@@ -52,14 +52,14 @@ pub struct APrioriContext {
     pub qso_active: bool,
 }
 
-/// WstxReceive::ReceiveNotReady.
+/// WsjtRustReceive::ReceiveNotReady.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReceiveNotReady {
     /// noSliceAudio.
     NoSliceAudio,
 }
 
-/// WstxReceive::LevelMark.
+/// WsjtRustReceive::LevelMark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LevelMark {
     /// low.
@@ -68,7 +68,7 @@ pub enum LevelMark {
     High,
 }
 
-/// WstxReceive::SpectrumRow.
+/// WsjtRustReceive::SpectrumRow.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SpectrumRow {
     /// firstSample.
@@ -79,7 +79,7 @@ pub struct SpectrumRow {
     pub transmit_period: bool,
 }
 
-/// WstxReceive::DetailedSpectrumRow.
+/// WsjtRustReceive::DetailedSpectrumRow.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DetailedSpectrumRow {
     /// firstSample.
@@ -92,7 +92,7 @@ pub struct DetailedSpectrumRow {
     pub period_start_ms: i64,
 }
 
-/// WstxReceive::FreeSlotStatus.
+/// WsjtRustReceive::FreeSlotStatus.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FreeSlotStatus {
     /// slots.
@@ -101,7 +101,7 @@ pub struct FreeSlotStatus {
     pub grid_offsets: Vec<FreeSlotGridOffset>,
 }
 
-/// WstxReceive::FreeSlot.
+/// WsjtRustReceive::FreeSlot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FreeSlot {
     /// loHz.
@@ -110,7 +110,7 @@ pub struct FreeSlot {
     pub hi_hz: i64,
 }
 
-/// WstxReceive::FreeSlotGridOffset.
+/// WsjtRustReceive::FreeSlotGridOffset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FreeSlotGridOffset {
     /// txOffsetHz.
@@ -121,7 +121,7 @@ pub struct FreeSlotGridOffset {
     pub decoded: bool,
 }
 
-/// WstxReceive::HashedCallsignTable. It has no `==`, because the order of its entries means
+/// WsjtRustReceive::HashedCallsignTable. It has no `==`, because the order of its entries means
 /// nothing.
 #[derive(Debug, Clone)]
 pub struct HashedCallsignTable {
@@ -129,8 +129,8 @@ pub struct HashedCallsignTable {
     pub hashed_callsigns: Vec<HashedCallsign>,
 }
 
-/// WstxReceive::HashedCallsign: the callsign found by one hash. Its hash_bits and hash_value are
-/// those of a CallsignField with that hash.
+/// WsjtRustReceive::HashedCallsign: the callsign found by one hash. Its hash_bits and hash_value
+/// are those of a CallsignField with that hash.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct HashedCallsign {
     /// hashBits: 10, 12 or 22.
@@ -141,7 +141,7 @@ pub struct HashedCallsign {
     pub callsign: String,
 }
 
-/// WstxReceive::PackedText.
+/// WsjtRustReceive::PackedText.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PackedText {
     /// text.

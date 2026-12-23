@@ -2,17 +2,19 @@
 //!
 //! The runs at another station use the stand-in FlexRadio with two slices ('flex-waits').
 
-use wstx_radiocontroller::BandRefusal;
-use wstx_settings::StationLetter::{self, A, B};
-use wstx_settings::{
+use wsjt_rust_radiocontroller::BandRefusal;
+use wsjt_rust_settings::StationLetter::{self, A, B};
+use wsjt_rust_settings::{
     CreateEntry, DeleteEntry, ListAudioEndpoints, OperatingMode, ReplaceContestFile, SettingChange,
     SettingsCollection, SettingsRefusal, UpdateMostWanted, WantedEntry, WhatRuns,
 };
-use wstx_shack::{ShackThread, UiAct};
-use wstx_shacklog::ExportLog;
-use wstx_transmit::SetTune;
-use wstx_ui::{ActAnswer, AnswerItem, OperatingModeRefused, ShackAct, StationAct, StationValue};
-use wstx_ui::{EmergencyHaltRequest, StationValueName};
+use wsjt_rust_shack::{ShackThread, UiAct};
+use wsjt_rust_shacklog::ExportLog;
+use wsjt_rust_transmit::SetTune;
+use wsjt_rust_ui::{
+    ActAnswer, AnswerItem, OperatingModeRefused, ShackAct, StationAct, StationValue,
+};
+use wsjt_rust_ui::{EmergencyHaltRequest, StationValueName};
 
 use crate::common::program::{
     settings_refused, taken, Happened, RadioSetup, Start, TestProgram, PERIOD_MS,
@@ -318,7 +320,7 @@ fn halts_pass_while_auto_is_on() {
     let (_folder, program) = with_auto_on(RadioSetup::Cat);
     assert_eq!(program.halt_qso(A), ActAnswer::Given);
     assert_eq!(program.tune(A, false), ActAnswer::Given);
-    let halt = wstx_ui::StationAct::EmergencyHaltRequest(EmergencyHaltRequest);
+    let halt = wsjt_rust_ui::StationAct::EmergencyHaltRequest(EmergencyHaltRequest);
     assert_eq!(program.station_act(A, halt), ActAnswer::Given);
     assert_eq!(program.set_auto(A, false), ActAnswer::Given);
 }

@@ -10,9 +10,9 @@
 mod common;
 
 use common::*;
-use wstx_receive::level_marks::{HIGH_ABOVE_DB, LOW_BELOW_DB};
-use wstx_receive::receive_level_scale::{FULL_SCALE, LEVEL_SECONDS, MAX_DB};
-use wstx_receive::{LevelMark, OperatingMode};
+use wsjt_rust_receive::level_marks::{HIGH_ABOVE_DB, LOW_BELOW_DB};
+use wsjt_rust_receive::receive_level_scale::{FULL_SCALE, LEVEL_SECONDS, MAX_DB};
+use wsjt_rust_receive::{LevelMark, OperatingMode};
 
 /// Blocks of 100 ms, after the first, until a value is due.
 const BLOCKS: usize = LEVEL_SECONDS as usize * 10;

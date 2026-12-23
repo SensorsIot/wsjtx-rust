@@ -13,13 +13,13 @@ mod common;
 use common::band::{each_cut as periods, going_on, off, wrong_crc};
 use common::signal::*;
 use common::*;
-use wstx_receive::coarse_rule::{AGREE_WITHIN_MS, FOUND_WITHIN_MS, UNDECODED_PERIODS};
-use wstx_receive::decoder_window::FT8_BOUND_MS;
-use wstx_receive::AudioBlock;
-use wstx_receive::DecoderPoint::{Begun, EndGiven, MessageGiven};
-use wstx_receive::FT8DecoderRun::First;
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::TimingEvidence::{self, NoEvidence, RhythmOff, StationDecoded};
+use wsjt_rust_receive::coarse_rule::{AGREE_WITHIN_MS, FOUND_WITHIN_MS, UNDECODED_PERIODS};
+use wsjt_rust_receive::decoder_window::FT8_BOUND_MS;
+use wsjt_rust_receive::AudioBlock;
+use wsjt_rust_receive::DecoderPoint::{Begun, EndGiven, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::First;
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::TimingEvidence::{self, NoEvidence, RhythmOff, StationDecoded};
 
 const N: usize = UNDECODED_PERIODS;
 

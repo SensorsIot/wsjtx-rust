@@ -24,7 +24,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 /// One watch at a time: the process one test opens an AudioEndpoint with is a descendant of
 /// this process for the other's watch too.

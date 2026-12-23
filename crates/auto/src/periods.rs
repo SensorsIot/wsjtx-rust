@@ -2,9 +2,9 @@
 
 use std::collections::VecDeque;
 
-use wstx_qso::PeriodParity;
-use wstx_receive::operating_mode_figures::{FT4_PERIOD_MS, FT8_PERIOD_MS};
-use wstx_settings::OperatingMode;
+use wsjt_rust_qso::PeriodParity;
+use wsjt_rust_receive::operating_mode_figures::{FT4_PERIOD_MS, FT8_PERIOD_MS};
+use wsjt_rust_settings::OperatingMode;
 
 /// The length of a period.
 pub(crate) fn period_ms(mode: OperatingMode) -> i64 {

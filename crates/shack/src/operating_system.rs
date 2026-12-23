@@ -25,8 +25,8 @@ use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, PostMessageW,
-    PostQuitMessage, RegisterClassW, MSG, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_QUERYENDSESSION,
-    WNDCLASSW, WS_OVERLAPPED,
+    PostQuitMessage, RegisterClassW, MSG, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION,
+    WM_QUERYENDSESSION, WNDCLASSW, WS_OVERLAPPED,
 };
 
 use crate::limits::link_traffic_log;
@@ -45,7 +45,7 @@ impl OperatingSystemOtherShack {
     /// The product's file, the same for every user of the PC. Nothing is claimed yet.
     pub fn new() -> Self {
         let every_users = program_data().unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-        Self::at(every_users.join("WstxRust").join("shack.lock"))
+        Self::at(every_users.join("wsjt-rust").join("shack.lock"))
     }
 
     /// Another file in its place, so that a claim meets only those on the same file. Nothing is
@@ -152,6 +152,9 @@ thread_local! {
     static SESSION: RefCell<Option<Arc<Session>>> = const { RefCell::new(None) };
 }
 
+/// Ends the session window and its thread. Not WM_CLOSE, which any program may send the window.
+const WM_SESSION_DROPPED: u32 = WM_APP;
+
 /// PcSessionSeam by a window that is not shown, on a thread of its own.
 pub struct OperatingSystemPcSession {
     session: Arc<Session>,
@@ -206,8 +209,8 @@ impl Drop for OperatingSystemPcSession {
         self.session.release();
         if let Some(window) = self.window {
             // SAFETY: PostMessageW takes any handle: the window's, whose thread has not ended, since
-            // only this WM_CLOSE ends it.
-            unsafe { PostMessageW(window as HWND, WM_CLOSE, 0, 0) };
+            // only this message ends it.
+            unsafe { PostMessageW(window as HWND, WM_SESSION_DROPPED, 0, 0) };
         }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -217,7 +220,7 @@ impl Drop for OperatingSystemPcSession {
 
 /// A top-level window, never shown: Windows tells the end of its session to those alone.
 fn session_window() -> HWND {
-    let class = w!("WstxShackSession");
+    let class = w!("WsjtRustShackSession");
     // SAFETY: every pointer is null where the function allows it, or of a string or structure that
     // lives through the call; `session_window_message` has the form Windows calls. Registering the
     // class a second time in the process fails and changes nothing.
@@ -233,7 +236,7 @@ fn session_window() -> HWND {
         CreateWindowExW(
             0,
             class,
-            w!("WSTX"),
+            w!("wsjt-rust"),
             WS_OVERLAPPED,
             0,
             0,
@@ -274,7 +277,9 @@ unsafe extern "system" fn session_window_message(
         WM_QUERYENDSESSION => 1,
         WM_ENDSESSION if wparam != 0 => {
             // SAFETY: the window is this thread's, and the text lives as long as the program.
-            unsafe { ShutdownBlockReasonCreate(window, w!("WSTX ends its stations and its log")) };
+            unsafe {
+                ShutdownBlockReasonCreate(window, w!("wsjt-rust ends its stations and its log"))
+            };
             if let Some(session) = SESSION.with_borrow(Clone::clone) {
                 let mut state = session.lock();
                 state.ends = true;
@@ -287,7 +292,10 @@ unsafe extern "system" fn session_window_message(
             }
             0
         }
-        WM_CLOSE => {
+        // DefWindowProcW would destroy the window, and the end of the session would go unseen
+        // ('CL-005-09').
+        WM_CLOSE => 0,
+        WM_SESSION_DROPPED => {
             // SAFETY: the window is this thread's.
             unsafe { DestroyWindow(window) };
             0
@@ -422,9 +430,9 @@ impl ReadErrorSeam for OperatingSystemReadError {
                 "-NonInteractive",
                 "-Command",
                 "Add-Type -AssemblyName System.Windows.Forms; \
-                 [void][System.Windows.Forms.MessageBox]::Show($env:WSTX_MESSAGE, 'WSTX', 'OK', 'Error')",
+                 [void][System.Windows.Forms.MessageBox]::Show($env:WSJT_RUST_MESSAGE, 'wsjt-rust', 'OK', 'Error')",
             ])
-            .env("WSTX_MESSAGE", text)
+            .env("WSJT_RUST_MESSAGE", text)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

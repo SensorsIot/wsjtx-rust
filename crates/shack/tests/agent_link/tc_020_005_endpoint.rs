@@ -1,9 +1,9 @@
 //! TC-020-005: the MCP endpoint on the operator link's listener, its versions and its refusals in
 //! the order of their checks ('CL-012-01').
 
-use wstx_shack::mcp_endpoint::{BODY_BYTES_MAX, PATH, SERVER_NAME};
-use wstx_shack::protocol_versions::{HANDSHAKE, MODERN};
-use wstx_ui::ShackValue;
+use wsjt_rust_shack::mcp_endpoint::{BODY_BYTES_MAX, PATH};
+use wsjt_rust_shack::protocol_versions::{HANDSHAKE, MODERN};
+use wsjt_rust_ui::ShackValue;
 
 use crate::common::json::Json;
 use crate::common::link::{assert_answer_headers, TestLink};
@@ -49,7 +49,7 @@ fn assert_endpoint_refusal(answer: &Answer, status: u16, code: &str) {
 /// The endpoint's name and the program's version, as a result names its server.
 #[track_caller]
 fn assert_server_info(mut info: Json) {
-    assert_eq!(info.at(&["name"]).clone(), Json::text(SERVER_NAME));
+    assert_eq!(info.at(&["name"]).clone(), Json::text("wsjt-rust"));
     assert!(matches!(info.at(&["version"]), Json::Text(v) if !v.is_empty()));
 }
 
@@ -487,21 +487,21 @@ fn headers_that_do_not_match_are_refused() {
         modern(call.clone())
             .with(VERSION_HEADER, HANDSHAKE[0])
             .with(METHOD_HEADER, "tools/call")
-            .with(crate::common::mcp::NAME_HEADER, "wstx_read"),
+            .with(crate::common::mcp::NAME_HEADER, "wsjt_rust_read"),
         // No method header.
         modern(call.clone())
             .with(VERSION_HEADER, MODERN)
-            .with(crate::common::mcp::NAME_HEADER, "wstx_read"),
+            .with(crate::common::mcp::NAME_HEADER, "wsjt_rust_read"),
         // Another tool's name.
         modern(call.clone())
             .with(VERSION_HEADER, MODERN)
             .with(METHOD_HEADER, "tools/call")
-            .with(crate::common::mcp::NAME_HEADER, "wstx_shack"),
+            .with(crate::common::mcp::NAME_HEADER, "wsjt_rust_shack"),
         // Another method.
         modern(call)
             .with(VERSION_HEADER, MODERN)
             .with(METHOD_HEADER, "tools/list")
-            .with(crate::common::mcp::NAME_HEADER, "wstx_read"),
+            .with(crate::common::mcp::NAME_HEADER, "wsjt_rust_read"),
     ];
     for rpc in rows {
         let answer = ask(&link, &rpc);

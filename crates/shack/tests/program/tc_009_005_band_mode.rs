@@ -2,10 +2,10 @@
 //! runs have the radio over CAT; one more has two stations on the stand-in FlexRadio
 //! ('flex-waits'), so that the other station is seen to keep everything.
 
-use wstx_radiocontroller::BandRefusal;
-use wstx_settings::OperatingMode;
-use wstx_settings::StationLetter::{self, A, B};
-use wstx_ui::{ActAnswer, AnswerItem, StationValue, StationValueName};
+use wsjt_rust_radiocontroller::BandRefusal;
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_settings::StationLetter::{self, A, B};
+use wsjt_rust_ui::{ActAnswer, AnswerItem, StationValue, StationValueName};
 
 use crate::common::program::{
     kept_record, taken, RadioSetup, Start, TestProgram, DIAL_20M_FT4, DIAL_20M_FT8, PERIOD_MS,

@@ -1,9 +1,9 @@
 //! A decoded message as ranking's crate defines it: the same values in its own types. The tests of
 //! the manual selector use it too.
 
-use wstx_bandpicture as bp;
-use wstx_ranking::band_picture as rp;
-use wstx_ranking::qso as rq;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_ranking::band_picture as rp;
+use wsjt_rust_ranking::qso as rq;
 
 pub fn of_ranking(message: &bp::DecodedMessage) -> rp::DecodedMessage {
     let (family, fields) = match message.fields.as_ref().expect("a message with fields") {

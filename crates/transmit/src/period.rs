@@ -1,7 +1,7 @@
 //! The periods of an OperatingMode and the start window in them ('CL-009-02'). All times are in ms.
 
-use wstx_receive::{operating_mode_figures, PeriodParity};
-use wstx_settings::OperatingMode;
+use wsjt_rust_receive::{operating_mode_figures, PeriodParity};
+use wsjt_rust_settings::OperatingMode;
 
 use crate::limits::{start_window, transmit};
 

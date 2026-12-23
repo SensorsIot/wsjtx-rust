@@ -14,6 +14,8 @@ struct Shared {
     open: Mutex<Vec<TcpStream>>,
     refuse: AtomicUsize,
     openings: AtomicUsize,
+    /// The Sec-WebSocket-Protocol of each socket opened, empty where it had none.
+    subprotocols: Mutex<Vec<String>>,
     /// The text messages the pages sent on their sockets, in order.
     sent: Mutex<Vec<String>>,
     /// On a socket, every `from` the shack sends is given as `to`, of the same length.
@@ -72,6 +74,11 @@ impl Relay {
         self.0.openings.load(Ordering::SeqCst)
     }
 
+    /// The subprotocol each socket opened through the relay asked for, in order.
+    pub fn subprotocols(&self) -> Vec<String> {
+        self.0.subprotocols.lock().expect("the names").clone()
+    }
+
     /// The text messages the pages have sent on their sockets.
     pub fn sent(&self) -> Vec<String> {
         self.0.sent.lock().expect("the sent").clone()
@@ -108,11 +115,14 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
                 // The kind is known before the head reaches the shack, so before its answer.
                 if !head_done {
                     if let Some(end) = find(&seen, b"\r\n\r\n") {
-                        let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
+                        let as_sent = String::from_utf8_lossy(&seen[..end]).into_owned();
+                        let head = as_sent.to_ascii_lowercase();
                         let socket =
                             head.starts_with("get /ws ") && head.contains("upgrade: websocket");
                         *is_socket.lock().expect("the kind") = Some(socket);
                         if socket {
+                            let asked = field(&as_sent, "Sec-WebSocket-Protocol");
+                            shared.subprotocols.lock().expect("the names").push(asked);
                             shared.openings.fetch_add(1, Ordering::SeqCst);
                         }
                         head_done = true;
@@ -195,6 +205,15 @@ fn take_one(count: &AtomicUsize) -> bool {
         }
     }
     false
+}
+
+/// The value of this header field as it was sent, empty where the head has none.
+fn field(head: &str, name: &str) -> String {
+    head.lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(field, _)| field.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.trim().into())
+        .unwrap_or_default()
 }
 
 fn find(bytes: &[u8], part: &[u8]) -> Option<usize> {

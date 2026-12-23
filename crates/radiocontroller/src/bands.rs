@@ -1,6 +1,6 @@
 //! The bands of a station by the shack's working frequencies and the radio's ranges ('CL-008-11').
 
-use wstx_settings::{OperatingMode, WorkingFrequency};
+use wsjt_rust_settings::{OperatingMode, WorkingFrequency};
 
 use crate::values::{BandOffer, FrequencyRange};
 
@@ -47,6 +47,27 @@ fn preferred(f: &WorkingFrequency) -> bool {
     PREFERRED.contains(&(f.operating_mode, f.dial_frequency_hz))
 }
 
+/// The working frequencies of an OperatingMode on a band, in their order.
+fn rows_of<'a>(
+    frequencies: &'a [WorkingFrequency],
+    band: &'a str,
+    operating_mode: OperatingMode,
+) -> impl Iterator<Item = &'a WorkingFrequency> + Clone {
+    frequencies
+        .iter()
+        .filter(move |f| f.operating_mode == operating_mode && f.band == band)
+}
+
+/// Whether a dial frequency in Hz is a working frequency of an OperatingMode on a band.
+pub(crate) fn is_working(
+    frequencies: &[WorkingFrequency],
+    band: &str,
+    operating_mode: OperatingMode,
+    dial_hz: f64,
+) -> bool {
+    rows_of(frequencies, band, operating_mode).any(|f| f.dial_frequency_hz as f64 == dial_hz)
+}
+
 /// The dial frequency of a band for an OperatingMode, in Hz: of the working frequencies of that
 /// OperatingMode on that band, the one marked preferred, else the first.
 pub(crate) fn dial_of(
@@ -54,9 +75,7 @@ pub(crate) fn dial_of(
     band: &str,
     operating_mode: OperatingMode,
 ) -> Option<i64> {
-    let mut rows = frequencies
-        .iter()
-        .filter(|f| f.operating_mode == operating_mode && f.band == band);
+    let mut rows = rows_of(frequencies, band, operating_mode);
     let first = rows.clone().next()?;
     Some(
         rows.find(|f| preferred(f))
@@ -76,25 +95,34 @@ pub(crate) fn outside_radio(
         || (!tx_ranges.is_empty() && !tx_ranges.iter().any(within))
 }
 
-/// bandOffers for an OperatingMode.
+/// bandOffers for an OperatingMode, of a station with this band and desired dial frequency.
 pub(crate) fn offers(
     frequencies: &[WorkingFrequency],
     operating_mode: OperatingMode,
+    station_band: Option<&str>,
+    desired_dial_hz: Option<f64>,
     dial_range: Option<FrequencyRange>,
     tx_ranges: &[FrequencyRange],
 ) -> Vec<BandOffer> {
     let mut offers: Vec<BandOffer> = Vec::new();
-    for f in frequencies
+    for first in frequencies
         .iter()
         .filter(|f| f.operating_mode == operating_mode)
     {
-        if offers.iter().all(|o| o.band != f.band) {
-            let dial = dial_of(frequencies, &f.band, operating_mode).unwrap_or(f.dial_frequency_hz);
-            offers.push(BandOffer {
-                band: f.band.clone(),
-                outside_radio: outside_radio(dial, dial_range, tx_ranges),
-            });
+        let band = first.band.as_str();
+        if offers.iter().any(|o| o.band == band) {
+            continue;
         }
+        let own = dial_of(frequencies, band, operating_mode);
+        let others = rows_of(frequencies, band, operating_mode)
+            .map(|f| f.dial_frequency_hz)
+            .filter(|dial| Some(*dial) != own);
+        offers.extend(own.into_iter().chain(others).map(|dial| BandOffer {
+            band: band.to_owned(),
+            dial_frequency_hz: dial,
+            outside_radio: outside_radio(dial, dial_range, tx_ranges),
+            desired: station_band == Some(band) && desired_dial_hz == Some(dial as f64),
+        }));
     }
     offers
 }

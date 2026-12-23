@@ -1,0 +1,45 @@
+- suite: product-knows-no-test
+  # The product knows no test (TR-24 of the harness's model tool): `test-hooks` on this checkout
+  # prints exactly the paths of project-settings/product-knows-no-test.txt, which `model: hooks` names.
+  run: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py test-hooks
+  # No filter form: the run is one check of the checkout with no tests to select.
+  paths:
+  - harness:core/skills/sysml-authoring/scripts/sysml.py
+  - harness:core/skills/sysml-authoring/scripts/sysml/
+  - harness:core/tools/proofs.py
+  - harness:core/tools/project.py
+  - harness:core/tools/machine.py
+  - harness:core/tools/registry.py
+  - harness:core/tools/crate_suites.py
+  - harness:core/tools/route.py
+  - harness:core/tools/text_proof.py
+  - docs/sysml/
+  - tools/comment-exceptions.json
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - project-settings/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
+  select:
+  - docs/sysml/
+  - tools/comment-exceptions.json
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - project-settings/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
+  needs: Python 3.12 and git. Windows PC; reads the tracked product files and the model files of the checkout, runs no Java, no build, no radio and no network.

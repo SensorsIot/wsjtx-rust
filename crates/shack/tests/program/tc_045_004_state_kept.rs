@@ -1,9 +1,9 @@
 //! TC-045-004 'The state kept and taken up at the next start' ('CL-045-04'): the assembled program
 //! started twice on one program's directory, the second start a minute after the first has ended.
 
-use wstx_settings::StationLetter::{A, B};
-use wstx_settings::{OperatingMode, SettingChange, StationUIPlace};
-use wstx_ui::{ShackValue, ShackValueName};
+use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_settings::{OperatingMode, SettingChange, StationUIPlace};
+use wsjt_rust_ui::{ShackValue, ShackValueName};
 
 use crate::common::program::{
     is_key, taken, RadioSetup, Start, TestProgram, DIAL_40M_FT8, PERIOD_MS,

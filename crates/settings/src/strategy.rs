@@ -1,8 +1,8 @@
-//! WstxSettings: the operating strategies, their keys and their limits.
+//! WsjtRustSettings: the operating strategies, their keys and their limits.
 
 use crate::values::Continent;
 
-/// WstxSettings::OperatingStrategy.
+/// WsjtRustSettings::OperatingStrategy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OperatingStrategy {
     /// name.
@@ -15,7 +15,7 @@ pub struct OperatingStrategy {
     pub operator_alert_sound: Option<OperatorAlertSound>,
 }
 
-/// WstxSettings::RankingKeys.
+/// WsjtRustSettings::RankingKeys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RankingKeys {
     /// bands.
@@ -50,7 +50,7 @@ pub struct RankingKeys {
     pub calling_stations_first: bool,
 }
 
-/// WstxSettings::WorkedBeforeThing.
+/// WsjtRustSettings::WorkedBeforeThing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkedBeforeThing {
     /// dxcc.
@@ -69,7 +69,7 @@ pub enum WorkedBeforeThing {
     Prefix,
 }
 
-/// WstxSettings::WorkedBeforeScope.
+/// WsjtRustSettings::WorkedBeforeScope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkedBeforeScope {
     /// ever.
@@ -80,7 +80,7 @@ pub enum WorkedBeforeScope {
     BandOperatingMode,
 }
 
-/// WstxSettings::WorkedBeforeBasis.
+/// WsjtRustSettings::WorkedBeforeBasis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkedBeforeBasis {
     /// notWorked.
@@ -89,7 +89,7 @@ pub enum WorkedBeforeBasis {
     NotConfirmed,
 }
 
-/// WstxSettings::RegionKind.
+/// WsjtRustSettings::RegionKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RegionKind {
     /// all.
@@ -100,7 +100,7 @@ pub enum RegionKind {
     Selected,
 }
 
-/// WstxSettings::WindowKind.
+/// WsjtRustSettings::WindowKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WindowKind {
     /// all.
@@ -111,7 +111,7 @@ pub enum WindowKind {
     FromTo,
 }
 
-/// WstxSettings::WorkedSince.
+/// WsjtRustSettings::WorkedSince.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WorkedSince {
     /// kind.
@@ -122,14 +122,14 @@ pub struct WorkedSince {
     pub last_date: Option<String>,
 }
 
-/// WstxSettings::OperatingStrategyBands.
+/// WsjtRustSettings::OperatingStrategyBands.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OperatingStrategyBands {
     /// bands.
     pub bands: Vec<String>,
 }
 
-/// WstxSettings::DXCCEntityEntryKind.
+/// WsjtRustSettings::DXCCEntityEntryKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DXCCEntityEntryKind {
     /// prefix.
@@ -138,7 +138,7 @@ pub enum DXCCEntityEntryKind {
     DxccEntity,
 }
 
-/// WstxSettings::DXCCEntityEntry.
+/// WsjtRustSettings::DXCCEntityEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DXCCEntityEntry {
     /// kind.
@@ -149,7 +149,7 @@ pub struct DXCCEntityEntry {
     pub bands: Option<OperatingStrategyBands>,
 }
 
-/// WstxSettings::DXCCEntityList.
+/// WsjtRustSettings::DXCCEntityList.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DXCCEntityList {
     /// included.
@@ -158,7 +158,7 @@ pub struct DXCCEntityList {
     pub excluded: Vec<DXCCEntityEntry>,
 }
 
-/// WstxSettings::USStateFilter.
+/// WsjtRustSettings::USStateFilter.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct USStateFilter {
     /// included.
@@ -167,7 +167,7 @@ pub struct USStateFilter {
     pub excluded: Vec<String>,
 }
 
-/// WstxSettings::CQDirectiveList.
+/// WsjtRustSettings::CQDirectiveList.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CQDirectiveList {
     /// included.
@@ -176,7 +176,7 @@ pub struct CQDirectiveList {
     pub excluded: Vec<String>,
 }
 
-/// WstxSettings::QSOValueCriterion.
+/// WsjtRustSettings::QSOValueCriterion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum QSOValueCriterion {
     /// mostWanted.
@@ -215,7 +215,7 @@ pub enum QSOValueCriterion {
     Cq,
 }
 
-/// WstxSettings::AutoKeys.
+/// WsjtRustSettings::AutoKeys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AutoKeys {
     /// leaveMode.
@@ -248,7 +248,7 @@ pub struct AutoKeys {
     pub leave_for_calling_stations: bool,
 }
 
-/// WstxSettings::LeaveMode.
+/// WsjtRustSettings::LeaveMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LeaveMode {
     /// calls.
@@ -259,7 +259,7 @@ pub enum LeaveMode {
     Contest,
 }
 
-/// WstxSettings::OperatorAlertSound.
+/// WsjtRustSettings::OperatorAlertSound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperatorAlertSound {
     /// oldPhone.
@@ -272,7 +272,7 @@ pub enum OperatorAlertSound {
     Beep,
 }
 
-/// WstxSettings::StrategyLimits.
+/// WsjtRustSettings::StrategyLimits.
 pub mod strategy_limits {
     /// operatingStrategiesMax.
     pub const OPERATING_STRATEGIES_MAX: usize = 16;
@@ -290,7 +290,7 @@ pub mod strategy_limits {
     pub const WANTED_LIST_MAX: usize = 100;
 }
 
-/// WstxSettings::BuiltinOperatingStrategies.
+/// WsjtRustSettings::BuiltinOperatingStrategies.
 pub mod builtin_operating_strategies {
     /// defaultName.
     pub const DEFAULT_NAME: &str = "Default";
@@ -300,7 +300,7 @@ pub mod builtin_operating_strategies {
     pub const SKIP_WORKED: bool = true;
 }
 
-/// WstxSettings::BuiltinOperatingStrategies: every built-in with its shipped values, in its
+/// WsjtRustSettings::BuiltinOperatingStrategies: every built-in with its shipped values, in its
 /// order, Default first.
 pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
     let base = |name: &str,

@@ -1,8 +1,8 @@
 //! TC-039-042 "Auto goes on or starts anew". Base run: Auto is switched on for the first time while
 //! no QSO is active.
 
-use wstx_auto::{LeaveReason, SettingsAttribute};
-use wstx_settings::AutoKeys;
+use wsjt_rust_auto::{LeaveReason, SettingsAttribute};
+use wsjt_rust_settings::AutoKeys;
 
 use crate::bench::*;
 

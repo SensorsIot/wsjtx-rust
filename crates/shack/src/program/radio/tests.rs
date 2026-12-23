@@ -1,6 +1,6 @@
 //! DetailTests of what the radio thread takes first and what it hands on.
 
-use wstx_transmit::{FindLevel, SetTune};
+use wsjt_rust_transmit::{FindLevel, SetTune};
 
 use super::{halts_first, handed_on};
 use crate::threads::{RadioEvent, TransmitEvent};

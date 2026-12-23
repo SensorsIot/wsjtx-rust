@@ -3,8 +3,8 @@
 mod common;
 
 use common::*;
-use wstx_bandpicture::kept_messages::{MAXIMUM_KEPT, MINIMUM_KEPT};
-use wstx_bandpicture::*;
+use wsjt_rust_bandpicture::kept_messages::{MAXIMUM_KEPT, MINIMUM_KEPT};
+use wsjt_rust_bandpicture::*;
 
 fn marked(message: DecodedMessage) -> DecodedMessage {
     DecodedMessage {
@@ -225,6 +225,22 @@ fn band_change_clears_the_log_once_and_keeps_the_messages() {
         b.bp.decoded_messages(),
         [before[0].clone(), after[0].clone()]
     );
+}
+
+// Factor: bandEvent=dialOnSameBand
+// Proves: TC-009-004-N
+#[test]
+fn another_dial_on_the_same_band_clears_nothing_and_keeps_the_messages() {
+    let mut b = Bench::default();
+    let before = b.hear(vec![cq(OTHER, None)]);
+    b.take_given();
+    assert_eq!(b.bp.station_status().dial_frequency_hz, Some(DIAL));
+    b.dial(Some(DIAL_2));
+    let dial = b.bp.station_status().dial_frequency_hz;
+    assert_eq!(dial, Some(DIAL_2), "the band picture has the new dial");
+    b.advance(1_000);
+    assert_eq!(b.take_given(), [], "no DecodesCleared");
+    assert_eq!(b.bp.decoded_messages(), before);
 }
 
 // The band taken up at the shack's start is no change; a band that goes and one that comes are.

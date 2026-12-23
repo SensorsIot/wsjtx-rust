@@ -1,23 +1,23 @@
-package WstxQSO {
+package WsjtRustQSO {
     doc /* The QSO of a station, how it is told whom to call, and what it gives and takes. */
     private import ScalarValues::String;
     private import ScalarValues::Integer;
     private import ScalarValues::Boolean;
     private import SequenceFunctions::notEmpty;
     private import WstxMarks::*;
-    private import WstxSettings::SettingsPort;
-    private import WstxCarriers::HTTP;
-    private import WstxBandPicture::Message;
-    private import WstxBandPicture::DecodedMessage;
-    private import WstxBandPicture::OtherStation;
-    private import WstxBandPicture::DecodedMessagePort;
-    private import WstxSettings::OperatingMode;
-    private import WstxReceive::QSOReceivePort;
-    private import WstxReceive::SetRxOffset;
-    private import WstxReceive::APrioriContext;
-    private import WstxReceive::FreeSlotStatus;
-    private import WstxTransmit::SetTxOffset;
-    private import WstxShackTime::ShackTimePort;
+    private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustCarriers::HTTP;
+    private import WsjtRustBandPicture::Message;
+    private import WsjtRustBandPicture::DecodedMessage;
+    private import WsjtRustBandPicture::OtherStation;
+    private import WsjtRustBandPicture::DecodedMessagePort;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustReceive::QSOReceivePort;
+    private import WsjtRustReceive::SetRxOffset;
+    private import WsjtRustReceive::APrioriContext;
+    private import WsjtRustReceive::FreeSlotStatus;
+    private import WsjtRustTransmit::SetTxOffset;
+    private import WsjtRustShackTime::ShackTimePort;
     private import ISQ::FrequencyValue;
 
     part def QSO {
@@ -581,7 +581,7 @@ package WstxQSO {
     }
 
     item def CompletedQSO {
-        attribute 'app_wstxrust_contact_id' : String;
+        attribute 'app_wsjtrust_contact_id' : String;
         attribute call : String;
         attribute gridsquare : String[0..1];
         attribute mode : String;

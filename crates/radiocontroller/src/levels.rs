@@ -1,8 +1,8 @@
 //! The audio drive and the output power of the bands, and what the meters' readings make of them
 //! ('CL-044-12', 'CL-044-14', 'CL-044-21', 'CL-044-23').
 
-use wstx_settings::{BandLevel, BandPower, SettingChange};
-use wstx_transmit::TransmitterRefusal;
+use wsjt_rust_settings::{BandLevel, BandPower, SettingChange};
+use wsjt_rust_transmit::TransmitterRefusal;
 
 use crate::limits::tx_level::{LEVEL_MAX_DB, LEVEL_MIN_DB, STEP_DB};
 use crate::limits::{level_finding, level_monitor};

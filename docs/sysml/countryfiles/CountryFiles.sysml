@@ -1,6 +1,6 @@
-package WstxCountryFiles {
+package WsjtRustCountryFiles {
     doc /* country-files.com. */
-    private import WstxSettings::CountryFilePort;
+    private import WsjtRustSettings::CountryFilePort;
 
     part def CountryFiles {
         port countryFilePort : ~CountryFilePort;

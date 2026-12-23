@@ -1,4 +1,4 @@
-//! WstxReceive::Receive: the part, its CodeSeams filled, the items it takes and the values it
+//! WsjtRustReceive::Receive: the part, its CodeSeams filled, the items it takes and the values it
 //! gives.
 
 use std::collections::BTreeMap;
@@ -39,7 +39,7 @@ use crate::transmitted::TransmitPeriods;
 #[cfg(test)]
 mod tests;
 
-/// The ports, the bound attributes and the PC's means of WstxReceive::Receive, filled by the
+/// The ports, the bound attributes and the PC's means of WsjtRustReceive::Receive, filled by the
 /// entry point.
 pub struct ReceiveSeams {
     /// Receive::sliceAudioPort, its attributes.
@@ -62,7 +62,7 @@ pub struct ReceiveSeams {
     pub decoder_pace: Arc<dyn DecoderPaceSeam>,
 }
 
-/// WstxReceive::Receive. Each station has one of its own.
+/// WsjtRustReceive::Receive. Each station has one of its own.
 ///
 /// The entry point calls its operations one after the other, and none of them waits for the
 /// decoder, which works on a thread of its own. It calls `run` again and again, at most
@@ -153,7 +153,7 @@ impl Receive {
     /// The longest time between two calls of `run`.
     pub const RUN_INTERVAL_MS: u64 = 100;
 
-    /// WstxReceive::Receive at the shack's start. `stored_rx_offset_hz` is the rxOffset of the
+    /// WsjtRustReceive::Receive at the shack's start. `stored_rx_offset_hz` is the rxOffset of the
     /// station's StationRecord, none without one ('CL-006-10', 'CL-045-01').
     pub fn new(seams: ReceiveSeams, stored_rx_offset_hz: Option<i64>) -> Self {
         const FIRST_RX_OFFSET_HZ: i64 = 1500;

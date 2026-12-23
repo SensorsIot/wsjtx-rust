@@ -1,25 +1,30 @@
 [package]
-name = "wstx-shack"
+name = "wsjt-rust-shack"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+# The program is called wsjt-rust, not as its crate.
+[[bin]]
+name = "wsjt-rust"
+path = "src/main.rs"
+
 [dependencies]
 # The parts the shack is made of; from the settings also the JSON of the links.
-wstx-auto = { path = "../auto" }
-wstx-bandpicture = { path = "../bandpicture" }
-wstx-hamlib = { path = "../hamlib" }
-wstx-manualselector = { path = "../manualselector" }
-wstx-qso = { path = "../qso" }
-wstx-radiocontroller = { path = "../radiocontroller" }
-wstx-ranking = { path = "../ranking" }
-wstx-receive = { path = "../receive" }
-wstx-settings = { path = "../settings" }
-wstx-shacklog = { path = "../shacklog" }
-wstx-shacktime = { path = "../shacktime" }
-wstx-transmit = { path = "../transmit" }
-wstx-ui = { path = "../ui" }
+wsjt-rust-auto = { path = "../auto" }
+wsjt-rust-bandpicture = { path = "../bandpicture" }
+wsjt-rust-hamlib = { path = "../hamlib" }
+wsjt-rust-manualselector = { path = "../manualselector" }
+wsjt-rust-qso = { path = "../qso" }
+wsjt-rust-radiocontroller = { path = "../radiocontroller" }
+wsjt-rust-ranking = { path = "../ranking" }
+wsjt-rust-receive = { path = "../receive" }
+wsjt-rust-settings = { path = "../settings" }
+wsjt-rust-shacklog = { path = "../shacklog" }
+wsjt-rust-shacktime = { path = "../shacktime" }
+wsjt-rust-transmit = { path = "../transmit" }
+wsjt-rust-ui = { path = "../ui" }
 # The operator link. SHA-256 of the ClientBuild and SHA-1 of a socket's opening; it is rustls' provider.
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 # gzip of the BrowserPage's files.

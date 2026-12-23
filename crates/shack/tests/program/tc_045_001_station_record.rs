@@ -1,12 +1,12 @@
 //! TC-045-001 'The station's state kept at each change and taken up' ('CL-045-01'), on the
 //! assembled program; the record is read in the settings file of the test's program directory.
 
-use wstx_qso::SetTxOffset;
-use wstx_radiocontroller::SliceLostAnswer;
-use wstx_receive::SetRxOffset;
-use wstx_settings::StationLetter::{self, A, B};
-use wstx_settings::{Activity, OperatingMode, OperatingStrategy, StationRecord};
-use wstx_ui::{SetLogFields, ShackAct, StationAct, StationValue, StationValueName};
+use wsjt_rust_qso::SetTxOffset;
+use wsjt_rust_radiocontroller::SliceLostAnswer;
+use wsjt_rust_receive::SetRxOffset;
+use wsjt_rust_settings::StationLetter::{self, A, B};
+use wsjt_rust_settings::{Activity, OperatingMode, OperatingStrategy, StationRecord};
+use wsjt_rust_ui::{SetLogFields, ShackAct, StationAct, StationValue, StationValueName};
 
 use crate::common::program::{
     kept_record, kept_settings, put_settings, taken, RadioSetup, Start, TestProgram, DIAL_20M_FT8,
@@ -14,7 +14,7 @@ use crate::common::program::{
 };
 use crate::common::{TestClock, TestFolder};
 
-const DEFAULT: &str = wstx_settings::builtin_operating_strategies::DEFAULT_NAME;
+const DEFAULT: &str = wsjt_rust_settings::builtin_operating_strategies::DEFAULT_NAME;
 const MINE: &str = "Mine";
 const FT4_40M: f64 = 7_047_500.0;
 

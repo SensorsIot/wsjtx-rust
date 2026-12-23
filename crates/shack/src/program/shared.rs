@@ -7,18 +7,20 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Duration;
 
-use wstx_bandpicture::StationStatus;
-use wstx_radiocontroller::{
+use wsjt_rust_bandpicture::StationStatus;
+use wsjt_rust_radiocontroller::{
     RadioAbility, RadioControllerSettings, SliceTwinValues, TransmitterTwinValues,
 };
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_settings::{
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_settings::{
     HamlibRig, OperatingStrategy, RadioChoice, RadioPlace, SettingsValues, StationLetter,
     StationRecord,
 };
-use wstx_shacklog::{LoTWUploadFailure, LogFileRead, LogQSO, UDPTargetCondition};
-use wstx_shacktime::{CurrentTimeMs, ShackTime, TimeConditionValues, TimeOfDayMs, TxBeginValues};
-use wstx_ui::ActId;
+use wsjt_rust_shacklog::{LoTWUploadFailure, LogFileRead, LogQSO, UDPTargetCondition};
+use wsjt_rust_shacktime::{
+    CurrentTimeMs, ShackTime, TimeConditionValues, TimeOfDayMs, TxBeginValues,
+};
+use wsjt_rust_ui::ActId;
 
 use super::uis::Hub;
 use crate::shack::{PassedTimeMs, PassedTimeSeam, ShackLife, ShackStartRefusal, STATION_LETTERS};
@@ -248,7 +250,7 @@ pub(super) fn letter_named(name: &str) -> Option<StationLetter> {
 pub(super) struct Settings {
     pub values: SettingsValues,
     /// countryFileInUse as ranking reads it: the same `Arc` while the file is.
-    pub country_file: Arc<wstx_ranking::settings::CountryFile>,
+    pub country_file: Arc<wsjt_rust_ranking::settings::CountryFile>,
 }
 
 impl Settings {
@@ -422,49 +424,49 @@ impl PassedTimeSeam for Clock {
     }
 }
 
-impl wstx_receive::PassedTimeSeam for Clock {
-    fn read(&self) -> wstx_receive::PassedTimeMs {
-        wstx_receive::PassedTimeMs(self.passed_time.read().0)
+impl wsjt_rust_receive::PassedTimeSeam for Clock {
+    fn read(&self) -> wsjt_rust_receive::PassedTimeMs {
+        wsjt_rust_receive::PassedTimeMs(self.passed_time.read().0)
     }
 }
 
-impl wstx_transmit::PassedTimeSeam for Clock {
-    fn read(&self) -> wstx_receive::PassedTimeMs {
-        wstx_receive::PassedTimeMs(self.passed_time.read().0)
+impl wsjt_rust_transmit::PassedTimeSeam for Clock {
+    fn read(&self) -> wsjt_rust_receive::PassedTimeMs {
+        wsjt_rust_receive::PassedTimeMs(self.passed_time.read().0)
     }
 }
 
-impl wstx_shacklog::PassedTimeSeam for Clock {
-    fn read(&self) -> wstx_shacklog::PassedTimeMs {
-        wstx_shacklog::PassedTimeMs(self.passed_time.read().0)
+impl wsjt_rust_shacklog::PassedTimeSeam for Clock {
+    fn read(&self) -> wsjt_rust_shacklog::PassedTimeMs {
+        wsjt_rust_shacklog::PassedTimeMs(self.passed_time.read().0)
     }
 }
 
-impl wstx_transmit::ShackTimeSeam for Clock {
+impl wsjt_rust_transmit::ShackTimeSeam for Clock {
     fn read(&self) -> TxBeginValues {
         self.shack_time().read_tx_begin()
     }
 }
 
-impl wstx_radiocontroller::SliceTwinTimeSeam for Clock {
+impl wsjt_rust_radiocontroller::SliceTwinTimeSeam for Clock {
     fn time_of_day(&self) -> TimeOfDayMs {
         self.shack_time().read_slice_twin_time().time_of_day
     }
 }
 
-impl wstx_settings::ShackTimeSeam for Clock {
+impl wsjt_rust_settings::ShackTimeSeam for Clock {
     fn current_time_ms(&self) -> i64 {
         self.current_time().0
     }
 }
 
-impl wstx_shacklog::ShackTimeSeam for Clock {
+impl wsjt_rust_shacklog::ShackTimeSeam for Clock {
     fn current_time(&self) -> CurrentTimeMs {
         self.current_time()
     }
 }
 
-impl wstx_qso::ShackTimeSeam for Clock {
+impl wsjt_rust_qso::ShackTimeSeam for Clock {
     fn current_time(&self) -> CurrentTimeMs {
         self.current_time()
     }
@@ -476,11 +478,11 @@ impl crate::operator_link::ShackTimeSeam for Clock {
     }
 }
 
-impl wstx_bandpicture::ShackTimeSeam for Clock {
-    fn read(&self) -> wstx_bandpicture::ShackTimeReading {
-        wstx_bandpicture::ShackTimeReading {
-            current_time: wstx_bandpicture::CurrentTimeMs(self.current_time().0),
-            monotonic: wstx_bandpicture::MonotonicMs(self.passed_time.read().0),
+impl wsjt_rust_bandpicture::ShackTimeSeam for Clock {
+    fn read(&self) -> wsjt_rust_bandpicture::ShackTimeReading {
+        wsjt_rust_bandpicture::ShackTimeReading {
+            current_time: wsjt_rust_bandpicture::CurrentTimeMs(self.current_time().0),
+            monotonic: wsjt_rust_bandpicture::MonotonicMs(self.passed_time.read().0),
         }
     }
 }

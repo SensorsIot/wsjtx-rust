@@ -13,7 +13,7 @@
 //! radio itself over CI-V before and after the product (common::civ) and leaves it released on
 //! 14.074 MHz.
 //!
-//! On the real IC-7300 (common::real), at the rate of `WSTX_TEST_RADIO_BAUD`, the tests of the readings, the dial set, the key and the
+//! On the real IC-7300 (common::real), at the rate of `WSJT_RUST_TEST_RADIO_BAUD`, the tests of the readings, the dial set, the key and the
 //! release, the meters and the search run, each under the guard of common::civ that sets the
 //! radio back; those that need a fault of the simulator or a dial turned by the tester skip.
 
@@ -23,17 +23,20 @@ use std::time::{Duration, Instant};
 
 use common::real::{baud, port, skips_on_the_real_radio};
 use common::shack::radio::{kind, X};
-use common::shack::{Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
+use common::shack::{
+    working_frequency, Setup, World, A, DIAL_20M_FT8, DIAL_20M_FT8_OTHER, DIAL_40M_FT8,
+};
 use common::{civ, ends, linked, tester, until_linked, Log, TESTER_MS};
 
 /// Why a test of a fault of the simulator skips on the real radio.
 const NEEDS_A_FAULT: &str = "needs a fault of the IC-7300 simulator";
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     keying_limits, link_times, HaltCause, HamlibAnswer, HamlibExchange, Meter, RadioAbility,
     RadioNotReady,
 };
-use wstx_transmit::TransmitterRefusal::RadioNotReady as NotReady;
-use wstx_transmit::TransmitterUse::ForMessage;
+use wsjt_rust_settings::OperatingMode::Ft8;
+use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
+use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
 const DIAL_HZ: u64 = 14_074_000;
 
@@ -102,6 +105,33 @@ fn a_dial_that_is_set_is_the_radios() {
     none_failed(&log);
     ends(w);
     assert_eq!(civ::dial_hz(), DIAL_40M_FT8);
+    civ::set_dial_hz(DIAL_HZ);
+}
+
+/// The station goes from 14.074 to 14.090 MHz, both working frequencies of FT8 on 20 m.
+// Factor: exchange=setting
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+fn another_working_frequency_chosen_on_the_band_is_the_radios_dial() {
+    let _radio = civ::kept();
+    civ::set_dial_hz(DIAL_HZ);
+    let other = working_frequency(Ft8, "20m", DIAL_20M_FT8_OTHER);
+    let setup = Setup::cat().with(|s| s.working_frequencies.push(other));
+    let (mut w, log) = linked(setup, None);
+    let mark = log.mark();
+    w.choose_frequency(A, "20m", DIAL_20M_FT8_OTHER);
+    w.until("the dial on 14.090 MHz", 5000, |w| {
+        w.slice(A).actual_dial_frequency_hz == Some(DIAL_20M_FT8_OTHER)
+    });
+    let set = log.of(mark, X::SetFrequency);
+    assert_eq!(set.len(), 1);
+    let expected = HamlibExchange::SetFrequency(DIAL_20M_FT8_OTHER);
+    assert_eq!(set[0].exchange, expected);
+    assert_eq!(set[0].answer(), Some(&HamlibAnswer::Done));
+    none_failed(&log);
+    ends(w);
+    assert_eq!(civ::dial_hz(), DIAL_20M_FT8_OTHER);
     civ::set_dial_hz(DIAL_HZ);
 }
 

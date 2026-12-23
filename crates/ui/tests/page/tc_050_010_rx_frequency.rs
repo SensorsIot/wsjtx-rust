@@ -5,9 +5,9 @@
 //! links are TestFakes that take nothing: no act is given in that run.
 
 use crate::prelude::*;
-use wstx_bandpicture::{DecodedMessage, FeedCondition, HearingCondition, OtherStationHearing};
-use wstx_qso::Message;
-use wstx_ui::{
+use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, HearingCondition, OtherStationHearing};
+use wsjt_rust_qso::Message;
+use wsjt_rust_ui::{
     rx_frequency_rows, ActAnswer, ActId, LinksSeam, StationAct, StationLinksSeam,
     StationOwnersSeam, StationUI, StationUISeams,
 };
@@ -62,7 +62,7 @@ fn its_ranked(message: &DecodedMessage) -> SourcedItem {
     same.family = None;
     same.fields = None;
     assert!(message.family.is_none() && message.fields.is_none());
-    ranked.highlight = Some(wstx_ranking::Highlight::MyCall);
+    ranked.highlight = Some(wsjt_rust_ranking::Highlight::MyCall);
     sourced(StationItem::RankedMessage(Box::new(ranked)))
 }
 
@@ -165,7 +165,7 @@ fn a_page_opened_later_begins_with_the_latest_rows_oldest_first() {
     assert!(text.contains("Heard by 2"), "{text}");
     assert!(text.contains("Hears us: unknown"), "{text}");
     let on_pointer = page.eval(&format!(
-        "[...__wstx.one({0}).querySelectorAll('[title]'), __wstx.one({0})].map(e => e.title).join(' ')",
+        "[...__wsjtRust.one({0}).querySelectorAll('[title]'), __wsjtRust.one({0})].map(e => e.title).join(' ')",
         quoted(&heard)
     ));
     let titles = match on_pointer {

@@ -1,12 +1,12 @@
 //! A ShackLogRecord as ADIF fields: the form the shack log writes and keeps ('CL-010-23'), its
 //! ADIF mode and effective band ('CL-010-04'), and the frequencies of its bands.
 
-use wstx_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
 /// The ADIF version an export names.
 pub(crate) const ADIF_VERSION: &str = "3.1.8";
 /// The programid an export and Logged ADIF name ('CL-010-23', 'CL-112-05').
-pub(crate) const PROGRAM_ID: &str = "WSTXRUST";
+pub(crate) const PROGRAM_ID: &str = "WSJTRUST";
 
 /// The fields of ShackLogRecord, in its order.
 pub(crate) const FIELD_NAMES: [&str; 40] = [
@@ -49,7 +49,7 @@ pub(crate) const FIELD_NAMES: [&str; 40] = [
     "qsl_rcvd_via",
     "eqsl_qsl_rcvd",
     "eqsl_qslrdate",
-    "app_wstxrust_contact_id",
+    "app_wsjtrust_contact_id",
 ];
 
 /// The fields written also without a value, of length 0 ('CL-010-23').
@@ -114,12 +114,12 @@ pub(crate) fn values(record: &ShackLogRecord) -> [Option<&str>; 40] {
         o(&r.qsl_rcvd_via),
         o(&r.eqsl_qsl_rcvd),
         o(&r.eqsl_qslrdate),
-        Some(r.app_wstxrust_contact_id.as_str()),
+        Some(r.app_wsjtrust_contact_id.as_str()),
     ]
 }
 
 /// The record whose fields `value` gives by name; absent where call, mode, 'qso_date',
-/// 'time_on', 'lotw_qsl_sent' or 'app_wstxrust_contact_id' has no value.
+/// 'time_on', 'lotw_qsl_sent' or 'app_wsjtrust_contact_id' has no value.
 pub(crate) fn from_values(value: impl Fn(&str) -> Option<String>) -> Option<ShackLogRecord> {
     Some(ShackLogRecord {
         call: value("call")?,
@@ -161,7 +161,7 @@ pub(crate) fn from_values(value: impl Fn(&str) -> Option<String>) -> Option<Shac
         qsl_rcvd_via: value("qsl_rcvd_via"),
         eqsl_qsl_rcvd: value("eqsl_qsl_rcvd"),
         eqsl_qslrdate: value("eqsl_qslrdate"),
-        app_wstxrust_contact_id: value("app_wstxrust_contact_id")?,
+        app_wsjtrust_contact_id: value("app_wsjtrust_contact_id")?,
     })
 }
 

@@ -1,5 +1,5 @@
 //! TC-022-003 'One run of the shack for its settings', verifying CL-005-01, over files of the
-//! form WstxSettings::SettingsFiles gives.
+//! form WsjtRustSettings::SettingsFiles gives.
 //!
 //! The files are written here from the SysmlModel: each member and each literal by the rule of
 //! SettingsFiles for names. The product's own FileStorage reads and keeps them, in a folder of
@@ -12,7 +12,7 @@ use std::path::Path;
 
 use common::json::{quoted, Json};
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 // ---------------------------------------------------------------------------------------------
 // The literals of each enumeration, as a file writes them.

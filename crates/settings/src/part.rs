@@ -1,4 +1,4 @@
-//! WstxSettings::ShackSettings: the part, its CodeSeams filled, and the items it takes.
+//! WsjtRustSettings::ShackSettings: the part, its CodeSeams filled, and the items it takes.
 
 use std::collections::VecDeque;
 
@@ -31,7 +31,7 @@ use crate::storage::{
 use crate::store::{self, Store};
 use crate::values::{DecodeDepth, RunDirectory, SavedPart};
 
-/// The ports, the bound attributes and the PC's means of WstxSettings::ShackSettings, filled
+/// The ports, the bound attributes and the PC's means of WsjtRustSettings::ShackSettings, filled
 /// by the entry point.
 pub struct SettingsSeams {
     /// ShackSettings::settingsPort, its answers.
@@ -54,7 +54,7 @@ pub struct SettingsSeams {
     pub random: Box<dyn RandomSeam>,
 }
 
-/// WstxSettings::ShackSettings.
+/// WsjtRustSettings::ShackSettings.
 ///
 /// Every request, reading, download, end of a keeping and elapsed timer is given to it by the
 /// entry point one after the other; what it sends goes out through its CodeSeams during the
@@ -172,7 +172,7 @@ impl ShackSettings {
 }
 
 impl ShackSettings {
-    /// WstxSettings::ShackSettings at the shack's start: takes what it kept at the end of the
+    /// WsjtRustSettings::ShackSettings at the shack's start: takes what it kept at the end of the
     /// last run, and sends the read of the AudioEndpoints of the list at the shack's start.
     pub fn new(mut seams: SettingsSeams) -> Self {
         let (directory, missing, unusable) = match seams.storage.named_directory() {

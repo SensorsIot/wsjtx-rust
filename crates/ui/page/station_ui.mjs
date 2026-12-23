@@ -1,4 +1,4 @@
-// WstxUI::StationUI on the page: BandActivity, RxFrequency and Controls, with the Waterfall of
+// WsjtRustUI::StationUI on the page: BandActivity, RxFrequency and Controls, with the Waterfall of
 // waterfall.mjs.
 
 import { buildAsking, buildProblems, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
@@ -37,7 +37,7 @@ const ACTIVITIES = Object.freeze([
 /** The activities whose QSO exchange stands beside the choice. */
 const WITH_EXCHANGE = Object.freeze(["field_day", "rtty"]);
 
-/** The ADIF enumeration Propagation Mode (WstxShack::OwnStation::propagationMode). */
+/** The ADIF enumeration Propagation Mode (WsjtRustShack::OwnStation::propagationMode). */
 const PROPAGATION_MODES = Object.freeze([
   "AS", "AUE", "AUR", "BS", "ECH", "EME", "ES", "F2", "FAI", "GWAVE", "INTERNET", "ION", "IRL",
   "LOS", "MS", "RPT", "RS", "SAT", "TEP", "TR",
@@ -139,7 +139,7 @@ export function buildStationUI(place, letter, act) {
   const bandActivity = buildBandActivity(bandPlace, {
     giveDxCall: (callsign) => give("dx_call_given", { station_letter: letter, callsign }),
     call: (met) => choose(met, false),
-    offerIgnore: (callsign, event) => offerIgnore(callsign, event),
+    offerChoices: (callsign, event) => offerChoices(callsign, event),
   });
   const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
   const rxFrequency = buildRxFrequency(rxPlace, (met) => choose(met, false));
@@ -158,14 +158,14 @@ export function buildStationUI(place, letter, act) {
   const bandSelect = select(
     { "data-act": "choose_band" },
     "Band",
-    "Chooses the band of this station's slice; the radio moves to its working frequency.",
+    "Chooses the band of this station's slice, or one working frequency of it; the radio moves there.",
   );
   bandSelect.addEventListener("change", () => {
-    const band = bandSelect.value;
+    const chosen = bandEntries().find((entry) => entry.text === bandSelect.value);
     showBand();
-    if (!band) return;
+    if (!chosen) return;
     isBandAsked = true;
-    give("choose_band", { band });
+    give("choose_band", chosen.request);
   });
   const modeSelect = select(
     { "data-act": "set_operating_mode" },
@@ -210,7 +210,7 @@ export function buildStationUI(place, letter, act) {
   setHelp(exchange, "The QSO exchange this station sends under Field Day or RTTY Roundup.");
   exchange.addEventListener("change", () => {
     const text = exchange.value.trim();
-    exchange.wstxShown = undefined;
+    exchange.wsjtRustShown = undefined;
     showActivity();
     const activity = value("special_activity");
     if (activity) giveActivity(activity, text === "" ? null : text);
@@ -322,19 +322,37 @@ export function buildStationUI(place, letter, act) {
     });
   }
 
-  function offerIgnore(callsign, event) {
-    const choice = button(
-      document,
-      `Ignore ${callsign}`,
+  /** The choices on a row while they are open; they stay as they were opened ('CL-037-05'). */
+  let rowChoices = null;
+  function offerChoices(callsign, event) {
+    const choice = (label, help, name, features) =>
+      button(document, `${label} ${callsign}`, help, { "data-act": name }, () => {
+        rowChoices.close();
+        give(name, features());
+      });
+    const ofWantedList = () => ({
+      collection: "wanted_list",
+      expected_revision: shackValue("wanted_list_revision"),
+    });
+    const isEntry = (shackValue("wanted_list") ?? []).some((entry) => entry.pattern === callsign);
+    const ignore = choice(
+      "Ignore",
       `Puts ${callsign} on the ignore list: Band Activity leaves it out.`,
-      { "data-act": "ignore_command" },
-      () => {
-        menu.close();
-        give("ignore_command", { ignore_entry: callsign, ignore: true });
-      },
+      "ignore_command",
+      () => ({ ignore_entry: callsign, ignore: true }),
     );
-    const menu = openOverlay(layer, { name: "ignore", question: true }, [choice]);
-    const panel = menu.element.firstChild;
+    const wanted = isEntry
+      ? choice("Not wanted", `Takes the entry ${callsign} off the shack's wanted list.`, "delete_entry", () => ({
+          ...ofWantedList(),
+          key: callsign,
+        }))
+      : choice("Wanted", `Puts ${callsign} on the shack's wanted list.`, "create_entry", () => ({
+          ...ofWantedList(),
+          // The settings set the moment it was added.
+          wanted: { pattern: callsign, added_utc_ms: 0 },
+        }));
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true }, [ignore, wanted]);
+    const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
     panel.style.left = `${Math.max(0, event.clientX - box.left)}px`;
@@ -484,12 +502,12 @@ export function buildStationUI(place, letter, act) {
       const txPower = value("tx_power");
       // A value given anew shows; one the operator types stays until then.
       const given = txPower ?? "";
-      const isTyping = document.activeElement === power && power.value !== power.wstxShown;
-      if (always || !isTyping || given !== power.wstxGiven) {
+      const isTyping = document.activeElement === power && power.value !== power.wsjtRustShown;
+      if (always || !isTyping || given !== power.wsjtRustGiven) {
         power.value = given;
-        power.wstxShown = given;
+        power.wsjtRustShown = given;
       }
-      power.wstxGiven = given;
+      power.wsjtRustGiven = given;
       power.placeholder = txPower === undefined ? NOT_KNOWN : "";
       showChoice(mode, modeChoices, value("propagation_mode") ?? (value("propagation_mode") === null ? "" : undefined));
       for (const control of [power, mode]) setDisabled(control, isAuto() ? AUTO_HOLDS : null);
@@ -528,7 +546,7 @@ export function buildStationUI(place, letter, act) {
           "ul",
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; drag the divider below it to set its height."),
-          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button offers to ignore it."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
           item("The offset fields: the wheel steps the offset; with Shift by ten."),
@@ -583,14 +601,31 @@ export function buildStationUI(place, letter, act) {
     return isHeldByAuto && isAuto() ? AUTO_HOLDS : null;
   }
 
-  function showBand() {
+  /** The entries of the band selector, one for each offer: its text, which no other entry has, and
+   * the features of the ChooseBand it gives. */
+  function bandEntries() {
     const offers = value("band_offers") ?? [];
-    const choices = offers.map((offer) => ({
-      value: offer.band,
-      text: offer.band,
-      off: offer.outside_radio ? `The radio cannot transmit on ${offer.band}` : undefined,
+    return offers.map((offer) => {
+      const { band, dial_frequency } = offer;
+      const isOnlyOne = offers.every((other) => other === offer || other.band !== band);
+      return isOnlyOne
+        ? { offer, text: band, request: { band } }
+        : { offer, text: `${band} · ${megahertz(dial_frequency)} MHz`, request: { band, dial_frequency } };
+    });
+  }
+
+  function showBand() {
+    const entries = bandEntries();
+    const choices = entries.map(({ offer, text }) => ({
+      value: text,
+      text,
+      off: offer.outside_radio ? `The radio cannot transmit on ${text}` : undefined,
     }));
-    showChoice(bandSelect, choices, value("band"), "no band");
+    const band = value("band");
+    // With no offer desired the band shows as an absent choice: as a value it could be that of the
+    // band's own entry, which must stay one that can be chosen.
+    const desired = entries.find(({ offer }) => offer.desired)?.text ?? (band === undefined ? undefined : null);
+    showChoice(bandSelect, choices, desired, band ?? "no band");
     setDisabled(bandSelect, isAuto() ? AUTO_HOLDS : null);
   }
 
@@ -629,10 +664,11 @@ export function buildStationUI(place, letter, act) {
     setDisabled(activitySelect, contest ? CONTEST_ACTIVITY : isAuto() ? AUTO_HOLDS : null);
     exchange.hidden = !WITH_EXCHANGE.includes(shownActivity);
     const given = value("qso_exchange") ?? "";
-    const isTyping = document.activeElement === exchange && exchange.value !== exchange.wstxShown;
+    const isTyping =
+    document.activeElement === exchange && exchange.value !== exchange.wsjtRustShown;
     if (!isTyping) {
       exchange.value = given;
-      exchange.wstxShown = given;
+      exchange.wsjtRustShown = given;
     }
     setDisabled(exchange, isAuto() ? AUTO_HOLDS : null);
     const special = value("special_activity");
@@ -795,8 +831,8 @@ export function buildStationUI(place, letter, act) {
     const band = value("band");
     const bandText = band === undefined ? NOT_KNOWN : band ?? "no band";
     const label = `${letter} · ${bandText} · ${txText() ?? `Tx ${NOT_KNOWN}`}`;
-    if (label === ui.wstxLabel) return;
-    ui.wstxLabel = label;
+    if (label === ui.wsjtRustLabel) return;
+    ui.wsjtRustLabel = label;
     ask(ui, "label", { letter, text: label });
   }
 
@@ -835,6 +871,7 @@ export function buildStationUI(place, letter, act) {
       showPeriod();
       return;
     }
+    if (isAuto()) rowChoices?.close();
     bandActivity.show(shown, shackShown);
     rxFrequency.show(shown, shackShown);
     waterfall.show(shown, shackShown, names);

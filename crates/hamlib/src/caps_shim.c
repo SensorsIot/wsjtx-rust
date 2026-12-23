@@ -1,13 +1,13 @@
 /* Reads the fields of struct rig_caps for which Hamlib has no function, by its own headers. */
 #include <hamlib/rig.h>
 
-int wstx_caps_timeout(const struct rig_caps *c) { return c->timeout; }
-int wstx_caps_rate_min(const struct rig_caps *c) { return c->serial_rate_min; }
-int wstx_caps_rate_max(const struct rig_caps *c) { return c->serial_rate_max; }
+int wsjt_rust_caps_timeout(const struct rig_caps *c) { return c->timeout; }
+int wsjt_rust_caps_rate_min(const struct rig_caps *c) { return c->serial_rate_min; }
+int wsjt_rust_caps_rate_max(const struct rig_caps *c) { return c->serial_rate_max; }
 
 /* Entry i of a range list: 0 receive list 1, 1 transmit list 1, 2 receive list 2, 3 transmit
    list 2. Returns 0 at the end of the list. */
-int wstx_caps_range(const struct rig_caps *c, int list, int i, double *low, double *high,
+int wsjt_rust_caps_range(const struct rig_caps *c, int list, int i, double *low, double *high,
                     uint64_t *modes)
 {
     const freq_range_t *ranges;
@@ -26,7 +26,7 @@ int wstx_caps_range(const struct rig_caps *c, int list, int i, double *low, doub
 }
 
 /* Every mode the filters of the model name. */
-uint64_t wstx_caps_filter_modes(const struct rig_caps *c)
+uint64_t wsjt_rust_caps_filter_modes(const struct rig_caps *c)
 {
     uint64_t modes = 0;
     int i;
