@@ -511,7 +511,7 @@ package WsjtRustShackLog {
 
     enum def ADIFaultKind {
         doc /* The kind of a fault of a file of a log import ('CL-010-18'). */
-        enum malformed { doc /* The value's tag has ":" but is no field's tag. */ }
+        enum malformed { doc /* The value's tag names its field but is no field's tag. */ }
         enum lengthMismatch { doc /* The length of the value's tag fits by no count. */ }
         enum unsupportedCharacter { doc /* The value has a control character. */ }
         enum fieldTooLong {
@@ -521,9 +521,7 @@ package WsjtRustShackLog {
             doc /* The record has no value of call, 'qso_date', 'time_on' or mode. */
         }
         enum invalidValue { doc /* The value is outside the limits for a file. */ }
-        enum repeatedField {
-            doc /* The record has another value of the field, which reads differently. */
-        }
+        enum repeatedField { doc /* The record has another value of the field. */ }
     }
 
     attribute def ADIFault {

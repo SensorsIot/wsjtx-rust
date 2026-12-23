@@ -293,16 +293,19 @@ package WsjtRustShackLogRequirements {
              "<", ">", "{", "}" and control characters. The end tags are "<eoh>" and "<eor>". A
              name and an end tag are read in either case. A tag begins at the last "<" before its
              ">"; a "<" that another "<" follows before the next ">" is text. Anything else between
-             "<" and ">" is a malformed tag when the text before its first ":" names a field of
-             ShackLogRecord, and gives that field a faulty value; otherwise it is text, as the tag
-             that ends a file of LoTW. What stands inside a value is no tag.
+             "<" and ">" is a malformed tag when it begins with the name of a field of
+             ShackLogRecord, in either case, and a character follows that is no letter, digit or
+             "_", as in "<call 6>", "<call:x>" and "<call:>"; it gives that field a faulty value.
+             Otherwise it is text, as "<call>" and the tag that ends a file of LoTW,
+             "<APP_LoTW_EOF>". What stands inside a value is no tag.
              What stands before an "<eoh>", from the start of the file or from the end tag before
              it, is a header, whether or not the file begins with a tag; a file without "<eoh>" has
              none. Nothing of a header is a record or has an entry. The first programid of a
              header, also an empty or a faulty one, counts for the records after it up to the next
-             header; a header without one has none for them. A record ends with "<eor>"; only an
-             "<eor>" with neither a field's tag nor a malformed tag since the last end tag ends
-             none. Text outside values is a comment and is ignored, whatever characters it has.
+             header; a header without one has none for them. A record ends with "<eor>"; an "<eor>"
+             ends none only when nothing but white space stands between it and the end tag before
+             it or the start of the file. Text outside values is a comment, whatever characters it
+             has, and is otherwise ignored.
              A length counts bytes of the file or characters. For each value the first of these
              counts that applies is taken, and the order counts: a file that counts bytes can look
              right by characters, since a blank is swallowed unseen.
@@ -310,15 +313,16 @@ package WsjtRustShackLogRequirements {
              or the end of the file.
              2. The count in characters, on the same condition.
              3. The count in bytes, when white space follows the value directly and the value holds
-             neither an end tag nor a field's tag; the text after it is a comment.
+             no field's tag; the text after it is a comment.
              4. The count in characters, on the conditions of 3.
-             A count that ends inside a character or beyond the end of the file does not apply. For
-             the records of programid WSJTRUST, the shack log's own export, 2 and 4 alone are
-             tried. Reading goes on at the next tag after the value, or, when none applies, after
-             the field's own tag.
+             No count applies that ends inside a character or beyond the end of the file, or whose
+             value would hold an end tag, so that no value swallows a QSO. For the records of
+             programid WSJTRUST, the shack log's own export, 2 and 4 alone are tried, and 2 applies
+             also to a value that holds an end tag. Reading goes on at the next tag after the
+             value, or, when none applies, after the field's own tag.
              A field ShackLogRecord does not name is ignored, whatever is wrong with it; its length
-             is read as that of any other. A value is empty when its length is 0 and a count applies
-             to it; an empty value counts as none.
+             is read as that of any other, and so is that of a field of a header. A value is empty
+             when its length is 0 and a count applies to it; an empty value counts as none.
              A value has these faults, and a faulty one is corrected fault by fault in this order,
              what results being judged for the next; its first fault names it. Every two
              neighbouring faults can both apply to one value.
@@ -340,23 +344,23 @@ package WsjtRustShackLogRequirements {
              A value that is still faulty after that, or empty, has no reading.
              The limits for a file, whose letters are A to Z in either case: call,
              'station_callsign' and operator 1 to 32 letters, digits and "/"; a grid a Maidenhead
-             locator of 2, 4, 6 or 8 characters; mode and submode 1 to 32 letters, digits and "-"; a
-             signal report at most 16 characters; a date a day of the calendar from 1930 on; a time
-             HHMM or HHMMSS; band and 'prop_mode' of their ADIF enumerations in either case; freq,
-             'freq_rx' and 'tx_pwr' decimals above 0; 'app_wsjtrust_contact_id' a UUID once in lower
-             case; the statuses and the via of a QSL as ShackLogRecord says. 'comment', name, stx,
-             'stx_string', srx, 'srx_string', 'contest_id', 'class', 'arrl_sect', 'state',
-             'sat_name' and 'sat_mode' take any value, also with white space around it. Letters
-             beyond ASCII are kept wherever these limits allow them.
-             What defines a QSO is its call, 'qso_date', 'time_on' and mode, the four. Every value
-             of one of the four in a record that is not empty must have a reading, and all of them
-             must read the same without regard to letter case; the first is taken, and each one
-             corrected has an entry in ImportResult::faults. Otherwise, or when one of the four has
-             no value, the import is refused (qsoUnreadable), so that two QSOs run together by a
-             lost "<eor>" never become one. ImportRefused::fault is that of the first such record in
-             the file and in it of the first such one of the four, in their order: the fault of its
-             first value without a reading, else repeatedField, or missingRequiredField when it has
-             no value.
+             locator of 2, 4, 6 or 8 characters; mode and submode 1 to 32 characters of printable
+             ASCII with no blank at either end, as "OLIVIA 8/250"; a signal report at most 16
+             characters; a date a day of the calendar from 1930 on; a time HHMM or HHMMSS; band and
+             'prop_mode' of their ADIF enumerations in either case; freq, 'freq_rx' and 'tx_pwr'
+             decimals above 0; 'app_wsjtrust_contact_id' a UUID once in lower case; the statuses and
+             the via of a QSL as ShackLogRecord says. 'comment', name, stx, 'stx_string', srx,
+             'srx_string', 'contest_id', 'class', 'arrl_sect', 'state', 'sat_name' and 'sat_mode'
+             take any value, also with white space around it. Letters beyond ASCII are kept
+             wherever these limits allow them.
+             What defines a QSO is its call, 'qso_date', 'time_on' and mode, the four. Of each of
+             the four a record must have exactly one value that is not empty, and that value a
+             reading, which is taken, with an entry in ImportResult::faults when it was corrected.
+             Otherwise the import is refused (qsoUnreadable), so that two QSOs run together by a
+             lost "<eor>" never become one, not even with the same four. ImportRefused::fault is
+             that of the first such record in the file and in it of the first such one of the four,
+             in their order: the fault of its first value without a reading, else repeatedField, or
+             missingRequiredField when it has no value.
              Of every other field the first value with a reading is taken, with an entry when it
              was corrected. Every other value of it that is not empty is left out: one without a
              reading with an entry of its fault, one that reads differently from the value taken
