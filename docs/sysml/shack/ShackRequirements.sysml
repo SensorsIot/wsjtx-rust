@@ -186,9 +186,14 @@ package WsjtRustShackRequirements {
              progress is halted and not logged; it keeps everything else for the shack's run: its
              band, its OperatingMode, its operating strategy, Auto's switch and its
              StationUI. When the slice of its letter is attached again, it is active again.
-             From the start on the radio controller finds the radio, opens the slices up to the
-             slice count, attaches each to the station of its letter and keeps the radio link by
-             itself ('CL-008-04'). At a change of the radio settings ('CL-005-02') every station is
+             A start that nothing refuses brings the shack into service only while the settings ask
+             nothing (settingsQuestion none, 'CL-005-24'). Until then (awaitingSettings of life) no
+             radio is searched, no radio link is made, nothing is set at a radio and nothing
+             transmits, a Tune among it, while the operator link serves its pages. After another
+             directory is named for the next start the shack waits until it is closed.
+             From when it is in service on the radio controller finds the radio, opens the slices
+             up to the slice count, attaches each to the station of its letter and keeps the radio
+             link by itself ('CL-008-04'). At a change of the radio settings ('CL-005-02') every station is
              as one whose slice is gone until the radio controller has connected anew and attached
              its slice. While no radio is named and the radio controller finds none (noRadio), the
              stations stay in startup and the ShackUI asks the operator to choose the radio
@@ -196,9 +201,9 @@ package WsjtRustShackRequirements {
              Nothing the shack does keys the radio: not its start, a radio link that comes back
              or a slice attached again. A station transmits only by a QSO start or a Tune (life of
              OwnStation).
-             In service, the shack ends itself only at a confirmed closing: the operator's, or the
-             end of the PC's session. An end of the process from outside, its console closed or
-             interrupted (Ctrl+C) or the process ended by force, is not covered: this rule
+             In awaitingSettings and in service, the shack ends itself only at a confirmed closing:
+             the operator's, or the end of the PC's session.
+             An end of the process from outside, its console closed or interrupted (Ctrl+C) or the process ended by force, is not covered: this rule
              promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
              browser, also the last one open, never ends the shack: it stays in service, and its
              stations go on with what they do, a QSO, a transmission and Auto included. The shack
@@ -241,7 +246,7 @@ package WsjtRustShackRequirements {
             what = "by which means the PC shows the log file read error, as long as the operator "
                 + "sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -287,6 +292,26 @@ package WsjtRustShackRequirements {
             }
         }
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
+        enum def SettingsAsked {
+            doc /* Whether the settings ask at the start, and what comes while they do. */
+            enum notAsked;
+            enum created {
+                doc /* Before the CreateSettings no radio is searched, no radio link is made and
+                       nothing goes to the radio; after it the shack is in service. */
+            }
+            enum closedWhileAsked {
+                doc /* The operator's confirmed closing: the shack ends without having been in
+                       service; its run: linkAtEnd missing. */
+            }
+            enum pcEndsWhileAsked {
+                doc /* The end of the PC's session: as closedWhileAsked; its run: closeAnswer pcEnds
+                       linkAtEnd missing. */
+            }
+            enum haltWhileAsked {
+                doc /* An Emergency halt: every station is given its halt and the question stays;
+                       after the CreateSettings the shack is in service. */
+            }
+        }
         in shackStart : ShackStart default ShackStart::alone {
             ref :> shack.startRefusal; ref :> shack.shackLog.logFileRead; }
         in radioAt : RadioAt default RadioAt::found {
@@ -309,6 +334,23 @@ package WsjtRustShackRequirements {
             doc /* A station hands over a CompletedQSO and a changed StationRecord as it shuts down.
                    */
             ref :> shack.shackLog.completedQSOPort.completedQSO; ref :> shack.stations.record; }
+        in settingsAsked : SettingsAsked default SettingsAsked::notAsked {
+            ref :> shack.settings.settingsQuestion; ref :> shack.life;
+            ref :> shack.shackInService; ref :> shack.haltRequestPort.emergencyHaltRequest; }
+        assert constraint askedAfterAStartNotRefused {
+            settingsAsked == SettingsAsked::notAsked or shackStart == ShackStart::alone }
+        assert constraint closedByWhomWhileAsked {
+            (settingsAsked != SettingsAsked::closedWhileAsked
+                or closeAnswer == CloseAnswer::confirmed)
+                and (settingsAsked != SettingsAsked::pcEndsWhileAsked
+                    or closeAnswer == CloseAnswer::pcEnds) }
+        assert constraint neverInService {
+            (settingsAsked != SettingsAsked::closedWhileAsked
+                and settingsAsked != SettingsAsked::pcEndsWhileAsked)
+                or (sliceEvent == SliceEvent::noEvent
+                    and closedUnconfirmed == ClosedUnconfirmed::nothing
+                    and linkAtEnd == LinkAtEnd::missing and not lotwUploading
+                    and not handedOverLast) }
         objective { verify 'CL-005-09'; }
     }
 

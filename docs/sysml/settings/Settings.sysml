@@ -176,9 +176,10 @@ package WsjtRustSettings {
         attribute shackId : String {
             doc /* The shack's own id: seven lower-case hexadecimal digits drawn at random at each
                    start at which the part shackSettings counts as never kept ('CL-005-01'), also
-                   where another part is kept, and from the next keeping of shackSettings on kept
-                   with it; changed by no request ('CL-005-02'). It tells the shack from another of
-                   the same callsign ('CL-039-27'). */
+                   where another part is kept, and from the next keeping of shackSettings on, that
+                   of a CreateSettings ('CL-005-24') among them, kept with it; changed by no request
+                   ('CL-005-02'). It tells the shack from another of the same callsign
+                   ('CL-039-27'). */
             @CoderChoice { what = "when shackId is kept"; }
         }
         attribute settingsDirectory : String[0..1] {
@@ -188,10 +189,16 @@ package WsjtRustSettings {
                    change itself writes them there ('CL-005-02'), unless it names the missing
                    directory ('CL-005-01'). Absent, or an absolute path of a directory as the PC's
                    operating system takes it; an empty text and a relative path are outside its
-                   rule. */
+                   rule. A change of it while settingsQuestion is not none writes no settings
+                   ('CL-005-24'). */
         }
         attribute runDirectory : RunDirectory {
             doc /* The settings own it ('CL-005-01'); the shack log reads it. */
+        }
+        attribute settingsQuestion : SettingsQuestion {
+            doc /* Whether the settings wait for the operator's word before they write new settings
+                   ('CL-005-24'). The settings own it; the shack comes into service only while it is
+                   none ('CL-005-09'). Not kept. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
@@ -217,7 +224,8 @@ package WsjtRustSettings {
         }
         attribute revision : Integer default 0 {
             doc /* The count of the changes of the settings taken, kept with them; 0 while they
-                   were never kept ('CL-005-07'). */
+                   were never kept ('CL-005-07'), but for a change of settingsDirectory that writes
+                   no settings ('CL-005-01', 'CL-005-24'). */
         }
         attribute strategiesRevision : Integer default 0 {
             doc /* The count of the changes of the operator's operating strategies taken, as
@@ -509,6 +517,7 @@ package WsjtRustSettings {
         bind settingsPort.stationUIShown = stationUIShown;
         bind settingsPort.settingsDirectory = settingsDirectory;
         bind settingsPort.runDirectory = runDirectory;
+        bind settingsPort.settingsQuestion = settingsQuestion;
         bind settingsPort.displaySettings = displaySettings;
         bind settingsPort.pskSpotsRead = pskSpotsRead;
         bind settingsPort.pskSpotsUsed = pskSpotsUsed;
@@ -573,6 +582,22 @@ package WsjtRustSettings {
         assert constraint missingNamed { not missing or size(path) == 1 }
     }
 
+    enum def SettingsQuestion {
+        doc /* What the settings ask at a start whose directory holds no settings
+               ('CL-005-24'). */
+        enum none {
+            doc /* Nothing: the settings are there, or their directory is missing. */
+        }
+        enum open {
+            doc /* The directory of this run holds no settings, and the operator has not
+                   answered. */
+        }
+        enum otherDirectoryNamed {
+            doc /* The operator has named the directory the next start uses; this run writes no
+                   settings. */
+        }
+    }
+
     port def SettingsPort {
         doc /* Written from the settings' side: the values and the answers go out, the requests
                come in. The parts that use them use the conjugate.
@@ -627,6 +652,7 @@ package WsjtRustSettings {
         out attribute stationUIShown : String[0..1];
         out attribute settingsDirectory : String[0..1];
         out attribute runDirectory : RunDirectory;
+        out attribute settingsQuestion : SettingsQuestion;
         out attribute displaySettings : DisplaySettings;
         out attribute pskSpotsRead : Boolean;
         out attribute pskSpotsUsed : Boolean;
@@ -656,6 +682,10 @@ package WsjtRustSettings {
         in item listAudioEndpoints : ListAudioEndpoints {
             doc /* The operator's request to read the AudioEndpoints of the PC anew. */
         }
+        in item createSettings : CreateSettings {
+            doc /* The operator's or an agent's request to write new settings, over shackSettingsUI
+                   only ('CL-005-07'). */
+        }
         in item saveShack : SaveShack {
             doc /* A change of the settings that a part asks for. */
         }
@@ -678,6 +708,11 @@ package WsjtRustSettings {
 
     abstract item def SettingsRequest {
         doc /* A request to the settings, which they answer once (SettingsPort). */
+    }
+
+    item def CreateSettings :> SettingsRequest {
+        doc /* Write new settings, with the values of a first start, into the directory of this
+               run ('CL-005-24'). */
     }
 
     item def SaveShack :> SettingsRequest {
@@ -1009,10 +1044,19 @@ package WsjtRustSettings {
 
     enum def SettingsFailure {
         doc /* Why a request failed: it cannot be kept; a fetch failed; a fetched text does not
-               read as a CountryFile. */
+               read as a CountryFile; or a reason of 'CL-005-24'. */
         enum storageUnavailable;
         enum downloadFailed;
         enum invalidCountryFile;
+        enum settingsNotCreated {
+            doc /* This run has no settings yet, so nothing can be kept. */
+        }
+        enum settingsFound {
+            doc /* A CreateSettings found settings in the directory of this run. */
+        }
+        enum directoryNotFound {
+            doc /* The directory named does not exist or cannot be read. */
+        }
     }
 
     enum def SavedPart {
