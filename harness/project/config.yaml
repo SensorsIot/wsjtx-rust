@@ -35,9 +35,7 @@ simulator_runs:
     port: COM5
     baud: 115200
     environment:
-      WSTX_TEST_CABLE_PLAY: "{0.0.0.00000000}.{4d5fb186-5a33-4695-bfb4-517612a763e4}"     # Hi-Fi Cable Input
       WSJT_RUST_TEST_CABLE_PLAY: "{0.0.0.00000000}.{4d5fb186-5a33-4695-bfb4-517612a763e4}"     # Hi-Fi Cable Input
-      WSTX_TEST_CABLE_RECORD: "{0.0.1.00000000}.{32b4573e-3297-4e5a-941f-8834e7d0c729}"   # Hi-Fi Cable Output
       WSJT_RUST_TEST_CABLE_RECORD: "{0.0.1.00000000}.{32b4573e-3297-4e5a-941f-8834e7d0c729}"   # Hi-Fi Cable Output
   band:
     mcp: harness/project/mcp/station.json
@@ -48,9 +46,7 @@ simulator_runs:
     prepare: {seed: 1, population: 6, dut_call: K1ABC, dut_continent: NA, caller_count: 1, background: true,
               noise_enabled: true}
     environment:
-      WSTX_TEST_BAND_RECORD: "{0.0.1.00000000}.{32b4573e-3297-4e5a-941f-8834e7d0c729}"    # Hi-Fi Cable Output
       WSJT_RUST_TEST_BAND_RECORD: "{0.0.1.00000000}.{32b4573e-3297-4e5a-941f-8834e7d0c729}"    # Hi-Fi Cable Output
-      WSTX_TEST_BAND_PLAY: "{0.0.0.00000000}.{a1f4b91b-2229-4544-8766-2143cdfefb8a}"      # CABLE Input
       WSJT_RUST_TEST_BAND_PLAY: "{0.0.0.00000000}.{a1f4b91b-2229-4544-8766-2143cdfefb8a}"      # CABLE Input
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
@@ -83,7 +79,7 @@ parts:
   shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, fixtures/]
   tools: [tools/]
   workspace: [Cargo.toml, Cargo.lock]
-  repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md]
+  repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md, docs/user/]
 model:
   paths: [docs/sysml/, tools/sysml/architecture-oracle.json]
   needs: [docs/sysml/needs/]
@@ -97,7 +93,7 @@ model:
   oracle: tools/sysml/architecture-oracle.json
   retired: docs/WSTX Rust FSD.md
   marks: WstxMarks
-  variables: WSTX_
+  variables: WSJT_RUST_
   spellings: {treat73AsCQ: treat_73_as_cq, onePlusPer3000Km: one_plus_per_3000_km, onePlusPer500KmUp: one_plus_per_500_km_up}
   code: {rust: server/src, javascript: client}
   sources: [client, crates, server, tests]
