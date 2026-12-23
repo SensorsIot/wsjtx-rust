@@ -221,10 +221,9 @@ package WsjtRustSettingsRequirements {
              ('CL-005-19') names, and the dataDirectory while there is no such file or it
              cannot be used. SettingsFiles gives the form of the files, when the small file cannot
              be used, and the name of a part kept aside.
-             A missing directory is one the small file names at the start, be it the dataDirectory
-             by its path, and that does not exist or cannot be read then. The settings
-             give the directory they took and whether it is missing (runDirectory), the same for
-             the whole run.
+             A missing directory is one the small file names at the start and that does not exist or
+             cannot be read then. The settings give the directory they took and whether it is
+             missing (runDirectory), the same for the whole run.
              Settings that the settingsDirectory does not hold count as never kept, and with a
              missing directory all settings do. Without one each part counts by itself: one whose
              file cannot be read for any other reason than that it is not there is a kept part that
@@ -275,12 +274,11 @@ package WsjtRustSettingsRequirements {
              short name, a mapped drive).
              Where it names the missing directory, it is kept in the small file alone, whatever
              that directory holds and whether it is there or not, and fails, as 'CL-005-02' says,
-             only where the small file cannot be written or taken away.
+             only where the small file cannot be written.
              Where it names another directory, 'CL-005-02' holds for it as in any run, but that
              nothing is kept in the directory the settings are in now, the missing one.
              In the missing directory by its own path the settings write, create, rename and
-             remove none of their files for the whole run, but for the small file and its copy
-             ('CL-005-21') where the dataDirectory is the missing one.
+             remove none of their files for the whole run.
              The change taken raises revision as every change does ('CL-005-07'). The raised value
              is kept only where this change writes the settings; otherwise the next start has the
              revision as it finds it kept, 0 where none is. The rest of the run goes on by this
