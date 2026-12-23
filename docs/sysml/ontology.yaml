@@ -388,8 +388,8 @@ ShackTime:
   for: "All stations cut, decode and send their periods on the time the band keeps, also when
     the PC clock is off, without ever setting the PC clock."
   limits: "One for the shack: every reader gets the same time at once and keeps no time of its
-    own; only a UI counts its seconds on for show. The shack time is given also while not synchronized; whether to act on it is the
-    reader's rule."
+    own; only a UI counts its seconds on for show. The shack time is given also while not
+    synchronized; whether to act on it is the reader's rule."
   specializes: [twin]
   has: [clockCorrection, ShackTimeCondition]
   not: [PCClock]

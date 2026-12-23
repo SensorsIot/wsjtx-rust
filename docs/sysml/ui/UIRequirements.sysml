@@ -25,11 +25,10 @@ package WsjtRustUIRequirements {
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
              The other is the seconds a UI counts by itself between two values of their owner, by
-             the time passed since the last one came: the shack time runs on (CL-010-31); the rest
-             of the Tune (tuneRemainingSeconds, CL-037-04) and the wait to the next attempt at the
-             radio link (retryAfterMs, CL-037-02) run down, not below 0. The next value stands in
-             its place at once. A value that is stale ('CL-003-04') or not given does not run, and
-             the period bar stays as given (CL-010-14).
+             the time passed since the last one came: the shack time runs on (CL-010-31), and the
+             rest of the Tune (tuneRemainingSeconds, CL-037-04) runs down, not below 0. The next
+             value stands in its place at once. A value that is stale ('CL-003-04') or not given
+             does not run, and the period bar stays as given (CL-010-14).
              A refusal of a request shows in words in the result line until the next request; a
              request taken shows nothing more there. A text of the station, a callsign or a
              message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
@@ -1030,13 +1029,15 @@ package WsjtRustUIRequirements {
              before stays shown, stale. For a list is saved whole, so that a change made on values
              not given or old would overwrite another's.
              What is typed in a tab and not given stays while Settings is open, also while another
-             tab is shown and over a new socket; a close of Settings drops it.
+             tab is shown and over a new socket; a close of Settings drops it, and a text typed in
+             a row of a list goes with its row.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request. A refusal shows its reason at the field it
              names, and one that comes while another tab is shown shows above the tabs too, with
-             the name of its tab; a change refused while something that uses its value runs
+             the name of its tab; one that comes after Settings is closed shows in the ShackUI's
+             result line (CL-010-16); a change refused while something that uses its value runs
              ('CL-119-09') says what runs. A value shows as changed once the settings give it.
              A field that takes a number gives nothing for a text that is no number, nor for an
              empty text where the value cannot be absent, and its refusal says '<label> must be a
@@ -1391,9 +1392,8 @@ package WsjtRustUIRequirements {
         enum def SecondsShown {
             enum asGiven;
             enum counted {
-                doc /* Between two values the shack time runs on and the wait to the next attempt
-                       runs down, not below 0; the next value takes its place, and a stale one
-                       stands still; its run: problem radioNotReady. */
+                doc /* Between two values the shack time runs on; the next value takes its place,
+                       and a stale one stands still. */
             }
         }
         in slicesOffered : Integer default 1 {
@@ -1418,8 +1418,7 @@ package WsjtRustUIRequirements {
             ref :> shackUI.transmitterStatusPort.warnings; }
         in clicked : EntryClicked default EntryClicked::notClicked { ref :> shackUI; }
         in seconds : SecondsShown default SecondsShown::asGiven {
-            ref :> shackUI.timeConditionPort.currentTimeMs;
-            ref :> shackUI.transmitterStatusPort.retryAfterMs; }
+            ref :> shackUI.timeConditionPort.currentTimeMs; }
         objective { verify 'CL-010-31'; verify 'CL-010-07'; verify 'CL-010-16'; }
     }
 
