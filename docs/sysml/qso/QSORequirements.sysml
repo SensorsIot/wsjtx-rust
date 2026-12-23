@@ -1080,15 +1080,15 @@ package WsjtRustQSORequirements {
         require 'CL-024-04' { in :>> qso = qso; }
         @DiffersFromSource {
             what = "WSJT-X halts the transmission when the other station answers another station "
-                + "within 50 Hz of the Tx (stopTolerance in DecodedMessageReaction.cpp); the "
-                + "station goes on with the QSO and keeps its Tx offset ('CL-010-11').";
+                + "within 50 Hz of the Tx (stopTolerance in DecodedMessageReaction.cpp); the QSO "
+                + "goes on and asks for no Tx offset ('CL-010-11').";
         }
         @DiffersFromSource {
             what = "WSJT-X moves its Tx frequency onto the station called unless Hold Tx is on or "
                 + "his message is to the operator's callsign, and keeps it also on his signal; a "
                 + "start with a station takes the Tx offset clear of his signals ('CL-010-11').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-009'> 'Offsets, Hold Tx and Call 1st' {
@@ -1122,13 +1122,13 @@ package WsjtRustQSORequirements {
             enum clearOfTx;
             enum withinClearanceOfTx {
                 doc /* His signal is within the clearance of the current Tx offset: at a start Hold
-                       Tx moves it to the nearest candidate clear of him, and when he becomes busy
-                       it stays; its runs: holdTxOn true, and trigger otherStationBusy. */
+                       Tx moves it to the nearest candidate clear of him; its run: holdTxOn true.
+                       */
             }
             enum twoSignals {
-                doc /* Two signals of his in his newest period, one clear of the current Tx
-                       offset and one within its clearance: the Tx offset moves clear of both; its
-                       run: holdTxOn true. */
+                doc /* Two signals of his in the period of the received message, one clear of the
+                       current Tx offset and one within its clearance: the Tx offset moves clear of
+                       both; its run: holdTxOn true. */
             }
         }
         in trigger : OffsetTrigger default OffsetTrigger::selection {

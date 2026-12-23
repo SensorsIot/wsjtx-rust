@@ -1232,9 +1232,9 @@ txOffset:
   for: "The station transmits where the band is free or where its QSO needs, and stays there
     until it is moved."
   limits: "Transmit owns it; each station has its own, kept in its StationRecord. The QSO
-    (a start with a station unless Hold Tx is on, the Hound), the waterfall's Shift-click and Auto
-    ask for a change; transmit takes it within its range. Under Auto, Auto chooses it among the
-    free slots and a start does not move it."
+    (a start with a station, with Hold Tx on only off his signals; the Hound), the waterfall's
+    Shift-click and Auto ask for a change; transmit takes it within its range. Under Auto, Auto
+    chooses it among the free slots and a start does not move it."
   source: "WSJT-X (Tx frequency)"
 
 FreeSlot:
