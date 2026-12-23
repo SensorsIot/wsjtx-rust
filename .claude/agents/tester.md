@@ -31,7 +31,7 @@ hooks:
 <!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
 <!-- source harness/general/core/skills/outside-thing-testing/SKILL.md sha256=cecda90efaff4acd8b2e2dcfee6e6269965dc133ef51753d71c3987ed52f36fd -->
 <!-- source harness/project/docs/Skills.md sha256=a3a26f9e0f7c87f77c9852db7c44473be731257d5d10688e9845e0a4827ddbb1 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=e6289000b2032ea1f55977ea588ed2c753487e2c2a0d2ecf5890ee8f7a14022a -->
+<!-- source harness/general/core/docs/2-factory.md sha256=854a557c94904809a208e04814845c4550b9c329d2c694644eee492de52b494a -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=cfe9fd98eb96a9fc79ef451fd1d112921c63f43f74d4856587d75c824fe94ab4 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=9ae50686bf7ab8b0fdb9312055aab9f40c32c22c7156dbd659d921024cfc771d -->
@@ -81,7 +81,8 @@ the tests of each VerificationCase.
   unchanged. Any change invalidates evidence with unknown dependencies. A program records
   and compares the simulator's identity: its build, effective configuration and the outside
   inputs that can change a result. A version number alone is none. Unknown or changed
-  identity bars reuse. A fresh result counts with
+  identity bars reuse, except in the visit of the bay it ran in; an output refused for its form
+  alone does not end that visit while the commit stays. A fresh result counts with
   confirmed preparation. Repair FlakyResults before counting them.
   The tester runs only OutsideThing VerificationCases lacking valid evidence or requiring a RealDevice
   by issue. Skip an empty visit. The reviewer independently checks tests against the diff.
@@ -597,4 +598,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=778a6c09bda1651159648a70cb490a7fae84366538adf9a562a783fc03e683fc -->
+<!-- harness-agent-v1 sha256=a92be2ed5c3abd6c0f0358997ca65bece79c5c205b9a37da60e71aa1c4934483 -->

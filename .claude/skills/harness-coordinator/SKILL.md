@@ -13,7 +13,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/project/docs/Skills.md sha256=a3a26f9e0f7c87f77c9852db7c44473be731257d5d10688e9845e0a4827ddbb1 -->
 <!-- source harness/general/core/docs/1-principal.md sha256=74261ecd090021c8fb39318f2ccf062b4348cd650030fcc9176ca1fdb0a1565e -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=e6289000b2032ea1f55977ea588ed2c753487e2c2a0d2ecf5890ee8f7a14022a -->
+<!-- source harness/general/core/docs/2-factory.md sha256=854a557c94904809a208e04814845c4550b9c329d2c694644eee492de52b494a -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=cfe9fd98eb96a9fc79ef451fd1d112921c63f43f74d4856587d75c824fe94ab4 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=9ae50686bf7ab8b0fdb9312055aab9f40c32c22c7156dbd659d921024cfc771d -->
@@ -219,7 +219,8 @@ and in the repository, so it can stop and start at any time without losing work.
   unchanged. Any change invalidates evidence with unknown dependencies. A program records
   and compares the simulator's identity: its build, effective configuration and the outside
   inputs that can change a result. A version number alone is none. Unknown or changed
-  identity bars reuse. A fresh result counts with
+  identity bars reuse, except in the visit of the bay it ran in; an output refused for its form
+  alone does not end that visit while the commit stays. A fresh result counts with
   confirmed preparation. Repair FlakyResults before counting them.
   The tester runs only OutsideThing VerificationCases lacking valid evidence or requiring a RealDevice
   by issue. Skip an empty visit. The reviewer independently checks tests against the diff.
@@ -922,4 +923,4 @@ factor  (modelling)
   is: One thing that a VerificationCase changes from run to run. It has a set of values, and one of them is the base value - the most common one in use.
   for: The runs of a VerificationCase follow from its factors and are not listed - one run with every base value, and one run for each other value of each factor.
 
-<!-- harness-forwarder-v1 sha256=b6564e230de4eeea102cbc7156f77d6c137b054567be6c79a69ddc6591e171a4 -->
+<!-- harness-forwarder-v1 sha256=cf6b66c136f4fdd32586adbdd8b241447d209f6a6b6ee55d296ae516b114a4fd -->
