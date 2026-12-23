@@ -35,9 +35,9 @@ package WsjtRustNeeds {
              ShackUI; every station is then shut down. No console window offers another end
              ('CL-005-23').
              When the program is started again on the same PC, the program started second opens
-             the page of the first shack, and the program started second ends (otherShack); the
-             first shack goes on. Once the first shack has gone, the program started second goes
-             on as an ordinary start ('CL-005-22'). */
+             the page of the first shack, or tells the operator why not, and ends (otherShack);
+             the first shack goes on. Where the first shack has gone before that, the program
+             started second goes on as an ordinary start ('CL-005-22'). */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-22' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-23' { in :>> shack = shack; }

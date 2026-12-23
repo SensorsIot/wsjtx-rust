@@ -380,10 +380,10 @@ package WsjtRustShack {
             entry; then startup;
             state startup {
                 doc /* The starting shack finds whether another shack holds the PC. While one does,
-                       the starting shack opens the page of that other shack and ends, or waits
-                       ('CL-005-22'). Once the PC is free, it waits for the shack log's read at its
-                       start ('CL-005-09'), and it and its stations take up the state they kept
-                       ('CL-045-04'). */
+                       the starting shack waits, and ends once it has opened that shack's page for
+                       the operator or told him why not ('CL-005-22'). Once it holds the PC itself,
+                       it waits for the shack log's read at its start ('CL-005-09'), and it and its
+                       stations take up the state they kept ('CL-045-04'). */
             }
             state inService {
                 doc /* The shack works with its stations: the radio controller finds the radio and
