@@ -374,7 +374,8 @@ package WsjtRustShackRequirements {
             }
         }
         in shackThatRuns : ShackThatRuns default ShackThatRuns::inService {
-            doc /* The shack that runs at the second start. In every run it goes on as it was. */
+            doc /* The shack that runs at the second start. In every run it does what it does
+                   without a second start. */
             ref :> shack.startRefusal; ref :> shack.life; ref :> shack.shackEndLimits; }
         in pageOpens : Boolean default true {
             doc /* Edge or the default browser can be started on the PC. */
