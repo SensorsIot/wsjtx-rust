@@ -473,6 +473,15 @@ package WsjtRustShackLog {
             doc /* The file's present records that gave the record there a confirmation it did
                    not have; two that give one record a confirmation count two. */
         }
+        attribute valuesCorrected : Integer {
+            doc /* The entries of faults with a takenValue. */
+        }
+        attribute valuesLeftOut : Integer {
+            doc /* The entries of faults without a takenValue. */
+        }
+        attribute faults : ADIFault[0..*] ordered {
+            doc /* What was corrected or left out, in the order of the file. */
+        }
     }
 
     item def ImportRefused {
@@ -482,10 +491,11 @@ package WsjtRustShackLog {
             doc /* The first reason that applies, in the order of 'CL-010-18'. */
         }
         attribute fault : ADIFault[0..1] {
-            doc /* The fault of its file; absent for any other reason. */
+            doc /* The fault for which a QSO of its file cannot be read; absent for any other
+                   reason. */
         }
         assert constraint oneCause {
-            (reason == ImportRefusalReason::fileFault) == (size(fault) == 1)
+            (reason == ImportRefusalReason::qsoUnreadable) == (size(fault) == 1)
         }
     }
 
@@ -493,40 +503,50 @@ package WsjtRustShackLog {
         doc /* Why a LogImport was refused ('CL-010-18'). */
         enum shackClosing { doc /* It came after ShackEnds. */ }
         enum autoOn { doc /* Auto is on at a station ('CL-119-09'). */ }
-        enum fileFault { doc /* Its file has a fault. */ }
+        enum notADIF { doc /* Its file has neither an "<eoh>" nor an "<eor>". */ }
+        enum cutOff { doc /* Its file has a QSO or a tag without its end. */ }
+        enum qsoUnreadable { doc /* What defines a QSO of its file cannot be read. */ }
         enum writeError { doc /* Its change met a write error ('CL-010-23'). */ }
     }
 
     enum def ADIFaultKind {
         doc /* The kind of a fault of a file of a log import ('CL-010-18'). */
-        enum malformed;
-        enum lengthMismatch;
-        enum unsupportedCharacter;
-        enum fieldTooLong;
-        enum missingRequiredField;
-        enum invalidValue;
+        enum malformed { doc /* The value's tag has ":" but is no field's tag. */ }
+        enum lengthMismatch { doc /* The length of the value's tag fits by no count. */ }
+        enum unsupportedCharacter { doc /* The value has a control character. */ }
+        enum fieldTooLong {
+            doc /* The value is longer than LogLimits::fieldCharactersMax. */
+        }
+        enum missingRequiredField {
+            doc /* The record has no value of call, 'qso_date', 'time_on' or mode. */
+        }
+        enum invalidValue { doc /* The value is outside the limits for a file. */ }
+        enum repeatedField {
+            doc /* The record has another value of the field, which reads differently. */
+        }
     }
 
     attribute def ADIFault {
-        doc /* The fault for which a log import is refused whole. */
+        doc /* A fault of a file of a log import ('CL-010-18'): one it corrected, one for which it
+               left out a value, or the one for which it was refused. */
         attribute code : ADIFaultKind;
-        attribute recordIndex : Integer[0..1] {
-            doc /* The place at which it was found: 0 for the header, a missing <eoh> among them;
-                   the records counted from 1 in the order of the file; a missing <eor> at the
-                   record that lacks it; a fault after the <eoh> or after the <eor> of a record,
-                   before the next tag, at the number the next record would have, also after the
-                   last; absent for bytes that are not UTF-8. */
+        attribute recordIndex : Integer {
+            doc /* The number of the record in the file, counted from 1. */
         }
-        attribute field : String[0..1] {
-            doc /* The name of the field in lower case, present only for a fault of one field: a
-                   fault of its value (lengthMismatch for text after it, fieldTooLong,
-                   unsupportedCharacter, invalidValue), its length beyond the end of the file
-                   (lengthMismatch), the field twice (malformed), and the missing field
-                   (missingRequiredField). Absent for every other fault: bytes that are not
-                   UTF-8, a control character outside a value, a broken tag, a field name longer
-                   than the shack log takes, a missing <eoh> or <eor>, an <eoh> after the header,
-                   an <eor> without a field before it, text other than white space after an <eoh>
-                   or an <eor>. */
+        attribute field : String {
+            doc /* The name of the field in lower case, as ShackLogRecord names it. */
+        }
+        attribute call : String[0..1] {
+            doc /* The record's call as read; where it cannot be read, the first value the file
+                   gives of it. At most its first 32 characters; absent when the file gives none.
+                   */
+        }
+        attribute qsoDate : String[0..1] {
+            doc /* The record's 'qso_date', chosen and cut as call is. */
+        }
+        attribute takenValue : String[0..1] {
+            doc /* The value taken after the correction; absent when the value was left out and in
+                   a refusal. */
         }
     }
 }
