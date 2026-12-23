@@ -268,8 +268,9 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     if (met) giveSender(met);
   });
   list.addEventListener("contextmenu", (event) => {
-    // The key for a menu is no act of the pointer ('CL-010-08').
-    if (event.pointerType === "" && event.button !== 2) return;
+    // A key for a menu is no act of the pointer ('CL-010-08'). Some browsers name the mouse as its
+    // pointer, but with no button.
+    if (event.button === -1 || (event.pointerType === "" && event.button !== 2)) return;
     event.preventDefault();
     const met = event.target.closest("[data-row=received]")?.wsjtRustMessage;
     const callsign = met && senderOf(met.message);
