@@ -452,7 +452,7 @@ fn import_refused(reason: ImportRefusalReason) -> AnswerItem {
     })
 }
 
-/// A fault of the QSO with DL7XYZ on 2026-12-14.
+/// A fault of the QSO with DL7XYZ.
 fn fault(code: ADIFaultKind, record_index: usize, field: &str, taken: Option<&str>) -> ADIFault {
     ADIFault {
         code,

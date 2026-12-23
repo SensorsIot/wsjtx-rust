@@ -188,6 +188,23 @@ fn under_another_programid_a_value_holds_no_end_tag() {
     assert_eq!(unreadable(f), missing_everything(2));
 }
 
+/// The CoderChoice of 'CL-010-18' on the letter case of WSJTRUST: in any other a file is read as
+/// that of another log program, by bytes first and with no end tag in a value.
+// Factor: importContent=newRecords
+// Proves: TC-011-002-N
+#[test]
+fn wsjtrust_in_other_letters_than_capitals_is_another_programid() {
+    for programid in ["wsjtrust", "WsjtRust", "WSJTRUSt"] {
+        assert_one_by(programid, "<name:7>Zürich", &[("name", "Zürich")], &[]);
+        assert_one_by(
+            programid,
+            "<comment:7>a <eor>",
+            &[("comment", "a")],
+            &[(LengthMismatch, "comment", Some("a"))],
+        );
+    }
+}
+
 /// The fault of the nth record, in which nothing but text stands.
 fn missing_everything(n: usize) -> ADIFault {
     ADIFault {

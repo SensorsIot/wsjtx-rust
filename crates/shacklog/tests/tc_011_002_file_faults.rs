@@ -144,6 +144,27 @@ fn control_characters_become_a_blank_or_go() {
     assert_kept("comment", "a\u{a0}b");
 }
 
+/// The CoderChoice of 'CL-010-18' on several of them one after the other.
+// Factor: faultyField=corrected, importContent=newRecords
+// Proves: TC-011-002-E
+#[test]
+fn each_of_several_tabs_or_line_ends_becomes_one_blank() {
+    let rows = [
+        ("a\t\tb", "a  b"),
+        ("a\n\nb", "a  b"),
+        ("a\r\rb", "a  b"),
+        ("a\r\n\r\nb", "a  b"),
+        ("a\t\r\nb", "a  b"),
+        // Only a line feed directly after the carriage return is one line end with it.
+        ("a\n\rb", "a  b"),
+        ("a\r\r\nb", "a  b"),
+        ("a\t\t\tb", "a   b"),
+    ];
+    for (value, to) in rows {
+        assert_corrected("comment", value, UnsupportedCharacter, to);
+    }
+}
+
 // Factor: faultyField=corrected, importContent=newRecords
 // Proves: TC-011-002-E
 #[test]
@@ -453,6 +474,35 @@ fn values_of_one_field_that_read_the_same_have_no_entry_of_a_repeated_field() {
         &twenty,
         &[(InvalidValue, "band", Some("20m"))],
     );
+}
+
+/// The CoderChoice of 'CL-010-18' on when two values read differently.
+// Factor: faultyField=valueLeftOut, importContent=newRecords
+// Proves: TC-011-002-E
+#[test]
+fn values_of_one_field_that_differ_in_letter_case_alone_read_differently() {
+    let rows = [
+        ("<band:3>20M <band:3>20m", "20M"),
+        ("<band:3>20m <band:3>20M", "20m"),
+        // The second differs once it is corrected.
+        ("<band:3>20M <band:4>20 m", "20M"),
+    ];
+    for (text, band) in rows {
+        assert_one(text, &[("band", band)], &[(RepeatedField, "band", None)]);
+    }
+}
+
+// Factor: idGiven=upperCaseUUID, importContent=newRecords
+// Proves: TC-011-002-E
+#[test]
+fn an_id_given_again_in_the_other_letter_case_reads_the_same() {
+    let name = "app_wsjtrust_contact_id";
+    let lower = "abcdef01-2345-4678-89ab-cdef01234567";
+    let upper = lower.to_uppercase();
+    for (first, second) in [(lower, upper.as_str()), (upper.as_str(), lower)] {
+        let text = format!("{} {}", field(name, first), field(name, second));
+        assert_one(&text, &[(name, lower)], &[]);
+    }
 }
 
 // Factor: importContent=newRecords
