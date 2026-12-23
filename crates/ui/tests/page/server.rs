@@ -39,7 +39,7 @@ pub fn test_index() -> String {
     index.replace(MAIN, FAKES).replace(BUILD_PLACE, PAGE_BUILD)
 }
 
-/// Whether the server holds the BrowserPage back, and the signal that it no longer does.
+/// Whether the server holds the BrowserPage back, and the signal of its release.
 #[derive(Default)]
 struct Hold {
     held: Mutex<bool>,
@@ -47,7 +47,7 @@ struct Hold {
 }
 
 impl Hold {
-    /// Waits until the BrowserPage is no longer held back.
+    /// Waits until the BrowserPage is released.
     fn wait(&self) {
         let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let (_held, waited) = self
