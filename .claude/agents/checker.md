@@ -34,10 +34,10 @@ hooks:
 <!-- source harness/general/core/skills/sysml-reading/SKILL.md sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
 <!-- source harness/general/core/skills/sysml-authoring/SKILL.md sha256=ebf6b205636a49edfbff75243fb52b95e8378527df04074626612388a80bb72d -->
 <!-- source harness/project/docs/Skills.md sha256=8ef9fc4715d50442a3eb31180d631acef0edfa134f8e2f7e07bbdfb6212897a9 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=3ac2acc0d35fcb3f64aceac4f1cdad9aaa130a6f6eca6725a33d02dcb492ac5d -->
+<!-- source harness/general/core/docs/2-factory.md sha256=e6289000b2032ea1f55977ea588ed2c753487e2c2a0d2ecf5890ee8f7a14022a -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/5-model.md sha256=68e45d7ad6377c7bdbb0ad6db8ef5126bcd908cb595fe62dedb6803be9e56382 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=d564c09b94906a5b73ea3ae0298c8e142227804e024c471dd6ccbc2198321ff8 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=cfe9fd98eb96a9fc79ef451fd1d112921c63f43f74d4856587d75c824fe94ab4 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=9ae50686bf7ab8b0fdb9312055aab9f40c32c22c7156dbd659d921024cfc771d -->
 <!-- source harness/project/config.yaml sha256=9c3e662b4730c18e89da46d72fdbabe266e0328d25cb907406cb96fbe2db6ef9 -->
 <!-- source harness/general/lang/rust/pack.yaml sha256=183b143c58c5344c49a5f82bf99e60799170f4767667945740438f4995afa79d -->
@@ -645,4 +645,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=e5f94d8bf759f4840d009008005058bac40fc30b47c1045c22f274fc29193333 -->
+<!-- harness-agent-v1 sha256=71713954f7ea5579685395d60aa3bb9536f733e7219b7c4bd413248ae715543b -->
