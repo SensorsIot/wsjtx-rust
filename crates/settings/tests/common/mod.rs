@@ -1,4 +1,4 @@
-//! TestFakes and fixtures of the tests of the VerificationCases of WstxSettings::ShackSettings.
+//! TestFakes and fixtures of the tests of the VerificationCases of WsjtRustSettings::ShackSettings.
 //!
 //! Each TestFake fills one CodeSeam of the ModuleAPI and is built from the interface the
 //! SysmlModel gives it: SettingsPort's answers, the attributes the shack binds, ShackTimePort,
@@ -24,7 +24,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 /// Noon UTC of T0_DATE, in ms of UTC.
 pub const T0: i64 = 1_797_249_600_000;
@@ -1456,7 +1456,7 @@ impl TestFolder {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let name = format!("wstx-settings-test-{}-{n}", std::process::id());
+            let name = format!("wsjt-rust-settings-test-{}-{n}", std::process::id());
             let path = std::env::temp_dir().join(name);
             match fs::create_dir(&path) {
                 Ok(()) => return TestFolder(path),

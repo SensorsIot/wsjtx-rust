@@ -1,4 +1,4 @@
-use wstx_bandpicture::{DXpeditionFields, EuVHFFields, NonstandardFields, RTTYRoundupFields};
+use wsjt_rust_bandpicture::{DXpeditionFields, EuVHFFields, NonstandardFields, RTTYRoundupFields};
 
 use super::*;
 

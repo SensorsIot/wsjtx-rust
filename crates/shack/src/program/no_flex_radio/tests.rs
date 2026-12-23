@@ -1,6 +1,6 @@
 //! DetailTests of the FlexRadio's seam without a FlexRadio.
 
-use wstx_radiocontroller::{FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, SessionEnd};
+use wsjt_rust_radiocontroller::{FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, SessionEnd};
 
 use super::NoFlexRadio;
 

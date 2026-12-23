@@ -1,6 +1,6 @@
 //! The limits and the fixed values of BandPicture and of its two connections to PSK Reporter.
 
-/// WstxBandPicture::KeptMessages.
+/// WsjtRustBandPicture::KeptMessages.
 pub mod kept_messages {
     /// maximumKept.
     pub const MAXIMUM_KEPT: usize = 2048;
@@ -8,7 +8,7 @@ pub mod kept_messages {
     pub const MINIMUM_KEPT: usize = 1024;
 }
 
-/// WstxBandPicture::PSKSpotLimits.
+/// WsjtRustBandPicture::PSKSpotLimits.
 pub mod psk_spot_limits {
     /// heardWindowSeconds.
     pub const HEARD_WINDOW_SECONDS: i64 = 600;
@@ -18,7 +18,7 @@ pub mod psk_spot_limits {
     pub const MAX_FIELD_LENGTH: usize = 16;
 }
 
-/// WstxBandPicture::FeedSession.
+/// WsjtRustBandPicture::FeedSession.
 pub mod feed_session {
     /// brokerHost.
     pub const BROKER_HOST: &str = "mqtt.pskreporter.info";
@@ -38,17 +38,17 @@ pub mod feed_session {
     pub const STABLE_SESSION_SECONDS: i64 = 60;
 }
 
-/// WstxBandPicture::ReceptionReport, its fixed values.
+/// WsjtRustBandPicture::ReceptionReport, its fixed values.
 pub mod reception_report {
     /// antennaInformation.
     pub const ANTENNA_INFORMATION: &str = "";
     /// decodingSoftware, without the space and the program's version after it.
-    pub const DECODING_SOFTWARE_NAME: &str = "WSTX-Rust";
+    pub const DECODING_SOFTWARE_NAME: &str = "wsjt-rust";
     /// rigInformation while the settings name no radio.
     pub const NO_RIG_INFORMATION: &str = "No CAT control";
 }
 
-/// WstxBandPicture::ReceptionReportLimits.
+/// WsjtRustBandPicture::ReceptionReportLimits.
 pub mod reception_report_limits {
     /// sendSeconds.
     pub const SEND_SECONDS: i64 = 121;
@@ -76,7 +76,7 @@ pub mod reception_report_limits {
     pub const DIAL_TAKEN_FT4_MS: i64 = 4500;
 }
 
-/// WstxBandPicture::ReceptionReportLink.
+/// WsjtRustBandPicture::ReceptionReportLink.
 pub mod reception_report_link {
     /// collectorHost.
     pub const COLLECTOR_HOST: &str = "report.pskreporter.info";

@@ -8,8 +8,8 @@ mod support;
 use support::adif::*;
 use support::wire::{self, Message};
 use support::*;
-use wstx_bandpicture as bp;
-use wstx_shacklog::*;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const NOT_APPLICABLE: u32 = u32::MAX;
@@ -334,7 +334,7 @@ fn target_without_status_gets_none() {
     let mut b = Bench::started();
     b.in_service(vec![target(
         "192.0.2.1",
-        &[wstx_settings::UDPMessage::Heartbeat],
+        &[wsjt_rust_settings::UDPMessage::Heartbeat],
     )]);
     click(&mut b, "A", "DL1ABC");
     b.change_status("A", |s| s.auto_on = true);

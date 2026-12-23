@@ -4,7 +4,7 @@ mod common;
 
 use common::capture::{gaps, moved_ms, new_starts, Feed};
 use common::STEP_MS;
-use wstx_radiocontroller::{capture_clock, AudioBlock};
+use wsjt_rust_radiocontroller::{capture_clock, AudioBlock};
 
 const REANCHOR_MS: f64 = capture_clock::REANCHOR_MS as f64;
 /// How exactly a time of day is given: less than a sample of the slice audio.

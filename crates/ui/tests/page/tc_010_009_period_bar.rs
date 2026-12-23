@@ -2,13 +2,13 @@
 //! while on the air.
 
 use crate::prelude::*;
-use wstx_settings::OperatingMode;
+use wsjt_rust_settings::OperatingMode;
 
 /// The share the bar fills and its colour, for these values of station A.
 fn bar(values: Vec<StationValue>) -> (f64, Option<String>) {
     let mut page = open(values);
     let selector = a(&value("period_gone_pct"));
-    let share = number(&page.eval(&format!("__wstx.share({})", quoted(&selector))));
+    let share = number(&page.eval(&format!("__wsjtRust.share({})", quoted(&selector))));
     (share, page.attr(&selector, "data-state"))
 }
 
@@ -69,6 +69,6 @@ fn the_bar_moves_only_with_what_transmit_gives() {
     let mut page = open(base_with(StationValue::PeriodGonePct(50)));
     let selector = a(&value("period_gone_pct"));
     page.advance(7_500);
-    let share = number(&page.eval(&format!("__wstx.share({})", quoted(&selector))));
+    let share = number(&page.eval(&format!("__wsjtRust.share({})", quoted(&selector))));
     assert!((share - 0.5).abs() < 0.02, "no clock of its own: {share}");
 }

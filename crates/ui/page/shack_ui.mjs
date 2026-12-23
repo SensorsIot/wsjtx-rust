@@ -1,4 +1,4 @@
-// WstxUI::ShackUI on the page: the bar, the tabs and the shack's overlays.
+// WsjtRustUI::ShackUI on the page: the bar, the tabs and the shack's overlays.
 
 import { buildAsking, buildProblems, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
 import {
@@ -21,7 +21,7 @@ import { ERROR_ENTRIES, EXPORT_FILES, filled, megahertz, utc, words } from "./wo
 /** The letters of the stations, in the order of their tabs. */
 const LETTERS = Object.freeze(["A", "B", "C", "D", "E", "F"]);
 
-/** The built-in operating strategies (WstxSettings::BuiltinOperatingStrategies), Default first. */
+/** WsjtRustSettings::BuiltinOperatingStrategies, Default first. */
 const BUILT_INS = Object.freeze(["Default", "DXCC all", "New DXCC on band", "New DXCC", "Casual", "POTA/SOTA"]);
 
 /** The sections of the ShackUI's drawer, in their order (ShackSettingsSection). */
@@ -162,7 +162,7 @@ export function buildShackUI(place, act) {
   const bar = el(
     "header",
     { class: "bar" },
-    el("strong", { class: "brand", text: "WSTX" }),
+    el("strong", { class: "brand", text: "wsjt-rust" }),
     sliceLabel,
     el("span", { class: "clock" }, time, timeCondition),
     meters,
@@ -528,7 +528,7 @@ export function buildShackUI(place, act) {
         control.addEventListener("input", () => typed.add(path));
         control.addEventListener("change", () => {
           const text = control.value.trim();
-          control.wstxShown = undefined;
+          control.wsjtRustShown = undefined;
           let given = text;
           if (kind === "number") given = text === "" ? null : Number(text);
           else if (kind === "list") given = text === "" ? [] : text.split(/[\s,]+/).filter(Boolean).map((one) => one.toUpperCase());
@@ -545,10 +545,10 @@ export function buildShackUI(place, act) {
         else if (kind === "select") showChoice(control, options.choices(), given, options.none ?? "none");
         else {
           const text = given === undefined || given === null ? "" : Array.isArray(given) ? given.join(" ") : String(given);
-          const isTyping = document.activeElement === control && control.value !== control.wstxShown;
+          const isTyping = document.activeElement === control && control.value !== control.wsjtRustShown;
           if (!isTyping) {
             control.value = text;
-            control.wstxShown = text;
+            control.wsjtRustShown = text;
           }
           control.placeholder = given === undefined ? NOT_KNOWN : given === null ? "none" : "";
         }
@@ -922,14 +922,14 @@ export function buildShackUI(place, act) {
         const text = input.value.trim();
         if (text === "") delete whole[name];
         else whole[name] = text;
-        input.wstxShown = undefined;
+        input.wsjtRustShown = undefined;
         giveSetting("cabrillo_header", whole);
       });
       fields.push(() => {
         const given = value("cabrillo_header")?.[name] ?? "";
-        if (!(document.activeElement === input && input.value !== input.wstxShown)) {
+        if (!(document.activeElement === input && input.value !== input.wsjtRustShown)) {
           input.value = given;
-          input.wstxShown = given;
+          input.wsjtRustShown = given;
         }
       });
       header.append(el("label", { class: "field" }, `${label} `, input), refusalAt(`cabrillo_header.${name}`));
@@ -1428,7 +1428,7 @@ export function buildShackUI(place, act) {
   // The browser's own question while a typed change has not been given ('CL-227-01').
   view?.addEventListener("beforeunload", (event) => {
     const isTyping = [...typed].length > 0 || [...document.querySelectorAll("[data-overlay] input")].some(
-      (input) => input === document.activeElement && input.value !== (input.wstxShown ?? input.value),
+      (input) => input === document.activeElement && input.value !== (input.wsjtRustShown ?? input.value),
     );
     if (!isTyping) return;
     event.preventDefault();

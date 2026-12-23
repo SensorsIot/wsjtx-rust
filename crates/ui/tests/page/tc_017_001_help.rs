@@ -2,7 +2,7 @@
 
 use crate::prelude::*;
 use crate::server::PAGE_BUILD;
-use wstx_radiocontroller::{BandOffer, RadioAbility};
+use wsjt_rust_radiocontroller::{BandOffer, RadioAbility};
 
 /// The base run: Help opens over the screen with the keys, the pointer's acts, the version and
 /// build, the notice, the licence with its text, the sources and the links to the User Guide.
@@ -32,8 +32,18 @@ fn help_shows_keys_pointer_version_notice_licence_and_sources() {
     for part in ["waterfall", "Band Activity", "Rx Frequency"] {
         assert!(text.contains(part), "what the pointer does in {part}");
     }
+    let entries = page.texts(&format!("{help} li"));
+    assert!(
+        entries.iter().any(|entry| {
+            let entry = entry.to_lowercase();
+            ["band activity", "ignore", "wanted list"]
+                .iter()
+                .all(|act| entry.contains(act))
+        }),
+        "both choices of the other button in Band Activity: {entries:?}"
+    );
     let guide = page.eval(&format!(
-        "[...__wstx.one({}).querySelectorAll('a[href]')].some(l => \
+        "[...__wsjtRust.one({}).querySelectorAll('a[href]')].some(l => \
          /User Guide/.test(l.textContent) && l.href.startsWith('https://'))",
         quoted(&help)
     ));
@@ -48,7 +58,7 @@ fn help_shows_keys_pointer_version_notice_licence_and_sources() {
 /// The controls of station A whose help says the radio cannot do this.
 fn cannot(page: &mut Page, what: &str) -> Vec<bool> {
     match page.eval(&format!(
-        "__wstx.all({}).filter(e => e.title === {}).map(e => e.disabled === true || \
+        "__wsjtRust.all({}).filter(e => e.title === {}).map(e => e.disabled === true || \
          e.getAttribute('aria-disabled') === 'true')",
         quoted(&a("[title]")),
         quoted(&format!("The radio cannot {what}"))
@@ -90,16 +100,13 @@ fn a_function_the_radio_cannot_do_disables_its_control_until_it_can() {
 // Factor: radio=bandOutside
 #[test]
 fn a_band_outside_the_radio_is_disabled_until_it_is_offered_inside() {
-    let offers = |outside: bool| {
-        StationValue::BandOffers(
-            [("40m", false), ("20m", false), ("15m", outside)]
-                .iter()
-                .map(|(band, outside_radio)| BandOffer {
-                    band: (*band).into(),
-                    outside_radio: *outside_radio,
-                })
-                .collect(),
-        )
+    let offers = |outside_radio: bool| {
+        let fifteen = BandOffer {
+            outside_radio,
+            ..offer("15m", 21_074_000)
+        };
+        let twenty = desired(offer("20m", 14_074_000));
+        StationValue::BandOffers(vec![offer("40m", 7_074_000), twenty, fifteen])
     };
     let mut page = open(base_with(offers(true)));
     let fifteen = format!("{} option[value=\"15m\"]", a(&act("choose_band")));
@@ -111,4 +118,50 @@ fn a_band_outside_the_radio_is_disabled_until_it_is_offered_inside() {
     page.station(A, vec![offers(false)]);
     page.settle();
     assert_eq!(page.disabled(&fifteen), Some(false), "enabled anew");
+}
+
+/// Of two offers of 40 m, whether each is disabled, and its help where it is.
+fn two_of_40_m(own: BandOffer, other: BandOffer) -> [(bool, Option<String>); 2] {
+    let twenty = desired(offer("20m", 14_074_000));
+    let offers = StationValue::BandOffers(vec![own, other, twenty]);
+    let mut page = open(base_with(offers));
+    ["40m · 7.074000 MHz", "40m · 7.056000 MHz"].map(|entry| {
+        let option = format!("{} option[value=\"{entry}\"]", a(&act("choose_band")));
+        let disabled = page.disabled(&option).expect("the entry");
+        (disabled, page.help(&option).filter(|_| disabled))
+    })
+}
+
+fn cannot_transmit_on(entry: &str) -> (bool, Option<String>) {
+    let help = format!("The radio cannot transmit on {entry}");
+    (true, Some(help))
+}
+
+// Proves: TC-017-001-N
+// Factor: radio=bandOutside
+#[test]
+fn of_two_offers_of_a_band_the_one_outside_the_radio_alone_is_disabled() {
+    let (own, other) = (offer("40m", 7_074_000), offer("40m", 7_056_000));
+    assert_eq!(
+        two_of_40_m(own.clone(), outside(other.clone())),
+        [(false, None), cannot_transmit_on("40m · 7.056000 MHz")]
+    );
+    assert_eq!(
+        two_of_40_m(outside(own), other),
+        [cannot_transmit_on("40m · 7.074000 MHz"), (false, None)]
+    );
+}
+
+// Proves: TC-017-001-N
+// Factor: radio=bandOutside
+#[test]
+fn two_offers_of_a_band_both_outside_the_radio_are_both_disabled() {
+    let (own, other) = (offer("40m", 7_074_000), offer("40m", 7_056_000));
+    assert_eq!(
+        two_of_40_m(outside(own), outside(other)),
+        [
+            cannot_transmit_on("40m · 7.074000 MHz"),
+            cannot_transmit_on("40m · 7.056000 MHz"),
+        ]
+    );
 }

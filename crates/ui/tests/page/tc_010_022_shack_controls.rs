@@ -3,16 +3,16 @@
 //! in words the page's `words`; the text of lotwUploadFailed is read from the SysmlModel.
 
 use crate::prelude::*;
-use wstx_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
-use wstx_settings::{
+use wsjt_rust_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
+use wsjt_rust_settings::{
     RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart, SettingChange,
 };
-use wstx_shacklog::{
+use wsjt_rust_shacklog::{
     ImportRefusalReason, ImportRefused, LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogImport,
     LogQSO,
 };
-use wstx_shacktime::ShackTimeCondition;
-use wstx_ui::{AnswerItem, ShackAct};
+use wsjt_rust_shacktime::ShackTimeCondition;
+use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// An entry below the ShackUI's bar.
 fn shack_entry(name: &str) -> String {
@@ -36,7 +36,7 @@ fn meters(swr_times_ten: i64) -> ShackValue {
 /// The fixed state of the SWR's colour, on the meters or inside them.
 fn swr_state(page: &mut Page) -> Option<String> {
     match page.eval(&format!(
-        "(() => {{ const m = __wstx.one({}); if (!m) return null; \
+        "(() => {{ const m = __wsjtRust.one({}); if (!m) return null; \
          const e = m.hasAttribute('data-state') ? m : m.querySelector('[data-state]'); \
          return e ? e.getAttribute('data-state') : null; }})()",
         quoted(&shack_at(&value("meters")))
@@ -84,7 +84,7 @@ fn two_slices_offered_show_the_slice_count_whose_choice_is_saved() {
     pick(&mut page, &slice_count(), "2");
     assert_eq!(
         page.one_post().shack_act(),
-        ShackAct::SaveShack(wstx_settings::SaveShack {
+        ShackAct::SaveShack(wsjt_rust_settings::SaveShack {
             expected_revision: None,
             changes: vec![SettingChange::SliceCount(2)],
         })
@@ -392,9 +392,8 @@ fn each_qso_not_logged_shows_one_entry() {
     );
 }
 
-/// The severity and the text of an ErrorEntry, from its doc in the SysmlModel:
-/// `<source>; <severity>; '<text>'.`
-fn model_entry(name: &str) -> (String, String) {
+/// The doc of an ErrorEntry in the SysmlModel, on one line.
+fn model_doc(name: &str) -> String {
     let path = format!(
         "{}/../../docs/sysml/ui/UIRequirements.sysml",
         env!("CARGO_MANIFEST_DIR")
@@ -409,7 +408,13 @@ fn model_entry(name: &str) -> (String, String) {
         &format!("enum {name} {{"),
     );
     let (doc, _) = entry.split_once("*/").expect("the end of its doc");
-    let doc = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+    doc.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The severity and the text of an ErrorEntry, from its doc in the SysmlModel:
+/// `<source>; <severity>; '<text>'.`
+fn model_entry(name: &str) -> (String, String) {
+    let doc = model_doc(name);
     let (before, quoted) = doc.split_once("; '").expect("its text");
     let (_, severity) = before.rsplit_once("; ").expect("its severity");
     let (text, _) = quoted.rsplit_once('\'').expect("the end of its text");
@@ -433,9 +438,59 @@ fn a_failed_upload_to_lotw_shows_what_was_not_sent_and_why() {
     assert_eq!(page.attr(&entry, "data-severity"), Some(severity));
 }
 
+// Proves: TC-010-022-P
+// Factor: problem=lotwQSOsSkipped
+#[test]
+fn an_upload_with_skipped_qsos_shows_their_number_and_no_exit_code() {
+    let mut page = shack_page(vec![ShackValue::LotwUploadFailure(Some(
+        LoTWUploadFailure {
+            cause: LoTWUploadCause::TqslSkippedQSOs,
+            not_sent: 3,
+        },
+    ))]);
+    let doc = model_doc("lotwUploadFailed");
+    let (_, reads) = doc
+        .split_once("tqslSkippedQSOs reads '")
+        .expect("the words of the cause");
+    let (cause, _) = reads.split_once('\'').expect("the end of the words");
+    let (severity, template) = model_entry("lotwUploadFailed");
+    let entry = shack_entry("lotw_upload_failed");
+    // The whole text, so an exit code would show.
+    assert_eq!(page.shown_text(&entry), filled(&template, &["3", cause]));
+    assert_eq!(page.attr(&entry, "data-severity"), Some(severity));
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwUploadFailed
+#[test]
+fn an_upload_tqsl_failed_shows_its_exit_code() {
+    let mut page = shack_page(vec![ShackValue::LotwUploadFailure(Some(
+        LoTWUploadFailure {
+            cause: LoTWUploadCause::TqslFailed { exit_code: 11 },
+            not_sent: 4,
+        },
+    ))]);
+    let words = in_words(&mut page, "lotw_upload_failure", "tqsl_failed");
+    let (_, template) = model_entry("lotwUploadFailed");
+    let with_number = filled(&template, &["4"]);
+    let (before, rest) = with_number.split_once('<').expect("the place of the cause");
+    let (_, after) = rest.split_once('>').expect("its end");
+    let shown = page.shown_text(&shack_entry("lotw_upload_failed"));
+    let cause = shown
+        .strip_prefix(before)
+        .and_then(|text| text.strip_suffix(after))
+        .unwrap_or_else(|| panic!("{shown} reads {with_number}"));
+    assert!(cause.contains(&words), "{cause}");
+    let numbers: Vec<&str> = cause
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|n| !n.is_empty())
+        .collect();
+    assert_eq!(numbers, ["11"], "the exit code: {cause}");
+}
+
 fn directory_missing() -> ShackValue {
     ShackValue::RunDirectory(RunDirectory {
-        path: Some("D:/WstxSettings".into()),
+        path: Some("D:/WsjtRustSettings".into()),
         missing: true,
     })
 }
@@ -448,7 +503,7 @@ fn a_missing_settings_directory_shows_its_path() {
     assert_shack_entry(
         &mut page,
         "settings_directory_missing",
-        &["D:/WstxSettings"],
+        &["D:/WsjtRustSettings"],
     );
 }
 
@@ -489,7 +544,7 @@ fn assert_opens_at(values: Vec<ShackValue>, name: &str, section: &str) {
     assert!(page.visible(&drawer), "Settings opens");
     let at = format!("{drawer} [data-section=\"{section}\"]");
     let in_view = page.eval(&format!(
-        "(() => {{ const b = __wstx.one({}).getBoundingClientRect(); \
+        "(() => {{ const b = __wsjtRust.one({}).getBoundingClientRect(); \
          return b.top >= 0 && b.top < innerHeight; }})()",
         quoted(&at)
     ));

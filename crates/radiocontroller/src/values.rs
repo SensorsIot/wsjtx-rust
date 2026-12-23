@@ -1,6 +1,6 @@
 //! The values of RadioController and its twins, and those it is given.
 
-use wstx_settings::{
+use wsjt_rust_settings::{
     BandLevel, BandPower, CatPlace, OperatingMode, RadioChoice, SplitOperation, StationLetter,
     StationRecord, WorkingFrequency,
 };
@@ -64,7 +64,7 @@ pub struct StationValues {
     pub qso_active: bool,
 }
 
-/// WstxRadioController::AudioCondition.
+/// WsjtRustRadioController::AudioCondition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AudioCondition {
     /// audioRunning.
@@ -79,7 +79,7 @@ pub enum AudioCondition {
     NoAudioEndpoint,
 }
 
-/// WstxRadioController::LevelMode.
+/// WsjtRustRadioController::LevelMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LevelMode {
     /// manual.
@@ -88,7 +88,7 @@ pub enum LevelMode {
     Automatic,
 }
 
-/// WstxRadioController::ALCKnown.
+/// WsjtRustRadioController::ALCKnown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ALCKnown {
     /// unknown.
@@ -99,7 +99,7 @@ pub enum ALCKnown {
     Unavailable,
 }
 
-/// WstxRadioController::LevelResult.
+/// WsjtRustRadioController::LevelResult.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LevelResult {
     /// levelSet.
@@ -118,7 +118,7 @@ pub enum LevelResult {
     MetersNotRead,
 }
 
-/// WstxRadioController::LevelWarning.
+/// WsjtRustRadioController::LevelWarning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LevelWarning {
     /// alcHigh.
@@ -133,7 +133,7 @@ pub enum LevelWarning {
     SwrFault,
 }
 
-/// WstxRadioController::MeterReadings, each rounded to the nearest whole number; none where the
+/// WsjtRustRadioController::MeterReadings, each rounded to the nearest whole number; none where the
 /// radio refuses to give the meter ('CL-008-17').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MeterReadings {
@@ -145,16 +145,20 @@ pub struct MeterReadings {
     pub swr_times_ten: Option<i64>,
 }
 
-/// WstxRadioController::BandOffer.
+/// WsjtRustRadioController::BandOffer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BandOffer {
     /// band.
     pub band: String,
+    /// dialFrequency.
+    pub dial_frequency_hz: i64,
     /// outsideRadio.
     pub outside_radio: bool,
+    /// desired: the slice twin keeps its slice at this offer.
+    pub desired: bool,
 }
 
-/// WstxRadioController::BandRefusal.
+/// WsjtRustRadioController::BandRefusal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BandRefusal {
     /// autoOn.
@@ -169,7 +173,7 @@ pub enum BandRefusal {
     OutsideRadio,
 }
 
-/// WstxRadioController::RadioMode.
+/// WsjtRustRadioController::RadioMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RadioMode {
     /// sideband.
@@ -178,7 +182,7 @@ pub struct RadioMode {
     pub data: bool,
 }
 
-/// WstxRadioController::Sideband.
+/// WsjtRustRadioController::Sideband.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Sideband {
     /// lsb.
@@ -187,7 +191,7 @@ pub enum Sideband {
     Usb,
 }
 
-/// WstxRadioController::RadioNotReady.
+/// WsjtRustRadioController::RadioNotReady.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RadioNotReady {
     /// linkMissing.
@@ -202,7 +206,7 @@ pub enum RadioNotReady {
     LinkError,
 }
 
-/// WstxRadioController::RadioAbility.
+/// WsjtRustRadioController::RadioAbility.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RadioAbility {
     /// keyOverLink.
@@ -221,7 +225,7 @@ pub enum RadioAbility {
     ReadSwr,
 }
 
-/// WstxRadioController::FrequencyRange.
+/// WsjtRustRadioController::FrequencyRange.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FrequencyRange {
     /// lowHz.

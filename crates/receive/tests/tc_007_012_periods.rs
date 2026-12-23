@@ -9,11 +9,11 @@ mod common;
 use common::model::quality;
 use common::signal::*;
 use common::*;
-use wstx_receive::reception_report_limits as dial_taken;
-use wstx_receive::DecoderPoint::{BeforeEnd, Begun, MessageGiven};
-use wstx_receive::FT8DecoderRun::{Final, First, Second};
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::{Activity, DecodedMessage, PeriodDecoded};
+use wsjt_rust_receive::reception_report_limits as dial_taken;
+use wsjt_rust_receive::DecoderPoint::{BeforeEnd, Begun, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{Final, First, Second};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::{Activity, DecodedMessage, PeriodDecoded};
 
 const P: i64 = 15_000;
 

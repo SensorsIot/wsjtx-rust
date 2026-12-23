@@ -1,11 +1,11 @@
-package WstxQSORequirements {
+package WsjtRustQSORequirements {
     doc /* The rules of the QSO and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
-    private import WstxSettings::OperatingMode;
+    private import WsjtRustSettings::OperatingMode;
 
     requirement <'CL-010-12'> 'The six messages of a QSO' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST make messageToSend the message of its state: Tx6 in calling, Tx1 in
              replying, Tx2 in signalReport, Tx3 in rogerSignalReport, Tx4 in rogers, Tx5 in
              signoff.
@@ -86,7 +86,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-007-016'> 'The six messages' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def MessageChange {
             enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
@@ -132,7 +132,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-010-01'> 'A QSO prepared from a DecodedMessage or a callsign' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST take its other station from the received message of a CallStation,
              or, while it calls CQ with Call 1st on, from the first station that answers.
              A CallStation in starting starts the QSO with the station of its received message as
@@ -200,11 +200,11 @@ package WstxQSORequirements {
                 + "station whose unlogged QSO it keeps, so that nothing of that QSO is lost, "
                 + "the rule of 'CL-010-01' with 'CL-010-34'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-001'> 'A QSO prepared' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def PrepareTrigger {
             enum byCallStation; enum byCallFirst; enum callFirstNoAnswer; enum callFirstOfTwo;
@@ -237,7 +237,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-010-34'> 'An unlogged QSO goes on when its station calls again' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* When a station whose QSO with the station ended unlogged calls the shack's callsign
              again, or goes on with that QSO in a new one, the QSO MUST go on as the earlier QSO,
              so that nothing of it is lost.
@@ -316,11 +316,11 @@ package WstxQSORequirements {
         @CoderChoice { what = "going on at Call 1st, without what the CQ before it sent"; }
         @CoderChoice { what = "which of two unlogged QSOs with the same station is kept"; }
         @CoderChoice { what = "a kept QSO dropped when a QSO with the same station is logged"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-019'> 'An unlogged QSO goes on' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def CallsAgainWith {
             enum reportRepeated {
@@ -493,7 +493,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST go on with each counted message of the other station, and complete,
              as its life says.
              A message of the other station counts when it is a decoded message from the other
@@ -583,11 +583,11 @@ package WstxQSORequirements {
             reference = "WSJT-X at the behaviour baseline: QsoProgress.hpp (QSOProgress), "
                 + "Protocol.md 3.5.7";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def GoOnTrigger { enum otherStationMessage; enum started; }
         enum def GoOnState {
@@ -629,7 +629,7 @@ package WstxQSORequirements {
             ref :> qso.aPrioriContext; }
         in messageKind : MessageKind default MessageKind::seventyThree {
             ref :> qso.decodedMessagePort.decodedMessage; }
-        in tx4 : WstxQSO::QSO::Tx4Form default WstxQSO::QSO::Tx4Form::rrr { ref :> qso.tx4Form; }
+        in tx4 : WsjtRustQSO::QSO::Tx4Form default WsjtRustQSO::QSO::Tx4Form::rrr { ref :> qso.tx4Form; }
         in messageBefore : MessageBefore default MessageBefore::present {
             ref :> qso.messageToSend; }
         in counted : CountedMessage default CountedMessage::fromOtherStation {
@@ -644,7 +644,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-050-06'> 'The dialogue of the QSO' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST enter each counted message of the other station and each of its own
              transmissions whose TransmissionStarted came in its dialogue, also while it calls CQ.
              An own transmission enters at its TransmissionStarted; the entries stand oldest
@@ -656,7 +656,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-050-006'> 'The dialogue' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def DialogueTrigger { enum otherStationMessage; enum ownTransmissionStarted; }
         enum def Repeat { enum 'new'; enum equalToNewest; }
@@ -668,7 +668,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-011-04'> 'The QSO ended' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST end only by its completion (CL-010-02) or by HaltQSO, and send
              nothing more once it is halted.
              Nothing else ends an active QSO: no StartCQ, no CallStation, no message of the other
@@ -700,7 +700,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-007-008'> 'A QSO ended' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def EndTrigger { enum halt; enum haltByAuto; enum noEnd; enum otherCommand; }
         enum def EndState { enum notActive; enum inProgress; enum inCalling; }
@@ -717,7 +717,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* While the QSO is active with an other station, it MUST keep whether he is in
              another QSO, and with whom (busyWith), as his decoded messages show it; busyWith is
              absent at the start and ends with the QSO.
@@ -743,7 +743,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-010-014'> 'The OtherStation\'s other QSO' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def Ender {
             enum stillBusy; enum ended;
@@ -769,14 +769,14 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-085-02'> 'A completed QSO handed to the log once' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST give the shack log each completed QSO once, as a CompletedQSO with a
              complete record.
              At its completion (CL-010-02) the QSO sends one CompletedQSO and is logged; a QSO
              that only called CQ, and a QSO halted that does not go on (CL-010-34), is never
              given.
              The record is the fields of CompletedQSO, named as ADIF names them ('CL-010-04'):
-             'app_wstxrust_contact_id' the QSO's identity, a random UUID of version 4 in lower
+             'app_wsjtrust_contact_id' the QSO's identity, a random UUID of version 4 in lower
              case, a new one for each QSO, which one that goes on (CL-010-34) keeps; call the other
              station's callsign;
              gridsquare his grid locator; mode FT8, or MFSK with submode FT4, as operatingMode
@@ -847,7 +847,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-085-008'> 'A completed QSO handed over' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def LogActivity {
             enum withoutActivity; enum fieldDay; enum rttyState; enum rttySerial; enum euVHF;
@@ -875,7 +875,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-010-03'> 'The requests of a QSO and their ends' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST hold messageToSend, the text of the message of its state, while it is
              active and sending, and take it away when its sending halts.
              messageToSend is present while the QSO is active, its message has a text, and neither
@@ -897,7 +897,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-007-004'> 'Requests and their ends' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def SendingEnd { enum completed; enum halt; }
         enum def RequestChange {
@@ -917,7 +917,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-111-02'> 'Transmission on by a start only' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST begin sending only at its start: a StartCQ or a CallStation in
              starting.
              StartCQ starts calling CQ (cqStarted); a CallStation starts a QSO with the station of
@@ -949,7 +949,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-111-002'> 'Starts' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def StartTrigger { enum byCallStation; enum byStartCQ; enum notAStart; }
         enum def StartBefore { enum notActive; enum inProgress; enum inCalling; }
@@ -964,7 +964,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-039-06'> 'The repetition limit' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* While Auto is off, the QSO MUST halt sending before a message would be
              transmitted more often than the repetition limit allows, without an emergency halt.
              The limit is the shack's setting repetitionLimit; a limit lowered under the count
@@ -998,7 +998,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-008-001'> 'The repetition limit and its reset' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def LimitTrigger {
             enum limitReached; enum limitLoweredWhileWaiting; enum newCount; enum startFindingOff;
@@ -1043,7 +1043,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-010-11'> 'The Rx and Tx offsets, Hold Tx and Call 1st' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* At a start with a station the QSO MUST ask receive to move the Rx offset onto the
              station a CallStation calls, take the Tx offset clear of his signals unless Auto
              chose it, and transmit in the parity opposite the other station's.
@@ -1101,7 +1101,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-039-009'> 'Offsets, Hold Tx and Call 1st' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def OffsetTrigger {
             enum selection;
@@ -1156,7 +1156,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-010-35'> 'The Tx offset moved to the quietest free slot' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* When the operator asks for it at the waterfall (MoveToFreeSlot via
              freeSlotMovePort), the QSO MUST move the Tx offset to the quietest free slot, or
              answer that there is none and move nothing (NoFreeSlot).
@@ -1182,7 +1182,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-010-025'> 'The quietest free slot, or none' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def FreeSlotsGiven {
             enum severalFree {
@@ -1215,7 +1215,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-010-026'> 'A press of Free in the StationUI moves the Tx offset' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 2; }
         in freeSlotThere : Boolean default true {
             doc /* False: NoFreeSlot comes back to the StationUI, and the Tx offset stays. */
@@ -1226,7 +1226,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-024-04'> 'The Hound' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* While activityInForce is hound, the QSO MUST run as WSJT-X's Hound does,
              from the start of the Hound to its end ('CL-024-06').
              The Hound of WSJT-X, without automation: FT8 only; it transmits in the second
@@ -1269,7 +1269,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-024-011'> 'A Hound works the Fox' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def FoxMessage {
             enum foxSignalReport;
@@ -1311,7 +1311,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-111-10'> 'The Hound\'s limits' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST halt a Hound's sending at its limits (houndLimits).
              While the Hound calls with Tx1, in replying, messageToSend is absent once the calling
              limit ends: it runs from the QSO's start, the latest one where an earlier QSO goes on
@@ -1333,7 +1333,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-111-016'> 'The Hound halted at a limit' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def HoundTrigger {
             enum callingLimit;
@@ -1359,7 +1359,7 @@ package WstxQSORequirements {
     }
 
     requirement <'CL-024-07'> 'A Fox\'s code checked' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         doc /* While activityInForce is hound, the QSO MUST ask the Fox verifier for each Fox's
              code among the decoded messages whether the code is valid, and keep what the Fox
              verifier says (foxVerificationResult, houndVerified).
@@ -1383,7 +1383,7 @@ package WstxQSORequirements {
              the time the UTC date of the shack time and the hour, minute and second of the
              period start of the code's message, written YYYY-MM-DDThh:mm:ssZ, the code its six
              digits; with the headers User-Agent
-             "WSTX-Rust/<version> (+https://github.com/SensorsIot/wsjtx-rust)", where <version> is
+             "wsjt-rust/<version> (+https://github.com/SensorsIot/wsjtx-rust)", where <version> is
              the version of the program, and Accept for any media type. A redirect is followed
              unless it leads from https to http. Nothing else is sent. Each query goes on a
              request of its own, and its answer comes on it; several may be open.
@@ -1442,7 +1442,7 @@ package WstxQSORequirements {
     }
 
     verification <'TC-024-016'> 'A Fox\'s code checked by the service' {
-        subject qso : WstxQSO::QSO;
+        subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 3; }
         enum def CodeForm { enum superFox; enum foxFreeText; enum zeroCode; }
         enum def ServiceAnswer { enum verified; enum invalid; enum nothingShown; }

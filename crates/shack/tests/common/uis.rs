@@ -1,4 +1,5 @@
-//! The real UIs of WstxUI behind UisSeam, with TestFakes for the owners of what their acts change.
+//! The real UIs of WsjtRustUI behind UisSeam, with TestFakes for the owners of what their acts
+//! change.
 //!
 //! The UIs stand on one thread of their own, as on the shack's; every call goes there and is done
 //! in the order it was given.
@@ -10,10 +11,10 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use wstx_receive::{DetailedSpectrumRow, SpectrumRow};
-use wstx_settings::{RadioChoice, RadioKind, StationLetter};
-use wstx_shack::{Answered, UiAct, UiChange, UisSeam};
-use wstx_ui::{
+use wsjt_rust_receive::{DetailedSpectrumRow, SpectrumRow};
+use wsjt_rust_settings::{RadioChoice, RadioKind, StationLetter};
+use wsjt_rust_shack::{Answered, UiAct, UiChange, UisSeam};
+use wsjt_rust_ui::{
     ActAnswer, ActId, LinksSeam, ShackAct, ShackOwnersSeam, ShackUI, ShackUISeams, ShackValue,
     SourcedItem, StationAct, StationItem, StationLinksSeam, StationOwnersSeam, StationUI,
     StationUISeams, StationValue,
@@ -382,9 +383,9 @@ pub fn ranked_message(
     number: u32,
     content: &str,
     period_start_ms: i64,
-) -> wstx_ranking::RankedMessage {
-    wstx_ranking::RankedMessage {
-        decoded_message: wstx_ranking::band_picture::DecodedMessage {
+) -> wsjt_rust_ranking::RankedMessage {
+    wsjt_rust_ranking::RankedMessage {
+        decoded_message: wsjt_rust_ranking::band_picture::DecodedMessage {
             content: content.into(),
             frequency_hz: 1200.0,
             period_start_ms,
@@ -415,10 +416,10 @@ pub fn ranked_message(
 pub fn ranked_list(
     period_start_ms: i64,
     first_number: u32,
-    ranked_messages: Vec<wstx_ranking::RankedMessage>,
+    ranked_messages: Vec<wsjt_rust_ranking::RankedMessage>,
 ) -> StationItem {
-    StationItem::RankedList(Box::new(wstx_ranking::RankedList {
-        period_decoded: wstx_ranking::receive::PeriodDecoded {
+    StationItem::RankedList(Box::new(wsjt_rust_ranking::RankedList {
+        period_decoded: wsjt_rust_ranking::receive::PeriodDecoded {
             period_start_ms,
             first_number,
             next_number: first_number + ranked_messages.len() as u32,

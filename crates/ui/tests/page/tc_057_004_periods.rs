@@ -1,11 +1,11 @@
 //! TC-057-004 'The latest even and odd periods' (CL-057-03, CL-113-01), in Band Activity.
 
 use crate::prelude::*;
-use wstx_qso::{FoxCheckResult, FoxVerificationResult};
-use wstx_radiocontroller::AudioCondition;
-use wstx_ranking::RankedMessage;
-use wstx_settings::Activity;
-use wstx_ui::StationItem;
+use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult};
+use wsjt_rust_radiocontroller::AudioCondition;
+use wsjt_rust_ranking::RankedMessage;
+use wsjt_rust_settings::Activity;
+use wsjt_rust_ui::StationItem;
 
 /// The rows of Band Activity, of any kind.
 fn rows() -> String {
@@ -67,7 +67,7 @@ fn the_latest_period_stands_on_top_and_the_other_parity_below_its_divider() {
     assert_ne!(latest_parity, other_parity, "two parities");
     let mut full = many_rows(layout::min_height_px());
     assert_eq!(full.attr("body", "data-layout").as_deref(), Some("wide"));
-    assert_eq!(full.eval("__wstx.scrollsDown()"), Json::Bool(false));
+    assert_eq!(full.eval("__wsjtRust.scrollsDown()"), Json::Bool(false));
     let shown = rows_shown_whole(&mut full);
     assert!(
         shown >= LEAST_ROWS,
@@ -99,7 +99,7 @@ fn many_rows(height: u32) -> Page {
 /// the window: rows inside every box that clips them up to Band Activity, and inside the window.
 fn rows_shown_whole(page: &mut Page) -> usize {
     let shown = page.eval(&format!(
-        "(() => {{ const part = __wstx.one({}); const first = part.querySelector('[data-row]'); \
+        "(() => {{ const part = __wsjtRust.one({}); const first = part.querySelector('[data-row]'); \
          for (let e = first.parentElement; e && e !== part.parentElement; e = e.parentElement) \
            e.scrollTop = 0; \
          window.scrollTo(0, window.scrollY + part.getBoundingClientRect().top); \
@@ -251,6 +251,33 @@ fn a_new_band_begins_an_empty_band_activity() {
     page.station(A, vec![StationValue::Band(Some("40m".into()))]);
     page.settle();
     assert_eq!(page.count(&rows()), 0);
+}
+
+/// The station goes to another working frequency of its band: the periods shown stay, a row of them
+/// acts as every row does, and they go as the next periods come.
+// Proves: TC-057-004-E
+#[test]
+fn another_dial_on_the_same_band_leaves_the_periods_until_the_next_come() {
+    let mut page = periods(
+        station_base(A),
+        vec![
+            period(T0, vec![cq(1, "K1EVN", T0)]),
+            period(T0 + 15_000, vec![cq(2, "K1ODD", T0 + 15_000)]),
+        ],
+    );
+    page.station(A, dial_on_the_same_band());
+    page.settle();
+    let dial = page.shown_text(&a(&value("actual_dial_frequency")));
+    assert!(dial.contains("14.090000"), "the new dial shows: {dial}");
+    assert_eq!(messages(&mut page), vec!["CQ K1ODD FN42", "CQ K1EVN FN42"]);
+    page.click(&message_row(1));
+    let post = page.one_post();
+    assert_eq!(post.name, "dx_call_given");
+    assert_eq!(body_text(&post, "callsign").as_deref(), Some("K1EVN"));
+    for item in period(T0 + 30_000, vec![cq(3, "K1NEW", T0 + 30_000)]) {
+        page.item(A, item);
+    }
+    assert_eq!(messages(&mut page), vec!["CQ K1NEW FN42", "CQ K1ODD FN42"]);
 }
 
 /// The items of a period split: its RankedMessages, and its RankedList.

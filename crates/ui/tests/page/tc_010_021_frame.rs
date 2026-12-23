@@ -3,8 +3,8 @@
 //! whose size stands for the window's; an act in it is a press of its element.
 
 use crate::prelude::*;
-use wstx_settings::{SettingChange, StationUIPlace};
-use wstx_ui::ShackAct;
+use wsjt_rust_settings::{SettingChange, StationUIPlace};
+use wsjt_rust_ui::ShackAct;
 
 /// The tab of a station.
 fn tab(letter: &str) -> String {
@@ -24,7 +24,7 @@ fn station_ui(letter: &str) -> String {
 /// The letters of the tabs, in their order.
 fn tabs(page: &mut Page) -> Vec<String> {
     match page.eval(&format!(
-        "__wstx.all({}).map(e => e.getAttribute('data-station'))",
+        "__wsjtRust.all({}).map(e => e.getAttribute('data-station'))",
         quoted(&shack_at(&control("tab")))
     )) {
         Json::Array(letters) => letters.into_iter().map(|l| l.text()).collect(),
@@ -197,7 +197,7 @@ fn detached_and_kept() -> Page {
         Some("left=0,top=0,width=800,height=600"),
     )])]);
     page.settle();
-    page.eval("__wstx.records.posts.length = 0");
+    page.eval("__wsjtRust.records.posts.length = 0");
     page
 }
 
@@ -257,7 +257,7 @@ fn page_constant_ms(name: &str) -> u64 {
 
 /// A number page.mjs exports: `export const <name> = <number>;`.
 fn page_module_constant(name: &str) -> Option<u64> {
-    let file = wstx_ui::PAGE_FILES
+    let file = wsjt_rust_ui::PAGE_FILES
         .iter()
         .find(|file| file.name == "page.mjs")?;
     let text = std::str::from_utf8(file.bytes).ok()?;
@@ -372,7 +372,7 @@ fn while_an_overlay_covers_the_bar_a_second_emergency_halt_stands_at_the_top() {
     let mut page = open_base();
     page.click(&shack_at(&control("settings")));
     let halts = page.eval(&format!(
-        "__wstx.all({}).filter(e => {{ const b = e.getBoundingClientRect(); \
+        "__wsjtRust.all({}).filter(e => {{ const b = e.getBoundingClientRect(); \
          const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); \
          return top === e || e.contains(top); }}).length",
         quoted(&act("emergency_halt_request"))
@@ -382,7 +382,7 @@ fn while_an_overlay_covers_the_bar_a_second_emergency_halt_stands_at_the_top() {
         "an Emergency halt on top of the overlay"
     );
     page.eval(&format!(
-        "__wstx.all({}).find(e => {{ const b = e.getBoundingClientRect(); \
+        "__wsjtRust.all({}).find(e => {{ const b = e.getBoundingClientRect(); \
          const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); \
          return top === e || e.contains(top); }}).setAttribute('data-test-halt', '')",
         quoted(&act("emergency_halt_request"))

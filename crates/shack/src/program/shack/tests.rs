@@ -1,11 +1,11 @@
 //! DetailTests of what the shack's thread takes first and tells the radio controller.
 
-use wstx_radiocontroller::{HaltCause, NamedAudioEndpoints};
-use wstx_settings::{
+use wsjt_rust_radiocontroller::{HaltCause, NamedAudioEndpoints};
+use wsjt_rust_settings::{
     SaveShack, SettingChange, SettingsAnswer, SettingsConnection, SettingsRefusal, SettingsRefused,
     SettingsRequest, SettingsTaken,
 };
-use wstx_ui::{EmergencyHaltRequest, ShackAct};
+use wsjt_rust_ui::{EmergencyHaltRequest, ShackAct};
 
 use super::{halts_first, named_audio_endpoints};
 use crate::threads::ShackEvent;

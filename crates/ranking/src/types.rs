@@ -2,7 +2,7 @@ use crate::band_picture::DecodedMessage;
 use crate::receive::PeriodDecoded;
 use crate::settings::{Continent, OperatingMode, OperatorAlertSound};
 
-/// WstxRanking::RankedList.
+/// WsjtRustRanking::RankedList.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RankedList {
     /// periodDecoded.
@@ -15,7 +15,7 @@ pub struct RankedList {
     pub tally: Option<ContestTally>,
 }
 
-/// WstxRanking::RankedMessage.
+/// WsjtRustRanking::RankedMessage.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RankedMessage {
     /// decodedMessage.
@@ -44,7 +44,7 @@ pub struct RankedMessage {
     pub highlight: Option<Highlight>,
 }
 
-/// WstxRanking::DXpeditionAddressee.
+/// WsjtRustRanking::DXpeditionAddressee.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DXpeditionAddressee {
     /// firstCallsign.
@@ -53,7 +53,7 @@ pub enum DXpeditionAddressee {
     SecondCallsign,
 }
 
-/// WstxRanking::RankingResultKind.
+/// WsjtRustRanking::RankingResultKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RankingResultKind {
     /// wanted.
@@ -64,7 +64,7 @@ pub enum RankingResultKind {
     Candidate,
 }
 
-/// WstxRanking::ContestRankingResult.
+/// WsjtRustRanking::ContestRankingResult.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ContestRankingResult {
     /// duplicateQSO.
@@ -75,7 +75,7 @@ pub struct ContestRankingResult {
     pub points: Option<u32>,
 }
 
-/// WstxRanking::ContestTally.
+/// WsjtRustRanking::ContestTally.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ContestTally {
     /// qsos.
@@ -88,7 +88,7 @@ pub struct ContestTally {
     pub score: u64,
 }
 
-/// WstxRanking::NotWorkedBeforeFlag.
+/// WsjtRustRanking::NotWorkedBeforeFlag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 pub enum NotWorkedBeforeFlag {
@@ -118,7 +118,7 @@ pub enum NotWorkedBeforeFlag {
     NotWorkedBeforeItuZoneBand,
 }
 
-/// WstxRanking::Highlight.
+/// WsjtRustRanking::Highlight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Highlight {
     /// myCall.
@@ -141,7 +141,7 @@ pub enum Highlight {
     Cq,
 }
 
-/// WstxRanking::DisplayedDXCCEntity.
+/// WsjtRustRanking::DisplayedDXCCEntity.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DisplayedDXCCEntity {
     /// shownName.
@@ -158,7 +158,7 @@ pub struct DisplayedDXCCEntity {
     pub miles: Option<u32>,
 }
 
-/// WstxRanking::GridDistance.
+/// WsjtRustRanking::GridDistance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GridDistance {
     /// km.
@@ -169,7 +169,7 @@ pub struct GridDistance {
     pub miles: Option<u32>,
 }
 
-/// WstxRanking::WhyText.
+/// WsjtRustRanking::WhyText.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WhyText;
 
@@ -238,7 +238,7 @@ impl WhyText {
     pub const ON_TEXT: &str = " on ";
 }
 
-/// WstxRanking::WorkedBeforeThingNames; the order of the constants is the order of the
+/// WsjtRustRanking::WorkedBeforeThingNames; the order of the constants is the order of the
 /// names in a candidate's why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WorkedBeforeThingNames;
@@ -260,7 +260,7 @@ impl WorkedBeforeThingNames {
     pub const PREFIX: &str = "prefix";
 }
 
-/// WstxRanking::OperatingModeNames.
+/// WsjtRustRanking::OperatingModeNames.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OperatingModeNames;
 
@@ -271,7 +271,7 @@ impl OperatingModeNames {
     pub const FT4: &str = "FT4";
 }
 
-/// WstxRanking::OperatorAlertEntry.
+/// WsjtRustRanking::OperatorAlertEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OperatorAlertEntry {
     /// id.
@@ -298,7 +298,7 @@ pub struct OperatorAlertEntry {
     pub sound: Option<OperatorAlertSound>,
 }
 
-/// WstxRanking::RankingLimits.
+/// WsjtRustRanking::RankingLimits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RankingLimits;
 
@@ -311,7 +311,7 @@ impl RankingLimits {
     pub const OPERATOR_ALERT_DEDUPE_MINUTES: i64 = 10;
 }
 
-/// WstxRanking::QSOValueOrder.
+/// WsjtRustRanking::QSOValueOrder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QSOValueOrder;
 
@@ -324,7 +324,7 @@ impl QSOValueOrder {
     pub const EARTH_RADIUS_KM: u32 = 6371;
 }
 
-/// WstxRanking::RankingRequest.
+/// WsjtRustRanking::RankingRequest.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RankingRequest {
     /// IgnoreCommand.
@@ -335,7 +335,7 @@ pub enum RankingRequest {
     ClearOperatorAlerts(ClearOperatorAlerts),
 }
 
-/// WstxRanking::IgnoreCommand.
+/// WsjtRustRanking::IgnoreCommand.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IgnoreCommand {
     /// ignoreEntry.
@@ -344,15 +344,15 @@ pub struct IgnoreCommand {
     pub ignore: bool,
 }
 
-/// WstxRanking::ClearIgnoreList.
+/// WsjtRustRanking::ClearIgnoreList.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClearIgnoreList;
 
-/// WstxRanking::ClearOperatorAlerts.
+/// WsjtRustRanking::ClearOperatorAlerts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClearOperatorAlerts;
 
-/// WstxRanking::RankingRefused.
+/// WsjtRustRanking::RankingRefused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RankingRefused {
     /// request.
@@ -361,7 +361,7 @@ pub struct RankingRefused {
     pub refusal_reason: RankingRefusalReason,
 }
 
-/// WstxRanking::RankingRefusalReason.
+/// WsjtRustRanking::RankingRefusalReason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RankingRefusalReason {
     /// autoIsOn.
@@ -372,7 +372,7 @@ pub enum RankingRefusalReason {
     IgnoreListFull,
 }
 
-/// WstxRanking::WorkedBeforeResult.
+/// WsjtRustRanking::WorkedBeforeResult.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkedBeforeResult {
     /// notWorked.

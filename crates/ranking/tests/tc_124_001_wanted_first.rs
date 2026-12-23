@@ -7,10 +7,10 @@
 mod common;
 
 use common::*;
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::settings::{DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands};
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_ranking::{
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::settings::{DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands};
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_ranking::{
     ContestRankingResult, IgnoreCommand, RankedList, RankedMessage, RankingResultKind, WhyText,
 };
 

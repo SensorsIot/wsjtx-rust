@@ -1,4 +1,4 @@
-use wstx_ranking::band_picture::{
+use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FreeTextFields,
     NonstandardFields, PayloadFields,
 };

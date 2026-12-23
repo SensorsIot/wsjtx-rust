@@ -1,7 +1,7 @@
 //! TC-097-011 "The busy station". Base run: the other station stays in another QSO, and no call
 //! meanwhile counts.
 
-use wstx_settings::AutoKeys;
+use wsjt_rust_settings::AutoKeys;
 
 use crate::bench::*;
 

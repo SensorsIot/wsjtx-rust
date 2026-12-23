@@ -1,12 +1,12 @@
-package WstxAutoRequirements {
+package WsjtRustAutoRequirements {
     doc /* The rules of Auto and their test cases. */
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
     private import WstxMarks::*;
-    private import WstxSettings::OperatingMode;
+    private import WsjtRustSettings::OperatingMode;
 
     requirement <'CL-039-22'> 'Auto switched on' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* When the station switches Auto on ('CL-081-01'), Auto MUST start with its memory
              empty, under every operating strategy and every contest, work on a QSO or a CQ in
              progress, and start anew at each change of the selection while it is on.
@@ -50,7 +50,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-039-042'> 'Auto goes on or starts anew' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def SwitchBefore { enum firstStart; enum afterAnOff; }
         enum def SwitchTrigger { enum autoSwitchedOn; enum selectionChanged; enum keysChanged; }
@@ -65,7 +65,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-039-34'> 'Auto\'s status given' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST keep its status as values the controls read
              (autoStatusPort), each as the rule that keeps it last set it: why it waits
              (waitReason, CL-039-05), the station it left last, the retry pauses and the leave
@@ -82,7 +82,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-039-059'> 'Auto\'s status at its start and at each change' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def StatusTrigger { enum statusChanged; enum atAutoStart; enum atAutoStartWithReason; }
         in trigger : StatusTrigger default StatusTrigger::statusChanged {
@@ -93,7 +93,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-039-05'> 'Auto calls the most valuable station that can be called' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST call, at the RankedList of each complete period it takes
              while no QSO and no CQ is in progress, the first station of that list that can be
              called, and start nothing while a context reason applies.
@@ -153,11 +153,11 @@ package WstxAutoRequirements {
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @CoderChoice { what = "a list between the end of a QSO or CQ and its QSOEnded"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the most valuable station' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def PickList {
             enum firstCallable; enum firstInRetryPause;
@@ -204,7 +204,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-098-08'> 'Auto waits when it cannot work the contest' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on under a selected contest, Auto MUST wait, with the reason
              noQSOExchange, while the station cannot transmit the contest's QSO exchange.
              The station cannot transmit it while activityInForce is fieldDay or rtty and the
@@ -220,7 +220,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-098-022'> 'Auto waits when the contest\'s QSO exchange cannot be sent' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def ExchangeCase {
             enum exchangeGiven; enum exchangeAbsent; enum noExchangeNeeded;
@@ -237,7 +237,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-097-04'> 'Auto leaves a station by the operating strategy\'s LeaveMode' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST leave an other station that does not answer by the
              LeaveMode of the selection ('CL-039-22'), and at once for a station that calls the
              station while the selection's leaveForCallingStations is true, call him again on that
@@ -336,11 +336,11 @@ package WstxAutoRequirements {
         }
         @CoderChoice { what = "the minutes left rounded up"; }
         @CoderChoice { what = "HaltQSO at Auto's start while receive is not ready"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-043'> 'Auto leaves a station by the LeaveMode' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def LeaveCase {
             enum callsNotHeard; enum callsHeard; enum callsHeardThenNot; enum untilLogged;
@@ -441,7 +441,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-097-06'> 'No unanswered call counted while the station is busy' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST count no unanswered call of the QSO in progress while its
              other station is in another QSO, however many there are, and move no Tx offset
              because he is busy.
@@ -457,7 +457,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-097-011'> 'The busy station' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def PauseEnd {
             enum stillBusy;
@@ -470,7 +470,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST, with the selection's CQ when idle on, transmit CQ after
              cqWaitPeriods lists with nothing to call, answer from the CQ the first station that
              can be called, at the lists of the other parity, in the order of the selection, and
@@ -527,7 +527,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-039-045'> 'The CQ when idle, its count and the calls from it' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def CqOrigin {
             enum startCQGiven; enum inProgressAtAutoStart; enum notSendingAtAutoStart;
@@ -557,7 +557,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-097-11'> 'The CQ pause' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST, after it ended its CQ at AutoKeys::cqCalls CQs without
              an answer (CL-097-08), call no CQ for AutoKeys::cqQuietPeriods lists and still call
              every station that can be called.
@@ -582,7 +582,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-097-023'> 'The CQ pause counted and ended' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def PauseList { enum nothingCallable; enum callable; enum reasonApplies; }
         enum def PauseEnd {
@@ -599,7 +599,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-039-09'> 'The Tx offset choice' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* Each time Auto calls a station, transmits CQ or moves the Tx offset (CL-039-05,
              CL-097-08, CL-097-05, CL-097-13, CL-097-04), Auto MUST take the Tx offset from the
              quietest free place in the audio, clear of the station it calls, and ask transmit
@@ -664,7 +664,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-039-010'> 'The quietest free Tx offset chosen' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def TxOffsetTrigger {
             enum forCallStation; enum forStartCQ; enum forMove; enum forCallFromCQ;
@@ -709,7 +709,7 @@ package WstxAutoRequirements {
     requirement <'CL-097-05'>
     'Auto moves its Tx offset between unanswered calls and off its other station'
     {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST move the Tx offset of the QSO in progress between
              unanswered calls, until the other station's first progress, as his PSK case says,
              and move it off the other station whenever a signal of his comes within the
@@ -745,7 +745,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-039-022'> 'Auto moves its Tx offset' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def PskCase { enum notHeard; enum heard; enum noPSKSpots; }
         enum def MoveEvery { enum moveEveryPositive; enum moveEveryZero; }
@@ -779,7 +779,7 @@ package WstxAutoRequirements {
     }
 
     requirement <'CL-097-13'> 'Auto moves off another station on its Tx offset' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         doc /* While it is on and a QSO or a CQ is in progress, Auto MUST move the Tx offset off
              another station that comes up on it in the periods the station receives in, before
              the next transmission, unless the station is heard clearly or its last message was
@@ -809,7 +809,7 @@ package WstxAutoRequirements {
     }
 
     verification <'TC-097-024'> 'Another station on the Tx offset moved off' {
-        subject auto : WstxAuto::Auto;
+        subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def OnTxOffset { enum noneOnIt; enum anotherOnIt; enum otherStationOnIt; }
         enum def MoveHeld { enum notHeld; enum heardClearly; enum lastAnswered; enum otherMove; }

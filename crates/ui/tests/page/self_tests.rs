@@ -1,9 +1,9 @@
 //! The self-tests of the helpers and the TestFakes of the page's tests; no VerificationCase.
 
-use wstx_ranking::band_picture::{MessageFamily, PayloadFields};
-use wstx_ranking::qso::QSOExchangeKind;
-use wstx_settings::{Json, StationLetter};
-use wstx_ui::{ShackValue, StationValue};
+use wsjt_rust_ranking::band_picture::{MessageFamily, PayloadFields};
+use wsjt_rust_ranking::qso::QSOExchangeKind;
+use wsjt_rust_settings::{Json, StationLetter};
+use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{member, string};
 use crate::give::{shack_base, station_base, utc, with_station, T0};
@@ -111,38 +111,38 @@ fn the_browser_and_the_fakes_work() {
     let mut browser = crate::browser::Browser::start(&server.url(), 800, 600);
     assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
     let order = browser.eval(
-        "(() => { const seen = []; const w = __wstx.window; \
+        "(() => { const seen = []; const w = __wsjtRust.window; \
          w.setTimeout(() => seen.push('b'), 20); w.setTimeout(() => seen.push('a'), 10); \
          const every = w.setInterval(() => seen.push('i'), 15); \
-         __wstx.clock.advance(9); seen.push('9'); __wstx.clock.advance(21); \
-         w.clearInterval(every); __wstx.clock.advance(100); return seen.join(''); })()",
+         __wsjtRust.clock.advance(9); seen.push('9'); __wsjtRust.clock.advance(21); \
+         w.clearInterval(every); __wsjtRust.clock.advance(100); return seen.join(''); })()",
     );
     assert_eq!(order, string("9aibi"));
     let posted = browser.eval(
-        "(async () => { __wstx.answer('choose_band', {status: 409, body: {v: 1, code: 'x'}}); \
-         const a = await __wstx.window.fetch('/stations/A/choose_band', \
+        "(async () => { __wsjtRust.answer('choose_band', {status: 409, body: {v: 1, code: 'x'}}); \
+         const a = await __wsjtRust.window.fetch('/stations/A/choose_band', \
            {method: 'POST', body: JSON.stringify({v: 1, band: '20m'})}); \
-         const b = await __wstx.window.fetch('/shack/save_shack', {method: 'POST', body: '{\"v\":1}'}); \
-         return [a.status, b.status, __wstx.records.posts.length, __wstx.records.posts[0].station, \
-           __wstx.records.posts[1].station]; })()",
+         const b = await __wsjtRust.window.fetch('/shack/save_shack', {method: 'POST', body: '{\"v\":1}'}); \
+         return [a.status, b.status, __wsjtRust.records.posts.length, __wsjtRust.records.posts[0].station, \
+           __wsjtRust.records.posts[1].station]; })()",
     );
     assert_eq!(posted.text(), "[409,200,2,\"A\",null]");
     let socket = browser.eval(
-        "(() => { const s = new __wstx.window.WebSocket('ws://x/ws', 'wstx.v1'); const got = []; \
+        "(() => { const s = new __wsjtRust.window.WebSocket('ws://x/ws', 'wsjt-rust.v1'); const got = []; \
          s.onmessage = (e) => got.push(e.data); s.addEventListener('message', (e) => got.push('l')); \
-         __wstx.open(); __wstx.push({v: 1}); s.send('out'); __wstx.lose(); \
-         return [got.length, s.readyState, __wstx.records.sent.length]; })()",
+         __wsjtRust.open(); __wsjtRust.push({v: 1}); s.send('out'); __wsjtRust.lose(); \
+         return [got.length, s.readyState, __wsjtRust.records.sent.length]; })()",
     );
     assert_eq!(socket.text(), "[2,3,1]");
     let window = browser.eval(
-        "(() => { const w = __wstx.browser.openWindow('B', null); const ok = w.document.body !== null; \
-         w.close(); return [ok, __wstx.records.windows[0].closed]; })()",
+        "(() => { const w = __wsjtRust.browser.openWindow('B', null); const ok = w.document.body !== null; \
+         w.close(); return [ok, __wsjtRust.records.windows[0].closed]; })()",
     );
     assert_eq!(window.text(), "[true,true]");
 }
 
 /// The child process's variable of the test below, and the start of its report of the profile.
-const CHILD: &str = "WSTX_UI_BROWSER_CHILD";
+const CHILD: &str = "WSJT_RUST_UI_BROWSER_CHILD";
 const PROFILE: &str = "PROFILE|";
 
 /// The processes, other than the asking PowerShell, whose command line names this text.
@@ -230,9 +230,9 @@ fn a_browser_ends_with_its_killed_test_process() {
 }
 
 /// The numbers N of the browsers of this test process whose processes run now, read from the
-/// command lines of the PC's processes (`--user-data-dir=...wstx-ui-browser-<pid>-N`).
+/// command lines of the PC's processes (`--user-data-dir=...wsjt-rust-ui-browser-<pid>-N`).
 fn browsers_running() -> std::collections::BTreeSet<u64> {
-    let mark = format!("wstx-ui-browser-{}-", std::process::id());
+    let mark = format!("wsjt-rust-ui-browser-{}-", std::process::id());
     let script = format!(
         "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and \
          $_.CommandLine -like '*{mark}*' }} | ForEach-Object {{ $_.CommandLine }}"
@@ -370,7 +370,7 @@ fn at_most_at_once_browsers_run_and_each_leaves_nothing() {
 fn the_page_opens_with_the_base_values() {
     let mut page = Page::open(Opening::new(shack_base(), station_base(StationLetter::A)));
     assert_eq!(
-        page.eval("__wstx.records.sockets.length"),
+        page.eval("__wsjtRust.records.sockets.length"),
         Json::Number("1".into())
     );
     page.shack(vec![ShackValue::SliceCount(1)]);

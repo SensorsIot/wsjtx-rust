@@ -1,12 +1,12 @@
 //! TC-044-025 at the CodeSeam of the serial ports: what the PC cannot be made to give
-//! ('CL-044-22'). Its base runs on the PC itself, in the crate wstx-hamlib.
+//! ('CL-044-22'). Its base runs on the PC itself, in the crate wsjt-rust-hamlib.
 
 mod common;
 
 use common::radio::{COM4, X};
 use common::sound::port;
 use common::{Event, Setup, World};
-use wstx_radiocontroller::{HamlibExchange, SerialPortEntry, SerialPortsUnreadable};
+use wsjt_rust_radiocontroller::{HamlibExchange, SerialPortEntry, SerialPortsUnreadable};
 
 fn names(w: &World) -> Vec<(&str, i64)> {
     let ports = w.rc.serial_ports().iter();

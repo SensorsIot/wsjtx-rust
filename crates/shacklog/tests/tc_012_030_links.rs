@@ -11,8 +11,8 @@ use std::net::Ipv4Addr;
 use support::adif::*;
 use support::wire::{self, Message};
 use support::*;
-use wstx_settings::{UDPMessage, UDPTarget};
-use wstx_shacklog::*;
+use wsjt_rust_settings::{UDPMessage, UDPTarget};
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const PULSE_MS: i64 = protocol_values::PULSE_SECONDS * 1000;
@@ -60,7 +60,10 @@ fn link_gets_a_heartbeat_for_each_station_at_its_opening_and_every_pulse() {
     let first = heartbeats(&b, 0);
     assert_eq!(first.len(), 2, "one for each station");
     let ids: Vec<&str> = first.iter().map(|d| d.id.as_str()).collect();
-    assert!(ids.contains(&station_id("A").as_str()) && ids.contains(&station_id("B").as_str()));
+    assert!(
+        ids.contains(&"wsjt-rust - A") && ids.contains(&"wsjt-rust - B"),
+        "{ids:?}"
+    );
     for d in &first {
         assert_eq!(d.schema, FIRST);
         assert_eq!(

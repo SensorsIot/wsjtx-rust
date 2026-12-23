@@ -11,8 +11,8 @@
 mod common;
 
 use common::*;
-use wstx_ranking::settings::{WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing};
-use wstx_ranking::{RankedMessage, RankingResultKind, WhyText};
+use wsjt_rust_ranking::settings::{WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing};
+use wsjt_rust_ranking::{RankedMessage, RankingResultKind, WhyText};
 
 fn base() -> Setup {
     let mut setup = Setup::default();
@@ -28,7 +28,7 @@ fn base() -> Setup {
     setup
 }
 
-fn rank(setup: Setup, message: wstx_ranking::band_picture::DecodedMessage) -> RankedMessage {
+fn rank(setup: Setup, message: wsjt_rust_ranking::band_picture::DecodedMessage) -> RankedMessage {
     let mut bench = Bench::start(setup);
     let content = message.content.clone();
     let list = bench.period(vec![message]);

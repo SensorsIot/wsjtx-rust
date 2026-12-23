@@ -16,12 +16,12 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use fox_verifier::{accepted_roots, ok, until, FoxVerifier, Reply, Request, Shown};
-use wstx_qso::fox_verification_limits::ANSWER_MAX_MS;
-use wstx_qso::{
+use wsjt_rust_qso::fox_verification_limits::ANSWER_MAX_MS;
+use wsjt_rust_qso::{
     FoxCheckResult, FoxVerificationAnswer, FoxVerificationLink, FoxVerificationQuery,
     FoxVerificationResult, FoxVerificationSeam,
 };
-use wstx_settings::SettingChange;
+use wsjt_rust_settings::SettingChange;
 
 const FOX: &str = "K8R";
 const CODE: &str = "920749";
@@ -111,7 +111,11 @@ fn until_verified(b: &mut Bench) {
 }
 
 /// A Hound that has decoded this message of the first period, whose code gets this answer.
-fn asked(server: &FoxVerifier, message: wstx_bandpicture::DecodedMessage, reply: Reply) -> Bench {
+fn asked(
+    server: &FoxVerifier,
+    message: wsjt_rust_bandpicture::DecodedMessage,
+    reply: Reply,
+) -> Bench {
     server.answer(CODE, reply);
     let mut b = shack(server, Activity::Hound);
     b.hear_of(message, 0);
@@ -135,7 +139,7 @@ fn a_super_fox_s_code_is_asked_once_and_its_fox_is_verified() {
     let request = &requests[0];
     let path = "/check/K8R/2025-08-12T12:00:00Z/920749.text";
     assert_eq!(request.line, format!("GET {path} HTTP/1.1"));
-    let agent = format!("WSTX-Rust/{VERSION} (+https://github.com/SensorsIot/wsjtx-rust)");
+    let agent = format!("wsjt-rust/{VERSION} (+https://github.com/SensorsIot/wsjtx-rust)");
     assert_eq!(request.header("user-agent"), Some(agent.as_str()));
     assert_eq!(request.header("accept"), Some("*/*"));
     assert_eq!(request.body, "");
@@ -156,7 +160,7 @@ fn the_code_in_a_fox_s_free_text_is_asked_and_kept_at_its_frequency() {
 
 /// The requests for this message of a shack that decodes it and then one whose code is asked for.
 #[track_caller]
-fn asked_for(message: wstx_bandpicture::DecodedMessage) -> Vec<String> {
+fn asked_for(message: wsjt_rust_bandpicture::DecodedMessage) -> Vec<String> {
     let server = FoxVerifier::start();
     server.answer(CODE, ok(VERIFIED));
     server.answer(NEXT_CODE, ok(VERIFIED));

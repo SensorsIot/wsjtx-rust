@@ -1,7 +1,7 @@
 //! Where the slice audio comes from and how it stands: the input AudioEndpoint of a radio through
 //! CAT, or the DAX receive streams of a FlexRadio ('CL-008-08').
 
-use wstx_settings::StationLetter;
+use wsjt_rust_settings::StationLetter;
 
 use crate::audio::{audio_packet, AudioInputEvent, AudioInputStream, AudioPacket, NativeFormat};
 use crate::core::{letter_char, Core, Fault, LinkPart, LETTERS};

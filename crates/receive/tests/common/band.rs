@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use wstx_receive::OperatingMode;
-use wstx_receive::{DecodedMessage, PayloadFields};
+use wsjt_rust_receive::OperatingMode;
+use wsjt_rust_receive::{DecodedMessage, PayloadFields};
 
 use super::period_ms;
 use super::signal::{period, period_samples, signal, Mix, Signal, NOISE, RATE};
@@ -99,7 +99,7 @@ pub fn heard(m: &DecodedMessage) -> Option<String> {
         PayloadFields::Nonstandard(f) if f.cq => &f.full_callsign,
         _ => return None,
     };
-    let is_callsign = field.callsign_kind == wstx_receive::CallsignFieldKind::IsCallsign;
+    let is_callsign = field.callsign_kind == wsjt_rust_receive::CallsignFieldKind::IsCallsign;
     field.text.clone().filter(|_| is_callsign)
 }
 

@@ -6,9 +6,9 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use wstx_receive::audio_range;
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::{APrioriContext, DecodedMessage};
+use wsjt_rust_receive::audio_range;
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::{APrioriContext, DecodedMessage};
 
 use super::model::{figure, number, numbers, quality, text};
 use super::reference::{self, Expected};

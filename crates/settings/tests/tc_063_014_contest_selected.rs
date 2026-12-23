@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 /// The moment of T0, and of one hour later.
 const AT_T0: &str = "2026-12-14T12:00:00Z";

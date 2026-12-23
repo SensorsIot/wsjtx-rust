@@ -8,11 +8,11 @@ mod common;
 use common::signal::*;
 use common::spectrum::{ROW, TRANSFORM};
 use common::*;
-use wstx_receive::transmit_periods::KEPT_PERIODS;
-use wstx_receive::DecoderPoint::{Begun, MessageGiven};
-use wstx_receive::FT8DecoderRun::{Final, First, Second};
-use wstx_receive::OperatingMode::Ft8;
-use wstx_receive::PeriodDecoded;
+use wsjt_rust_receive::transmit_periods::KEPT_PERIODS;
+use wsjt_rust_receive::DecoderPoint::{Begun, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{Final, First, Second};
+use wsjt_rust_receive::OperatingMode::Ft8;
+use wsjt_rust_receive::PeriodDecoded;
 
 const P: i64 = 15_000;
 const PERIOD: usize = 15 * RATE;

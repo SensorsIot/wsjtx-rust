@@ -22,11 +22,11 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
-use wstx_bandpicture as bp;
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_settings::{CabrilloHeader, Contest, UDPMessage, UDPTarget};
-use wstx_shacklog::*;
-use wstx_shacktime::CurrentTimeMs;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_settings::{CabrilloHeader, Contest, UDPMessage, UDPTarget};
+use wsjt_rust_shacklog::*;
+use wsjt_rust_shacktime::CurrentTimeMs;
 
 use adif::*;
 use folder::TestFolder;
@@ -760,13 +760,13 @@ pub struct PcSeams {
     /// The real settings in place of their TestFake.
     pub settings: Option<Rc<real::RealSettings>>,
     /// The real ShackTime in place of the TestFake of the shack time.
-    pub shack_time: Option<Rc<RefCell<wstx_shacktime::ShackTime>>>,
+    pub shack_time: Option<Rc<RefCell<wsjt_rust_shacktime::ShackTime>>>,
 }
 
 impl Bench {
     /// The bench with the real settings and the real ShackTime, whose PC clock is the bench's
     /// shack time; the operator's values given, udpTargets empty.
-    pub fn with_real_neighbours(values: Vec<wstx_settings::SettingChange>) -> Bench {
+    pub fn with_real_neighbours(values: Vec<wsjt_rust_settings::SettingChange>) -> Bench {
         let mut b = Bench::unstarted();
         let shack_time = real::shack_time(b.clock.0.clone());
         let settings = real::RealSettings::start(shack_time.clone(), b.folder.path(), values);
@@ -1120,7 +1120,7 @@ pub fn decoded(content: &str, period_start_ms: i64) -> bp::DecodedMessage {
 /// The LogQSO the controls get of a CompletedQSO of a station.
 pub fn log_qso(letter: &str, q: &CompletedQSO) -> LogQSO {
     LogQSO {
-        contact_id: q.app_wstxrust_contact_id.clone(),
+        contact_id: q.app_wsjtrust_contact_id.clone(),
         station_letter: letter.into(),
         call: q.call.clone(),
         qso_date: q.qso_date.clone(),
@@ -1131,7 +1131,7 @@ pub fn log_qso(letter: &str, q: &CompletedQSO) -> LogQSO {
 /// A contest of the tests whose QSOs are logged with `adif` ('CL-085-02': its adifContestId,
 /// else its id).
 pub fn contest(id: &str, adif: Option<&str>) -> Contest {
-    let mut c = wstx_settings::contest_table()[0].clone();
+    let mut c = wsjt_rust_settings::contest_table()[0].clone();
     c.id = id.into();
     c.adif_contest_id = adif.map(String::from);
     c.name = format!("Contest {id}");

@@ -4,7 +4,7 @@ mod common;
 
 use common::radio::{Does, X};
 use common::{Setup, World, A};
-use wstx_radiocontroller::{tx_level, ExchangeFailure, HamlibExchange, Meter, MeterReadings};
+use wsjt_rust_radiocontroller::{tx_level, ExchangeFailure, HamlibExchange, Meter, MeterReadings};
 
 /// The meters asked for since then.
 fn asked(w: &World, mark: usize) -> Vec<Meter> {

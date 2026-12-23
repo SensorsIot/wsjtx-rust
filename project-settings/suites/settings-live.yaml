@@ -1,0 +1,19 @@
+- suite: settings-live
+  reservations: live-service
+  run: cargo test --locked -p wsjt-rust-settings --test live_services -- --ignored --show-output
+  filter: >-
+    python $HARNESS_PATH/core/tools/filter_run.py settings-live {filter}
+    @libtest cargo test --locked -p wsjt-rust-settings --test live_services -- --ignored --show-output
+  paths:
+  - crates/settings/
+  - docs/sysml/settings/dxcc-entity-numbers.json
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/settings/src/http.rs
+  - crates/settings/src/country.rs
+  - crates/settings/src/most_wanted.rs
+  - crates/settings/src/json.rs
+  - crates/settings/tests/live_services.rs
+  - docs/sysml/settings/dxcc-entity-numbers.json
+  needs: "Rust (cargo) on the Windows PC, its curl.exe and the internet. TC-039-055 and TC-055-009 at CaseLevel 3: one download each from Club Log and country-files.com, read-only, without an account. Runs only on the principal's request (project-settings/docs/Skills.md, outside-thing-testing)."

@@ -23,10 +23,10 @@ use common::cables::{
     HIFI_OUT,
 };
 use common::shack::{Event, Setup, World, A};
-use wstx_radiocontroller::{RadioNotReady, WindowsAudio};
-use wstx_settings::AudioDirection::{Input, Output};
-use wstx_transmit::TransmitterUse::ForMessage;
-use wstx_transmit::Waveform;
+use wsjt_rust_radiocontroller::{RadioNotReady, WindowsAudio};
+use wsjt_rust_settings::AudioDirection::{Input, Output};
+use wsjt_rust_transmit::TransmitterUse::ForMessage;
+use wsjt_rust_transmit::Waveform;
 
 /// Not 1500 Hz, which turns by whole turns in every 32 samples at 48 kHz: a stretch of a 1500 Hz
 /// tone the cable plays twice or leaves out shows no splice (cables::flaws_of).

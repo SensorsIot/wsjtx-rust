@@ -1,4 +1,4 @@
-//! WstxSettings::ShackSettings.
+//! WsjtRustSettings::ShackSettings.
 
 #![forbid(unsafe_code)]
 

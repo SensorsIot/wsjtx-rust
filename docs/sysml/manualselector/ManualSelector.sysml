@@ -1,11 +1,11 @@
-package WstxManualSelector {
+package WsjtRustManualSelector {
     doc /* The manual selector. */
     private import ScalarValues::*;
     private import WstxMarks::*;
-    private import WstxQSO::StartPort;
-    private import WstxQSO::StartCQ;
-    private import WstxRanking::RankedMessage;
-    private import WstxRadioController::HaltCause;
+    private import WsjtRustQSO::StartPort;
+    private import WsjtRustQSO::StartCQ;
+    private import WsjtRustRanking::RankedMessage;
+    private import WsjtRustRadioController::HaltCause;
 
     part def ManualSelector {
         @ImplementedIn {

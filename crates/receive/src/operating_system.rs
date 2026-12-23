@@ -1,4 +1,4 @@
-//! WstxCarriers::OperatingSystem as Receive uses it: the fillers of PassedTimeSeam and
+//! WsjtRustCarriers::OperatingSystem as Receive uses it: the fillers of PassedTimeSeam and
 //! DecoderPaceSeam.
 
 use std::time::Instant;

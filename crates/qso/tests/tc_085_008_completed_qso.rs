@@ -5,8 +5,8 @@
 mod common;
 
 use common::*;
-use wstx_settings::SettingChange;
-use wstx_shacklog::CompletedQSO;
+use wsjt_rust_settings::SettingChange;
+use wsjt_rust_shacklog::CompletedQSO;
 
 /// The shack with the four values the record takes as they are set.
 fn log_fields(s: &mut Start) {
@@ -45,7 +45,7 @@ fn from_cq_over_tx3(b: &mut Bench) -> CompletedQSO {
 fn expected(contact_id: String) -> CompletedQSO {
     let text = |t: &str| Some(t.to_string());
     CompletedQSO {
-        app_wstxrust_contact_id: contact_id,
+        app_wsjtrust_contact_id: contact_id,
         call: HIS.into(),
         gridsquare: text("FN42"),
         mode: "FT8".into(),
@@ -95,8 +95,8 @@ fn assert_uuid_v4(id: &str) {
 fn a_completed_qso_is_given_once_with_every_field() {
     let mut b = Bench::with(log_fields);
     let record = from_cq_over_tx3(&mut b);
-    assert_uuid_v4(&record.app_wstxrust_contact_id);
-    assert_eq!(record, expected(record.app_wstxrust_contact_id.clone()));
+    assert_uuid_v4(&record.app_wsjtrust_contact_id);
+    assert_eq!(record, expected(record.app_wsjtrust_contact_id.clone()));
     b.to(b.now() + 2 * MINUTE_MS);
     assert_eq!(completed(&b.take()), [], "once");
 }
@@ -125,7 +125,7 @@ fn contest_fields(record: &CompletedQSO) -> Vec<(&'static str, &str)> {
 fn under(
     activity: Activity,
     exchange: Option<&str>,
-    his: wstx_bandpicture::DecodedMessage,
+    his: wsjt_rust_bandpicture::DecodedMessage,
 ) -> CompletedQSO {
     let mut b = Bench::with(|s| {
         log_fields(s);
@@ -303,7 +303,7 @@ fn a_record_without_a_dial_frequency_has_no_frequency_and_no_band() {
     let without = CompletedQSO {
         band: None,
         freq: None,
-        ..expected(record.app_wstxrust_contact_id.clone())
+        ..expected(record.app_wsjtrust_contact_id.clone())
     };
     assert_eq!(record, without);
 }
@@ -318,7 +318,7 @@ fn a_record_has_no_field_for_a_value_that_is_not_set() {
         comment: None,
         operator: None,
         prop_mode: None,
-        ..expected(record.app_wstxrust_contact_id.clone())
+        ..expected(record.app_wsjtrust_contact_id.clone())
     };
     assert_eq!(record, without);
 }
@@ -367,8 +367,8 @@ fn each_qso_has_an_identity_of_its_own() {
         b.hear(standard(OWN, callsign, "73"));
         let record = the_record(&mut b);
         assert_eq!(record.call, callsign);
-        assert_uuid_v4(&record.app_wstxrust_contact_id);
-        ids.push(record.app_wstxrust_contact_id);
+        assert_uuid_v4(&record.app_wsjtrust_contact_id);
+        ids.push(record.app_wsjtrust_contact_id);
     }
     assert_ne!(ids[0], ids[1]);
 }

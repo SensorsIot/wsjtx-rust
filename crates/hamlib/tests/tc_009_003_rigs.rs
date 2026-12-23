@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use wstx_hamlib::LinkedHamlib;
-use wstx_radiocontroller::{HamlibSeam, RegisteredRig};
+use wsjt_rust_hamlib::LinkedHamlib;
+use wsjt_rust_radiocontroller::{HamlibSeam, RegisteredRig};
 
 /// The rig of this manufacturer and model name.
 #[track_caller]

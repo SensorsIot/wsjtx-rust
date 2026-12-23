@@ -9,15 +9,15 @@ use std::rc::Rc;
 use support::adif::*;
 use support::wire::{self, Message};
 use support::*;
-use wstx_shacklog::*;
+use wsjt_rust_shacklog::*;
 
-/// A Close of the Id "WSTX-Rust - A" at schema 2, written byte by byte from the format.
+/// A Close of the Id "wsjt-rust - A" at schema 2, written byte by byte from the format.
 const CLOSE_A: [u8; 29] = [
     0xad, 0xbc, 0xcb, 0xda, // magic
     0, 0, 0, 2, // schema
     0, 0, 0, 6, // Close
     0, 0, 0, 13, // the length of the Id
-    b'W', b'S', b'T', b'X', b'-', b'R', b'u', b's', b't', b' ', b'-', b' ', b'A',
+    b'w', b's', b'j', b't', b'-', b'r', b'u', b's', b't', b' ', b'-', b' ', b'A',
 ];
 
 #[test]
@@ -25,7 +25,7 @@ fn reader_reads_a_close_written_by_hand() {
     let d = wire::read(&CLOSE_A).unwrap();
     assert_eq!(
         (d.schema, d.id.as_str(), d.message),
-        (2, "WSTX-Rust - A", Message::Close)
+        (2, "wsjt-rust - A", Message::Close)
     );
 }
 
@@ -79,7 +79,7 @@ fn record_line_writes_the_fields_without_a_value_only_where_the_rule_names_them(
     assert!(line.starts_with("<call:6>DL1ABC <gridsquare:0> <mode:3>FT8 <rst_sent:3>-10 "));
     assert!(!line.contains("tx_pwr"));
     assert!(line.contains(" <lotw_qsl_sent:1>N "));
-    assert!(line.ends_with(&format!("<app_wstxrust_contact_id:36>{} <eor>\n", uuid(0))));
+    assert!(line.ends_with(&format!("<app_wsjtrust_contact_id:36>{} <eor>\n", uuid(0))));
     assert_eq!(field("comment", "éé"), "<comment:2>éé");
 }
 

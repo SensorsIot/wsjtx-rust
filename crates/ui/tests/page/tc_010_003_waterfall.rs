@@ -4,8 +4,8 @@
 
 use crate::prelude::*;
 use crate::spectrum::*;
-use wstx_receive::{LevelMark, ReceiveNotReady};
-use wstx_settings::{DisplaySettingChange, OperatingMode, Theme, WaterfallRows};
+use wsjt_rust_receive::{LevelMark, ReceiveNotReady};
+use wsjt_rust_settings::{DisplaySettingChange, OperatingMode, Theme, WaterfallRows};
 
 /// The levels of the tests, and their colour indexes at the base display (Zero 0, Gain 50,
 /// flatten on): 10 is 51, 30 is 153.
@@ -19,8 +19,8 @@ fn colour_of(page: &mut Page, level: u8) -> Rgb {
         page,
         expected_index(
             level,
-            wstx_settings::DisplaySettings::ZERO_DB,
-            wstx_settings::DisplaySettings::GAIN_DB,
+            wsjt_rust_settings::DisplaySettings::ZERO_DB,
+            wsjt_rust_settings::DisplaySettings::GAIN_DB,
             true,
             reference,
         ),
@@ -197,7 +197,7 @@ fn a_row_not_given_in_its_time_is_one_grey_gap() {
     let height = row_height(
         &mut page,
         DETAILED_MS,
-        wstx_settings::DisplaySettings::SPEED,
+        wsjt_rust_settings::DisplaySettings::SPEED,
     );
     let column = column(&mut page, 0.5);
     let gaps = runs_of(&column, gap);
@@ -260,6 +260,28 @@ fn a_new_band_or_operating_mode_begins_an_empty_waterfall() {
     );
 }
 
+/// The station goes to another working frequency of its band: the rows stay as they are, and the
+/// next rows come on top of them without a gap.
+// Proves: TC-010-003-E
+#[test]
+fn another_dial_on_the_same_band_leaves_the_rows() {
+    let mut page = open_base();
+    let at = give_detailed(&mut page, FIRST, 5, OLDER, false);
+    let older = colour_of(&mut page, OLDER);
+    let newer = colour_of(&mut page, NEWER);
+    let gap = fixed_colour(&mut page, "GAP_COLOUR");
+    let before = column(&mut page, 0.5);
+    assert!(before.contains(&older), "the rows show");
+    page.station(A, dial_on_the_same_band());
+    page.settle();
+    let dial = page.shown_text(&a(&value("actual_dial_frequency")));
+    assert!(dial.contains("14.090000"), "the new dial shows: {dial}");
+    assert_eq!(column(&mut page, 0.5), before, "the rows stay");
+    give_detailed(&mut page, at, 5, NEWER, false);
+    let after = column(&mut page, 0.5);
+    assert_eq!(order_of(&after, &[newer, gap, older]), [newer, older]);
+}
+
 // Proves: TC-010-003-P
 // Factor: source=afterLoss
 #[test]
@@ -288,7 +310,7 @@ fn after_a_loss_of_the_slice_audio_the_rows_stay_with_one_gap_row() {
     let height = row_height(
         &mut page,
         DETAILED_MS,
-        wstx_settings::DisplaySettings::SPEED,
+        wsjt_rust_settings::DisplaySettings::SPEED,
     );
     let column = column(&mut page, 0.5);
     let gaps = runs_of(&column, gap);

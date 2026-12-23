@@ -4,7 +4,7 @@
 
 use crate::prelude::*;
 use crate::spectrum::*;
-use wstx_settings::{DisplaySettingChange, DisplaySettings};
+use wsjt_rust_settings::{DisplaySettingChange, DisplaySettings};
 
 // Proves: TC-010-006-P
 // Factor: flatten=switchedOff

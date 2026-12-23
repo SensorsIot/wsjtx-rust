@@ -4,7 +4,7 @@
 //! The Tx offset is 1700 Hz, its signal 50 Hz wide. Without free slots a move goes to the nearest
 //! offset that does not overlap it, the lower on a tie: 1650 Hz.
 
-use wstx_settings::AutoKeys;
+use wsjt_rust_settings::AutoKeys;
 
 use crate::bench::*;
 

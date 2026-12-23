@@ -5,8 +5,8 @@
 
 use std::f64::consts::PI;
 
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::{free_slot_limits as limits, free_slot_range as range, FreeSlotGridOffset};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::{free_slot_limits as limits, free_slot_range as range, FreeSlotGridOffset};
 
 use super::signal::RATE;
 

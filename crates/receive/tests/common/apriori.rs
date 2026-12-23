@@ -7,10 +7,10 @@
 
 #![allow(dead_code)]
 
-use wstx_receive::audio_range::{HIGH_HZ, HOUND_HIGH_HZ, LOW_HZ};
-use wstx_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::{Activity, DecodedMessage};
+use wsjt_rust_receive::audio_range::{HIGH_HZ, HOUND_HIGH_HZ, LOW_HZ};
+use wsjt_rust_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::{Activity, DecodedMessage};
 
 use super::reference::{codec_at, jt9_at, Expected};
 use super::signal::{period, signal, Signal};

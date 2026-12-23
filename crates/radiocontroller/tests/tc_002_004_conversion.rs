@@ -4,7 +4,7 @@ mod common;
 
 use common::capture::{Feed, PER_MS};
 use std::f64::consts::TAU;
-use wstx_radiocontroller::capture_stream;
+use wsjt_rust_radiocontroller::capture_stream;
 
 const PEAK: f64 = 0.5;
 /// The signals are functions of their own, so that a Feed can name them; each is a tone of this

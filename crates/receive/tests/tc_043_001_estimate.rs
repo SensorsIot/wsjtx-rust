@@ -13,11 +13,11 @@ mod common;
 use common::band::{self, request_of, Band};
 use common::signal::*;
 use common::*;
-use wstx_receive::estimate_limits::{MIN_SNR_DB, MIN_STATIONS, WINDOW_SECONDS};
-use wstx_receive::DecoderPoint::{BeforeEnd, MessageGiven};
-use wstx_receive::FT8DecoderRun::{Final, First};
-use wstx_receive::OperatingMode::Ft8;
-use wstx_receive::TimingEvidence::{NoEvidence, StationDecoded};
+use wsjt_rust_receive::estimate_limits::{MIN_SNR_DB, MIN_STATIONS, WINDOW_SECONDS};
+use wsjt_rust_receive::DecoderPoint::{BeforeEnd, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{Final, First};
+use wsjt_rust_receive::OperatingMode::Ft8;
+use wsjt_rust_receive::TimingEvidence::{NoEvidence, StationDecoded};
 
 const P: i64 = 15_000;
 const PERIOD: usize = 15 * RATE;
@@ -118,7 +118,7 @@ fn stations_on_both_sides_ask_for_nothing() {
 // Proves: TC-043-001-N
 #[test]
 fn stations_within_the_margin_ask_for_nothing() {
-    use wstx_receive::estimate_limits::SIDE_MARGIN_MS;
+    use wsjt_rust_receive::estimate_limits::SIDE_MARGIN_MS;
     let b = heard(&[stations(&[0.0, 0.0, 0.0, 0.0])], |_| ());
     for m in b.messages() {
         let dt = band::pc_dt_ms(&m, 0);

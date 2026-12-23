@@ -5,13 +5,13 @@ mod common;
 
 use common::radio::X;
 use common::{Event, Setup, World, A, B, C};
-use wstx_radiocontroller::FlexCommand;
-use wstx_settings::StationLetter;
-use wstx_transmit::TransmitterNeed::{ForCq, ForQso};
-use wstx_transmit::TransmitterRefusal::{
+use wsjt_rust_radiocontroller::FlexCommand;
+use wsjt_rust_settings::StationLetter;
+use wsjt_rust_transmit::TransmitterNeed::{ForCq, ForQso};
+use wsjt_rust_transmit::TransmitterRefusal::{
     OtherStationTransmits, RadioNotReady as NotReady, SwrFaultLasts,
 };
-use wstx_transmit::TransmitterUse::{ForMessage, ForTune};
+use wsjt_rust_transmit::TransmitterUse::{ForMessage, ForTune};
 
 /// The stations of this many slices at one transmitter.
 fn stations(slice_count: i64) -> World {

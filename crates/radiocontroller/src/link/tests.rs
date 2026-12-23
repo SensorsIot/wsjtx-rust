@@ -1,5 +1,5 @@
-use wstx_settings::{BandLevel, CatPlace, SettingChange, SplitOperation, StationLetter};
-use wstx_transmit::{
+use wsjt_rust_settings::{BandLevel, CatPlace, SettingChange, SplitOperation, StationLetter};
+use wsjt_rust_transmit::{
     HaltAudio, ReleaseTransmitter, Tone, TransmitterNeed, TransmitterRefusal, TransmitterUse,
     Waveform,
 };
@@ -626,8 +626,11 @@ fn a_dial_the_radio_refuses_is_the_fault_of_its_slice() {
     let mut shack = Shack::linked(cat_radio(), |_| ());
     let set = HamlibExchange::SetFrequency(7_074_000.0);
     shack.world.borrow_mut().rule = Some(refuses(set.clone(), ExchangeFailure::Rejected));
-    let band = "40m".to_owned();
-    shack.part.choose_band(A, crate::ChooseBand { band });
+    let choose_band = crate::ChooseBand {
+        band: "40m".to_owned(),
+        dial_frequency_hz: None,
+    };
+    shack.part.choose_band(A, choose_band);
     shack.run_ms(2000);
     assert_eq!(shack.commands(), [set, HamlibExchange::Release]);
     assert!(shack.part.slice_twin(A).expect("a twin").value_not_set_back);

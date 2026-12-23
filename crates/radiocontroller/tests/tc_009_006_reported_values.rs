@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Event, Setup, World, A, DIAL_40M_FT8, STEP_MS};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     keying_limits, HamlibAnswer, HamlibExchange, RadioMode, RadioNotReady, SessionEnd,
 };
 

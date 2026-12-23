@@ -30,11 +30,11 @@ use external_log_simulator::{ExternalLogSimulator, Listening};
 use shack::{Given, Shack};
 use support::adif::{qso, SHACK_CALL};
 use support::wire::{self, Message};
-use wstx_bandpicture as bp;
-use wstx_receive::operating_mode_figures::FT8_PERIOD_MS;
-use wstx_receive::OperatingMode::Ft8;
-use wstx_settings::{SettingChange, UDPTarget};
-use wstx_shacklog::*;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_receive::operating_mode_figures::FT8_PERIOD_MS;
+use wsjt_rust_receive::OperatingMode::Ft8;
+use wsjt_rust_settings::{SettingChange, UDPTarget};
+use wsjt_rust_shacklog::*;
 
 const WSJTX_PORT: u16 = 2237;
 const WITHIN: Duration = Duration::from_secs(5);

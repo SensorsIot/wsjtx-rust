@@ -6,8 +6,8 @@
 mod common;
 
 use common::*;
-use wstx_ranking::settings::QSOValueCriterion;
-use wstx_ranking::{RankedList, SettingsAttribute, WhyText};
+use wsjt_rust_ranking::settings::QSOValueCriterion;
+use wsjt_rust_ranking::{RankedList, SettingsAttribute, WhyText};
 
 fn mark(rank: u32) -> String {
     format!("{}{rank}", WhyText::MOST_WANTED_MARK)
@@ -20,7 +20,7 @@ fn base() -> Setup {
     setup
 }
 
-fn messages() -> Vec<wstx_ranking::band_picture::DecodedMessage> {
+fn messages() -> Vec<wsjt_rust_ranking::band_picture::DecodedMessage> {
     vec![
         cq("DL1ABC", Some("JO51")).snr(-5),
         cq("JA1XYZ", Some("PM95")).snr(-15),

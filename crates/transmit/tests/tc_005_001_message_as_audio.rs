@@ -9,9 +9,9 @@ mod common;
 
 use common::audio::*;
 use common::*;
-use wstx_receive as rx;
-use wstx_settings::OperatingMode;
-use wstx_transmit::*;
+use wsjt_rust_receive as rx;
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_transmit::*;
 
 const CQ: &str = "CQ K1ABC FN42";
 const TONE_ZERO: f64 = encode_reference::TONE_ZERO_HZ;
@@ -66,7 +66,7 @@ fn packed_of(b: &Bench) -> Vec<String> {
 fn bench(mode: OperatingMode, tx_offset_hz: i64) -> Bench {
     let mut b = Bench::at_start(mode, Some(tx_offset_hz));
     b.tell(|t| t.slice_live_changed(true));
-    b.tell(|t| t.own_parity_changed(wstx_qso::PeriodParity::Even));
+    b.tell(|t| t.own_parity_changed(wsjt_rust_qso::PeriodParity::Even));
     b.tell(|t| t.transmit_allowed_changed(true));
     b
 }

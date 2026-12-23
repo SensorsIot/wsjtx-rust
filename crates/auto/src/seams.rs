@@ -3,12 +3,12 @@
 //! The filler of a seam calls no operation of Auto while Auto calls it: a QSOEnded that a HaltQSO
 //! brings is handed on after the call. Which seam reaches another thread says the crate's doc.
 
-use wstx_qso::{HaltQSO, QSOExchange, SetTxOffset, StartCQ};
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_receive::{FreeSlotStatus, PeriodParity};
-use wstx_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
+use wsjt_rust_qso::{HaltQSO, QSOExchange, SetTxOffset, StartCQ};
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
+use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 
-/// Auto::startPort (WstxQSO::StartPort). A start and a HaltQSO take effect before their call
+/// Auto::startPort (WsjtRustQSO::StartPort). A start and a HaltQSO take effect before their call
 /// returns: the next read of the attributes says what the QSO made of them ('CL-039-05').
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
@@ -32,7 +32,7 @@ pub trait QsoSeam {
     fn qso_exchange_rcvd(&self) -> Option<QSOExchange>;
 }
 
-/// Auto::settingsPort (~WstxSettings::SettingsPort).
+/// Auto::settingsPort (~WsjtRustSettings::SettingsPort).
 pub trait SettingsSeam {
     /// SettingsPort::operatingStrategies.
     fn operating_strategies(&self) -> Vec<OperatingStrategy>;
@@ -59,7 +59,7 @@ pub enum SettingsAttribute {
     GridLocator,
 }
 
-/// Auto::freeSlotsPort (~WstxReceive::FreeSlotsPort).
+/// Auto::freeSlotsPort (~WsjtRustReceive::FreeSlotsPort).
 pub trait ReceiveSeam {
     /// FreeSlotsPort::receiveReady.
     fn receive_ready(&self) -> bool;
@@ -67,7 +67,7 @@ pub trait ReceiveSeam {
     fn free_slot_status(&self) -> Option<FreeSlotStatus>;
 }
 
-/// Auto::txOffsetPort (~WstxTransmit::TxOffsetPort).
+/// Auto::txOffsetPort (~WsjtRustTransmit::TxOffsetPort).
 pub trait TransmitSeam {
     /// TxOffsetPort::txOffset, as transmit last published it: a SetTxOffset shows once transmit has
     /// taken it.
@@ -76,7 +76,7 @@ pub trait TransmitSeam {
     fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset);
 }
 
-/// The attributes of Auto the station binds (WstxShack, the station's binds of auto).
+/// The attributes of Auto the station binds (WsjtRustShack, the station's binds of auto).
 pub trait StationSeam {
     /// Auto::selectedStrategy, with the keys SettingsSeam::operating_strategies gives it at the same
     /// moment.

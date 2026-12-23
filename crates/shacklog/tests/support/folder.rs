@@ -20,7 +20,7 @@ impl TestFolder {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.subsec_nanos())
             .unwrap_or(0);
-        let name = format!("wstx-shacklog-test-{}-{n}-{nanos}", std::process::id());
+        let name = format!("wsjt-rust-shacklog-test-{}-{n}-{nanos}", std::process::id());
         let path = std::env::temp_dir().join(name);
         fs::create_dir_all(&path).expect("a folder of the test");
         TestFolder { path }

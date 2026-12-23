@@ -12,7 +12,7 @@ use common::child;
 use common::corpus::{self, as_jt9, recording_audio, sample_recording};
 use common::model::number;
 use common::reference;
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
 
 fn name(mode: OperatingMode) -> &'static str {
     match mode {

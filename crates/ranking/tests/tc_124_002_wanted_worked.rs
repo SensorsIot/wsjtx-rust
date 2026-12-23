@@ -6,9 +6,9 @@
 mod common;
 
 use common::*;
-use wstx_ranking::settings::WantedWorked;
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_ranking::SettingsAttribute;
+use wsjt_rust_ranking::settings::WantedWorked;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_ranking::SettingsAttribute;
 
 const ADDED: i64 = T0 - 60 * MINUTE_MS;
 

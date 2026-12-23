@@ -1,6 +1,6 @@
 //! The text of a message packed, and the texts transmit refuses ('CL-009-10').
 
-use wstx_receive::{pack_text, HashedCallsignTable, PackedMessage};
+use wsjt_rust_receive::{pack_text, HashedCallsignTable, PackedMessage};
 
 use crate::limits::message_text_limits;
 

@@ -14,9 +14,9 @@ use rustls::version::{TLS12, TLS13};
 use rustls::{
     ClientConfig, ClientConnection, RootCertStore, StreamOwned, SupportedProtocolVersion,
 };
-use wstx_settings::StationLetter::A;
-use wstx_shack::{ListenRefusalCode, UiAct};
-use wstx_ui::{ShackValue, StationAct};
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_shack::{ListenRefusalCode, UiAct};
+use wsjt_rust_ui::{ShackValue, StationAct};
 
 use crate::common::json::Json;
 use crate::common::link::{assert_answer_headers, assert_refused, Setup, TestLink};

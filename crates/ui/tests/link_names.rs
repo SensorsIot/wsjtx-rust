@@ -1,17 +1,17 @@
-//! DetailTest: the lists of what crosses WstxUI::UIPort hold exactly what the ports of the UIs in
-//! the SysmlModel carry, by the naming rule of CL-003-08; and the page uses no other name.
+//! DetailTest: the lists of what crosses WsjtRustUI::UIPort hold exactly what the ports of the UIs
+//! in the SysmlModel carry, by the naming rule of CL-003-08; and the page uses no other name.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use wstx_settings::Json;
-use wstx_ui::{
+use wsjt_rust_settings::Json;
+use wsjt_rust_ui::{
     AnswerItemName, ShackActName, ShackValueName, StationActName, StationItemName,
     StationValueName, INDEX, PAGE_FILES,
 };
 
-/// WstxSettings::SettingsFiles: "_" before each capital after a small letter or a digit, and
+/// WsjtRustSettings::SettingsFiles: "_" before each capital after a small letter or a digit, and
 /// before the last capital of a run of capitals that a small letter follows.
 fn snake_case(name: &str) -> String {
     let letters: Vec<char> = name.chars().collect();
@@ -104,22 +104,29 @@ struct Crossing {
 /// What the ports and the bound attributes of the parts of a UI carry; the settings' values apart.
 fn crossing(model: &[String], parts: &[&str], settings_values: &mut BTreeSet<String>) -> Crossing {
     let mut crossing = Crossing::default();
-    // What is no value a station gives: the constants WstxUI defines itself, and the settings'
-    // DisplaySettings, which the ShackUI has.
+    // What is no value a station gives: the constants WsjtRustUI defines itself, and what a part
+    // binds of the settings' values, which the ShackUI has.
     let ui = model
         .iter()
-        .find(|text| text.starts_with("package WstxUI {"))
-        .expect("the package WstxUI");
-    let mut constants: BTreeSet<&str> = ui
+        .find(|text| text.starts_with("package WsjtRustUI {"))
+        .expect("the package WsjtRustUI");
+    let constants: BTreeSet<&str> = ui
         .lines()
         .filter_map(|line| line.trim().strip_prefix("attribute def "))
         .map(|rest| rest.trim_end_matches(" {"))
         .collect();
-    constants.insert("DisplaySettings");
+    let of_settings: BTreeSet<&str> = ui
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("bind ")?.strip_suffix(';'))
+        .filter_map(|bound| bound.split_once(" = controls.settingsPort."))
+        .map(|(of_part, _)| of_part)
+        .collect();
     for part in parts {
+        let usage = part[..1].to_ascii_lowercase() + &part[1..];
         for (words, name, of) in features(model, &format!("part def {part}")) {
             if words == "attribute" {
-                if !constants.contains(of.as_str()) {
+                let bound = format!("{usage}.{name}");
+                if !constants.contains(of.as_str()) && !of_settings.contains(bound.as_str()) {
                     crossing.values.insert(snake_case(&name));
                 }
                 continue;
@@ -173,8 +180,9 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
     }
     assert!(station.items.remove("new_source"));
     let settings_acts = &features(&model, "port def SettingsPort");
+    let of_station_ui = ["saveShack", "selectContest", "createEntry", "deleteEntry"];
     for (words, name, _) in settings_acts {
-        if words == "in item" && !["saveShack", "selectContest"].contains(&name.as_str()) {
+        if words == "in item" && !of_station_ui.contains(&name.as_str()) {
             station.acts.remove(&snake_case(name));
         }
     }

@@ -6,7 +6,7 @@
 
 use std::sync::OnceLock;
 
-use wstx_bandpicture::OperatingMode;
+use wsjt_rust_bandpicture::OperatingMode;
 
 /// The samples of a second of the decoder's audio (Protocol.md 3.2.1: 180000 samples are 15 s).
 const SAMPLES_PER_SECOND: i64 = 12_000;

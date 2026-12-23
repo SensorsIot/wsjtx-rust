@@ -5,8 +5,8 @@
 mod common;
 
 use common::*;
-use wstx_qso::SetTxOffset;
-use wstx_transmit::*;
+use wsjt_rust_qso::SetTxOffset;
+use wsjt_rust_transmit::*;
 
 const TONE: f64 = tune_tone::TONE_HZ as f64;
 const ASK: Call = Call::Request(RequestTransmitter {

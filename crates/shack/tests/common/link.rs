@@ -4,8 +4,8 @@ use std::ffi::OsString;
 use std::sync::{Arc, Mutex};
 use std::thread::ThreadId;
 
-use wstx_settings::StationLetter;
-use wstx_shack::{
+use wsjt_rust_settings::StationLetter;
+use wsjt_rust_shack::{
     socket_protocol, AgentLink, ListenRefusal, Listening, LogUpload, OperatorLink,
     OperatorLinkSeams, TrafficLine, TrafficLogSeam,
 };
@@ -260,10 +260,10 @@ pub fn spectrum(detail: &str, id: u64, station: &str) -> String {
     format!(r#"{{"v":1,"type":"spectrum.{detail}","id":{id},"station":"{station}"}}"#)
 }
 
-/// Asserts that an answer carries WstxShack::AnswerHeaders, each once.
+/// Asserts that an answer carries WsjtRustShack::AnswerHeaders, each once.
 #[track_caller]
 pub fn assert_answer_headers(answer: &Answer) {
-    use wstx_shack::answer_headers::*;
+    use wsjt_rust_shack::answer_headers::*;
     assert_eq!(answer.one("Cache-Control"), CACHE_CONTROL);
     assert_eq!(answer.one("X-Content-Type-Options"), CONTENT_TYPE_OPTIONS);
     let policy = answer.one("Content-Security-Policy");

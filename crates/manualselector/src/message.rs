@@ -1,6 +1,6 @@
 //! The station a decoded message calls.
 
-use wstx_ranking::band_picture::{
+use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, NonstandardFields, PayloadFields,
 };
 

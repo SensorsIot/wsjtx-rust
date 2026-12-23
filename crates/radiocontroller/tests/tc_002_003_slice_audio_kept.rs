@@ -4,9 +4,9 @@ mod common;
 
 use common::sound::{tone_buffer, Opens, FLOAT_STEREO};
 use common::{Event, Setup, World, A, IN};
-use wstx_radiocontroller::AudioCondition::{self, *};
-use wstx_radiocontroller::{reopen_wait, AudioInputEvent, HaltCause, RadioNotReady};
-use wstx_transmit::TransmitterUse::ForTune;
+use wsjt_rust_radiocontroller::AudioCondition::{self, *};
+use wsjt_rust_radiocontroller::{reopen_wait, AudioInputEvent, HaltCause, RadioNotReady};
+use wsjt_rust_transmit::TransmitterUse::ForTune;
 
 const OTHER: &str = "another input";
 const NONE: [&str; 0] = [];

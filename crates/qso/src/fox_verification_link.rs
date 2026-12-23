@@ -1,4 +1,4 @@
-//! WstxQSO::FoxVerificationLink: the foxVerification connection, HTTP over TLS ('CL-024-07').
+//! WsjtRustQSO::FoxVerificationLink: the foxVerification connection, HTTP over TLS ('CL-024-07').
 
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
-use wstx_bandpicture::RootCertificate;
+use wsjt_rust_bandpicture::RootCertificate;
 
 use crate::limits::fox_verification_limits;
 use crate::port::{FoxVerificationAnswer, FoxVerificationQuery};
@@ -52,7 +52,7 @@ impl FoxVerificationLink {
         let (answered, answers) = channel();
         Self {
             user_agent: format!(
-                "WSTX-Rust/{program_version} (+https://github.com/SensorsIot/wsjtx-rust)"
+                "wsjt-rust/{program_version} (+https://github.com/SensorsIot/wsjtx-rust)"
             ),
             tls: Arc::new(tls),
             answered,

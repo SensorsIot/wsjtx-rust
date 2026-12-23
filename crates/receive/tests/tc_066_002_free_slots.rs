@@ -13,12 +13,12 @@ mod common;
 use common::signal::*;
 use common::spectrum::{judge, Rows, ROW, TRANSFORM};
 use common::*;
-use wstx_receive::free_slot_limits::{HIGHEST_FREE_LEVEL_DB, PERIODS_PER_PARITY};
-use wstx_receive::DecoderPoint::{BeforeEnd, Begun, MessageGiven};
-use wstx_receive::FT8DecoderRun::{Final, First};
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::PeriodParity::{Even, Odd};
-use wstx_receive::{APrioriContext, FreeSlotStatus};
+use wsjt_rust_receive::free_slot_limits::{HIGHEST_FREE_LEVEL_DB, PERIODS_PER_PARITY};
+use wsjt_rust_receive::DecoderPoint::{BeforeEnd, Begun, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{Final, First};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::PeriodParity::{Even, Odd};
+use wsjt_rust_receive::{APrioriContext, FreeSlotStatus};
 
 /// The levels of the rows of one period.
 type PeriodRows = Vec<Vec<u8>>;
@@ -478,7 +478,7 @@ fn offset_a_decoded_station_overlaps_a_little_is_not_free() {
     let grid = &status.grid_offsets;
     let overlapped = grid.iter().find(|o| o.tx_offset_hz == offset).unwrap();
     assert!(overlapped.level_db.unwrap() <= HIGHEST_FREE_LEVEL_DB && overlapped.decoded);
-    let free = |s: &wstx_receive::FreeSlot| s.lo_hz <= offset && offset + 50 <= s.hi_hz;
+    let free = |s: &wsjt_rust_receive::FreeSlot| s.lo_hz <= offset && offset + 50 <= s.hi_hz;
     assert!(!status.slots.iter().any(free));
 }
 

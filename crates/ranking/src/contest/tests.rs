@@ -109,7 +109,7 @@ fn record(call: &str, time: &str, band: &str, grid: Option<&str>) -> ShackLogRec
         qsl_rcvd_via: None,
         eqsl_qsl_rcvd: None,
         eqsl_qslrdate: None,
-        app_wstxrust_contact_id: "id".to_string(),
+        app_wsjtrust_contact_id: "id".to_string(),
     }
 }
 

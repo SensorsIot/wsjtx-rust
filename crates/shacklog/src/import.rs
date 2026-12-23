@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use wstx_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
 use crate::adif_read::AdifFile;
 use crate::dates;
@@ -33,7 +33,7 @@ const CONFIRMATIONS: [(&str, &str, Option<&str>); 3] = [
 ];
 
 /// The records of `kept` with the records of `file` taken in; `new_id` draws the
-/// 'app_wstxrust_contact_id' of a record that has none.
+/// 'app_wsjtrust_contact_id' of a record that has none.
 pub(crate) fn merge(
     kept: &[ShackLogRecord],
     file: &AdifFile,
@@ -51,9 +51,9 @@ pub(crate) fn merge(
     }
     for fields in &file.records {
         let value = |name: &str| AdifFile::value(fields, name).map(str::to_owned);
-        let id = value("app_wstxrust_contact_id").map(|id| id.to_ascii_lowercase());
+        let id = value("app_wsjtrust_contact_id").map(|id| id.to_ascii_lowercase());
         let record = record::from_values(|name| match name {
-            "app_wstxrust_contact_id" => Some(id.clone().unwrap_or_default()),
+            "app_wsjtrust_contact_id" => Some(id.clone().unwrap_or_default()),
             "lotw_qsl_sent" => value(name).or_else(|| Some("N".to_owned())),
             _ => value(name),
         });
@@ -67,7 +67,7 @@ pub(crate) fn merge(
             }
         } else {
             if id.is_none() {
-                record.app_wstxrust_contact_id = new_id();
+                record.app_wsjtrust_contact_id = new_id();
             }
             places.add(&record, merged.records.len());
             merged.records.push(record);
@@ -90,7 +90,7 @@ fn qso_of(record: &ShackLogRecord) -> Option<Qso> {
     ))
 }
 
-/// Where the first record of each 'app_wstxrust_contact_id', in lower case, and of each Qso is.
+/// Where the first record of each 'app_wsjtrust_contact_id', in lower case, and of each Qso is.
 #[derive(Default)]
 struct Places {
     by_id: HashMap<String, usize>,
@@ -99,7 +99,7 @@ struct Places {
 
 impl Places {
     fn add(&mut self, record: &ShackLogRecord, index: usize) {
-        let id = record.app_wstxrust_contact_id.to_ascii_lowercase();
+        let id = record.app_wsjtrust_contact_id.to_ascii_lowercase();
         self.by_id.entry(id).or_insert(index);
         if let Some(qso) = qso_of(record) {
             self.by_qso.entry(qso).or_insert(index);

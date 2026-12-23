@@ -3,7 +3,7 @@
 //! An answer holds the request it answers (the model's `ref item`): the request goes to the shack
 //! log with the call that hands it over and comes back inside its answer.
 
-/// WstxShackLog::LogFileRead: how the read of the log file at the shack's start ended
+/// WsjtRustShackLog::LogFileRead: how the read of the log file at the shack's start ended
 /// ('CL-010-23').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LogFileRead {
@@ -15,10 +15,10 @@ pub enum LogFileRead {
     ReadError,
 }
 
-/// WstxShackLog::LogQSO: a CompletedQSO as the controls and the ShackUI name it, logged or not.
+/// WsjtRustShackLog::LogQSO: a CompletedQSO as the controls and the ShackUI name it, logged or not.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LogQSO {
-    /// contactId: its 'app_wstxrust_contact_id'.
+    /// contactId: its 'app_wsjtrust_contact_id'.
     pub contact_id: String,
     /// stationLetter: the letter of the station whose QSO handed it.
     pub station_letter: String,
@@ -30,14 +30,14 @@ pub struct LogQSO {
     pub time_on: String,
 }
 
-/// WstxShackLog::QSOKept.
+/// WsjtRustShackLog::QSOKept.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct QSOKept {
     /// qso.
     pub qso: LogQSO,
 }
 
-/// WstxShackLog::DXCallGiven.
+/// WsjtRustShackLog::DXCallGiven.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DXCallGiven {
     /// stationLetter.
@@ -46,14 +46,14 @@ pub struct DXCallGiven {
     pub callsign: String,
 }
 
-/// WstxShackLog::LogAgain.
+/// WsjtRustShackLog::LogAgain.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LogAgain {
     /// stationLetter: the station whose controls asked.
     pub station_letter: String,
 }
 
-/// WstxShackLog::LogAgainAnswer.
+/// WsjtRustShackLog::LogAgainAnswer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LogAgainAnswer {
     /// logAgain: the request answered.
@@ -62,7 +62,7 @@ pub struct LogAgainAnswer {
     pub given: bool,
 }
 
-/// WstxShackLog::UDPTargetCondition.
+/// WsjtRustShackLog::UDPTargetCondition.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UDPTargetCondition {
     /// address: the UDPTarget's address, as the settings give it.
@@ -73,7 +73,7 @@ pub struct UDPTargetCondition {
     pub condition: UDPCondition,
 }
 
-/// WstxShackLog::UDPCondition.
+/// WsjtRustShackLog::UDPCondition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UDPCondition {
     /// socketUnavailable.
@@ -82,7 +82,7 @@ pub enum UDPCondition {
     SendFailed,
 }
 
-/// WstxShackLog::LoTWUploadFailure.
+/// WsjtRustShackLog::LoTWUploadFailure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LoTWUploadFailure {
     /// cause, with exitCode inside LoTWUploadCause::TqslFailed, the only cause that has one.
@@ -91,13 +91,15 @@ pub struct LoTWUploadFailure {
     pub not_sent: usize,
 }
 
-/// WstxShackLog::LoTWUploadCause.
+/// WsjtRustShackLog::LoTWUploadCause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LoTWUploadCause {
     /// fileNotWritten.
     FileNotWritten,
     /// tqslNotFound.
     TqslNotFound,
+    /// tqslSkippedQSOs.
+    TqslSkippedQSOs,
     /// tqslFailed.
     TqslFailed {
         /// LoTWUploadFailure::exitCode: TQSL's exit code.
@@ -107,14 +109,14 @@ pub enum LoTWUploadCause {
     TimeLimit,
 }
 
-/// WstxShackLog::ExportCabrillo.
+/// WsjtRustShackLog::ExportCabrillo.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ExportCabrillo {
     /// contestId.
     pub contest_id: String,
 }
 
-/// WstxShackLog::CabrilloFile.
+/// WsjtRustShackLog::CabrilloFile.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CabrilloFile {
     /// exportCabrillo: the request answered.
@@ -123,18 +125,18 @@ pub struct CabrilloFile {
     pub text: String,
 }
 
-/// WstxShackLog::CabrilloRefused: the contest was never selected at a station.
+/// WsjtRustShackLog::CabrilloRefused: the contest was never selected at a station.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CabrilloRefused {
     /// exportCabrillo: the request answered.
     pub export_cabrillo: ExportCabrillo,
 }
 
-/// WstxShackLog::ExportLog.
+/// WsjtRustShackLog::ExportLog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ExportLog;
 
-/// WstxShackLog::ADIFFile.
+/// WsjtRustShackLog::ADIFFile.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ADIFFile {
     /// exportLog: the request answered.
@@ -143,14 +145,14 @@ pub struct ADIFFile {
     pub text: String,
 }
 
-/// WstxShackLog::LogImport.
+/// WsjtRustShackLog::LogImport.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LogImport {
-    /// file: WstxShackLog::FileBytes, the bytes of the file, any values, with no text encoding.
+    /// file: WsjtRustShackLog::FileBytes, the bytes of the file, any values, with no text encoding.
     pub file: Vec<u8>,
 }
 
-/// WstxShackLog::ImportResult.
+/// WsjtRustShackLog::ImportResult.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ImportResult {
     /// logImport: the request answered.
@@ -163,7 +165,7 @@ pub struct ImportResult {
     pub confirmed: usize,
 }
 
-/// WstxShackLog::ImportRefused.
+/// WsjtRustShackLog::ImportRefused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ImportRefused {
     /// logImport: the request answered.
@@ -173,7 +175,7 @@ pub struct ImportRefused {
     pub reason: ImportRefusalReason,
 }
 
-/// WstxShackLog::ImportRefusalReason.
+/// WsjtRustShackLog::ImportRefusalReason.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ImportRefusalReason {
     /// shackClosing.
@@ -186,7 +188,7 @@ pub enum ImportRefusalReason {
     WriteError,
 }
 
-/// WstxShackLog::ADIFault.
+/// WsjtRustShackLog::ADIFault.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ADIFault {
     /// code.
@@ -200,7 +202,7 @@ pub struct ADIFault {
     pub field: Option<String>,
 }
 
-/// WstxShackLog::ADIFaultKind.
+/// WsjtRustShackLog::ADIFaultKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ADIFaultKind {
     /// malformed.

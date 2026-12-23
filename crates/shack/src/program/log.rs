@@ -7,14 +7,16 @@ use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
-use wstx_bandpicture::{ShackLogSeam, StationStatus};
-use wstx_settings::{CabrilloHeader, Contest, OperatingSystemRandom, StationLetter, UDPTarget};
-use wstx_shacklog::{
+use wsjt_rust_bandpicture::{ShackLogSeam, StationStatus};
+use wsjt_rust_settings::{
+    CabrilloHeader, Contest, OperatingSystemRandom, StationLetter, UDPTarget,
+};
+use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, ImportRefused, ImportResult, LogAgainAnswer,
     LogFileRead, LogFolder, QSOKept, ShackLog, ShackLogSeams, ShackLogValue, TqslSeam, UdpSeam,
     UploadFolder,
 };
-use wstx_ui::{ActId, AnswerItem};
+use wsjt_rust_ui::{ActId, AnswerItem};
 
 use super::shared::{
     letter_named, take_waiting, EndsAllAtPanic, LogValues, Shared, PAUSE, PROGRAM_VERSION,
@@ -235,7 +237,7 @@ impl LogThread {
 /// The ends of the shack log.
 struct LogEnds(Arc<Shared>, Rc<RefCell<Given>>);
 
-impl wstx_shacklog::SettingsSeam for LogEnds {
+impl wsjt_rust_shacklog::SettingsSeam for LogEnds {
     fn callsign(&self) -> String {
         self.0.settings().values.callsign.clone()
     }
@@ -265,19 +267,19 @@ impl wstx_shacklog::SettingsSeam for LogEnds {
     }
 }
 
-impl wstx_shacklog::ShackSeam for LogEnds {
+impl wsjt_rust_shacklog::ShackSeam for LogEnds {
     fn auto_on_at_stations(&self) -> Vec<bool> {
         self.0.stations.read(|station| station.auto_on)
     }
 }
 
-impl wstx_shacklog::StationReportsSeam for LogEnds {
+impl wsjt_rust_shacklog::StationReportsSeam for LogEnds {
     fn station_statuses(&self) -> Vec<StationStatus> {
         self.0.stations.read(|station| station.status.clone())
     }
 }
 
-impl wstx_shacklog::ControlsSeam for LogEnds {
+impl wsjt_rust_shacklog::ControlsSeam for LogEnds {
     fn log_again_answer(&mut self, log_again_answer: LogAgainAnswer) {
         let mut given = self.1.borrow_mut();
         if let Some((id, letter)) = given.log_again.pop_front() {
@@ -292,7 +294,7 @@ impl wstx_shacklog::ControlsSeam for LogEnds {
     }
 }
 
-impl wstx_shacklog::ShackUISeam for LogEnds {
+impl wsjt_rust_shacklog::ShackUISeam for LogEnds {
     fn cabrillo_file(&mut self, cabrillo_file: CabrilloFile) {
         let mut given = self.1.borrow_mut();
         let id = given.export_cabrillo.pop_front();
@@ -324,7 +326,7 @@ impl wstx_shacklog::ShackUISeam for LogEnds {
     }
 }
 
-impl wstx_shacklog::ReadersSeam for LogEnds {
+impl wsjt_rust_shacklog::ReadersSeam for LogEnds {
     fn changed(&mut self, value: ShackLogValue) {
         self.1.borrow_mut().changed.push(value);
     }

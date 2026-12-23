@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use wstx_settings::{Json, StationLetter};
-use wstx_ui::{ShackActName, ShackValueName, StationItemName};
+use wsjt_rust_settings::{Json, StationLetter};
+use wsjt_rust_ui::{ShackActName, ShackValueName, StationItemName};
 
 use super::{catalog, read_call, shack_views, station_views, Call, Tool, View, TOOLS};
 use crate::operator_link::requests::ActName;

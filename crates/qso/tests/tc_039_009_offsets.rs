@@ -5,11 +5,11 @@
 mod common;
 
 use common::*;
-use wstx_qso::free_slot_choice_limits::CLEARANCE_HZ;
-use wstx_receive::free_slot_limits::FT8_SIGNAL_HZ;
-use wstx_receive::free_slot_range::{FT8_HIGH_HZ, FT8_LOW_HZ};
-use wstx_receive::FreeSlotStatus;
-use wstx_settings::SettingChange;
+use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
+use wsjt_rust_receive::free_slot_limits::FT8_SIGNAL_HZ;
+use wsjt_rust_receive::free_slot_range::{FT8_HIGH_HZ, FT8_LOW_HZ};
+use wsjt_rust_receive::FreeSlotStatus;
+use wsjt_rust_settings::SettingChange;
 
 /// What a start asks of the Rx and of the Tx offset.
 fn asked(b: &mut Bench) -> (Vec<f64>, Vec<f64>) {

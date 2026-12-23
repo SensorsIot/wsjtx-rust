@@ -21,7 +21,7 @@ use rcgen::{
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
-use wstx_bandpicture::{feed_session, AcceptedRootsSeam, RootCertificate};
+use wsjt_rust_bandpicture::{feed_session, AcceptedRootsSeam, RootCertificate};
 
 use super::HANGS;
 

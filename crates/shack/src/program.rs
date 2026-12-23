@@ -16,22 +16,22 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-use wstx_bandpicture::{
+use wsjt_rust_bandpicture::{
     AcceptedRootsSeam, BuiltInRoots, NameResolutionSeam, OperatingSystemNameResolution,
 };
-use wstx_hamlib::LinkedHamlib;
-use wstx_qso::{FoxVerificationLink, FoxVerificationSeam};
-use wstx_radiocontroller::{
+use wsjt_rust_hamlib::LinkedHamlib;
+use wsjt_rust_qso::{FoxVerificationLink, FoxVerificationSeam};
+use wsjt_rust_radiocontroller::{
     AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HamlibSeam, SerialPortsSeam, WindowsAudio,
     WindowsSerialPorts,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     AudioEndpointsReading, CountryFileDownload, CountryFileSeam, FileStorage, HttpCountryFile,
     HttpMostWantedList, KeepOutcome, KeepingId, MostWantedDownload, MostWantedListSeam,
     OperatingSystemPcAudio, OperatingSystemTimer, PcAudioSeam, StorageSeam, TimerId, TimerSeam,
 };
-use wstx_shacklog::{OperatingSystemTqsl, OperatingSystemUdp, TqslSeam, UdpSeam};
-use wstx_shacktime::{OperatingSystemPcTime, PcTimeSeam, ShackTime, ShackTimeSeams};
+use wsjt_rust_shacklog::{OperatingSystemTqsl, OperatingSystemUdp, TqslSeam, UdpSeam};
+use wsjt_rust_shacktime::{OperatingSystemPcTime, PcTimeSeam, ShackTime, ShackTimeSeams};
 
 use self::no_flex_radio::NoFlexRadio;
 use self::shack::Queued;
@@ -62,9 +62,9 @@ pub struct ProgramSeams {
     /// settings name no directory, the link byte log, and the base of the relative paths of the TLS
     /// files. In the product `program_directory()`.
     pub program_directory: PathBuf,
-    /// WSTX_TLS_CERT; in the product as the environment gives it.
+    /// WSJT_RUST_TLS_CERT; in the product as the environment gives it.
     pub tls_cert: Option<OsString>,
-    /// WSTX_TLS_KEY; in the product as the environment gives it.
+    /// WSJT_RUST_TLS_KEY; in the product as the environment gives it.
     pub tls_key: Option<OsString>,
     /// Takes the lines of 'CL-003-07'.
     pub standard_output: Box<dyn Write + Send>,
@@ -95,7 +95,7 @@ pub struct ProgramSeams {
     pub most_wanted_list: AnsweringFiller<dyn MostWantedListSeam, MostWantedDownload>,
     /// country-files.com; in the product HttpCountryFile.
     pub country_file: AnsweringFiller<dyn CountryFileSeam, CountryFileDownload>,
-    /// The radio over CAT; in the product wstx_hamlib::LinkedHamlib.
+    /// The radio over CAT; in the product wsjt_rust_hamlib::LinkedHamlib.
     pub hamlib: Filler<dyn HamlibSeam>,
     /// The serial ports as the PC names them (PcSerialPort); in the product WindowsSerialPorts. The
     /// radio controller opens no serial port that this list does not name: it is what keeps a test
@@ -230,8 +230,8 @@ pub fn program_directory() -> PathBuf {
 }
 
 /// Runs the shack until it has ended: ShackProgram with the product's fillers, the environment's
-/// WSTX_TLS_CERT and WSTX_TLS_KEY, and the standard output and error of the process. Its list of
-/// serial ports names every one of the PC, so no test calls it or starts the program.
+/// WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY, and the standard output and error of the process. Its
+/// list of serial ports names every one of the PC, so no test calls it or starts the program.
 pub fn run() -> ExitCode {
     ShackProgram::start(product()).wait()
 }
@@ -242,8 +242,8 @@ fn product() -> ProgramSeams {
     let settings_directory = directory.clone();
     ProgramSeams {
         program_directory: directory,
-        tls_cert: std::env::var_os("WSTX_TLS_CERT"),
-        tls_key: std::env::var_os("WSTX_TLS_KEY"),
+        tls_cert: std::env::var_os("WSJT_RUST_TLS_CERT"),
+        tls_key: std::env::var_os("WSJT_RUST_TLS_KEY"),
         standard_output: Box::new(std::io::stdout()),
         standard_error: Box::new(std::io::stderr()),
         pc_time: Box::new(OperatingSystemPcTime),

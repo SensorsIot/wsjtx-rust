@@ -53,18 +53,57 @@ fn a_dial_is_outside_the_dial_range_or_every_transmit_range() {
 }
 
 #[test]
-fn each_band_is_offered_once_in_the_order_of_its_first_frequency() {
-    let offers = offers(
-        &frequencies(),
-        OperatingMode::Ft8,
-        Some(range(0, 54_000_000)),
-        &[],
-    );
-    let shown: Vec<(&str, bool)> = offers
+fn a_working_frequency_is_one_of_the_band_and_mode_to_the_hz() {
+    let f = frequencies();
+    let working = |band, mode, dial| is_working(&f, band, mode, dial);
+    assert!(working("40m", OperatingMode::Ft8, 7_056_000.0));
+    assert!(!working("40m", OperatingMode::Ft8, 7_056_001.0));
+    assert!(!working("40m", OperatingMode::Ft4, 7_056_000.0));
+    assert!(!working("20m", OperatingMode::Ft8, 7_056_000.0));
+}
+
+#[test]
+fn the_offers_of_a_band_stand_together_its_dial_first_and_at_most_one_is_desired() {
+    // Another row of 40 m after those of the other bands, still offered with its band.
+    let mut f = frequencies();
+    f.push(WorkingFrequency {
+        operating_mode: OperatingMode::Ft8,
+        band: "40m".to_owned(),
+        dial_frequency_hz: 7_080_000,
+    });
+    let desired_of = |band, desired| {
+        let dial_range = Some(range(7_060_000, 54_000_000));
+        offers(&f, OperatingMode::Ft8, band, desired, dial_range, &[])
+    };
+    let offered = desired_of(Some("40m"), Some(7_056_000.0));
+    let shown: Vec<_> = offered
         .iter()
-        .map(|o| (o.band.as_str(), o.outside_radio))
+        .map(|o| {
+            (
+                o.band.as_str(),
+                o.dial_frequency_hz,
+                o.outside_radio,
+                o.desired,
+            )
+        })
         .collect();
-    assert_eq!(shown, [("40m", false), ("20m", false), ("2m", true)]);
+    assert_eq!(
+        shown,
+        [
+            ("40m", 7_074_000, false, false),
+            ("40m", 7_056_000, true, true),
+            ("40m", 7_080_000, false, false),
+            ("20m", 14_074_000, false, false),
+            ("2m", 144_174_000, true, false),
+        ]
+    );
+    for (band, desired) in [
+        (None, None),
+        (Some("40m"), Some(7_057_000.0)),
+        (Some("20m"), Some(7_056_000.0)),
+    ] {
+        assert!(desired_of(band, desired).iter().all(|o| !o.desired));
+    }
 }
 
 #[test]
