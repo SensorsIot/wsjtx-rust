@@ -329,6 +329,8 @@
     ],
     "ShackEnvironment.shack.stations.ui": [
       ["bandActivity.displaySettings", "controls.settingsPort.displaySettings"],
+      ["bandActivity.wantedList", "controls.settingsPort.wantedList"],
+      ["bandActivity.wantedListRevision", "controls.settingsPort.wantedListRevision"],
       ["controls.activityInForce", "bandActivity.activityInForce"],
       ["rxFrequency.displaySettings", "controls.settingsPort.displaySettings"],
       ["waterfall.displaySettings", "controls.settingsPort.displaySettings"]

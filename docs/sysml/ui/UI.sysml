@@ -7,6 +7,7 @@ package WsjtRustUI {
     private import WstxMarks::*;
     private import WsjtRustSettings::OperatingMode;
     private import WsjtRustSettings::DisplaySettings;
+    private import WsjtRustSettings::WantedEntry;
     private import WsjtRustQSO::QSO::Activity;
     private import WsjtRustQSO::QSO::FoxVerificationResult;
     private import WsjtRustRanking::RankedMessagePort;
@@ -87,6 +88,8 @@ package WsjtRustUI {
         attribute screenLayout : ScreenLayout;
         bind controls.activityInForce = bandActivity.activityInForce;
         bind bandActivity.displaySettings = controls.settingsPort.displaySettings;
+        bind bandActivity.wantedList = controls.settingsPort.wantedList;
+        bind bandActivity.wantedListRevision = controls.settingsPort.wantedListRevision;
         bind rxFrequency.displaySettings = controls.settingsPort.displaySettings;
         bind waterfall.displaySettings = controls.settingsPort.displaySettings;
     }
@@ -101,6 +104,8 @@ package WsjtRustUI {
         attribute activityInForce : Activity;
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
+        attribute wantedList : WantedEntry[0..*] ordered;
+        attribute wantedListRevision : Integer;
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
     }
 

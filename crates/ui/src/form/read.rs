@@ -204,25 +204,7 @@ pub(super) fn shack_act(name: ShackActName, given: Features) -> Read<ShackAct> {
             ShackAct::ListAudioEndpoints(ListAudioEndpoints)
         }
         ShackActName::SaveShack => ShackAct::SaveShack(save_shack(given)?),
-        ShackActName::CreateEntry => {
-            let mut body = Body::of(
-                given,
-                &[
-                    "collection",
-                    "expected_revision?",
-                    "operating_strategy?",
-                    "wanted?",
-                    "frequency?",
-                ],
-            )?;
-            ShackAct::CreateEntry(Box::new(CreateEntry {
-                collection: body.with("collection", collection)?,
-                expected_revision: body.may("expected_revision")?,
-                operating_strategy: body.may("operating_strategy")?,
-                wanted: body.may("wanted")?,
-                frequency: body.may("frequency")?,
-            }))
-        }
+        ShackActName::CreateEntry => ShackAct::CreateEntry(Box::new(create_entry(given)?)),
         ShackActName::UpdateEntry => {
             let mut body = Body::of(
                 given,
@@ -246,14 +228,7 @@ pub(super) fn shack_act(name: ShackActName, given: Features) -> Read<ShackAct> {
                 contest_keys: body.may("contest_keys")?,
             }))
         }
-        ShackActName::DeleteEntry => {
-            let mut body = Body::of(given, &["collection", "expected_revision?", "key"])?;
-            ShackAct::DeleteEntry(DeleteEntry {
-                collection: body.with("collection", collection)?,
-                expected_revision: body.may("expected_revision")?,
-                key: body.must("key")?,
-            })
-        }
+        ShackActName::DeleteEntry => ShackAct::DeleteEntry(delete_entry(given)?),
         ShackActName::ResetFrequencies => {
             let mut body = Body::of(given, &["expected_revision?"])?;
             ShackAct::ResetFrequencies(ResetFrequencies {
@@ -404,6 +379,8 @@ pub(super) fn station_act(
             })
         }
         StationActName::SaveShack => StationAct::SaveShack(save_shack(given)?),
+        StationActName::CreateEntry => StationAct::CreateEntry(Box::new(create_entry(given)?)),
+        StationActName::DeleteEntry => StationAct::DeleteEntry(delete_entry(given)?),
         StationActName::SelectContest => {
             let mut body = Body::of(given, &["contest_id?"])?;
             StationAct::SelectContest(SelectContest {
@@ -411,9 +388,10 @@ pub(super) fn station_act(
             })
         }
         StationActName::ChooseBand => {
-            let mut body = Body::of(given, &["band"])?;
+            let mut body = Body::of(given, &["band", "dial_frequency?"])?;
             StationAct::ChooseBand(ChooseBand {
                 band: body.must("band")?,
+                dial_frequency_hz: body.may("dial_frequency")?,
             })
         }
     })
@@ -484,6 +462,35 @@ fn save_shack(given: Features) -> Read<SaveShack> {
     Ok(SaveShack {
         expected_revision: body.may("expected_revision")?,
         changes: body.with("changes", changes)?,
+    })
+}
+
+fn create_entry(given: Features) -> Read<CreateEntry> {
+    let mut body = Body::of(
+        given,
+        &[
+            "collection",
+            "expected_revision?",
+            "operating_strategy?",
+            "wanted?",
+            "frequency?",
+        ],
+    )?;
+    Ok(CreateEntry {
+        collection: body.with("collection", collection)?,
+        expected_revision: body.may("expected_revision")?,
+        operating_strategy: body.may("operating_strategy")?,
+        wanted: body.may("wanted")?,
+        frequency: body.may("frequency")?,
+    })
+}
+
+fn delete_entry(given: Features) -> Read<DeleteEntry> {
+    let mut body = Body::of(given, &["collection", "expected_revision?", "key"])?;
+    Ok(DeleteEntry {
+        collection: body.with("collection", collection)?,
+        expected_revision: body.may("expected_revision")?,
+        key: body.must("key")?,
     })
 }
 

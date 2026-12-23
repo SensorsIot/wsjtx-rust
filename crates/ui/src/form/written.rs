@@ -279,6 +279,7 @@ impl OnLink for LoTWUploadFailure {
         let (cause, exit_code) = match self.cause {
             LoTWUploadCause::FileNotWritten => ("file_not_written", None),
             LoTWUploadCause::TqslNotFound => ("tqsl_not_found", None),
+            LoTWUploadCause::TqslSkippedQSOs => ("tqsl_skipped_qs_os", None),
             LoTWUploadCause::TqslFailed { exit_code } => ("tqsl_failed", Some(exit_code)),
             LoTWUploadCause::TimeLimit => ("time_limit", None),
         };
@@ -463,10 +464,16 @@ choice!(BandRefusal {
     NoWorkingFrequency,
     OutsideRadio,
 });
-item!(BandOffer {
-    band,
-    outside_radio
-});
+impl OnLink for BandOffer {
+    fn json(&self) -> Json {
+        object!(
+            band: self.band,
+            dial_frequency: self.dial_frequency_hz,
+            outside_radio: self.outside_radio,
+            desired: self.desired,
+        )
+    }
+}
 choice!(RadioAbility {
     KeyOverLink,
     SetPower,

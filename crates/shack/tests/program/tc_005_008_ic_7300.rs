@@ -393,7 +393,10 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
     };
     let answer = act(uis, UiAct::Station(A, StationAct::SetOperatingMode(ft8)));
     assert!(taken(&answer), "FT8: {answer:?}");
-    let choose = StationAct::ChooseBand(ChooseBand { band: "20m".into() });
+    let choose = StationAct::ChooseBand(ChooseBand {
+        band: "20m".into(),
+        dial_frequency_hz: None,
+    });
     let answer = act(uis, UiAct::Station(A, choose));
     assert!(taken(&answer), "20 m: {answer:?}");
     until("20 m FT8 shown", STEP_MAX, || {

@@ -396,9 +396,9 @@ package WsjtRustNeeds {
              ('CL-008-11'). The operator asks each owner, for the shack in the ShackUI
              (shackSettingsUI) and for a station in its StationUI (modeChoice, bandChoice,
              strategySelection, the station's own Tx power and propagation mode among them); a
-             StationUI changes nothing of the shack but the contest and the waterfall's
-             adjustments, Zero, Gain, Speed and its height, which change the shack's display
-             settings for every StationUI (settingsUI).
+             StationUI changes nothing of the shack but the contest, an entry of the wanted list
+             ('CL-005-07') and the waterfall's adjustments, Zero, Gain, Speed and its height,
+             which change the shack's display settings for every StationUI (settingsUI).
              A change that would hurt what runs is refused and takes no effect ('CL-119-09'). At
              a change of the radio settings ('CL-005-02') the radio controller connects anew by
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
@@ -444,6 +444,10 @@ package WsjtRustNeeds {
                 doc /* A contest selected in one station's controls is in force at every
                        station. */
             }
+            enum wantedCallsign {
+                doc /* A callsign put on the wanted list in one station's StationUI is wanted at
+                       every station. */
+            }
             enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
         }
         in change : Change default Change::bandOrOperatingMode {
@@ -453,6 +457,7 @@ package WsjtRustNeeds {
             ref :> shack.settings.stationRecords;
             ref :> shack.stations.strategySelectionPort.setOperatingStrategy;
             ref :> shack.settings.settingsPort.selectContest;
+            ref :> shack.settings.settingsPort.createEntry; ref :> shack.settings.wantedList;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.settingsPort.updateCountryFile;
             ref :> shack.settings.radio; }
@@ -557,9 +562,10 @@ package WsjtRustNeeds {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
              that LoTW can confirm it.
-             At the shack's end the shack log uploads every record not yet sent and marks those
-             LoTW took as sent; a record an upload leaves not yet sent goes with the next end of
-             the shack, and the ShackUI shows why the upload failed ('CL-010-33'). */
+             At the shack's end the shack log uploads every record not yet sent and marks the
+             records of an upload sent only when TQSL took the whole upload; a record an upload
+             leaves not yet sent goes with the next end of the shack, and the ShackUI shows why the
+             upload failed ('CL-010-33'). */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -568,7 +574,14 @@ package WsjtRustNeeds {
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
-        enum def UploadEnd { enum taken; enum failed; enum noStationLocation; }
+        enum def UploadEnd {
+            enum taken; enum failed;
+            enum skipped {
+                doc /* TQSL ends with exit code 9, and at the next end of the shack, with a new
+                       record added, with 0. */
+            }
+            enum noStationLocation;
+        }
         in uploadEnd : UploadEnd default UploadEnd::taken {
             ref :> environment.lotwUpload;
             ref :> environment.shack.shackLog.settingsPort.lotwStationLocation;

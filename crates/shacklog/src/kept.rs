@@ -64,6 +64,7 @@ pub(crate) fn render(kept: &Kept) -> String {
         let (cause, exit_code) = match failure.cause {
             LoTWUploadCause::FileNotWritten => ("fileNotWritten", None),
             LoTWUploadCause::TqslNotFound => ("tqslNotFound", None),
+            LoTWUploadCause::TqslSkippedQSOs => ("tqslSkippedQSOs", None),
             LoTWUploadCause::TqslFailed { exit_code } => ("tqslFailed", Some(exit_code)),
             LoTWUploadCause::TimeLimit => ("timeLimit", None),
         };
@@ -139,6 +140,7 @@ fn header_values(header: &[(String, String)], records: Vec<ShackLogRecord>) -> O
             cause: match cause {
                 "fileNotWritten" => LoTWUploadCause::FileNotWritten,
                 "tqslNotFound" => LoTWUploadCause::TqslNotFound,
+                "tqslSkippedQSOs" => LoTWUploadCause::TqslSkippedQSOs,
                 "tqslFailed" => LoTWUploadCause::TqslFailed {
                     exit_code: exit_code?,
                 },

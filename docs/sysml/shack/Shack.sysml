@@ -191,11 +191,11 @@ package WsjtRustShack {
         }
         connection bandChoice connect [1] stations.ui.controls.bandChoicePort
             to [1] radioController.sliceTwins.bandChoicePort {
-            doc /* The band the operator chooses in a station's controls goes to the slice twin of
-                   the station; the slice twin gives the controls the station's band, the
-                   dial frequency its slice actually has, why a choice was not taken, and whether
-                   the AudioEndpoint or the stream of its slice audio is there and why not. It
-                   flows both ways. */
+            doc /* The band, or the working frequency of a band, the operator chooses in a station's
+                   controls goes to the slice twin of the station; the slice twin gives the
+                   controls the station's band, the dial frequency its slice actually has,
+                   why a choice was not taken, and whether the AudioEndpoint or the stream of
+                   its slice audio is there and why not. It flows both ways. */
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {
@@ -341,11 +341,14 @@ package WsjtRustShack {
             to [1..6] stations.ui.controls.settingsPort {
             doc /* The settings give each station's controls the settings its views need: the
                    display settings, the operating strategies, the contests of the file in use, in
-                   its order, and the one selected with its moment or why it ended. What goes back
-                   over it is exactly the choice of the shack's contest (SelectContest) and the
-                   waterfall's adjustments, Zero, Gain, Speed and its height, each a SaveShack of
-                   its one display value, a view change; neither carries a revision ('CL-005-07'),
-                   and the settings answer that they took, refused or failed it; the station's own
+                   its order, the one selected with its moment or why it ended, and the wantedList
+                   with its revision. What goes back over it is exactly the choice of the shack's
+                   contest (SelectContest), the waterfall's adjustments, Zero, Gain, Speed and its
+                   height, each a SaveShack of its one display value, a view change, and an entry
+                   of the wantedList put on or taken off (CreateEntry, DeleteEntry), as a row of
+                   Band Activity asks it ('CL-037-05'). Of these only the CreateEntry and the
+                   DeleteEntry carry a revision ('CL-005-07'), and the settings answer each that
+                   they took, refused or failed it; the station's own
                    Tx power and propagation mode, the only values its drawer changes, go to the
                    station (strategySelection). It flows both ways. */
         }
@@ -613,8 +616,8 @@ package WsjtRustShack {
         connection lotwUpload : LoTWUploadLink connect [1] shack.shackLog.lotwUploadPort
             to [1] lotw.lotwUploadPort {
             doc /* At the shack's end the shack log uploads its records not yet sent to LoTW as
-                   one ADIF file, carried by TQSL on the shack's PC, whose exit code says whether
-                   LoTW took them. */
+                   one ADIF file, carried by TQSL on the shack's PC, whose exit code says how the
+                   run ended; what follows for the records says 'CL-010-33'. */
         }
     }
 

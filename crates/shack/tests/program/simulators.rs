@@ -241,7 +241,10 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     until("the link up and station A active", STEP_MAX, &|| {
         shown.last_station_value(StationValueName::SliceLive) == Some(StationValue::SliceLive(true))
     });
-    let choose = StationAct::ChooseBand(ChooseBand { band: "20m".into() });
+    let choose = StationAct::ChooseBand(ChooseBand {
+        band: "20m".into(),
+        dial_frequency_hz: None,
+    });
     assert!(taken(&act(&uis, UiAct::Station(A, choose))));
 
     // The operator sets the OperatingMode, which the station shows.
