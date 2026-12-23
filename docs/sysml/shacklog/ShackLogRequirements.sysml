@@ -422,8 +422,8 @@ package WsjtRustShackLogRequirements {
                 + "'app_wsjtrust_contact_id' reads in lower case, so its case makes no difference";
         }
         @CoderChoice {
-            what = "the letter case of the programid of the shack log's own export: WSJTRUST counts "
-                + "in capitals only, as the shack log writes it";
+            what = "the letter case of the programid of the shack log's own export: WSJTRUST "
+                + "counts in capitals only, as the shack log writes it";
         }
         @CoderChoice {
             what = "several tabs or line ends one after the other: each becomes one blank, a "
