@@ -144,8 +144,8 @@ const WORDS = {
     qso_active: "A QSO is active. Halt it or wait for its end to change the band.",
     on_air: "The station transmits. Wait for its end to change the band.",
     no_working_frequency:
-      "The band has no working frequency for this mode. Add one in the shack's Settings.",
-    outside_radio: "The radio cannot transmit on this band. Choose another.",
+      "This is no working frequency for this mode. Choose another, or add it in the shack's Settings.",
+    outside_radio: "The radio cannot transmit on this frequency. Choose another.",
   },
   time_condition: { synchronized: "synchronized", unsynchronized: "not synchronized" },
   audio_condition: {

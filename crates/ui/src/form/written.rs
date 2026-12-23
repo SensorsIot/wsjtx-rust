@@ -463,10 +463,16 @@ choice!(BandRefusal {
     NoWorkingFrequency,
     OutsideRadio,
 });
-item!(BandOffer {
-    band,
-    outside_radio
-});
+impl OnLink for BandOffer {
+    fn json(&self) -> Json {
+        object!(
+            band: self.band,
+            dial_frequency: self.dial_frequency_hz,
+            outside_radio: self.outside_radio,
+            desired: self.desired,
+        )
+    }
+}
 choice!(RadioAbility {
     KeyOverLink,
     SetPower,

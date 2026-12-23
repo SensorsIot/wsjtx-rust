@@ -411,9 +411,10 @@ pub(super) fn station_act(
             })
         }
         StationActName::ChooseBand => {
-            let mut body = Body::of(given, &["band"])?;
+            let mut body = Body::of(given, &["band", "dial_frequency?"])?;
             StationAct::ChooseBand(ChooseBand {
                 band: body.must("band")?,
+                dial_frequency_hz: body.may("dial_frequency")?,
             })
         }
     })
