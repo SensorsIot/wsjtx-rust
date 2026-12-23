@@ -304,10 +304,11 @@ package WsjtRustShackLogRequirements {
              What stands before an "<eoh>", from the start of the file or from the "<eor>" before
              it, is a header, whether or not the file begins with a tag; a file without "<eoh>" has
              none. Nothing of a header is a record or counts as left out. The first programid of a
-             header counts for the records after it up to the next header; a header without one has
-             none for them. A record ends with "<eor>"; an "<eor>" with no field's tag since the
-             last end tag ends none, and a malformed tag between the two has no entry. Text outside
-             values is a comment and is ignored, whatever characters it has.
+             header, also an empty or a faulty one, counts for the records after it up to the next
+             header; a header without one has none for them. A record ends with "<eor>"; an "<eor>"
+             with no field's tag since the last end tag ends none, and a malformed tag between the
+             two has no entry. Text outside values is a comment and is ignored, whatever characters
+             it has.
              A length counts bytes of the file or characters. For each value the first of these
              counts that applies is taken, and the order counts: a file that counts bytes can look
              right by characters, since a blank is swallowed unseen.
@@ -321,16 +322,16 @@ package WsjtRustShackLogRequirements {
              the records of programid WSJTRUST, the shack log's own export, 2 and 4 alone are
              tried. When none applies, the value is faulty. Reading goes on at the next tag after
              the value, or, when none applies, after the field's own tag.
-             An empty value is an absent field. The first value of a field in its record that is not
-             faulty is taken; each later one that is not empty is left out as repeatedField,
-             whatever else is wrong with it. A value's fault is named in this order, and the first
-             that applies is named: its tag is malformed (malformed) or no count applies
-             (lengthMismatch), which cannot both apply; the value is longer than
-             LogLimits::importValueCharactersMax or its name longer than
-             LogLimits::fieldNameCharactersMax (fieldTooLong); it has a control character, but for
-             tab, carriage return and line feed in 'comment', name and every further field
-             (unsupportedCharacter); it is outside the limits for a file (invalidValue). Every two
-             other neighbouring faults can both apply to one value.
+             A value is empty when its length is 0 and a count applies to it; an empty value is an
+             absent field. The first value of a field in its record that is not faulty is taken;
+             each later one that is not empty is left out as repeatedField, whatever else is wrong
+             with it. A value's fault is named in this order, and the first that applies is named:
+             its tag is malformed (malformed) or no count applies (lengthMismatch), which cannot
+             both apply; the value is longer than LogLimits::importValueCharactersMax or its name
+             longer than LogLimits::fieldNameCharactersMax (fieldTooLong); it has a control
+             character, but for tab, carriage return and line feed in 'comment', name and every
+             further field (unsupportedCharacter); it is outside the limits for a file
+             (invalidValue). Every two other neighbouring faults can both apply to one value.
              The limits for a file, whose letters are A to Z in either case: call,
              'station_callsign' and operator 1 to 32 letters, digits and "/"; a grid a Maidenhead
              locator of 2, 4, 6 or 8 characters; mode and submode 1 to 32 letters, digits and "-"; a
