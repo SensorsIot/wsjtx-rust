@@ -368,20 +368,19 @@ package WsjtRustShackRequirements {
              copy of it (LogFile), and the two files of the link byte log (LinkTrafficLog), these
              into the folder Logs ('CL-005-19'). Each goes byte for byte, whether or not it can be
              used. A TLS file is not taken over.
-             A change of the settings that an earlier version left unfinished counts as not made, as
-             'CL-005-02' says of a change during which the run ended. The files taken over go as
-             they were before it. Those of a settingsDirectory elsewhere count as they were before
-             it at every start that finds that directory, also while a file there is held and cannot
-             be put back yet; they are put back once a change can be kept there. With a missing
-             directory 'CL-005-01' holds unchanged. Neither ends a start: only a file of the
-             program's directory that cannot be taken over as it was before the change is a failure
-             to take over.
+             What 'CL-005-02' says of an unfinished change of the settings holds also for one an
+             earlier version left, whether its files stand in the program's directory or in a
+             settingsDirectory elsewhere: the files taken over go as they were before it. In the
+             dataDirectory an unfinished change is looked at before the shack looks for these files
+             there.
              One of these files in the dataDirectory, usable or not, is enough that nothing is taken
-             over; the folder Logs does not count. An unfinished change of the settings in the
-             dataDirectory counts as not made before the shack looks for these files there. The
-             taking over overwrites nothing in the dataDirectory.
+             over, and the program's directory is then not looked at, whatever its state; the
+             folder Logs does not count. The taking over overwrites nothing in the dataDirectory.
              A dataDirectory that is there but cannot be read, so that nobody can tell whether it
              holds one of these files, is not ready: the start ends as when it cannot be created.
+             Two things are a failure to take over: a file of the program's directory that cannot be
+             taken over, as it was before an unfinished change, and a program's directory that
+             cannot be read, so that nobody can tell whether it holds one of these files.
              After a failure to take over, the shack removes the files it had put into the
              dataDirectory, so that the next start takes over again. The failure ends the start
              (dataDirectoryNotReady, 'CL-005-09'), since a shack that started empty would fill the
@@ -390,7 +389,8 @@ package WsjtRustShackRequirements {
              Where the program ended in the middle of the taking over, or could not remove the files
              of one that failed, the taking over counts as not made: the next start removes the
              files it had put there, and no other, and takes over again.
-             The files in the program's directory stay unchanged. */
+             The taking over changes nothing in the program's directory, and puts no file of an
+             unfinished change back there; what is written there later, 'CL-005-19' says. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -400,11 +400,14 @@ package WsjtRustShackRequirements {
         enum def ProgramDirectoryHolds {
             enum nothingKept;
             enum everyFile;
-            enum unfinishedChange {
+            enum unfinishedChangeThere {
                 doc /* The files of an earlier version that ended in the middle of a change of the
-                       settings, once with the settings in the program's directory and once in a
-                       settingsDirectory elsewhere: in both the settings are those before the
-                       change. */
+                       settings, with the settings in the program's directory: the settings are
+                       those before the change. */
+            }
+            enum unfinishedChangeElsewhere {
+                doc /* As unfinishedChangeThere, but with the settings in a settingsDirectory
+                       elsewhere, which the small file in the program's directory names. */
             }
         }
         enum def DataDirectoryHolds {

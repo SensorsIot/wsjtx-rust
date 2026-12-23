@@ -406,9 +406,9 @@ package WsjtRustSettingsRequirements {
 
     requirement <'CL-005-21'> 'Kept settings of every earlier version' {
         subject settings : WsjtRustSettings::ShackSettings;
-        doc /* At the shack's start the settings MUST read a file of theirs that an earlier version
-             of the program kept with every value it holds, and keep that file unchanged as a copy
-             before they first change it.
+        doc /* At the shack's start the settings MUST read every file of theirs that an earlier
+             version of the program kept and that can be used, with each value it holds, and keep
+             that file unchanged as a copy before they first change it.
              A file is of an earlier version while its form number is lower than the present form
              number (SettingsFiles); a file without one has form 1. This holds for every JSON
              file of the settings, the small file and that of audioLastNames among them. The text
@@ -417,15 +417,17 @@ package WsjtRustSettingsRequirements {
              a value the present version does not have is passed over, and one the file lacks has
              what SettingsFiles says of it. Reading writes nothing; the file gets the present form
              with its next change.
-             The first change of such a file, its taking away among them, keeps the copy in the same
-             step, in the file's directory under the name SettingsFiles gives. A copy is never read,
-             overwritten or deleted. Where it cannot be kept, the change fails and changes nothing,
-             as one that cannot be kept ('CL-005-02').
+             The first change of a file of an earlier version that can be used, its taking away among
+             them, keeps the copy in the same step, in the file's directory under the name
+             SettingsFiles gives. A copy once kept is never read, overwritten or deleted. Where it
+             cannot be kept, the change fails and changes nothing, as one that cannot be kept
+             ('CL-005-02').
              A file of an earlier version that cannot be converted, a file with a form number above
              the present form number, which is one of a newer version, and a file whose form
-             number is no Integer from 1 on cannot be used, with what 'CL-005-01', SettingsFiles
-             and, for audioLastNames, 'CL-044-07' say of such a file; a part then kept aside gets no
-             copy beside it. */
+             number is no Integer from 1 on cannot be used, as one that is damaged or cannot be
+             read. A file that cannot be used, whatever the reason, gets no copy, and its next change
+             needs none to succeed: what 'CL-005-01', SettingsFiles and, for audioLastNames,
+             'CL-044-07' say of such a file holds for it. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -463,6 +465,9 @@ package WsjtRustSettingsRequirements {
         assert constraint copyOfAnEarlierFormOnly {
             (changeAfter != ChangeAfter::copyNotKept and conversion == Conversion::converted)
                 or keptForm == KeptForm::earlier }
+        assert constraint noCopyOfAnUnusableFile {
+            changeAfter == ChangeAfter::'none'
+                or (keptForm != KeptForm::newer and conversion == Conversion::converted) }
         objective { verify 'CL-005-21'; }
     }
 
@@ -518,11 +523,16 @@ package WsjtRustSettingsRequirements {
              A change that none refuses and that cannot be kept fails with storageUnavailable
              and changes nothing.
              A change that is not refused is kept whole, durably and in one step, and only then
-             answered; until then the kept settings are those before, and a run that ends during
-             the change finds them as they were or as the change leaves them. Changes are taken
-             one after the other, so of two changes of one value, from two places or not, the
-             one taken last stands. From a request until it is kept, refused or failed, saving is
-             true; the shack waits for it at its end ('CL-005-09').
+             answered; until then the kept settings are those before. A change during which the run
+             ends is complete, and the next start finds the settings as it leaves them, or it is
+             unfinished.
+             An unfinished change counts as not made at every later start, in each directory in
+             which its files stand, also while a file there is held by another program and cannot
+             be put back yet; the files are put back as they were before it once a change can be
+             kept there. It ends no start. With a missing directory 'CL-005-01' holds unchanged.
+             Changes are taken one after the other, so of two changes of one value, from two places
+             or not, the one taken last stands. From a request until it is kept, refused or failed,
+             saving is true; the shack waits for it at its end ('CL-005-09').
              A change of settingsDirectory is kept in the small file in the dataDirectory
              and takes effect at the next start of the program ('CL-005-01'). A SaveShack that
              names it is kept whole in one step: the other values it names in the settings where

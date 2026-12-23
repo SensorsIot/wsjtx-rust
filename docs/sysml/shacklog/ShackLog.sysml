@@ -109,9 +109,9 @@ package WsjtRustShackLog {
     attribute def LogFile {
         doc /* The shack log's file in the settings' runDirectory ('CL-010-23').
                The present form number is 2. It stands in the file's header as the field
-               'app_wsjtrust_form_number'; an export carries none. A copy of a file of an earlier
-               form ('CL-010-39') is named as SettingsFiles names one
-               (wsjt-rust-shacklog.form-1-1.adi). */
+               'app_wsjtrust_form_number'; an export carries none. Form 1 is the present form
+               without the form number. A copy of a file of an earlier form ('CL-010-39') is named
+               as SettingsFiles names one (wsjt-rust-shacklog.form-1-1.adi). */
         attribute fileName : String = "wsjt-rust-shacklog.adi";
     }
 

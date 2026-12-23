@@ -456,10 +456,10 @@ dataDirectory:
     removing or replacing the program takes nothing of it away."
   limits: "Windows names the folder; the program builds no path from a drive or a user name. The
     shack creates it at its start and takes over the files an earlier version kept in the
-    program's directory, the one in which the running file stands; there the program writes
-    nothing, unless it is the dataDirectory. In the dataDirectory stand the small file that names
-    the settingsDirectory, the settings and the shack log while none is named, the record of a
-    change of the settings, and the logs. Without it no shack starts."
+    program's directory, where the running file stands; the program writes nothing there, unless
+    that is the dataDirectory or the operator names it. In the dataDirectory stand the small file
+    that names the settingsDirectory, the settings and the shack log while none is named, the
+    record of a change of the settings, and the logs. Without it no shack starts."
   not: [settingsDirectory, runDirectory]
   source: "ours, as Windows wants it; WSJT-X keeps its files in the same folder of the user"
 
