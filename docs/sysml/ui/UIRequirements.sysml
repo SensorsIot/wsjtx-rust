@@ -25,10 +25,10 @@ package WsjtRustUIRequirements {
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
              The other is the seconds a UI counts by itself between two values of their owner, by
-             the time passed since the last one came: the shack time runs on (CL-010-31), and the
-             rest of the Tune (tuneRemainingSeconds, CL-037-04) runs down, not below 0. The next
-             value stands in its place at once. A value that is stale ('CL-003-04') or not given
-             does not run, and the period bar stays as given (CL-010-14).
+             the time passed since the last one came, in two places: the shack time, which runs on
+             (CL-010-31), and the rest of the Tune (CL-037-04). The next value stands in its place
+             at once. A value that is stale ('CL-003-04') or not given does not run, and the
+             period bar stays as given (CL-010-14).
              A refusal of a request shows in words in the result line until the next request; a
              request taken shows nothing more there. A text of the station, a callsign or a
              message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
@@ -168,9 +168,10 @@ package WsjtRustUIRequirements {
              put on the ignore list in the opened list (CL-039-04), and the wanted list is changed
              in the ShackUI's Settings (CL-227-01).
              Tab moves the focus from control to control, with the focus visible; Enter and Space
-             press the control that has the focus; the arrow keys step an offset field that has
-             the focus (CL-050-01); Esc closes the open question, else the open overlay, and does
-             nothing else. Every other key does what the browser does with it; no key gives a
+             press the control that has the focus, and Enter in the field of a setting gives its
+             text (CL-227-01); the arrow keys step an offset field that has the focus (CL-050-01);
+             Esc closes the open question, else the open overlay, and does nothing else. Every
+             other key does what the browser does with it; no key gives a
              request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
@@ -874,8 +875,9 @@ package WsjtRustUIRequirements {
              CQ gives the manual selector a StartCQ (manualCQPort), also during a QSO in
              progress, after whose end it is given. Auto as CL-039-31 says. Tune gives transmit a
              SetTune on, and off while tunePort::tuneOn; while on it shows
-             tunePort::tuneRemainingSeconds; its colour is the one CL-010-16 maps to an SWR
-             fault. Halt QSO gives HaltQSO; it is offered at all times, also while Auto is on.
+             tunePort::tuneRemainingSeconds, which runs down between two values (CL-010-16), not
+             below 0; its colour is the one CL-010-16 maps to an SWR fault. Halt QSO gives
+             HaltQSO; it is offered at all times, also while Auto is on.
              Log again gives the shack log its request (LogAgain); its answer shows in the result
              line: 'Log again: sent again' while given, else 'Log again: no QSO of this station
              kept in this run'; it logs nothing. Erase as CL-010-16 says.
@@ -886,7 +888,7 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the label of the special operation "
                 + "and its colour (MainWindow::updateHoundVerificationStyle)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-003'> 'The buttons and the activity\'s mark' {
@@ -901,8 +903,8 @@ package WsjtRustUIRequirements {
         enum def TuneSeconds {
             enum asGiven;
             enum counted {
-                doc /* The seconds left run down between two values as CL-010-16 says, not below 0,
-                       the next value takes their place, and a stale one stands still; its run:
+                doc /* The seconds left run down between two values, not below 0; as CL-010-16 says,
+                       the next value takes their place, and a stale one stands still. Its run:
                        button tuneOn. */
             }
         }
@@ -1019,18 +1021,36 @@ package WsjtRustUIRequirements {
              screen with one tab for each section of ShackSettingsSection, showing each as the
              settings give it, and ask the settings for each change.
              Settings on the bar opens the drawer at the tab shack; the stations keep running and
-             Emergency halt stays on screen; its close control or a click outside closes it. The
-             tabs stand in the order of ShackSettingsSection, and the content of one shows at a
-             time; the page changes from one to another by itself and gives the owners no request
-             for it.
-             The BrowserPage asks for the values of a tab each time the tab is opened, and again
-             on a new socket for the one open then ('CL-003-08', 'CL-003-04'). Until they have
-             come the tab takes no change: a value never given shows as not known, one given
-             before stays shown, stale. For a list is saved whole, so that a change made on values
-             not given or old would overwrite another's.
-             What is typed in a tab and not given stays while Settings is open, also while another
-             tab is shown and over a new socket; a close of Settings drops it, and a text typed in
-             a row of a list goes with its row.
+             Emergency halt stays on screen; its close control, a click outside or Esc (CL-010-08)
+             closes it. The tabs stand in the order of ShackSettingsSection, and the content of one
+             shows at a time; the page changes from one to another by itself and gives the owners
+             no request for it.
+             The BrowserPage asks for a tab at its socket (SocketProtocol) each time the tab is
+             opened, and again on a new socket for the one open then ('CL-003-04'); when Settings
+             closes, in whichever way, it closes the tab there. Until the answer with the tab's
+             values ('CL-003-08') has come the tab takes no change, the tab display too, whose
+             answer brings none: a value of the tab the BrowserPage does not have shows as not
+             known, one it has stays shown, stale. For a list is saved whole, so that a change made
+             on values not given or old would overwrite another's.
+             The choice of the radio alone waits also for the list of radios, which the BrowserPage
+             asks for with the tab radio ('CL-003-08'): until it has come, that field shows the
+             radio named and takes no change, and every other field waits for the tab's values
+             alone. Where the request for the list fails, the field says that the list could not be
+             read and that opening the tab again asks anew, until a list comes.
+             A text typed in the field of a setting is given with Enter or when the operator leaves
+             the field, so also by a click on another tab, on the close control or outside the
+             drawer; Esc gives nothing. Typed and not given are: a text in a field not left yet;
+             the entries of a new member of a collection before its Add; what is edited in the
+             editor of CL-097-12 before its Save; a text refused; and a text left while the tab
+             takes no change, which is given at the next Enter in its field or leaving of it after
+             the values have come.
+             What is typed and not given stays while Settings is open, also while another tab is
+             shown and over a new socket; a close of Settings drops it, and a text typed in a row
+             of a list goes with its row.
+             A text refused, by its field or by the settings, or whose request got no answer
+             (CL-073-01), stays in its field with the reason beside it until the operator changes
+             it, the settings give the value it asks for, or Settings is closed. A choice of a list
+             or a switch that is refused shows the settings' value again.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1046,8 +1066,8 @@ package WsjtRustUIRequirements {
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
              no number says 'Frequency must be a number in MHz'.
-             While a typed change has not been given, a close or a reload of the window brings
-             the browser's own question whether to leave the page; none comes otherwise.
+             While something is typed and not given, a close or a reload of the window brings the
+             browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; a level or a power changed gives it SetTxLevel or
              SetTxPower. The display settings count for every StationUI; the operating
@@ -1155,7 +1175,8 @@ package WsjtRustUIRequirements {
             enum refused; enum refusedWhileUsed;
             enum settingsDirectory { doc /* its run: section files */ }
             enum typedNotGiven {
-                doc /* A close or a reload of the window brings the browser's own question. */
+                doc /* A text stands in a field not left yet: a close or a reload of the window
+                       brings the browser's own question. */
             }
             enum notAFrequency { doc /* its run: section radio */ }
             enum notANumber {
@@ -1175,11 +1196,16 @@ package WsjtRustUIRequirements {
                 doc /* Another BrowserPage changes a value of the open tab, and it shows. */
             }
             enum typedKept {
-                doc /* Typed and not given, another tab shown and the first again: the text stands;
-                       Settings closed and opened again: it is gone. */
+                doc /* A new entry of the wanted list typed and not added, another tab shown and the
+                       first again: the text stands; Settings closed and opened again: it is gone.
+                       Its run: section wantedAndContests. */
             }
             enum refusedAfterLeaving {
-                doc /* The refusal comes while another tab is shown; its run: change refused. */
+                doc /* The click on another tab leaves the field and so gives its text; the refusal
+                       comes after it, while the other tab is shown; its run: change refused. */
+            }
+            enum closed {
+                doc /* Settings is closed, and the page closes the tab at its socket. */
             }
         }
         enum def LevelModeShown { enum manual { doc /* its run: section radio */ } enum automatic; }
@@ -1205,15 +1231,21 @@ package WsjtRustUIRequirements {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST offer the station's own values, its Tx power and its propagation
              mode, in a Settings drawer of the sections of StationSettingsSection, showing each as
-             the station gives it, and ask the station for each change, as CL-227-01 says of the
-             ShackUI's drawer.
+             the station gives it, and ask the station for each change.
              Settings in the controls opens the drawer over the StationUI; the waterfall keeps
-             running; its close control or a click outside closes it.
+             running; its close control, a click outside or Esc (CL-010-08) closes it. It has no
+             tabs, and its values come at the opening of the socket ('CL-003-08').
              A change of the Tx power or the propagation mode gives the station a SetLogFields
              (strategySelectionPort); Set level gives transmit a FindLevel (tunePort), whose
              refusal shows as transmit gives it. The Retain switches, the display settings and
-             the operating strategies are the shack's settings (CL-227-01). */
-        @BuildStatus { build = BuildProgress::built; }
+             the operating strategies are the shack's settings (CL-227-01).
+             These rules of CL-227-01 hold here too, with the station in place of the settings and
+             this drawer in place of Settings: a value shows as changed once its owner gives it;
+             what gives a typed text, what is typed and not given, how long it stays and when the
+             browser asks; and where a refusal shows and what then stands in the field, but that
+             one that comes after the drawer is closed shows in the result line of this StationUI
+             (CL-010-16). */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def StationSettingsSection {
