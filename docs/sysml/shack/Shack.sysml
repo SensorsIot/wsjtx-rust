@@ -379,9 +379,10 @@ package WsjtRustShack {
             }
             entry; then startup;
             state startup {
-                doc /* The shack finds whether another shack runs on the PC, which ends its life at
-                       once ('CL-005-22'), and else waits for the shack log's read at its start
-                       ('CL-005-09'). The shack and its stations take up the state they kept
+                doc /* The starting shack finds whether another shack holds the PC. While one does,
+                       the starting shack opens the page of that other shack and ends, or waits
+                       ('CL-005-22'). Once the PC is free, it waits for the shack log's read at its
+                       start ('CL-005-09'), and it and its stations take up the state they kept
                        ('CL-045-04'). */
             }
             state inService {
@@ -485,8 +486,8 @@ package WsjtRustShack {
     enum def ShackStartRefusal {
         doc /* Why a start of the shack ended. */
         enum otherShack {
-            doc /* Another shack runs on the PC: the program ends once it has led the operator to
-                   that shack's page, or has told him why not ('CL-005-22'). */
+            doc /* Another shack holds the PC: the program started second ends once it has opened
+                   the page of that other shack, or has told the operator why not ('CL-005-22'). */
         }
         enum shackLogUnusable {
             doc /* The shack log's read of its file at the start ended with readError

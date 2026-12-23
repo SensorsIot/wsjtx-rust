@@ -34,8 +34,10 @@ package WsjtRustNeeds {
              operator ('CL-008-04'). The shack ends when the operator confirms its closing in the
              ShackUI; every station is then shut down. No console window offers another end
              ('CL-005-23').
-             A second start of the program on the same PC leads the operator to the page of the
-             shack that runs and ends (otherShack, 'CL-005-22'); the shack that runs goes on. */
+             When the program is started again on the same PC, the program started second opens
+             the page of the first shack, and the program started second ends (otherShack); the
+             first shack goes on. Once the first shack has gone, the program started second goes
+             on as an ordinary start ('CL-005-22'). */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-22' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-23' { in :>> shack = shack; }

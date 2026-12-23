@@ -158,21 +158,21 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         doc /* When the program starts, the shack MUST start its parts and its stations, as many
              as the radio offers slices, at most six, each named by its letter, A to F, unless
-             another shack runs on the PC, the shack log cannot read its file or the operator link
+             another shack holds the PC, the shack log cannot read its file or the operator link
              cannot listen; and when the operator confirms the closing it MUST shut every station
              down, halt the transmitter, and end only after the radio controller has closed the
              radio link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the
              shack log has carried out all that was handed to them, and the shack log's upload to
              LoTW has ended (life).
-             One shack runs on a PC: a start while another shack runs on it starts nothing
-             (startRefusal otherShack), leads the operator to that shack's page and ends
-             ('CL-005-22'). The start waits until the shack log has read its file
+             One shack runs on a PC: a start while another shack holds it starts nothing. It ends
+             for that shack (startRefusal otherShack), or goes on as an ordinary start once that
+             one has gone ('CL-005-22'). The start waits until the shack log has read its file
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
              on the PC it runs on, before it ends: 'Log file read error · <path of the log file>'.
              The program does not wait for the operator to close a text it tells him on the PC.
              An operator link that cannot listen ends the start (listenerRefused, 'CL-003-07').
-             Another shack and a refused listener end the start without waiting for the
+             A start that ends for another shack or a refused listener does not wait for the
              read. A start so ended starts no station and keys nothing. The shack gives whether it
              is in service (shackInService). A write error of the shack log ends nothing.
              The stations are as many as the radio offers slices (slicesOffered,
@@ -334,28 +334,35 @@ package WsjtRustShackRequirements {
 
     requirement <'CL-005-22'> 'A start while the shack runs' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the program is started while a shack runs on the PC, whichever Windows user
-             started that one, the shack started second MUST lead the operator to the page of the
-             shack that runs and then end; the shack that runs goes on undisturbed.
-             The second start starts no station, keys nothing, does not listen, and neither reads
-             nor changes a file of the settings or of the shack log.
-             It opens a BrowserPage as 'CL-103-01' opens one at a shack's start, also when another
-             BrowserPage is open, at the origin the shack that runs listens under now
-             ('CL-003-07'): never one taken from the settings, since a webBind changed since
-             counts only from that shack's next start, and never one an earlier run left. It does
-             the same while that shack closes; the page then shows the closing ('CL-010-31').
-             While the shack that runs does not listen yet, the second start opens no page: it
-             waits until that shack listens, which then opens its page itself ('CL-103-01'), or
-             has ended, and then ends and tells nothing: a shack whose start is refused has told
-             the operator itself ('CL-005-09', 'CL-003-07').
-             Where the shack that runs has neither given its origin nor ended 10 s after the second
-             start, of the time that has passed, the program tells the operator, on the PC it runs
-             on, before it ends:
-             'Page not opened · the shack that runs gives no address'. Where the page cannot be
-             opened, it tells him what 'CL-103-01' says.
-             The program ends with an error where it told the operator that no page was opened,
-             and without one in every other case: it opened the page, the shack that runs opens
-             its own, or that shack ended while the second start waited. */
+        doc /* When the program is started while another shack holds the PC, the shack started
+             second MUST lead the operator to a page, or tell him on the PC it runs on why none
+             opens: to the page of the shack that holds the PC, and then end, or, once that one
+             has gone, to a page of its own, as an ordinary start ('CL-005-09').
+             A shack holds the PC from its start until its process has ended, so also for a while
+             after its life is ended. Every start meanwhile is a second start, whichever Windows
+             user started the shack that holds the PC. That shack goes on undisturbed.
+             Where the shack that holds the PC listens ('CL-003-07'), in startup, in service or
+             closing, the second start opens a BrowserPage as 'CL-103-01' opens one at a shack's
+             start, at the origin that shack listens under now, and ends without an error. It does
+             so for every Windows user and also when another BrowserPage is open, so two pages may
+             open, one from each start. While that shack closes, the page shows the closing
+             ('CL-010-31').
+             The origin is never one taken from the settings, since a webBind changed since counts
+             only from that shack's next start, and never one an earlier run left. One an earlier
+             run left, whichever Windows user left it, never keeps the shack that holds the PC
+             from giving its own.
+             While the second start has no such origin, because that shack does not listen yet,
+             has stopped listening or gives none, it waits. Once it has the origin, it opens the
+             page as above. Once the PC is free, it goes on as an ordinary start: it leads the
+             operator to its own page or is refused with its own text, and ends as such a start
+             ends.
+             Where neither has come 10 s after the second start, of the time that has passed, the
+             program tells the operator, on the PC it runs on:
+             'Page not opened · the shack that runs gives no address', and ends with an error.
+             Where the page cannot be opened, it tells him what 'CL-103-01' says, and ends with an
+             error. A second start has no other end.
+             Until it goes on as an ordinary start, it starts no station, keys nothing, does not
+             listen, and neither reads nor changes a file of the settings or of the shack log. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -365,18 +372,28 @@ package WsjtRustShackRequirements {
         enum def ShackThatRuns {
             enum inService;
             enum closing { doc /* It closes and has not ended. */ }
-            enum notListeningYet { doc /* It listens while the second start waits. */ }
+            enum notListeningYet {
+                doc /* It listens while the second start waits; the second start opens the page. */
+            }
             enum endsBeforeListening {
-                doc /* Its start is refused while the second start waits. */
+                doc /* Its start is refused and its process ends while the second start waits; the
+                       second start goes on as an ordinary start. */
+            }
+            enum hasEnded {
+                doc /* Its life is ended and it has stopped listening; its process ends while the
+                       second start waits; the second start goes on as an ordinary start. */
             }
             enum givesNoAddress {
                 doc /* It runs on, and the time 'CL-005-22' gives it passes without its origin. */
             }
         }
+        ref part otherShack : WsjtRustShack::Shack {
+            doc /* The shack that holds the PC at the second start; the subject is the shack started
+                   second. */
+        }
         in shackThatRuns : ShackThatRuns default ShackThatRuns::inService {
-            doc /* The shack that runs at the second start. In every run it does what it does
-                   without a second start. */
-            ref :> shack.startRefusal; ref :> shack.life; }
+            doc /* Where the shack that holds the PC stands at the second start. */
+            ref :> otherShack.startRefusal; ref :> otherShack.life; }
         in pageOpens : Boolean default true {
             doc /* Edge or the default browser can be started on the PC. */
             ref :> shack.shackUI.uiPort; }
@@ -386,9 +403,10 @@ package WsjtRustShackRequirements {
     requirement <'CL-005-23'> 'No console window' {
         subject shack : WsjtRustShack::Shack;
         doc /* While the program runs, from its start to its end, the shack MUST show no console
-             window, neither one of its own nor one of a program it starts: the download of a
-             list, the read of the AudioEndpoints and of the serial ports, the look for Edge,
-             TQSL.
+             window, neither one of its own nor one of any program it starts. This holds for every
+             program it starts, among them those for the download of a list, for the read of the
+             AudioEndpoints and of the serial ports and for the look for Edge, the PowerShell that
+             may show a text on the PC, and TQSL.
              So there is no console window whose closing, and no Ctrl+C, that ends the shack.
              What the program writes to the standard output and to the standard error
              ('CL-003-07') still reaches whoever started it with these redirected; without a
