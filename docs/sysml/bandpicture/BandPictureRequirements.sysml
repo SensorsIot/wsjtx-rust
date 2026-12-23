@@ -38,7 +38,7 @@ package WsjtRustBandPictureRequirements {
             what = "when the oldest decoded messages leave before maximumKept is reached; at least "
                 + "minimumKept stay";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-004'>

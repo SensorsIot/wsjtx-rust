@@ -114,7 +114,7 @@ package WsjtRustNeeds {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         require WsjtRustRadioControllerRequirements::'CL-044-21' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-004'> 'A problem of what the stations need shown until it is gone' {
@@ -300,7 +300,7 @@ package WsjtRustNeeds {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustRankingRequirements::'CL-124-03' { in :>> ranking = shack.stations.ranking; }
         require WsjtRustSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-001'> 'A QSO carried on and logged' {
@@ -365,7 +365,7 @@ package WsjtRustNeeds {
         require WsjtRustBandPictureRequirements::'CL-039-27' { in :>> link = environment.pskSpots; }
         require WsjtRustUIRequirements::'CL-039-31' {
             in :>> controls = environment.shack.stations.ui.controls; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-007'> 'Auto works stations one after another' {
@@ -488,7 +488,7 @@ package WsjtRustNeeds {
              of it. */
         attribute undisturbedRecords : Integer = 50000;
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
@@ -516,7 +516,7 @@ package WsjtRustNeeds {
              nothing. */
         require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-010'> 'The shack log given out as a file' {
@@ -550,7 +550,7 @@ package WsjtRustNeeds {
             in :>> shackLog = environment.shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-112-05' {
             in :>> shackLog = environment.shack.shackLog; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-011'> 'Each station given to an external log' {
@@ -582,7 +582,7 @@ package WsjtRustNeeds {
              upload failed ('CL-010-33'). */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
@@ -612,7 +612,7 @@ package WsjtRustNeeds {
              reception report gives ('CL-039-28'). */
         require WsjtRustBandPictureRequirements::'CL-039-28' {
             in :>> bandPicture = environment.shack.stations.bandPicture; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-014'> 'The decoded stations reported while the operator allows it' {

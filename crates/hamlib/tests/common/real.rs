@@ -21,7 +21,7 @@
 //! $env:WSJT_RUST_TEST_RADIO_PORT = 'COM3'
 //! $env:WSJT_RUST_TEST_RADIO_BAUD = '9600'
 //! $env:WSJT_RUST_TEST_IC7300_PLAY = '{0.0.0.00000000}.{6af6d44e-2898-4a56-b799-1f1ecdcc6631}'
-//! python harness/general/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wsjt-rust-hamlib -- --ignored --show-output --test-threads=1
+//! python $HARNESS_PATH/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wsjt-rust-hamlib -- --ignored --show-output --test-threads=1
 //! ```
 //!
 //! On the real radio a test that keys does so only after RF POWER (CI-V `14 0A`) is `0003` by
