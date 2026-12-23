@@ -1,11 +1,13 @@
 //! The self-tests of the helpers and the TestFakes of the page's tests; no VerificationCase.
 
+use std::time::{Duration, Instant};
+
 use wsjt_rust_ranking::band_picture::{MessageFamily, PayloadFields};
 use wsjt_rust_ranking::qso::QSOExchangeKind;
 use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
-use crate::browser::{member, string};
+use crate::browser::{member, remove, string, OwnDirectory, HANGS, HELPER};
 use crate::give::{shack_base, station_base, utc, with_station, T0};
 use crate::page::{layout, model_integer, page_constant, values_message, Opening, Page};
 use crate::server::test_index;
@@ -141,7 +143,128 @@ fn the_browser_and_the_fakes_work() {
     assert_eq!(window.text(), "[true,true]");
 }
 
-/// The child process's variable of the test below, and the start of its report of the profile.
+/// The message of the failure of a test that does this.
+fn failure_of<T>(test: impl FnOnce() -> T) -> String {
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(test));
+    let Err(message) = failed.map(|_| ()) else {
+        panic!("it does not fail");
+    };
+    match message.downcast::<String>() {
+        Ok(message) => *message,
+        Err(message) => message
+            .downcast_ref::<&str>()
+            .expect("a message")
+            .to_string(),
+    }
+}
+
+/// The load event of `about:blank` waits already and the page asked for is held back: the helper
+/// goes on waiting, and returns once that page is there. A wait for any load event returns at once.
+#[test]
+fn the_load_of_another_page_does_not_end_the_wait() {
+    let server = crate::server::Server::holding();
+    let mut browser = crate::browser::Browser::blank(800, 600);
+    let is_load = |event: &Json| member(event, "method") == Some(&string("Page.loadEventFired"));
+    browser.navigate("about:blank");
+    let blank = browser.wait_event("the load event of about:blank", is_load);
+    browser.events.push(blank);
+
+    let load = browser.navigate(&server.url());
+    browser.limit = Duration::from_secs(2);
+    let message = failure_of(|| browser.wait_loaded(&load));
+    assert!(message.starts_with(HELPER), "{message}");
+    assert!(message.contains(&server.url()), "{message}");
+    assert!(
+        browser.events.iter().any(is_load),
+        "the event of about:blank still waits"
+    );
+
+    browser.limit = HANGS;
+    let fakes = "typeof __wsjtRust";
+    assert_eq!(browser.eval(fakes), string("undefined"), "held back");
+    server.release();
+    browser.wait_loaded(&load);
+    assert_eq!(browser.eval(fakes), string("object"), "the page is there");
+}
+
+/// A page nobody serves is the helper's failure, with the browser's reason, and comes at once.
+#[test]
+fn a_page_nobody_serves_fails_as_the_helper() {
+    let mut browser = crate::browser::Browser::blank(800, 600);
+    let started = Instant::now();
+    // The port of `discard`, where nothing listens; the browser itself refuses it too.
+    let message = failure_of(|| browser.navigate("http://127.0.0.1:9/"));
+    assert!(started.elapsed() < HANGS, "it waits for no limit");
+    assert!(message.starts_with(HELPER), "{message}");
+    assert!(message.contains("http://127.0.0.1:9/"), "{message}");
+    assert!(message.contains("net::ERR_"), "{message}");
+}
+
+/// A script that throws is the page's failure; one without an answer can be either's, so the
+/// helper's message names it.
+#[test]
+fn a_failure_says_whose_it_is() {
+    let mut browser = crate::browser::Browser::blank(800, 600);
+    let thrown = failure_of(|| browser.eval("throw new Error('of the page')"));
+    assert!(!thrown.contains(HELPER), "{thrown}");
+    assert!(thrown.contains("of the page"), "{thrown}");
+
+    browser.limit = Duration::from_millis(500);
+    let script = "new Promise(() => {})";
+    let silent = failure_of(|| browser.eval(script));
+    assert!(silent.starts_with(HELPER), "{silent}");
+    assert!(silent.contains(script), "{silent}");
+
+    browser.limit = HANGS;
+    assert_eq!(
+        browser.eval("1 + 1"),
+        Json::Number("2".into()),
+        "it goes on"
+    );
+}
+
+/// Holds a new file of the folder open without sharing it, so that Windows refuses its removal.
+fn held_file(folder: &std::path::Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(folder.join("held"))
+        .expect("a file of the folder")
+}
+
+/// A folder in use is tried again until it is let go, far longer than a moment.
+#[test]
+fn a_folder_in_use_goes_once_it_is_let_go() {
+    let folder = OwnDirectory::new("in-use");
+    let path = folder.0.clone();
+    let file = held_file(&path);
+    let holder = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(5));
+        drop(file);
+    });
+    drop(folder);
+    assert!(!path.exists(), "the folder is gone");
+    holder.join().expect("the file is let go");
+}
+
+/// The last resort of a removal names the folder and the error of Windows, and panics nothing.
+#[test]
+fn a_folder_never_let_go_is_named_by_the_helper() {
+    let folder = OwnDirectory::new("never-let-go");
+    let file = held_file(&folder.0);
+    let message = remove(&folder.0, Duration::from_millis(300)).expect_err("it is in use");
+    assert!(message.starts_with(HELPER), "{message}");
+    assert!(
+        message.contains(&folder.0.display().to_string()),
+        "{message}"
+    );
+    assert!(message.contains("os error"), "{message}");
+    drop(file);
+}
+
+/// The variable of a child process of the tests below, and the start of its report of the profile.
 const CHILD: &str = "WSJT_RUST_UI_BROWSER_CHILD";
 const PROFILE: &str = "PROFILE|";
 
@@ -156,7 +279,10 @@ fn processes_naming(text: &str) -> usize {
         .output()
         .expect("PowerShell runs");
     let count = String::from_utf8_lossy(&output.stdout);
-    count.trim().parse().expect("a count of processes")
+    count.trim().parse().unwrap_or_else(|_| {
+        let error = String::from_utf8_lossy(&output.stderr);
+        panic!("a count of processes: {count:?}, {error}")
+    })
 }
 
 /// The child of the test below: it starts a browser, reports its profile and waits to be killed.
@@ -170,7 +296,7 @@ fn a_browser_waits_in_a_child_process() {
     let browser = crate::browser::Browser::start(&server.url(), 800, 600);
     println!("\n{PROFILE}{}", browser.profile().display());
     loop {
-        std::thread::sleep(std::time::Duration::from_secs(1));
+        std::thread::sleep(Duration::from_secs(1));
     }
 }
 
@@ -179,7 +305,6 @@ fn a_browser_waits_in_a_child_process() {
 fn a_browser_ends_with_its_killed_test_process() {
     use std::io::{BufRead, BufReader};
     use std::process::{Command, Stdio};
-    use std::time::{Duration, Instant};
 
     let mut child = Command::new(std::env::current_exe().expect("the test binary"))
         .args([
@@ -205,7 +330,7 @@ fn a_browser_ends_with_its_killed_test_process() {
         let _ = child.wait();
         panic!("the child's browser starts");
     };
-    let _removed = crate::browser::OwnDirectory(profile.clone());
+    let _removed = OwnDirectory(profile.clone());
     let name = profile
         .file_name()
         .expect("the profile's name")
@@ -222,7 +347,7 @@ fn a_browser_ends_with_its_killed_test_process() {
             return;
         }
         assert!(
-            started.elapsed() < crate::browser::HANGS,
+            started.elapsed() < HANGS,
             "{left} processes of the browser of {name} are left after the kill"
         );
         std::thread::sleep(Duration::from_millis(200));
@@ -272,14 +397,45 @@ fn browser_temporaries() -> Vec<String> {
 
 /// Twice as many tests as AT_ONCE start a browser at once, one of them fails while its browser
 /// runs: never more than AT_ONCE browsers of the process run, and each browser leaves no process
-/// and no folder, its temporary folders included.
+/// and no folder, its temporary folders included. They run in a child process with a temporary
+/// directory of its own, where no other program of the PC makes a folder.
 #[test]
 fn at_most_at_once_browsers_run_and_each_leaves_nothing() {
+    let temporary = OwnDirectory::new("temp");
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args([
+            "--exact",
+            "self_tests::browsers_run_at_once_in_a_child_process",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(CHILD, "1")
+        .env("TEMP", &temporary.0)
+        .env("TMP", &temporary.0)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("the child test runs");
+    let told = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.status.success(), "the child test fails:\n{told}");
+    assert!(told.contains("1 passed"), "the child test ran:\n{told}");
+    assert!(!told.contains(HELPER), "a clean-up left something:\n{told}");
+}
+
+/// The child of the test above.
+#[test]
+#[ignore = "the child process of at_most_at_once_browsers_run_and_each_leaves_nothing"]
+fn browsers_run_at_once_in_a_child_process() {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc};
-    use std::time::Duration;
 
-    let before = browser_temporaries();
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
     let server = crate::server::Server::start();
     let url = server.url();
     let done = Arc::new(AtomicBool::new(false));
@@ -355,10 +511,7 @@ fn at_most_at_once_browsers_run_and_each_leaves_nothing() {
     );
     let kept: Vec<_> = profiles.iter().filter(|p| p.exists()).collect();
     assert!(kept.is_empty(), "the folders {kept:?} are left");
-    let made: Vec<_> = browser_temporaries()
-        .into_iter()
-        .filter(|name| !before.contains(name))
-        .collect();
+    let made = browser_temporaries();
     assert!(
         made.is_empty(),
         "the browsers left {made:?} in the temporary directory"

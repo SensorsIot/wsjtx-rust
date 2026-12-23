@@ -8,10 +8,14 @@
 //! limit, a kill).
 //!
 //! At most AT_ONCE browsers run in the test process at once: a test waits for its turn before it
-//! starts its browser, and gives the turn back once every process of its browser has ended.
+//! starts its browser, and gives the turn back once every process of its browser has ended and its
+//! directory is gone.
+//!
+//! Each wait ends on the condition it waits for; its limit is a last resort. A failure that is not
+//! the page's begins with HELPER.
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -22,7 +26,8 @@ use std::{env, fs, mem, ptr, thread};
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, Thread32First, Thread32Next,
+    PROCESSENTRY32W, TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
@@ -35,8 +40,65 @@ use windows_sys::Win32::System::Threading::{
 };
 use wsjt_rust_settings::Json;
 
-/// How long a test waits for the browser before it gives up: a guard against a hang, no promise.
-pub const HANGS: Duration = Duration::from_secs(20);
+/// How long a test waits for the browser before it gives up: a guard against a hang, no promise,
+/// and long enough for a busy PC.
+pub const HANGS: Duration = Duration::from_secs(120);
+
+/// How long a test waits for its turn while no other gives one back: longer than one test, with
+/// the last resorts of its own waits, holds a turn.
+const NO_TURN: Duration = Duration::from_secs(900);
+
+/// The start of every failure of the helper itself. A script that throws in the page and an
+/// assertion of a test do not carry it.
+pub const HELPER: &str = "THE PAGE TESTS' HELPER FAILS:";
+
+/// The message of a wait that gave up: what it waited for, how long, and what it saw last.
+fn gave_up(what: &str, waited: Duration, last: &str) -> String {
+    format!(
+        "{HELPER} {what}: not after {:.1} s; last seen: {last}",
+        waited.as_secs_f64()
+    )
+}
+
+/// What an attempt of a wait found instead of what it waits for.
+pub enum Missing {
+    /// It may still come; what was seen.
+    Yet(String),
+    /// It will not come; why.
+    Ever(String),
+}
+
+/// Tries every `step` until it is there, at the most for `limit`; else the message of the failure.
+pub fn wait_until<T>(
+    what: &str,
+    limit: Duration,
+    step: Duration,
+    mut attempt: impl FnMut() -> Result<T, Missing>,
+) -> Result<T, String> {
+    let started = Instant::now();
+    loop {
+        match attempt() {
+            Ok(there) => return Ok(there),
+            Err(Missing::Yet(_)) if started.elapsed() < limit => thread::sleep(step),
+            Err(Missing::Yet(last) | Missing::Ever(last)) => {
+                return Err(gave_up(what, started.elapsed(), &last));
+            }
+        }
+    }
+}
+
+/// Fails the test for the helper: what did not work, and the last error of Windows.
+fn os_failure(what: &str) -> ! {
+    panic!("{HELPER} {what}: {}", io::Error::last_os_error());
+}
+
+/// Tells what a clean-up could not do and never panics, since a `Drop` calls it. It goes to the
+/// error output itself, which a passing test shows too.
+fn report(cleaned: Result<(), String>) {
+    if let Err(message) = cleaned {
+        let _ = writeln!(io::stderr(), "{message}");
+    }
+}
 
 /// The places Edge stands on Windows.
 const EDGE: [&str; 2] = [
@@ -48,29 +110,51 @@ const EDGE: [&str; 2] = [
 /// a dozen processes and some hundred MB.
 pub const AT_ONCE: usize = 4;
 
-/// The browsers of this process that hold a turn, and the signal that one gave its turn back.
-static RUNNING: Mutex<usize> = Mutex::new(0);
+/// The turns of this process.
+struct Turns {
+    /// The browsers that hold one.
+    held: usize,
+    /// How many were given back so far.
+    given_back: u64,
+}
+
+/// The turns, and the signal that one was given back.
+static TURNS: Mutex<Turns> = Mutex::new(Turns {
+    held: 0,
+    given_back: 0,
+});
 static FREED: Condvar = Condvar::new();
 
 /// One of the AT_ONCE turns, given back when it is dropped.
 struct Turn;
 
 impl Turn {
-    /// Waits until fewer than AT_ONCE browsers hold a turn, and takes one.
+    /// Waits until fewer than AT_ONCE browsers hold a turn, and takes one. Many tests may wait for
+    /// few turns, so the wait gives up only where none is given back for NO_TURN.
     fn take() -> Self {
-        let mut running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
-        while *running >= AT_ONCE {
-            running = FREED.wait(running).unwrap_or_else(PoisonError::into_inner);
+        let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+        while turns.held >= AT_ONCE {
+            let seen = turns.given_back;
+            let (now, waited) = FREED
+                .wait_timeout(turns, NO_TURN)
+                .unwrap_or_else(PoisonError::into_inner);
+            turns = now;
+            if waited.timed_out() && turns.given_back == seen && turns.held >= AT_ONCE {
+                let last = format!("{} browsers hold a turn", turns.held);
+                drop(turns);
+                panic!("{}", gave_up("a turn for a browser", NO_TURN, &last));
+            }
         }
-        *running += 1;
+        turns.held += 1;
         Turn
     }
 }
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        let mut running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
-        *running -= 1;
+        let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+        turns.held -= 1;
+        turns.given_back += 1;
         FREED.notify_one();
     }
 }
@@ -83,7 +167,9 @@ fn program() -> PathBuf {
     EDGE.iter()
         .map(PathBuf::from)
         .find(|path| path.is_file())
-        .expect("Edge, or the browser WSJT_RUST_BROWSER names, on this PC")
+        .unwrap_or_else(|| {
+            panic!("{HELPER} no Edge on this PC, and WSJT_RUST_BROWSER names no browser")
+        })
 }
 
 /// A directory of the test's own, removed when it is dropped.
@@ -98,58 +184,76 @@ impl OwnDirectory {
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).expect("a directory of the test's own");
+        if let Err(error) = fs::create_dir_all(&path) {
+            panic!("{HELPER} the directory {}: {error}", path.display());
+        }
         OwnDirectory(path)
     }
 }
 
 impl Drop for OwnDirectory {
     fn drop(&mut self) {
-        for _ in 0..20 {
-            if fs::remove_dir_all(&self.0).is_ok() || !self.0.exists() {
-                return;
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
+        report(remove(&self.0, HANGS));
     }
 }
 
+/// Removes a folder with all in it, again and again while Windows refuses it.
+pub fn remove(folder: &Path, limit: Duration) -> Result<(), String> {
+    let what = format!("the removal of the folder {}", folder.display());
+    wait_until(&what, limit, Duration::from_millis(100), || {
+        let removed = fs::remove_dir_all(folder);
+        match (folder.try_exists(), removed) {
+            (Ok(false), _) => Ok(()),
+            (_, Err(error)) => Err(Missing::Yet(error.to_string())),
+            (Err(error), Ok(())) => Err(Missing::Yet(error.to_string())),
+            (Ok(true), Ok(())) => Err(Missing::Yet("it is still there".into())),
+        }
+    })
+}
+
 /// One WebSocket of RFC 6455, as a client: text frames out, masked; frames in.
-pub struct Socket {
+struct Socket {
     stream: TcpStream,
+    /// What has come and is not read yet, so that a wait that gave up loses nothing.
+    received: Vec<u8>,
+    /// The frames of the message that is not whole yet.
+    message: Vec<u8>,
 }
 
 impl Socket {
-    /// Opens the socket at `ws://host:port/path`.
-    pub fn connect(port: u16, path: &str) -> Self {
-        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("the browser's port");
-        stream.set_read_timeout(Some(HANGS)).expect("a read limit");
+    /// Opens the socket at `ws://127.0.0.1:port/path`.
+    fn connect(port: u16, path: &str) -> io::Result<Self> {
+        let until = Instant::now() + HANGS;
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let stream = TcpStream::connect_timeout(&address, HANGS)?;
+        stream.set_write_timeout(Some(HANGS))?;
+        let mut socket = Socket {
+            stream,
+            received: Vec::new(),
+            message: Vec::new(),
+        };
         let request = format!(
             "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\n\
              Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
              Sec-WebSocket-Version: 13\r\n\r\n"
         );
-        stream.write_all(request.as_bytes()).expect("the opening");
-        let mut head = Vec::new();
-        let mut byte = [0u8; 1];
-        while !head.ends_with(b"\r\n\r\n") {
-            stream
-                .read_exact(&mut byte)
-                .expect("the answer to the opening");
-            head.push(byte[0]);
-        }
+        socket.stream.write_all(request.as_bytes())?;
+        let end = loop {
+            if let Some(at) = socket.received.windows(4).position(|w| w == b"\r\n\r\n") {
+                break at + 4;
+            }
+            socket.read_more(until)?;
+        };
+        let head: Vec<u8> = socket.received.drain(..end).collect();
         let head = String::from_utf8_lossy(&head);
-        assert!(head.starts_with("HTTP/1.1 101"), "the socket opens: {head}");
-        Socket { stream }
+        if !head.starts_with("HTTP/1.1 101") {
+            return Err(io::Error::other(format!("it does not open: {head}")));
+        }
+        Ok(socket)
     }
 
     /// Sends one text message.
-    pub fn send(&mut self, text: &str) {
-        self.try_send(text).expect("a message to the browser");
-    }
-
-    /// Sends one text message; a browser that has gone is no failure here.
-    fn try_send(&mut self, text: &str) -> std::io::Result<()> {
+    fn send(&mut self, text: &str) -> io::Result<()> {
         let payload = text.as_bytes();
         let mut frame = vec![0x81u8];
         match payload.len() {
@@ -169,41 +273,63 @@ impl Socket {
         self.stream.write_all(&frame)
     }
 
-    /// The next text message; a ping is answered on the way.
-    pub fn receive(&mut self) -> String {
-        let mut message = Vec::new();
+    /// The next text message, at the latest at `until`; a ping is answered on the way.
+    fn receive(&mut self, until: Instant) -> io::Result<String> {
         loop {
-            let mut head = [0u8; 2];
-            self.stream
-                .read_exact(&mut head)
-                .expect("a frame of the browser");
-            let opcode = head[0] & 0x0f;
-            let mut length = u64::from(head[1] & 0x7f);
-            if length == 126 {
-                let mut bytes = [0u8; 2];
-                self.stream.read_exact(&mut bytes).expect("its length");
-                length = u64::from(u16::from_be_bytes(bytes));
-            } else if length == 127 {
-                let mut bytes = [0u8; 8];
-                self.stream.read_exact(&mut bytes).expect("its length");
-                length = u64::from_be_bytes(bytes);
-            }
-            let mut payload = vec![0u8; length as usize];
-            self.stream.read_exact(&mut payload).expect("its payload");
-            match opcode {
+            let Some((head, payload)) = self.frame() else {
+                self.read_more(until)?;
+                continue;
+            };
+            match head & 0x0f {
                 0x9 => {
                     let mut pong = vec![0x8a, 0x80 | payload.len() as u8, 0, 0, 0, 0];
                     pong.extend_from_slice(&payload);
-                    self.stream.write_all(&pong).expect("a pong");
+                    self.stream.write_all(&pong)?;
                 }
-                0x8 => panic!("the browser closed its socket"),
+                0x8 => return Err(io::Error::other("the browser closed its socket")),
                 0x0..=0x2 => {
-                    message.extend_from_slice(&payload);
-                    if head[0] & 0x80 != 0 {
-                        return String::from_utf8(message).expect("a text message");
+                    self.message.extend_from_slice(&payload);
+                    if head & 0x80 != 0 {
+                        let message = mem::take(&mut self.message);
+                        return String::from_utf8(message).map_err(io::Error::other);
                     }
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// The first byte and the payload of the next frame, where all of it has come.
+    fn frame(&mut self) -> Option<(u8, Vec<u8>)> {
+        let bytes = &self.received;
+        let (length, start) = match bytes.get(1)? & 0x7f {
+            126 => (
+                u64::from(u16::from_be_bytes(bytes.get(2..4)?.try_into().ok()?)),
+                4,
+            ),
+            127 => (u64::from_be_bytes(bytes.get(2..10)?.try_into().ok()?), 10),
+            short => (u64::from(short), 2),
+        };
+        let end = start + length as usize;
+        let payload = bytes.get(start..end)?.to_vec();
+        let head = bytes[0];
+        self.received.drain(..end);
+        Some((head, payload))
+    }
+
+    /// Waits for more bytes of the browser, at the latest until `until`.
+    fn read_more(&mut self, until: Instant) -> io::Result<()> {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "no answer"));
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        let mut bytes = [0u8; 16 * 1024];
+        match self.stream.read(&mut bytes)? {
+            0 => Err(io::Error::other("the browser closed its connection")),
+            count => {
+                self.received.extend_from_slice(&bytes[..count]);
+                Ok(())
             }
         }
     }
@@ -234,11 +360,12 @@ pub fn object(members: Vec<(&str, Json)>) -> Json {
 
 /// The browser, with one tab attached.
 pub struct Browser {
-    child: Child,
     socket: Socket,
     session: String,
     next_id: u64,
-    /// The events of the tab that came while a command waited, oldest first.
+    /// How long each wait for the browser lasts at the most: HANGS, unless a test sets it.
+    pub limit: Duration,
+    /// The events of the tab that no wait has taken, oldest first.
     pub events: Vec<Json>,
     /// Dropped before the profile: every process of the browser has ended before its directory goes.
     _job: Job,
@@ -247,17 +374,33 @@ pub struct Browser {
     _turn: Turn,
 }
 
+/// A page the tab was sent to: its address and the browser's name of this one load.
+pub struct Load {
+    url: String,
+    loader: String,
+}
+
 impl Browser {
-    /// Starts the browser without a window and opens one tab at `url`, in a window of this size,
-    /// once fewer than AT_ONCE browsers run in this process.
+    /// Starts the browser without a window, once fewer than AT_ONCE browsers run in this process,
+    /// and opens one tab of this size at `url`; the page there has loaded.
     pub fn start(url: &str, width: u32, height: u32) -> Self {
+        let mut browser = Browser::blank(width, height);
+        let load = browser.navigate(url);
+        browser.wait_loaded(&load);
+        browser
+    }
+
+    /// The browser with its one tab still at `about:blank`, whose own load event may still come.
+    pub fn blank(width: u32, height: u32) -> Self {
         // Dropped in the opposite order where the start fails: the job, the directory, the turn.
         let turn = Turn::take();
         let profile = OwnDirectory::new("browser");
         // The browser's temporary folders (msedge_url_fetcher*, scoped_dir*, ...) go with its profile.
         let temporary = profile.0.join("Temp");
-        fs::create_dir_all(&temporary).expect("the browser's temporary folder");
-        let job = Job::new();
+        if let Err(error) = fs::create_dir_all(&temporary) {
+            panic!("{HELPER} the browser's temporary folder: {error}");
+        }
+        let mut job = Job::new();
         let mut command = Command::new(program());
         command
             .args([
@@ -278,13 +421,15 @@ impl Browser {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        let child = job.spawn(&mut command);
-        let (port, path) = active_port(&profile.0);
+        let started = job.spawn(&mut command);
+        let (port, path) = active_port(&profile.0, &mut started.child);
+        let socket = Socket::connect(port, &path)
+            .unwrap_or_else(|error| panic!("{HELPER} the browser's DevTools socket: {error}"));
         let mut browser = Browser {
-            child,
-            socket: Socket::connect(port, &path),
+            socket,
             session: String::new(),
             next_id: 1,
+            limit: HANGS,
             events: Vec::new(),
             _job: job,
             _profile: profile,
@@ -294,22 +439,50 @@ impl Browser {
             "Target.createTarget",
             object(vec![("url", string("about:blank"))]),
         );
-        let target = member(&target, "targetId").cloned().expect("a tab");
+        let target = Json::String(text_of(&target, "targetId"));
         let attached = browser.command(
             "Target.attachToTarget",
             object(vec![("targetId", target), ("flatten", Json::Bool(true))]),
         );
-        let Some(Json::String(session)) = member(&attached, "sessionId") else {
-            panic!("a session of the tab");
-        };
-        browser.session = session.clone();
+        browser.session = text_of(&attached, "sessionId");
         for domain in ["Page.enable", "Runtime.enable"] {
             browser.page(domain, object(vec![]));
         }
+        browser.page(
+            "Page.setLifecycleEventsEnabled",
+            object(vec![("enabled", Json::Bool(true))]),
+        );
         browser.size(width, height);
-        browser.page("Page.navigate", object(vec![("url", string(url))]));
-        browser.wait_event("Page.loadEventFired");
         browser
+    }
+
+    /// Sends the tab to `url`. A browser that cannot go there fails the test at once with its reason.
+    pub fn navigate(&mut self, url: &str) -> Load {
+        let started = Instant::now();
+        let what = format!("the page {url}");
+        let session = self.session.clone();
+        let params = object(vec![("url", string(url))]);
+        let answer = self.send(&what, "Page.navigate", params, Some(&session));
+        if let Some(Json::String(reason)) = member(&answer, "errorText") {
+            panic!("{}", gave_up(&what, started.elapsed(), reason));
+        }
+        Load {
+            url: url.to_owned(),
+            loader: text_of(&answer, "loaderId"),
+        }
+    }
+
+    /// Waits until this load is done. The load event of another document, such as the tab's first
+    /// `about:blank`, does not end the wait.
+    pub fn wait_loaded(&mut self, load: &Load) {
+        self.wait_event(&format!("the load of {}", load.url), |event| {
+            let Some(params) = member(event, "params") else {
+                return false;
+            };
+            member(event, "method") == Some(&string("Page.lifecycleEvent"))
+                && member(params, "name") == Some(&string("load"))
+                && member(params, "loaderId") == Some(&string(&load.loader))
+        });
     }
 
     /// The directory of the browser's profile, which every process of the browser names.
@@ -333,109 +506,140 @@ impl Browser {
 
     /// A command to the browser itself; its result.
     pub fn command(&mut self, method: &str, params: Json) -> Json {
-        self.send(method, params, None)
+        self.send(&format!("the answer to {method}"), method, params, None)
     }
 
     /// A command to the tab; its result.
     pub fn page(&mut self, method: &str, params: Json) -> Json {
         let session = self.session.clone();
-        self.send(method, params, Some(&session))
+        let what = format!("the answer to {method}");
+        self.send(&what, method, params, Some(&session))
     }
 
-    fn send(&mut self, method: &str, params: Json, session: Option<&str>) -> Json {
-        let id = self.next_id;
+    /// Sends a command and gives its result; `what` names what the test waits for by it.
+    fn send(&mut self, what: &str, method: &str, params: Json, session: Option<&str>) -> Json {
+        let started = Instant::now();
+        let id = Json::Number(self.next_id.to_string());
         self.next_id += 1;
         let mut members = vec![
-            ("id", Json::Number(id.to_string())),
+            ("id", id.clone()),
             ("method", string(method)),
             ("params", params),
         ];
         if let Some(session) = session {
             members.push(("sessionId", string(session)));
         }
-        self.socket.send(&object(members).text());
-        let started = Instant::now();
+        if let Err(error) = self.socket.send(&object(members).text()) {
+            panic!("{}", gave_up(what, started.elapsed(), &error.to_string()));
+        }
         loop {
-            assert!(started.elapsed() < HANGS, "{method} is answered");
-            let message = Json::parse(&self.socket.receive()).expect("JSON from the browser");
-            if member(&message, "id") == Some(&Json::Number(id.to_string())) {
+            let message = self.receive(what, started);
+            if member(&message, "id") == Some(&id) {
                 if let Some(error) = member(&message, "error") {
-                    panic!("{method} fails: {}", error.text());
+                    panic!("{}", gave_up(what, started.elapsed(), &error.text()));
                 }
                 return member(&message, "result").cloned().unwrap_or(Json::Null);
             }
-            if member(&message, "method").is_some() {
-                self.events.push(message);
-            }
+            self.keep(message);
         }
     }
 
-    /// Waits for an event of the tab by its method, taking it out of `events`.
-    pub fn wait_event(&mut self, method: &str) -> Json {
+    /// The next message of the browser, for a wait that began at `started`.
+    fn receive(&mut self, what: &str, started: Instant) -> Json {
+        let error = match self.socket.receive(started + self.limit) {
+            Ok(text) => match Json::parse(&text) {
+                Some(message) => return message,
+                None => format!("no JSON: {text}"),
+            },
+            Err(error) => error.to_string(),
+        };
+        let event = match self.events.last() {
+            Some(event) => event.text(),
+            None => "none".into(),
+        };
+        let last = format!("{error}; the last event of the tab: {event}");
+        panic!("{}", gave_up(what, started.elapsed(), &last));
+    }
+
+    /// Keeps an event; the answer to a command whose wait gave up is none.
+    fn keep(&mut self, message: Json) {
+        if member(&message, "method").is_some() {
+            self.events.push(message);
+        }
+    }
+
+    /// Waits for an event of the tab and takes it out of `events`.
+    pub fn wait_event(&mut self, what: &str, is_it: impl Fn(&Json) -> bool) -> Json {
         let started = Instant::now();
         loop {
-            let at = self
-                .events
-                .iter()
-                .position(|event| member(event, "method") == Some(&string(method)));
-            if let Some(at) = at {
-                let event = self.events.remove(at);
-                return member(&event, "params").cloned().unwrap_or(Json::Null);
+            if let Some(at) = self.events.iter().position(&is_it) {
+                return self.events.remove(at);
             }
-            assert!(started.elapsed() < HANGS, "the event {method}");
-            let message = Json::parse(&self.socket.receive()).expect("JSON from the browser");
-            if member(&message, "method").is_some() {
-                self.events.push(message);
-            }
+            let message = self.receive(what, started);
+            self.keep(message);
         }
     }
 
     /// Evaluates a script in the tab and gives its value, awaited where it is a promise; a thrown
-    /// error fails the test with its text.
+    /// error fails the test with its text. A script without an answer is named, since the page as
+    /// well as the helper can be the cause.
     pub fn eval(&mut self, script: &str) -> Json {
-        let result = self.page(
-            "Runtime.evaluate",
-            object(vec![
-                ("expression", string(script)),
-                ("awaitPromise", Json::Bool(true)),
-                ("returnByValue", Json::Bool(true)),
-                ("userGesture", Json::Bool(true)),
-            ]),
-        );
+        let session = self.session.clone();
+        let what = format!("the answer to the script `{script}`");
+        let params = object(vec![
+            ("expression", string(script)),
+            ("awaitPromise", Json::Bool(true)),
+            ("returnByValue", Json::Bool(true)),
+            ("userGesture", Json::Bool(true)),
+        ]);
+        let result = self.send(&what, "Runtime.evaluate", params, Some(&session));
         if let Some(thrown) = member(&result, "exceptionDetails") {
             panic!("the script throws: {}\n{script}", thrown.text());
         }
-        let value = member(&result, "result").expect("a result");
-        member(value, "value").cloned().unwrap_or(Json::Null)
+        member(&result, "result")
+            .and_then(|value| member(value, "value"))
+            .cloned()
+            .unwrap_or(Json::Null)
     }
 }
 
-/// Never panics, also not while the test unwinds: the browser closes, else it is killed; what is
-/// left of it the job ends when it is dropped.
-impl Drop for Browser {
-    fn drop(&mut self) {
-        let id = self.next_id;
-        let close = object(vec![
-            ("id", Json::Number(id.to_string())),
-            ("method", string("Browser.close")),
-            ("params", object(vec![])),
-        ]);
-        if self.socket.try_send(&close.text()).is_ok() {
-            for _ in 0..30 {
-                if let Ok(Some(_)) = self.child.try_wait() {
-                    return;
-                }
-                thread::sleep(Duration::from_millis(100));
-            }
-        }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+/// A text the browser's answer must hold.
+fn text_of(answer: &Json, name: &str) -> String {
+    match member(answer, name) {
+        Some(Json::String(text)) => text.clone(),
+        _ => panic!("{HELPER} no {name} in the answer {}", answer.text()),
     }
 }
 
 /// A Job Object that ends every process in it when its last handle closes: when it is dropped, or
 /// when the test process ends, however it ends.
-struct Job(HANDLE);
+struct Job {
+    handle: HANDLE,
+    started: Option<Started>,
+}
+
+/// The browser's first process, which starts all the others.
+struct Started {
+    /// Kept until all have ended: so long Windows gives its number to no other process.
+    child: Child,
+    /// The processes that name this number as their parent's from an earlier process that had it.
+    strangers: Vec<u32>,
+}
+
+impl Started {
+    /// How many processes of the browser still have a thread.
+    fn running(&self) -> io::Result<usize> {
+        let first = self.child.id();
+        let is_ours =
+            |p: &&Process| p.id == first || (p.parent == first && !self.strangers.contains(&p.id));
+        let listed = processes()?;
+        Ok(listed
+            .iter()
+            .filter(is_ours)
+            .filter(|p| p.threads > 0)
+            .count())
+    }
+}
 
 // A handle of the kernel serves any thread.
 unsafe impl Send for Job {}
@@ -446,64 +650,141 @@ impl Job {
         // SAFETY: plain calls of the Win32 API with valid arguments; the handle is owned here.
         unsafe {
             let handle = CreateJobObjectW(ptr::null(), ptr::null());
-            assert!(!handle.is_null(), "a Job Object");
-            let job = Job(handle);
+            if handle.is_null() {
+                os_failure("a Job Object");
+            }
+            let job = Job {
+                handle,
+                started: None,
+            };
             let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = mem::zeroed();
             limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             let set = SetInformationJobObject(
-                job.0,
+                job.handle,
                 JobObjectExtendedLimitInformation,
                 (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
                 mem::size_of_val(&limits) as u32,
             );
-            assert!(set != 0, "the Job Object ends its processes when closed");
+            if set == 0 {
+                os_failure("a Job Object that ends its processes when closed");
+            }
             job
         }
     }
 
     /// Starts the command suspended, puts it in the job and lets it run: every process it starts
     /// is in the job from its start.
-    fn spawn(&self, command: &mut Command) -> Child {
+    fn spawn(&mut self, command: &mut Command) -> &mut Started {
         let mut child = command
             .creation_flags(CREATE_SUSPENDED)
             .spawn()
-            .expect("the browser starts");
+            .unwrap_or_else(|error| panic!("{HELPER} the browser's start: {error}"));
         // SAFETY: both handles are open for the call.
-        let assigned = unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle()) };
+        let assigned = unsafe { AssignProcessToJobObject(self.handle, child.as_raw_handle()) };
         if assigned == 0 {
+            let error = io::Error::last_os_error();
             let _ = child.kill();
-            panic!("the browser is put in its Job Object");
+            panic!("{HELPER} the browser is not put in its Job Object: {error}");
         }
-        resume(child.id());
-        child
+        // It is suspended and has started none yet.
+        let strangers = processes()
+            .unwrap_or_else(|error| panic!("{HELPER} the processes of the PC: {error}"))
+            .iter()
+            .filter(|p| p.parent == child.id())
+            .map(|p| p.id)
+            .collect();
+        let started = self.started.insert(Started { child, strangers });
+        resume(started.child.id());
+        started
     }
-}
 
-/// Ends every process in the job and waits, up to HANGS, until none is left.
-impl Drop for Job {
-    fn drop(&mut self) {
-        let started = Instant::now();
-        // SAFETY: the handle is owned here and closed once; the information is written into a
-        // value of its own type and size.
-        unsafe {
-            TerminateJobObject(self.0, 1);
-            loop {
+    /// Ends every process in the job and waits until none is left. The job counts a process no
+    /// more as soon as its end begins, on a busy PC many seconds before it has ended, so the list
+    /// of the PC's processes decides.
+    fn end(&self, limit: Duration) -> Result<(), String> {
+        let what = "the end of the browser's processes";
+        // SAFETY: the handle is open as long as the job is.
+        if unsafe { TerminateJobObject(self.handle, 1) } == 0 {
+            let error = io::Error::last_os_error();
+            return Err(format!("{HELPER} {what}: {error}"));
+        }
+        wait_until(what, limit, Duration::from_millis(50), || {
+            // SAFETY: the information is written into a value of its own type and size.
+            let (read, information) = unsafe {
                 let mut information: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = mem::zeroed();
                 let read = QueryInformationJobObject(
-                    self.0,
+                    self.handle,
                     JobObjectBasicAccountingInformation,
                     (&mut information as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
                     mem::size_of_val(&information) as u32,
                     ptr::null_mut(),
                 );
-                if read == 0 || information.ActiveProcesses == 0 || started.elapsed() > HANGS {
-                    break;
-                }
-                thread::sleep(Duration::from_millis(20));
+                (read, information)
+            };
+            if read == 0 {
+                let error = io::Error::last_os_error();
+                return Err(Missing::Ever(format!("the job's count: {error}")));
             }
-            CloseHandle(self.0);
-        }
+            let running = match self.started.as_ref().map_or(Ok(0), Started::running) {
+                Ok(running) => running,
+                Err(error) => {
+                    return Err(Missing::Yet(format!("the processes of the PC: {error}")))
+                }
+            };
+            match information.ActiveProcesses {
+                0 if running == 0 => Ok(()),
+                counted => Err(Missing::Yet(format!(
+                    "the job counts {counted}, the PC lists {running}"
+                ))),
+            }
+        })
     }
+}
+
+/// Ends the browser with the test, also while the test unwinds.
+impl Drop for Job {
+    fn drop(&mut self) {
+        report(self.end(HANGS));
+        // SAFETY: the handle is owned here and closed once.
+        unsafe { CloseHandle(self.handle) };
+    }
+}
+
+/// A process of the PC.
+struct Process {
+    id: u32,
+    parent: u32,
+    threads: u32,
+}
+
+/// The processes of the PC now.
+fn processes() -> io::Result<Vec<Process>> {
+    let mut listed = Vec::new();
+    // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return Err(io::Error::last_os_error());
+        }
+        let mut entry: PROCESSENTRY32W = mem::zeroed();
+        entry.dwSize = mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        if !more {
+            let error = io::Error::last_os_error();
+            CloseHandle(snapshot);
+            return Err(error);
+        }
+        while more {
+            listed.push(Process {
+                id: entry.th32ProcessID,
+                parent: entry.th32ParentProcessID,
+                threads: entry.cntThreads,
+            });
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    Ok(listed)
 }
 
 /// Lets the threads of a process started suspended run.
@@ -512,7 +793,9 @@ fn resume(process: u32) {
     // SAFETY: plain calls of the Win32 API; each handle opened here is closed here.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        assert!(snapshot != INVALID_HANDLE_VALUE, "the threads of the PC");
+        if snapshot == INVALID_HANDLE_VALUE {
+            os_failure("the threads of the PC");
+        }
         let mut entry: THREADENTRY32 = mem::zeroed();
         entry.dwSize = mem::size_of::<THREADENTRY32>() as u32;
         let mut more = Thread32First(snapshot, &mut entry) != 0;
@@ -530,30 +813,28 @@ fn resume(process: u32) {
         }
         CloseHandle(snapshot);
     }
-    assert!(resumed > 0, "the browser runs");
+    assert!(resumed > 0, "{HELPER} no thread of the browser runs");
 }
 
 /// The port and the path of the browser's DevTools socket, once it has written them.
-fn active_port(profile: &Path) -> (u16, String) {
+fn active_port(profile: &Path, child: &mut Child) -> (u16, String) {
     let file = profile.join("DevToolsActivePort");
-    let started = Instant::now();
-    loop {
-        if let Ok(opened) = fs::File::open(&file) {
-            let lines: Vec<String> = BufReader::new(opened)
-                .lines()
-                .map_while(Result::ok)
-                .collect();
-            if lines.len() >= 2 {
-                return (
-                    lines[0].trim().parse().expect("a port"),
-                    lines[1].trim().to_owned(),
-                );
+    let what = "the browser's DevTools port";
+    wait_until(what, HANGS, Duration::from_millis(50), || {
+        let seen = match fs::read_to_string(&file) {
+            Ok(text) => {
+                let mut lines = text.lines().map(str::trim);
+                if let (Some(Ok(port)), Some(path)) = (lines.next().map(str::parse), lines.next()) {
+                    return Ok((port, path.to_owned()));
+                }
+                format!("its file holds {text:?}")
             }
-        }
-        assert!(
-            started.elapsed() < HANGS,
-            "the browser opens its DevTools port"
-        );
-        thread::sleep(Duration::from_millis(50));
-    }
+            Err(error) => format!("its file: {error}"),
+        };
+        Err(Missing::Yet(match child.try_wait() {
+            Ok(Some(status)) => format!("{seen}; the browser has ended, {status}"),
+            _ => seen,
+        }))
+    })
+    .unwrap_or_else(|message| panic!("{message}"))
 }

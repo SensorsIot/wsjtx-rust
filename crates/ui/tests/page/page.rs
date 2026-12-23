@@ -352,7 +352,10 @@ impl Page {
             if self.eval(&format!("Boolean({script})")) == Json::Bool(true) {
                 return;
             }
-            assert!(started.elapsed() < HANGS, "{what}");
+            assert!(
+                started.elapsed() < HANGS,
+                "{what}: not true within {HANGS:?}: {script}"
+            );
             std::thread::sleep(Duration::from_millis(20));
         }
     }
