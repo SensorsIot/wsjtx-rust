@@ -1,4 +1,4 @@
-//! TC-000-003 'A shack with several stations run' ('FR-022'), on the assembled program with
+//! TC-000-003 'Up to six stations side by side' ('FR-022'), on the assembled program with
 //! TestFakes at the OutsideThings and the test's clock.
 //!
 //! The runs with more than one station use the stand-in FlexRadio at FlexSessionSeam: they prove
@@ -130,18 +130,24 @@ fn four_stations_are_active_each_on_its_own_band_and_operating_mode() {
 #[test]
 fn a_slice_count_below_those_offered_opens_that_many_slices_and_no_more() {
     let folder = TestFolder::new();
-    // The FlexRadio offers four slices, and the slice count says three.
-    let program = active(&folder, RadioSetup::Flex(3));
+    // The FlexRadio offers two slices, and the slice count says one.
+    let program = active(&folder, RadioSetup::Flex(1));
     program.run(PERIOD_MS);
-    assert_eq!(program.slice_count(), Some(3));
-    assert_eq!(program.flex.slices(), ['A', 'B', 'C']);
-    let live = [A, B, C, D].map(|letter| program.slice_live(letter));
-    assert_eq!(live, [true, true, true, false]);
+    let Some(ShackValue::RadioFound(Some(radio))) = program.shack_value(ShackValueName::RadioFound)
+    else {
+        panic!("a radio found");
+    };
+    assert_eq!(radio.slices_offered, 2);
+    assert_eq!(program.slice_count(), Some(1));
+    assert_eq!(program.flex.slices(), ['A']);
+    assert_eq!(program.stations(), [A, B], "B is there");
+    let live = [A, B].map(|letter| program.slice_live(letter));
+    assert_eq!(live, [true, false], "A alone is active");
 }
 
-/// At most six stations, whatever the radio offers.
+/// The run is taken from the requirement 'FR-022', not from a factor: at most six stations,
+/// whatever the radio offers.
 // Proves: TC-000-003-E
-// Factor: slices=eightSlices
 #[test]
 fn a_radio_that_offers_eight_slices_gives_six_stations() {
     let folder = TestFolder::new();

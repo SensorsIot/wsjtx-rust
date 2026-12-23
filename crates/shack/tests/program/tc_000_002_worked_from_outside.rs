@@ -1,5 +1,5 @@
-//! TC-000-002 'The shack worked by the operator or an agent' ('FR-019'), on the assembled program
-//! with TestFakes at the OutsideThings and the test's clock.
+//! TC-000-002 'The shack presented to the operator and to an agent' ('FR-019'), on the assembled
+//! program with TestFakes at the OutsideThings and the test's clock.
 //!
 //! The operator and the agent are the tests' own HTTP, WebSocket and MCP clients at the program's
 //! real listener. The stations' slices are those of the stand-in FlexRadio at FlexSessionSeam: it
@@ -142,9 +142,9 @@ fn an_act_in_the_shack_ui_reaches_its_owner_and_the_page_shows_the_change() {
     });
 }
 
-/// B's Auto refuses another OperatingMode, to the one as to the other.
+/// The run is taken from the requirement 'FR-019', not from a factor: the same refusals to the
+/// agent as to the operator. B's Auto refuses another OperatingMode.
 // Proves: TC-000-002-N
-// Factor: refused=true
 #[test]
 fn a_refused_act_is_refused_alike_to_the_operator_and_the_agent_and_changes_nothing() {
     let folder = TestFolder::new();

@@ -1,4 +1,4 @@
-//! TC-000-012 'One setting of the shack at every station' ('FR-033'), on the assembled program
+//! TC-000-012 'A setting taking effect at every station' ('FR-033'), on the assembled program
 //! with TestFakes at the OutsideThings and the test's clock.
 //!
 //! The two stations are those of the stand-in FlexRadio at FlexSessionSeam: it proves the stations,
