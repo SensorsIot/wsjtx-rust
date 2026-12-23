@@ -55,6 +55,9 @@ pub use wsjt_rust_settings::StationLetter::{A, B, C, D};
 /// The PC's time of day at the start of each test: an even period of FT8 begins.
 pub const T0: i64 = 1_800_000_000_000;
 pub const DIAL_20M_FT8: f64 = 14_074_000.0;
+/// The other row of FT8 on 20 m in WSJT-X's default_frequency_list (DXpedition), not marked
+/// preferred.
+pub const DIAL_20M_FT8_OTHER: f64 = 14_090_000.0;
 pub const DIAL_20M_FT4: f64 = 14_080_000.0;
 pub const DIAL_40M_FT8: f64 = 7_074_000.0;
 pub const DIAL_80M_FT8: f64 = 3_573_000.0;
@@ -799,9 +802,22 @@ impl World {
         self.change(|s| s.gui_client = Some("another".into()));
     }
 
+    /// The operator chooses a band alone.
     pub fn choose_band(&mut self, letter: StationLetter, band: &str) {
-        let band = band.into();
-        self.rc.choose_band(letter, ChooseBand { band });
+        self.choose(letter, band, None);
+    }
+
+    /// The operator chooses one working frequency of a band.
+    pub fn choose_frequency(&mut self, letter: StationLetter, band: &str, dial_hz: f64) {
+        self.choose(letter, band, Some(dial_hz));
+    }
+
+    pub fn choose(&mut self, letter: StationLetter, band: &str, dial_hz: Option<f64>) {
+        let choose_band = ChooseBand {
+            band: band.into(),
+            dial_frequency_hz: dial_hz.map(|hz| hz as i64),
+        };
+        self.rc.choose_band(letter, choose_band);
         self.pump();
     }
 
