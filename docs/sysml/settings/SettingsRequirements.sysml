@@ -427,9 +427,10 @@ package WsjtRustSettingsRequirements {
              A file of an earlier version that cannot be converted, a file with a form number above
              the present form number, which is one of a newer version, and a file whose form
              number is no Integer from 1 on cannot be used, as one that is damaged or cannot be
-             read. A file that cannot be used, whatever the reason, gets no copy, and its next
-             change needs none to succeed: what 'CL-005-01', SettingsFiles and, for audioLastNames,
-             'CL-044-07' say of such a file holds for it. */
+             read. A file that cannot be used at the start, whatever the reason, gets no copy, also
+             where it could be read by the time of its next change, and that change needs none to
+             succeed: what 'CL-005-01', SettingsFiles and, for audioLastNames, 'CL-044-07' say of
+             such a file holds for it. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -439,7 +440,10 @@ package WsjtRustSettingsRequirements {
         enum def KeptForm {
             enum present;
             enum earlier { doc /* The file of every part, with a value for each it can hold. */ }
-            enum newer;
+            enum newer {
+                doc /* Every file of the settingsDirectory but that of countryFile is of a newer
+                       form; the small file is of the present form. */
+            }
         }
         enum def ChangeAfter {
             enum 'none';
@@ -529,11 +533,13 @@ package WsjtRustSettingsRequirements {
              ends is complete, and the next start finds the settings as it leaves them, or it is
              unfinished. A change that fails while one of its files cannot be put back at once is
              unfinished too.
-             An unfinished change counts as not made, in its run and at every later start, in each
-             directory in which its files stand, also while a file there is held by another program
-             and cannot be put back yet; the files are put back as they were before it once a
-             change can be kept there. With its record in the dataDirectory ('CL-005-19') it ends
-             no start, and at none are its files put back. With a missing directory 'CL-005-01'
+             An unfinished change whose record stands in the dataDirectory ('CL-005-19') counts as
+             not made, in its run and at every later start, in each directory in which its files
+             stand, also while a file there is held by another program and cannot be put back yet;
+             the files are put back as they were before it once a change, or a renewal of
+             audioLastNames ('CL-044-07'), can be kept there. It ends no start. A change of an
+             earlier version whose record is not taken over ('CL-005-20') is unknown to the
+             program, and its files count as they stand. With a missing directory 'CL-005-01'
              holds unchanged. A record that can be read and is not of its form names no file.
              While the record is there but cannot be read, nobody can tell which files the change
              touched: the small file counts as it stands, and, without a missing directory, every

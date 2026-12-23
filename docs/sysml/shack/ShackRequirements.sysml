@@ -323,8 +323,9 @@ package WsjtRustShackRequirements {
         doc /* When the program starts, the shack MUST take as the place of its files the
              dataDirectory, whatever the version, the directory of the program's file and the
              working directory of the process, and give it to all that uses it: the settings
-             ('CL-005-01'), the link byte log ('CL-003-05') and the listener for the relative paths
-             of its TLS files ('CL-003-07').
+             ('CL-005-01'), the shack log ('CL-010-23') by the settings' runDirectory, so that a
+             settingsDirectory the operator names counts for it too, the link byte log
+             ('CL-003-05') and the listener for the relative paths of its TLS files ('CL-003-07').
              The dataDirectory is the folder wsjt-rust in the folder Windows names as the local
              application data of the user who runs the program; the link byte log stands in its
              folder Logs. The shack asks Windows for the folder of the local application data and
@@ -359,9 +360,10 @@ package WsjtRustShackRequirements {
 
     requirement <'CL-005-20'> 'The files of an earlier version taken over' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the program starts and the dataDirectory holds none of its files, the shack MUST
-             take over the files an earlier version kept in the program's directory, all of them
-             or none, so that the shack works on with every setting and every QSO.
+        doc /* When the program starts and the dataDirectory holds nothing that counts in step 2
+             below, the shack MUST take over the files an earlier version kept in the program's
+             directory, all of them or none, so that the shack works on with every setting and
+             every QSO.
              The files are the small file, that of each SavedPart and of audioLastNames, every part
              kept aside and every copy of an earlier form (SettingsFiles), the log file and every
              copy of it (LogFile), and the two files of the link byte log (LinkTrafficLog), these
@@ -408,8 +410,8 @@ package WsjtRustShackRequirements {
             }
             enum unfinishedChangeThere {
                 doc /* The files of an earlier version that ended in the middle of a change of the
-                       settings, with the settings in the program's directory: the settings are
-                       those before the change. */
+                       settings, with the settings in the program's directory, which no small file
+                       names: the settings are those before the change. */
             }
             enum unfinishedChangeElsewhere {
                 doc /* As unfinishedChangeThere, but with the settings in a settingsDirectory
