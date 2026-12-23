@@ -10,7 +10,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/roles/sets.yaml sha256=e04708419b103a91e6f57edc87cc6c1f5a0fb74e1ead3589d61044ec127be88f -->
 <!-- source harness/general/core/tools/roles.py sha256=0bf92106f065b391ccfc55405f7d01cce3c0cb2f004583e4d11cc9f8cfe190b6 -->
 <!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
-<!-- source harness/project/docs/Skills.md sha256=3a53c15073c9469f93b8096192252e82c8474a7acca50ab4ad632ff369c8683c -->
+<!-- source harness/project/docs/Skills.md sha256=a3a26f9e0f7c87f77c9852db7c44473be731257d5d10688e9845e0a4827ddbb1 -->
 <!-- source harness/general/core/docs/1-principal.md sha256=74261ecd090021c8fb39318f2ccf062b4348cd650030fcc9176ca1fdb0a1565e -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=e6289000b2032ea1f55977ea588ed2c753487e2c2a0d2ecf5890ee8f7a14022a -->
@@ -19,7 +19,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/project/docs/4-coordinator.project.md sha256=9ae50686bf7ab8b0fdb9312055aab9f40c32c22c7156dbd659d921024cfc771d -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=5b9fd8787a689e945814e95b020fe350d5498cbe19617e9adb29ce1d42d7dcf7 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=87a5d4bd7de40e9582ef6317a2eb0038ab115079b9cf776d7a2ad277cdf68c03 -->
-<!-- source harness/project/config.yaml sha256=23f38506f111b4cf4b2c715ec1a392d5fdc1eed305f648a8232fdca23710e1b2 -->
+<!-- source harness/project/config.yaml sha256=ef56bcf25d4b38d669ac1ec819fd449aeef90972bfa2663c0c3a5a84c2ff1fca -->
 <!-- source harness/general/lang/rust/pack.yaml sha256=183b143c58c5344c49a5f82bf99e60799170f4767667945740438f4995afa79d -->
 
 # coordinator
@@ -922,4 +922,4 @@ factor  (modelling)
   is: One thing that a VerificationCase changes from run to run. It has a set of values, and one of them is the base value - the most common one in use.
   for: The runs of a VerificationCase follow from its factors and are not listed - one run with every base value, and one run for each other value of each factor.
 
-<!-- harness-forwarder-v1 sha256=b21a489ab7d8c7f901fe577bbe628ccb10b493f0e56fb6d1fe19207d84457f5f -->
+<!-- harness-forwarder-v1 sha256=b6564e230de4eeea102cbc7156f77d6c137b054567be6c79a69ddc6591e171a4 -->
