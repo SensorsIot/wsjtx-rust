@@ -1027,20 +1027,24 @@ package WsjtRustUIRequirements {
              no request for it.
              The BrowserPage asks for a tab at its socket (SocketProtocol) each time the tab is
              opened, and again on a new socket for the one open then ('CL-003-04'); when Settings
-             closes, in whichever way, it closes the tab there. Until the answer with the tab's
-             values ('CL-003-08') has come the tab takes no change, the tab display too, whose
-             answer brings none: a value of the tab the BrowserPage does not have shows as not
-             known, one it has stays shown, stale. For a list is saved whole, so that a change made
-             on values not given or old would overwrite another's.
+             closes, in whichever way, it closes the tab there. A tab takes no change until the
+             answer with its values ('CL-003-08') has come, and none from a loss of the socket on
+             until the answer has come on a new one. This holds for every tab, display too, whose
+             answer brings no value, and also for the values given at the opening that a tab shows,
+             as the wanted list and the radio. For a list is saved whole, so that a change made on
+             values not given or old would overwrite another's. Until the answer has come, a value
+             of the tab the BrowserPage does not have shows as not known, and one it has stays
+             shown, stale.
              The choice of the radio alone waits also for the list of radios, which the BrowserPage
              asks for with the tab radio ('CL-003-08'): until it has come, that field shows the
              radio named and takes no change, and every other field waits for the tab's values
              alone. Where the request for the list fails, the field says that the list could not be
              read and that opening the tab again asks anew, until a list comes.
              A text typed in the field of a setting is given with Enter or when the operator leaves
-             the field, so also by a click on another tab, on the close control or outside the
-             drawer; Esc gives nothing. Typed and not given are: a text in a field not left yet;
-             the entries of a new member of a collection before its Add; what is edited in the
+             the field within the page, so also by a click on another tab, on the close control or
+             outside the drawer; Esc gives nothing, and while the window itself loses the focus the
+             text stays typed and not given. Typed and not given are: a text in a field not left
+             yet; the entries of a new member of a collection before its Add; what is edited in the
              editor of CL-097-12 before its Save; a text refused; and a text left while the tab
              takes no change, which is given at the next Enter in its field or leaving of it after
              the values have come.
@@ -1056,9 +1060,10 @@ package WsjtRustUIRequirements {
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request. A refusal shows its reason at the field it
              names, and one that comes while another tab is shown shows above the tabs too, with
-             the name of its tab; one that comes after Settings is closed shows in the ShackUI's
-             result line (CL-010-16); a change refused while something that uses its value runs
-             ('CL-119-09') says what runs. A value shows as changed once the settings give it.
+             the name of its tab; one that comes after Settings is closed, and one by the field
+             itself at the act that closes Settings, shows in the ShackUI's result line
+             (CL-010-16); a change refused while something that uses its value runs ('CL-119-09')
+             says what runs. A value shows as changed once the settings give it.
              A field that takes a number gives nothing for a text that is no number, nor for an
              empty text where the value cannot be absent, and its refusal says '<label> must be a
              number', <label> the field's; every other check is the settings'.
@@ -1190,7 +1195,9 @@ package WsjtRustUIRequirements {
                 doc /* The tab is opened, its values come, and then the change is made. */
             }
             enum valuesNotCome {
-                doc /* The tab shows its values as not known and takes no change until they come. */
+                doc /* The tab shows its values as not known and takes no change until they come.
+                       Then the socket is lost: the tab takes no change from the loss on until its
+                       values have come on the new one. */
             }
             enum changedElsewhere {
                 doc /* Another BrowserPage changes a value of the open tab, and it shows. */
@@ -1243,7 +1250,7 @@ package WsjtRustUIRequirements {
              this drawer in place of Settings: a value shows as changed once its owner gives it;
              what gives a typed text, what is typed and not given, how long it stays and when the
              browser asks; and where a refusal shows and what then stands in the field, but that
-             one that comes after the drawer is closed shows in the result line of this StationUI
+             one CL-227-01 shows in the ShackUI's result line shows in that of this StationUI
              (CL-010-16). */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
