@@ -799,18 +799,14 @@ package WsjtRustShack {
                no tab is open. The shack answers each with settings.subscription: the id and the
                section, with every value of the tab whole, or the id and the section off. The shack
                sends heartbeat and a ping every heartbeatMs, each waiting for the end of a message
-               that is going out, and closes a silent socket at the first heartbeat at which the
-               silence has lasted silentMs. The silence is counted from the first ping sent since
-               the last answer to a ping came, at first since the opening was whole; an answer to
-               any ping ends it. A ping counts as sent once it is handed to the connection: the
-               time it waits before that for a message to go out is no silence, the time it then
-               waits there behind bytes sent before it is. A socket has a detail for each station,
-               off at first, and what follows of a station goes by that station's. It gets each
-               change within eventDelayMs, but while a message is going out only after its end; a
-               value that changes faster goes at most once per eventDelayMs with its latest; a
-               change of the Tune's seconds left alone goes at most once per countdownThinMs at
-               thin and off; a station.tick goes once per tickDetailMs at detail and tickThinMs at
-               thin and off; a station's rows go not at all at off, at most once
+               that is going out, and closes at the next heartbeat a socket that answered no ping
+               for silentMs, the time a message was going out not counted. A socket has a detail
+               for each station, off at first, and what follows of a station goes by that
+               station's. It gets each change within eventDelayMs, but while a message is going out
+               only after its end; a value that changes faster goes at most once per eventDelayMs
+               with its latest; a change of the Tune's seconds left alone goes at most once per
+               countdownThinMs at thin and off; a station.tick goes once per tickDetailMs at detail
+               and tickThinMs at thin and off; a station's rows go not at all at off, at most once
                per thinRowMs at thin and each detailed row at detail, waiting for a slow socket up
                to detailRecentRows. A station.tick carries the shack time (currentTimeMs) and the
                periodGonePct of each station whose detail has it due and that transmit has given

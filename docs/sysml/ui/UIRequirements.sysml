@@ -1026,34 +1026,24 @@ package WsjtRustUIRequirements {
              no request for it.
              The BrowserPage asks for a tab at its socket (SocketProtocol) each time the tab is
              opened, and again on a new socket for the one open then ('CL-003-04'); when Settings
-             closes, in whichever way, it closes the tab there. A tab takes no change until the
-             answer with its values ('CL-003-08') has come, and none from a loss of the socket on
-             until the answer has come on a new one. This holds for every tab, display too, whose
-             answer brings no value, and also for the values given at the opening that a tab shows,
-             as the wanted list and the radio. For a list is saved whole, so that a change made on
-             values not given or old would overwrite another's. Until the answer has come, a value
-             given with the tab (ShackSettingsSection) shows as not known where the BrowserPage
-             has none, and stale where it has one; a value given at the opening shows as
-             everywhere else ('CL-003-04').
-             The choice of the radio alone waits also for the list of radios, which the BrowserPage
-             asks for with the tab radio ('CL-003-08'): until it has come, that field shows the
-             radio named and takes no change, and every other field waits for the tab's values
-             alone. Where the request for the list fails, the field says that the list could not be
-             read and that opening the tab again asks anew, until a list comes.
-             A text changed in the field of a setting is given once: with Enter or, where it was
-             not, when the operator leaves the field, so also by a click on another tab. Typed and
-             not given are: a text in a field not left yet; one its field refuses; one left while
-             the tab takes no change, which the next Enter in its field or leaving of it gives
-             once the tab takes changes; the entries of a new member of a collection before its
-             Add; and an edit in the editor of CL-097-12 before its Save. A change of the tab and
-             a new socket leave what is typed and not given as it is and ask nothing; closing
-             Settings drops it.
+             closes, in whichever way, it closes the tab there. A value that is not known takes no
+             change, and a collection that is not known no new member. Until the answer with the
+             tab's values ('CL-003-08') has come, a value given with the tab (ShackSettingsSection)
+             shows as not known where the BrowserPage has none, and stale where it has one; a value
+             given at the opening shows as everywhere else ('CL-003-04').
+             Until the list of radios ('CL-003-08') has come, the choice of the radio shows the
+             radio named and takes no change; where the list could not be read, the field says so.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
-             changed or deleted by its own request. A refusal shows its reason at the field it
-             names and, while the tab of that field is not the one shown, above the tabs too, with
-             the name of its tab, until the next request; a change refused while something that
+             changed or deleted by its own request.
+             A text changed in the field of a setting is given once: with Enter or, where it was
+             not, when the operator leaves the field. A click on another tab leaves it too. Another
+             tab asked for, the last one asked for, opens once every change given has been taken.
+             After a refusal, by the settings, the transmitter twin or the field itself, or without
+             an answer (CL-073-01), the tab shown stays, with the reason at the field; a field left
+             shows its owner's value again, so the next click opens the other tab.
+             A refusal shows its reason at the field it names; a change refused while something that
              uses its value runs ('CL-119-09') says what runs. A value shows as changed once the
              settings give it.
              A field that takes a number gives nothing for a text that is no number, nor for an
@@ -1063,9 +1053,8 @@ package WsjtRustUIRequirements {
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
              no number says 'Frequency must be a number in MHz'.
-             While something is typed and not given, in the tab shown or in another, a close or a
-             reload of the window brings the browser's own question whether to leave the page;
-             none comes otherwise.
+             While a typed change has not been given, a close or a reload of the window brings
+             the browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; a level or a power changed gives it SetTxLevel or
              SetTxPower. The display settings count for every StationUI; the operating
@@ -1080,8 +1069,7 @@ package WsjtRustUIRequirements {
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
         @LeftOpen {
-            what = "the name of each tab and the label of each field that no rule gives, as long "
-                + "as each says what it holds";
+            what = "the name of each tab, as long as it says what the tab holds";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -1177,10 +1165,7 @@ package WsjtRustUIRequirements {
             enum deleteMember { doc /* its run: section wantedAndContests */ }
             enum refused; enum refusedWhileUsed;
             enum settingsDirectory { doc /* its run: section files */ }
-            enum typedNotGiven {
-                doc /* A text stands in a field not left yet: a close or a reload of the window
-                       brings the browser's own question. */
-            }
+            enum typedNotGiven;
             enum notAFrequency { doc /* its run: section radio */ }
             enum notANumber {
                 doc /* A text that is no number, and an empty one where the value cannot be absent:
@@ -1193,22 +1178,20 @@ package WsjtRustUIRequirements {
                 doc /* The tab is opened, its values come, and then the change is made. */
             }
             enum valuesNotCome {
-                doc /* The tab shows its values as not known and takes no change until they come.
-                       Then the socket is lost: the tab takes no change from the loss on until its
-                       values have come on the new one. */
+                doc /* The tab shows its values as not known and takes no change until they
+                       come. */
             }
             enum changedElsewhere {
                 doc /* Another BrowserPage changes a value of the open tab, and it shows. */
             }
-            enum typedKept {
-                doc /* A new entry of the wanted list typed and not added, another tab shown, in
-                       which a close or a reload of the window brings the browser's own question,
-                       and the first again: the text stands; Settings closed and opened again: it
-                       is gone. Its run: section wantedAndContests, change createMember. */
+            enum openedWhenTaken {
+                doc /* A text is changed and another tab clicked: the text is given, the tab shown
+                       stays until the answer, and the other opens once it is taken. */
             }
-            enum refusedAfterLeaving {
-                doc /* The click on another tab leaves the field and so gives its text; the refusal
-                       comes after it, while the other tab is shown; its run: change refused. */
+            enum keptByRefusal {
+                doc /* As openedWhenTaken, but refused: the tab stays, with the reason at the field,
+                       which shows the settings' value again; the next click opens the other tab
+                       and gives nothing. Its run: change refused. */
             }
             enum closed {
                 doc /* Settings is closed, and the page closes the tab at its socket. */

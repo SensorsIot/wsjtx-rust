@@ -829,9 +829,9 @@ package WsjtRustShackRequirements {
              first two cannot both apply; every other two neighbouring checks can both apply, and
              the first decides.
              A socket that takes nothing of its output for outputMs is closed; one that takes some
-             of it within that time is not closed for its output, however long the message. When a
-             socket is silent, SocketProtocol says. One closed for its silence or its output ends
-             without a close message. No socket ends for its age. A slow socket delays no other. */
+             of it within that time is not closed for its output, however long the message. One
+             closed for its silence or its output ends without a close message. No socket ends for
+             its age. A slow socket delays no other. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -867,9 +867,8 @@ package WsjtRustShackRequirements {
             enum 'none';
             enum takesSome {
                 doc /* The message with the values of a tab takes longer than silentMs, and some of
-                       it is taken within each outputMs: it comes whole. The ping after it is
-                       answered later than heartbeatMs but within silentMs, and the socket stays;
-                       its run: settingsTab changeInOpenTab. */
+                       it is taken within each outputMs: it comes whole, and the socket stays; its
+                       run: settingsTab changeInOpenTab. */
             }
             enum takesNothing { doc /* The socket is closed after outputMs. */ }
         }
@@ -1005,8 +1004,7 @@ package WsjtRustShackRequirements {
              tab opened before and left among them, but for those given with the open tab, and
              shows those of the new socket, all at once, so that after a new start of the program
              it equals a freshly loaded one, without a reload. A value given at the opening is
-             then a new one and not stale, also where the open tab shows it. What the operator has
-             typed is no value and is not dropped by this (CL-227-01).
+             then a new one and not stale, also where the open tab shows it.
              The operator's acts go as requests, not on the socket, and their answers come
              whatever the socket does ('CL-073-01'). */
         @LeftOpen {
@@ -1055,7 +1053,7 @@ package WsjtRustShackRequirements {
              itself for already shows the entry and loads nothing by itself.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-051-006'> 'Another build seen, with and without an act in work' {
