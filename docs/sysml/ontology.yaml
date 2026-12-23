@@ -190,9 +190,9 @@ StationUI:
     waterfall and the controls."
   for: "Each station is worked as its own WSJT-X, side by side with the others."
   limits: "One for each station, shown while the station is active, as a tab of the ShackUI or
-    detached as its own window. It speaks to its owners directly, also for the shack's contest,
-    which the operator selects in any of them. Its tab shows the station's letter, band and state
-    as the station gives them."
+    detached as its own window. It speaks to its owners directly, also for the shack's contest and
+    for a callsign of the wantedList, which the operator selects or changes in any of them. Its tab
+    shows the station's letter, band and state as the station gives them."
   specializes: [UI]
   has: [BandActivity, RxFrequency, Waterfall, Controls]
   not: [ShackUI]
@@ -204,9 +204,9 @@ BandActivity:
     treats them: ranked, with their tip, colours and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
-    order, colour or alert itself. The operator changes the ignoreList here. A click gives the
-    row's callsign as the DX call; a double-click calls its station and gives the DX call too.
-    Neither ends a QSO in progress."
+    order, colour or alert itself. The operator changes the ignoreList here, and puts a row's
+    callsign on the wantedList or takes it off. A click gives the row's callsign as the DX call; a
+    double-click calls its station and gives the DX call too. Neither ends a QSO in progress."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
 
@@ -1108,8 +1108,10 @@ wantedList:
   group: value
   is: "The callsigns and patterns of the stations the operator wants called first."
   for: "A station the operator waits for is ranked before every other until he is worked."
-  limits: "A setting, the same for every station; ranking reads it and reports a worked exact
-    callsign, which the settings take off. A pattern stays until the operator takes it off."
+  limits: "A setting, the same for every station; the operator changes it in the ShackUI's
+    Settings, an exact callsign also from its row in Band Activity. Ranking reads it and reports a
+    worked exact callsign, which the settings take off. A pattern stays until the operator takes it
+    off."
   not: [ignoreList, MostWantedList]
   source: "ours"
 

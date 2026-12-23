@@ -3,7 +3,8 @@
 
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
-    SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns,
+    CreateEntry, DeleteEntry, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
+    SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
 };
 use wsjt_rust_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
 use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;
@@ -151,6 +152,77 @@ fn a_refusal_of_the_owner_carries_its_code_and_its_features() {
     );
     assert_refused(&answer, 409, "inUse", None);
     assert_eq!(answer.json().at(&["what_runs"]).clone(), Json::text("qso"));
+}
+
+/// The CreateEntry and the DeleteEntry of the wanted list as a StationUI gives them: the act's
+/// name, its body and the request.
+fn wanted_entry_acts() -> [(&'static str, &'static str, StationAct, SettingsRequest); 2] {
+    let create = CreateEntry {
+        collection: SettingsCollection::WantedList,
+        expected_revision: Some(7),
+        operating_strategy: None,
+        wanted: Some(WantedEntry {
+            pattern: "K1ABC".into(),
+            added_utc_ms: 0,
+        }),
+        frequency: None,
+    };
+    let delete = DeleteEntry {
+        collection: SettingsCollection::WantedList,
+        expected_revision: Some(7),
+        key: "K1ABC".into(),
+    };
+    [
+        (
+            "create_entry",
+            r#"{"v":1,"collection":"wanted_list","expected_revision":7,"wanted":{"pattern":"K1ABC","added_utc_ms":0}}"#,
+            StationAct::CreateEntry(Box::new(create.clone())),
+            SettingsRequest::CreateEntry(Box::new(create)),
+        ),
+        (
+            "delete_entry",
+            r#"{"v":1,"collection":"wanted_list","expected_revision":7,"key":"K1ABC"}"#,
+            StationAct::DeleteEntry(delete.clone()),
+            SettingsRequest::DeleteEntry(delete),
+        ),
+    ]
+}
+
+// Proves: TC-003-001-P
+// Factor: feature=setting
+#[test]
+fn an_entry_of_the_wanted_list_goes_from_a_station_ui_and_its_answer_back() {
+    for (name, body, act, request) in wanted_entry_acts() {
+        let link = TestLink::start();
+        let taken = AnswerItem::SettingsTaken(SettingsTaken { request });
+        link.uis.answer_next(ActAnswer::Item(Box::new(taken)));
+        assert_v_alone(&link.post(&format!("/stations/B/{name}"), body));
+        assert_eq!(link.uis.request(), UiAct::Station(B, act));
+    }
+}
+
+// Proves: TC-003-001-N
+// Factor: feature=setting
+// Factor: refused=true
+#[test]
+fn a_refused_entry_of_the_wanted_list_carries_its_code_to_the_station_ui() {
+    let link = TestLink::start();
+    let refusals = [
+        (SettingsRefusal::EntryExists, "entryExists"),
+        (SettingsRefusal::EntryUnknown, "entryUnknown"),
+    ];
+    for ((name, body, _, request), (reason, code)) in wanted_entry_acts().into_iter().zip(refusals)
+    {
+        let refused = AnswerItem::SettingsRefused(SettingsRefused {
+            request,
+            reason,
+            field: None,
+            what_runs: None,
+        });
+        link.uis.answer_next(ActAnswer::Item(Box::new(refused)));
+        let answer = link.post(&format!("/stations/A/{name}"), body);
+        assert_refused(&answer, 409, code, None);
+    }
 }
 
 /// An item without a code or a reason has its name as its code, with a small first letter.
@@ -361,6 +433,36 @@ fn a_route_not_matched_exactly_is_not_found() {
     link.uis.assert_no_request();
 }
 
+/// The requests to the settings that are no acts of the UI: each is an act of the other UI or of
+/// none.
+// Proves: TC-003-001-N
+// Factor: feature=setting
+// Factor: refused=true
+#[test]
+fn a_request_to_the_settings_that_is_no_act_of_the_ui_is_not_found() {
+    let link = TestLink::start();
+    let of_the_shack_ui_alone = [
+        "update_entry",
+        "reset_frequencies",
+        "replace_contest_file",
+        "use_shipped_contests",
+        "update_most_wanted",
+        "update_country_file",
+        "list_audio_endpoints",
+        "wanted_worked",
+    ];
+    let mut targets: Vec<String> = of_the_shack_ui_alone
+        .iter()
+        .map(|name| format!("/stations/A/{name}"))
+        .collect();
+    targets.extend(["select_contest", "wanted_worked"].map(|name| format!("/shack/{name}")));
+    for target in targets {
+        let answer = link.post(&target, r#"{"v":1}"#);
+        assert_refused(&answer, 404, "notFound", None);
+    }
+    link.uis.assert_no_request();
+}
+
 // Proves: TC-003-001-N
 // Factor: refused=true
 #[test]
@@ -451,11 +553,13 @@ fn a_body_above_its_limit_is_too_large() {
     let above = link.post("/stations/A/halt_qso", &padded(CONTROL_BYTES + 1));
     assert_refused(&above, 413, "requestTooLarge", None);
 
-    let settings = "/stations/A/select_contest";
-    let at_limit = link.post(settings, &padded(SETTINGS_BYTES));
-    assert_ne!(at_limit.status, 413, "{at_limit:?}");
-    let above = link.post(settings, &padded(SETTINGS_BYTES + 1));
-    assert_refused(&above, 413, "requestTooLarge", None);
+    for settings in ["select_contest", "create_entry", "delete_entry"] {
+        let settings = format!("/stations/A/{settings}");
+        let at_limit = link.post(&settings, &padded(SETTINGS_BYTES));
+        assert_ne!(at_limit.status, 413, "{settings}: {at_limit:?}");
+        let above = link.post(&settings, &padded(SETTINGS_BYTES + 1));
+        assert_refused(&above, 413, "requestTooLarge", None);
+    }
     let shack = link.post("/shack/save_shack", &padded(SETTINGS_BYTES + 1));
     assert_refused(&shack, 413, "requestTooLarge", None);
     assert!(!link

@@ -104,22 +104,29 @@ struct Crossing {
 /// What the ports and the bound attributes of the parts of a UI carry; the settings' values apart.
 fn crossing(model: &[String], parts: &[&str], settings_values: &mut BTreeSet<String>) -> Crossing {
     let mut crossing = Crossing::default();
-    // What is no value a station gives: the constants WsjtRustUI defines itself, and the settings'
-    // DisplaySettings, which the ShackUI has.
+    // What is no value a station gives: the constants WsjtRustUI defines itself, and what a part
+    // binds of the settings' values, which the ShackUI has.
     let ui = model
         .iter()
         .find(|text| text.starts_with("package WsjtRustUI {"))
         .expect("the package WsjtRustUI");
-    let mut constants: BTreeSet<&str> = ui
+    let constants: BTreeSet<&str> = ui
         .lines()
         .filter_map(|line| line.trim().strip_prefix("attribute def "))
         .map(|rest| rest.trim_end_matches(" {"))
         .collect();
-    constants.insert("DisplaySettings");
+    let of_settings: BTreeSet<&str> = ui
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("bind ")?.strip_suffix(';'))
+        .filter_map(|bound| bound.split_once(" = controls.settingsPort."))
+        .map(|(of_part, _)| of_part)
+        .collect();
     for part in parts {
+        let usage = part[..1].to_ascii_lowercase() + &part[1..];
         for (words, name, of) in features(model, &format!("part def {part}")) {
             if words == "attribute" {
-                if !constants.contains(of.as_str()) {
+                let bound = format!("{usage}.{name}");
+                if !constants.contains(of.as_str()) && !of_settings.contains(bound.as_str()) {
                     crossing.values.insert(snake_case(&name));
                 }
                 continue;
@@ -173,8 +180,9 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
     }
     assert!(station.items.remove("new_source"));
     let settings_acts = &features(&model, "port def SettingsPort");
+    let of_station_ui = ["saveShack", "selectContest", "createEntry", "deleteEntry"];
     for (words, name, _) in settings_acts {
-        if words == "in item" && !["saveShack", "selectContest"].contains(&name.as_str()) {
+        if words == "in item" && !of_station_ui.contains(&name.as_str()) {
             station.acts.remove(&snake_case(name));
         }
     }

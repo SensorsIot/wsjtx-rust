@@ -33,7 +33,7 @@
 //   data-overlay="<name>"               an open overlay or question: settings (the ShackUI's or the
 //                                       station's, as the UI it stands in), help, ignored, alerts,
 //                                       shack_close, slice_lost with data-station, answer_anyway,
-//                                       ignore (the choice on a row), factory_reset, leave_edited
+//                                       row_choices (those on a row), factory_reset, leave_edited
 //   data-section="<name>"               a section of Settings (ShackSettingsSection,
 //                                       StationSettingsSection)
 //   data-setting="<path>"               the control of a setting, by the path a refusal names it with

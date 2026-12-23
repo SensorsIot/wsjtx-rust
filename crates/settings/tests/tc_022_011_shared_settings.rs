@@ -211,7 +211,7 @@ fn contest_is_chosen_over_settings_ui_alone() {
 
 // Proves: TC-022-011-N
 #[test]
-fn settings_ui_carries_no_request_but_the_waterfall_adjustments_and_the_choice_of_the_contest() {
+fn settings_ui_carries_no_other_save_and_no_request_of_another_kind() {
     let mut bench = Bench::new();
     let rev = bench.values().revision;
     let ui = C::SettingsUI(A);
@@ -235,13 +235,183 @@ fn settings_ui_carries_no_request_but_the_waterfall_adjustments_and_the_choice_o
         refusal(&bench.ask(ui, with_rev)),
         invalid("expectedRevision")
     );
-    let entry = create_wanted(Some(0), "K1ABC");
-    assert_eq!(refusal(&bench.ask(ui, entry)), invalid("collection"));
-    let list = SettingsRequest::ListAudioEndpoints(ListAudioEndpoints);
+    let of_another_kind = [
+        SettingsRequest::ListAudioEndpoints(ListAudioEndpoints),
+        SettingsRequest::ResetFrequencies(ResetFrequencies {
+            expected_revision: Some(rev),
+        }),
+        SettingsRequest::ReplaceContestFile(ReplaceContestFile {
+            contests: contest_table(),
+        }),
+        SettingsRequest::UseShippedContests(UseShippedContests),
+        SettingsRequest::UpdateMostWanted(UpdateMostWanted),
+        SettingsRequest::UpdateCountryFile(UpdateCountryFile),
+        wanted_worked("K1ABC"),
+    ];
+    let before = bench.values();
+    for request in of_another_kind {
+        assert_eq!(
+            refusal(&bench.ask(ui, request.clone())),
+            (SettingsRefusal::InvalidSettings, None),
+            "{request:?}"
+        );
+        assert_eq!(bench.values(), before, "{request:?}");
+    }
+}
+
+// Factor: wantedEntry=created
+// Proves: TC-022-011-P
+#[test]
+fn wanted_entry_created_over_settings_ui_counts_with_the_wanted_list_alone() {
+    let mut bench = Bench::new();
+    let before = bench.values();
+    bench.set_time(T0 + 5_000);
+    let request = create_wanted(Some(before.wanted_list_revision), "K1ABC");
+    assert_taken(&bench.ask(C::SettingsUI(A), request));
+    let after = bench.values();
+    let entry = WantedEntry {
+        pattern: "K1ABC".into(),
+        added_utc_ms: T0 + 5_000,
+    };
     assert_eq!(
-        refusal(&bench.ask(ui, list)),
-        (SettingsRefusal::InvalidSettings, None)
+        after.wanted_list,
+        [entry],
+        "added when the settings take it"
     );
+    assert_eq!(after.wanted_list_revision, before.wanted_list_revision + 1);
+    assert_eq!(after.revision, before.revision);
+    let next = bench.restart().values();
+    assert_eq!(next.wanted_list, after.wanted_list, "kept to the next run");
+}
+
+// Factor: wantedEntry=deleted
+// Proves: TC-022-011-P
+#[test]
+fn wanted_entry_deleted_over_settings_ui_counts_with_the_wanted_list_alone() {
+    let mut bench = Bench::new();
+    assert_taken(&bench.create_wanted("K1*"));
+    assert_taken(&bench.create_wanted("K1ABC"));
+    let before = bench.values();
+    let request = delete(
+        SettingsCollection::WantedList,
+        Some(before.wanted_list_revision),
+        "K1ABC",
+    );
+    assert_taken(&bench.ask(C::SettingsUI(StationLetter::B), request));
+    let after = bench.values();
+    assert_eq!(
+        after.wanted_list,
+        before.wanted_list[..1],
+        "the entry of that very key alone"
+    );
+    assert_eq!(after.wanted_list_revision, before.wanted_list_revision + 1);
+    assert_eq!(after.revision, before.revision);
+}
+
+/// Each with the revision it needs, and without: the connection is judged first.
+// Proves: TC-022-011-N
+#[test]
+fn settings_ui_carries_no_entry_of_another_collection_and_no_update() {
+    use SettingsCollection as S;
+    let mut bench = Bench::new();
+    assert_taken(&bench.create_strategy(own_strategy("Mine")));
+    assert_taken(&bench.create_wanted("K1ABC"));
+    let v = bench.values();
+    let row = v.working_frequencies[0].clone();
+    let mode = match row.operating_mode {
+        OperatingMode::Ft8 => "FT8",
+        OperatingMode::Ft4 => "FT4",
+    };
+    let row_key = format!("{mode} {} {}", row.band, row.dial_frequency_hz);
+    let contest = contest_table()[0].clone();
+    let create_empty = |collection, rev| {
+        SettingsRequest::CreateEntry(Box::new(CreateEntry {
+            collection,
+            expected_revision: rev,
+            operating_strategy: None,
+            wanted: None,
+            frequency: None,
+        }))
+    };
+    let requests = |strategies: Option<i64>, wanted: Option<i64>, settings: Option<i64>| {
+        vec![
+            create_strategy(strategies, own_strategy("Other")),
+            create_frequency(settings, frequency(OperatingMode::Ft8, "20m", 14_071_000)),
+            create_empty(S::StationRecords, settings),
+            create_empty(S::ContestKeys, settings),
+            delete(S::OperatingStrategies, strategies, "Mine"),
+            delete(S::WorkingFrequencies, settings, &row_key),
+            delete(S::StationRecords, settings, "A"),
+            delete(S::ContestKeys, settings, &contest.id),
+            update_strategy(strategies, "Mine", changed(own_strategy("Mine"))),
+            SettingsRequest::UpdateEntry(Box::new(update(S::WantedList, wanted, "K1ABC"))),
+            update_frequency(settings, &row_key, row.clone()),
+            update_record(settings, "A", record("A")),
+            update_contest_keys(settings, &contest.id, changed_keys(&contest)),
+        ]
+    };
+    let made_from_now = requests(
+        Some(v.strategies_revision),
+        Some(v.wanted_list_revision),
+        Some(v.revision),
+    );
+    for request in made_from_now.into_iter().chain(requests(None, None, None)) {
+        assert_eq!(
+            refusal(&bench.ask(C::SettingsUI(A), request.clone())),
+            invalid("collection"),
+            "{request:?}"
+        );
+        assert_eq!(bench.values(), v, "{request:?}");
+    }
+}
+
+/// The wanted list counts by its own revision: that of the settings is another one's.
+// Proves: TC-022-011-N
+#[test]
+fn wanted_entry_over_settings_ui_needs_the_wanted_lists_revision_as_it_stands() {
+    let mut bench = Bench::new();
+    for hold_tx in [true, false, true] {
+        assert_taken(&bench.save(vec![SettingChange::HoldTx(hold_tx)]));
+    }
+    assert_taken(&bench.create_wanted("K1ABC"));
+    let v = bench.values();
+    let now = v.wanted_list_revision;
+    let conflict = (SettingsRefusal::RevisionConflict, None);
+    assert!(v.revision > now + 1, "a revision of its own");
+    let rows = [
+        (None, invalid("expectedRevision")),
+        (Some(now - 1), conflict.clone()),
+        (Some(now + 1), conflict.clone()),
+        (Some(v.revision), conflict),
+    ];
+    for (rev, expected) in rows {
+        for request in [
+            create_wanted(rev, "DL1XYZ"),
+            delete(SettingsCollection::WantedList, rev, "K1ABC"),
+        ] {
+            let answer = bench.ask(C::SettingsUI(A), request.clone());
+            assert_eq!(refusal(&answer), expected, "{request:?}");
+            assert_eq!(bench.values(), v, "{request:?}");
+        }
+    }
+}
+
+/// Also from an old revision: that the list does not fit the request is judged before it.
+// Proves: TC-022-011-N
+#[test]
+fn wanted_entry_the_list_does_not_fit_is_refused_over_settings_ui() {
+    let mut bench = Bench::new();
+    assert_taken(&bench.create_wanted("K1ABC"));
+    let v = bench.values();
+    let now = v.wanted_list_revision;
+    for rev in [now, now - 1] {
+        let exists = bench.ask(C::SettingsUI(A), create_wanted(Some(rev), "K1ABC"));
+        assert_eq!(refusal(&exists), (SettingsRefusal::EntryExists, None));
+        let unknown = delete(SettingsCollection::WantedList, Some(rev), "DL1XYZ");
+        let unknown = bench.ask(C::SettingsUI(A), unknown);
+        assert_eq!(refusal(&unknown), (SettingsRefusal::EntryUnknown, None));
+        assert_eq!(bench.values(), v);
+    }
 }
 
 // Proves: TC-022-011-P

@@ -32,6 +32,16 @@ fn help_shows_keys_pointer_version_notice_licence_and_sources() {
     for part in ["waterfall", "Band Activity", "Rx Frequency"] {
         assert!(text.contains(part), "what the pointer does in {part}");
     }
+    let entries = page.texts(&format!("{help} li"));
+    assert!(
+        entries.iter().any(|entry| {
+            let entry = entry.to_lowercase();
+            ["band activity", "ignore", "wanted list"]
+                .iter()
+                .all(|act| entry.contains(act))
+        }),
+        "both choices of the other button in Band Activity: {entries:?}"
+    );
     let guide = page.eval(&format!(
         "[...__wsjtRust.one({}).querySelectorAll('a[href]')].some(l => \
          /User Guide/.test(l.textContent) && l.href.startsWith('https://'))",

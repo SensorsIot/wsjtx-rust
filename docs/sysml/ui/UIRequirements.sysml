@@ -158,9 +158,10 @@ package WsjtRustUIRequirements {
         doc /* Each UI MUST let the operator press each of its controls by keyboard with the keys of
              a browser page alone, and offer no shortcut key.
              Calling a station from a row and ignoring one by the other button are acts of the
-             pointer only, as in WSJT-X; by keyboard Enter on a row of Band Activity gives the DX
-             call (CL-037-05), and an entry is put on the ignore list in the opened list
-             (CL-039-04).
+             pointer only, as in WSJT-X, and so are 'Wanted' and 'Not wanted' by the other button;
+             by keyboard Enter on a row of Band Activity gives the DX call (CL-037-05), an entry is
+             put on the ignore list in the opened list (CL-039-04), and the wanted list is changed
+             in the ShackUI's Settings (CL-227-01).
              Tab moves the focus from control to control, with the focus visible; Enter and Space
              press the control that has the focus; the arrow keys step an offset field that has
              the focus (CL-050-01); Esc closes the open question, else the open overlay, and does
@@ -483,7 +484,8 @@ package WsjtRustUIRequirements {
     requirement <'CL-037-05'> 'What the pointer and the keys do on a row' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST give a row's callsign as the DX call on a click, call its station
-             on a double-click and offer on the other button the one choice to ignore it.
+             on a double-click and offer on the other button to ignore it, and to put it on the
+             shack's wanted list or, where it is on it, to take it off.
              A click, a tap, or Enter on a row with the focus gives the callsign that transmitted
              the row's message to the shack log as the DX call, with the station's letter
              (dxCallPort), whether the station transmits or receives and whether a QSO is in
@@ -496,10 +498,26 @@ package WsjtRustUIRequirements {
              asks, in one line, the why of its RankedMessage and 'Answer anyway?', with Answer
              anyway and Cancel; Answer anyway gives the StationChosen again with
              cqDirectiveConfirmed true.
-             The other button on a row offers one choice, 'Ignore <callsign>', <callsign> the
-             callsign that transmitted the row's message, which gives ranking an IgnoreCommand
-             with that callsign and ignore true; a row offers nothing else.
-             While Auto is on, no act on a row gives anything (CL-010-16). */
+             The other button on a row offers two choices, 'Ignore <callsign>', and 'Wanted
+             <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that transmitted the
+             row's message; a row offers nothing else.
+             'Ignore' gives ranking an IgnoreCommand with that callsign and ignore true.
+             The second choice is 'Not wanted' when an entry of wantedList has a pattern
+             (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
+             with "*" or "?" matches it. 'Wanted' gives the settings one CreateEntry of wantedList
+             with that callsign as WantedEntry::pattern, 'Not wanted' one DeleteEntry of
+             wantedList with that callsign as its key; each carries as expectedRevision the
+             wantedListRevision the settings gave last when the choice is pressed, and goes over
+             the controls' settingsPort (settingsUI). Neither changes a QSO, a transmission or the
+             ignore list. A refusal or a failure shows in the result line (CL-010-16).
+             The two choices stay as they were when the other button opened them: a change of
+             wantedList meanwhile does not turn one into its opposite, and the settings refuse a
+             request the list does not fit by then (entryExists, entryUnknown, 'CL-039-01').
+             On a row whose message names no callsign that transmitted it, as with a hashed
+             callsign receive has not resolved, a click, a tap or Enter gives no DX call and the
+             other button offers nothing.
+             While Auto is on, no act on a row gives anything (CL-010-16); choices still open when
+             Auto goes on close and give nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "handleDecodeSelection with quick call";
@@ -516,7 +534,18 @@ package WsjtRustUIRequirements {
         subject bandActivity : WsjtRustUI::BandActivity;
         @CaseLevel { level = 3; }
         enum def RowInput {
-            enum click; enum enterOnRow; enum doubleClick; enum doubleTap; enum otherButton;
+            enum click; enum enterOnRow; enum doubleClick; enum doubleTap;
+            enum otherButton {
+                doc /* The other button offers both choices, and 'Ignore' is pressed. */
+            }
+            enum wantedChoice {
+                doc /* The other button offers both choices, and the second is pressed: 'Wanted' or
+                       'Not wanted', as wantedStanding says. */
+            }
+            enum autoOnWhileChoicesOpen {
+                doc /* The other button opens the choices while Auto is off, and then Auto goes on:
+                       they close, and nothing is given. */
+            }
             enum redrawnBetweenClicks;
             enum answerAnyway { doc /* its run: row cqNotForStation */ }
         }
@@ -524,10 +553,26 @@ package WsjtRustUIRequirements {
             enum cq; enum qsoBetweenOthers;
             enum cqNotForStation { doc /* its run: input doubleClick */ }
         }
+        enum def WantedStanding {
+            enum notListed {
+                doc /* No entry of the wanted list is or matches the row's callsign: 'Wanted' is
+                       offered and gives a CreateEntry. */
+            }
+            enum exactListed {
+                doc /* An entry is the row's callsign: 'Not wanted' is offered and gives a
+                       DeleteEntry; its run: input wantedChoice. */
+            }
+            enum patternOnly {
+                doc /* Only a pattern matches the row's callsign: 'Wanted' is offered and gives a
+                       CreateEntry; its run: input wantedChoice. */
+            }
+        }
         in qsoInProgress : Boolean default false { ref :> bandActivity.manualChoicePort; }
         in input : RowInput default RowInput::click {
             ref :> bandActivity.dxCallPort; ref :> bandActivity.manualChoicePort.stationChosen;
-            ref :> bandActivity.rankingPort.ignoreCommand; }
+            ref :> bandActivity.rankingPort.ignoreCommand; ref :> bandActivity.autoOn; }
+        in wantedStanding : WantedStanding default WantedStanding::notListed {
+            ref :> bandActivity.wantedList; ref :> bandActivity.wantedListRevision; }
         in autoOn : Boolean default false { ref :> bandActivity.autoOn; }
         in row : RowKind default RowKind::cq {
             ref :> bandActivity.rankingPort.rankedMessage;
