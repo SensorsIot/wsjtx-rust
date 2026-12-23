@@ -1,0 +1,204 @@
+# Skills: this project
+
+What this project adds to a skill, one section per skill. A skill is general; whatever holds
+for this project only stands here. `empty` means the project adds nothing to that skill.
+
+## coding
+
+- The product is built from the SysmlModel. WSJT-X in the release the SysmlModel names
+  (`../wsjtx`) is a source: read and cited, never built on. The old software is none for
+  the coder: neither `../wsjtx-rust-old`, nor the tag `old-software`, nor its folders
+  `server/` and `client/` in the history of git. The hook refuses the plain forms only; the
+  history of the new code stays open to read.
+- Upstream WSJT-X (remote `upstream`) is read for reference only; nothing is pushed
+  there. Its code is adapted only inside the ChangeScope, with its provenance and licence kept
+  (README, "License and attribution").
+- A value of the SysmlModel stands in the code as a constant named after its feature
+  (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
+  the model tool compares the two. A test uses the constant and writes no value of the
+  SysmlModel again.
+
+## conformance-review
+
+empty
+
+## defining
+
+- How the reference product behaves is read in its source, WSJT-X in the release the SysmlModel names
+  (`../wsjtx`), and cited.
+- Decoding and its timing, and the FT8 and FT4 protocol, copy WSJT-X at that release: a point of
+  them is read in its source and is not asked of the principal. The description a coder works from is
+  the SysmlModel's `Protocol.md`.
+- The principal's decisions on an issue are the comments that begin "Operator" with a date, and those
+  the coordinator quotes as his.
+- No promise names the IC-7300 as its RealDevice: a candidate cannot run on it (wsjtx-rust#354).
+- A browser control that writes to the radio or keys it states what it does before its scripts have
+  loaded over the 32 kbit/s link, and after they fail to load.
+
+## diagnose
+
+empty
+
+## documentation
+
+- The UserDocumentation is `README.md` and the user guide in `docs/user/`.
+
+## first-version
+
+- **Step 1.** Once the definer has resolved the open review findings, the coder writes the
+  ModuleAPI of step 2 for the ModelSlice. Each readiness round gets the ModuleAPI with the
+  ModelSlice (`readiness-review`, this project); what the coder names as unsaid is a finding of
+  that round. After a repair that changes a port, an item, a CodeSeam or an observable rule, the
+  coder updates the signatures it changes and no other, and names what is newly unsaid.
+- **Step 2** begins with the TestWriter's single pass: the ModuleAPI and its omissions are
+  settled in step 1. The freeze stays.
+- **Step 5.** A CoderChoice the modeller writes after the build goes to the TestWriter, who adds
+  its tests before the reviewer judges.
+
+## fsd-from-model
+
+empty
+
+## grill-me
+
+empty
+
+## improvement
+
+empty
+
+## model-start
+
+empty
+
+## outside-thing-testing
+
+The simulators of this project:
+
+| OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
+|---|---|---|---|---|
+| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
+
+- The product has no test bench: no equipment VerificationCase runs until the product's software
+  brings one.
+- The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
+  Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
+  The tester, the TestWriter and the coordinator use the IC-7300 whenever their work needs it, without
+  asking, within the limits below and under its reservation; `capacity.py device` says whether it is
+  there. While the principal is away it transmits at 5 % RF power at
+  most, in short transmissions on a free spot, with no QSO, no CQ and no call to a station; a QSO
+  needs him at the radio. No role but the tester and the TestWriter needs to know a transceiver
+  exists.
+- The FLEX-6600 stands at a remote site with little power. Everything is prepared first; the principal
+  switches it on, a run takes minutes, and he is told when to switch it off. It transmits only on his word.
+- The IC-7300 is on the port `machine:radio-port` with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
+  MHz USB-D), AGC SLOW. The official WSJT-X 3.3.0-beta4 runs beside it as `WSTX-Comparison`
+  (Rig=None, no CAT or PTT).
+- The band simulator's manual is `../FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
+  no role changes the simulator projects. A run on a simulator never touches the principal's
+  logbook.
+- A TestSuite whose tests need a simulator they do not start themselves begins, in `run:` and in its
+  filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`; `NAME` stands
+  in `simulator_answers:` of `project-settings/config.yaml`. A simulator that does not answer makes
+  the run INCONCLUSIVE, not a FAIL.
+- A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form
+  alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves its end of the
+  com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
+  also need the FT-8 Band Simulator run inside it with `python project-settings/tools/band_simulator.py
+  band --`, which plays the band in each test's mode (FT4 for a test whose name holds `ft4`, else
+  FT8) and stops it after; those that need its steady tone on CABLE Input with `tone --`. The
+  tools' paths, devices and the AudioEndpoint ids the tests get stand in `simulator_runs:` of
+  `project-settings/config.yaml`. The tests open COM4 alone: no variable of the real IC-7300
+  reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
+- The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
+  they run VerificationCases; a run of a simulator outside a TestSuite stands under it
+  (`reserve.py run simulator --by <role> --minutes <N> -- <command>`).
+- An open contact on the simulator is never the principal's: who holds its reservation aborts it and takes
+  the simulator. A stop that a test triggers never aborts a contact at or after RR73 or 73.
+- No simulated contact reaches the real logbook, the principal's logger, Club Log or PSK Reporter.
+- A LiveTest sets back band, frequency, mode, strategy, Auto, Hold Tx, Tx/Rx, theme and
+  power.
+- The IC-7300's DeviceFeedback includes the RF POWER level read back. RF POWER (CI-V
+  `14 0A`) is the radio's control from `0000` to `0255`, not watts; the level read back is what
+  counts, and CI-V writes only on a difference. On 20 m at -19 dB, `0128` gave Po 34-43 %;
+  `0003`, `0013` and `0026` gave 0 to 1 %.
+- The principal's consent for the real IC-7300: "You are allowed to test transmit with max. 5%
+  power". A test keys only after the RF power is set to 5 % or less and read back, only on 10, 15,
+  20 or 40 m, and afterwards puts back the power and every setting it changed and reads them back.
+  A QSO test, and any higher power, is agreed with the principal, who is at the radio.
+- The real transceiver is not operated during a heavy gate, nor while the principal operates,
+  unless agreed.
+- An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
+- A live run writes only under `machine:scratch/live/<issue>/`, removed when the issue closes.
+- The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
+  reservation `live-service`. A TestSuite that reaches one names `reservations: live-service`
+  and runs only on the principal's request, between `capacity.py device live-service on` and
+  `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
+  ProductChangeRequest whose diff selects such a suite asks the principal for that run.
+
+## prototype
+
+empty
+
+## readiness-review
+
+- In a part of the first version the checker reads the part's ModuleAPI as the list of what a
+  caller sends and receives, and judges the ModelSlice against it: a call or value the
+  ModelSlice leaves unsaid is a finding. He does not judge the code.
+
+## restructuring
+
+empty
+
+## rule-sweep
+
+empty
+
+## sysml-authoring
+
+- How each thing is written: the skill's `references/content.md` and `references/forms.md`. The
+  places, names and marks of the SysmlModel: the section `sysml-reading`.
+- No word of the work's process in the SysmlModel: no person, issue number, date or
+  "permission"; "planned" only as a BuildProgress.
+- A `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
+  and what holds meanwhile.
+
+## sysml-reading
+
+- The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
+  `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
+  baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
+  `shared/Protocol.md` the FT8 and FT4 protocol as WSJT-X does it, with its data in `fixtures/`,
+  and `ontology.yaml` the ProductOntology.
+- A package is `WsjtRust` plus its folder's name (`WsjtRustShack`); the marks stand in
+  `WstxMarks`. A file is named after its part, its requirements file adds `Requirements`.
+- The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
+  that states such a name states the SysmlModel's name; there is no second name per feature.
+- A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
+  own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
+  `WsjtRustNeeds::BehaviorBaseline`.
+- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
+  SysmlModel binds to the code by `@ImplementedIn`.
+- The checks of the SysmlModel are the model tool's `check` and the cheap contract check `traces`
+  (`python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py`), run in the workspace they
+  judge; the JDK and the pilot implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
+
+## test-writing
+
+- The recorded test inputs are in `.git/migration-data/` of the main checkout.
+- A TestSuite with a test that reads a value of the SysmlModel names that file of the SysmlModel
+  in `paths` and `select`, a TimingTest also in `timing_inputs`. A crate's own
+  TestSuite has no file: its `Cargo.toml` names the SysmlModel's file as `test_inputs`.
+- No test uses a secret.
+- The old software is no source for the TestWriter: neither `../wsjtx-rust-old`, nor the
+  tag `old-software`, nor its folders `server/` and `client/` in the history of git. The hook
+  refuses the plain forms only; the history of the new code stays open to read.
+- A test of a VerificationCase carries `Proves: <TC>-P`, `-E` or `-N` in a comment on a real
+  test that exercises the promise, naming VerificationCases only; a DetailTest carries none.
+- A test uses the code's constant of a value of the SysmlModel and writes no value of the
+  SysmlModel again.
+
+## triage
+
+- No ProductChangeRequest names the IC-7300 as its RealDevice: a candidate cannot run on it (wsjtx-rust#354).

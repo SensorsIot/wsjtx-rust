@@ -1,5 +1,5 @@
 {
-  "about": "The architecture oracle (TR-09), written by python tools/sysml.py oracle from the resolved inventory",
+  "about": "The architecture oracle (TR-09), written by sysml.py oracle from the resolved inventory",
   "bindings": {
     "ShackEnvironment.shack": [
       ["radioController.shackInService", "shackInService"],

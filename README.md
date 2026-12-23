@@ -13,19 +13,17 @@ gives orientation and licensing.
 No software is built: every element of the model is `planned`. The software is built from the
 model; an earlier software stands under the tag `old-software`.
 
-`python tools/sysml.py check` checks the model.
-
 ## Repository layout
 
 | Path | Contents |
 | --- | --- |
 | `docs/sysml/` | The model: needs, parts, connections, requirements, behaviour and verification, and the ontology. |
 | `fixtures/` | The protocol data and WSJT-X's worked values that [Protocol.md](docs/sysml/shared/Protocol.md) names. |
-| `tools/` | The model tool (`tools/sysml.py`, [its contract](tools/sysml/README.md)). |
-| `harness/` | The development harness: the pinned general harness (`harness/general/`) and the project harness (`harness/project/`) with its development instructions. |
-| `.claude/`, `AGENTS.md`, `CLAUDE.md` | The agent setup. |
+| `tools/` | What the check of the model compares with: the architecture oracle and the comment exceptions. |
+| `project-settings/` | How the factory builds and tests this product: its settings, its TestSuites, its simulators. The factory itself is [SensorsIot/harness](https://github.com/SensorsIot/harness). |
+| `AGENTS.md`, `CLAUDE.md` | How an agent begins here. |
 | `.github/` | The issue templates. |
-| `.gitignore`, `.gitattributes`, `.gitmodules` | The Git settings. |
+| `.gitignore`, `.gitattributes` | The Git settings. |
 
 The upstream WSJT-X source (Fortran, C, C++, Qt, CMake) is this repository's history up to
 commit `967c85a61`; read a file of it with `git show 967c85a61:<path>`.
