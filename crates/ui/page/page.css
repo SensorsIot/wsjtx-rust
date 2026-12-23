@@ -841,9 +841,8 @@ canvas.rows {
   padding: 1px 0;
 }
 
-/* Tens of thousands of entries: only those in sight are laid out and painted. */
+/* Any number of entries, in blocks: only the blocks in sight are laid out and painted. */
 .import-faults {
-  list-style: none;
   padding: 4px 6px;
   margin: 6px 0;
   max-height: 40vh;
@@ -851,9 +850,14 @@ canvas.rows {
   border: 1px solid var(--line);
 }
 
-.import-faults li {
+.import-faults ul {
   content-visibility: auto;
-  contain-intrinsic-size: auto 18px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.import-faults li {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

@@ -50,6 +50,10 @@ const ENTRY_SECTIONS = Object.freeze({
   swr_fault: "radio",
 });
 
+/** The entries of a log import that are laid out together, and about how high one of them is. */
+const FAULTS_IN_A_BLOCK = 500;
+const FAULT_LINE_PX = 18;
+
 const CONTINENTS = Object.freeze(["af", "an", "as", "eu", "na", "oc", "sa"]);
 const SOUNDS = Object.freeze(["old_phone", "bell", "chime", "beep"]);
 const UDP_MESSAGES = Object.freeze(["heartbeat", "status", "decode", "clear", "qso_logged", "logged_adif", "close"]);
@@ -463,7 +467,7 @@ export function buildShackUI(place, act) {
   const importFile = el("input", { type: "file", accept: ".adi,.adif,.txt", "data-control": "import_log", "aria-label": "Import a log" });
   setHelp(importFile, "Imports an ADIF log file into the shack log.");
   const importResult = el("p", { class: "value-line", "data-text": "import_result" });
-  const importFaults = el("ul", { class: "import-faults mono", "data-text": "import_faults", "aria-label": "Values corrected or left out", tabindex: "0", hidden: true });
+  const importFaults = el("div", { class: "import-faults mono", "data-text": "import_faults", role: "group", "aria-label": "Values corrected or left out", tabindex: "0", hidden: true });
 
   /** Where a fault of the file is, and what it is. */
   const faultText = ({ record_index: record, call, qso_date: date, field, code }) =>
@@ -497,13 +501,19 @@ export function buildShackUI(place, act) {
       importResult,
       `Imported: ${added} added · ${present} present · ${confirmed} confirmed · ${corrected} values corrected · ${leftOut} values left out`,
     );
-    // One by one: their number has no limit, that of the arguments of a call has one.
-    for (const fault of faults ?? []) {
-      const taken = fault.taken_value;
-      const end = taken === undefined || taken === null ? "left out" : `corrected to ${taken}`;
-      importFaults.append(el("li", { text: `${faultText(fault)} · ${end}` }));
+    // In blocks: the number of entries has no limit, and only the blocks in sight are laid out.
+    const entries = faults ?? [];
+    for (let start = 0; start < entries.length; start += FAULTS_IN_A_BLOCK) {
+      const block = entries.slice(start, start + FAULTS_IN_A_BLOCK).map((fault) => {
+        const taken = fault.taken_value;
+        const end = taken === undefined || taken === null ? "left out" : `corrected to ${taken}`;
+        return el("li", { text: `${faultText(fault)} · ${end}` });
+      });
+      const list = el("ul", {}, ...block);
+      list.style.containIntrinsicSize = `auto ${block.length * FAULT_LINE_PX}px`;
+      importFaults.append(list);
     }
-    importFaults.hidden = importFaults.childElementCount === 0;
+    importFaults.hidden = entries.length === 0;
   });
 
   // --- The settings drawer ----------------------------------------------------------------------
