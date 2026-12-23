@@ -350,9 +350,9 @@ package WsjtRustShackRequirements {
              the operator itself ('CL-005-09', 'CL-003-07').
              Where the shack that runs has neither given its origin nor ended within
              shackEndLimits::addressWaitMs of the time that has passed since the second start, the
-             program tells the operator, on the PC it runs on, before it ends: 'Page not opened ·
-             the shack that runs gives no address'. Where the page cannot be opened, it tells him
-             what 'CL-103-01' says.
+             program tells the operator, on the PC it runs on, before it ends:
+             'Page not opened · the shack that runs gives no address'. Where the page cannot be
+             opened, it tells him what 'CL-103-01' says.
              The program ends with an error where it told the operator that no page was opened,
              and without one in every other case: it opened the page, the shack that runs opens
              its own, or that shack ended while the second start waited. */
@@ -608,10 +608,11 @@ package WsjtRustShackRequirements {
              otherwise (resourceUnavailable). Every two neighbouring checks can both
              apply, and the first decides. A refused listener ends the shack's start
              (listenerRefused). Before it ends, the code of its check is written to the standard
-             error, and the program tells the operator, on the PC it runs on: 'Page not served ·
-             <cause> · <webBind>', the cause for endpointInUse 'another program uses the
-             address', for resourceUnavailable 'the address or a TLS file cannot be used', for
-             invalidRuntimeConfiguration 'address, origin and TLS files do not fit together'.
+             error, and the program tells the operator, on the PC it runs on:
+             'Page not served · <cause> · <webBind>'. The cause for endpointInUse is
+             'another program uses the address', for resourceUnavailable
+             'the address or a TLS file cannot be used', for invalidRuntimeConfiguration
+             'address, origin and TLS files do not fit together'.
              It speaks HTTP/1.1, over TLS too; TLS is 1.3 or 1.2. Listening, it writes to the
              standard output 'wsjt-rust address ' with its scheme, :// and its address and port,
              then 'wsjt-rust listening ' with the origin. Every answer carries AnswerHeaders.
@@ -1091,10 +1092,11 @@ package WsjtRustShackRequirements {
              listens ('CL-003-07'), with Microsoft Edge as an app of the shack's origin
              (msedge --app=<origin>); where Edge cannot be started it opens the origin in the
              default browser. Where neither can be started, the program tells the operator, on the
-             PC it runs on: 'Page not opened · <origin>', and the shack goes on. On another PC, an Android phone or an iPhone the BrowserPage is
-             installed as an app from the shack's address, by the manifest the operator link
-             serves ('CL-003-16'), with nothing else to install; the device trusts the root of
-             the shack's certificate chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
+             PC it runs on: 'Page not opened · <origin>', and the shack goes on.
+             On another PC, an Android phone or an iPhone the BrowserPage is installed as an app
+             from the shack's address, by the manifest the operator link serves ('CL-003-16'),
+             with nothing else to install; the device trusts the root of the shack's certificate
+             chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
              On a PC each window opens at the size and place it had when it was last closed, a
              detached StationUI's where stationUIPlaces keeps it. The BrowserPage offers no
              full-screen control: it fills its app window. */
