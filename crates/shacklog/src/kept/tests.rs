@@ -30,6 +30,7 @@ fn each_cause_of_a_failure_reads_back() {
     for cause in [
         LoTWUploadCause::FileNotWritten,
         LoTWUploadCause::TqslNotFound,
+        LoTWUploadCause::TqslSkippedQSOs,
         LoTWUploadCause::TimeLimit,
     ] {
         let kept = Kept {
