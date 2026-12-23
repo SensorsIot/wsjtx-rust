@@ -43,9 +43,9 @@ package WsjtRustRankingRequirements {
              the latest NewSource (newSource) and while receive was ready (receiveReady), and
              gives one RankedList that names that PeriodDecoded (rankedListPort, rankingPort); a
              decoded message of the span not given so has no RankedMessage in the list.
-             Ranking keeps the latest PeriodDecoded, the decoded messages of its span and those
-             given since it, until a PeriodDecoded of their own comes, and
-             drops all those messages with each NewSource and when receiveReady becomes false, as the
+             Ranking keeps the latest PeriodDecoded, the decoded messages of its span and those given
+             since it, until a PeriodDecoded of their own comes, and drops all those messages with
+             each NewSource and when receiveReady becomes false, as the
              band picture drops its own ('CL-008-03').
              When a worked set changes (CL-010-13) ranking evaluates the latest
              PeriodDecoded again, with what it reads then, and gives its RankedList again; after
@@ -711,7 +711,8 @@ package WsjtRustRankingRequirements {
              entry.
              The selection is that of CL-039-02, and its highlights are those the settings hold
              (settingsPort.contests, settingsPort.operatingStrategies) when ranking gives the
-             RankedMessage.
+             RankedMessage; when they change, the RankedMessages CL-055-02 names are given again
+             with the highlight they then have.
              When each HighlightClass applies:
              toOwnCallsign: the message's first callsign is the shack's; of a DXpedition message,
              for both its RankedMessages, when either of its two callsigns is the shack's;
@@ -844,7 +845,7 @@ package WsjtRustRankingRequirements {
         assert constraint contestFactsOnlyUnderContest {
             (whatApplies != WhatApplies::newMultiplier and whatApplies != WhatApplies::duplicateQSO)
                 or selectionKind == SelectionKind::contestSelected }
-        objective { verify 'CL-055-07'; verify 'CL-055-02'; }
+        objective { verify 'CL-055-07'; }
     }
 
     requirement <'CL-010-13'> 'What has been worked' {

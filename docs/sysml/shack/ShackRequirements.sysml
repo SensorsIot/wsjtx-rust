@@ -706,8 +706,8 @@ package WsjtRustShackRequirements {
             enum lacking {
                 doc /* A ReplaceContestFile whose contests, and a CreateEntry whose operating
                        strategy, lack the member highlights: each goes to the settings with the
-                       ShippedHighlights of its kind and all its other values; its run: uiKind
-                       shackUI. */
+                       highlights SettingsFiles gives its kind and all its other values; its run:
+                       uiKind shackUI. */
             }
         }
         in highlightsInRequest : HighlightsInRequest default HighlightsInRequest::given {

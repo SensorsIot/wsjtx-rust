@@ -1085,9 +1085,10 @@ package WsjtRustSettings {
                the exception: they stand in the file both or neither, and with one of them alone
                it holds a value outside the rule of its definition (contestMoment), so the part
                shackSettings cannot be used ('CL-005-01').
-               An operating strategy, a StationRecord's selectedStrategy, a contest of a ContestFile
-               and a ContestKeys without the member highlights have the ones ShippedHighlights
-               gives their kind, and every other value as it is written, wherever such an object is
+               An operating strategy and a StationRecord's selectedStrategy without the member
+               highlights have those of BuiltinOperatingStrategies::base, a contest of a
+               ContestFile and a ContestKeys without it have ContestTable::contestHighlights, and
+               each has every other value as it is written, wherever such an object is
                read: in every file, and in every request whose text is of this form
                ('CL-003-08'), such as a ReplaceContestFile whose contests have none. A member
                highlights that is there and empty is a list outside its rule.
@@ -1738,54 +1739,6 @@ package WsjtRustSettings {
         }
     }
 
-    attribute def ShippedHighlights {
-        doc /* The highlights the shack ships: ofOperatingStrategy those of every built-in operating
-               strategy, ofContest those of every contest of contestTable; the other features are
-               the pieces both consist of. */
-        @DiffersFromSource {
-            what = "WSJT-X ships one order and one set of colours for the program "
-                + "(models/DecodeHighlightingModel.cpp, the default highlighting); the shipped "
-                + "order, colours and what is on are the shack's own, the values a Factory reset "
-                + "of 'CL-216-01' gives back.";
-        }
-        attribute ownCallsign : HighlightEntry[2] ordered = (
-            new HighlightEntry(highlightClass = HighlightClass::toOwnCallsign,
-                on = true, background = "#ff6666"),
-            new HighlightEntry(highlightClass = HighlightClass::namesOwnCallsign,
-                on = true, background = "#ffff00"));
-        attribute multiplier : HighlightEntry = new HighlightEntry(
-            highlightClass = HighlightClass::newMultiplier, on = true, background = "#0066ff");
-        attribute cqs : HighlightEntry[13] ordered = (
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinent,
-                on = true, background = "#ff9900"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinentBand,
-                on = true, background = "#ffcc88"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZone,
-                on = true, background = "#00ccff"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZoneBand,
-                on = true, background = "#99e6ff"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZone,
-                on = false, background = "#a6ff00"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZoneBand,
-                on = false, background = "#ddff99"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntity,
-                on = true, background = "#ff00ff"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntityBand,
-                on = true, background = "#ffaaff"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGrid,
-                on = false, background = "#ff0063"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGridBand,
-                on = false, background = "#ff99c2"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsign,
-                on = false, background = "#ffbf00"),
-            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsignBand,
-                on = false, background = "#ffe499"),
-            new HighlightEntry(highlightClass = HighlightClass::cq,
-                on = true, background = "#66ff66"));
-        attribute ofOperatingStrategy : HighlightEntry[15] ordered = (ownCallsign, cqs);
-        attribute ofContest : HighlightEntry[16] ordered = (ownCallsign, multiplier, cqs);
-    }
-
     attribute def StrategyLimits {
         doc /* The bounds of the operating strategies and lists the settings keep. */
         attribute operatingStrategiesMax : Integer = 16;
@@ -1802,10 +1755,45 @@ package WsjtRustSettings {
                values: Default, DXCC all, New DXCC on band, New DXCC, Casual, POTA/SOTA. base is
                no built-in: it holds what every built-in has unless it states its own. */
         attribute defaultName : String = "Default";
-        attribute shippedHighlights : ShippedHighlights;
+        @DiffersFromSource {
+            what = "WSJT-X ships one order and one set of colours for the program "
+                + "(models/DecodeHighlightingModel.cpp, the default highlighting); the order, "
+                + "the colours and what is on, here and in ContestTable, are the shack's own, "
+                + "the values a Factory reset of 'CL-216-01' gives back.";
+        }
         attribute base : OperatingStrategy {
             :>> operatorAlertSound default ();
-            :>> highlights = shippedHighlights.ofOperatingStrategy;
+            :>> highlights = (
+                new HighlightEntry(highlightClass = HighlightClass::toOwnCallsign,
+                    on = true, background = "#ff6666"),
+                new HighlightEntry(highlightClass = HighlightClass::namesOwnCallsign,
+                    on = true, background = "#ffff00"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinent,
+                    on = true, background = "#ff9900"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinentBand,
+                    on = true, background = "#ffcc88"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZone,
+                    on = true, background = "#00ccff"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZoneBand,
+                    on = true, background = "#99e6ff"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZone,
+                    on = false, background = "#a6ff00"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZoneBand,
+                    on = false, background = "#ddff99"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntity,
+                    on = true, background = "#ff00ff"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntityBand,
+                    on = true, background = "#ffaaff"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGrid,
+                    on = false, background = "#ff0063"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGridBand,
+                    on = false, background = "#ff99c2"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsign,
+                    on = false, background = "#ffbf00"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsignBand,
+                    on = false, background = "#ffe499"),
+                new HighlightEntry(highlightClass = HighlightClass::cq,
+                    on = true, background = "#66ff66"));
             :>> rankingKeys {
                 :>> bands default ();
                 :>> skipWorked default true;
@@ -1951,7 +1939,39 @@ package WsjtRustSettings {
                 + "Digi, the ARRL Digital Contest, the ARRL January, June and September VHF "
                 + "contests and FT8 Activity the text at their address, which names no version";
         }
-        attribute shippedHighlights : ShippedHighlights;
+        attribute contestHighlights : HighlightEntry[16] ordered = (
+            new HighlightEntry(highlightClass = HighlightClass::toOwnCallsign,
+                on = true, background = "#ff6666"),
+            new HighlightEntry(highlightClass = HighlightClass::namesOwnCallsign,
+                on = true, background = "#ffff00"),
+            new HighlightEntry(highlightClass = HighlightClass::newMultiplier,
+                on = true, background = "#0066ff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinent,
+                on = true, background = "#ff9900"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinentBand,
+                on = true, background = "#ffcc88"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZone,
+                on = true, background = "#00ccff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZoneBand,
+                on = true, background = "#99e6ff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZone,
+                on = false, background = "#a6ff00"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZoneBand,
+                on = false, background = "#ddff99"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntity,
+                on = true, background = "#ff00ff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntityBand,
+                on = true, background = "#ffaaff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGrid,
+                on = false, background = "#ff0063"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGridBand,
+                on = false, background = "#ff99c2"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsign,
+                on = false, background = "#ffbf00"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsignBand,
+                on = false, background = "#ffe499"),
+            new HighlightEntry(highlightClass = HighlightClass::cq,
+                on = true, background = "#66ff66"));
         attribute contestRankingKeys : RankingKeys {
             :>> bands = ();
             :>> skipWorked = ();
@@ -2001,7 +2021,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
         attribute arrlDigi : Contest {
             :>> id = "arrl_digi";
@@ -2019,7 +2039,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
         attribute arrlFieldDay : Contest {
             :>> id = "arrl_field_day";
@@ -2037,7 +2057,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
         attribute arrlVHFJan : Contest {
             :>> id = "arrl_vhf_jan";
@@ -2056,7 +2076,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
         attribute arrlVHFJun : Contest {
             :>> id = "arrl_vhf_jun";
@@ -2074,7 +2094,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
         attribute arrlVHFSep : Contest {
             :>> id = "arrl_vhf_sep";
@@ -2092,7 +2112,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
         attribute iaru50Mgm : Contest {
             :>> id = "iaru_50_mgm";
@@ -2110,7 +2130,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
         attribute iaru70Mgm : Contest {
             :>> id = "iaru_70_mgm";
@@ -2128,7 +2148,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
         attribute ft8Activity : Contest {
             :>> id = "ft8_activity";
@@ -2146,7 +2166,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
-            :>> highlights = shippedHighlights.ofContest;
+            :>> highlights = contestHighlights;
         }
     }
 

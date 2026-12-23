@@ -75,9 +75,9 @@ package WsjtRustSettingsRequirements {
         enum def HighlightsLooked {
             enum notLooked;
             enum highlightsShipped {
-                doc /* The highlights edited, then the Factory reset: every built-in has
-                       ShippedHighlights::ofOperatingStrategy and every contest without kept keys
-                       ShippedHighlights::ofContest, each in its order; its run: builtinChange
+                doc /* The highlights edited, then the Factory reset: every built-in has those of
+                       BuiltinOperatingStrategies::base and every contest without kept keys
+                       ContestTable::contestHighlights, each in its order; its run: builtinChange
                        factoryReset. */
             }
         }
@@ -400,7 +400,8 @@ package WsjtRustSettingsRequirements {
             enum withoutHighlights {
                 doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
                        contestKeys and a kept ContestFile that lack the member highlights: each part
-                       is used, with the ShippedHighlights of its kind and all its other values. */
+                       is used, with the highlights SettingsFiles gives its kind and all its other
+                       values. */
             }
             enum emptyHighlights {
                 doc /* A kept operating strategy whose member highlights is empty: the part

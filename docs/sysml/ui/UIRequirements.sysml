@@ -703,8 +703,8 @@ package WsjtRustUIRequirements {
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
              (RowColumn), on the highlight of the message's RankedMessage (rankingPort), without one
              while ranking gives none; its ground, its text and a RankedMessage given again are as
-             CL-010-09 says of a row of Band Activity. While the setting txMessagesToRxFrequency is on, each
-             message transmit gives as it goes on the air (sentMessagePort) shows as one row at
+             CL-010-09 says of a row of Band Activity. While the setting txMessagesToRxFrequency is
+             on, each message transmit gives as it goes on the air (sentMessagePort) shows as one row at
              its period: its UTC, 'Tx', its Tx offset and its message, in the colour of own
              transmissions.
              A double-click or a double tap on a received row gives the manual selector a
