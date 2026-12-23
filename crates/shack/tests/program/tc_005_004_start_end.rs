@@ -20,17 +20,17 @@ use wsjt_rust_radiocontroller::{HamlibExchange, SliceLostAnswer};
 use wsjt_rust_settings::StationLetter::{self, A, B, C, D};
 use wsjt_rust_settings::{OperatingMode, SettingChange};
 use wsjt_rust_shack::{
-    shack_end_limits, socket_protocol, OperatingSystemOtherShack, OtherShackSeam, ShackLife,
-    ShackStartRefusal, ShackThread,
+    shack_end_limits, OperatingSystemOtherShack, OtherShackSeam, ShackLife, ShackStartRefusal,
+    ShackThread,
 };
 use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
 use crate::common::program::{
-    is_key, is_link_close, is_release, kept_record, kept_settings, log_file, revision_conflict,
-    taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
+    is_key, is_link_close, is_release, kept_record, kept_settings, log_file, page,
+    revision_conflict, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER,
+    PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
-use crate::common::web::{self, Socket};
 use crate::common::{wait_until, TestFolder, HANGS};
 
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
@@ -635,17 +635,6 @@ fn a_second_confirmed_closing_changes_nothing() {
 }
 
 // --- What is closed without a confirmed closing.
-
-/// A BrowserPage of the program, open: its socket has the whole opening.
-#[track_caller]
-fn page(program: &TestProgram) -> Socket {
-    let origin = program.program().origin().expect("the origin");
-    let address = origin.trim_start_matches("http://").to_owned();
-    let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
-    let socket = Socket::open(&address, &opening).expect("the page's socket");
-    socket.message_of("values.whole");
-    socket
-}
 
 /// The shack is in service and shows no closing.
 #[track_caller]

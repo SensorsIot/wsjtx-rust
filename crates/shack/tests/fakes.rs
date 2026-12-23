@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FlexStandIn, Happened, Keepings, OnlyPort, Record, TestAudio, TestPace,
-    TestStorage, WrittenDown,
+    self, Band, CatRadio, FileToFetch, FlexStandIn, Happened, Keepings, OnlyPort, Record,
+    TestAudio, TestDownload, TestPace, TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -23,7 +23,10 @@ use wsjt_rust_radiocontroller::{
     HamlibExchange, HamlibSeam, RadioAbility, SerialPortsSeam,
 };
 use wsjt_rust_settings::StationLetter::{A, B};
-use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
+use wsjt_rust_settings::{
+    CountryFileQuery, CountryFileQueryId, CountryFileSeam, KeptPart, KeptPartKind, KeptRead,
+    OperatingMode, StorageSeam,
+};
 use wsjt_rust_shack::{
     PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
@@ -733,6 +736,29 @@ fn a_flex_search_that_takes_time_answers_at_its_time_and_not_after_a_close() {
     assert_eq!(flex.reports(), vec![FlexReport::Closed]);
     clock.step(2000);
     assert!(flex.reports().is_empty(), "a closed search does not answer");
+}
+
+#[test]
+fn a_download_gives_the_tests_file_and_without_one_no_connection() {
+    let (answers, answered) = std::sync::mpsc::channel();
+    let file = FileToFetch::default();
+    let mut download = TestDownload::new(answers, file.clone());
+    let mut asked = |id: u64| {
+        download.country_file_query(CountryFileQuery {
+            query: CountryFileQueryId(id),
+            source_url: CountryFileQuery::SOURCE_URL.into(),
+            answer_max_seconds: 1,
+        });
+        answered.try_recv().expect("an answer at once")
+    };
+    let without = asked(1);
+    assert_eq!(without.query, CountryFileQueryId(1));
+    assert_eq!((without.status, without.body), (None, None));
+    file.is("a file");
+    let with = asked(2);
+    assert_eq!(with.query, CountryFileQueryId(2));
+    assert_eq!(with.status, Some(200));
+    assert_eq!(with.body.expect("a body").bytes, b"a file");
 }
 
 #[test]
