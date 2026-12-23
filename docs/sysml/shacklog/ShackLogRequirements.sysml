@@ -689,7 +689,8 @@ package WsjtRustShackLogRequirements {
              Log again (LogAgain via logAgainPort) gives the last record of the asking station that
              the shack log has kept in this run (lastQSOOfStation) again, in whichever callsign log
              it stands, for an external log that missed it, and adds nothing to the shack log. It is
-             answered (LogAgainAnswer) with given true, or false while that station has no record kept in this run.
+             answered (LogAgainAnswer) with given true, or false while that station has no record
+             kept in this run.
              The DX call (dxCallPort) is given as it comes; it changes no QSO and no
              transmission.
              Over the externalLogMessages connection each record goes as QSO Logged and then
