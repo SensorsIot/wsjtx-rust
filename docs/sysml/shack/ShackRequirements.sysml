@@ -964,7 +964,7 @@ package WsjtRustShackRequirements {
             what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
                 + "while it is open";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
