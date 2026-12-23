@@ -1049,10 +1049,10 @@ package WsjtRustShackRequirements {
              BrowserPage load itself again, once for each build in its window, and never while
              the operator is in the middle of an act.
              It waits while a station it shows has its QSO active, is on the air or has its Tune
-             on, while a confirmation is open, and while something is typed in Settings and not yet
-             taken ('CL-227-01', 'CL-227-02'); every list of problems then shows the entry
-             shackUpdated, whose click loads the BrowserPage again. A station.status of a build it
-             has loaded itself for already shows the entry and loads nothing by itself.
+             on, while a confirmation is open, and while a typed change of the settings has not
+             been given ('CL-227-01'); every list of problems then shows the entry shackUpdated,
+             whose click loads the BrowserPage again. A station.status of a build it has loaded
+             itself for already shows the entry and loads nothing by itself.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
