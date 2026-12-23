@@ -290,14 +290,15 @@ package WsjtRustShackLogRequirements {
              return and line feed.
              A field's tag is "<", a name, ":", a length in decimal digits, with ":" and a type
              indicator of one letter or without, and ">". A name is any characters but ",", ":",
-             "<", ">", "{", "}" and control characters. The end tags are "<eoh>" and "<eor>". A
+             "<", ">", "{", "}" and control characters; blanks around it are no part of it, so
+             "<call :6>" and "< call:6>" are tags of call. The end tags are "<eoh>" and "<eor>". A
              name and an end tag are read in either case. A tag begins at the last "<" before its
              ">"; a "<" that another "<" follows before the next ">" is text. Anything else between
-             "<" and ">" is a malformed tag when it begins with the name of a field of
-             ShackLogRecord, in either case, and a character follows that is no letter, digit or
-             "_", as in "<call 6>", "<call:x>" and "<call:>"; it gives that field a faulty value.
-             Otherwise it is text, as "<call>" and the tag that ends a file of LoTW,
-             "<APP_LoTW_EOF>". What stands inside a value is no tag.
+             "<" and ">" is a malformed tag when it begins, after blanks or without, with the name
+             of a field of ShackLogRecord, in either case, and a character follows that is no
+             letter, digit or "_", as in "<call 6>", "<call:x>" and "<call:>"; it gives that field
+             a faulty value. Otherwise it is text, as "<call>" and the tag that ends a file of
+             LoTW, "<APP_LoTW_EOF>". What stands inside a value is no tag.
              What stands before an "<eoh>", from the start of the file or from the end tag before
              it, is a header, whether or not the file begins with a tag; a file without "<eoh>" has
              none. Nothing of a header is a record or has an entry. The first programid of a
