@@ -382,8 +382,9 @@ package WsjtRustShackRequirements {
              folder Logs already or cannot be taken over is left out, which is no failure. Where
              the program's directory holds the record of an unfinished change, its files there are
              taken over as they were before that change; for its files in a settingsDirectory
-             elsewhere the shack takes over what the record says of them, so that 'CL-005-02'
-             holds for them at this and every later start.
+             elsewhere, or in the program's directory where the small file, as it was before that
+             change, names it, the shack takes over what the record says of them, so that
+             'CL-005-02' holds for them at this and every later start.
              The dataDirectory is not ready and the start ends (dataDirectoryNotReady, 'CL-005-09')
              where the shack cannot read the dataDirectory, cannot tell whether a taking over is
              unfinished, cannot remove a file in step 1, or fails to take over in step 3: there
