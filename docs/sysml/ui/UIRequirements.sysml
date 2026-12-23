@@ -913,13 +913,13 @@ package WsjtRustUIRequirements {
              message stands alone.
              While repetitionLimitReached is true, 'Repetition limit reached · not sending' stands
              in the place of the message to send, so also while the last transmission allowed still
-             runs to its end ('CL-039-06'). While messageToSend is absent for another reason, its
-             place is empty.
+             runs to its end ('CL-039-06'). While messageToSend is absent for another reason, a
+             Hound's limit ('CL-111-10') among them, its place is empty.
              While busyWith is present, a line of its own reads '<otherCallsign> works <busyWith>',
              with Auto on or off and whatever stands in the message's place; the callsign he works
              shows as given, also '<...>' ('CL-010-28').
              While the manual selector holds a start (waitingStart): 'After this QSO: call
-             <callsign>' with an otherCallsign, else 'After this QSO: CQ'.
+             <callsign>' where that start has an otherCallsign, else 'After this QSO: CQ'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
@@ -936,13 +936,15 @@ package WsjtRustUIRequirements {
         }
         enum def MessagePlace {
             enum present;
-            enum absent { doc /* Absent for another reason than the limit: the place is empty. */ }
+            enum absent {
+                doc /* Absent for another reason than the repetition limit: the place is empty. */
+            }
             enum limitReached {
                 doc /* The repetition limit has halted the sending: its line stands in the place. */
             }
             enum nextAfterLimit {
-                doc /* After the limit reached a message to send is present again: it stands in the
-                       place, and the line of the limit is gone. */
+                doc /* After the repetition limit has halted the sending a message to send is
+                       present again: it stands in the place, and the line of the limit is gone. */
             }
         }
         enum def CountGiven {

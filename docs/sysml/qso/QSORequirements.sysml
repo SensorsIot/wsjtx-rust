@@ -720,8 +720,8 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* While the QSO is active with an other station, it MUST keep whether he is in
              another QSO, and with whom (busyWith), as his decoded messages show it, and give the
-             controls busyWith and his callsign (haltQSOPort) as they change; busyWith is absent at
-             the start and ends with the QSO.
+             controls busyWith and his own callsign (haltQSOPort.otherCallsign) as they change;
+             busyWith is absent at the start and ends with the QSO.
              He is busy from a decoded standard message from him to another callsign (a hashed
              callsign not filled with the shack's callsign is another; an unresolved hash too)
              that carries a grid locator, a signal report, an R and signal report or a contest QSO
@@ -734,9 +734,9 @@ package WsjtRustQSORequirements {
              the last of them that begins or ends a busy decides it. A period without a message
              of his, and one whose PeriodDecoded does not come, leaves busyWith as it is.
              A free text counts as his when it is decoded in a period of his parity within
-             busyOtherStationLimits::freeTextHz of his last decoded message. The other callsign is
-             given as decoded, at most 13 characters, "<...>" for an unresolved hash. Under the
-             Hound busyWith stays absent.
+             busyOtherStationLimits::freeTextHz of his last decoded message. busyWith gives the
+             callsign he works as decoded, at most 13 characters, "<...>" for an unresolved hash.
+             Under the Hound busyWith stays absent.
              The QSO goes on while he is busy. The decoded messages are those receive gives for
              each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
              ('CL-008-03'). */
@@ -757,7 +757,11 @@ package WsjtRustQSORequirements {
                        shack's callsign: at that period's PeriodDecoded he is not busy. */
             }
         }
-        enum def OtherCallsign { enum plainCallsign; enum unresolvedHash; }
+        enum def OtherCallsign {
+            doc /* The callsign the other station works (busyWith), not his own, which is
+                   haltQSOPort.otherCallsign. */
+            enum plainCallsign; enum unresolvedHash;
+        }
         enum def OtherStationActivity { enum notHound; enum hound; }
         in ender : Ender default Ender::stillBusy {
             ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.startPort.callStation;
@@ -997,13 +1001,14 @@ package WsjtRustQSORequirements {
              autoOn is false, also while the QSO calls CQ: transmissions is the count of the
              message, 0 before its first TransmissionStarted, and limit the setting
              repetitionLimit, each as it stands.
-             repetitionLimitReached becomes true when the repetition limit halts the sending: at
-             the TransmissionStarted whose count reaches the limit, or at once at a limit lowered
-             so or when autoOn becomes false with the count at or above the limit. It stays true
-             until messageToSend is present again or the QSO ends, so also when the limit is
-             raised and when the message is made anew while the sending stays halted (CL-010-03).
-             It is false at the start of a QSO, and a halt by a Hound's limit (CL-111-10) leaves
-             it false. */
+             repetitionLimitReached becomes true only when the repetition limit itself halts a
+             sending that was going on (messageToSend present): at the TransmissionStarted whose
+             count reaches the limit, or at once when the limit is lowered to the count or under
+             it or autoOn becomes false with the count at or above the limit. It stays true until
+             messageToSend is present again or the QSO ends, so also when the limit is raised and
+             when the message is made anew while the sending stays halted (CL-010-03). It is false
+             at the start of a QSO, and a sending a Hound's limit (CL-111-10) has halted leaves
+             it false, also when the repetition limit is reached after that. */
         @DiffersFromSource {
             what = "WSJT-X halts transmitting after a set number of minutes without "
                 + "operator action (its Tx watchdog); the station halts after a set number of "
@@ -1019,8 +1024,8 @@ package WsjtRustQSORequirements {
         enum def LimitTrigger {
             enum limitReached; enum limitLoweredWhileWaiting; enum newCount; enum startFindingOff;
             enum limitRaisedAfterHalt {
-                doc /* The limit is raised after it has halted the sending: the sending stays
-                       halted, and repetitionLimitReached stays true. */
+                doc /* The repetition limit is raised after it has halted the sending: the sending
+                       stays halted, and repetitionLimitReached stays true. */
             }
         }
         enum def Whose { enum runningQSO; enum callingCQ; }
