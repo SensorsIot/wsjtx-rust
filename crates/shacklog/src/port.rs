@@ -98,6 +98,8 @@ pub enum LoTWUploadCause {
     FileNotWritten,
     /// tqslNotFound.
     TqslNotFound,
+    /// tqslSkippedQSOs.
+    TqslSkippedQSOs,
     /// tqslFailed.
     TqslFailed {
         /// LoTWUploadFailure::exitCode: TQSL's exit code.

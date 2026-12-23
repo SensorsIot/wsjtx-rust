@@ -763,9 +763,10 @@ package WsjtRustUIRequirements {
                  'External log not reached · <address> · <condition in words>'. */
         }
         enum lotwUploadFailed {
-            doc /* logFilePort::lotwUploadFailure present; warn; 'Not uploaded to LoTW · <notSent>
+            doc /* logFilePort::lotwUploadFailure present, whose cause tqslSkippedQSOs reads
+                 'TQSL skipped some or all of them'; warn; 'Not uploaded to LoTW · <notSent>
                  QSOs · <cause in words, with the exit code> · they go when the server next
-                 stops'. */
+                 stops'; an exit code shows only where lotwUploadFailure has one. */
         }
         enum settingsDirectoryMissing {
             doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
@@ -1240,6 +1241,9 @@ package WsjtRustUIRequirements {
             enum swrHigh { doc /* its run: swr high */ }
             enum swrFault { doc /* its run: swr fault */ }
             enum noLogFile; enum logWriteError; enum lotwUploadFailed;
+            enum lotwQSOsSkipped {
+                doc /* The entry lotwUploadFailed with the cause tqslSkippedQSOs. */
+            }
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }

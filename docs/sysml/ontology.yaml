@@ -651,9 +651,9 @@ LoTW:
   group: thing
   is: "ARRL's Logbook of The World, which takes the shack log's QSOs and confirms them."
   for: "A QSO is confirmed by the other station without paper."
-  limits: "Only the shack log uploads to it, at the shack's end, each record until LoTW has taken
-    it, through TQSL with the operator's station location; without one nothing is uploaded. Its
-    confirmations come back only by a log import."
+  limits: "Only the shack log uploads to it, at the shack's end, each record until an upload with
+    it is taken whole, through TQSL with the operator's station location; without one nothing is
+    uploaded. Its confirmations come back only by a log import."
   source: "amateur radio usage"
 
 FoxVerifier:
@@ -875,8 +875,8 @@ ShackLogRecord:
     with its confirmations."
   for: "Ranking, the exports and Log again read one record of each QSO, whatever brought it."
   limits: "The shack log alone adds it and never changes or removes it, but for a confirmation a
-    log import adds and the mark that LoTW has taken it. One for each QSO identity. Its fields
-    are named as ADIF names them."
+    log import adds and the mark that an upload to LoTW with it was taken. One for each QSO
+    identity. Its fields are named as ADIF names them."
   not: [CompletedQSO]
   source: "ADIF (a QSO record)"
 

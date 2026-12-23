@@ -392,9 +392,8 @@ fn each_qso_not_logged_shows_one_entry() {
     );
 }
 
-/// The severity and the text of an ErrorEntry, from its doc in the SysmlModel:
-/// `<source>; <severity>; '<text>'.`
-fn model_entry(name: &str) -> (String, String) {
+/// The doc of an ErrorEntry in the SysmlModel, on one line.
+fn model_doc(name: &str) -> String {
     let path = format!(
         "{}/../../docs/sysml/ui/UIRequirements.sysml",
         env!("CARGO_MANIFEST_DIR")
@@ -409,7 +408,13 @@ fn model_entry(name: &str) -> (String, String) {
         &format!("enum {name} {{"),
     );
     let (doc, _) = entry.split_once("*/").expect("the end of its doc");
-    let doc = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+    doc.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The severity and the text of an ErrorEntry, from its doc in the SysmlModel:
+/// `<source>; <severity>; '<text>'.`
+fn model_entry(name: &str) -> (String, String) {
+    let doc = model_doc(name);
     let (before, quoted) = doc.split_once("; '").expect("its text");
     let (_, severity) = before.rsplit_once("; ").expect("its severity");
     let (text, _) = quoted.rsplit_once('\'').expect("the end of its text");
@@ -431,6 +436,56 @@ fn a_failed_upload_to_lotw_shows_what_was_not_sent_and_why() {
     let entry = shack_entry("lotw_upload_failed");
     assert_eq!(page.shown_text(&entry), filled(&template, &["4", &cause]));
     assert_eq!(page.attr(&entry, "data-severity"), Some(severity));
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwQSOsSkipped
+#[test]
+fn an_upload_with_skipped_qsos_shows_their_number_and_no_exit_code() {
+    let mut page = shack_page(vec![ShackValue::LotwUploadFailure(Some(
+        LoTWUploadFailure {
+            cause: LoTWUploadCause::TqslSkippedQSOs,
+            not_sent: 3,
+        },
+    ))]);
+    let doc = model_doc("lotwUploadFailed");
+    let (_, reads) = doc
+        .split_once("tqslSkippedQSOs reads '")
+        .expect("the words of the cause");
+    let (cause, _) = reads.split_once('\'').expect("the end of the words");
+    let (severity, template) = model_entry("lotwUploadFailed");
+    let entry = shack_entry("lotw_upload_failed");
+    // The whole text, so an exit code would show.
+    assert_eq!(page.shown_text(&entry), filled(&template, &["3", cause]));
+    assert_eq!(page.attr(&entry, "data-severity"), Some(severity));
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwUploadFailed
+#[test]
+fn an_upload_tqsl_failed_shows_its_exit_code() {
+    let mut page = shack_page(vec![ShackValue::LotwUploadFailure(Some(
+        LoTWUploadFailure {
+            cause: LoTWUploadCause::TqslFailed { exit_code: 11 },
+            not_sent: 4,
+        },
+    ))]);
+    let words = in_words(&mut page, "lotw_upload_failure", "tqsl_failed");
+    let (_, template) = model_entry("lotwUploadFailed");
+    let with_number = filled(&template, &["4"]);
+    let (before, rest) = with_number.split_once('<').expect("the place of the cause");
+    let (_, after) = rest.split_once('>').expect("its end");
+    let shown = page.shown_text(&shack_entry("lotw_upload_failed"));
+    let cause = shown
+        .strip_prefix(before)
+        .and_then(|text| text.strip_suffix(after))
+        .unwrap_or_else(|| panic!("{shown} reads {with_number}"));
+    assert!(cause.contains(&words), "{cause}");
+    let numbers: Vec<&str> = cause
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|n| !n.is_empty())
+        .collect();
+    assert_eq!(numbers, ["11"], "the exit code: {cause}");
 }
 
 fn directory_missing() -> ShackValue {

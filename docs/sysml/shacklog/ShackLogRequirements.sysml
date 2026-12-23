@@ -382,17 +382,17 @@ package WsjtRustShackLogRequirements {
              sent, in the order of the shack log, into one ADIF file as an export writes them
              ('CL-010-23'), and runs TQSL with it as LoTWUploadLink says: the program tqslPath
              names, or while it names none tqsl as the PC finds it by its search path.
-             TQSL's exit code 0, 8 or 9 takes the upload (8 and 9: TQSL skipped some or all QSOs,
-             those LoTW holds already or TQSL refuses, which a second upload would skip again): the
-             records of the file get 'lotw_qsl_sent' Y and 'lotw_qslsdate' the UTC day of the
-             shack time (shackTimePort) in one change ('CL-010-23'), and lotwUploadFailure goes.
+             Only TQSL's exit code 0 takes the upload: the records of the file get 'lotw_qsl_sent' Y
+             and 'lotw_qslsdate' the UTC day of the shack time (shackTimePort) in one change
+             ('CL-010-23'), and lotwUploadFailure goes.
              Every other end fails the upload, with its LoTWUploadCause: the ADIF file could not
              be written, fileNotWritten, and TQSL is not run; TQSL not started, tqslNotFound;
-             another exit code, a missing callsign certificate among them, tqslFailed with the
-             code; TQSL not ended within LogLimits::lotwUploadMaxSeconds from its start, of the
-             time that has passed, timeLimit, and the shack log ends TQSL's process. A failed
-             upload marks nothing: its records stay not yet sent and go with the next end of the
-             shack; lotwUploadFailure names the cause and the records not yet sent.
+             exit code 8 or 9, by which TQSL says that it skipped some or all QSOs,
+             tqslSkippedQSOs; another exit code, a missing callsign certificate among them,
+             tqslFailed with the code; TQSL not ended within LogLimits::lotwUploadMaxSeconds from
+             its start, of the time that has passed, timeLimit, and the shack log ends TQSL's
+             process. A failed upload marks nothing: its records stay not yet sent and go with the
+             next end of the shack; lotwUploadFailure names the cause and the records not yet sent.
              The change that follows TQSL's end or the file not written, the marking with
              lotwUploadFailure gone or lotwUploadFailure set, is a change of 'CL-010-23'. When it
              meets a write error, what is kept stays as it was, so the records go with the next end

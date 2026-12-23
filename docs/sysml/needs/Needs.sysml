@@ -557,9 +557,10 @@ package WsjtRustNeeds {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
              that LoTW can confirm it.
-             At the shack's end the shack log uploads every record not yet sent and marks those
-             LoTW took as sent; a record an upload leaves not yet sent goes with the next end of
-             the shack, and the ShackUI shows why the upload failed ('CL-010-33'). */
+             At the shack's end the shack log uploads every record not yet sent and marks the
+             records of an upload sent only when TQSL took the whole upload; a record an upload
+             leaves not yet sent goes with the next end of the shack, and the ShackUI shows why the
+             upload failed ('CL-010-33'). */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -568,7 +569,14 @@ package WsjtRustNeeds {
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
-        enum def UploadEnd { enum taken; enum failed; enum noStationLocation; }
+        enum def UploadEnd {
+            enum taken; enum failed;
+            enum skipped {
+                doc /* TQSL ends with exit code 9, and at the next end of the shack, with a new
+                       record added, with 0. */
+            }
+            enum noStationLocation;
+        }
         in uploadEnd : UploadEnd default UploadEnd::taken {
             ref :> environment.lotwUpload;
             ref :> environment.shack.shackLog.settingsPort.lotwStationLocation;

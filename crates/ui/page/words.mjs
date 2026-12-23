@@ -183,6 +183,7 @@ const WORDS = {
   lotw_upload_failure: {
     file_not_written: "the file for TQSL could not be written",
     tqsl_not_found: "TQSL was not found",
+    tqsl_skipped_qs_os: "TQSL skipped some or all of them",
     tqsl_failed: "TQSL failed",
     time_limit: "TQSL did not end in time",
   },
