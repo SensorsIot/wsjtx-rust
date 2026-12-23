@@ -497,13 +497,13 @@ export function buildShackUI(place, act) {
       importResult,
       `Imported: ${added} added · ${present} present · ${confirmed} confirmed · ${corrected} values corrected · ${leftOut} values left out`,
     );
-    const entries = (faults ?? []).map((fault) => {
+    // One by one: their number has no limit, that of the arguments of a call has one.
+    for (const fault of faults ?? []) {
       const taken = fault.taken_value;
       const end = taken === undefined || taken === null ? "left out" : `corrected to ${taken}`;
-      return el("li", { text: `${faultText(fault)} · ${end}` });
-    });
-    importFaults.append(...entries);
-    importFaults.hidden = entries.length === 0;
+      importFaults.append(el("li", { text: `${faultText(fault)} · ${end}` }));
+    }
+    importFaults.hidden = importFaults.childElementCount === 0;
   });
 
   // --- The settings drawer ----------------------------------------------------------------------

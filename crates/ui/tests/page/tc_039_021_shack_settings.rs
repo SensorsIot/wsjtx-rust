@@ -565,19 +565,31 @@ fn each_kind_of_a_fault_shows_in_its_own_words() {
     assert_eq!(entries.len(), kinds.len(), "each its own: {entries:?}");
 }
 
+/// Each record has several faulty values, so that there are far more entries than records.
 // Proves: TC-039-021-E
 // Factor: section=files, logFile=importWithFaults
 #[test]
-fn the_last_of_the_entries_of_a_large_import_can_be_reached() {
+fn every_entry_of_a_large_import_is_listed_and_the_last_can_be_reached() {
+    const FIELDS: [&str; 4] = ["band", "freq", "freq_rx", "tx_pwr"];
     let last = model_attribute("needs/Needs.sysml", "undisturbedRecords");
     let mut page = opened(shack_base());
-    let faults = (1..=last)
-        .map(|n| fault(ADIFaultKind::InvalidValue, n, "band", None))
+    let faults: Vec<ADIFault> = (1..=last)
+        .flat_map(|n| FIELDS.map(|field| fault(ADIFaultKind::InvalidValue, n, field, None)))
         .collect();
+    let entries = faults.len();
     let taken = import_taken([last, 0, 0], faults);
     answer_with(&mut page, "log_import", &taken);
     import_a_file(&mut page);
-    assert_counts(&page.shown_text(&import_result()), &[last]);
+    page.wait(
+        &format!(
+            "(__wsjtRust.text({}) || '').includes('left out')",
+            quoted(&import_result())
+        ),
+        "the counts",
+    );
+    page.settle();
+    assert_counts(&page.shown_text(&import_result()), &[last, entries]);
+    assert_eq!(page.count(&import_faults()), entries, "each entry listed");
 
     // Scrolled to its end, the last entry lies on top where the operator looks at it.
     let reached = page.eval(&format!(
