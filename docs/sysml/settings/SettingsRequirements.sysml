@@ -422,7 +422,8 @@ package WsjtRustSettingsRequirements {
              among them, keeps the copy in the same step, in the file's directory under the name
              SettingsFiles gives. A copy once kept is never read, overwritten or deleted. Where it
              cannot be kept, the change fails and changes nothing, as one that cannot be kept
-             ('CL-005-02'). A change that fails, for whatever reason, leaves no copy.
+             ('CL-005-02'). A change that fails, for whatever reason, leaves no copy; of an
+             unfinished one the copy goes when its files are put back ('CL-005-02').
              A file of an earlier version that cannot be converted, a file with a form number above
              the present form number, which is one of a newer version, and a file whose form
              number is no Integer from 1 on cannot be used, as one that is damaged or cannot be
@@ -526,20 +527,21 @@ package WsjtRustSettingsRequirements {
              A change that is not refused is kept whole, durably and in one step, and only then
              answered; until then the kept settings are those before. A change during which the run
              ends is complete, and the next start finds the settings as it leaves them, or it is
-             unfinished.
-             An unfinished change counts as not made at every later start, in each directory in
-             which its files stand, also while a file there is held by another program and cannot
-             be put back yet; the files are put back as they were before it once a change can be
-             kept there. It ends no start, and at none are its files put back, but where 'CL-005-20'
-             says so. With a missing directory 'CL-005-01' holds unchanged.
-             A record of an unfinished change that can be read and is not of its form counts as no
-             record.
-             While the record of an unfinished change ('CL-005-19') is there but cannot be read,
-             nobody can tell which files the change touched: the small file counts as it stands,
-             and, without a missing directory, every other part counts as a kept one whose file
-             cannot be read ('CL-005-01'), also one that has no file. No change can be kept then,
-             nor a part kept aside: each such change fails with storageUnavailable. Once the
-             record can be read, the unfinished change counts as not made as ever.
+             unfinished. A change that fails while one of its files cannot be put back at once is
+             unfinished too.
+             An unfinished change counts as not made, in its run and at every later start, in each
+             directory in which its files stand, also while a file there is held by another program
+             and cannot be put back yet; the files are put back as they were before it once a
+             change can be kept there. With its record in the dataDirectory ('CL-005-19') it ends
+             no start, and at none are its files put back. With a missing directory 'CL-005-01'
+             holds unchanged. A record that can be read and is not of its form names no file.
+             While the record is there but cannot be read, nobody can tell which files the change
+             touched: the small file counts as it stands, and, without a missing directory, every
+             other part, also one that has no file, counts as a kept one whose file cannot be read
+             ('CL-005-01'), and so does audioLastNames ('CL-044-07'). Nothing can be kept then, nor
+             a part kept aside: each change fails with storageUnavailable. Once the record can be
+             read, the unfinished change counts as not made as ever, and a part that has no file
+             has nothing to keep aside: its change succeeds without it.
              Changes are taken one after the other, so of two changes of one value, from two places
              or not, the one taken last stands. From a request until it is kept, refused or failed,
              saving is true; the shack waits for it at its end ('CL-005-09').

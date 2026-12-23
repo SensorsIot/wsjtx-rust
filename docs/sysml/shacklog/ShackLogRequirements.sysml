@@ -210,6 +210,9 @@ package WsjtRustShackLogRequirements {
              What 'CL-005-21' says of a file of an earlier version, its form number, its values, its
              next change and its copy, holds for the log file with its present form number
              (LogFile). A change whose copy cannot be kept meets a write error ('CL-010-23').
+             But the log file has no record of an unfinished change: a copy that a change not kept
+             could not take away, since the run ended or another program held it, stays, and the
+             next change keeps its own copy under the next free number.
              A log file that cannot be converted, one with a form number above the present form
              number and one whose form number is no Integer from 1 on is a readError, and the file
              is left as it is ('CL-010-23'). */
