@@ -25,8 +25,9 @@ package WsjtRustShackLogRequirements {
              their start, those of the same start in the order of the shack log; every station
              of the shack logs to that one shack log ('CL-010-23'). A contest without such a QSO
              gives a file without a QSO line.
-             The header is the settings' cabrilloHeader, and the own callsign of the QSO lines the
-             shack's callsign (settingsPort), as the settings hold them when the request comes.
+             The header is the settings' cabrilloHeader, as the settings hold it when the request
+             comes, and the own callsign of the QSO lines that of the present callsign log
+             ('CL-010-37').
              The text of the file, every line ending with a line feed: the line START-OF-LOG:3.0;
              then the header, one line for each value of CabrilloHeader, its tag, ":", a blank and
              the value, empty while absent: LOCATION location, CONTEST contestName, CALLSIGN
@@ -196,7 +197,10 @@ package WsjtRustShackLogRequirements {
              one (callsignLogs).
              The present callsign log is that of the callsign the settings hold at the shack's
              start (settingsPort.callsign), for the whole run; a change of the callsign starts the
-             shack again ('CL-005-09').
+             shack again ('CL-005-09'). To its end the shack log works with the callsign of this
+             log alone, also once the settings hold another: in the QSO lines of a CabrilloFile
+             ('CL-010-21'), for a record of a log import that names none and for noCallsign
+             ('CL-010-18').
              Two callsigns are the same only when all their characters are, without regard to
              letter case: HB9BLA, HB9BLA/P and DL/HB9BLA have three logs. Each callsign log has
              its own records, contestSelections, nextContestSerial and lotwUploadFailure and its
@@ -229,8 +233,8 @@ package WsjtRustShackLogRequirements {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* When the shack starts with a callsign in the settings and the log file without a
              callsign (LogFile::fileNameWithoutCallsign) stands in the runDirectory, the shack log
-             MUST take each record of that file into the log of the callsign it names, once, and
-             then keep the file aside.
+             MUST take each record of that file into the log of the callsign it names, once and as
+             soon as that log can be read, and then keep the file aside.
              The file is read after those of the callsign logs, by the rules of 'CL-010-23', but
              that its records may name any callsign or none. In the order of the file, each record
              is added at the end of the callsign log its 'station_callsign' names, in either case;
@@ -243,9 +247,14 @@ package WsjtRustShackLogRequirements {
              file kept aside under another name, never read again and never deleted. logFileRead
              then says recordsRead when the present callsign log has a file, else noLogFile, and the
              shack log creates that file only then ('CL-010-23').
-             While a record of the file names a callsign whose file is one of
-             unreadableCallsignLogs, nothing of it is taken over: it stays as it is, the start goes
-             on, and the next start tries again.
+             A record that names a callsign whose file is one of unreadableCallsignLogs waits:
+             everything else of the file is taken over as ever, and the file is kept aside whole. In
+             the same step the waiting records take its place, alone and in their order, in a file
+             of its name without contestSelections, nextContestSerial and lotwUploadFailure, so
+             that a run that ends in between finds the one file or the other at the next start and
+             no record is lost. The start goes on, and the next start takes that file over by the
+             same rule. A file that holds only such records, and neither contestSelections nor
+             nextContestSerial, stays as it is, and nothing is kept aside.
              When a read, a write or the keeping aside fails, the start ends as at any readError
              ('CL-005-09'): logFileRead is readError, unusableLogFile names the file at which it
              failed, and the file without a callsign stays. The next start begins again, and no

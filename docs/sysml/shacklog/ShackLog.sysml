@@ -159,7 +159,8 @@ package WsjtRustShackLog {
         }
         attribute fileNameWithoutCallsign : String = "wsjt-rust-shacklog.adi" {
             doc /* One log file for every callsign, whose records the shack log takes into the
-                   callsign logs ('CL-010-38'). */
+                   callsign logs, or of the records that wait for a callsign log that cannot be
+                   read ('CL-010-38'). */
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }

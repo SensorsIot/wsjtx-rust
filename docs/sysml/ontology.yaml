@@ -55,10 +55,10 @@ Shack:
     it."
   limits: "One runs on a PC; a second start ends at once. It owns its own life: its stations
     start with it by themselves, and it ends at the closing, once the radio link is closed and
-    all is kept; a change of its callsign ends it so and starts it again. It and each station keep their state at every change and reopen
-    with it, but nothing that would transmit by itself. It owns the one emergency halt and
-    refuses through each owner a change that would hurt what runs. No supervisor controls it;
-    stations meet only in its parts."
+    all is kept; a change of its callsign ends it so and starts it again. It and each station
+    keep their state at every change and reopen with it, but nothing that would transmit by
+    itself. It owns the one emergency halt and refuses through each owner a change that would
+    hurt what runs. No supervisor controls it; stations meet only in its parts."
   has: [OwnStation, ShackUI, ShackTime, ShackSettings, ShackLog, RadioController]
   not: [OwnStation]
   replaces: [supervisor, program (as the whole), profile (as the shack's files)]
@@ -498,8 +498,8 @@ CallsignLog:
   limits: "The shack log owns one for each callsign; two callsigns are one only when all their
     characters are the same, so a callsign with an addition has its own. The present one is that
     of the callsign the shack started with: ranking, the exports and the contest serial read it
-    alone for the whole run. A change of the callsign moves and loses no record. It keeps the contest serial, where each
-    contest's file starts and why its last upload to LoTW failed."
+    alone for the whole run. A change of the callsign moves and loses no record. It keeps the
+    contest serial, where each contest's file starts and why its last upload to LoTW failed."
   has: [ShackLogRecord, contest serial]
   not: [ShackLog]
   source: "ours: WSJT-X keeps one log for every callsign"
@@ -1806,12 +1806,12 @@ Hound:
 
 closing:
   group: act
-  is: "The operator's stopping of the shack in the ShackUI, which ends the shack once he confirms
-    it."
-  for: "The shack ends itself only when the operator means it, with all that was handed to the
-    shack log carried out and the radio released."
-  limits: "The ShackUI asks him to confirm, on the page where he stops it; the shack takes the
-    confirmed closing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
+  is: "The end of the shack in its order: once the operator has stopped it in the ShackUI and
+    confirmed it, or once its callsign has changed, after which the shack starts again."
+  for: "The shack ends itself only when the operator means it or a new callsign needs a new start,
+    with all that was handed to the shack log carried out and the radio released."
+  limits: "The ShackUI asks him to confirm, on the page where he stops it; a changed callsign
+    asks nothing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; how long the shack waits before it ends, the
     shack's life says. Closing a BrowserPage, its tab, its window or the browser is none and ends
     nothing. Where he stops it the operator reads the shack as the server: his word in the texts
