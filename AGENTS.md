@@ -1,8 +1,9 @@
 # Working in this repository
 
-The main session is the coordinator: load the skill `harness-coordinator` first.
+This product is built with a factory whose rules and programs stand outside this repository:
+`https://github.com/SensorsIot/harness`, whose README says how a machine gets them. The project's settings
+are in `project-settings/`.
 
-Once per clone: `python3 harness/general/core/tools/install_hooks.py`, and for a new project
-`install_hooks.py --mode local|github|both`, which chooses where the gate runs; and in `harness/general`
-itself `install_hooks.py --terms-from ../..`, so that a commit there is scanned too. The skills and roles:
-`python3 harness/general/core/tools/install_skills.py --project .`.
+The main session is the coordinator. It is started here with `claude --settings harness/settings.json`, which holds
+the guard that refuses a command around a gate; a session without it operates no factory. It runs
+`python <harness>/source/core/tools/pin.py show` first and reads the skill named there.

@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "ft8-band-simulator": {
+      "type": "stdio",
+      "command": "../FT-8-Simulator/.venv/Scripts/python.exe",
+      "args": [
+        "../FT-8-Simulator/simulator.py"
+      ],
+      "env": {
+        "FT8_SIM_FT8SIM": "machine:wsjtx-reference/bin/ft8sim.exe",
+        "FT8_SIM_JT9": "machine:wsjtx-reference/bin/jt9.exe",
+        "FT8_SIM_FT4SIM": "machine:wsjtx-utilities/ft4sim.exe",
+        "FT8_SIM_CTY": "machine:wsjtx-reference/share/wsjtx/cty.dat",
+        "FT8_SIM_ARTIFACTS": "../FT-8-Simulator/artifacts/SIM-IC7300"
+      }
+    }
+  }
+}
