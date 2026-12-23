@@ -30,10 +30,10 @@ package WsjtRustUIRequirements {
              at once. A value that is stale ('CL-003-04') or not given does not run, and the
              period bar stays as given (CL-010-14).
              A refusal of a request shows in words in the result line until the next request, but
-             where a rule shows it at its field (CL-227-01, CL-227-02, CL-097-12) it shows there;
-             a request taken shows nothing more in the result line. A text of the station, a
-             callsign or a message, shows as text. Lists, frequencies and messages stand in a
-             fixed-width font.
+             where a rule shows it at its field or in its list (CL-227-01, CL-227-02, CL-097-12,
+             CL-039-04) it shows there; a request taken shows nothing more in the result line. A
+             text of the station, a callsign or a message, shows as text. Lists, frequencies and
+             messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
              is on: only the halts act', and a row, the waterfall and the strip give nothing;
@@ -607,8 +607,8 @@ package WsjtRustUIRequirements {
              'Ignored' above Band Activity opens the ignore list over the screen: its entries, a
              callsign or a pattern each, as ranking gives them, in their order; an entry added
              gives an IgnoreCommand with ignore true, one removed with ignore false, Clear a
-             ClearIgnoreList; a refusal shows its reason. An entry is also added from a row
-             (CL-037-05).
+             ClearIgnoreList; a refusal shows its reason in the opened list. An entry is also added
+             from a row (CL-037-05).
              'Alerts' beside it opens the OperatorAlerts (CL-042-07).
              Under a contest the line shows, at every station, the contest, the moment it was
              selected (settingsPort::contestSelectedAt) and the tally of the latest RankedList:
