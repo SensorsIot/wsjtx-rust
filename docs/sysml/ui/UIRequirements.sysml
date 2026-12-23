@@ -23,7 +23,11 @@ package WsjtRustUIRequirements {
              emergencyHaltCause is swrFault or tunePort::transmitterRefusal is swrFaultLasts
              (CL-037-04); the SWR in the error colour while the transmitter twin gives swrHigh or
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
-             (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
+             (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02); and every
+             text that stands on a highlight, of a row or of a HighlightClass in the editor
+             (CL-097-12), black (0, 0, 0 in sRGB) or white (255, 255, 255) in every theme,
+             whichever has the higher contrast ratio of WCAG 2 to that highlight, black where both
+             are equal.
              A refusal of a request shows in words in the result line until the next request; a
              request taken shows nothing more there. A text of the station, a callsign or a
              message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
@@ -74,7 +78,17 @@ package WsjtRustUIRequirements {
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @FollowsSource {
+            reference = "W3C Web Content Accessibility Guidelines (WCAG) 2.2: contrast ratio and "
+                + "relative luminance";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X takes the background and the text colour of a row each from the first "
+                + "entry that is on, applies and has one (DecodeHighlightingModel.cpp, "
+                + "displaytext.cpp), so that a row can show two of them; here the text follows "
+                + "from the highlight, and a row shows one HighlightClass only ('CL-010-16').";
+        }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -271,11 +285,16 @@ package WsjtRustUIRequirements {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show every decoded message of the periods it shows, from each
              period's RankedList on (CL-055-04), unranked ones too, each as the RankedMessage
-             ranking gives it, as one row of the columns of RowColumn, in the colour (highlight),
-             with the facts and the tip (why) ranking gives it; a message ranking does not rank
-             (rank absent) shows without a rank.
+             ranking gives it, as one row of the columns of RowColumn, on its highlight as the
+             row's ground, with the facts and the tip (why) ranking gives it; a message ranking
+             does not rank (rank absent) shows without a rank.
+             The text on a highlight is that of CL-010-16. A row without a highlight has the ground
+             and the text colour of the theme, a grey one among them the grey text. A RankedMessage
+             given
+             again gives the row already shown its highlight anew, without another row and without
+             moving it.
              A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
-             the place and the colour of the first of them ('CL-039-02').
+             the place and with the highlight of the first of them ('CL-039-02').
              A decoded message that carries a Fox's code ('CL-024-07') shows only while the
              station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
              and its code is other than 000000; else it stays hidden.
@@ -291,7 +310,7 @@ package WsjtRustUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def RowColumn {
@@ -338,6 +357,22 @@ package WsjtRustUIRequirements {
             ref :> bandActivity.rankingPort.rankedList; }
         in miles : Boolean default false { ref :> bandActivity.rankingPort.rankedMessage; }
         in window : WindowSize default WindowSize::wide { ref :> bandActivity; }
+        enum def RowGround {
+            enum highlightWithBlackText { doc /* The highlight #ff6666. */ }
+            enum highlightWithWhiteText { doc /* The highlight #0000ff. */ }
+            enum noHighlight {
+                doc /* The ground and the text colour of the theme. */
+            }
+            enum greyWithoutHighlight {
+                doc /* The ground of the theme and the grey text. */
+            }
+            enum givenAgain {
+                doc /* The RankedMessage given again with another highlight once the period shows:
+                       the same row in its place, on the other highlight. */
+            }
+        }
+        in rowGround : RowGround default RowGround::highlightWithBlackText {
+            ref :> bandActivity.rankingPort.rankedMessage; }
         objective { verify 'CL-010-09'; }
     }
 
@@ -666,8 +701,9 @@ package WsjtRustUIRequirements {
              A BrowserPage opened later begins with the latest of these rows, at most
              rxFrequencyRows::atOpening ('CL-003-08').
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
-             (RowColumn), in the colour of the message's RankedMessage (rankingPort), without one
-             while ranking gives none. While the setting txMessagesToRxFrequency is on, each
+             (RowColumn), on the highlight of the message's RankedMessage (rankingPort), without one
+             while ranking gives none; its ground, its text and a RankedMessage given again are as
+             CL-010-09 says of a row of Band Activity. While the setting txMessagesToRxFrequency is on, each
              message transmit gives as it goes on the air (sentMessagePort) shows as one row at
              its period: its UTC, 'Tx', its Tx offset and its message, in the colour of own
              transmissions.
@@ -690,7 +726,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {
@@ -714,6 +750,17 @@ package WsjtRustUIRequirements {
             ref :> rxFrequency.rxFrequencyPort.feedCondition; }
         in reportLost : Boolean default false {
             ref :> rxFrequency.rxFrequencyPort.receptionReportLost; }
+        enum def HighlightShown {
+            enum firstGiven;
+            enum givenAgain {
+                doc /* The RankedMessage of a row already shown given again with another highlight:
+                       the same row in its place, on the other highlight. */
+            }
+        }
+        in highlightShown : HighlightShown default HighlightShown::firstGiven {
+            ref :> rxFrequency.rankingPort.rankedMessage; }
+        assert constraint highlightOfARankedMessage {
+            highlightShown == HighlightShown::firstGiven or row == RowSource::marked }
         objective { verify 'CL-050-09'; }
     }
 
@@ -1412,10 +1459,19 @@ package WsjtRustUIRequirements {
              An operating strategy shows its decisions in their order, the OperatorAlert among
              them (Off or a sound, each heard when chosen), the CQ pause and 'CQ calls without an
              answer'. A refused value shows at its control with its reason.
+             Beside the other keys an operating strategy and a contest show their highlights, one
+             line for each entry in the order of the list, a contest's with newMultiplier. Each line
+             shows its HighlightClass by its name as its row will look, on its background with the
+             text of CL-010-16, also while it is off, and lets the operator set it on or off, choose
+             its background and move it one place up or down; the first line cannot go up and the
+             last cannot go down. No text colour is offered. A line shows each change at once; the
+             settings get the highlights only with Save, the whole list in the one request with the
+             other keys. A copy of an operating strategy carries its highlights, and Factory reset
+             sets them back with the other keys.
              Save gives the settings one request and selects nothing; Delete, of the operator's
              own only, gives its request; the settings refuse to delete or rename a strategy a
              station has selected ('CL-119-09'), and the editor shows the refusal. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-020'> 'An operating strategy copied, edited or deleted' {
@@ -1425,6 +1481,15 @@ package WsjtRustUIRequirements {
             enum copySaved; enum editSaved; enum deleted; enum selectedDeleted;
             enum operatorAlertChosen; enum builtinEdited; enum factoryReset; enum refusedValue;
             enum contestKeysEdited; enum contestKeysReset;
+            enum highlightsEdited {
+                doc /* Of an operating strategy one HighlightClass set off, one given a background
+                       that asks for white text and one moved up: its line shows each at once and no
+                       request goes; the first cannot go up, the last cannot go down; Save gives one
+                       request with the whole list. */
+            }
+            enum contestHighlightsEdited {
+                doc /* As highlightsEdited, of a contest, whose list has newMultiplier. */
+            }
         }
         in edit : EditorAction default EditorAction::copySaved {
             ref :> shackUI.settingsPort; }

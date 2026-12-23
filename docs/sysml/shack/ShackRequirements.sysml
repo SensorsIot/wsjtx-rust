@@ -430,8 +430,9 @@ package WsjtRustShackRequirements {
              the closing of the program, every read and every export; the fetch of
              the country file and of the most-wanted list, a change of the wanted list, and an
              edit of the values of an operating strategy, a selected one among them, or of a
-             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
-             the next period uses them; a change of the working frequencies, which moves no dial
+             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, the
+             next period uses them, and an edit of the highlights shows at once ('CL-055-02'); a
+             change of the working frequencies, which moves no dial
              ('CL-008-11'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
@@ -680,7 +681,7 @@ package WsjtRustShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
@@ -700,6 +701,17 @@ package WsjtRustShackRequirements {
         in pushed : Pushed default Pushed::valueChange { ref :> link.socketProtocol; }
         in uiKind : UIKind default UIKind::stationUI { ref :> link.ui; }
         in refused : Boolean default false { ref :> link.statusRule; }
+        enum def HighlightsInRequest {
+            enum given;
+            enum lacking {
+                doc /* A ReplaceContestFile whose contests, and a CreateEntry whose operating
+                       strategy, lack the member highlights: each goes to the settings with the
+                       ShippedHighlights of its kind and all its other values; its run: uiKind
+                       shackUI. */
+            }
+        }
+        in highlightsInRequest : HighlightsInRequest default HighlightsInRequest::given {
+            ref :> link.ui; }
         objective { verify 'CL-003-08'; verify 'CL-003-12'; }
     }
 

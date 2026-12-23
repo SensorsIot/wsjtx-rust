@@ -449,6 +449,11 @@ package WsjtRustNeeds {
                        every station. */
             }
             enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
+            enum highlightsEdited {
+                doc /* The highlights of an operating strategy edited in the ShackUI: at the
+                       station that has it selected the rows of the latest period get the new
+                       highlight in Band Activity and Rx Frequency. */
+            }
         }
         in change : Change default Change::bandOrOperatingMode {
             ref :> shack.stations.operatingModePort.setOperatingMode;
@@ -460,7 +465,8 @@ package WsjtRustNeeds {
             ref :> shack.settings.settingsPort.createEntry; ref :> shack.settings.wantedList;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.radio; }
+            ref :> shack.settings.radio; ref :> shack.settings.settingsPort.updateEntry;
+            ref :> shack.stations.ranking.rankingPort.rankedMessage; }
         in refused : Boolean default false {
             ref :> shack.stations.autoOn; }
         objective { verify 'FR-033'; }

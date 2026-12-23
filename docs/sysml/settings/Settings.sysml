@@ -953,11 +953,14 @@ package WsjtRustSettings {
                    The list itself is named, without a place, when it has more members than the
                    limit its rule names (strategyLimits,
                    WsjtRustShackLog::ProtocolValues::udpTargetsMax), when it is empty and needs a
-                   member, and when it has members and must be empty (cqWords,
+                   member, when it has members and must be empty (cqWords,
                    contests[2].cqWords, udpTargets, rankingKeys.regionContinents,
-                   contests[2].rankingKeys.order). A number of members that follows only from each
-                   standing once (stationUIPlaces, workedBeforeThing, regionContinents,
-                   USStateFilter) is no limit of its own: the member that repeats is named.
+                   contests[2].rankingKeys.order), and when it has fewer entries than the
+                   HighlightClasses it holds (highlights, contests[2].highlights). A number of
+                   members that follows only from each standing once (stationUIPlaces,
+                   workedBeforeThing, regionContinents, USStateFilter, highlights) is no limit of
+                   its own: the member that repeats is named. The newMultiplier of an operating
+                   strategy is named as a class that repeats is (highlights[3].highlightClass).
                    Of several values outside their rule, the first in the order of the features on
                    the way down is named, a list itself before its members, its members in their
                    order.
@@ -1082,6 +1085,12 @@ package WsjtRustSettings {
                the exception: they stand in the file both or neither, and with one of them alone
                it holds a value outside the rule of its definition (contestMoment), so the part
                shackSettings cannot be used ('CL-005-01').
+               An operating strategy, a StationRecord's selectedStrategy, a contest of a ContestFile
+               and a ContestKeys without the member highlights have the ones ShippedHighlights
+               gives their kind, and every other value as it is written, wherever such an object is
+               read: in every file, and in every request whose text is of this form
+               ('CL-003-08'), such as a ReplaceContestFile whose contests have none. A member
+               highlights that is there and empty is a list outside its rule.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames and
                a part kept aside do not count.
@@ -1388,6 +1397,10 @@ package WsjtRustSettings {
             doc /* The sound of its OperatorAlerts; absent for Off: they are recorded all the same
                    and not heard. */
         }
+        attribute highlights : HighlightEntry[15] ordered {
+            doc /* Each HighlightClass but newMultiplier exactly once; an earlier entry goes before
+                   a later one ('CL-055-07'). */
+        }
     }
 
     attribute def Contest {
@@ -1436,6 +1449,10 @@ package WsjtRustSettings {
         }
         attribute autoKeys : AutoKeys;
         attribute operatorAlertSound : OperatorAlertSound[0..1];
+        attribute highlights : HighlightEntry[16] ordered {
+            doc /* As OperatingStrategy::highlights, but with newMultiplier too: each
+                   HighlightClass exactly once. */
+        }
     }
 
     attribute def ContestKeys {
@@ -1444,6 +1461,7 @@ package WsjtRustSettings {
         attribute rankingKeys : RankingKeys;
         attribute autoKeys : AutoKeys;
         attribute operatorAlertSound : OperatorAlertSound[0..1];
+        attribute highlights : HighlightEntry[16] ordered;
     }
 
     attribute def KeptContestKeys {
@@ -1678,6 +1696,96 @@ package WsjtRustSettings {
         enum beep;
     }
 
+    enum def HighlightClass {
+        doc /* The kinds of decoded message that have a highlight of their own; to which messages
+               each applies is ranking's 'CL-055-07'. The names that begin with notWorkedBefore are
+               those of the NotWorkedBeforeFlags they stand for. */
+        enum toOwnCallsign {
+            doc /* A message to the shack's callsign. */
+        }
+        enum namesOwnCallsign {
+            doc /* A message that names the shack's callsign elsewhere. */
+        }
+        enum notWorkedBeforeContinent;
+        enum notWorkedBeforeContinentBand;
+        enum notWorkedBeforeCQZone;
+        enum notWorkedBeforeCQZoneBand;
+        enum notWorkedBeforeItuZone;
+        enum notWorkedBeforeItuZoneBand;
+        enum notWorkedBeforeDXCCEntity;
+        enum notWorkedBeforeDXCCEntityBand;
+        enum notWorkedBeforeGrid;
+        enum notWorkedBeforeGridBand;
+        enum notWorkedBeforeCallsign;
+        enum notWorkedBeforeCallsignBand;
+        enum cq {
+            doc /* Every CQ. */
+        }
+        enum newMultiplier {
+            doc /* A CQ that brings a new Multiplier; a contest's class alone. */
+        }
+    }
+
+    attribute def HighlightEntry {
+        doc /* One HighlightClass of an operating strategy or a contest, with its highlight. */
+        attribute highlightClass : HighlightClass;
+        attribute on : Boolean {
+            doc /* false: the class gives no row a highlight. */
+        }
+        attribute background : String {
+            doc /* The highlight, present also while on is false: "#" and six characters of 0 to 9
+                   and a to f, two each for red, green and blue in sRGB (#ff6666). */
+        }
+    }
+
+    attribute def ShippedHighlights {
+        doc /* The highlights the shack ships: ofOperatingStrategy those of every built-in operating
+               strategy, ofContest those of every contest of contestTable; the other features are
+               the pieces both consist of. */
+        @DiffersFromSource {
+            what = "WSJT-X ships one order and one set of colours for the program "
+                + "(models/DecodeHighlightingModel.cpp, the default highlighting); the shipped "
+                + "order, colours and what is on are the shack's own, the values a Factory reset "
+                + "of 'CL-216-01' gives back.";
+        }
+        attribute ownCallsign : HighlightEntry[2] ordered = (
+            new HighlightEntry(highlightClass = HighlightClass::toOwnCallsign,
+                on = true, background = "#ff6666"),
+            new HighlightEntry(highlightClass = HighlightClass::namesOwnCallsign,
+                on = true, background = "#ffff00"));
+        attribute multiplier : HighlightEntry = new HighlightEntry(
+            highlightClass = HighlightClass::newMultiplier, on = true, background = "#0066ff");
+        attribute cqs : HighlightEntry[13] ordered = (
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinent,
+                on = true, background = "#ff9900"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinentBand,
+                on = true, background = "#ffcc88"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZone,
+                on = true, background = "#00ccff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZoneBand,
+                on = true, background = "#99e6ff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZone,
+                on = false, background = "#a6ff00"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZoneBand,
+                on = false, background = "#ddff99"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntity,
+                on = true, background = "#ff00ff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntityBand,
+                on = true, background = "#ffaaff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGrid,
+                on = false, background = "#ff0063"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGridBand,
+                on = false, background = "#ff99c2"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsign,
+                on = false, background = "#ffbf00"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsignBand,
+                on = false, background = "#ffe499"),
+            new HighlightEntry(highlightClass = HighlightClass::cq,
+                on = true, background = "#66ff66"));
+        attribute ofOperatingStrategy : HighlightEntry[15] ordered = (ownCallsign, cqs);
+        attribute ofContest : HighlightEntry[16] ordered = (ownCallsign, multiplier, cqs);
+    }
+
     attribute def StrategyLimits {
         doc /* The bounds of the operating strategies and lists the settings keep. */
         attribute operatingStrategiesMax : Integer = 16;
@@ -1694,8 +1802,10 @@ package WsjtRustSettings {
                values: Default, DXCC all, New DXCC on band, New DXCC, Casual, POTA/SOTA. base is
                no built-in: it holds what every built-in has unless it states its own. */
         attribute defaultName : String = "Default";
+        attribute shippedHighlights : ShippedHighlights;
         attribute base : OperatingStrategy {
             :>> operatorAlertSound default ();
+            :>> highlights = shippedHighlights.ofOperatingStrategy;
             :>> rankingKeys {
                 :>> bands default ();
                 :>> skipWorked default true;
@@ -1841,6 +1951,7 @@ package WsjtRustSettings {
                 + "Digi, the ARRL Digital Contest, the ARRL January, June and September VHF "
                 + "contests and FT8 Activity the text at their address, which names no version";
         }
+        attribute shippedHighlights : ShippedHighlights;
         attribute contestRankingKeys : RankingKeys {
             :>> bands = ();
             :>> skipWorked = ();
@@ -1890,6 +2001,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
         attribute arrlDigi : Contest {
             :>> id = "arrl_digi";
@@ -1907,6 +2019,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
         attribute arrlFieldDay : Contest {
             :>> id = "arrl_field_day";
@@ -1924,6 +2037,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
         attribute arrlVHFJan : Contest {
             :>> id = "arrl_vhf_jan";
@@ -1942,6 +2056,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
         attribute arrlVHFJun : Contest {
             :>> id = "arrl_vhf_jun";
@@ -1959,6 +2074,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
         attribute arrlVHFSep : Contest {
             :>> id = "arrl_vhf_sep";
@@ -1976,6 +2092,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
         attribute iaru50Mgm : Contest {
             :>> id = "iaru_50_mgm";
@@ -1993,6 +2110,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
         attribute iaru70Mgm : Contest {
             :>> id = "iaru_70_mgm";
@@ -2010,6 +2128,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
         attribute ft8Activity : Contest {
             :>> id = "ft8_activity";
@@ -2027,6 +2146,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = shippedHighlights.ofContest;
         }
     }
 
