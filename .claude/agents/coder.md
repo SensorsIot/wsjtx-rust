@@ -39,9 +39,9 @@ hooks:
 <!-- source harness/general/core/skills/prototype/SKILL.md sha256=0653dd53a229f17d72e92ac8d1e2b0a9a5d86a5606493fd0c386e5602804a5cd -->
 <!-- source harness/general/core/skills/documentation/SKILL.md sha256=de73d67cd940dfa45b7839b9b3c012cff83715a9d94a091309dc1c17ccb3a007 -->
 <!-- source harness/project/docs/Skills.md sha256=8ef9fc4715d50442a3eb31180d631acef0edfa134f8e2f7e07bbdfb6212897a9 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=3ac2acc0d35fcb3f64aceac4f1cdad9aaa130a6f6eca6725a33d02dcb492ac5d -->
+<!-- source harness/general/core/docs/2-factory.md sha256=e6289000b2032ea1f55977ea588ed2c753487e2c2a0d2ecf5890ee8f7a14022a -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=d564c09b94906a5b73ea3ae0298c8e142227804e024c471dd6ccbc2198321ff8 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=cfe9fd98eb96a9fc79ef451fd1d112921c63f43f74d4856587d75c824fe94ab4 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=9ae50686bf7ab8b0fdb9312055aab9f40c32c22c7156dbd659d921024cfc771d -->
 <!-- source harness/project/config.yaml sha256=9c3e662b4730c18e89da46d72fdbabe266e0328d25cb907406cb96fbe2db6ef9 -->
 <!-- source harness/general/lang/rust/pack.yaml sha256=183b143c58c5344c49a5f82bf99e60799170f4767667945740438f4995afa79d -->
@@ -695,4 +695,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `.git/migration-data/recordings/**`, `D:/Github/wsjtx/**`
 - You write (`!`: not): `{worktree}/**`, `!{worktree}/docs/sysml/**`, `!{worktree}/tools/sysml/architecture-oracle.json`, `!{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=c6522ba004c4539abe5a3ad749eddea833b32b64f3db2efe2c46e9ab9637225b -->
+<!-- harness-agent-v1 sha256=2183e081e0f346b41a7cabd0a05f072f374dd3bb6dedd0af8a5405fbe5bed169 -->
