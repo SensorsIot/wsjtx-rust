@@ -61,7 +61,7 @@ package WsjtRustShackLogRequirements {
                 + "the rule of 'CL-010-21': every station of the shack logs to that one shack "
                 + "log.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
@@ -165,7 +165,7 @@ package WsjtRustShackLogRequirements {
                 + "before the first change is written";
         }
         @CoderChoice { what = "when the file counts as locked"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -459,7 +459,7 @@ package WsjtRustShackLogRequirements {
              is the one kept, and 1 while none is kept or no contest is selected. Each selection
              of a contest for the shack ('CL-063-10') sets it to 1; the end of a selection leaves
              it as it is. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-085-007'> 'The contest serial counted' {

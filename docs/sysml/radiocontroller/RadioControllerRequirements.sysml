@@ -2745,7 +2745,7 @@ package WsjtRustRadioControllerRequirements {
              be read is absent. A port whose name is not COMn with n from 1 to 256 is left out.
              The ports stand in the order of their numbers. Ports that cannot be read give none,
              so the search finds no radio. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-025'> 'The serial ports read, none opened' {

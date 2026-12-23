@@ -1,0 +1,11 @@
+# The drawing of the SysmlModel: the EnvironmentDefinition, its parts and connections are drawn
+# as one page; a model the program cannot draw fails.
+- suite: model-drawing
+  run: python $HARNESS_PATH/core/skills/model-start/scripts/draw_model.py --model docs/sysml --ontology docs/sysml/ontology.yaml --out "${TMPDIR:-${TEMP:-/tmp}}/model-drawing.html"
+  # No filter form: the run is one check with no tests to select.
+  paths:
+  - docs/sysml/
+  - harness:core/skills/model-start/scripts/
+  select:
+  - docs/sysml/
+  needs: Python 3.12. Reads the SysmlModel and the ProductOntology and writes one page to the temporary folder; no Java, no build, no network.
