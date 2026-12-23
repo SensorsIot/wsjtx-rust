@@ -1040,15 +1040,15 @@ package WsjtRustUIRequirements {
              A text changed in the field of a setting is given once: with Enter or, where it was
              not, when the operator leaves the field. A click on another tab leaves it too. Another
              tab asked for, the last one asked for, opens once every change given has been taken.
-             After a refusal, by the settings, the transmitter twin or the field itself, or without
-             an answer (CL-073-01), the tab shown stays, with the reason at the field; a field left
-             shows its owner's value again, so the next click opens the other tab.
+             After a refusal, by the settings or by the field itself, or without an answer
+             (CL-073-01), the tab shown stays, with the reason at the field; a field left shows its
+             owner's value again, so the next click opens the other tab.
              A refusal shows its reason at the field it names; a change refused while something that
              uses its value runs ('CL-119-09') says what runs. A value shows as changed once the
              settings give it.
              A field that takes a number gives nothing for a text that is no number, nor for an
              empty text where the value cannot be absent, and its refusal says '<label> must be a
-             number', <label> the field's; every other check is the settings'.
+             number', <label> the field's; every other check is its owner's.
              A working frequency shows its dial frequency in MHz with six decimals, as WSJT-X's
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
