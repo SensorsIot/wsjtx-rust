@@ -902,8 +902,9 @@ package WsjtRustUIRequirements {
         enum def TuneSeconds {
             enum asGiven;
             enum counted {
-                doc /* The seconds left run down between two values, not below 0, the next value
-                       takes their place, and a stale one stands still; its run: button tuneOn. */
+                doc /* The seconds left run down between two values as CL-010-16 says, not below 0,
+                       the next value takes their place, and a stale one stands still; its run:
+                       button tuneOn. */
             }
         }
         in button : ButtonPressed default ButtonPressed::'none' {
@@ -919,10 +920,7 @@ package WsjtRustUIRequirements {
             ref :> stationControls.houndVerified; }
         in tuneSeconds : TuneSeconds default TuneSeconds::asGiven {
             ref :> stationControls.tunePort.tuneRemainingSeconds; }
-        objective {
-            verify 'CL-037-04';
-            verify 'CL-010-16' { in :>> ui = stationControls.that as WsjtRustUI::StationUI; }
-        }
+        objective { verify 'CL-037-04'; }
     }
 
     requirement <'CL-050-05'> 'What the station transmits next' {
