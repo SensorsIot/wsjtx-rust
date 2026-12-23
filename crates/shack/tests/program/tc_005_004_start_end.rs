@@ -16,14 +16,14 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use wstx_radiocontroller::{HamlibExchange, SliceLostAnswer};
-use wstx_settings::StationLetter::{self, A, B, C, D};
-use wstx_settings::{OperatingMode, SettingChange};
-use wstx_shack::{
+use wsjt_rust_radiocontroller::{HamlibExchange, SliceLostAnswer};
+use wsjt_rust_settings::StationLetter::{self, A, B, C, D};
+use wsjt_rust_settings::{OperatingMode, SettingChange};
+use wsjt_rust_shack::{
     shack_end_limits, socket_protocol, OperatingSystemOtherShack, OtherShackSeam, ShackLife,
     ShackStartRefusal, ShackThread,
 };
-use wstx_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
+use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
 use crate::common::program::{
     is_key, is_link_close, is_release, kept_record, kept_settings, log_file, revision_conflict,
@@ -118,7 +118,7 @@ fn six_slices_give_six_stations_at_most() {
 
 /// The name of the test that stands in for another shack's process.
 const OTHER_PROCESS: &str = "tc_005_004_start_end::another_process_holds_the_claim";
-const CLAIM_FILE: &str = "WSTX_TEST_CLAIM_FILE";
+const CLAIM_FILE: &str = "WSJT_RUST_TEST_CLAIM_FILE";
 
 /// Not a test of its own: the other process of `another_shack_on_the_pc_ends_the_start_at_once`.
 /// It claims the PC by the file the variable names, says so, and holds it until told.
@@ -387,9 +387,9 @@ fn a_slice_gone_as_a_qso_starts_halts_it_and_nothing_transmits_later() {
     let program = active(&folder, RadioSetup::Flex(2));
     // The radio thread is held, so that the QSO's start cannot reach the transmitter first.
     program.pace.hold(ShackThread::Radio);
-    let _cq = program.act_later(wstx_shack::UiAct::Station(
+    let _cq = program.act_later(wsjt_rust_shack::UiAct::Station(
         B,
-        StationAct::StartCq(wstx_qso::StartCQ),
+        StationAct::StartCq(wsjt_rust_qso::StartCQ),
     ));
     program.flex.slice_goes('B');
     program.pace.release(ShackThread::Radio);
@@ -594,7 +594,7 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
         tx_power: Some("100".into()),
         propagation_mode: None,
     };
-    let _fields = program.act_later(wstx_shack::UiAct::Station(
+    let _fields = program.act_later(wsjt_rust_shack::UiAct::Station(
         A,
         StationAct::SetLogFields(fields),
     ));

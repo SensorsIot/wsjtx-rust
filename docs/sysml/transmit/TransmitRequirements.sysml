@@ -1,11 +1,11 @@
-package WstxTransmitRequirements {
+package WsjtRustTransmitRequirements {
     doc /* The rules of transmit and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
-    private import WstxSettings::OperatingMode;
+    private import WsjtRustSettings::OperatingMode;
 
     requirement <'CL-009-02'> 'The start of a transmission in its period' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST start each transmission in the next own period by the shack time,
              start a late one inside the start window by leaving out what has passed, and start
              none in a period whose start window has closed (startWindow, latestStartPct).
@@ -52,7 +52,7 @@ package WstxTransmitRequirements {
     }
 
     verification <'TC-006-001'> 'A start planned for its period' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         @CaseLevel { level = 1; }
         enum def DueAt {
             enum beforeAudioDelay; enum afterAudioDelay;
@@ -86,7 +86,7 @@ package WstxTransmitRequirements {
     }
 
     requirement <'CL-111-01'> 'The life of transmit' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* While the station is active, transmit MUST hold at every moment the one state of its
              life, which says what it does with the transmitter, and, while a transmission due
              did not start, why (life, refusal).
@@ -129,7 +129,7 @@ package WstxTransmitRequirements {
     }
 
     requirement <'CL-009-03'> 'A message on the air in its period' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* While messageToSend is present and transmitAllowed is true, transmit MUST put it on
              the air in each own period: pack it and make its audio, ask the transmitter twin for
              the transmitter at the period start, give the audio at the start CL-009-02 gives,
@@ -223,7 +223,7 @@ package WstxTransmitRequirements {
     }
 
     requirement <'CL-009-16'> 'The halt of transmission' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* At each halt, transmit MUST halt at once what it has under way and give the
              transmitter back (transmitAllowed).
              A halt is each transmitAllowed false that its station gives it, also when it was
@@ -247,7 +247,7 @@ package WstxTransmitRequirements {
     }
 
     verification <'TC-008-003'> 'The life of transmit and a message on the air' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         @CaseLevel { level = 1; }
         enum def MessageChangeAt {
             enum messageKept; enum beforePeriodStart;
@@ -325,13 +325,13 @@ package WstxTransmitRequirements {
     }
 
     verification <'TC-006-006'> 'A message of the QSO on the band' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* With every split, no sample of the waveform reaches the radio's audio input before
                the radio reports that it transmits. */
         @CaseLevel { level = 3; }
         enum def RadioWay { enum catLink; enum flexRadio; }
-        in splitChosen : WstxRadioController::SplitOperation
-            default WstxRadioController::SplitOperation::noSplit {
+        in splitChosen : WsjtRustRadioController::SplitOperation
+            default WsjtRustRadioController::SplitOperation::noSplit {
             ref :> transmit.transmitterSlicePort.shiftHz; }
         in way : RadioWay default RadioWay::catLink {
             ref :> transmit.transmitterSlicePort.approved; }
@@ -339,7 +339,7 @@ package WstxTransmitRequirements {
     }
 
     requirement <'CL-111-06'> 'The Tune tone' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* On a SetTune that switches the Tune tone on and on every FindLevel it takes,
              transmit MUST ask the transmitter twin for the transmitter, play an unmodulated tone
              while the approval holds, and end the tone when it is switched off, when the
@@ -391,7 +391,7 @@ package WstxTransmitRequirements {
     }
 
     verification <'TC-111-010'> 'The Tune tone on request' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         @CaseLevel { level = 1; }
         enum def ToneEnd { enum switchedOff; enum toneLimit; enum halted; enum approvalTakenBack; }
         enum def EndAt {
@@ -444,14 +444,14 @@ package WstxTransmitRequirements {
     }
 
     verification <'TC-111-022'> 'A Tune tone of the operator on the radio' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* With every split, no sample of the tone reaches the radio's audio input before the
                radio reports that it transmits; the tone lasts from that report until it is
                switched off. */
         @CaseLevel { level = 3; }
         enum def RadioWay { enum catLink; enum flexRadio; }
-        in splitChosen : WstxRadioController::SplitOperation
-            default WstxRadioController::SplitOperation::noSplit {
+        in splitChosen : WsjtRustRadioController::SplitOperation
+            default WsjtRustRadioController::SplitOperation::noSplit {
             ref :> transmit.transmitterSlicePort.shiftHz; }
         in way : RadioWay default RadioWay::catLink {
             ref :> transmit.transmitterSlicePort.approved; }
@@ -459,7 +459,7 @@ package WstxTransmitRequirements {
     }
 
     requirement <'CL-111-11'> 'A Tune passed on to transmit' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST take each Tune the controls ask for, and show the controls what
              became of it.
              Each SetTune and each FindLevel of the controls reaches transmit over tunePort;
@@ -476,7 +476,7 @@ package WstxTransmitRequirements {
     }
 
     verification <'TC-111-021'> 'A Tune passed on' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         @CaseLevel { level = 1; }
         enum def TuneAsked {
             enum switchOn; enum switchOnWhileTuning; enum switchOff; enum switchOffWithoutTune;
@@ -490,7 +490,7 @@ package WstxTransmitRequirements {
     }
 
     requirement <'CL-009-10'> 'A text packed as WSJT-X packs it' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST pack the text of every message to send into the 77 bits that WSJT-X's
              packer gives for it, in the form in which WSJT-X transmits it, and refuse only a text
              that it cannot transmit at all (messageTextLimits, freeTextLimits, encodeReference).
@@ -536,7 +536,7 @@ package WstxTransmitRequirements {
     }
 
     requirement <'CL-009-01'> 'FT8 and FT4 audio of a message' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST turn each message it packs into the samples of the transmission
              WSJT-X's transmitter transmits for it in operatingMode (waveformMatch,
              encodeReference).
@@ -560,7 +560,7 @@ package WstxTransmitRequirements {
     }
 
     verification <'TC-005-001'> 'A message as FT8 or FT4 audio' {
-        subject transmit : WstxTransmit::Transmit;
+        subject transmit : WsjtRustTransmit::Transmit;
         @CaseLevel { level = 1; }
         enum def TransmittedFamily {
             enum standardText; enum portableText; enum nonstandardText; enum freeTextText;

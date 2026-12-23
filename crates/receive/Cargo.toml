@@ -1,5 +1,5 @@
 [package]
-name = "wstx-receive"
+name = "wsjt-rust-receive"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +9,10 @@ publish = false
 
 [dev-dependencies]
 # The real neighbours (tests/shack/).
-wstx-bandpicture = { path = "../bandpicture" }
-wstx-ranking = { path = "../ranking" }
-wstx-settings = { path = "../settings" }
-wstx-shacktime = { path = "../shacktime" }
+wsjt-rust-bandpicture = { path = "../bandpicture" }
+wsjt-rust-ranking = { path = "../ranking" }
+wsjt-rust-settings = { path = "../settings" }
+wsjt-rust-shacktime = { path = "../shacktime" }
 
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]

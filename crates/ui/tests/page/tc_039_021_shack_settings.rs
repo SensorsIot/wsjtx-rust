@@ -1,19 +1,19 @@
 //! TC-039-021 'Every section of the shack's settings' (CL-227-01). An act is read back as the
-//! operator link reads it (wstx_ui::ShackAct::read) and compared with the request the requirement
-//! names.
+//! operator link reads it (wsjt_rust_ui::ShackAct::read) and compared with the request the
+//! requirement names.
 
 use crate::prelude::*;
-use wstx_radiocontroller::LevelMode;
-use wstx_settings::{
+use wsjt_rust_radiocontroller::LevelMode;
+use wsjt_rust_settings::{
     DisplaySettingChange, OperatingMode, SaveShack, SettingChange, SettingsCollection,
     SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry, WhatRuns,
     WorkingFrequency,
 };
-use wstx_shacklog::{
+use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason, ImportRefused,
     ImportResult, LogImport,
 };
-use wstx_ui::{AnswerItem, ShackAct};
+use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// The ShackUI's drawer.
 fn drawer() -> String {
@@ -70,7 +70,7 @@ fn asks_before_leaving(page: &mut Page) -> bool {
 fn a_change_in_the_shack_section_gives_one_save_shack_of_that_value() {
     let mut page = opened(shack_base());
     let sections = page.eval(&format!(
-        "__wstx.all({}).map(e => e.getAttribute('data-section'))",
+        "__wsjtRust.all({}).map(e => e.getAttribute('data-section'))",
         quoted(&format!("{} [data-section]", drawer()))
     ));
     let names = [
@@ -153,7 +153,7 @@ fn the_radio_section_shows_the_radio_and_changes_the_gui_client() {
 fn the_radio_section_has_the_tune_level_memory_alone() {
     let mut page = opened(shack_with(vec![ShackValue::RememberTuneLevel(false)]));
     let memories = page.eval(&format!(
-        "__wstx.all({}).map(e => e.getAttribute('data-setting'))",
+        "__wsjtRust.all({}).map(e => e.getAttribute('data-setting'))",
         quoted(&format!("{} [data-setting^=\"remember_\"]", drawer()))
     ));
     assert_eq!(memories, Json::Array(vec![string("remember_tune_level")]));
@@ -367,7 +367,7 @@ fn a_change_refused_while_its_value_is_used_says_what_runs() {
 fn a_typed_change_not_given_brings_the_question_before_leaving() {
     let mut page = opened(shack_base());
     page.eval(&format!(
-        "(() => {{ const e = __wstx.one({}); e.focus(); e.value = 'HB9X'; \
+        "(() => {{ const e = __wsjtRust.one({}); e.focus(); e.value = 'HB9X'; \
          e.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()",
         quoted(&setting("callsign"))
     ));
@@ -390,12 +390,12 @@ fn the_settings_directory_changed_takes_effect_at_the_next_start() {
         text.contains("Without a station location nothing is uploaded"),
         "{text}"
     );
-    page.fill(&setting("settings_directory"), "D:/WstxSettings");
+    page.fill(&setting("settings_directory"), "D:/WsjtRustSettings");
     page.key(Key::Enter, 0);
     assert_eq!(
         page.one_post().shack_act(),
         save(SettingChange::SettingsDirectory(Some(
-            "D:/WstxSettings".into()
+            "D:/WsjtRustSettings".into()
         )))
     );
 }
@@ -403,7 +403,7 @@ fn the_settings_directory_changed_takes_effect_at_the_next_start() {
 /// A log file chosen in the import of the files section.
 fn import_a_file(page: &mut Page) {
     page.eval(&format!(
-        "(() => {{ const input = __wstx.one({}); const data = new DataTransfer(); \
+        "(() => {{ const input = __wsjtRust.one({}); const data = new DataTransfer(); \
          data.items.add(new File(['<EOH>'], 'old.adi')); input.files = data.files; \
          input.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()",
         quoted(&format!(
@@ -415,7 +415,7 @@ fn import_a_file(page: &mut Page) {
         ))
     ));
     page.wait(
-        "__wstx.records.posts.some(p => p.name === 'log_import')",
+        "__wsjtRust.records.posts.some(p => p.name === 'log_import')",
         "the import is given",
     );
     page.settle();
@@ -458,7 +458,7 @@ fn an_import_refused_shows_why() {
 
 /// The names of the files the browser was given.
 fn files(page: &mut Page) -> Vec<String> {
-    match page.eval("__wstx.records.files.map(f => f.name)") {
+    match page.eval("__wsjtRust.records.files.map(f => f.name)") {
         Json::Array(names) => names.into_iter().map(|n| n.text()).collect(),
         other => panic!("the files: {}", other.text()),
     }
@@ -477,15 +477,14 @@ fn export_adif_gives_export_log_and_the_file_as_a_download() {
     page.click(&format!("{} {}", section("files"), control("export_adif")));
     assert_eq!(page.one_post().shack_act(), ShackAct::ExportLog(ExportLog));
     page.settle();
-    let name = page.word("EXPORT_FILES", "ADIF");
-    assert_eq!(files(&mut page), vec![quoted(&name)]);
+    assert_eq!(files(&mut page), vec![quoted("wsjt-rust_log.adi")]);
 }
 
 // Proves: TC-039-021-P
 // Factor: section=files, logFile=cabrilloExported
 #[test]
 fn export_cabrillo_of_the_contest_chosen_gives_the_file_as_a_download() {
-    let contest = wstx_settings::contest_table()
+    let contest = wsjt_rust_settings::contest_table()
         .into_iter()
         .next()
         .expect("a contest");
@@ -513,8 +512,7 @@ fn export_cabrillo_of_the_contest_chosen_gives_the_file_as_a_download() {
         ShackAct::ExportCabrillo(request)
     );
     page.settle();
-    let name = page.word("EXPORT_FILES", "CABRILLO");
-    assert_eq!(files(&mut page), vec![quoted(&name)]);
+    assert_eq!(files(&mut page), vec![quoted("wsjt-rust_cabrillo.log")]);
 }
 
 // Proves: TC-039-021-P
@@ -535,7 +533,7 @@ fn the_psk_reporter_section_changes_listen_to_spots() {
 fn the_strategies_section_holds_the_editor_of_the_strategies() {
     let mut page = opened(shack_base());
     let text = page.shown_text(&section("strategies"));
-    for strategy in wstx_settings::builtin_operating_strategies() {
+    for strategy in wsjt_rust_settings::builtin_operating_strategies() {
         assert!(text.contains(&strategy.name), "{} in {text}", strategy.name);
     }
 }
@@ -547,7 +545,7 @@ fn a_display_setting_is_named_by_its_path() {
     let mut page = opened(shack_base());
     let select = setting("display_settings.theme");
     page.eval(&format!(
-        "(() => {{ const s = __wstx.one({}); s.value = 'day'; \
+        "(() => {{ const s = __wsjtRust.one({}); s.value = 'day'; \
          s.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()",
         quoted(&select)
     ));

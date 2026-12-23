@@ -16,8 +16,8 @@ use common::ipfix::{self, Receiver, Sender};
 use common::*;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
-use wstx_bandpicture::feed_session::BROKER_HOST;
-use wstx_bandpicture::OperatingMode;
+use wsjt_rust_bandpicture::feed_session::BROKER_HOST;
+use wsjt_rust_bandpicture::OperatingMode;
 
 /// An MQTT client of the tests over TLS.
 struct Client {
@@ -252,10 +252,10 @@ fn reader_gives_the_hand_made_report_and_refuses_anything_else() {
 fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     let simulator: SocketAddr = "127.0.0.1:1883".parse().expect("an address");
     let filter = "pskr/filter/v2/+/+/HB9BLA/+/#";
-    let witness = Witness::subscribe(simulator, "wstx-front-witness", filter);
+    let witness = Witness::subscribe(simulator, "wsjt-rust-front-witness", filter);
     let front = tls_front_of(simulator);
     let mut client = Client::open(front.address, BROKER_HOST).expect("accepted");
-    client.send(&connect("wstx-front-test"));
+    client.send(&connect("wsjt-rust-front-test"));
     assert_eq!(client.next(), Some((0x20, vec![0, 0])));
     client.send(&subscribe(filter));
     assert_eq!(client.next(), Some((0x90, vec![0, 7, 0])));

@@ -1,7 +1,7 @@
 //! TC-003-003: the files of the BrowserPage coded with gzip where the request selects it, and
 //! every other answer without a coding ('CL-003-09').
 
-use wstx_ui::{PageFile, PAGE_FILES};
+use wsjt_rust_ui::{PageFile, PAGE_FILES};
 
 use crate::common::gzip::gunzip;
 use crate::common::link::{assert_answer_headers, TestLink};

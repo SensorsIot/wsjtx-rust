@@ -1,8 +1,8 @@
 //! The counts of the QSO in progress: when Auto leaves its other station ('CL-097-04',
 //! 'CL-097-06') and when it moves the Tx offset between unanswered calls ('CL-097-05').
 
-use wstx_ranking::RankedMessage;
-use wstx_settings::{AutoKeys, LeaveMode};
+use wsjt_rust_ranking::RankedMessage;
+use wsjt_rust_settings::{AutoKeys, LeaveMode};
 
 use crate::port::{LeaveCount, LeaveReason};
 

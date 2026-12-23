@@ -1,6 +1,6 @@
 //! The bands of a station by the shack's working frequencies and the radio's ranges ('CL-008-11').
 
-use wstx_settings::{OperatingMode, WorkingFrequency};
+use wsjt_rust_settings::{OperatingMode, WorkingFrequency};
 
 use crate::values::{BandOffer, FrequencyRange};
 

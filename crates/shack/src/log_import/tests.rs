@@ -1,8 +1,8 @@
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use wstx_settings::{Json, RadioChoice, StationLetter};
-use wstx_ui::{ActAnswer, Features, ShackAct};
+use wsjt_rust_settings::{Json, RadioChoice, StationLetter};
+use wsjt_rust_ui::{ActAnswer, Features, ShackAct};
 
 use super::{integer, is_upload_id, LogImportAnswer, LogImportPart, LogImportRequest, LogUpload};
 use crate::operator_link::{Answered, UiAct, UiChange, UisSeam};

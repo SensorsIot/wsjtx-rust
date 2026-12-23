@@ -10,8 +10,8 @@ use common::flex::flex_choice;
 use common::radio::COM4;
 use common::{cat_choice, level, power, Event, Setup, World, A};
 use settings::{assert_taken, Bench, ShackState};
-use wstx_radiocontroller::{HamlibExchange, RadioControllerSettings};
-use wstx_settings::{SettingChange, SettingsConnection, SettingsRequest};
+use wsjt_rust_radiocontroller::{HamlibExchange, RadioControllerSettings};
+use wsjt_rust_settings::{SettingChange, SettingsConnection, SettingsRequest};
 
 /// The settings before anything was kept, with the rigs the radio controller gives them.
 fn first_settings() -> Bench {

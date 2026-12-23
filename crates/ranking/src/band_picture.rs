@@ -1,8 +1,8 @@
-//! WstxBandPicture: the definitions that cross Ranking::bandPicturePort.
+//! WsjtRustBandPicture: the definitions that cross Ranking::bandPicturePort.
 
 use crate::qso::QSOExchange;
 
-/// WstxBandPicture::DecodedMessage.
+/// WsjtRustBandPicture::DecodedMessage.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecodedMessage {
     /// Message::content.
@@ -29,7 +29,7 @@ pub struct DecodedMessage {
     pub for_rx_frequency: bool,
 }
 
-/// WstxBandPicture::MessageFamily.
+/// WsjtRustBandPicture::MessageFamily.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MessageFamily {
     /// freeText.
@@ -54,7 +54,7 @@ pub enum MessageFamily {
     EuVhf,
 }
 
-/// WstxBandPicture::PayloadFields.
+/// WsjtRustBandPicture::PayloadFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PayloadFields {
     /// FreeTextFields.
@@ -75,21 +75,21 @@ pub enum PayloadFields {
     EuVhf(EuVHFFields),
 }
 
-/// WstxBandPicture::FreeTextFields.
+/// WsjtRustBandPicture::FreeTextFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FreeTextFields {
     /// value.
     pub value: String,
 }
 
-/// WstxBandPicture::TelemetryFields.
+/// WsjtRustBandPicture::TelemetryFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TelemetryFields {
     /// value.
     pub value: String,
 }
 
-/// WstxBandPicture::StandardFields.
+/// WsjtRustBandPicture::StandardFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StandardFields {
     /// toCallsign.
@@ -102,7 +102,7 @@ pub struct StandardFields {
     pub exchange: QSOExchange,
 }
 
-/// WstxBandPicture::RTTYRoundupFields.
+/// WsjtRustBandPicture::RTTYRoundupFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RTTYRoundupFields {
     /// tu.
@@ -119,7 +119,7 @@ pub struct RTTYRoundupFields {
     pub exchange: QSOExchange,
 }
 
-/// WstxBandPicture::DXpeditionFields.
+/// WsjtRustBandPicture::DXpeditionFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DXpeditionFields {
     /// firstCallsign.
@@ -132,7 +132,7 @@ pub struct DXpeditionFields {
     pub report_db: i32,
 }
 
-/// WstxBandPicture::FieldDayFields.
+/// WsjtRustBandPicture::FieldDayFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FieldDayFields {
     /// toCallsign.
@@ -149,7 +149,7 @@ pub struct FieldDayFields {
     pub section: String,
 }
 
-/// WstxBandPicture::NonstandardFields.
+/// WsjtRustBandPicture::NonstandardFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NonstandardFields {
     /// fullCallsign.
@@ -164,7 +164,7 @@ pub struct NonstandardFields {
     pub roger_word: String,
 }
 
-/// WstxBandPicture::EuVHFFields.
+/// WsjtRustBandPicture::EuVHFFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EuVHFFields {
     /// toCallsign.
@@ -181,7 +181,7 @@ pub struct EuVHFFields {
     pub locator: String,
 }
 
-/// WstxBandPicture::CallsignField.
+/// WsjtRustBandPicture::CallsignField.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CallsignField {
     /// callsignKind.
@@ -194,7 +194,7 @@ pub struct CallsignField {
     pub hash_value: Option<u32>,
 }
 
-/// WstxBandPicture::CallsignFieldKind.
+/// WsjtRustBandPicture::CallsignFieldKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 pub enum CallsignFieldKind {

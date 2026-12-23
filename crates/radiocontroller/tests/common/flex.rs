@@ -5,12 +5,12 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     AudioPacket, FlexCommand, FlexCommandFailure, FlexPlace, FlexReport, FlexSessionSeam,
     FlexSetup, FrequencyRange, RadioAbility, RadioMode, SessionEnd,
 };
-use wstx_settings::{RadioChoice, RadioKind};
-use wstx_shacktime::TimeOfDayMs;
+use wsjt_rust_settings::{RadioChoice, RadioKind};
+use wsjt_rust_shacktime::TimeOfDayMs;
 
 use super::radio::{range, LSB};
 use super::{Clock, Event, Events};

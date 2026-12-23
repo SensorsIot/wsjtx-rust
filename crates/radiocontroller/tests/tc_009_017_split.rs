@@ -5,10 +5,10 @@ mod common;
 
 use common::radio::{Does, USB_DATA, X};
 use common::{Setup, World, A, DIAL_20M_FT8};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     ExchangeFailure, HaltCause, HamlibExchange, RadioNotReady, SplitOperation,
 };
-use wstx_transmit::TransmitterUse::ForMessage;
+use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
 /// A Tx offset whose shift is SHIFT_HZ.
 const TX_OFFSET_HZ: f64 = 2400.0;

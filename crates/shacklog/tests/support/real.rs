@@ -11,8 +11,8 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::rc::Rc;
 
-use wstx_settings as st;
-use wstx_shacktime as sh;
+use wsjt_rust_settings as st;
+use wsjt_rust_shacktime as sh;
 
 use super::SharedMs;
 
@@ -247,7 +247,7 @@ impl RealSettings {
 #[derive(Clone)]
 pub struct RealSettingsPort(pub Rc<RealSettings>);
 
-impl wstx_shacklog::SettingsSeam for RealSettingsPort {
+impl wsjt_rust_shacklog::SettingsSeam for RealSettingsPort {
     fn callsign(&self) -> String {
         self.0.values(|v| v.callsign.clone())
     }

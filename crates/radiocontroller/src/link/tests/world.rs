@@ -5,13 +5,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use wstx_receive::AudioBlock;
-use wstx_settings::{
+use wsjt_rust_receive::AudioBlock;
+use wsjt_rust_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SplitOperation, StationLetter,
     WorkingFrequency,
 };
-use wstx_shacktime::TimeOfDayMs;
-use wstx_transmit::{
+use wsjt_rust_shacktime::TimeOfDayMs;
+use wsjt_rust_transmit::{
     AudioEnded, AudioStarted, PassedTimeMs, PassedTimeSeam, RequestTransmitter, TransmitterRefusal,
     TransmitterRefused, TransmitterUse,
 };
@@ -204,7 +204,7 @@ impl HamlibSeam for Fake {
     fn rigs(&self) -> Vec<RegisteredRig> {
         vec![RegisteredRig {
             model: RigModel(1),
-            rig: wstx_settings::HamlibRig {
+            rig: wsjt_rust_settings::HamlibRig {
                 manufacturer: "Maker".to_owned(),
                 model_name: "Radio 1".to_owned(),
                 on_serial_port: true,

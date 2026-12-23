@@ -1,8 +1,8 @@
 //! The six messages of a QSO ('CL-010-12').
 
-use wstx_bandpicture::{QSOExchange, QSOExchangeKind};
-use wstx_receive::{pack_text, HashedCallsignTable, MessageFamily};
-use wstx_settings::Activity;
+use wsjt_rust_bandpicture::{QSOExchange, QSOExchangeKind};
+use wsjt_rust_receive::{pack_text, HashedCallsignTable, MessageFamily};
+use wsjt_rust_settings::Activity;
 
 #[cfg(test)]
 mod tests;

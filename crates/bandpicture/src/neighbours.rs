@@ -1,6 +1,6 @@
 //! The definitions of Receive, the QSO and the settings that cross the ports of BandPicture.
 
-/// WstxReceive::PeriodDecoded.
+/// WsjtRustReceive::PeriodDecoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PeriodDecoded {
     /// periodStartMs.
@@ -17,11 +17,11 @@ pub struct PeriodDecoded {
     pub decoded_late: bool,
 }
 
-/// WstxReceive::NewSource.
+/// WsjtRustReceive::NewSource.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NewSource;
 
-/// WstxQSO::QSO::Activity.
+/// WsjtRustQSO::QSO::Activity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Activity {
     /// none.
@@ -42,7 +42,7 @@ pub enum Activity {
     Hound,
 }
 
-/// WstxQSO::QSOExchange.
+/// WsjtRustQSO::QSOExchange.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct QSOExchange {
     /// exchangeKind.
@@ -53,7 +53,7 @@ pub struct QSOExchange {
     pub numeric_value: Option<i32>,
 }
 
-/// WstxQSO::QSOExchangeKind.
+/// WsjtRustQSO::QSOExchangeKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum QSOExchangeKind {
     /// blank.
@@ -70,7 +70,7 @@ pub enum QSOExchangeKind {
     Serial,
 }
 
-/// WstxSettings::OperatingMode.
+/// WsjtRustSettings::OperatingMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperatingMode {
     /// ft8.

@@ -15,7 +15,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 /// The statuses of RFC 9110 (15.4) whose Location a client may follow by itself to the answer.
 const REDIRECTS: [i64; 5] = [301, 302, 303, 307, 308];

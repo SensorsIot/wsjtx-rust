@@ -1,10 +1,10 @@
-package WstxStationRequirements {
+package WsjtRustStationRequirements {
     doc /* The rules of a station and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
 
     requirement <'CL-024-06'> 'The activity in force' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST keep activityInForce as the contest selected for the shack or its
              own specialActivity gives it; its QSO and its receive are bound to it, so that
              receive decodes under it also without a QSO.
@@ -26,7 +26,7 @@ package WstxStationRequirements {
     }
 
     verification <'TC-024-015'> 'The activity in force kept' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 1; }
         enum def ActivitySource {
             enum configActivity; enum houndNamed; enum contestActivity;
@@ -46,7 +46,7 @@ package WstxStationRequirements {
     }
 
     requirement <'CL-081-01'> 'What switches Auto off, and what the QSO gets then' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST keep whether Auto is on (autoOn): on from the operator's SetAuto
              with on true, off from his SetAuto with on false and from an emergency halt, and off
              at its start; and at his switch off end the CQ and a QSO that is not started.
@@ -75,7 +75,7 @@ package WstxStationRequirements {
     }
 
     verification <'TC-039-033'> 'Every cause of Auto off, with what the QSO gets' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 1; }
         enum def OffCause { enum bySetAutoOff; enum byEmergencyHalt; }
         enum def OffHolding { enum notStartedQSO; enum noQSO; enum startedQSO; }
@@ -90,7 +90,7 @@ package WstxStationRequirements {
     }
 
     requirement <'CL-063-03'> 'The operating strategy of a station' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST always have exactly one operating strategy of those the settings
              hold (selectedStrategy), and take the operator's choice of another
              (SetOperatingStrategy via strategySelectionPort).
@@ -114,7 +114,7 @@ package WstxStationRequirements {
     }
 
     verification <'TC-039-032'> 'An operating strategy selected, not selected and in force again' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 1; }
         enum def StrategyNamed { enum heldStrategy; enum selectedOne; enum unknownName; }
         enum def StrategyMoment {
@@ -137,7 +137,7 @@ package WstxStationRequirements {
     }
 
     requirement <'CL-008-07'> 'Band and OperatingMode selected' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         doc /* When the operator asks the station for another OperatingMode (SetOperatingMode via
              operatingModePort), the station MUST make it its operatingMode at once and update
              its StationRecord ('CL-045-01'), unless 'CL-119-09' refuses it.
@@ -161,7 +161,7 @@ package WstxStationRequirements {
     }
 
     verification <'TC-009-005'> 'A selection of band or OperatingMode' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 1; }
         enum def Selected { enum otherOperatingMode; enum sameOperatingMode; enum band; }
         enum def AtSelection {
@@ -179,7 +179,7 @@ package WstxStationRequirements {
     }
 
     requirement <'CL-045-01'> 'The station\'s state kept and taken up' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST keep its state in its StationRecord at each change of a value the
              record keeps, and start with what the record keeps, as 'CL-045-04' says for the
              shack and its stations.
@@ -218,7 +218,7 @@ package WstxStationRequirements {
     }
 
     verification <'TC-045-001'> 'The station\'s state kept at each change and taken up' {
-        subject station : WstxShack::OwnStation;
+        subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 1; }
         enum def RecordOf { enum noRecord; enum ownLetter; enum otherLetterOnly; }
         enum def ChangedValue {

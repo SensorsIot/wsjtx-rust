@@ -5,7 +5,7 @@
 //! format and the encoding of the samples are the part's. Each stream runs on a thread of its own
 //! and no operation waits. A stream ends when it is dropped.
 
-use wstx_shacktime::TimeOfDayMs;
+use wsjt_rust_shacktime::TimeOfDayMs;
 
 use crate::limits::output_limits;
 
@@ -54,7 +54,7 @@ pub struct NativeBuffer {
     pub discontinuity: bool,
 }
 
-/// WstxRadioController::AudioPacket.
+/// WsjtRustRadioController::AudioPacket.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioPacket {
     /// samples: those of every channel of a frame, then those of the next frame, on full scale 1;
@@ -210,8 +210,8 @@ pub trait AudioOutputSeam {
 pub trait AudioOutputStream {
     /// How it stands.
     fn state(&mut self) -> AudioOutputState;
-    /// WstxRadioController::AudioFrames as the AudioEndpoint takes them: the bytes of whole frames
-    /// in the format `state` gave with Open. They follow what was written before. The radio
+    /// WsjtRustRadioController::AudioFrames as the AudioEndpoint takes them: the bytes of whole
+    /// frames in the format `state` gave with Open. They follow what was written before. The radio
     /// controller writes only while it is open.
     ///
     /// Float32 takes a sample as it is, on full scale 1. For Pcm16, Pcm24 and Pcm32 the sample is

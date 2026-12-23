@@ -5,9 +5,9 @@
 //! QSO, and before the second in which it ends. It is judged by the end of the QSO ('CL-124-02',
 //! 'CL-124-03').
 
-use wstx_settings::StationLetter::A;
-use wstx_settings::{CreateEntry, SettingsCollection, WantedEntry};
-use wstx_ui::{ShackAct, ShackValue, ShackValueName};
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{CreateEntry, SettingsCollection, WantedEntry};
+use wsjt_rust_ui::{ShackAct, ShackValue, ShackValueName};
 
 use crate::common::program::{taken, RadioSetup, Start, TestProgram, OTHER, PERIOD_MS};
 use crate::common::TestFolder;

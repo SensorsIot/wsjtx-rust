@@ -10,16 +10,16 @@ use std::io;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
-use wstx_bandpicture::StationStatus;
-use wstx_settings::{CabrilloHeader, Contest, UDPTarget};
-use wstx_shacktime::CurrentTimeMs;
+use wsjt_rust_bandpicture::StationStatus;
+use wsjt_rust_settings::{CabrilloHeader, Contest, UDPTarget};
+use wsjt_rust_shacktime::CurrentTimeMs;
 
 use crate::port::{
     ADIFFile, CabrilloFile, CabrilloRefused, ImportRefused, ImportResult, LogAgainAnswer, QSOKept,
     ShackLogValue,
 };
 
-/// ShackLog::settingsPort (~WstxSettings::SettingsPort), connection shackLogSettings. The shack
+/// ShackLog::settingsPort (~WsjtRustSettings::SettingsPort), connection shackLogSettings. The shack
 /// log reads each value when it needs it; of their changes it is told only that of udpTargets
 /// (ShackLog::udp_targets_changed) and those of selectedContest and contestSelectedAt
 /// (ShackLog::contest_selection_changed).
@@ -40,7 +40,7 @@ pub trait SettingsSeam {
     fn contest_selected_at(&self) -> Option<String>;
 }
 
-/// The attributes of ShackLog the shack binds to its stations (WstxShack::Shack, the binds of
+/// The attributes of ShackLog the shack binds to its stations (WsjtRustShack::Shack, the binds of
 /// shackLog). The shack log reads them when it needs them and is told no change of them.
 /// ShackLog::shackInService is no value here: its two turns come as
 /// ShackLog::shack_in_service_turns_true and ShackLog::shack_in_service_turns_false.
@@ -49,14 +49,14 @@ pub trait ShackSeam {
     fn auto_on_at_stations(&self) -> Vec<bool>;
 }
 
-/// ShackLog::stationReportsPort (~WstxBandPicture::StationReportsPort), its attribute; its items
-/// come to ShackLog as wstx_bandpicture::ShackLogSeam.
+/// ShackLog::stationReportsPort (~WsjtRustBandPicture::StationReportsPort), its attribute; its
+/// items come to ShackLog as wsjt_rust_bandpicture::ShackLogSeam.
 pub trait StationReportsSeam {
     /// StationReportsPort::stationStatus of every station of the shack, one each.
     fn station_statuses(&self) -> Vec<StationStatus>;
 }
 
-/// ShackLog::shackTimePort (~WstxShackTime::ShackTimePort), connection shackLogShackTime. It
+/// ShackLog::shackTimePort (~WsjtRustShackTime::ShackTimePort), connection shackLogShackTime. It
 /// dates a record's 'created_timestamp' and 'lotw_qslsdate' and nothing else.
 pub trait ShackTimeSeam {
     /// ShackTimePort::currentTimeMs, read now.
@@ -135,8 +135,9 @@ pub enum StoreError {
     Failed(io::Error),
 }
 
-/// The UDP of the PC, by which the externalLogMessages connection (WstxShackLog::ExternalLogLink)
-/// reaches each UDPTarget. The product fills it with an OperatingSystemUdp.
+/// The UDP of the PC, by which the externalLogMessages connection
+/// (WsjtRustShackLog::ExternalLogLink) reaches each UDPTarget. The product fills it with an
+/// OperatingSystemUdp.
 pub trait UdpSeam {
     /// Begins to open a link to one UDPTarget and gives the opening, without waiting for the
     /// network. The opening may already have ended when the call returns; the shack log asks it
@@ -198,7 +199,7 @@ pub enum MulticastInterface {
     V6Index(u32),
 }
 
-/// The running of TQSL by the lotwUpload connection (WstxShackLog::LoTWUploadLink). The product
+/// The running of TQSL by the lotwUpload connection (WsjtRustShackLog::LoTWUploadLink). The product
 /// fills it with an OperatingSystemTqsl.
 pub trait TqslSeam {
     /// Starts TQSL and gives its process without waiting for it. An error: TQSL could not be
@@ -251,9 +252,9 @@ pub struct FileNotWritten {
     pub error: io::Error,
 }
 
-/// The PC's random source, from which the shack log draws the 'app_wstxrust_contact_id' of a
+/// The PC's random source, from which the shack log draws the 'app_wsjtrust_contact_id' of a
 /// record added by a log import ('CL-010-18'). The product fills it with
-/// wstx_settings::OperatingSystemRandom.
+/// wsjt_rust_settings::OperatingSystemRandom.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely.
     fn random_u32(&mut self) -> u32;

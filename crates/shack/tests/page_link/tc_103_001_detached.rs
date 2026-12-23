@@ -3,7 +3,7 @@
 //! runs of the shack's PC are in tests/program; `otherPC`, `phone` and `reopened` are manual, as
 //! they need another device or a visible desktop.
 
-use wstx_settings::Json;
+use wsjt_rust_settings::Json;
 
 use crate::browser::{member, object, string};
 use crate::LinkedPage;

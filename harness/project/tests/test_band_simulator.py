@@ -212,7 +212,7 @@ class Command(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
 
     def config(self, folder=None, command=sys.executable, script="import sys; sys.exit(1)",
-               environment=(("WSTX_TEST_BAND_PLAY", "{play}"),)):
+               environment=(("WSJT_RUST_TEST_BAND_PLAY", "{play}"),)):
         folder = Path(folder or self.dir.name)
         folder.mkdir(exist_ok=True)
         server = folder / "server.py"
@@ -240,7 +240,7 @@ class Command(unittest.TestCase):
 
     def reporting(self, *lines):
         """A command that checks it has cargo's runner, writes these lines to the report and fails."""
-        return ("import os, sys; print(os.environ['WSTX_TEST_BAND_PLAY']); runner = [v for k, v in os.environ.items()"
+        return ("import os, sys; print(os.environ['WSJT_RUST_TEST_BAND_PLAY']); runner = [v for k, v in os.environ.items()"
                 " if k.startswith('CARGO_TARGET_') and k.endswith('_RUNNER')]; assert runner, 'no runner';"
                 f" open(os.environ[{tool.REPORT!r}], 'a').write({''.join(line + chr(10) for line in lines)!r});"
                 " sys.exit(101)")
@@ -283,8 +283,7 @@ class Command(unittest.TestCase):
 class RealRadio(Command):
     def test_a_setting_that_points_the_tests_at_the_real_radio_is_refused(self):
         marker = Path(self.dir.name) / "ran.txt"
-        for name in ("WSTX_TEST_RADIO_PORT", "WSTX_TEST_IC7300_PLAY", "wstx_test_radio_baud",
-                     "WSJT_RUST_TEST_RADIO_PORT", "WSJT_RUST_TEST_IC7300_PLAY", "wsjt_rust_test_radio_baud"):
+        for name in ("WSJT_RUST_TEST_RADIO_PORT", "WSJT_RUST_TEST_IC7300_PLAY", "wsjt_rust_test_radio_baud"):
             with self.subTest(name=name):
                 config = self.config(environment=((name, "COM3"),))
                 r = self.run_tool(config, "band", "--", sys.executable, "-c", f"open({str(marker)!r}, 'w')")
@@ -296,8 +295,7 @@ class RealRadio(Command):
         code = "import os; print(sorted(k for k in os.environ if 'TEST_RADIO' in k.upper() or 'TEST_IC7300' in k.upper()))"
         r = subprocess.run([sys.executable, str(TOOL), "--config", str(self.config()), "band", "--", sys.executable, "-c", code],
                            capture_output=True, text=True, timeout=120,
-                           env={**os.environ, "WSTX_TEST_RADIO_PORT": "COM3", "WSTX_TEST_IC7300_PLAY": "{codec}",
-                                "WSJT_RUST_TEST_RADIO_PORT": "COM3", "WSJT_RUST_TEST_IC7300_PLAY": "{codec}"})
+                           env={**os.environ, "WSJT_RUST_TEST_RADIO_PORT": "COM3", "WSJT_RUST_TEST_IC7300_PLAY": "{codec}"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("[]", r.stdout)
 

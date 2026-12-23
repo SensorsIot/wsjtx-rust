@@ -1,10 +1,10 @@
-package WstxShackLogRequirements {
+package WsjtRustShackLogRequirements {
     doc /* The rules of the shack log and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
 
     requirement <'CL-010-21'> 'A contest\'s QSOs exported as a Cabrillo file' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* When the operator or an agent asks for it (ExportCabrillo via logFilePort), the
              shack log MUST give the QSOs of a contest since its latest selection as one
              Cabrillo file, as WSJT-X's Export Cabrillo writes it, with the header the shack's
@@ -65,7 +65,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def CabrilloQSO {
             enum hfSinceSelection; enum vhfBand; enum beforeSelection; enum otherContest;
@@ -88,10 +88,11 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-010-23'> 'The shack log kept whole' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST keep every record of the shack's stations whole, in the order
-             it took them, in its log file in the settings' runDirectory, from one run of the shack
-             to the next, and give its readers the records as they are (records).
+             it took them, in its log file in the settings' runDirectory (LogFile::fileName), from
+             one run of the shack to the next, and give its readers the records as they are
+             (records).
              At the shack's start the shack log reads the file before it takes anything else; what
              comes meanwhile is taken after the read, in the order it came. An ExportLog, an
              ExportCabrillo and a LogAgain among it are answered before the first change is
@@ -100,9 +101,9 @@ package WstxShackLogRequirements {
              system answers that the file or its directory does not exist: the shack log starts
              empty. Every other failure, a directory that
              stands there but cannot be read among them, is readError, and so is a file that is not
-             as the shack log keeps it, one with an 'app_wstxrust_contact_id' twice among them: the
+             as the shack log keeps it, one with an 'app_wsjtrust_contact_id' twice among them: the
              shack's start ends ('CL-005-09'), and the file is left as it is.
-             The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
+             The shack log has one record for each 'app_wsjtrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
              marks it sent ('CL-010-33').
@@ -134,9 +135,9 @@ package WstxShackLogRequirements {
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
              ADIF file (ADIFFile): the line "ADIF Export", then one line for each of the fields
              adif_ver 3.1.8, created_timestamp (the UTC of the shack time of the export, YYYYMMDD
-             HHMMSS), programid WSTXRUST and programversion (the version of the program), then
+             HHMMSS), programid WSJTRUST and programversion (the version of the program), then
              "<eoh>", every line ending with a line feed; then each record as its fields from call
-             to 'eqsl_qslrdate' in the order of ShackLogRecord, then 'app_wstxrust_contact_id'. A
+             to 'eqsl_qslrdate' in the order of ShackLogRecord, then 'app_wsjtrust_contact_id'. A
              field is "<", its name in lower case, ":", the length of its value in characters, ">"
              and the value, with no type indicator. call, gridsquare, mode, 'rst_sent', 'rst_rcvd',
              'qso_date', 'time_on', 'qso_date_off', 'time_off', band, freq and 'station_callsign'
@@ -168,7 +169,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def LogUse {
             enum readByRanking; enum exported; enum recordAdded; enum logImport;
@@ -200,12 +201,12 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-010-04'> 'QSOs kept in the shack log' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST take every CompletedQSO a station's QSO hands it, at once and
              always, without a question to the operator, keep it as one record, pass each record
              kept on once ('CL-112-05'), and say what became of each: a QSOKept when it is kept, an
              entry in notLoggedQSOs when its write met a write error ('CL-010-23').
-             The CompletedQSOs are written in the order taken. One whose 'app_wstxrust_contact_id'
+             The CompletedQSOs are written in the order taken. One whose 'app_wsjtrust_contact_id'
              a record has adds nothing and gives no QSOKept and no entry. This is judged when its
              turn to be written comes: a QSO handed again while its first still waits adds nothing
              once the first is kept, and is written when the first met a write error.
@@ -240,7 +241,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-011-001'> 'A completed QSO kept once' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def QSOIdentity { enum newToLog; enum inShackLog; }
         enum def Writing {
@@ -262,7 +263,7 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-010-18'> 'The shack log updated from a file' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* When the operator or an agent asks for a log import of another log program's ADIF
              file (LogImport via logFilePort), the shack log MUST take the file's QSOs so that
              each QSO stands in it once (ImportResult, ImportRefused, LogLimits).
@@ -300,7 +301,7 @@ package WstxShackLogRequirements {
              to 32 letters, digits and "-"; a signal report at most 16 characters; a date a day
              of the calendar from 1930 on; a time HHMM or HHMMSS; band and 'prop_mode' of their
              ADIF enumerations in either case; freq, 'freq_rx' and 'tx_pwr' positive decimals;
-             'app_wstxrust_contact_id' a UUID once in lower case; every other field as
+             'app_wsjtrust_contact_id' a UUID once in lower case; every other field as
              ShackLogRecord says. 'comment', name, 'sat_name' and 'sat_mode' take any value that
              is not faulty.
              ADIFault names bytes that are not UTF-8 first, as unsupportedCharacter without a
@@ -311,13 +312,13 @@ package WstxShackLogRequirements {
              fields: a faulty field and a missing one can both apply, and the faulty one is
              named. A last record without "<eor>" is named malformed, also when it lacks one of these
              fields. Every field ShackLogRecord does not name is left out and is no fault. An empty
-             value is an absent field. An 'app_wstxrust_contact_id' is kept in lower case.
+             value is an absent field. An 'app_wsjtrust_contact_id' is kept in lower case.
              Values are kept as written.
-             A record is present when its 'app_wstxrust_contact_id' is in the shack log or was
+             A record is present when its 'app_wsjtrust_contact_id' is in the shack log or was
              added before it from this file, or when such a record has the same callsign without
              regard to letter case, the same effective band, the same ADIF mode ('CL-010-04') and
              a start at most LogLimits::consolidationSeconds from its own. When several are so
-             present, the one with its 'app_wstxrust_contact_id' takes its confirmation, else the
+             present, the one with its 'app_wsjtrust_contact_id' takes its confirmation, else the
              first of them in the order of the shack log, the records added from this file after
              the others. A time without seconds starts at second 0. An unknown band equals only
              an unknown band.
@@ -326,7 +327,7 @@ package WstxShackLogRequirements {
              not, the present record takes the status and, where the file gives them, its date
              and its via. A confirmation is never taken away or lowered.
              Every other record is added at the end, in the order of the file, with a new
-             'app_wstxrust_contact_id', a UUID, when it has none, and with 'lotw_qsl_sent' N when
+             'app_wsjtrust_contact_id', a UUID, when it has none, and with 'lotw_qsl_sent' N when
              it has none ('CL-010-33').
              The records added and those whose confirmation changed are kept in one change
              ('CL-010-23').
@@ -341,7 +342,7 @@ package WstxShackLogRequirements {
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @LeftOpen {
             what = "the longest field name the shack log takes, at least the longest it writes "
-                + "itself, 'app_wstxrust_contact_id' (23 characters): a limit that guards memory";
+                + "itself, 'app_wsjtrust_contact_id' (23 characters): a limit that guards memory";
         }
         @CoderChoice { what = "when autoOn is judged"; }
         @CoderChoice {
@@ -351,7 +352,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def ImportContent {
             enum presentRecords; enum newRecords; enum presentInFile; enum severalPresent;
@@ -367,7 +368,7 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-010-33'> 'The QSOs uploaded to LoTW at the shack\'s end' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* At the shack's end the shack log MUST upload every record not yet sent to LoTW
              (lotwUpload), mark the records of each upload TQSL takes as sent, keep every other
              not yet sent for the next end of the shack, and say why an upload failed
@@ -419,7 +420,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def UploadEnd {
             enum exitCode0; enum exitCode8or9; enum otherExitCode; enum noTQSL; enum timeLimit;
@@ -433,7 +434,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-011-030'> 'TQSL found, run and ended at the shack\'s end' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 3; }
         enum def TQSLFound { enum byPath; enum bySearchPath; enum notFound; }
         enum def TQSLEnd { enum exitZero; enum otherExitCode; enum noEnd; }
@@ -446,7 +447,7 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-085-03'> 'The contest serial' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST keep the contest serial the shack transmits next, one for the
              shack and all its stations, and give it to every station's QSO (nextContestSerial via
              completedQSOPort).
@@ -462,7 +463,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-085-007'> 'The contest serial counted' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def SerialGiven {
             enum noneSent {
@@ -503,7 +504,7 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-112-05'> 'A logged QSO given to the external log' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST give the external log each record it keeps of a CompletedQSO,
              once, when it is kept; give it again the last record of a station when the operator
              asks with Log again in that station's controls; and give it each DX call a click in
@@ -518,7 +519,7 @@ package WstxShackLogRequirements {
              Over the externalLogMessages connection each record goes as QSO Logged and then
              Logged ADIF, under the Id of the station whose QSO it is, to each open UDPTarget that
              selects them (ExternalLogLink::loggedFields, 'CL-040-01'); Logged ADIF names the
-             program WSTXRUST in its header.
+             program WSJTRUST in its header.
              The shack takes no command from the external log. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/MessageClient.cpp qso_logged "
@@ -530,7 +531,7 @@ package WstxShackLogRequirements {
                 + "completion ('CL-112-05').";
         }
         @DiffersFromSource {
-            what = "WSJT-X names WSJT-X as programid of Logged ADIF; the shack names WSTXRUST "
+            what = "WSJT-X names WSJT-X as programid of Logged ADIF; the shack names WSJTRUST "
                 + "('CL-112-05').";
         }
         @DiffersFromSource {
@@ -541,7 +542,7 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-040-01'> 'The links to the external logs' {
-        subject link : WstxShackLog::ExternalLogLink;
+        subject link : WsjtRustShackLog::ExternalLogLink;
         doc /* While the shack is in service (shackInService, 'CL-005-09'), the
              externalLogMessages connection MUST keep a link to every enabled UDPTarget of the
              settings, send each the messages of the WSJT-X UDP protocol it selects of Heartbeat,
@@ -612,8 +613,8 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-012-001'> 'The UDPTargets\' links carried over UDP' {
-        subject link : WstxShackLog::ExternalLogLink;
-        in ref shackLog : WstxShackLog::ShackLog;
+        subject link : WsjtRustShackLog::ExternalLogLink;
+        in ref shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 3; }
         enum def UDPTargetAddress { enum unicast; enum multicastV4; enum multicastV6; }
         enum def InterfaceGiven {
@@ -637,8 +638,8 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-012-030'> 'What each UDPTarget gets and when' {
-        subject link : WstxShackLog::ExternalLogLink;
-        in ref shackLog : WstxShackLog::ShackLog;
+        subject link : WsjtRustShackLog::ExternalLogLink;
+        in ref shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def Selection { enum allMessages; enum statusAndClose; }
         enum def LinkTrigger {
@@ -673,7 +674,7 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-040-07'> 'The Status of each station' {
-        subject link : WstxShackLog::ExternalLogLink;
+        subject link : WsjtRustShackLog::ExternalLogLink;
         doc /* While the shack is in service ('CL-040-01'), the externalLogMessages connection
              MUST give each open UDPTarget that selects Status the Status of each station
              (stationStatus via stationReportsPort), when its link opens and whenever a value of
@@ -709,8 +710,8 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-012-007'> 'The Status of each station sent' {
-        subject link : WstxShackLog::ExternalLogLink;
-        in ref shackLog : WstxShackLog::ShackLog;
+        subject link : WsjtRustShackLog::ExternalLogLink;
+        in ref shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def StatusTrigger { enum valueChanged; enum sameValues; enum linkOpens; }
         enum def DXCallSource { enum noneYet; enum clicked; enum qsoOther; enum clickedAfterQSO; }
@@ -721,7 +722,7 @@ package WstxShackLogRequirements {
         in dxCallSource : DXCallSource default DXCallSource::clicked {
             ref :> link.shackLog.dxCallGiven;
             ref :> link.shackLog.stationStatus.otherCallsign; }
-        in activity : WstxQSO::QSO::Activity default WstxQSO::QSO::Activity::none {
+        in activity : WsjtRustQSO::QSO::Activity default WsjtRustQSO::QSO::Activity::none {
             ref :> link.shackLog.stationStatus.activityInForce; }
         in stations : StationsRunning default StationsRunning::oneStation {
             ref :> link.shackLog.stationStatus; }
@@ -729,7 +730,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-112-005'> 'A logged QSO sent as QSO Logged and Logged ADIF' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def ExchangeFields { enum noExchange; enum both; enum sentOnly; }
         enum def RecordFields { enum complete; enum sparse; }
@@ -748,7 +749,7 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-040-04'> 'Each decoded message sent once' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST send each decoded message a station's band picture gives it
              (stationDecode via stationReportsPort) once, as Decode, over the externalLogMessages
              connection to each open UDPTarget that selects Decode ('CL-040-01'), and never
@@ -769,7 +770,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-112-003'> 'Each decoded message sent once as a Decode' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def DecodeGiven { enum ft8; enum ft4; enum lowConfidence; enum twoStations; }
         enum def DecodeMoment { enum afterHold; enum withinHold; }
@@ -785,7 +786,7 @@ package WstxShackLogRequirements {
     }
 
     requirement <'CL-040-10'> 'Clear on a band change' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST send Clear once for each DecodesCleared a station's band picture
              gives it (decodesCleared via stationReportsPort), over the externalLogMessages
              connection to each open UDPTarget that selects Clear, under the station's Id
@@ -804,7 +805,7 @@ package WstxShackLogRequirements {
     }
 
     verification <'TC-012-010'> 'Clear sent on a band change' {
-        subject shackLog : WstxShackLog::ShackLog;
+        subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def ClearTrigger { enum bandChanged; enum decodeOnly; }
         in trigger : ClearTrigger default ClearTrigger::bandChanged {

@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 /// The ContestFile the program's directory holds.
 fn kept_file(bench: &Bench) -> KeptRead {

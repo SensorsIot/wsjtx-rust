@@ -8,8 +8,8 @@ mod support;
 
 use support::adif::*;
 use support::*;
-use wstx_settings::{contest_table, SettingChange};
-use wstx_shacklog::*;
+use wsjt_rust_settings::{contest_table, SettingChange};
+use wsjt_rust_shacklog::*;
 
 fn bench() -> Bench {
     let mut b = Bench::with_real_neighbours(vec![

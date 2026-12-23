@@ -1,8 +1,8 @@
 //! The definitions that cross the ports of ManualSelector.
 
-use wstx_ranking::RankedMessage;
+use wsjt_rust_ranking::RankedMessage;
 
-/// WstxManualSelector::StationChosen.
+/// WsjtRustManualSelector::StationChosen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StationChosen {
     /// rankedMessage.
@@ -11,14 +11,14 @@ pub struct StationChosen {
     pub cq_directive_confirmed: bool,
 }
 
-/// WstxManualSelector::NotForStation.
+/// WsjtRustManualSelector::NotForStation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotForStation {
     /// stationChosen.
     pub station_chosen: StationChosen,
 }
 
-/// WstxManualSelector::WaitingStart.
+/// WsjtRustManualSelector::WaitingStart.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WaitingStart {
     /// otherCallsign; none: the start held is a CQ.

@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use wstx_settings::SettingChange;
+use wsjt_rust_settings::SettingChange;
 
 // Proves: TC-007-004-P
 #[test]

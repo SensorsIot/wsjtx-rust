@@ -4,8 +4,8 @@ use std::f64::consts::TAU;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use wstx_radiocontroller::{capture_stream, tx_level, AudioBlock};
-use wstx_settings::{
+use wsjt_rust_radiocontroller::{capture_stream, tx_level, AudioBlock};
+use wsjt_rust_settings::{
     AudioDirection, OperatingSystemPcAudio, PcAudioSeam, ReadAudioEndpoints, ReadId,
 };
 

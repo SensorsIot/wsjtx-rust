@@ -1,4 +1,4 @@
-//! WstxShack: the shack, its stations, the operator link and the agent link.
+//! WsjtRustShack: the shack, its stations, the operator link and the agent link.
 //!
 //! `Shack` and `OwnStation` are the two parts with a life of their own; each is driven through its
 //! calls, and the parts it holds stand behind its CodeSeams. `threads` says which thread drives

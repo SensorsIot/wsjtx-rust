@@ -6,8 +6,8 @@
 mod common;
 
 use common::*;
-use wstx_ranking::settings::Continent;
-use wstx_ranking::SettingsAttribute;
+use wsjt_rust_ranking::settings::Continent;
+use wsjt_rust_ranking::SettingsAttribute;
 
 fn base() -> Setup {
     Setup {

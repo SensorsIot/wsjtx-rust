@@ -1,11 +1,11 @@
-//! WstxRadioController::RadioController: the part with its twins, its CodeSeams filled, its values
-//! and the items it takes.
+//! WsjtRustRadioController::RadioController: the part with its twins, its CodeSeams filled, its
+//! values and the items it takes.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wstx_settings::{HamlibRig, RadioChoice, RadioPlace, StationLetter};
-use wstx_transmit::{
+use wsjt_rust_settings::{HamlibRig, RadioChoice, RadioPlace, StationLetter};
+use wsjt_rust_transmit::{
     HaltAudio, PassedTimeSeam, ReleaseTransmitter, RequestTransmitter, Tone, TransmitterNeed,
     TransmitterRefusal, Waveform,
 };
@@ -23,7 +23,7 @@ use crate::values::{
     StationValues, TransmitterTwinValues,
 };
 
-/// The ports of WstxRadioController::RadioController, filled by the entry point.
+/// The ports of WsjtRustRadioController::RadioController, filled by the entry point.
 pub struct RadioControllerSeams {
     /// TransmitterTwin::transmitterSlicePort and transmissionAudioPort.
     pub transmit: Box<dyn TransmitSeam>,
@@ -50,7 +50,7 @@ pub struct RadioControllerSeams {
     pub flex_session: Box<dyn FlexSessionSeam>,
 }
 
-/// WstxRadioController::RadioController, with its slice twins and its transmitter twin.
+/// WsjtRustRadioController::RadioController, with its slice twins and its transmitter twin.
 pub struct RadioController {
     core: Rc<RefCell<Core>>,
     link: LinkCourse,
@@ -78,9 +78,9 @@ impl RadioController {
     /// The longest time between two calls of `run`, in ms.
     pub const RUN_INTERVAL_MS: u64 = 10;
 
-    /// WstxRadioController::RadioController at the shack's start, with the settings of that moment.
-    /// It searches for no radio and makes no radio link until `shack_in_service_changed` gives true
-    /// ('CL-008-04').
+    /// WsjtRustRadioController::RadioController at the shack's start, with the settings of that
+    /// moment. It searches for no radio and makes no radio link until `shack_in_service_changed`
+    /// gives true ('CL-008-04').
     pub fn new(seams: RadioControllerSeams, settings: RadioControllerSettings) -> Self {
         let core = Rc::new(RefCell::new(Core::new(seams, settings)));
         let mut radio_controller = RadioController {

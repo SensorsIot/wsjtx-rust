@@ -12,17 +12,17 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use wstx_bandpicture::NameResolutionSeam;
-use wstx_qso::FoxVerificationSeam;
-use wstx_radiocontroller::{HaltCause, NamedAudioEndpoints};
-use wstx_settings::{
+use wsjt_rust_bandpicture::NameResolutionSeam;
+use wsjt_rust_qso::FoxVerificationSeam;
+use wsjt_rust_radiocontroller::{HaltCause, NamedAudioEndpoints};
+use wsjt_rust_settings::{
     AudioEndpointsReading, CountryFileDownload, CountryFileSeam, HamlibRig, KeepOutcome, KeepingId,
     MostWantedDownload, MostWantedListSeam, OperatingStrategy, OperatingSystemRandom, PcAudioSeam,
     RadioPlace, SettingChange, SettingsAnswer, SettingsConnection, SettingsRequest, SettingsSeams,
     SettingsValues, ShackAttribute, ShackSettings, StationLetter, StorageSeam, TimerId, TimerSeam,
 };
-use wstx_shacklog::{LogFileRead, LogFolder};
-use wstx_ui::{
+use wsjt_rust_shacklog::{LogFileRead, LogFolder};
+use wsjt_rust_ui::{
     ActAnswer, ActId, AnswerItem, MostWantedListDate, ShackAct, ShackUI, ShackUISeams,
     ShackValue as UiValue,
 };
@@ -212,7 +212,7 @@ fn listen(
             shack_time: Box::new(shared.clock.clone()),
             traffic_log: Box::new(ProgramDirectoryLog::new(shared.program_directory.clone())),
             passed_time: shared.clock.passed_time(),
-            source_commit: source_commit(option_env!("WSTX_SOURCE_COMMIT")),
+            source_commit: source_commit(option_env!("WSJT_RUST_SOURCE_COMMIT")),
         },
     )
     .map_err(|refusal| refusal.code)
@@ -225,8 +225,8 @@ fn announce(
     mut app_window: Box<dyn AppWindowSeam>,
 ) {
     // A program without a console has nobody who reads them.
-    let _ = writeln!(standard_output, "WSTX address {}", link.address());
-    let _ = writeln!(standard_output, "WSTX listening {}", link.origin());
+    let _ = writeln!(standard_output, "wsjt-rust address {}", link.address());
+    let _ = writeln!(standard_output, "wsjt-rust listening {}", link.origin());
     let _ = standard_output.flush();
     app_window.open(link.origin());
 }
@@ -480,7 +480,7 @@ impl crate::shack::ShackLogSeam for Ends {
     }
 }
 
-impl wstx_settings::SettingsPortSeam for Ends {
+impl wsjt_rust_settings::SettingsPortSeam for Ends {
     fn answer(&mut self, connection: SettingsConnection, answer: SettingsAnswer) {
         self.0
             .settings_answers
@@ -489,7 +489,7 @@ impl wstx_settings::SettingsPortSeam for Ends {
     }
 }
 
-impl wstx_settings::ShackSeam for Ends {
+impl wsjt_rust_settings::ShackSeam for Ends {
     fn auto_on_at_stations(&self) -> Vec<bool> {
         self.0.shared.stations.read(|station| station.auto_on)
     }

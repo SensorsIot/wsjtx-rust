@@ -13,11 +13,11 @@
 mod common;
 
 use common::*;
-use wstx_ranking::settings::{
+use wsjt_rust_ranking::settings::{
     Continent, DXCCEntityEntry, DXCCEntityEntryKind, OperatingMode, OperatingStrategyBands,
     RegionKind, WindowKind, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
-use wstx_ranking::{RankedMessage, RankingResultKind, WhyText};
+use wsjt_rust_ranking::{RankedMessage, RankingResultKind, WhyText};
 
 const CQ_K1ABC: &str = "CQ K1ABC FN42";
 
@@ -47,12 +47,15 @@ fn base() -> Setup {
 }
 
 /// A record of 2026, inside the strategy's window.
-fn in_window(callsign: &str, band: &str) -> wstx_ranking::shack_log::ShackLogRecord {
+fn in_window(callsign: &str, band: &str) -> wsjt_rust_ranking::shack_log::ShackLogRecord {
     rec(callsign, Some(band), T0_DATE, "100000")
 }
 
 /// Ranks the message alone in one period and returns its RankedMessage.
-fn rank_alone(setup: Setup, message: wstx_ranking::band_picture::DecodedMessage) -> RankedMessage {
+fn rank_alone(
+    setup: Setup,
+    message: wsjt_rust_ranking::band_picture::DecodedMessage,
+) -> RankedMessage {
     let mut bench = Bench::start(setup);
     let content = message.content.clone();
     let list = bench.period(vec![message]);
@@ -669,7 +672,7 @@ fn of_two_neighbouring_strategy_tests_that_both_apply_the_first_decides() {
     type Row = (
         &'static str,
         fn(&mut Setup),
-        wstx_ranking::band_picture::DecodedMessage,
+        wsjt_rust_ranking::band_picture::DecodedMessage,
         String,
     );
     let rows: Vec<Row> = vec![

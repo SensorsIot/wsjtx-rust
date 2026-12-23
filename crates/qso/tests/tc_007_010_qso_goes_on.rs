@@ -5,8 +5,8 @@
 mod common;
 
 use common::*;
-use wstx_bandpicture::DecodedMessage;
-use wstx_settings::SettingChange;
+use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_settings::SettingChange;
 
 #[track_caller]
 fn assert_completed(b: &mut Bench) {

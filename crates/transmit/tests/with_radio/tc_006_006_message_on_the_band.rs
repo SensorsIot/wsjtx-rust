@@ -7,7 +7,7 @@
 //! the tones WSJT-X's program gives for the text, from its first whole symbol: with a split the key
 //! is confirmed after the waveform is given, and the start passed meanwhile does not play.
 
-use wstx_radiocontroller::{split_rule, SplitOperation};
+use wsjt_rust_radiocontroller::{split_rule, SplitOperation};
 
 use crate::bench::{Bench, ON_THE_CABLE};
 use crate::common::audio::vector;

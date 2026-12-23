@@ -10,10 +10,10 @@
 mod common;
 
 use common::*;
-use wstx_shacktime::ShackTimeCondition::{Synchronized, Unsynchronized};
-use wstx_shacktime::StationLetter::{A, B, C};
-use wstx_shacktime::TimingEvidence::{NoEvidence, RhythmOff, StationDecoded};
-use wstx_shacktime::*;
+use wsjt_rust_shacktime::ShackTimeCondition::{Synchronized, Unsynchronized};
+use wsjt_rust_shacktime::StationLetter::{A, B, C};
+use wsjt_rust_shacktime::TimingEvidence::{NoEvidence, RhythmOff, StationDecoded};
+use wsjt_rust_shacktime::*;
 
 /// The clock correction asked for, and another one.
 const ASKED: i64 = 730;

@@ -2,8 +2,8 @@
 //! does not hear it and does not answer, and leaves it after leaveCalls unanswered calls for the
 //! next one of the same list; the station left is in its retry pause.
 
-use wstx_auto::{LeaveReason, WaitReason};
-use wstx_settings::{AutoKeys, LeaveMode, SettingChange};
+use wsjt_rust_auto::{LeaveReason, WaitReason};
+use wsjt_rust_settings::{AutoKeys, LeaveMode, SettingChange};
 
 use crate::bench::*;
 

@@ -22,7 +22,7 @@ official archive SHA-256 values first. JAR and aggregate model-library hashes de
 from the verified Pilot archive are checked before validation. No JDK/JAR is committed
 or packaged in the station executable. No global PATH, registry, Maven installation or
 Jupyter service is required. Windows x64 is the verified bootstrap target; an explicit
-`WSTX_SYSML_JAVA` path can supply an existing Java 21+ on another platform.
+`WSJT_RUST_SYSML_JAVA` path can supply an existing Java 21+ on another platform.
 
 Sources: [Pilot release](https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/tag/2026-08),
 [Pilot kernel documentation](https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/blob/2026-08/org.omg.sysml.jupyter.kernel/README.adoc)
@@ -165,7 +165,7 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   (`web/StationLink.sysml`, `supervisor/StationCommands.sysml`, `mcp/McpEndpoint.sysml`,
   `mcp/McpTools.sysml`, `mcp/McpAgents.sysml`, `profile/ProfileDocument.sysml`) and of the
   control interfaces `WstxStationLink::WireNames` names, the `'type'` values and each
-  `WSTX_*` variable the model names; the FRs' file, a file that declares an FR, is not
+  `WSJT_RUST_*` variable the model names; the FRs' file, a file that declares an FR, is not
   compared. The marks form has no wire files and no `WireNames`: no feature name is
   compared. The code of an element
   is its part folder's modules (the folder's part definitions', in the marks form also
@@ -615,7 +615,7 @@ run them are those of `harness/project/suites/`.
 | TV-246 | TR-24 | `test_product_knows_no_test.py` TestPredicateTests.test_tv246_test_predicates | each test predicate added to a passing product file lists exactly that file; a test file declared without a test predicate is `test file declared`. |
 | TV-247 | TR-24 | `test_product_knows_no_test.py` BuildProfileTests.test_tv247_build_profile_branches | each predicate naming debug_assertions is listed alone. |
 | TV-248 | TR-24 | `test_product_knows_no_test.py` HiddenItemTests.test_tv248_hidden_items | a doc attribute holding hidden is listed, public or private. |
-| TV-249 | TR-24 | `test_product_knows_no_test.py` EnvironmentTests.test_tv249_environment_reads | each read of a variable the model does not name, each vars read, a name that is no literal and the use of an environment function is listed alone; the reads of WSTX_UNNAMED pass once the model names it. |
+| TV-249 | TR-24 | `test_product_knows_no_test.py` EnvironmentTests.test_tv249_environment_reads | each read of a variable the model does not name, each vars read, a name that is no literal and the use of an environment function is listed alone; the reads of WSJT_RUST_UNNAMED pass once the model names it. |
 | TV-250 | TR-24 | `test_product_knows_no_test.py` ClientTests.test_tv250_client_modules | CommonJS exports, process.env, a global no client file reads and an object member no client file reads through its global are each listed alone. |
 | TV-251 | TR-24 | `test_product_knows_no_test.py` OutputTests.test_tv251_paths_and_lines; `test_product_knows_no_test.py` OutputTests.test_tv251_files_not_read | one sorted path per file, one line per form at its first line, exit 0 with and without findings. |
 | TV-252 | TR-24 | `test_product_knows_no_test.py` RefusalTests.test_tv252_refusals | a product file in Latin-1, a raw string without its end and a folder with no git work tree exit 2 with their message and an empty stdout. |

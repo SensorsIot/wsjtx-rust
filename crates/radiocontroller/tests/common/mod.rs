@@ -25,8 +25,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_qso::{Message, PeriodParity, TransmissionStarted};
-use wstx_radiocontroller::{
+use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
+use wsjt_rust_radiocontroller::{
     AudioBlock, BandLevel, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand,
     FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
     LevelMode, NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
@@ -34,12 +34,12 @@ use wstx_radiocontroller::{
     SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation, StationValues,
     TransmitSeam, TransmitterTwinValues,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
     WorkingFrequency,
 };
-use wstx_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
-use wstx_transmit::{
+use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
+use wsjt_rust_transmit::{
     AudioEnded, AudioStarted, FindLevel, HaltAudio, PassedTimeMs, PassedTimeSeam,
     ReleaseTransmitter, RequestTransmitter, SetTune, Tone, Transmit, TransmitSeams,
     TransmitterNeed, TransmitterRefusal, TransmitterRefused, TransmitterTwinSeam, TransmitterUse,
@@ -50,7 +50,7 @@ use flex::FakeFlex;
 use radio::{kind, FakeRadio, X};
 use sound::{FakeInput, FakeOutput, FakePorts};
 
-pub use wstx_settings::StationLetter::{A, B, C, D};
+pub use wsjt_rust_settings::StationLetter::{A, B, C, D};
 
 /// The PC's time of day at the start of each test: an even period of FT8 begins.
 pub const T0: i64 = 1_800_000_000_000;
@@ -129,7 +129,7 @@ impl SliceTwinTimeSeam for SharedShackTime {
     }
 }
 
-impl wstx_transmit::ShackTimeSeam for SharedShackTime {
+impl wsjt_rust_transmit::ShackTimeSeam for SharedShackTime {
     fn read(&self) -> TxBeginValues {
         self.0.read_tx_begin()
     }
@@ -313,17 +313,17 @@ impl TransmitterTwinSeam for TransmitEnd {
     }
 }
 
-impl wstx_transmit::QsoSeam for TransmitEnd {
+impl wsjt_rust_transmit::QsoSeam for TransmitEnd {
     fn transmission_started(&mut self, _: TransmissionStarted) {
         self.events.push(Event::TransmissionStarted(self.letter));
     }
 }
 
-impl wstx_transmit::ReceiveSeam for TransmitEnd {
-    fn packed_text(&mut self, _: wstx_receive::PackedText) {}
+impl wsjt_rust_transmit::ReceiveSeam for TransmitEnd {
+    fn packed_text(&mut self, _: wsjt_rust_receive::PackedText) {}
 }
 
-impl wstx_transmit::RxFrequencySeam for TransmitEnd {
+impl wsjt_rust_transmit::RxFrequencySeam for TransmitEnd {
     fn sent_message(&mut self, _: Message) {}
 }
 

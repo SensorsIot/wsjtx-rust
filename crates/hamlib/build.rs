@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .file("src/caps_shim.c")
         .include(vendor.join("stub"))
         .include(hamlib.join("include"))
-        .compile("wstx_caps_shim");
+        .compile("wsjt_rust_caps_shim");
 
     // OUT_DIR is <profile>/build/<crate>/out: the programs stand in <profile>, the tests in deps
     // and the examples in examples.

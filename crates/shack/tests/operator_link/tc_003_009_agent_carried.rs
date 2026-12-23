@@ -6,8 +6,8 @@
 
 use std::sync::Arc;
 
-use wstx_shack::mcp_endpoint::{BODY_BYTES_MAX, PATH};
-use wstx_shack::{AgentAnswer, AgentLink, LogUpload};
+use wsjt_rust_shack::mcp_endpoint::{BODY_BYTES_MAX, PATH};
+use wsjt_rust_shack::{AgentAnswer, AgentLink, LogUpload};
 
 use crate::common::link::{assert_answer_headers, assert_refused, TestLink};
 use crate::common::mcp::{agent_request, Rpc, Version};

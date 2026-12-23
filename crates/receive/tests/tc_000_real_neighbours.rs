@@ -18,14 +18,14 @@ use common::band::{each_cut, going_on, off, wrong_crc};
 use common::signal::*;
 use common::*;
 use shack::{Clock, Given, Parts, Shack, BAND, GRID};
-use wstx_bandpicture::reception_report_limits::SEND_SECONDS;
-use wstx_ranking::RankedList;
-use wstx_receive::coarse_rule::{FOUND_WITHIN_MS, UNDECODED_PERIODS};
-use wstx_receive::DecoderPoint::Begun;
-use wstx_receive::FT8DecoderRun::Final;
-use wstx_receive::OperatingMode::Ft8;
-use wstx_receive::TimingEvidence::{NoEvidence, RhythmOff, StationDecoded};
-use wstx_shacktime::ShackTimeCondition::{Synchronized, Unsynchronized};
+use wsjt_rust_bandpicture::reception_report_limits::SEND_SECONDS;
+use wsjt_rust_ranking::RankedList;
+use wsjt_rust_receive::coarse_rule::{FOUND_WITHIN_MS, UNDECODED_PERIODS};
+use wsjt_rust_receive::DecoderPoint::Begun;
+use wsjt_rust_receive::FT8DecoderRun::Final;
+use wsjt_rust_receive::OperatingMode::Ft8;
+use wsjt_rust_receive::TimingEvidence::{NoEvidence, RhythmOff, StationDecoded};
+use wsjt_rust_shacktime::ShackTimeCondition::{Synchronized, Unsynchronized};
 
 fn contents(list: &RankedList) -> Vec<String> {
     let messages = list.ranked_messages.iter();
@@ -229,7 +229,7 @@ fn shack_log_gets_each_decoded_message_once_and_the_clearing_at_the_change_of_th
         match given {
             Given::ShackLogDecode(d) => {
                 assert_eq!(d.station_letter, "A");
-                assert_eq!(d.operating_mode, wstx_bandpicture::OperatingMode::Ft8);
+                assert_eq!(d.operating_mode, wsjt_rust_bandpicture::OperatingMode::Ft8);
                 let last = of_the_bands.last_mut().unwrap();
                 last.push(d.decoded_message.content);
             }
@@ -353,7 +353,7 @@ fn stations_decoded_after_the_operator_switched_the_reports_off_are_not_reported
 
 /// A standard message from this callsign with this grid locator, as receive gives it.
 fn message(number: u32, to: &str, from: &str, grid: &str) -> Event {
-    use wstx_receive::*;
+    use wsjt_rust_receive::*;
     let field = |text: &str, callsign_kind| CallsignField {
         callsign_kind,
         text: Some(text.into()),

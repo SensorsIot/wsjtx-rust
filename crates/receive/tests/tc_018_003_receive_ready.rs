@@ -7,8 +7,8 @@ mod common;
 
 use common::signal::*;
 use common::*;
-use wstx_receive::OperatingMode::Ft8;
-use wstx_receive::{DecoderPoint, FT8DecoderRun, ReceiveNotReady};
+use wsjt_rust_receive::OperatingMode::Ft8;
+use wsjt_rust_receive::{DecoderPoint, FT8DecoderRun, ReceiveNotReady};
 
 /// Ready, why not, and decoding: the three states of receive's life.
 type Life = (bool, Option<ReceiveNotReady>, bool);

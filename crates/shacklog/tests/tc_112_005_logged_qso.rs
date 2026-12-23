@@ -9,8 +9,8 @@ mod support;
 use support::adif::*;
 use support::wire::{DateTime, Message, QsoLogged};
 use support::*;
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_shacklog::*;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 

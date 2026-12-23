@@ -1,4 +1,4 @@
-//! WstxAuto::Auto.
+//! WsjtRustAuto::Auto.
 //!
 //! Auto runs on its station's thread, beside the QSO. It is made on that thread and never leaves
 //! it, so none of its CodeSeams need be `Send`.

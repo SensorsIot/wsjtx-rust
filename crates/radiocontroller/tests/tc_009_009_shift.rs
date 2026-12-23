@@ -4,8 +4,8 @@ mod common;
 
 use common::radio::X;
 use common::{Event, Setup, World, A, DIAL_20M_FT8};
-use wstx_radiocontroller::{split_rule, SplitOperation};
-use wstx_transmit::TransmitterUse::{self, ForLevelFinding, ForMessage, ForTune};
+use wsjt_rust_radiocontroller::{split_rule, SplitOperation};
+use wsjt_rust_transmit::TransmitterUse::{self, ForLevelFinding, ForMessage, ForTune};
 
 const STEP_HZ: i64 = split_rule::SHIFT_STEP_HZ;
 const LOW_HZ: i64 = split_rule::TONE_LOW_HZ;

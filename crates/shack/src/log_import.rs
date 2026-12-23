@@ -5,9 +5,9 @@
 use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use wstx_settings::{FaultyField, Json, ToJson};
-use wstx_shacklog::LogImport;
-use wstx_ui::{ActAnswer, Features, ShackAct};
+use wsjt_rust_settings::{FaultyField, Json, ToJson};
+use wsjt_rust_shacklog::LogImport;
+use wsjt_rust_ui::{ActAnswer, Features, ShackAct};
 
 use crate::limits::{link_limits, upload_limits};
 use crate::operator_link::{UiAct, UisSeam};
@@ -41,7 +41,7 @@ const OF_A_RESERVATION: usize = 2;
 
 impl LogImportRequest {
     /// The request of a body, else its first fault (`invalidRequest`), as
-    /// wstx_ui::ShackAct::read. A body with one of `start` and `bytes` lacks the other.
+    /// wsjt_rust_ui::ShackAct::read. A body with one of `start` and `bytes` lacks the other.
     pub fn read(body: Features) -> Result<Self, FaultyField> {
         let fault = |name: &str| FaultyField::default().in_member(name);
         let of = |name: &str| body.iter().find(|(member, _)| member == name);
@@ -225,7 +225,7 @@ enum Step {
 
 impl LogUpload {
     /// No upload is reserved. The file goes whole to the ShackUI of `uis` as one
-    /// wstx_ui::ShackAct::LogImport; UploadLimits counts `passed_time`.
+    /// wsjt_rust_ui::ShackAct::LogImport; UploadLimits counts `passed_time`.
     pub fn new(uis: Arc<dyn UisSeam>, passed_time: Arc<dyn PassedTimeSeam>) -> Self {
         LogUpload {
             uis,

@@ -151,10 +151,10 @@ extern "C" {
 }
 
 extern "C" {
-    pub(crate) fn wstx_caps_timeout(caps: *const RigCaps) -> c_int;
-    pub(crate) fn wstx_caps_rate_min(caps: *const RigCaps) -> c_int;
-    pub(crate) fn wstx_caps_rate_max(caps: *const RigCaps) -> c_int;
-    pub(crate) fn wstx_caps_range(
+    pub(crate) fn wsjt_rust_caps_timeout(caps: *const RigCaps) -> c_int;
+    pub(crate) fn wsjt_rust_caps_rate_min(caps: *const RigCaps) -> c_int;
+    pub(crate) fn wsjt_rust_caps_rate_max(caps: *const RigCaps) -> c_int;
+    pub(crate) fn wsjt_rust_caps_range(
         caps: *const RigCaps,
         list: c_int,
         i: c_int,
@@ -162,5 +162,5 @@ extern "C" {
         high: *mut f64,
         modes: *mut u64,
     ) -> c_int;
-    pub(crate) fn wstx_caps_filter_modes(caps: *const RigCaps) -> u64;
+    pub(crate) fn wsjt_rust_caps_filter_modes(caps: *const RigCaps) -> u64;
 }

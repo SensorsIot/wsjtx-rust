@@ -4,17 +4,17 @@
 //! Every conversion names each field and each variant, so a definition that differs between two
 //! crates does not compile.
 
-use wstx_bandpicture as band_picture;
-use wstx_receive as receive;
-use wstx_settings as settings;
-use wstx_shacktime as shack_time;
+use wsjt_rust_bandpicture as band_picture;
+use wsjt_rust_receive as receive;
+use wsjt_rust_settings as settings;
+use wsjt_rust_shacktime as shack_time;
 
 /// The definitions of ranking's neighbours, as ranking writes them.
 mod ranking {
-    pub use wstx_ranking::band_picture::*;
-    pub use wstx_ranking::qso::*;
-    pub use wstx_ranking::receive::*;
-    pub use wstx_ranking::settings::*;
+    pub use wsjt_rust_ranking::band_picture::*;
+    pub use wsjt_rust_ranking::qso::*;
+    pub use wsjt_rust_ranking::receive::*;
+    pub use wsjt_rust_ranking::settings::*;
 }
 
 /// Gives the value as another crate writes it.

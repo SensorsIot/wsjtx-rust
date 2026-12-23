@@ -5,7 +5,7 @@ mod common;
 
 use common::radio::{kind, Does, COM4, X};
 use common::{Event, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, STEP_MS};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     keying_limits, link_times, tx_level, ExchangeFailure, ExchangeTimes, HamlibExchange,
     RadioNotReady,
 };

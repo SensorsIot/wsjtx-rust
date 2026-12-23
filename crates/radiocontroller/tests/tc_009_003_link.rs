@@ -7,11 +7,11 @@ use common::flex::flex_choice;
 use common::radio::{capabilities, range, rig, Does, COM4, X};
 use common::sound::port;
 use common::{cat_choice, Event, Setup, World, A, B, C, STEP_MS};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     keying_limits, link_times, ExchangeFailure, FlexCommand, HaltCause, HamlibExchange,
     PcSerialPort, RadioAbility, RadioNotReady, SessionEnd, SliceLostAnswer,
 };
-use wstx_settings::{CatPlace, SettingChange, StationLetter, SERIAL_RATES};
+use wsjt_rust_settings::{CatPlace, SettingChange, StationLetter, SERIAL_RATES};
 
 const FIRST_WAIT_MS: i64 = link_times::FIRST_RETRY_SECONDS * 1000;
 const LONGEST_WAIT_MS: i64 = link_times::MAX_RETRY_SECONDS * 1000;

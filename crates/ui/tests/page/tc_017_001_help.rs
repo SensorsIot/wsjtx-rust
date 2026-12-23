@@ -2,7 +2,7 @@
 
 use crate::prelude::*;
 use crate::server::PAGE_BUILD;
-use wstx_radiocontroller::{BandOffer, RadioAbility};
+use wsjt_rust_radiocontroller::{BandOffer, RadioAbility};
 
 /// The base run: Help opens over the screen with the keys, the pointer's acts, the version and
 /// build, the notice, the licence with its text, the sources and the links to the User Guide.
@@ -33,7 +33,7 @@ fn help_shows_keys_pointer_version_notice_licence_and_sources() {
         assert!(text.contains(part), "what the pointer does in {part}");
     }
     let guide = page.eval(&format!(
-        "[...__wstx.one({}).querySelectorAll('a[href]')].some(l => \
+        "[...__wsjtRust.one({}).querySelectorAll('a[href]')].some(l => \
          /User Guide/.test(l.textContent) && l.href.startsWith('https://'))",
         quoted(&help)
     ));
@@ -48,7 +48,7 @@ fn help_shows_keys_pointer_version_notice_licence_and_sources() {
 /// The controls of station A whose help says the radio cannot do this.
 fn cannot(page: &mut Page, what: &str) -> Vec<bool> {
     match page.eval(&format!(
-        "__wstx.all({}).filter(e => e.title === {}).map(e => e.disabled === true || \
+        "__wsjtRust.all({}).filter(e => e.title === {}).map(e => e.disabled === true || \
          e.getAttribute('aria-disabled') === 'true')",
         quoted(&a("[title]")),
         quoted(&format!("The radio cannot {what}"))

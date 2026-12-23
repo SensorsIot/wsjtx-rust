@@ -9,7 +9,7 @@
 mod common;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 fn ent(
     name: &str,

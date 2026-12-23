@@ -928,11 +928,11 @@ def references(text: str) -> list[str]:
 
 def setup(cache: Path):
     packages = json.loads(TOOLCHAIN.read_text(encoding="utf-8"))
-    if sys.platform != "win32" and not os.environ.get("WSTX_SYSML_JAVA"):
-        raise ValueError("Portable bootstrap targets Windows x64; provide WSTX_SYSML_JAVA for an existing Java 21+ on another platform")
+    if sys.platform != "win32" and not os.environ.get("WSJT_RUST_SYSML_JAVA"):
+        raise ValueError("Portable bootstrap targets Windows x64; provide WSJT_RUST_SYSML_JAVA for an existing Java 21+ on another platform")
     cache.mkdir(parents=True, exist_ok=True)
     for name, package in packages.items():
-        if name.startswith("jdk") and os.environ.get("WSTX_SYSML_JAVA"):
+        if name.startswith("jdk") and os.environ.get("WSJT_RUST_SYSML_JAVA"):
             continue
         archive = cache / package["archive"]
         if not archive.exists():
@@ -958,7 +958,7 @@ def setup(cache: Path):
 def tool_paths(cache: Path) -> tuple[Path, Path, Path]:
     packages = json.loads(TOOLCHAIN.read_text(encoding="utf-8"))
     pilot = cache / packages["pilot"]["directory"] / "sysml"
-    java = Path(os.environ["WSTX_SYSML_JAVA"]) if os.environ.get("WSTX_SYSML_JAVA") else cache / packages["jdk_windows_x64"]["directory"] / packages["jdk_windows_x64"]["executable"]
+    java = Path(os.environ["WSJT_RUST_SYSML_JAVA"]) if os.environ.get("WSJT_RUST_SYSML_JAVA") else cache / packages["jdk_windows_x64"]["directory"] / packages["jdk_windows_x64"]["executable"]
     jar = pilot / "jupyter-sysml-kernel-0.62.0-all.jar"
     library = pilot / "sysml.library"
     if not java.is_file() or not jar.is_file() or not library.is_dir():
@@ -2547,7 +2547,7 @@ RUST_SUFFIX = r"(?:u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64)"
 CODE_TOKEN = re.compile(r"/\*[\s\S]*?\*/|//[^\n]*|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|[^/\"'`]+|.")
 WIRE_FILES = (STATION_LINK, "supervisor/StationCommands.sysml", "mcp/McpEndpoint.sysml", "mcp/McpTools.sysml",
               "mcp/McpAgents.sysml", "profile/ProfileDocument.sysml")
-VARIABLE = re.compile(r"\bWSTX_[A-Z0-9_]+\b")
+VARIABLE = re.compile(r"\bWSJT_RUST_[A-Z0-9_]+\b")
 WIRE_WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+[0-9]*|[A-Z]+[0-9]*|[0-9]+")
 
 
@@ -2753,7 +2753,7 @@ class Compared:
 def compared_elements(model: Model, controls: set[str]) -> list[Compared]:
     """The elements TR-16 compares: each attribute value below a definition, each enumeration
     literal outside `shared/`, each feature name of the wire files and control interfaces
-    (the notes form only), each `'type'` value and each `WSTX_*` variable the model names;
+    (the notes form only), each `'type'` value and each `WSJT_RUST_*` variable the model names;
     the FRs' file, each file that declares an FR, left out."""
     found = []
     wire = set() if model.form.marks else \

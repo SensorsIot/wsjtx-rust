@@ -12,11 +12,11 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=8e78bb776633b4a40a9544a22011bc647ed4e6a3d181c917a455e8b7029ef9ff -->
+<!-- canonical-source-sha256=443b128df0deab2089638ced954e21037ae29132042f92f991f90d6534df3ba5 -->
 <!-- source harness/project/docs/Skills.md#triage sha256=525bf91e05ab87682c68c54ba12984e8de511050c9c321bd8912014a7d4908f2 -->
 
 ## This project
 
 - No ProductChangeRequest names the IC-7300 as its RealDevice: a candidate cannot run on it (wsjtx-rust#354).
 
-<!-- harness-forwarder-v1 sha256=f707edc76c27e0222ad760aaa3098d8f486f227435b8f3c4199769a5b7afe650 -->
+<!-- harness-forwarder-v1 sha256=82d3ba4aae674c5d6bb2b6839d938edc3ef51aa3a15cc4a72e34d9395ed858e3 -->

@@ -3,7 +3,7 @@
 
 use std::fmt::Debug;
 
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 #[track_caller]
 fn there_and_back<T: ToJson + FromJson + PartialEq + Debug>(value: T, text: &str) {

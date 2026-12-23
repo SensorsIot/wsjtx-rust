@@ -1,5 +1,5 @@
 [package]
-name = "wstx-auto"
+name = "wsjt-rust-auto"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -8,16 +8,16 @@ publish = false
 [dependencies]
 # The neighbours whose types cross Auto's ports: the items and values of StartPort, TxChoice and
 # SetTxOffset; RankedList; FreeSlotStatus; OperatingStrategy and Contest.
-wstx-qso = { path = "../qso" }
-wstx-ranking = { path = "../ranking" }
-wstx-receive = { path = "../receive" }
-wstx-settings = { path = "../settings" }
+wsjt-rust-qso = { path = "../qso" }
+wsjt-rust-ranking = { path = "../ranking" }
+wsjt-rust-receive = { path = "../receive" }
+wsjt-rust-settings = { path = "../settings" }
 
 # The neighbours of the real QSO, over which the tests run Auto.
 [dev-dependencies]
-wstx-bandpicture = { path = "../bandpicture" }
-wstx-shacklog = { path = "../shacklog" }
-wstx-shacktime = { path = "../shacktime" }
+wsjt-rust-bandpicture = { path = "../bandpicture" }
+wsjt-rust-shacklog = { path = "../shacklog" }
+wsjt-rust-shacktime = { path = "../shacktime" }
 
 [[test]]
 name = "with_qso"

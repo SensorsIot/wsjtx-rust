@@ -1,4 +1,4 @@
-// WstxUI::BandActivity and WstxUI::RxFrequency on the page. The functions without a DOM stand first,
+// WsjtRustUI::BandActivity and WsjtRustUI::RxFrequency on the page. The functions without a DOM stand first,
 // so that node runs them alone.
 
 import { make, setMark, setRows, setText } from "./dom.mjs";
@@ -196,7 +196,7 @@ function receivedRow(document, { message, ranked }, mode, { isRx, parity }) {
     const zones = `${entity.continent.toUpperCase()} · CQ zone ${entity.cq_zone} · ITU zone ${entity.itu_zone}`;
     row.querySelector("[data-column=dxcc]").title = `${entity.shown_name} · ${zones}`;
   }
-  row.wstxMessage = { message, ranked };
+  row.wsjtRustMessage = { message, ranked };
   return row;
 }
 
@@ -208,7 +208,7 @@ function receivedRow(document, { message, ranked }, mode, { isRx, parity }) {
  * @param {(met: object) => void} second */
 function hearClicks(list, isHeld, first, second) {
   let last = null;
-  const metBy = (event) => event.target.closest?.("[data-row=received]")?.wstxMessage ?? null;
+  const metBy = (event) => event.target.closest?.("[data-row=received]")?.wsjtRustMessage ?? null;
   list.addEventListener("click", (event) => {
     if (event.button !== 0 || isHeld()) return;
     const now = performance.now();
@@ -264,14 +264,14 @@ export function buildBandActivity(place, { giveDxCall, call, offerIgnore }) {
   hearClicks(list, () => isHeld, giveSender, call);
   list.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || isHeld || event.repeat) return;
-    const met = event.target.wstxMessage;
+    const met = event.target.wsjtRustMessage;
     if (met) giveSender(met);
   });
   list.addEventListener("contextmenu", (event) => {
     // The key for a menu is no act of the pointer ('CL-010-08').
     if (event.pointerType === "" && event.button !== 2) return;
     event.preventDefault();
-    const met = event.target.closest("[data-row=received]")?.wstxMessage;
+    const met = event.target.closest("[data-row=received]")?.wsjtRustMessage;
     const callsign = met && senderOf(met.message);
     if (callsign && !isHeld) offerIgnore(callsign, event);
   });

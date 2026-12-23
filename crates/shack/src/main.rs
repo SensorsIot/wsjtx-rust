@@ -6,5 +6,5 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    wstx_shack::run()
+    wsjt_rust_shack::run()
 }

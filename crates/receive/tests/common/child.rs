@@ -6,9 +6,9 @@
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
-use wstx_receive::DecodedMessage;
+use wsjt_rust_receive::DecodedMessage;
 
-pub const VALUE: &str = "WSTX_RECEIVE_CHILD";
+pub const VALUE: &str = "WSJT_RUST_RECEIVE_CHILD";
 /// The lines of the child's report begin so.
 const LINE: &str = "CHILD|";
 

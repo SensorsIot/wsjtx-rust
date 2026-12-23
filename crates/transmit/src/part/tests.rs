@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use wstx_shacktime::{CurrentTimeMs, TxBeginValues};
+use wsjt_rust_shacktime::{CurrentTimeMs, TxBeginValues};
 
 use super::*;
 
