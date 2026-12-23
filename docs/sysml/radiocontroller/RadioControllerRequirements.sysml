@@ -1901,7 +1901,7 @@ package WsjtRustRadioControllerRequirements {
                 + "slice twin takes the rows WSJT-X's default working frequencies mark, and the "
                 + "operator marks none ('CL-008-11').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-008'> 'The station\'s band taken up and chosen' {
@@ -2016,7 +2016,7 @@ package WsjtRustRadioControllerRequirements {
                 + "slice twin gives the radio the dial of the band and OperatingMode its station "
                 + "kept ('CL-005-15').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-013'> 'The wanted dial given to the radio' {

@@ -74,7 +74,7 @@ package WsjtRustUIRequirements {
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -253,7 +253,7 @@ package WsjtRustUIRequirements {
              each offer is disabled by its own outsideRadio alone, its help 'The radio cannot
              transmit on <the entry as it shows>' (CL-010-16). Each change of either enables or
              disables them anew. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-017-001'> 'Help, notices and what the radio cannot do' {
