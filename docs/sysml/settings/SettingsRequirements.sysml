@@ -274,7 +274,8 @@ package WsjtRustSettingsRequirements {
              short name, a mapped drive).
              Where it names the missing directory, it is kept in the small file alone, whatever
              that directory holds and whether it is there or not, and fails, as 'CL-005-02' says,
-             only where the small file cannot be written or its copy cannot be kept ('CL-005-21').
+             only where the small file cannot be written, its copy cannot be kept ('CL-005-21') or
+             the record of an unfinished change cannot be read.
              Where it names another directory, 'CL-005-02' holds for it as in any run, but that
              nothing is kept in the directory the settings are in now, the missing one.
              In the missing directory by its own path the settings write, create, rename and
@@ -530,6 +531,12 @@ package WsjtRustSettingsRequirements {
              which its files stand, also while a file there is held by another program and cannot
              be put back yet; the files are put back as they were before it once a change can be
              kept there. It ends no start. With a missing directory 'CL-005-01' holds unchanged.
+             While the record of an unfinished change ('CL-005-19') is there but cannot be read,
+             nobody can tell which files the change touched: the small file counts as it stands,
+             and, without a missing directory, every other part counts as a kept one whose file
+             cannot be read ('CL-005-01'), also one that has no file. No change can be kept then,
+             nor a part kept aside: each such change fails with storageUnavailable. Once the
+             record can be read, the unfinished change counts as not made as ever.
              Changes are taken one after the other, so of two changes of one value, from two places
              or not, the one taken last stands. From a request until it is kept, refused or failed,
              saving is true; the shack waits for it at its end ('CL-005-09').

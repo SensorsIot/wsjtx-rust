@@ -168,8 +168,11 @@ package WsjtRustShackRequirements {
              runs on it ends at once (startRefusal otherShack). Where none does, the shack makes the
              dataDirectory ready ('CL-005-19', 'CL-005-20'); where it cannot, the start ends
              (dataDirectoryNotReady), and before it ends the program tells the operator, on the PC
-             it runs on: 'Data folder not ready · <path of the dataDirectory>'. The listener and the
-             shack log come after it, so of these refusals the first that applies decides.
+             it runs on: 'Data folder not ready · <path>', the path of what caused it: of the
+             directory that cannot be created or read, the dataDirectory or the program's directory,
+             or of the file in the program's directory that cannot be taken over, the record of an
+             unfinished change among them. The listener and the shack log come after it, so of
+             these refusals the first that applies decides.
              The start waits until the shack log has read its file (logFileRead of the shack log,
              'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
@@ -375,13 +378,16 @@ package WsjtRustShackRequirements {
              there.
              One of these files in the dataDirectory, usable or not, is enough that nothing is taken
              over, and the program's directory is then not looked at, whatever its state; the
-             folder Logs does not count. The taking over overwrites nothing in the dataDirectory.
+             record of an unfinished change that is there but cannot be read ('CL-005-02') counts as
+             one of them, the folder Logs does not. The taking over overwrites nothing in the
+             dataDirectory.
              A dataDirectory that is there but cannot be read, so that nobody can tell whether it
              holds one of these files, is not ready: the start ends as when it cannot be created.
-             Two things are a failure to take over: a file of the program's directory that cannot be
-             taken over, be it as it stands or as it was before an unfinished change; and a
-             program's directory that cannot be read, so that nobody can tell whether it holds one
-             of these files.
+             Three things are a failure to take over: a file of the program's directory that cannot
+             be taken over, be it as it stands or as it was before an unfinished change; the record
+             of an unfinished change that is there but cannot be read, so that nobody can tell how
+             the files were before it; and a program's directory that cannot be read, so that
+             nobody can tell whether it holds one of these files.
              After a failure to take over, the shack removes the files it had put into the
              dataDirectory, so that the next start takes over again. The failure ends the start
              (dataDirectoryNotReady, 'CL-005-09'), since a shack that started empty would fill the
