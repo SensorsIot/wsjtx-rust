@@ -1214,6 +1214,17 @@ package WstxQSORequirements {
         objective { verify 'CL-010-35'; }
     }
 
+    verification <'TC-010-026'> 'A press of Free in the StationUI moves the Tx offset' {
+        subject station : WstxShack::OwnStation;
+        @CaseLevel { level = 2; }
+        in freeSlotThere : Boolean default true {
+            doc /* False: NoFreeSlot comes back to the StationUI, and the Tx offset stays. */
+            ref :> station.ui.waterfall.freeSlotMovePort.moveToFreeSlot;
+            ref :> station.ui.waterfall.freeSlotMovePort.noFreeSlot;
+            ref :> station.receive.freeSlotStatus; ref :> station.transmit.txOffset; }
+        objective { verify 'CL-010-35' { subject :>> qso = station.qso; } }
+    }
+
     requirement <'CL-024-04'> 'The Hound' {
         subject qso : WstxQSO::QSO;
         doc /* While activityInForce is hound, the QSO MUST run as WSJT-X's Hound does,
