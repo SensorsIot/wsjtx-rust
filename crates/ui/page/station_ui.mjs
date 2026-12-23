@@ -158,14 +158,14 @@ export function buildStationUI(place, letter, act) {
   const bandSelect = select(
     { "data-act": "choose_band" },
     "Band",
-    "Chooses the band of this station's slice; the radio moves to its working frequency.",
+    "Chooses the band of this station's slice, or one working frequency of it; the radio moves there.",
   );
   bandSelect.addEventListener("change", () => {
-    const band = bandSelect.value;
+    const chosen = bandEntries().find((entry) => entry.text === bandSelect.value);
     showBand();
-    if (!band) return;
+    if (!chosen) return;
     isBandAsked = true;
-    give("choose_band", { band });
+    give("choose_band", chosen.request);
   });
   const modeSelect = select(
     { "data-act": "set_operating_mode" },
@@ -583,14 +583,31 @@ export function buildStationUI(place, letter, act) {
     return isHeldByAuto && isAuto() ? AUTO_HOLDS : null;
   }
 
-  function showBand() {
+  /** The entries of the band selector, one for each offer: its text, which no other entry has, and
+   * the features of the ChooseBand it gives. */
+  function bandEntries() {
     const offers = value("band_offers") ?? [];
-    const choices = offers.map((offer) => ({
-      value: offer.band,
-      text: offer.band,
-      off: offer.outside_radio ? `The radio cannot transmit on ${offer.band}` : undefined,
+    return offers.map((offer) => {
+      const { band, dial_frequency } = offer;
+      const isOnlyOne = offers.every((other) => other === offer || other.band !== band);
+      return isOnlyOne
+        ? { offer, text: band, request: { band } }
+        : { offer, text: `${band} · ${megahertz(dial_frequency)} MHz`, request: { band, dial_frequency } };
+    });
+  }
+
+  function showBand() {
+    const entries = bandEntries();
+    const choices = entries.map(({ offer, text }) => ({
+      value: text,
+      text,
+      off: offer.outside_radio ? `The radio cannot transmit on ${text}` : undefined,
     }));
-    showChoice(bandSelect, choices, value("band"), "no band");
+    const band = value("band");
+    // With no offer desired the band shows as an absent choice: as a value it could be that of the
+    // band's own entry, which must stay one that can be chosen.
+    const desired = entries.find(({ offer }) => offer.desired)?.text ?? (band === undefined ? undefined : null);
+    showChoice(bandSelect, choices, desired, band ?? "no band");
     setDisabled(bandSelect, isAuto() ? AUTO_HOLDS : null);
   }
 

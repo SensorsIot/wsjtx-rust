@@ -3,6 +3,7 @@
 use super::written::snake_case;
 use super::*;
 use crate::port::RankedMessageRef;
+use wsjt_rust_radiocontroller::{BandOffer, ChooseBand};
 use wsjt_rust_ranking::band_picture as ranked;
 use wsjt_rust_ranking::{
     receive::PeriodDecoded, ClearIgnoreList, RankedList, RankedMessage, RankingRefusalReason,
@@ -162,6 +163,47 @@ fn a_frequency_is_a_whole_number_of_hz() {
     for bad in [r#"{"frequency":1500.5}"#, r#"{"frequency":"1500"}"#] {
         assert_eq!(offset(bad), Err("frequency".to_owned()), "{bad}");
     }
+}
+
+#[test]
+fn a_band_is_chosen_with_or_without_a_frequency() {
+    let choose = |text| station(StationActName::ChooseBand, text);
+    let chosen = |dial_frequency_hz| {
+        Ok(StationAct::ChooseBand(ChooseBand {
+            band: "20m".to_owned(),
+            dial_frequency_hz,
+        }))
+    };
+    assert_eq!(choose(r#"{"band":"20m"}"#), chosen(None));
+    assert_eq!(
+        choose(r#"{"band":"20m","dial_frequency":14090000}"#),
+        chosen(Some(14_090_000))
+    );
+    for bad in [
+        r#"{"band":"20m","dial_frequency":14090000.5}"#,
+        r#"{"band":"20m","dial_frequency":"14090000"}"#,
+        r#"{"band":"20m","dial_frequency":null}"#,
+    ] {
+        assert_eq!(choose(bad), Err("dial_frequency".to_owned()), "{bad}");
+    }
+    assert_eq!(
+        choose(r#"{"dial_frequency":14090000}"#),
+        Err("band".to_owned())
+    );
+}
+
+#[test]
+fn a_band_offer_is_written_with_its_frequency_under_the_name_of_its_feature() {
+    let offers = StationValue::BandOffers(vec![BandOffer {
+        band: "20m".to_owned(),
+        dial_frequency_hz: 14_090_000,
+        outside_radio: false,
+        desired: true,
+    }]);
+    assert_eq!(
+        offers.json(),
+        json(r#"[{"band":"20m","dial_frequency":14090000,"outside_radio":false,"desired":true}]"#)
+    );
 }
 
 #[test]

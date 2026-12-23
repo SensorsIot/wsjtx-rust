@@ -33,8 +33,10 @@ use crate::seams::{
 const FILE_WAIT_MS: i64 = FILE_WAIT_SECONDS * 1000;
 /// lotwUploadMaxSeconds in ms.
 const LOTW_UPLOAD_MAX_MS: i64 = LOTW_UPLOAD_MAX_SECONDS * 1000;
-/// TQSL's exit codes that take the upload ('CL-010-33').
-const TAKEN_EXIT_CODES: [i32; 3] = [0, 8, 9];
+/// TQSL's exit code that takes the upload ('CL-010-33').
+const TAKEN_EXIT_CODE: i32 = 0;
+/// TQSL's exit codes for some or all QSOs skipped, which mark nothing ('CL-010-33').
+const SKIPPED_EXIT_CODES: [i32; 2] = [8, 9];
 
 /// The ports, the bound attributes and the PC's means of WsjtRustShackLog::ShackLog, filled by the
 /// entry point.
@@ -792,12 +794,14 @@ impl ShackLog {
             } => match process.exit_code() {
                 Some(exit_code) => {
                     let _ = self.seams.upload_file.remove(&file);
-                    if TAKEN_EXIT_CODES.contains(&exit_code) {
-                        self.upload_ended(Change::UploadTaken(contact_ids), now);
+                    let change = if exit_code == TAKEN_EXIT_CODE {
+                        Change::UploadTaken(contact_ids)
+                    } else if SKIPPED_EXIT_CODES.contains(&exit_code) {
+                        Change::UploadFailed(LoTWUploadCause::TqslSkippedQSOs)
                     } else {
-                        let cause = LoTWUploadCause::TqslFailed { exit_code };
-                        self.upload_ended(Change::UploadFailed(cause), now);
-                    }
+                        Change::UploadFailed(LoTWUploadCause::TqslFailed { exit_code })
+                    };
+                    self.upload_ended(change, now);
                 }
                 None if spent(started, now, LOTW_UPLOAD_MAX_MS) => {
                     process.end();

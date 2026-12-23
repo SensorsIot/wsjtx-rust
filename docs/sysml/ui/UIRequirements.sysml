@@ -39,11 +39,20 @@ package WsjtRustUIRequirements {
              minHeightPx the parts stack and the page scrolls up and down, never sideways, down to
              screenLayout::phoneWidthPx. Both sizes are edges: a window of exactly minWidthPx by
              minHeightPx has the side-by-side layout.
-             The controls hold the band selector, which offers the bands the slice twin gives
-             (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which asks the
-             station (SetOperatingMode); the dial frequency the slice actually has; the period
-             bar (CL-010-14); the transmit line (CL-111-04); Settings (CL-227-02), Help and the
-             buttons (CL-037-04).
+             The controls hold the band selector, which offers the working frequencies the slice
+             twin gives (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which
+             asks the station (SetOperatingMode); the dial frequency the slice actually has; the
+             period bar (CL-010-14); the transmit line (CL-111-04); Settings (CL-227-02), Help and
+             the buttons (CL-037-04).
+             The band selector shows one entry for each BandOffer, in their order: of a band with
+             one offer the band ('40m'); of a band with several, each as '<band> · <dialFrequency
+             in MHz with six decimals> MHz' ('20m · 14.090000 MHz'), the number in the same form as
+             the dial frequency beside it. The entry chosen gives one ChooseBand: with band and
+             dialFrequency where the band has several offers, with the band alone where it has one.
+             The selector shows as selected the offer that is desired (BandOffer::desired); while
+             none is, the station's band alone, which is then none of the entries, so that every
+             entry can be chosen. Until the slice twin gives the new choice, and after a refusal,
+             it shows the one before.
              A band or OperatingMode chosen gives its request at once and asks nothing; a refusal
              ('CL-119-09') shows in words in the result line, as its owner gives it
              (bandChoicePort::bandRefusal for the band).
@@ -85,8 +94,19 @@ package WsjtRustUIRequirements {
             }
         }
         enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
-        enum def SelectionChange { enum 'none'; enum bandTaken; enum modeTaken; enum bandRefused;
-            enum modeRefused; }
+        enum def SelectionChange {
+            enum 'none';
+            enum bandTaken {
+                doc /* The entry of a band with one offer is chosen: one request with the band
+                       alone. */
+            }
+            enum modeTaken; enum bandRefused; enum modeRefused;
+            enum frequencyTaken {
+                doc /* An entry of a band with several offers is chosen: one request with the band
+                       and the frequency, and the entry shows as selected once the slice twin gives
+                       it. */
+            }
+        }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
         in window : WindowSize default WindowSize::wide { ref :> ui.controls; }
         in readiness : ReadinessShown default ReadinessShown::allReady {
@@ -94,6 +114,7 @@ package WsjtRustUIRequirements {
         in selection : SelectionChange default SelectionChange::'none' {
             ref :> ui.controls.bandChoicePort.chooseBand;
             ref :> ui.controls.bandChoicePort.bandRefusal;
+            ref :> ui.controls.bandChoicePort.bandOffers;
             ref :> ui.controls.operatingModePort.setOperatingMode; }
         in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
         in erase : EraseUsed default EraseUsed::'none' {
@@ -230,8 +251,9 @@ package WsjtRustUIRequirements {
              and PSK Reporter; links to WSJT-X's online User Guide.
              A control of a function the radio cannot do over its link (missing from
              bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
-             a band offered with outsideRadio is disabled, its help 'The radio cannot transmit on
-             <band>'. Each change of either enables or disables them anew. */
+             each offer is disabled by its own outsideRadio alone, its help 'The radio cannot
+             transmit on <the entry as it shows>' (CL-010-16). Each change of either enables or
+             disables them anew. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -331,8 +353,10 @@ package WsjtRustUIRequirements {
              opened later begins with the periods shown ('CL-003-08').
              A change of the station's band or OperatingMode begins an empty Band Activity: a
              period whose RankedMessages came before the change does not show, also when its
-             RankedList comes after it. A loss of the slice audio leaves the shown periods until
-             the next period comes.
+             RankedList comes after it. A change of the dial frequency alone, the band staying,
+             leaves the shown periods: they go as the next periods come, and until then their rows
+             act as every row does. A loss of the slice audio leaves the shown periods until the
+             next period comes.
              For a PeriodDecoded with transmitPeriod true, Band Activity shows one row 'Tx <UTC> ·
              this station transmitted · no decode' on top, and its header reads 'Tx ·
              <OperatingMode> period <UTC> UTC · this station transmitted, no decode'; the period
@@ -349,6 +373,8 @@ package WsjtRustUIRequirements {
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
+                + "MainWindow::applyBandChange (widgets/mainwindow.cpp), the decode windows "
+                + "erased only when the band changes, not at another dial frequency on it; "
                 + "Show OTP messages and the verification line (MainWindow, ShowOTP)";
         }
         @DiffersFromSource {
@@ -782,9 +808,10 @@ package WsjtRustUIRequirements {
                  'External log not reached · <address> · <condition in words>'. */
         }
         enum lotwUploadFailed {
-            doc /* logFilePort::lotwUploadFailure present; warn; 'Not uploaded to LoTW · <notSent>
+            doc /* logFilePort::lotwUploadFailure present, whose cause tqslSkippedQSOs reads
+                 'TQSL skipped some or all of them'; warn; 'Not uploaded to LoTW · <notSent>
                  QSOs · <cause in words, with the exit code> · they go when the server next
-                 stops'. */
+                 stops'; an exit code shows only where lotwUploadFailure has one. */
         }
         enum settingsDirectoryMissing {
             doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
@@ -1259,6 +1286,9 @@ package WsjtRustUIRequirements {
             enum swrHigh { doc /* its run: swr high */ }
             enum swrFault { doc /* its run: swr fault */ }
             enum noLogFile; enum logWriteError; enum lotwUploadFailed;
+            enum lotwQSOsSkipped {
+                doc /* The entry lotwUploadFailed with the cause tqslSkippedQSOs. */
+            }
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
@@ -1480,8 +1510,9 @@ package WsjtRustUIRequirements {
              Each run of rows with transmitPeriod true is one thin dark red band in the place of
              its time; the ruler of seconds stays true beyond the band; in every theme the
              waterfall keeps its dark ground and the band its dark red.
-             A change of the station's band or OperatingMode begins an empty waterfall; after a
-             loss of the slice audio the rows stay, with one grey gap row for the loss.
+             A change of the station's band or OperatingMode begins an empty waterfall; a change of
+             the dial frequency alone, the band staying, leaves its rows; after a loss of the slice
+             audio the rows stay, with one grey gap row for the loss.
              The pointer over the waterfall reads the frequency and the level under it.
              Each free slot of receive's freeSlotStatus is a green bar,
              freeSlotMarks::barHeightPx high, in the ruler directly above the waterfall over its
@@ -1494,6 +1525,11 @@ package WsjtRustUIRequirements {
              the waterfall shows 'Receive not ready · <reason in words>'. */
         require 'CL-054-02' { in :>> waterfall = waterfall; }
         require 'CL-050-01' { in :>> waterfall = waterfall; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the waterfall kept at another dial "
+                + "frequency on the band; CPlotter::setRxBand (widgets/plotter.cpp) only stores "
+                + "the band's name";
+        }
         @DiffersFromSource {
             what = "WSJT-X suspends its audio input while it transmits "
                 + "(suspendAudioInputStream of widgets/mainwindow.cpp) and draws nothing in its "

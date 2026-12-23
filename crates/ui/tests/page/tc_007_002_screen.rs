@@ -1,10 +1,10 @@
 //! TC-007-002 'The operating screen and its readinesses' (CL-010-16, CL-010-07), on the page.
 
 use crate::prelude::*;
-use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
+use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
 use wsjt_rust_receive::ReceiveNotReady;
 use wsjt_rust_settings::{OperatingMode, Theme};
-use wsjt_rust_ui::{StationItem, StationValueName, TransmitCondition};
+use wsjt_rust_ui::{StationAct, StationItem, StationValueName, TransmitCondition};
 
 /// The four parts stand where CL-010-16 puts them: the waterfall across the top, Band Activity
 /// below it with Rx Frequency to its right, the controls below the two lists.
@@ -143,32 +143,168 @@ fn a_readiness_not_given_yet_shows_as_not_known_and_never_as_ready() {
     );
 }
 
+/// The band selector of station A.
+fn band_selector() -> String {
+    a(&act("choose_band"))
+}
+
+/// The one request the page gave: a ChooseBand of station A, as the operator link reads it.
+#[track_caller]
+fn assert_one_choose_band(page: &mut Page, band: &str, dial_frequency_hz: Option<i64>) {
+    let post = page.one_post();
+    assert_eq!(post.station.as_deref(), Some("A"));
+    let expected = ChooseBand {
+        band: band.into(),
+        dial_frequency_hz,
+    };
+    assert_eq!(post.station_act(), StationAct::ChooseBand(expected));
+}
+
 // Proves: TC-007-002-P
 // Factor: selection=bandTaken
 #[test]
 fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
     let mut page = open_base();
-    page.choose(&a(&act("choose_band")), "40m");
-    let post = page.one_post();
     assert_eq!(
-        (post.station.as_deref(), post.name.as_str()),
-        (Some("A"), "choose_band")
+        option_texts(&mut page, &band_selector()),
+        ["40m", "20m", "15m"]
     );
-    assert_eq!(body_text(&post, "band").as_deref(), Some("40m"));
-    assert_eq!(
-        control_value(&mut page, &a(&act("choose_band"))).as_deref(),
-        Some("20m")
+    pick(&mut page, &band_selector(), "40m");
+    assert_one_choose_band(&mut page, "40m", None);
+    assert_eq!(chosen_text(&mut page, &band_selector()), "20m");
+    let offers = vec![
+        desired(offer("40m", 7_074_000)),
+        offer("20m", 14_074_000),
+        offer("15m", 21_074_000),
+    ];
+    page.station(
+        A,
+        vec![
+            StationValue::Band(Some("40m".into())),
+            StationValue::BandOffers(offers),
+        ],
     );
-    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
     page.settle();
-    assert_eq!(
-        control_value(&mut page, &a(&act("choose_band"))).as_deref(),
-        Some("40m")
-    );
+    assert_eq!(chosen_text(&mut page, &band_selector()), "40m");
     assert!(
         page.text(&result_a()).unwrap_or_default().is_empty(),
         "nothing more in the result line"
     );
+}
+
+/// The station on 20 m with two offers of 20 m and of 40 m and one of 15 m, in an order that is
+/// neither that of the frequencies nor that of the bands; the offer of this dial is desired.
+fn several_offers(desired_hz: i64) -> StationValue {
+    let offers = [
+        ("40m", 7_074_000),
+        ("40m", 7_056_000),
+        ("15m", 21_074_000),
+        ("20m", 14_074_000),
+        ("20m", 14_090_000),
+    ];
+    let own = |(band, dial_hz): (&str, i64)| match offer(band, dial_hz) {
+        own if dial_hz == desired_hz => desired(own),
+        own => own,
+    };
+    StationValue::BandOffers(offers.map(own).to_vec())
+}
+
+const SEVERAL_ENTRIES: [&str; 5] = [
+    "40m · 7.074000 MHz",
+    "40m · 7.056000 MHz",
+    "15m",
+    "20m · 14.074000 MHz",
+    "20m · 14.090000 MHz",
+];
+
+/// The entries stand in the order of the offers, each of a band with several with its frequency in
+/// the form of the dial frequency beside the selector.
+// Proves: TC-007-002-P
+// Factor: selection=frequencyTaken
+#[test]
+fn a_frequency_chosen_asks_the_slice_twin_and_shows_as_selected_only_once_given() {
+    let mut page = open(base_with(several_offers(14_074_000)));
+    assert_eq!(option_texts(&mut page, &band_selector()), SEVERAL_ENTRIES);
+    let before = chosen_text(&mut page, &band_selector());
+    assert_eq!(before, "20m · 14.074000 MHz");
+    let dial = page.shown_text(&a(&value("actual_dial_frequency")));
+    assert!(dial.contains("14.074000 MHz"), "the same form: {dial}");
+    pick(&mut page, &band_selector(), "20m · 14.090000 MHz");
+    assert_one_choose_band(&mut page, "20m", Some(14_090_000));
+    assert_eq!(chosen_text(&mut page, &band_selector()), before);
+    // The offer desired decides, not the dial the slice still has.
+    page.station(A, vec![several_offers(14_090_000)]);
+    page.settle();
+    assert_eq!(
+        chosen_text(&mut page, &band_selector()),
+        "20m · 14.090000 MHz"
+    );
+    assert_eq!(option_texts(&mut page, &band_selector()), SEVERAL_ENTRIES);
+    assert!(
+        page.text(&result_a()).unwrap_or_default().is_empty(),
+        "nothing more in the result line"
+    );
+}
+
+/// The band shows alone and is none of the entries, each of which can be chosen: with several
+/// offers of the band, and with one, whose entry reads as the band alone does.
+// Proves: TC-007-002-E
+// Factor: selection=frequencyTaken
+#[test]
+fn with_no_offer_desired_the_band_shows_alone_and_every_entry_can_be_chosen() {
+    let one = StationValue::BandOffers(vec![offer("40m", 7_074_000), offer("20m", 14_074_000)]);
+    let rows: [(StationValue, &[&str], &str, Option<i64>); 2] = [
+        (
+            several_offers(0),
+            &SEVERAL_ENTRIES,
+            "20m · 14.074000 MHz",
+            Some(14_074_000),
+        ),
+        (one, &["40m", "20m"], "20m", None),
+    ];
+    for (offers, entries, chosen, dial_hz) in rows {
+        let mut page = open(base_with(offers));
+        assert_eq!(chosen_text(&mut page, &band_selector()), "20m");
+        assert_eq!(
+            control_value(&mut page, &band_selector()).as_deref(),
+            Some(""),
+            "none of the entries is selected"
+        );
+        let shown = option_texts(&mut page, &band_selector());
+        assert_eq!(shown[0], "20m", "the band alone");
+        assert_eq!(shown[1..], *entries);
+        let at = |n: usize| format!("{} option:nth-child({n})", band_selector());
+        assert_eq!(page.disabled(&at(1)), Some(true), "it is no entry");
+        for n in 2..=entries.len() + 1 {
+            assert_eq!(page.disabled(&at(n)), Some(false), "entry {n}");
+        }
+        page.choose(&band_selector(), chosen);
+        assert_one_choose_band(&mut page, "20m", dial_hz);
+        assert_eq!(chosen_text(&mut page, &band_selector()), "20m");
+    }
+}
+
+// Proves: TC-007-002-N
+// Factor: selection=bandRefused
+#[test]
+fn a_frequency_refused_leaves_the_entry_before_and_shows_why_in_words() {
+    for (refusal, literal) in [
+        (BandRefusal::OutsideRadio, "outside_radio"),
+        (BandRefusal::NoWorkingFrequency, "no_working_frequency"),
+    ] {
+        let mut page = open(base_with(several_offers(14_074_000)));
+        pick(&mut page, &band_selector(), "20m · 14.090000 MHz");
+        assert_one_choose_band(&mut page, "20m", Some(14_090_000));
+        page.station(A, vec![StationValue::BandRefusal(Some(refusal))]);
+        page.settle();
+        let words = in_words(&mut page, "band_refusal", literal);
+        assert_ne!(words, literal);
+        assert_eq!(page.shown_text(&result_a()), words);
+        assert_eq!(
+            chosen_text(&mut page, &band_selector()),
+            "20m · 14.074000 MHz"
+        );
+    }
 }
 
 // Proves: TC-007-002-P
