@@ -379,8 +379,9 @@ package WsjtRustShackRequirements {
              A dataDirectory that is there but cannot be read, so that nobody can tell whether it
              holds one of these files, is not ready: the start ends as when it cannot be created.
              Two things are a failure to take over: a file of the program's directory that cannot be
-             taken over, as it was before an unfinished change, and a program's directory that
-             cannot be read, so that nobody can tell whether it holds one of these files.
+             taken over, be it as it stands or as it was before an unfinished change; and a
+             program's directory that cannot be read, so that nobody can tell whether it holds one
+             of these files.
              After a failure to take over, the shack removes the files it had put into the
              dataDirectory, so that the next start takes over again. The failure ends the start
              (dataDirectoryNotReady, 'CL-005-09'), since a shack that started empty would fill the

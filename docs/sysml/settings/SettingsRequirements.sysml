@@ -417,16 +417,16 @@ package WsjtRustSettingsRequirements {
              a value the present version does not have is passed over, and one the file lacks has
              what SettingsFiles says of it. Reading writes nothing; the file gets the present form
              with its next change.
-             The first change of a file of an earlier version that can be used, its taking away among
-             them, keeps the copy in the same step, in the file's directory under the name
+             The first change of a file of an earlier version that can be used, its taking away
+             among them, keeps the copy in the same step, in the file's directory under the name
              SettingsFiles gives. A copy once kept is never read, overwritten or deleted. Where it
              cannot be kept, the change fails and changes nothing, as one that cannot be kept
              ('CL-005-02').
              A file of an earlier version that cannot be converted, a file with a form number above
              the present form number, which is one of a newer version, and a file whose form
              number is no Integer from 1 on cannot be used, as one that is damaged or cannot be
-             read. A file that cannot be used, whatever the reason, gets no copy, and its next change
-             needs none to succeed: what 'CL-005-01', SettingsFiles and, for audioLastNames,
+             read. A file that cannot be used, whatever the reason, gets no copy, and its next
+             change needs none to succeed: what 'CL-005-01', SettingsFiles and, for audioLastNames,
              'CL-044-07' say of such a file holds for it. */
         @BuildStatus { build = BuildProgress::planned; }
     }
