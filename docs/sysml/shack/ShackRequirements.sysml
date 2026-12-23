@@ -168,10 +168,8 @@ package WsjtRustShackRequirements {
              runs on it ends at once (startRefusal otherShack). Where none does, the shack makes the
              dataDirectory ready ('CL-005-19', 'CL-005-20'); where it cannot, the start ends
              (dataDirectoryNotReady), and before it ends the program tells the operator, on the PC
-             it runs on: 'Data folder not ready · <path>', the path of what caused it: of the
-             directory that cannot be created or read, the dataDirectory or the program's directory,
-             or of the file in the program's directory that cannot be taken over, the record of an
-             unfinished change among them. The listener and the shack log come after it, so of
+             it runs on: 'Data folder not ready · <path>', the path of the directory or file that
+             caused it, wherever it stands. The listener and the shack log come after it, so of
              these refusals the first that applies decides.
              The start waits until the shack log has read its file (logFileRead of the shack log,
              'CL-010-23'). A readError ends the start
@@ -395,7 +393,10 @@ package WsjtRustShackRequirements {
              cannot be taken over is no failure: it alone is missing.
              Where the program ended in the middle of the taking over, or could not remove the files
              of one that failed, the taking over counts as not made: the next start removes the
-             files it had put there, and no other, and takes over again.
+             files it had put there, and no other, and takes over again. Where it cannot tell
+             whether a taking over is unfinished, or cannot remove these files, the dataDirectory
+             is not ready: nothing is taken over and the start ends (dataDirectoryNotReady), and
+             the start after it tries again.
              The taking over changes nothing in the program's directory, and puts no file of an
              unfinished change back there; what is written there later, 'CL-005-19' says. */
         @BuildStatus { build = BuildProgress::planned; }

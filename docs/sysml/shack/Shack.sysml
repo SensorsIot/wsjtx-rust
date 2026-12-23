@@ -488,9 +488,9 @@ package WsjtRustShack {
             doc /* Another shack runs on the PC. */
         }
         enum dataDirectoryNotReady {
-            doc /* The dataDirectory could not be created ('CL-005-19'), is there but cannot be
-                   read, or the files of an earlier version could not be taken over into it, a
-                   program's directory that cannot be read among these failures ('CL-005-20'). */
+            doc /* The dataDirectory could not be created or read, or the taking over of the files
+                   of an earlier version failed or could not be made anew ('CL-005-19',
+                   'CL-005-20'). */
         }
         enum shackLogUnusable {
             doc /* The shack log's read of its file at the start ended with readError
