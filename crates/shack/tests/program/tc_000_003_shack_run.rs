@@ -168,7 +168,7 @@ fn a_radio_that_offers_eight_slices_gives_six_stations() {
 const STRATEGY: &str = "Casual";
 
 /// Two stations, B on values of its own and with a QSO with OTHER in progress. B's slice then
-/// goes at the radio, and B is no longer active.
+/// goes at the radio, and B is not active.
 #[track_caller]
 fn slice_of_b_goes_during_its_qso(program: &TestProgram) {
     set_to_work(program, B, ON_40M_FT4);
