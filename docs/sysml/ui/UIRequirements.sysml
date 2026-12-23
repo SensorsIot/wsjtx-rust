@@ -1052,9 +1052,9 @@ package WsjtRustUIRequirements {
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request. A refusal shows its reason at the field it
-             names; one that comes while another tab is shown shows above the tabs too, with the
-             name of its tab, until the next request; a change refused while something that uses
-             its value runs ('CL-119-09') says what runs. A value shows as changed once the
+             names and, while the tab of that field is not the one shown, above the tabs too, with
+             the name of its tab, until the next request; a change refused while something that
+             uses its value runs ('CL-119-09') says what runs. A value shows as changed once the
              settings give it.
              A field that takes a number gives nothing for a text that is no number, nor for an
              empty text where the value cannot be absent, and its refusal says '<label> must be a
