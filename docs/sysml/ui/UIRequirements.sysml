@@ -808,10 +808,17 @@ package WsjtRustUIRequirements {
                  'External log not reached · <address> · <condition in words>'. */
         }
         enum lotwUploadFailed {
-            doc /* logFilePort::lotwUploadFailure present, whose cause tqslSkippedQSOs reads
-                 'TQSL skipped some or all of them'; warn; 'Not uploaded to LoTW · <notSent>
-                 QSOs · <cause in words, with the exit code> · they go when the server next
-                 stops'; an exit code shows only where lotwUploadFailure has one. */
+            doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
+                 order: 'Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with
+                 the exit code> · they go when the server next stops'; the cause tqslSkippedQSOs
+                 reads 'TQSL skipped some or all of them', and an exit code shows only where the
+                 failure has one. */
+        }
+        enum lotwStationLocationMissing {
+            doc /* logFilePort::logsWithoutStationLocation not empty while
+                 settingsPort::lotwStationLocations is not empty; warn; one entry for each, in
+                 their order: 'No LoTW station location for <callsign> · <notSent> QSOs not
+                 uploaded'. */
         }
         enum settingsDirectoryMissing {
             doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
@@ -1024,7 +1031,7 @@ package WsjtRustUIRequirements {
             what = "the name of the file an export gives the browser: wsjt-rust_log.adi for the "
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def ShackSettingsSection {
@@ -1064,8 +1071,13 @@ package WsjtRustUIRequirements {
                  multicastInterface; the operator link's
                  webBind and webOrigin, shown and not changed, since no SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the program';
-                 the upload to LoTW: the TQSL path and the station location, with 'Without a
-                 station location nothing is uploaded'. */
+                 the upload to LoTW: the TQSL path; the LoTWStationLocations, each with its callsign
+                 and its name, to add, change and delete; and for each callsign log without one
+                 that has records not yet sent, its callsign and their number
+                 (logsWithoutStationLocation).
+                 The result of an import also shows, for each callsign log a record went to, its
+                 callsign with the records added and present; refused with writeError, it shows the
+                 same for each callsign log written before the error (callsignLogCounts). */
         }
         enum pskReporter {
             doc /* Listen to PSK Reporter spots, Use PSK Reporter and Enable PSK Reporter
@@ -1096,6 +1108,10 @@ package WsjtRustUIRequirements {
             enum deleteMember { doc /* its run: section wantedAndContests */ }
             enum refused; enum refusedWhileUsed;
             enum settingsDirectory { doc /* its run: section files */ }
+            enum stationLocations {
+                doc /* A LoTWStationLocation is added, one is changed and one is deleted, each by
+                       one SaveShack with the whole list; its run: section files */
+            }
             enum typedNotGiven;
             enum notAFrequency { doc /* its run: section radio */ }
         }
@@ -1103,6 +1119,7 @@ package WsjtRustUIRequirements {
         enum def LogFileUse {
             enum 'none';
             enum importTaken { doc /* its run: section files */ }
+            enum importIntoTwoLogs { doc /* its run: section files */ }
             enum importRefused { doc /* its run: section files */ }
             enum adifExported { doc /* its run: section files */ }
             enum cabrilloExported { doc /* its run: section files */ }
@@ -1253,9 +1270,11 @@ package WsjtRustUIRequirements {
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
              swrHigh, swrFault, noLogFile, logWriteError, lotwUploadFailed,
+             lotwStationLocationMissing,
              settingsDirectoryMissing, savedNotUsable, strategyRenamed and the operator link's
              entries, whether or not a station is active.
-             A click on lotwUploadFailed or settingsDirectoryMissing opens Settings at files, one
+             A click on lotwUploadFailed, lotwStationLocationMissing or settingsDirectoryMissing
+             opens Settings at files, one
              on strategyRenamed at strategies, one on radioNotReady, otherRadioFound, alcHigh,
              poLow, powerNotReached, swrHigh or swrFault at radio; the operator link's entries
              take the clicks of
@@ -1273,7 +1292,7 @@ package WsjtRustUIRequirements {
             what = "the wording of the texts about the end of the shack that are not quoted, as "
                 + "long as each says that the server stops, and the help of No that it goes on";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
@@ -1289,6 +1308,7 @@ package WsjtRustUIRequirements {
             enum lotwQSOsSkipped {
                 doc /* The entry lotwUploadFailed with the cause tqslSkippedQSOs. */
             }
+            enum lotwStationLocationMissing;
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
@@ -1315,7 +1335,9 @@ package WsjtRustUIRequirements {
             ref :> shackUI.transmitterStatusPort.warnings;
             ref :> shackUI.timeConditionPort.timeCondition;
             ref :> shackUI.radioControllerPort.radioDiffers;
-            ref :> shackUI.logFilePort.lotwUploadFailure;
+            ref :> shackUI.logFilePort.lotwUploadFailures;
+            ref :> shackUI.logFilePort.logsWithoutStationLocation;
+            ref :> shackUI.settingsPort.lotwStationLocations;
             ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs;
             ref :> shackUI.settingsPort.runDirectory; ref :> shackUI.settingsPort.unusableSaved;
             ref :> shackUI.settingsPort.renamedStrategies; }

@@ -18,8 +18,9 @@ package WsjtRustNeeds {
         doc /* The shack MUST run a station for each slice its one radio offers, at most six,
              side by side in one program on one PC, each named by its letter, A to F, and each
              active while the slice of its letter is attached.
-             The stations share one transmitter, one callsign, one set of settings, one shack log
-             and one shack time; each has its own slice, band, OperatingMode, QSO and StationUI.
+             The stations share one transmitter, one callsign and its log ('FR-039'), one set of
+             settings and one shack time; each has its own slice, band, OperatingMode, QSO and
+             StationUI.
              A radio over CAT offers one slice and so has one station, station A; a FLEX-6400 has
              two, a FLEX-6600 four. The slice count, a shack setting, says how many of them the
              radio controller opens; the radio gives each slice its letter, and the slice
@@ -42,8 +43,8 @@ package WsjtRustNeeds {
             what = "WSJT-X runs one station per program, each started with its own rig, settings "
                 + "and log (main.cpp, --rig-name), and counts none; the shack is one program "
                 + "with a station for each slice its one radio offers, at most six, named by "
-                + "letter, sharing one set of settings, one shack log and one transmitter "
-                + "('FR-022').";
+                + "letter, sharing one set of settings, one callsign with its log and one "
+                + "transmitter ('FR-022').";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -480,9 +481,10 @@ package WsjtRustNeeds {
              station counts them as WorkedBefore.
              The shack log merges no other log: a foreign log comes in only by this log import
              ('CL-010-18'). The file reaches the shack in parts over the operator link or the
-             agent link ('CL-003-13', 'CL-012-02'). */
+             agent link ('CL-003-13', 'CL-012-02'). Each QSO goes into the log of the callsign it
+             names, so it counts as WorkedBefore while that callsign is the shack's ('FR-039'). */
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
@@ -496,13 +498,13 @@ package WsjtRustNeeds {
     requirement <'FR-035'> 'The shack log given out' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator asks in the ShackUI (logFiles), the shack MUST
-             give him the shack log as an ADIF file of every record ('CL-010-23'), or the QSOs of
-             a contest since its latest selection as a CabrilloFile ('CL-010-21'). Either reads
-             only the shack log's records and kept selections and the settings, and changes
-             nothing. */
+             give him the log of the shack's callsign as an ADIF file of every record
+             ('CL-010-23'), or the QSOs of a contest since its latest selection in that log as a
+             CabrilloFile ('CL-010-21'). Either reads only that log's records and kept selections
+             and the settings, and changes nothing. */
         require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-010'> 'The shack log given out as a file' {
@@ -565,10 +567,12 @@ package WsjtRustNeeds {
              At the shack's end the shack log uploads every record not yet sent and marks the
              records of an upload sent only when TQSL took the whole upload; a record an upload
              leaves not yet sent goes with the next end of the shack, and the ShackUI shows why the
-             upload failed ('CL-010-33'). */
+             upload failed ('CL-010-33'). The log of each callsign goes by itself, signed for that
+             callsign; while the operator has named no station location for it, its QSOs wait, and
+             the ShackUI shows them. */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
@@ -581,11 +585,16 @@ package WsjtRustNeeds {
                        record added, with 0. */
             }
             enum noStationLocation;
+            enum twoLogs {
+                doc /* QSOs logged under two callsigns, each with its station location: TQSL takes
+                       two uploads, each of the QSOs of one callsign and signed for it. */
+            }
         }
         in uploadEnd : UploadEnd default UploadEnd::taken {
             ref :> environment.lotwUpload;
-            ref :> environment.shack.shackLog.settingsPort.lotwStationLocation;
-            ref :> environment.shack.shackLog.lotwUploadFailure; }
+            ref :> environment.shack.shackLog.settingsPort.lotwStationLocations;
+            ref :> environment.shack.shackLog.callsignLogs;
+            ref :> environment.shack.shackLog.lotwUploadFailures; }
         in leftFromBefore : Boolean default false { ref :> environment.shack.shackLog.records; }
         objective { verify 'FR-037'; }
     }
@@ -614,5 +623,37 @@ package WsjtRustNeeds {
         in stations : StationsRunning default StationsRunning::oneStation {
             ref :> environment.shack.stations.bandPicture; }
         objective { verify 'FR-038'; }
+    }
+
+    requirement <'FR-039'> 'The shack\'s callsign changed' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* When the operator changes the shack's callsign, the shack MUST work from then on with
+             the log of that callsign alone, so that a station worked under one callsign only is
+             WorkedBefore under that one alone, and lose no QSO of any callsign.
+             The settings hold the callsign ('CL-005-07'); the shack log keeps a log for each and
+             gives that of the present one ('CL-010-37'), with each QSO in the log of the callsign
+             it was worked under ('CL-010-04'); ranking judges by those records from the change on
+             ('CL-010-13'). A log file that serves every callsign is taken apart into those logs
+             at the shack's start ('CL-010-38'). */
+        require WsjtRustShackLogRequirements::'CL-010-37' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-38' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustRankingRequirements::'CL-010-13' { in :>> ranking = shack.stations.ranking; }
+        require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-000-015'> 'A station worked under one callsign of the shack' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def CallsignNow {
+            doc /* The shack's callsign when the station worked under the first is decoded again. */
+            enum changed { doc /* It is not WorkedBefore. */ }
+            enum changedBack { doc /* It is WorkedBefore, as before the change. */ }
+        }
+        in callsignNow : CallsignNow default CallsignNow::changed {
+            ref :> shack.settings.settingsPort.saveShack; ref :> shack.shackLog.callsignLogs;
+            ref :> shack.stations.ranking.workedBeforePort.records; }
+        objective { verify 'FR-039'; }
     }
 }

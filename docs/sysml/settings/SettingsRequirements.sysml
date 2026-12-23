@@ -292,7 +292,7 @@ package WsjtRustSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -383,6 +383,16 @@ package WsjtRustSettingsRequirements {
         in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
             ref :> settings.operatingStrategies; ref :> settings.stationRecords;
             ref :> settings.contestKeys; ref :> settings.contests; }
+        enum def StationLocationKept {
+            enum forEachCallsign;
+            enum oneForShack {
+                doc /* Kept shackSettings with the member lotw_station_location and without
+                       lotw_station_locations: the kept callsign has that station location, and
+                       with an empty callsign there is none. */
+            }
+        }
+        in stationLocationKept : StationLocationKept default StationLocationKept::forEachCallsign {
+            ref :> settings.lotwStationLocations; ref :> settings.callsign; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory
                 or directoryNamed == DirectoryNamed::noneNamed }
@@ -499,7 +509,7 @@ package WsjtRustSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {

@@ -647,7 +647,7 @@ package WsjtRustRankingRequirements {
                 + "once, never again; ranking gives the facts and the colour of the row, "
                 + "again for the latest period after a change, and Band Activity and Rx "
                 + "Frequency show them: another station of the shack can log a QSO into the "
-                + "one shack log during a period ('CL-010-23').";
+                + "same callsign log during a period ('CL-010-37').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -764,8 +764,10 @@ package WsjtRustRankingRequirements {
              regard to letter case; a record whose band is unknown is never on this band.
              Ranking reads the records over workedBeforePort, and forms the worked set and the
              contest's count (CL-063-09) from them for the window and the contest of the selection.
-             A worked set changes when the records change, by a QSO any station of the shack logs
-             or by records taken in from a file ('FR-034'); when the CountryFile changes; when the
+             A worked set changes when the records change, by a QSO any station of the shack logs,
+             by records taken in from a file ('FR-034') or by a change of the shack's callsign,
+             which makes them those of another callsign log ('CL-010-37'); when the CountryFile
+             changes; when the
              selection brings another window, another contest or another moment of the contest's
              selection; and for today when the UTC date of the period evaluated changes.
              Ranking takes a callsign's DXCCEntity from the CountryFile of the settings
@@ -1001,7 +1003,8 @@ package WsjtRustRankingRequirements {
              Ranking gives WantedWorked, naming the entry, for each exact entry of the wanted list
              for which the shack log's records (CL-010-13) hold such a QSO, for as long as the
              entry is on the list, on two occasions only: a change of the records and a change of
-             the wanted list; not at the shack's start, where the records read are no change.
+             the wanted list; not at the shack's start, where the records read are no change. A
+             change of the shack's callsign is a change of the records (CL-010-13).
              A QSO counts whichever station of the shack logged it, also one taken in from another
              log program's ADIF file ('FR-034'). A pattern is never named: a station it matches
              halts being wanted by CL-124-02. */
@@ -1216,8 +1219,8 @@ package WsjtRustRankingRequirements {
                 + "was logged under a special activity until the operator resets it, with the "
                 + "duplicate QSOs by callsign and band, and tells no score; ranking counts the "
                 + "records of the shack log logged under the contest's Contest ID since its "
-                + "selection: every station of the shack logs to that one shack log "
-                + "('CL-010-23'), and each contest counts its duplicate QSOs by its own "
+                + "selection: every station of the shack logs to the one log of the present "
+                + "callsign ('CL-010-37'), and each contest counts its duplicate QSOs by its own "
                 + "DuplicateQSORule, the rule of 'CL-063-09'.";
         }
         @BuildStatus { build = BuildProgress::built; }

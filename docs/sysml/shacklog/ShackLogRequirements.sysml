@@ -16,14 +16,15 @@ package WsjtRustShackLogRequirements {
              moment, with the 'contest_id' its QSOs are logged with ('CL-085-02'), in place of the
              one before. The contest the settings take up at the shack's start is no selection
              ('CL-063-10'). The shack log keeps contestSelections from one run to the next with
-             its records.
+             its records. The records and contestSelections are those of the present callsign
+             log, which takes the selected contest also when it becomes the present one
+             ('CL-010-37').
              The request is refused only when the contest of ExportCabrillo::contestId has no entry
              in contestSelections. A refused request changes nothing.
              The QSOs are the records whose 'contest_id' is the entry's loggedContestId and whose
              start ('qso_date' and 'time_on') lies at or after its selectedAt, in the order of
-             their start, those of the same start in the order of the shack log; every station
-             of the shack logs to that one shack log ('CL-010-23'). A contest without such a QSO
-             gives a file without a QSO line.
+             their start, those of the same start in the order of the log, whichever station
+             logged them. A contest without such a QSO gives a file without a QSO line.
              The header is the settings' cabrilloHeader, and the own callsign of the QSO lines the
              shack's callsign (settingsPort), as the settings hold them when the request comes.
              The text of the file, every line ending with a line feed: the line START-OF-LOG:3.0;
@@ -58,10 +59,10 @@ package WsjtRustShackLogRequirements {
             what = "WSJT-X exports the QSOs of its own contest log, which holds what was logged "
                 + "under a special activity until the operator resets it; the shack log exports "
                 + "its records logged under the contest's Contest ID since its latest selection, "
-                + "the rule of 'CL-010-21': every station of the shack logs to that one shack "
-                + "log.";
+                + "the rule of 'CL-010-21': every station of the shack logs to the one log of the "
+                + "present callsign.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
@@ -73,6 +74,11 @@ package WsjtRustShackLogRequirements {
         }
         enum def CabrilloWindow {
             enum selectedNow; enum selectedBefore; enum selectedAgain; enum keptOverRestart;
+            enum callsignChangedBack {
+                doc /* The shack's callsign changes while the contest is selected, a QSO is logged
+                       under each callsign, and it changes back: the file holds the QSOs of the
+                       first callsign since the selection the operator made. */
+            }
         }
         enum def CabrilloAnswer { enum fileGiven; enum contestNeverSelected; }
         in cabrilloQSO : CabrilloQSO default CabrilloQSO::hfSinceSelection {
@@ -80,7 +86,7 @@ package WsjtRustShackLogRequirements {
         in cabrilloWindow : CabrilloWindow default CabrilloWindow::selectedNow {
             ref :> shackLog.settingsPort.selectedContest;
             ref :> shackLog.settingsPort.contestSelectedAt;
-            ref :> shackLog.contestSelections; }
+            ref :> shackLog.settingsPort.callsign; ref :> shackLog.contestSelections; }
         in headerSet : Boolean default true { ref :> shackLog.settingsPort.cabrilloHeader; }
         in cabrilloAnswer : CabrilloAnswer default CabrilloAnswer::fileGiven {
             ref :> shackLog.logFilePort.exportCabrillo; ref :> shackLog.contestSelections; }
@@ -90,20 +96,27 @@ package WsjtRustShackLogRequirements {
     requirement <'CL-010-23'> 'The shack log kept whole' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST keep every record of the shack's stations whole, in the order
-             it took them, in its log file in the settings' runDirectory (LogFile::fileName), from
-             one run of the shack to the next, and give its readers the records as they are
-             (records).
-             At the shack's start the shack log reads the file before it takes anything else; what
+             it took them, in the file of its callsign log in the settings' runDirectory
+             ('CL-010-37', LogFile::fileName), from one run of the shack to the next, and give its
+             readers the records as they are (records).
+             What this requirement says of the file, its read, its writes and its lock holds for
+             the file of each callsign log by itself.
+             At the shack's start the shack log reads the files of all callsign logs before it
+             takes anything else: every file in the runDirectory with a name of the form of
+             LogFile::fileName, in either case; a file of another name is none. What
              comes meanwhile is taken after the read, in the order it came. An ExportLog, an
              ExportCabrillo and a LogAgain among it are answered before the first change is
              written, so without a QSO that came meanwhile.
              logFileRead says how the read ended. It is noLogFile only when the PC's operating
-             system answers that the file or its directory does not exist: the shack log starts
-             empty. Every other failure, a directory that
+             system answers that the file of the present callsign log or its directory does not
+             exist, or when the settings hold no callsign; the other files are read all the same.
+             Every other failure at any of the files, a directory that
              stands there but cannot be read among them, is readError, and so is a file that is not
-             as the shack log keeps it, one with an 'app_wsjtrust_contact_id' twice among them: the
-             shack's start ends ('CL-005-09'), and the file is left as it is.
-             The shack log has one record for each 'app_wsjtrust_contact_id'. A record is added
+             as the shack log keeps it, one with an 'app_wsjtrust_contact_id' twice or with a
+             record that does not name the callsign of the file's name among them: the
+             shack's start ends ('CL-005-09'), unusableLogFile names the file, and every file is
+             left as it is.
+             A callsign log has one record for each 'app_wsjtrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
              marks it sent ('CL-010-33').
@@ -128,10 +141,10 @@ package WsjtRustShackLogRequirements {
              nowhere, and when no later write of the run succeeds, the next start has both as the
              file holds them. The shack goes on, and the next change is written as ever.
              The shack log creates no directory: a write into one that does not exist is a write
-             error. After noLogFile the first write that succeeds creates the file, in a directory
-             that stands there by then. Until then the shack log looks for a log file just before
-             each write: one that stands there makes the write a write error and is left as it is;
-             one that appears only after that look is replaced.
+             error. A callsign log that had no file at the start gets it with the first write that
+             succeeds, in a directory that stands there by then. Until then the shack log looks for
+             that file just before each write: one that stands there makes the write a write error
+             and is left as it is; one that appears only after that look is replaced.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
              ADIF file (ADIFFile): the line "ADIF Export", then one line for each of the fields
              adif_ver 3.1.8, created_timestamp (the UTC of the shack time of the export, YYYYMMDD
@@ -157,15 +170,83 @@ package WsjtRustShackLogRequirements {
         @DiffersFromSource {
             what = "WSJT-X's WorkedBefore::add (logbook/WorkedBefore.cpp) creates the directory of "
                 + "its log file and appends to a log file that has appeared since its start; the "
-                + "shack log creates no directory, and after noLogFile a write that finds such a "
-                + "file is a write error and leaves it as it is ('CL-010-23').";
+                + "shack log creates no directory, and a write that finds such a file is a write "
+                + "error and leaves it as it is ('CL-010-23').";
         }
         @CoderChoice {
             what = "the order of what came during the read at the start, and what is answered "
                 + "before the first change is written";
         }
         @CoderChoice { what = "when the file counts as locked"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-010-37'> 'A log for each callsign of the shack' {
+        subject shackLog : WsjtRustShackLog::ShackLog;
+        doc /* The shack log MUST keep one callsign log for each callsign of the shack, put each QSO
+             into the log of the callsign it was worked under, and give its readers the present
+             one, that of the settings' callsign (callsignLogs, settingsPort.callsign).
+             Two callsigns are the same only when all their characters are, without regard to
+             letter case: HB9BLA, HB9BLA/P and DL/HB9BLA have three logs. Each callsign log has
+             its own records, contestSelections, nextContestSerial and lotwUploadFailure and its
+             own file ('CL-010-23').
+             The present callsign log gives ranking the records (workedBeforePort) and the
+             stations' QSOs nextContestSerial (completedQSOPort), and answers ExportLog and
+             ExportCabrillo. While the settings' callsign is empty none is present: no record is
+             given, nextContestSerial is 1, an ExportLog gives a file without a record, and an
+             ExportCabrillo is refused as one whose contest was never selected.
+             When the settings' callsign changes, the log of the new callsign is the present one at
+             once; a callsign that has none begins an empty one, whose file its first write
+             creates. No record is moved, altered or lost, and with a change back the log of the
+             first callsign is the present one again.
+             A CompletedQSO goes into the log of its own 'station_callsign', whatever the settings'
+             callsign is by then ('CL-010-04'). Everything else handed to the shack log before the
+             change that waits to be written goes into the log that was the present one when it
+             came.
+             A contest the operator selects is selected in the present callsign log only. When a
+             callsign log becomes the present one while a contest is selected
+             (settingsPort.selectedContest), its contestSelections are compared with
+             settingsPort.contestSelectedAt: where its entry for the contest has another moment, or
+             it has none, that counts as a selection of the contest in this log at
+             contestSelectedAt, so the entry is set ('CL-010-21') and nextContestSerial is 1
+             ('CL-085-03'); where the entry has the same moment both stay. So a change and the
+             change back go on with the contest serial and the Cabrillo file of the first callsign.
+             At the shack's start no callsign log becomes the present one in this sense. */
+        @DiffersFromSource {
+            what = "WSJT-X keeps one wsjtx_log.adi for every callsign of its operator; the shack "
+                + "log keeps one for each, since LoTW takes a QSO only signed for the callsign it "
+                + "was worked under ('CL-010-37').";
+        }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    requirement <'CL-010-38'> 'The log file without a callsign taken over' {
+        subject shackLog : WsjtRustShackLog::ShackLog;
+        doc /* When the shack starts with a callsign in the settings and the log file without a
+             callsign (LogFile::fileNameWithoutCallsign) stands in the runDirectory, the shack log
+             MUST take each record of that file into the log of the callsign it names, once, and
+             then keep the file aside.
+             The file is read after those of the callsign logs, by the rules of 'CL-010-23', but
+             that its records may name any callsign or none. In the order of the file, each record
+             is added at the end of the callsign log its 'station_callsign' names, in either case;
+             one without a value there goes into the present one and gets the settings' callsign as
+             its 'station_callsign'. A record whose 'app_wsjtrust_contact_id' that log has already
+             adds nothing. The file's contestSelections go to the present callsign log, each for a
+             contest that has no entry there, and its nextContestSerial where that log keeps none;
+             its lotwUploadFailure is left out, since the next upload tells anew.
+             The change of each callsign log is one step. Only once every one is written is the
+             file kept aside under another name, never read again and never deleted. logFileRead
+             then says recordsRead when the present callsign log has a file, else noLogFile.
+             When a read, a write or the keeping aside fails, the start ends as at any readError
+             ('CL-005-09'): logFileRead is readError, unusableLogFile names the file at which it
+             failed, and the file without a callsign stays. The next start begins again, and no
+             record comes twice.
+             While the settings hold no callsign the file is left as it is and is not read. */
+        @LeftOpen {
+            what = "the name under which the file is kept aside: in the runDirectory, one no file "
+                + "there has, and of neither form of LogFile";
+        }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -186,6 +267,30 @@ package WsjtRustShackLogRequirements {
                    it. */
             enum never; enum withinWait; enum outlastsWait;
         }
+        enum def CallsignChange {
+            doc /* The settings' callsign during the run, with a QSO logged under each. */
+            enum unchanged;
+            enum another {
+                doc /* The records given and the export are those of the new callsign, in a file of
+                       their own; the file of the first callsign is as it was. */
+            }
+            enum withAddition {
+                doc /* The same callsign with "/P": it is another callsign. */
+            }
+            enum changedBack {
+                doc /* The records given and the export are again those of the first callsign, its
+                       later QSO behind them. */
+            }
+        }
+        enum def FilesAtStart {
+            enum ofCallsignLogs {
+                doc /* The files of two callsign logs, one of them the present one. */
+            }
+            enum withoutCallsign {
+                doc /* The log file without a callsign, with a record that names the present
+                       callsign, one that names another and one that names none. */
+            }
+        }
         in logUse : LogUse default LogUse::readByRanking {
             ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
             ref :> shackLog.completedQSOPort.completedQSO;
@@ -197,17 +302,26 @@ package WsjtRustShackLogRequirements {
         in fileLocked : FileLocked default FileLocked::never {
             ref :> shackLog.logFileRead; ref :> shackLog.logLimits; }
         in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
-        objective { verify 'CL-010-23'; }
+        in callsignChange : CallsignChange default CallsignChange::unchanged {
+            ref :> shackLog.settingsPort.callsign; ref :> shackLog.callsignLogs;
+            ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
+            ref :> shackLog.completedQSOPort.completedQSO; }
+        in filesAtStart : FilesAtStart default FilesAtStart::ofCallsignLogs {
+            ref :> shackLog.callsignLogs; ref :> shackLog.logFileRead;
+            ref :> shackLog.settingsPort.runDirectory; ref :> shackLog.settingsPort.callsign; }
+        objective { verify 'CL-010-23'; verify 'CL-010-37'; verify 'CL-010-38'; }
     }
 
     requirement <'CL-010-04'> 'QSOs kept in the shack log' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST take every CompletedQSO a station's QSO hands it, at once and
-             always, without a question to the operator, keep it as one record, pass each record
+             always, without a question to the operator, keep it as one record in the log of its
+             'station_callsign' ('CL-010-37'), pass each record
              kept on once ('CL-112-05'), and say what became of each: a QSOKept when it is kept, an
              entry in notLoggedQSOs when its write met a write error ('CL-010-23').
              The CompletedQSOs are written in the order taken. One whose 'app_wsjtrust_contact_id'
-             a record has adds nothing and gives no QSOKept and no entry. This is judged when its
+             a record of that log has adds nothing and gives no QSOKept and no entry. This is
+             judged when its
              turn to be written comes: a QSO handed again while its first still waits adds nothing
              once the first is kept, and is written when the first met a write error.
              An entry says that a write of this QSO met a write error. That write is not tried
@@ -237,7 +351,7 @@ package WsjtRustShackLogRequirements {
                 + "(logbook/WorkedBefore.cpp), the write of a logged QSO";
         }
         @CoderChoice { what = "a QSO handed again while its first waits to be written"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-001'> 'A completed QSO kept once' {
@@ -330,8 +444,21 @@ package WsjtRustShackLogRequirements {
              'app_wsjtrust_contact_id', a UUID, when it has none, and with 'lotw_qsl_sent' N when
              it has none ('CL-010-33').
              The records added and those whose confirmation changed are kept in one change
-             ('CL-010-23').
-             A log import is refused whole and changes nothing (ImportRefused), by the first of
+             ('CL-010-23') of each callsign log.
+             Each record goes into the callsign log its 'station_callsign' names, in either case
+             ('CL-010-37'); one without a value there goes into the present one and gets the
+             settings' callsign as its 'station_callsign'. Whether a record is present is judged in
+             that log alone. The callsign logs are written one after the other, in the order of
+             their callsigns as text, and callsignLogCounts says what was added to each and what
+             was present. At the first write error the import stops and is refused with writeError;
+             the callsign logs written before it keep what the import did in them, and
+             ImportRefused::callsignLogCounts names them. The same import asked again adds nothing
+             twice.
+             noCallsign refuses a log import while the settings' callsign is empty and a record of
+             the file names none; it comes after the reasons about the file and before writeError,
+             and only a file without a fault is judged by it.
+             But for the callsign logs written before a writeError,
+             a log import is refused whole and changes nothing (ImportRefused), by the first of
              these that applies, and the order counts: shackClosing when it comes after ShackEnds,
              whatever else applies; autoOn while Auto is on at a station of the shack
              (autoOnAtStations, 'CL-119-09'); fileFault, with the fault, for a fault of its file;
@@ -348,7 +475,7 @@ package WsjtRustShackLogRequirements {
         @CoderChoice {
             what = "the fault of a last record without <eor> that also lacks a required field";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -364,22 +491,43 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.logFilePort.logImport; }
         in autoOnAtAStation : Boolean default false {
             ref :> shackLog.autoOnAtStations; ref :> shackLog.logFilePort.importRefused; }
+        enum def CallsignNamed {
+            doc /* The 'station_callsign' of a record of the file. */
+            enum presentCallsign;
+            enum anotherCallsign {
+                doc /* The same QSO stands in the present callsign log: it is added to the other
+                       log all the same. */
+            }
+            enum noneNamed;
+        }
+        in callsignNamed : CallsignNamed default CallsignNamed::presentCallsign {
+            ref :> shackLog.logFilePort.logImport; ref :> shackLog.logFilePort.importResult;
+            ref :> shackLog.settingsPort.callsign; ref :> shackLog.callsignLogs; }
         objective { verify 'CL-010-18'; }
     }
 
     requirement <'CL-010-33'> 'The QSOs uploaded to LoTW at the shack\'s end' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* At the shack's end the shack log MUST upload every record not yet sent to LoTW
-             (lotwUpload), mark the records of each upload TQSL takes as sent, keep every other
-             not yet sent for the next end of the shack, and say why an upload failed
-             (lotwUploadFailure, lotwUploadDone).
+        doc /* At the shack's end the shack log MUST upload the records not yet sent to LoTW of
+             every callsign log whose callsign has a LoTWStationLocation (lotwUpload), mark the
+             records of each upload TQSL takes as sent, keep every other not yet sent for the next
+             end of the shack, and say why an upload failed and which callsign log cannot be
+             uploaded (lotwUploadFailures, logsWithoutStationLocation, lotwUploadDone).
              A record is not yet sent while its 'lotw_qsl_sent' is other than Y in either case.
-             The upload begins at ShackEnds, once everything handed to the shack log before
-             ShackEnds has been carried out, its writes included. It takes the settings'
-             lotwStationLocation and tqslPath (settingsPort) as they are then. With no
-             lotwStationLocation, or no record not yet sent, there is no upload, and
-             lotwUploadFailure stays as it is. Otherwise the shack log writes the records not yet
-             sent, in the order of the shack log, into one ADIF file as an export writes them
+             The uploads begin at ShackEnds, once everything handed to the shack log before
+             ShackEnds has been carried out, its writes included. They take the settings'
+             lotwStationLocations and tqslPath (settingsPort) as they are then. Each callsign log
+             that has records not yet sent and a LoTWStationLocation for its callsign is one
+             upload, the present one no exception, one after the other in the order of the
+             callsigns as text. Each has its own ADIF file, its own run of TQSL with its own
+             LogLimits::lotwUploadMaxSeconds, its own marking and its own lotwUploadFailure; a
+             failed one, also one whose change meets a write error, holds back no other. Every
+             other callsign log is not uploaded, and its lotwUploadFailure stays as it is.
+             At any time of the run logsWithoutStationLocation gives each callsign log that has
+             records not yet sent and no LoTWStationLocation for its callsign, with their number;
+             they stay not yet sent.
+             For an upload the shack log writes the records not yet sent of the callsign log, in
+             its order, into one ADIF file as an export writes them
              ('CL-010-23'), and runs TQSL with it as LoTWUploadLink says: the program tqslPath
              names, or while it names none tqsl as the PC finds it by its search path.
              Only TQSL's exit code 0 takes the upload: the records of the file get 'lotw_qsl_sent' Y
@@ -397,13 +545,13 @@ package WsjtRustShackLogRequirements {
              lotwUploadFailure gone or lotwUploadFailure set, is a change of 'CL-010-23'. When it
              meets a write error, what is kept stays as it was, so the records go with the next end
              of the shack, and lotwUploadFailure stays as it is kept.
-             lotwUploadDone is false from the shack's start and true once that change is written or
-             has met its write error, or, without an upload, when the upload would begin; the shack
-             ends only then ('CL-005-09').
-             lotwUploadFailure stands from the end of a failed upload, and from each start until
-             an upload is taken; the ShackUI shows it (logFilePort, 'CL-010-31'). TQSL and the
-             callsign certificate of the station location are the operator's, installed on the
-             shack's PC. The confirmations
+             lotwUploadDone is false from the shack's start and true once that change of the last
+             upload is written or has met its write error, or, without any upload, when the first
+             would begin; the shack ends only then ('CL-005-09').
+             A lotwUploadFailure stands from the end of a failed upload, and from each start until
+             an upload of its callsign log is taken; the ShackUI shows it (logFilePort,
+             'CL-010-31'). TQSL, its station locations and the callsign certificate of each
+             callsign are the operator's, installed on the shack's PC. The confirmations
              of LoTW come back by a log import of LoTW's ADIF file ('CL-010-18'). */
         @DiffersFromSource {
             what = "WSJT-X does not upload to LoTW: the operator runs TQSL himself; the shack log "
@@ -416,7 +564,7 @@ package WsjtRustShackLogRequirements {
             what = "where the ADIF file of an upload stands on the PC; it is removed at each end "
                 + "of the upload named above, a file not written whole among them";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
@@ -427,9 +575,31 @@ package WsjtRustShackLogRequirements {
             enum noStationLocation;
         }
         in uploadEnd : UploadEnd default UploadEnd::exitCode0 {
-            ref :> shackLog.settingsPort.lotwStationLocation;
+            ref :> shackLog.settingsPort.lotwStationLocations;
             ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.logLimits;
             ref :> shackLog.lotwUploadPort; }
+        enum def LogsNotSent {
+            doc /* The callsign logs with records not yet sent; uploadEnd is the end of the first
+                   upload, and every other is taken. */
+            enum oneLog;
+            enum twoLogs;
+            enum twoOneWithoutStationLocation {
+                doc /* The one with a LoTWStationLocation is uploaded; the other stands in
+                       logsWithoutStationLocation before and after. */
+            }
+            enum twoFirstFails {
+                doc /* The second is uploaded and marked all the same; its run: uploadEnd
+                       otherExitCode. */
+            }
+        }
+        in logsNotSent : LogsNotSent default LogsNotSent::oneLog {
+            ref :> shackLog.callsignLogs; ref :> shackLog.logFilePort.lotwUploadFailures;
+            ref :> shackLog.logFilePort.logsWithoutStationLocation;
+            ref :> shackLog.settingsPort.lotwStationLocations; ref :> shackLog.lotwUploadDone; }
+        assert constraint firstFailsNeedsFailure {
+            logsNotSent != LogsNotSent::twoFirstFails
+                or (uploadEnd != UploadEnd::exitCode0
+                    and uploadEnd != UploadEnd::noStationLocation) }
         objective { verify 'CL-010-33'; }
     }
 
@@ -448,9 +618,9 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-085-03'> 'The contest serial' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* The shack log MUST keep the contest serial the shack transmits next, one for the
-             shack and all its stations, and give it to every station's QSO (nextContestSerial via
-             completedQSOPort).
+        doc /* The shack log MUST keep the contest serial the shack transmits next, one in each
+             callsign log for all stations of the shack, and give that of the present one to every
+             station's QSO (nextContestSerial via completedQSOPort).
              At each ContestSerialSent the shack log makes it one higher than the serial sent,
              unless it is higher already: a serial is used once it is on the air, also when its
              QSO is halted later. A CompletedQSO counts nothing. A serial that cannot be stored
@@ -458,8 +628,9 @@ package WsjtRustShackLogRequirements {
              The shack log keeps it with contestSelections ('CL-010-23'). At the shack's start it
              is the one kept, and 1 while none is kept or no contest is selected. Each selection
              of a contest for the shack ('CL-063-10') sets it to 1; the end of a selection leaves
-             it as it is. */
-        @BuildStatus { build = BuildProgress::built; }
+             it as it is. What a callsign log's is when it becomes the present one says
+             'CL-010-37'. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-085-007'> 'The contest serial counted' {
@@ -493,12 +664,17 @@ package WsjtRustShackLogRequirements {
                 doc /* After the serial 1 sent has made nextContestSerial 2, another contest is
                        selected: nextContestSerial is 1 again; its run: serialGiven sent. */
             }
+            enum callsignChangedBack {
+                doc /* After the serial 1 sent, the shack's callsign changes while the contest is
+                       selected: nextContestSerial is 1; it changes back: it is 2 again; its run:
+                       serialGiven sent. */
+            }
         }
         in serialGiven : SerialGiven default SerialGiven::noneSent {
             ref :> shackLog.completedQSOPort.contestSerialSent;
             ref :> shackLog.completedQSOPort.completedQSO; }
         in selectionMoment : SelectionMoment default SelectionMoment::noContestSelected {
-            ref :> shackLog.settingsPort.selectedContest;
+            ref :> shackLog.settingsPort.selectedContest; ref :> shackLog.settingsPort.callsign;
             ref :> shackLog.settingsPort.contestSelectedAt; ref :> shackLog.contestSelections; }
         objective { verify 'CL-085-03'; }
     }
@@ -511,9 +687,9 @@ package WsjtRustShackLogRequirements {
              Band Activity gives (externalLogPort).
              No record of a log import and no QSO not logged is given ('CL-010-04').
              Log again (LogAgain via logAgainPort) gives the last record of the asking station that
-             the shack log has kept in this run (lastQSOOfStation) again, for an external log
-             that missed it, and adds nothing to the shack log. It is answered (LogAgainAnswer)
-             with given true, or false while that station has no record kept in this run.
+             the shack log has kept in this run (lastQSOOfStation) again, in whichever callsign log
+             it stands, for an external log that missed it, and adds nothing to the shack log. It is
+             answered (LogAgainAnswer) with given true, or false while that station has no record kept in this run.
              The DX call (dxCallPort) is given as it comes; it changes no QSO and no
              transmission.
              Over the externalLogMessages connection each record goes as QSO Logged and then
@@ -538,7 +714,7 @@ package WsjtRustShackLogRequirements {
             what = "WSJT-X sends a QSO to its UDP server also when the write to its log failed; "
                 + "the shack gives the external log only a QSO it has logged ('CL-112-05').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-040-01'> 'The links to the external logs' {

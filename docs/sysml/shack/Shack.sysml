@@ -267,21 +267,22 @@ package WsjtRustShack {
         }
         connection workedBefore connect [1] shackLog.workedBeforePort
             to [1..6] stations.ranking.workedBeforePort {
-            doc /* The shack log gives every station's ranking its records, from which ranking finds
-                   what is WorkedBefore. */
+            doc /* The shack log gives every station's ranking the records of the present callsign
+                   log, from which ranking finds what is WorkedBefore. */
         }
         connection shackLogSettings connect [1] settings.settingsPort to [1] shackLog.settingsPort {
             doc /* The settings give the shack log the run's directory (runDirectory), the shack's
                    callsign, the contest selected with the moment of its selection, the Cabrillo
-                   header, the UDPTargets, the TQSL path and the LoTW station location. */
+                   header, the UDPTargets, the TQSL path and the LoTWStationLocations. */
         }
         connection logFiles connect [1] shackUI.logFilePort to [1] shackLog.logFilePort {
             doc /* The operator's Export Cabrillo in the ShackUI asks the shack log for the
                    Cabrillo file of a contest since its latest selection, his ADIF export for an
                    ADIF file of every record, and his log import gives it another log program's
                    ADIF file; the shack log gives the file, the result or its refusal, how its read
-                   at the shack's start ended (logFileRead), the QSOs not logged (notLoggedQSOs) and
-                   why its last upload to LoTW failed. It flows both ways. */
+                   at the shack's start ended (logFileRead), the QSOs not logged (notLoggedQSOs),
+                   why the last upload of a callsign log to LoTW failed, and the callsign logs
+                   without a LoTWStationLocation. It flows both ways. */
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
@@ -487,8 +488,8 @@ package WsjtRustShack {
             doc /* Another shack runs on the PC. */
         }
         enum shackLogUnusable {
-            doc /* The shack log's read of its file at the start ended with readError
-                   ('CL-010-23'). */
+            doc /* The shack log's read of its files at the start ended with readError
+                   ('CL-010-23', 'CL-010-38'). */
         }
         enum listenerRefused {
             doc /* The operator link cannot listen ('CL-003-07'). */
@@ -615,9 +616,10 @@ package WsjtRustShack {
         }
         connection lotwUpload : LoTWUploadLink connect [1] shack.shackLog.lotwUploadPort
             to [1] lotw.lotwUploadPort {
-            doc /* At the shack's end the shack log uploads its records not yet sent to LoTW as
-                   one ADIF file, carried by TQSL on the shack's PC, whose exit code says how the
-                   run ended; what follows for the records says 'CL-010-33'. */
+            doc /* At the shack's end the shack log uploads the records not yet sent to LoTW, one
+                   ADIF file for each callsign log, each carried by a run of TQSL on the shack's
+                   PC, whose exit code says how the run ended; what follows for the records says
+                   'CL-010-33'. */
         }
     }
 

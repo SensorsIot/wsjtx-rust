@@ -472,10 +472,10 @@ package WsjtRustSettings {
                    uploads to LoTW ('CL-010-33'); absent at first. Else not empty; none is
                    given by an empty path. */
         }
-        attribute lotwStationLocation : String[0..1] {
-            doc /* The name of the station location in TQSL whose callsign certificate signs the
-                   upload to LoTW; absent at first, and then the shack log uploads nothing
-                   ('CL-010-33'). Else not empty; none is given by an empty name. */
+        attribute lotwStationLocations : LoTWStationLocation[0..*] ordered {
+            doc /* The LoTWStationLocation of each callsign of the shack, by which the shack log
+                   uploads that callsign's log to LoTW ('CL-010-33'), each callsign once; empty at
+                   first. */
         }
         attribute webBind : String default "127.0.0.1:8080" {
             doc /* The address and port the shack's operator link listens on ('CL-003-07'): an IPv4
@@ -559,7 +559,7 @@ package WsjtRustSettings {
         bind settingsPort.flexRegisterPort = flexRegisterPort;
         bind settingsPort.udpTargets = udpTargets;
         bind settingsPort.tqslPath = tqslPath;
-        bind settingsPort.lotwStationLocation = lotwStationLocation;
+        bind settingsPort.lotwStationLocations = lotwStationLocations;
         bind settingsPort.webBind = webBind;
         bind settingsPort.webOrigin = webOrigin;
     }
@@ -650,7 +650,7 @@ package WsjtRustSettings {
         out attribute flexRegisterPort : Integer[0..1];
         out attribute udpTargets : UDPTarget[0..*] ordered;
         out attribute tqslPath : String[0..1];
-        out attribute lotwStationLocation : String[0..1];
+        out attribute lotwStationLocations : LoTWStationLocation[0..*] ordered;
         out attribute webBind : String;
         out attribute webOrigin : String[0..1];
         in item listAudioEndpoints : ListAudioEndpoints {
@@ -825,8 +825,8 @@ package WsjtRustSettings {
         attribute udpTargets : UDPTarget[0..*] ordered;
     }
     attribute def TQSLPathChange :> SettingChange { attribute tqslPath : String[0..1]; }
-    attribute def LoTWStationLocationChange :> SettingChange {
-        attribute lotwStationLocation : String[0..1];
+    attribute def LoTWStationLocationsChange :> SettingChange {
+        attribute lotwStationLocations : LoTWStationLocation[0..*] ordered;
     }
 
     enum def SettingsCollection {
@@ -1063,6 +1063,10 @@ package WsjtRustSettings {
                one_plus_per3000_km, ft8_ft4).
                A member these rules do not name is passed over, in every object of every JSON file
                of the settings, and is gone from the file once that file is next written.
+               One is read all the same: where the file of shackSettings has
+               lotw_station_location, a text that is not empty, and no lotw_station_locations, that
+               text is the name of the LoTWStationLocation of the callsign the file keeps; while
+               that callsign is empty it is passed over.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
                these rules give it, has one name twice in an object, or has a value of another
                kind, among them null, a number with a fraction or an exponent for an Integer or a
@@ -1107,6 +1111,17 @@ package WsjtRustSettings {
         doc /* A saved operating strategy read under another name than it was kept under. */
         attribute savedName : String;
         attribute readName : String;
+    }
+
+    attribute def LoTWStationLocation {
+        doc /* The station location in TQSL under which the QSOs of one callsign of the shack are
+               uploaded to LoTW. */
+        attribute callsign : String {
+            doc /* 1 to 32 characters of A to Z, 0 to 9 and "/". */
+        }
+        attribute name : String {
+            doc /* The station location's name, as TQSL has it; not empty. */
+        }
     }
 
     attribute def UDPTarget {

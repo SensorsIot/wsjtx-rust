@@ -158,17 +158,18 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         doc /* When the program starts, the shack MUST start its parts and its stations, as many
              as the radio offers slices, at most six, each named by its letter, A to F, unless
-             another shack runs on the PC, the shack log cannot read its file or the operator link
+             another shack runs on the PC, the shack log cannot read its files or the operator link
              cannot listen; and when the operator confirms the closing it MUST shut every station
              down, halt the transmitter, and end only after the radio controller has closed the
              radio link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the
              shack log has carried out all that was handed to them, and the shack log's upload to
              LoTW has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
-             (startRefusal otherShack). The start waits until the shack log has read its file
+             (startRefusal otherShack). The start waits until the shack log has read its files
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
-             on the PC it runs on, before it ends: 'Log file read error · <path of the log file>'.
+             on the PC it runs on, before it ends: 'Log file read error · <path of the log file>',
+             the path that unusableLogFile of the shack log gives.
              An operator link that cannot listen ends the start (listenerRefused, 'CL-003-07').
              Another shack and a refused listener end the start at once, without waiting for the
              read. A start so ended starts no station and keys nothing. The shack gives whether it
@@ -241,7 +242,7 @@ package WsjtRustShackRequirements {
             what = "by which means the PC shows the log file read error, as long as the operator "
                 + "sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
