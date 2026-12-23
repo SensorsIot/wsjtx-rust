@@ -208,11 +208,11 @@ package WsjtRustShackLogRequirements {
              lotwUploadFailure it holds, and keep that file unchanged as a copy before it first
              changes it.
              What 'CL-005-21' says of a file of an earlier version, its form number, its values, its
-             next change and its copy, holds for the log file with its present form number (LogFile).
-             A change whose copy cannot be kept meets a write error ('CL-010-23').
+             next change and its copy, holds for the log file with its present form number
+             (LogFile). A change whose copy cannot be kept meets a write error ('CL-010-23').
              A log file that cannot be converted, one with a form number above the present form
-             number and one whose form number is no Integer from 1 on is a readError, and the file is
-             left as it is ('CL-010-23'). */
+             number and one whose form number is no Integer from 1 on is a readError, and the file
+             is left as it is ('CL-010-23'). */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
