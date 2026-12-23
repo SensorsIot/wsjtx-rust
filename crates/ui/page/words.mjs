@@ -187,6 +187,16 @@ const WORDS = {
     tqsl_failed: "TQSL failed",
     time_limit: "TQSL did not end in time",
   },
+  /** The faults of a file of a log import ('CL-010-18'). */
+  import_fault: {
+    malformed: "its tag is not written as ADIF writes it",
+    length_mismatch: "its length does not fit its value",
+    unsupported_character: "it has a control character",
+    field_too_long: "it is too long",
+    missing_required_field: "it is missing",
+    invalid_value: "its value is not allowed",
+    repeated_field: "it stands more than once in the record",
+  },
   unusable_saved: {
     shack_settings: "shack settings",
     operating_strategies: "operating strategies",

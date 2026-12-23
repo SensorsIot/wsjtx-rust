@@ -837,14 +837,19 @@ item!(ADIFFile { text });
 item!(ImportResult {
     added,
     present,
-    confirmed
+    confirmed,
+    values_corrected,
+    values_left_out,
+    faults
 });
 impl OnLink for ImportRefused {
     fn json(&self) -> Json {
         let (reason, fault) = match &self.reason {
             ImportRefusalReason::ShackClosing => ("shack_closing", None),
             ImportRefusalReason::AutoOn => ("auto_on", None),
-            ImportRefusalReason::FileFault(fault) => ("file_fault", Some(fault)),
+            ImportRefusalReason::NotADIF => ("not_adif", None),
+            ImportRefusalReason::CutOff => ("cut_off", None),
+            ImportRefusalReason::QsoUnreadable(fault) => ("qso_unreadable", Some(fault)),
             ImportRefusalReason::WriteError => ("write_error", None),
         };
         object!(reason: reason.to_owned(), fault: fault)
@@ -853,7 +858,10 @@ impl OnLink for ImportRefused {
 item!(ADIFault {
     code,
     record_index,
-    field
+    field,
+    call,
+    qso_date,
+    taken_value
 });
 choice!(ADIFaultKind {
     Malformed,
@@ -862,6 +870,7 @@ choice!(ADIFaultKind {
     FieldTooLong,
     MissingRequiredField,
     InvalidValue,
+    RepeatedField,
 });
 item!(RankingRefused { refusal_reason });
 choice!(RankingRefusalReason {

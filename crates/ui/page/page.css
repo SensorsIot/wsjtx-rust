@@ -841,6 +841,23 @@ canvas.rows {
   padding: 1px 0;
 }
 
+/* Tens of thousands of entries: only those in sight are laid out and painted. */
+.import-faults {
+  list-style: none;
+  padding: 4px 6px;
+  margin: 6px 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+}
+
+.import-faults li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .question-stack {
   position: fixed;
   inset: 0;
