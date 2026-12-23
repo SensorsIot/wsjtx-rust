@@ -119,9 +119,10 @@ package WsjtRustShackLog {
 
     attribute def ShackLogRecord {
         doc /* One QSO of the shack log, as its ADIF fields in the order the shack log writes
-               them, each named as ADIF names it and absent while the record has none. A record
-               of a CompletedQSO has the fields the QSO gave ('CL-010-04'); one of a log import
-               keeps what its file says ('CL-010-18'). */
+               them, each named as ADIF names it and absent while the record has none, and last
+               its further fields. A record of a CompletedQSO has the fields the QSO gave
+               ('CL-010-04') and no further field; one of a log import keeps what its file says
+               ('CL-010-18'). */
         @FollowsSource {
             reference = "ADIF 3.1.8: the QSO fields of these names; WSJT-X at the behaviour "
                 + "baseline: AdifQso::to_adif (logbook/AdifQso.cpp), the field set and its order";
@@ -129,9 +130,9 @@ package WsjtRustShackLog {
         @DiffersFromSource {
             what = "WSJT-X writes no QSL field and no field of its own; the record adds "
                 + "'lotw_qsl_sent' and 'lotw_qslsdate', by which the shack log uploads each record "
-                + "to LoTW once ('CL-010-33'), 'lotw_qsl_rcvd' to 'eqsl_qslrdate', which a log "
-                + "import brings, and 'app_wsjtrust_contact_id', the QSO's identity, of which the "
-                + "shack log has one record each ('CL-010-23').";
+                + "to LoTW once ('CL-010-33'), 'lotw_qsl_rcvd' to 'eqsl_qslsdate' and the further "
+                + "fields, which a log import brings, and 'app_wsjtrust_contact_id', the QSO's "
+                + "identity, of which the shack log has one record each ('CL-010-23').";
         }
         attribute call : String;
         attribute gridsquare : String[0..1];
@@ -183,9 +184,32 @@ package WsjtRustShackLog {
         }
         attribute 'eqsl_qsl_rcvd' : String[0..1];
         attribute 'eqsl_qslrdate' : String[0..1];
+        attribute 'qsl_sent' : String[0..1] {
+            doc /* This and 'eqsl_qsl_sent': a value of the ADIF enumeration QSL Sent, in either
+                   case. */
+        }
+        attribute qslsdate : String[0..1];
+        attribute 'qsl_sent_via' : String[0..1] {
+            doc /* A value of the ADIF enumeration QSL Via. */
+        }
+        attribute 'eqsl_qsl_sent' : String[0..1];
+        attribute 'eqsl_qslsdate' : String[0..1];
         attribute 'app_wsjtrust_contact_id' : String {
             doc /* The QSO's identity: a UUID in lower case. */
         }
+        attribute furtherFields : FurtherField[0..*] ordered {
+            doc /* The fields of its file that ShackLogRecord does not name, in the order of the
+                   file, each name at most once. */
+        }
+    }
+
+    attribute def FurtherField {
+        doc /* A field a log import brought that ShackLogRecord does not name. It has no meaning for
+               the shack, which only keeps it and gives it out in an export. */
+        attribute name : String {
+            doc /* In lower case (A to Z). */
+        }
+        attribute value : String;
     }
 
     attribute def LogLimits {
@@ -194,8 +218,20 @@ package WsjtRustShackLog {
             doc /* The longest wait for a file another program has locked ('CL-010-23'). */
         }
         attribute fieldCharactersMax : Integer = 1024 {
-            doc /* The longest value of a field: a value at the limit is taken, one over is not.
-                   */
+            doc /* The longest qsoComment of the settings ('CL-005-02'), in characters: one at the
+                   limit is taken, one over is not. It bounds nothing else. */
+        }
+        attribute importValueCharactersMax : Integer = 65536 {
+            doc /* The longest value of a field in a log import, in characters: a value at the limit
+                   is taken, one over is not. */
+        }
+        attribute fieldNameCharactersMax : Integer = 64 {
+            doc /* The longest name of a field in a log import, in characters: a name at the limit
+                   is taken, one over is not. */
+        }
+        attribute undisturbedRecords : Integer = 50000 {
+            doc /* The records of a log import, and of a shack log at a later change, up to which no
+                   station's receiving suffers ('FR-034'). */
         }
         attribute consolidationSeconds : Integer = 120 {
             doc /* The longest time between the starts of two records that count as one QSO in a
@@ -387,7 +423,7 @@ package WsjtRustShackLog {
 
     item def LoTWUploadFile {
         doc /* The records not yet sent to LoTW, in the order of the shack log, as one ADIF file
-               as an export writes them ('CL-010-33'). */
+               with the fields 'CL-010-33' names. */
         attribute text : String;
     }
 
@@ -469,8 +505,43 @@ package WsjtRustShackLog {
         }
         attribute confirmed : Integer {
             doc /* The file's present records that gave the record there a confirmation it did
-                   not have; two that give one record a confirmation count two. */
+                   not have; two that give one record a confirmation count two. A mark that a QSL
+                   was sent counts nothing here. */
         }
+        attribute recordsLeftOut : Integer {
+            doc /* The entries of leftOut for a whole record. */
+        }
+        attribute valuesLeftOut : Integer {
+            doc /* The entries of leftOut for one value. */
+        }
+        attribute leftOut : LeftOutEntry[0..*] ordered {
+            doc /* What was left out, in the order of the file. */
+        }
+    }
+
+    attribute def LeftOutEntry {
+        doc /* A record or a value of its file that a log import left out ('CL-010-18'). */
+        attribute recordNumber : Integer {
+            doc /* The number of the record in the file, counted from 1. */
+        }
+        attribute extent : LeftOutExtent;
+        attribute call : String[0..1] {
+            doc /* The record's call as the file writes it, also a faulty one, at most its first 32
+                   characters; absent when the file gives none. */
+        }
+        attribute qsoDate : String[0..1] {
+            doc /* The record's 'qso_date', written as call is. */
+        }
+        attribute field : String {
+            doc /* The name of the field, at most its first 64 characters. */
+        }
+        attribute reason : ADIFaultKind;
+    }
+
+    enum def LeftOutExtent {
+        doc /* How much of a file a LeftOutEntry says was left out. */
+        enum wholeRecord;
+        enum oneValue;
     }
 
     item def ImportRefused {
@@ -479,52 +550,31 @@ package WsjtRustShackLog {
         attribute reason : ImportRefusalReason {
             doc /* The first reason that applies, in the order of 'CL-010-18'. */
         }
-        attribute fault : ADIFault[0..1] {
-            doc /* The fault of its file; absent for any other reason. */
-        }
-        assert constraint oneCause {
-            (reason == ImportRefusalReason::fileFault) == (size(fault) == 1)
-        }
     }
 
     enum def ImportRefusalReason {
         doc /* Why a LogImport was refused ('CL-010-18'). */
         enum shackClosing { doc /* It came after ShackEnds. */ }
         enum autoOn { doc /* Auto is on at a station ('CL-119-09'). */ }
-        enum fileFault { doc /* Its file has a fault. */ }
+        enum notADIF { doc /* Its file has neither an <eoh> nor an <eor>. */ }
+        enum cutOff { doc /* Its file ends inside a record or a tag. */ }
         enum writeError { doc /* Its change met a write error ('CL-010-23'). */ }
     }
 
     enum def ADIFaultKind {
-        doc /* The kind of a fault of a file of a log import ('CL-010-18'). */
-        enum malformed;
-        enum lengthMismatch;
-        enum unsupportedCharacter;
-        enum fieldTooLong;
-        enum missingRequiredField;
-        enum invalidValue;
-    }
-
-    attribute def ADIFault {
-        doc /* The fault for which a log import is refused whole. */
-        attribute code : ADIFaultKind;
-        attribute recordIndex : Integer[0..1] {
-            doc /* The place at which it was found: 0 for the header, a missing <eoh> among them;
-                   the records counted from 1 in the order of the file; a missing <eor> at the
-                   record that lacks it; a fault after the <eoh> or after the <eor> of a record,
-                   before the next tag, at the number the next record would have, also after the
-                   last; absent for bytes that are not UTF-8. */
+        doc /* Why a log import left out a value or a record of its file ('CL-010-18'). */
+        enum malformed { doc /* A tag with ":" that is no field's tag. */ }
+        enum lengthMismatch { doc /* The length of the value's tag fits by no count. */ }
+        enum fieldTooLong {
+            doc /* The value or the name of the field is over its limit of LogLimits. */
         }
-        attribute field : String[0..1] {
-            doc /* The name of the field in lower case, present only for a fault of one field: a
-                   fault of its value (lengthMismatch for text after it, fieldTooLong,
-                   unsupportedCharacter, invalidValue), its length beyond the end of the file
-                   (lengthMismatch), the field twice (malformed), and the missing field
-                   (missingRequiredField). Absent for every other fault: bytes that are not
-                   UTF-8, a control character outside a value, a broken tag, a field name longer
-                   than the shack log takes, a missing <eoh> or <eor>, an <eoh> after the header,
-                   an <eor> without a field before it, text other than white space after an <eoh>
-                   or an <eor>. */
+        enum unsupportedCharacter {
+            doc /* The value has a control character its field does not take. */
         }
+        enum invalidValue { doc /* The value is outside the limits for a file. */ }
+        enum missingRequiredField {
+            doc /* The record has no value of call, 'qso_date', 'time_on' or mode. */
+        }
+        enum repeatedField { doc /* A value of the field was taken before in the record. */ }
     }
 }

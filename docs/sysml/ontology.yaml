@@ -874,9 +874,10 @@ ShackLogRecord:
   is: "One QSO as the shack log keeps it: a CompletedQSO it took, or a QSO a log import brought,
     with its confirmations."
   for: "Ranking, the exports and Log again read one record of each QSO, whatever brought it."
-  limits: "The shack log alone adds it and never changes or removes it, but for a confirmation a
-    log import adds and the mark that LoTW has taken it. One for each QSO identity. Its fields
-    are named as ADIF names them."
+  limits: "The shack log alone adds it and never changes or removes it, but for a confirmation or a
+    mark that a QSL was sent, which a log import adds, and the mark that LoTW has taken it. One for
+    each QSO identity. Its fields are named as ADIF names them. It also keeps every further field a
+    log import brought, which has no meaning for the shack."
   not: [CompletedQSO]
   source: "ADIF (a QSO record)"
 
@@ -886,8 +887,10 @@ log import:
     file, each once."
   for: "A foreign log, LoTW's confirmations among them, comes into the shack log without a QSO
     twice."
-  limits: "It adds the QSOs not yet present and the confirmations the present ones lack and
-    changes nothing else; a refused import changes nothing. No log is merged in another way."
+  limits: "It adds the QSOs not yet present and the confirmations and the marks of a QSL sent the
+    present ones lack and changes nothing else. It leaves out a value or a record it cannot use,
+    takes the rest and says what it left out; a refused import changes nothing. No log is merged in
+    another way."
   not: [Log again]
   source: "ours: WSJT-X has no import into its log"
 
@@ -896,7 +899,8 @@ confirmation:
   is: "That the other station has confirmed a QSO, by LoTW, a QSL card or eQSL, as the QSL fields
     of its ShackLogRecord say."
   for: "Ranking can count only confirmed QSOs, and the operator sees what is confirmed."
-  limits: "Only a log import adds one; none is taken away or lowered."
+  limits: "Only a log import adds one; none is taken away or lowered. It is one received: a QSL sent
+    is none."
   source: "ADIF (LOTW_QSL_RCVD, QSL_RCVD, EQSL_QSL_RCVD)"
 
 contest serial:

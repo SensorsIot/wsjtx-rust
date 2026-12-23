@@ -952,7 +952,16 @@ package WsjtRustUIRequirements {
             what = "the name of the file an export gives the browser: wsjt-rust_log.adi for the "
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @LeftOpen {
+            what = "how the list of what a log import left out is laid out, as long as the "
+                + "operator can reach every entry";
+        }
+        @Conflict {
+            what = "the result of a log import stands until the page is loaded anew "
+                + "(ShackSettingsSection::files), while a page whose socket is back after a new "
+                + "start of the program equals a freshly loaded one without a reload ('CL-003-04')";
+        }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def ShackSettingsSection {
@@ -982,12 +991,14 @@ package WsjtRustUIRequirements {
                  file. */
         }
         enum files {
-            doc /* The import of a log, with its result: the records added, present and confirmed,
-                 or why it was refused, with the record and the field of a fault (ImportResult,
-                 ImportRefused); Export ADIF, of every record (ExportLog); Export Cabrillo, of the
-                 contest the operator chooses among those of the file in use, with its header, or
-                 why it was refused (CabrilloRefused); either export gives the file to the browser
-                 as a download; the country file with Update; the UDPTargets of the external logs,
+            doc /* The import of a log, with its result (ImportResult): the records added, present,
+                 confirmed and left out, the values left out, and for each entry of leftOut its
+                 record number, callsign, date, field and reason in words; the result stands until
+                 the next import or until the page is loaded anew. An import refused shows its
+                 message alone (ImportRefused). Export ADIF, of every record (ExportLog); Export
+                 Cabrillo, of the contest the operator chooses among those of the file in use, with
+                 its header, or why it was refused (CabrilloRefused); either export gives the file
+                 to the browser as a download; the country file with Update; the UDPTargets of the external logs,
                  each with its address, enabled, its UDPMessages, its multicastTtl and its
                  multicastInterface; the operator link's
                  webBind and webOrigin, shown and not changed, since no SaveShack changes them;
@@ -1031,6 +1042,9 @@ package WsjtRustUIRequirements {
         enum def LogFileUse {
             enum 'none';
             enum importTaken { doc /* its run: section files */ }
+            enum importLeftOut {
+                doc /* An import taken with something left out; its run: section files. */
+            }
             enum importRefused { doc /* its run: section files */ }
             enum adifExported { doc /* its run: section files */ }
             enum cabrilloExported { doc /* its run: section files */ }
