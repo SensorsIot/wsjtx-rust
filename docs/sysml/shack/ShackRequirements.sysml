@@ -164,13 +164,15 @@ package WsjtRustShackRequirements {
              radio link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the
              shack log has carried out all that was handed to them, and the shack log's upload to
              LoTW has ended (life).
-             One shack runs on a PC: a start while another shack runs on it ends at once
-             (startRefusal otherShack). The start waits until the shack log has read its file
+             One shack runs on a PC: a start while another shack runs on it starts nothing
+             (startRefusal otherShack), leads the operator to that shack's page and ends
+             ('CL-005-22'). The start waits until the shack log has read its file
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
              on the PC it runs on, before it ends: 'Log file read error · <path of the log file>'.
+             The program does not wait for the operator to close a text it tells him on the PC.
              An operator link that cannot listen ends the start (listenerRefused, 'CL-003-07').
-             Another shack and a refused listener end the start at once, without waiting for the
+             Another shack and a refused listener end the start without waiting for the
              read. A start so ended starts no station and keys nothing. The shack gives whether it
              is in service (shackInService). A write error of the shack log ends nothing.
              The stations are as many as the radio offers slices (slicesOffered,
@@ -197,8 +199,7 @@ package WsjtRustShackRequirements {
              or a slice attached again. A station transmits only by a QSO start or a Tune (life of
              OwnStation).
              In service, the shack ends itself only at a confirmed closing: the operator's, or the
-             end of the PC's session. An end of the process from outside, its console closed or
-             interrupted (Ctrl+C) or the process ended by force, is not covered: this rule
+             end of the PC's session. An end of the process by force is not covered: this rule
              promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
              browser, also the last one open, never ends the shack: it stays in service, and its
              stations go on with what they do, a QSO, a transmission and Auto included. The shack
@@ -238,10 +239,11 @@ package WsjtRustShackRequirements {
                 + "letter is attached ('CL-005-09').";
         }
         @LeftOpen {
-            what = "by which means the PC shows the log file read error, as long as the operator "
-                + "sees it without opening a file";
+            what = "by which means the PC shows the log file read error and every other text the "
+                + "program tells the operator on the PC ('CL-003-07', 'CL-005-22', 'CL-103-01'), "
+                + "as long as the operator sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -328,6 +330,78 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         objective { verify 'CL-005-19'; }
+    }
+
+    requirement <'CL-005-22'> 'A start while the shack runs' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* When the program is started while a shack runs on the PC, whichever Windows user
+             started that one, the shack started second MUST lead the operator to the page of the
+             shack that runs and then end; the shack that runs goes on undisturbed.
+             The second start starts no station, keys nothing, does not listen, and neither reads
+             nor changes a file of the settings or of the shack log.
+             It opens a BrowserPage as 'CL-103-01' opens one at a shack's start, also when another
+             BrowserPage is open, at the origin the shack that runs listens under now
+             ('CL-003-07'): never one taken from the settings, since a webBind changed since
+             counts only from that shack's next start, and never one an earlier run left. It does
+             the same while that shack closes; the page then shows the closing ('CL-010-31').
+             While the shack that runs does not listen yet, the second start opens no page: it
+             waits until that shack listens, which then opens its page itself ('CL-103-01'), or
+             has ended, and then ends and tells nothing: a shack whose start is refused has told
+             the operator itself ('CL-005-09', 'CL-003-07').
+             Where the shack that runs has neither given its origin nor ended within
+             shackEndLimits::addressWaitMs of the time that has passed since the second start, the
+             program tells the operator, on the PC it runs on, before it ends: 'Page not opened ·
+             the shack that runs gives no address'. Where the page cannot be opened, it tells him
+             what 'CL-103-01' says.
+             The program ends with an error where it told the operator that no page was opened,
+             and without one in every other case: it opened the page, the shack that runs opens
+             its own, or that shack ended while the second start waited. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-005-016'> 'A start while the shack runs' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def ShackThatRuns {
+            enum inService;
+            enum closing { doc /* It closes and has not ended. */ }
+            enum notListeningYet { doc /* It listens while the second start waits. */ }
+            enum endsBeforeListening {
+                doc /* Its start is refused while the second start waits. */
+            }
+            enum givesNoAddress {
+                doc /* It runs on, and addressWaitMs pass without its origin. */
+            }
+        }
+        in shackThatRuns : ShackThatRuns default ShackThatRuns::inService {
+            doc /* The shack that runs at the second start. In every run it goes on as it was. */
+            ref :> shack.startRefusal; ref :> shack.life; ref :> shack.shackEndLimits; }
+        in pageOpens : Boolean default true {
+            doc /* Edge or the default browser can be started on the PC. */
+            ref :> shack.shackUI.uiPort; }
+        objective { verify 'CL-005-22'; }
+    }
+
+    requirement <'CL-005-23'> 'No console window' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* While the program runs, from its start to its end, the shack MUST show no console
+             window, neither one of its own nor one of a program it starts: the download of a
+             list, the read of the AudioEndpoints and of the serial ports, the look for Edge,
+             TQSL.
+             So there is no console window whose closing, and no Ctrl+C, that ends the shack.
+             What the program writes to the standard output and to the standard error
+             ('CL-003-07') still reaches whoever started it with these redirected; without a
+             reader the lines are lost, and nothing else changes. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: its program has no console window";
+        }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-005-017'> 'No console window' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 4; }
+        objective { verify 'CL-005-23'; }
     }
 
     requirement <'CL-045-04'> 'The state kept and taken up' {
@@ -533,7 +607,11 @@ package WsjtRustShackRequirements {
              port another program listens on (endpointInUse), or a listener that cannot be opened
              otherwise (resourceUnavailable). Every two neighbouring checks can both
              apply, and the first decides. A refused listener ends the shack's start
-             (listenerRefused), and the code of its check is written to the standard error.
+             (listenerRefused). Before it ends, the code of its check is written to the standard
+             error, and the program tells the operator, on the PC it runs on: 'Page not served ·
+             <cause> · <webBind>', the cause for endpointInUse 'another program uses the
+             address', for resourceUnavailable 'the address or a TLS file cannot be used', for
+             invalidRuntimeConfiguration 'address, origin and TLS files do not fit together'.
              It speaks HTTP/1.1, over TLS too; TLS is 1.3 or 1.2. Listening, it writes to the
              standard output 'wsjt-rust address ' with its scheme, :// and its address and port,
              then 'wsjt-rust listening ' with the origin. Every answer carries AnswerHeaders.
@@ -547,7 +625,7 @@ package WsjtRustShackRequirements {
             what = "the largest request target and header section the listener takes, as the "
                 + "HTTP library gives them";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
@@ -1012,7 +1090,8 @@ package WsjtRustShackRequirements {
              On the shack's PC the shack opens that window at its start, once the listener
              listens ('CL-003-07'), with Microsoft Edge as an app of the shack's origin
              (msedge --app=<origin>); where Edge cannot be started it opens the origin in the
-             default browser. On another PC, an Android phone or an iPhone the BrowserPage is
+             default browser. Where neither can be started, the program tells the operator, on the
+             PC it runs on: 'Page not opened · <origin>', and the shack goes on. On another PC, an Android phone or an iPhone the BrowserPage is
              installed as an app from the shack's address, by the manifest the operator link
              serves ('CL-003-16'), with nothing else to install; the device trusts the root of
              the shack's certificate chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
@@ -1025,13 +1104,20 @@ package WsjtRustShackRequirements {
                 + "crates/ui/page/icon_512.png";
         }
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
         subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 4; }
-        enum def WindowDevice { enum shacksPC; enum shacksPCWithoutEdge; enum otherPC; enum phone; }
+        enum def WindowDevice {
+            enum shacksPC; enum shacksPCWithoutEdge;
+            enum shacksPCWithoutBrowser {
+                doc /* Neither Edge nor the default browser can be started: the operator is told
+                       the origin, and the shack goes on. */
+            }
+            enum otherPC; enum phone;
+        }
         in device : WindowDevice default WindowDevice::shacksPC {
             ref :> link.ui; ref :> link; }
         in detached : Boolean default false { ref :> link.ui; }

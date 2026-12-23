@@ -32,10 +32,13 @@ package WsjtRustNeeds {
              The stations start by themselves at the program's start, and the radio is connected,
              and connected anew after a change of the radio settings, without an act of the
              operator ('CL-008-04'). The shack ends when the operator confirms its closing in the
-             ShackUI; every station is then shut down.
-             A second start of the program on the same PC ends at once (otherShack); the shack
-             that runs goes on. */
+             ShackUI; every station is then shut down. No console window offers another end
+             ('CL-005-23').
+             A second start of the program on the same PC leads the operator to the page of the
+             shack that runs and ends (otherShack, 'CL-005-22'); the shack that runs goes on. */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-22' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-23' { in :>> shack = shack; }
         require WsjtRustRadioControllerRequirements::'CL-009-17' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @DiffersFromSource {

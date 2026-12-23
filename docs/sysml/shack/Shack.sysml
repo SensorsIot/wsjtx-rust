@@ -379,9 +379,10 @@ package WsjtRustShack {
             }
             entry; then startup;
             state startup {
-                doc /* The shack waits for the shack log's read at its start and finds whether
-                       another shack runs on the PC ('CL-005-09'). The shack and its stations take
-                       up the state they kept ('CL-045-04'). */
+                doc /* The shack finds whether another shack runs on the PC, which ends its life at
+                       once ('CL-005-22'), and else waits for the shack log's read at its start
+                       ('CL-005-09'). The shack and its stations take up the state they kept
+                       ('CL-045-04'). */
             }
             state inService {
                 doc /* The shack works with its stations: the radio controller finds the radio and
@@ -476,15 +477,21 @@ package WsjtRustShack {
     }
 
     attribute def ShackEndLimits {
-        doc /* How long the shack waits at its end for the radio link closed, of the time that
-               has passed. */
-        attribute closeWaitMs : Integer = 2000;
+        doc /* How long the shack waits at most before it ends, of the time that has passed. */
+        attribute closeWaitMs : Integer = 2000 {
+            doc /* At its end, for the radio link closed ('CL-005-09'). */
+        }
+        attribute addressWaitMs : Integer = 10000 {
+            doc /* At a start while another shack runs, for the origin of that one ('CL-005-22').
+                   */
+        }
     }
 
     enum def ShackStartRefusal {
         doc /* Why a start of the shack ended. */
         enum otherShack {
-            doc /* Another shack runs on the PC. */
+            doc /* Another shack runs on the PC: the program ends once it has led the operator to
+                   that shack's page, or has told him why not ('CL-005-22'). */
         }
         enum shackLogUnusable {
             doc /* The shack log's read of its file at the start ended with readError
