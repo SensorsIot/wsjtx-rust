@@ -241,10 +241,36 @@ pub fn item_message(station: StationLetter, item: &SourcedItem) -> Json {
     ])
 }
 
-/// The BrowserPage, started.
+/// The BrowserPage, started. A test that fails while it has one tells what the page shows.
 pub struct Page {
     pub browser: Browser,
     _server: Server,
+}
+
+/// All that the page shows, for a failure: its text, and each field with its choices, its value and
+/// whether it is disabled or shown.
+const SHOWN: &str = "(() => ({ \
+    sockets: window.__wsjtRust ? __wsjtRust.records.sockets.length : null, \
+    text: document.body.innerText, \
+    fields: [...document.querySelectorAll('select, input, textarea')].map((e) => ({ \
+        field: e.tagName, act: e.dataset.act, \
+        station: e.closest('[data-station]')?.dataset.station, \
+        choices: e.options && [...e.options].map((o) => o.text.trim()), \
+        chosen: e.selectedIndex, value: e.value, checked: e.checked, \
+        disabled: e.disabled, shown: e.getClientRects().length > 0 })) }))()";
+
+impl Drop for Page {
+    /// Goes to the output of the failing test, after the message of its failure, and never panics.
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            let shown = match self.browser.try_eval(SHOWN) {
+                Ok(shown) => shown.text(),
+                Err(message) => format!("not known: {message}"),
+            };
+            let uncaught = self.uncaught();
+            eprintln!("the page at the failure: {shown}; errors not caught: {uncaught:?}");
+        }
+    }
 }
 
 impl Page {

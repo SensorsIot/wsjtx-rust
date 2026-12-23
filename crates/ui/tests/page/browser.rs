@@ -462,7 +462,9 @@ impl Browser {
         let what = format!("the page {url}");
         let session = self.session.clone();
         let params = object(vec![("url", string(url))]);
-        let answer = self.send(&what, "Page.navigate", params, Some(&session));
+        let answer = self
+            .send(&what, "Page.navigate", params, Some(&session))
+            .unwrap_or_else(|message| panic!("{message}"));
         if let Some(Json::String(reason)) = member(&answer, "errorText") {
             panic!("{}", gave_up(&what, started.elapsed(), reason));
         }
@@ -507,6 +509,7 @@ impl Browser {
     /// A command to the browser itself; its result.
     pub fn command(&mut self, method: &str, params: Json) -> Json {
         self.send(&format!("the answer to {method}"), method, params, None)
+            .unwrap_or_else(|message| panic!("{message}"))
     }
 
     /// A command to the tab; its result.
@@ -514,10 +517,18 @@ impl Browser {
         let session = self.session.clone();
         let what = format!("the answer to {method}");
         self.send(&what, method, params, Some(&session))
+            .unwrap_or_else(|message| panic!("{message}"))
     }
 
-    /// Sends a command and gives its result; `what` names what the test waits for by it.
-    fn send(&mut self, what: &str, method: &str, params: Json, session: Option<&str>) -> Json {
+    /// Sends a command and gives its result, else the message of the failure; `what` names what the
+    /// test waits for by it.
+    fn send(
+        &mut self,
+        what: &str,
+        method: &str,
+        params: Json,
+        session: Option<&str>,
+    ) -> Result<Json, String> {
         let started = Instant::now();
         let id = Json::Number(self.next_id.to_string());
         self.next_id += 1;
@@ -530,25 +541,25 @@ impl Browser {
             members.push(("sessionId", string(session)));
         }
         if let Err(error) = self.socket.send(&object(members).text()) {
-            panic!("{}", gave_up(what, started.elapsed(), &error.to_string()));
+            return Err(gave_up(what, started.elapsed(), &error.to_string()));
         }
         loop {
-            let message = self.receive(what, started);
+            let message = self.receive(what, started)?;
             if member(&message, "id") == Some(&id) {
                 if let Some(error) = member(&message, "error") {
-                    panic!("{}", gave_up(what, started.elapsed(), &error.text()));
+                    return Err(gave_up(what, started.elapsed(), &error.text()));
                 }
-                return member(&message, "result").cloned().unwrap_or(Json::Null);
+                return Ok(member(&message, "result").cloned().unwrap_or(Json::Null));
             }
             self.keep(message);
         }
     }
 
     /// The next message of the browser, for a wait that began at `started`.
-    fn receive(&mut self, what: &str, started: Instant) -> Json {
+    fn receive(&mut self, what: &str, started: Instant) -> Result<Json, String> {
         let error = match self.socket.receive(started + self.limit) {
             Ok(text) => match Json::parse(&text) {
-                Some(message) => return message,
+                Some(message) => return Ok(message),
                 None => format!("no JSON: {text}"),
             },
             Err(error) => error.to_string(),
@@ -558,7 +569,7 @@ impl Browser {
             None => "none".into(),
         };
         let last = format!("{error}; the last event of the tab: {event}");
-        panic!("{}", gave_up(what, started.elapsed(), &last));
+        Err(gave_up(what, started.elapsed(), &last))
     }
 
     /// Keeps an event; the answer to a command whose wait gave up is none.
@@ -575,7 +586,9 @@ impl Browser {
             if let Some(at) = self.events.iter().position(&is_it) {
                 return self.events.remove(at);
             }
-            let message = self.receive(what, started);
+            let message = self
+                .receive(what, started)
+                .unwrap_or_else(|message| panic!("{message}"));
             self.keep(message);
         }
     }
@@ -584,6 +597,12 @@ impl Browser {
     /// error fails the test with its text. A script without an answer is named, since the page as
     /// well as the helper can be the cause.
     pub fn eval(&mut self, script: &str) -> Json {
+        self.try_eval(script)
+            .unwrap_or_else(|message| panic!("{message}"))
+    }
+
+    /// The same, but a failure is given as its message, for a caller that must not panic.
+    pub fn try_eval(&mut self, script: &str) -> Result<Json, String> {
         let session = self.session.clone();
         let what = format!("the answer to the script `{script}`");
         let params = object(vec![
@@ -592,14 +611,14 @@ impl Browser {
             ("returnByValue", Json::Bool(true)),
             ("userGesture", Json::Bool(true)),
         ]);
-        let result = self.send(&what, "Runtime.evaluate", params, Some(&session));
+        let result = self.send(&what, "Runtime.evaluate", params, Some(&session))?;
         if let Some(thrown) = member(&result, "exceptionDetails") {
-            panic!("the script throws: {}\n{script}", thrown.text());
+            return Err(format!("the script throws: {}\n{script}", thrown.text()));
         }
-        member(&result, "result")
+        Ok(member(&result, "result")
             .and_then(|value| member(value, "value"))
             .cloned()
-            .unwrap_or(Json::Null)
+            .unwrap_or(Json::Null))
     }
 }
 

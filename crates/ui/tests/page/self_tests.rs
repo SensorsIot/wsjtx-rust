@@ -240,6 +240,57 @@ fn an_error_the_page_does_not_catch_is_told() {
     assert!(told[0].contains("while it takes a message"), "{told:?}");
 }
 
+/// The child of the test below: a page test that fails after the page threw an error.
+#[test]
+#[ignore = "the child process of a_failing_page_test_tells_what_the_page_shows"]
+fn a_page_test_fails_in_a_child_process() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let mut page = Page::open(Opening::new(shack_base(), station_base(StationLetter::A)));
+    page.eval(
+        "__wsjtRust.records.sockets[0].addEventListener('message', \
+         () => { throw new Error('while it takes a message'); })",
+    );
+    page.shack(vec![ShackValue::SliceCount(1)]);
+    page.settle();
+    panic!("the test fails");
+}
+
+/// The output of a failing page test names what the page shows, its fields and the errors it did not
+/// catch, whichever test it is.
+#[test]
+fn a_failing_page_test_tells_what_the_page_shows() {
+    let output = std::process::Command::new(std::env::current_exe().expect("the test binary"))
+        .args([
+            "--exact",
+            "self_tests::a_page_test_fails_in_a_child_process",
+            "--ignored",
+            "--test-threads=1",
+        ])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("the child test runs");
+    let told = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(told.contains("1 failed"), "the child test fails:\n{told}");
+    let (_, page) = told
+        .split_once("the page at the failure: ")
+        .unwrap_or_else(|| panic!("the page is told:\n{told}"));
+    for part in [
+        "\"act\":\"set_special_activity\"",
+        "\"RTTY Roundup\"",
+        "\"disabled\":false",
+        "while it takes a message",
+    ] {
+        assert!(page.contains(part), "{part} is told:\n{told}");
+    }
+}
+
 /// Holds a new file of the folder open without sharing it, so that Windows refuses its removal.
 fn held_file(folder: &std::path::Path) -> std::fs::File {
     use std::os::windows::fs::OpenOptionsExt;
