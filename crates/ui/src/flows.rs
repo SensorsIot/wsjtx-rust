@@ -163,6 +163,8 @@ flows! {
         set_auto => SetAuto(SetAuto),
         log_again => LogAgain(LogAgain),
         save_shack => SaveShack(SaveShack),
+        create_entry => CreateEntry(Box<CreateEntry>),
+        delete_entry => DeleteEntry(DeleteEntry),
         select_contest => SelectContest(SelectContest),
         choose_band => ChooseBand(ChooseBand),
     }
@@ -383,7 +385,9 @@ impl StationActName {
     /// The limit of the act's body.
     pub const fn body_limit(self) -> BodyLimit {
         match self {
-            Self::SaveShack | Self::SelectContest => BodyLimit::Settings,
+            Self::SaveShack | Self::CreateEntry | Self::DeleteEntry | Self::SelectContest => {
+                BodyLimit::Settings
+            }
             _ => BodyLimit::Control,
         }
     }

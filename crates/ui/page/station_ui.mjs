@@ -139,7 +139,7 @@ export function buildStationUI(place, letter, act) {
   const bandActivity = buildBandActivity(bandPlace, {
     giveDxCall: (callsign) => give("dx_call_given", { station_letter: letter, callsign }),
     call: (met) => choose(met, false),
-    offerIgnore: (callsign, event) => offerIgnore(callsign, event),
+    offerChoices: (callsign, event) => offerChoices(callsign, event),
   });
   const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
   const rxFrequency = buildRxFrequency(rxPlace, (met) => choose(met, false));
@@ -322,19 +322,37 @@ export function buildStationUI(place, letter, act) {
     });
   }
 
-  function offerIgnore(callsign, event) {
-    const choice = button(
-      document,
-      `Ignore ${callsign}`,
+  /** The choices on a row while they are open; they stay as they were opened ('CL-037-05'). */
+  let rowChoices = null;
+  function offerChoices(callsign, event) {
+    const choice = (label, help, name, features) =>
+      button(document, `${label} ${callsign}`, help, { "data-act": name }, () => {
+        rowChoices.close();
+        give(name, features());
+      });
+    const ofWantedList = () => ({
+      collection: "wanted_list",
+      expected_revision: shackValue("wanted_list_revision"),
+    });
+    const isEntry = (shackValue("wanted_list") ?? []).some((entry) => entry.pattern === callsign);
+    const ignore = choice(
+      "Ignore",
       `Puts ${callsign} on the ignore list: Band Activity leaves it out.`,
-      { "data-act": "ignore_command" },
-      () => {
-        menu.close();
-        give("ignore_command", { ignore_entry: callsign, ignore: true });
-      },
+      "ignore_command",
+      () => ({ ignore_entry: callsign, ignore: true }),
     );
-    const menu = openOverlay(layer, { name: "ignore", question: true }, [choice]);
-    const panel = menu.element.firstChild;
+    const wanted = isEntry
+      ? choice("Not wanted", `Takes the entry ${callsign} off the shack's wanted list.`, "delete_entry", () => ({
+          ...ofWantedList(),
+          key: callsign,
+        }))
+      : choice("Wanted", `Puts ${callsign} on the shack's wanted list.`, "create_entry", () => ({
+          ...ofWantedList(),
+          // The settings set the moment it was added.
+          wanted: { pattern: callsign, added_utc_ms: 0 },
+        }));
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true }, [ignore, wanted]);
+    const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
     panel.style.left = `${Math.max(0, event.clientX - box.left)}px`;
@@ -528,7 +546,7 @@ export function buildStationUI(place, letter, act) {
           "ul",
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; drag the divider below it to set its height."),
-          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button offers to ignore it."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
           item("The offset fields: the wheel steps the offset; with Shift by ten."),
@@ -853,6 +871,7 @@ export function buildStationUI(place, letter, act) {
       showPeriod();
       return;
     }
+    if (isAuto()) rowChoices?.close();
     bandActivity.show(shown, shackShown);
     rxFrequency.show(shown, shackShown);
     waterfall.show(shown, shackShown, names);

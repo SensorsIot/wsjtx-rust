@@ -886,7 +886,7 @@ canvas.rows {
   padding: 4px;
 }
 
-.overlay[data-overlay="ignore"] {
+.overlay[data-overlay="row_choices"] {
   background: transparent;
   align-items: flex-start;
   justify-content: flex-start;
