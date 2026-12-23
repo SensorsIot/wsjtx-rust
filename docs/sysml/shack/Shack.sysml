@@ -808,8 +808,9 @@ package WsjtRustShack {
                off at first, and what follows of a station goes by that station's. It gets each
                change within eventDelayMs, but while a message is going out only after its end; a
                value that changes faster goes at most once per eventDelayMs with its latest; a
-               change of the Tune's seconds left alone goes at most once per countdownThinMs at thin and off; a station.tick goes once per tickDetailMs at detail
-               and tickThinMs at thin and off; a station's rows go not at all at off, at most once
+               change of the Tune's seconds left alone goes at most once per countdownThinMs at
+               thin and off; a station.tick goes once per tickDetailMs at detail and tickThinMs at
+               thin and off; a station's rows go not at all at off, at most once
                per thinRowMs at thin and each detailed row at detail, waiting for a slow socket up
                to detailRecentRows. A station.tick carries the shack time (currentTimeMs) and the
                periodGonePct of each station whose detail has it due and that transmit has given
