@@ -193,7 +193,8 @@ package WsjtRustShackRequirements {
              directory is named for the next start the shack waits until it is closed.
              From when it is in service on the radio controller finds the radio, opens the slices
              up to the slice count, attaches each to the station of its letter and keeps the radio
-             link by itself ('CL-008-04'). At a change of the radio settings ('CL-005-02') every station is
+             link by itself ('CL-008-04').
+             At a change of the radio settings ('CL-005-02') every station is
              as one whose slice is gone until the radio controller has connected anew and attached
              its slice. While no radio is named and the radio controller finds none (noRadio), the
              stations stay in startup and the ShackUI asks the operator to choose the radio
@@ -203,8 +204,8 @@ package WsjtRustShackRequirements {
              OwnStation).
              In awaitingSettings and in service, the shack ends itself only at a confirmed closing:
              the operator's, or the end of the PC's session.
-             An end of the process from outside, its console closed or interrupted (Ctrl+C) or the process ended by force, is not covered: this rule
-             promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
+             An end of the process from outside, its console closed or interrupted (Ctrl+C) or
+             the process ended by force, is not covered: this rule promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
              browser, also the last one open, never ends the shack: it stays in service, and its
              stations go on with what they do, a QSO, a transmission and Auto included. The shack
              follows the end of the PC's session by a window the program never shows. A close

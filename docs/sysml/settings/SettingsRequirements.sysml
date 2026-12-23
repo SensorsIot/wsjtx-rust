@@ -635,7 +635,7 @@ package WsjtRustSettingsRequirements {
         enum def DirectoryHolds {
             doc /* What the directory of this run holds at the start. */
             enum nothing;
-            enum settings { doc /* No question; its run: answer noneGiven. */ }
+            enum settingsKept { doc /* No question; its run: answer noneGiven. */ }
             enum unusablePartOnly {
                 doc /* One part, whose file cannot be used: no question; its run: answer
                        noneGiven. */
