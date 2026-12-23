@@ -18,9 +18,8 @@ package WsjtRustNeeds {
         doc /* The shack MUST run a station for each slice its one radio offers, at most six,
              side by side in one program on one PC, each named by its letter, A to F, and each
              active while the slice of its letter is attached.
-             The stations share one transmitter, one callsign and its log ('FR-039'), one set of
-             settings and one shack time; each has its own slice, band, OperatingMode, QSO and
-             StationUI.
+             The stations share one transmitter, one callsign, one set of settings, one shack log
+             and one shack time; each has its own slice, band, OperatingMode, QSO and StationUI.
              A radio over CAT offers one slice and so has one station, station A; a FLEX-6400 has
              two, a FLEX-6600 four. The slice count, a shack setting, says how many of them the
              radio controller opens; the radio gives each slice its letter, and the slice
@@ -43,8 +42,8 @@ package WsjtRustNeeds {
             what = "WSJT-X runs one station per program, each started with its own rig, settings "
                 + "and log (main.cpp, --rig-name), and counts none; the shack is one program "
                 + "with a station for each slice its one radio offers, at most six, named by "
-                + "letter, sharing one set of settings, one callsign with its log and one "
-                + "transmitter ('FR-022').";
+                + "letter, sharing one set of settings, one shack log and one transmitter "
+                + "('FR-022').";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -405,7 +404,8 @@ package WsjtRustNeeds {
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
              choice of a band, change of the OperatingMode or change of the radio settings
              ('CL-008-11'). A change of the settings directory takes effect at the next start of
-             the program.
+             the program. A change of the shack's callsign starts the shack again, and it works with
+             that callsign from the new start on ('FR-039').
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): the settings with the contest selected, and
              a station with the band, OperatingMode, operating strategy, special activity and
@@ -627,18 +627,20 @@ package WsjtRustNeeds {
 
     requirement <'FR-039'> 'The shack\'s callsign changed' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the operator changes the shack's callsign, the shack MUST work from then on with
-             the log of that callsign alone, so that a station worked under one callsign only is
-             WorkedBefore under that one alone, and lose no QSO of any callsign.
-             The settings hold the callsign ('CL-005-07'); the shack log keeps a log for each and
-             gives that of the present one ('CL-010-37'), with each QSO in the log of the callsign
-             it was worked under ('CL-010-04'); ranking judges by those records from the change on
-             ('CL-010-13'). A log file that serves every callsign is taken apart into those logs
-             at the shack's start ('CL-010-38'). */
+        doc /* When the operator changes the shack's callsign, the shack MUST start again and work
+             with the log of that callsign alone, so that a station worked under one callsign only
+             is WorkedBefore under that one alone, and lose no QSO of any callsign.
+             The settings hold the callsign ('CL-005-07'); once they have kept another one the
+             shack ends in its order and starts again ('CL-005-09'); the shack log keeps a log for
+             each callsign and gives that of the one it starts with ('CL-010-37'), and ranking
+             judges by its records ('CL-010-13'). A log file that serves every callsign is taken
+             apart into those logs at the shack's start ('CL-010-38'). */
+        require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
         require WsjtRustShackLogRequirements::'CL-010-37' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-38' { in :>> shackLog = shack.shackLog; }
-        require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
-        require WsjtRustRankingRequirements::'CL-010-13' { in :>> ranking = shack.stations.ranking; }
+        require WsjtRustRankingRequirements::'CL-010-13' {
+            in :>> ranking = shack.stations.ranking;
+        }
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -648,11 +650,18 @@ package WsjtRustNeeds {
         @CaseLevel { level = 3; }
         enum def CallsignNow {
             doc /* The shack's callsign when the station worked under the first is decoded again. */
-            enum changed { doc /* It is not WorkedBefore. */ }
-            enum changedBack { doc /* It is WorkedBefore, as before the change. */ }
+            enum changed {
+                doc /* A callsign without a log file: after the restart its file is there, the
+                       station is not WorkedBefore, and nothing transmits. */
+            }
+            enum changedBack {
+                doc /* The first callsign again: after the second restart the station is
+                       WorkedBefore. */
+            }
         }
         in callsignNow : CallsignNow default CallsignNow::changed {
             ref :> shack.settings.settingsPort.saveShack; ref :> shack.shackLog.callsignLogs;
+            ref :> shack.life; ref :> shack.stations.transmit.onAir;
             ref :> shack.stations.ranking.workedBeforePort.records; }
         objective { verify 'FR-039'; }
     }

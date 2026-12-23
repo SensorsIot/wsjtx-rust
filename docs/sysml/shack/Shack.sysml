@@ -102,8 +102,16 @@ package WsjtRustShack {
         port emergencyHaltPort : EmergencyHaltPort;
         port shackLifePort : ~ShackLifePort;
         attribute shackClosing : Boolean default false {
-            doc /* The operator has confirmed the closing: false before, true from the entry into
-                   ending on. The shack owns it; the ShackUI reads it. */
+            doc /* The shack closes, at a confirmed closing or for a new start: false before, true
+                   from the entry into ending on. The shack owns it; the ShackUI reads it. */
+        }
+        attribute callsignAtStart : String {
+            doc /* The callsign the settings held at the shack's start, the same for the whole run.
+                   The shack owns it. */
+        }
+        attribute startsAgain : Boolean default false {
+            doc /* The shack starts again once it has ended, since its callsign changed
+                   ('CL-005-09'). The shack owns it. */
         }
         bind shackLifePort.shackClosing = shackClosing;
         attribute shackInService : Boolean default false {
@@ -267,8 +275,8 @@ package WsjtRustShack {
         }
         connection workedBefore connect [1] shackLog.workedBeforePort
             to [1..6] stations.ranking.workedBeforePort {
-            doc /* The shack log gives every station's ranking the records of the present callsign
-                   log, from which ranking finds what is WorkedBefore. */
+            doc /* The shack log gives every station's ranking its records, from which ranking finds
+                   what is WorkedBefore. */
         }
         connection shackLogSettings connect [1] settings.settingsPort to [1] shackLog.settingsPort {
             doc /* The settings give the shack log the run's directory (runDirectory), the shack's
@@ -280,9 +288,10 @@ package WsjtRustShack {
                    Cabrillo file of a contest since its latest selection, his ADIF export for an
                    ADIF file of every record, and his log import gives it another log program's
                    ADIF file; the shack log gives the file, the result or its refusal, how its read
-                   at the shack's start ended (logFileRead), the QSOs not logged (notLoggedQSOs),
-                   why the last upload of a callsign log to LoTW failed, and the callsign logs
-                   without a LoTWStationLocation. It flows both ways. */
+                   at the shack's start ended (logFileRead), the files of other callsigns it could
+                   not use, the QSOs not logged (notLoggedQSOs), why the last upload of a callsign
+                   log to LoTW failed, and the callsign logs without a LoTWStationLocation. It flows
+                   both ways. */
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
@@ -370,8 +379,8 @@ package WsjtRustShack {
         exhibit state life {
             doc /* A PortSignal in a state that has no transition for it changes nothing.
                    The end of the PC's session, a logoff or a shutdown of the PC, is a confirmed
-                   closing in inService; one that comes in startup is taken as soon as startup is
-                   left. */
+                   closing in inService, ending and finishing; one that comes in startup is taken as
+                   soon as startup is left. */
             @DiffersFromSource {
                 what = "WSJT-X ends at once when its main window is closed "
                     + "(MainWindow::closeEvent); closing a BrowserPage ends nothing "
@@ -390,16 +399,22 @@ package WsjtRustShack {
                        its letter. */
             }
             state ending {
-                doc /* The closing is confirmed. The stations' shutdown, the transmitter's halt and
-                       the radio controller's ShackEnds wait for nothing. The shack waits until
-                       every station is in shutdown, so that what a station hands over last is
-                       logged and kept. */
+                doc /* The closing is confirmed, or the callsign has changed. The stations'
+                       shutdown, the transmitter's halt and the radio controller's ShackEnds wait
+                       for nothing. The shack waits until every station is in shutdown, so that what
+                       a station hands over last is logged and kept. */
                 entry action {
                     assign shackClosing := true;
                     send new ShutDownStation() to stations;
                     send new HaltTransmitter() via radioHaltPort;
                     send new ShackEnds() to radioController;
                 }
+                then stationsEnding;
+                state stationsEnding;
+                transition closeConfirmedInEnding first stationsEnding
+                    accept ShackCloseAnswer via shackLifePort
+                    do action { assign startsAgain := false; }
+                    then stationsEnding;
             }
             state finishing {
                 doc /* Every station is in shutdown, and the shack log has its ShackEnds. The shack
@@ -408,7 +423,10 @@ package WsjtRustShack {
                        shack log to carry out all that was handed to it and end its upload to LoTW
                        (lotwUploadDone). */
             }
-            state ended;
+            state ended {
+                doc /* The run is over. While startsAgain is true a new run follows, which begins in
+                       startup with every part new. */
+            }
 
             transition started first startup
                 accept when size(startRefusal) == 0 and size(shackLog.logFileRead) == 1
@@ -450,6 +468,14 @@ package WsjtRustShack {
             transition closeConfirmed first inService
                 accept ShackCloseAnswer via shackLifePort
                 then ending;
+            transition callsignChanged first inService
+                accept when settings.callsign != callsignAtStart
+                do action { assign startsAgain := true; }
+                then ending;
+            transition closeConfirmedInFinishing first finishing
+                accept ShackCloseAnswer via shackLifePort
+                do action { assign startsAgain := false; }
+                then finishing;
             transition stationsShutDown first ending
                 accept when stations->forAll { in station : OwnStation; station.inShutdown }
                 do send new ShackEnds() to shackLog

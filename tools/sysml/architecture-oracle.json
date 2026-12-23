@@ -139,6 +139,7 @@
       ["logFilePort.logsWithoutStationLocation", "logsWithoutStationLocation"],
       ["logFilePort.lotwUploadFailures", "lotwUploadFailures"],
       ["logFilePort.notLoggedQSOs", "notLoggedQSOs"],
+      ["logFilePort.unreadableCallsignLogs", "unreadableCallsignLogs"],
       ["workedBeforePort.records", "records"]
     ],
     "ShackEnvironment.shack.shackTime": [

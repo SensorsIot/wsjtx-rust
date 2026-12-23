@@ -163,7 +163,8 @@ package WsjtRustShackRequirements {
              down, halt the transmitter, and end only after the radio controller has closed the
              radio link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the
              shack log has carried out all that was handed to them, and the shack log's upload to
-             LoTW has ended (life).
+             LoTW has ended (life); and when the shack's callsign has changed it MUST end in the
+             same way by itself and start again.
              One shack runs on a PC: a start while another shack runs on it ends at once
              (startRefusal otherShack). The start waits until the shack log has read its files
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
@@ -198,9 +199,10 @@ package WsjtRustShackRequirements {
              or a slice attached again. A station transmits only by a QSO start or a Tune (life of
              OwnStation).
              In service, the shack ends itself only at a confirmed closing: the operator's, or the
-             end of the PC's session. An end of the process from outside, its console closed or
-             interrupted (Ctrl+C) or the process ended by force, is not covered: this rule
-             promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
+             end of the PC's session; and, to start again, at a change of its callsign. An end of
+             the process from outside, its console closed or interrupted (Ctrl+C) or the process
+             ended by force, is not covered: this rule promises nothing for it.
+             Closing a BrowserPage, its tab, its window or the whole
              browser, also the last one open, never ends the shack: it stays in service, and its
              stations go on with what they do, a QSO, a transmission and Auto included. The shack
              follows the end of the PC's session by a window the program never shows. A close
@@ -218,8 +220,9 @@ package WsjtRustShackRequirements {
              StationRecord a station hands over last is logged and kept before the upload to LoTW
              begins and before the shack ends. The shack
              gives that it closes (shackClosing) from the confirmed closing on. While the shack
-             closes, another confirmed closing changes nothing, and an emergency halt, asked or
-             caused, halts nothing more: the transmitter is halted already (life).
+             closes, another confirmed closing changes nothing but that no new start follows, and
+             an emergency halt, asked or caused, halts nothing more: the transmitter is halted
+             already (life).
              The shack waits for the radio link closed (linkClosed), at most
              shackEndLimits::closeWaitMs from its order, of the time that has passed, and not at
              all where linkClosed is true already; and it waits, each with no bound of its own,
@@ -228,7 +231,16 @@ package WsjtRustShackRequirements {
              shack log has been carried out ('CL-010-33').
              Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
-             confirmed closing (life), asks no question and waits the same. */
+             confirmed closing (life), asks no question and waits the same.
+             The callsign has changed when the settings have kept another one than the shack
+             started with (callsignAtStart), entered for the first time, altered or emptied,
+             whoever asked for it; one kept with the value it has changes nothing. The shack in
+             service then closes as at a confirmed closing, without a question, and starts again
+             (startsAgain): the same end and the same start, now with the callsign the settings
+             hold; for one that changed before the shack was in service, as soon as it is. A
+             confirmed closing while the shack closes for it, the end of the PC's session among
+             them, takes the new start away. The run before it refuses the new start nothing: it
+             counts neither as another shack nor as another program on webBind ('CL-003-07'). */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: MainWindow::closeEvent takes the rig "
                 + "offline and writes the settings before the program ends";
@@ -241,6 +253,10 @@ package WsjtRustShackRequirements {
         @LeftOpen {
             what = "by which means the PC shows the log file read error, as long as the operator "
                 + "sees it without opening a file";
+        }
+        @LeftOpen {
+            what = "whether the new start after a change of the callsign is a new process, as long "
+                + "as every part starts as at any start of the program";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -310,6 +326,21 @@ package WsjtRustShackRequirements {
             doc /* A station hands over a CompletedQSO and a changed StationRecord as it shuts down.
                    */
             ref :> shack.shackLog.completedQSOPort.completedQSO; ref :> shack.stations.record; }
+        enum def CallsignKept {
+            doc /* The callsign the settings keep while the shack is in service. */
+            enum unchanged;
+            enum changed {
+                doc /* The shack ends as at a confirmed closing and starts again, with Auto off at
+                       every station and nothing keyed. */
+            }
+            enum changedThenClosed {
+                doc /* The closing is confirmed while the shack closes for the changed callsign: no
+                       new start follows. */
+            }
+        }
+        in callsignKept : CallsignKept default CallsignKept::unchanged {
+            ref :> shack.settings.settingsPort.saveShack; ref :> shack.settings.callsign;
+            ref :> shack.shackLifePort.shackCloseAnswer; ref :> shack.startsAgain; }
         objective { verify 'CL-005-09'; }
     }
 
@@ -1013,7 +1044,9 @@ package WsjtRustShackRequirements {
              On the shack's PC the shack opens that window at its start, once the listener
              listens ('CL-003-07'), with Microsoft Edge as an app of the shack's origin
              (msedge --app=<origin>); where Edge cannot be started it opens the origin in the
-             default browser. On another PC, an Android phone or an iPhone the BrowserPage is
+             default browser. The new start after a change of the callsign ('CL-005-09') opens no
+             window: the BrowserPages open their socket again ('CL-003-04').
+             On another PC, an Android phone or an iPhone the BrowserPage is
              installed as an app from the shack's address, by the manifest the operator link
              serves ('CL-003-16'), with nothing else to install; the device trusts the root of
              the shack's certificate chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
@@ -1026,7 +1059,7 @@ package WsjtRustShackRequirements {
                 + "crates/ui/page/icon_512.png";
         }
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {

@@ -48,14 +48,14 @@ WSJT-X:
 Shack:
   group: thing
   is: "The program on the PC with its stations, one for each slice its one radio offers, named
-    by letter, which share one transmitter, one callsign and its log, one set of settings and
+    by letter, which share one transmitter, one callsign, one set of settings, one shack log and
     one shack time."
-  for: "The operator works several bands at once from one PC with one identity and the one log of
-    that identity; what all stations share stands once in the shack, so no station can differ
-    from another on it."
+  for: "The operator works several bands at once from one PC with one identity and one log;
+    what all stations share stands once in the shack, so no station can differ from another on
+    it."
   limits: "One runs on a PC; a second start ends at once. It owns its own life: its stations
     start with it by themselves, and it ends at the closing, once the radio link is closed and
-    all is kept. It and each station keep their state at every change and reopen
+    all is kept; a change of its callsign ends it so and starts it again. It and each station keep their state at every change and reopen
     with it, but nothing that would transmit by itself. It owns the one emergency halt and
     refuses through each owner a change that would hurt what runs. No supervisor controls it;
     stations meet only in its parts."
@@ -482,8 +482,8 @@ ShackLog:
     its completion, unconfirmed by the operator. A QSO whose write fails is not logged, and the
     ShackUI shows it. It passes each QSO logged to the external log at once, with the
     stations' status and decoded messages, uploads it to LoTW at the shack's end, and writes a
-    contest's CabrilloFile when asked. It gives its readers the CallsignLog of the shack's present
-    callsign only. A foreign log comes in only by log import."
+    contest's CabrilloFile when asked. In one run it gives its readers one
+    CallsignLog only. A foreign log comes in only by log import."
   has: [CallsignLog]
   not: [ExternalLog, CallsignLog]
   replaces: [logbook (as the shack's own)]
@@ -497,8 +497,8 @@ CallsignLog:
     each QSO signed for the callsign it was worked under."
   limits: "The shack log owns one for each callsign; two callsigns are one only when all their
     characters are the same, so a callsign with an addition has its own. The present one is that
-    of the callsign the settings hold: ranking, the exports and the contest serial read it alone.
-    A change of the callsign moves and loses no record. It keeps the contest serial, where each
+    of the callsign the shack started with: ranking, the exports and the contest serial read it
+    alone for the whole run. A change of the callsign moves and loses no record. It keeps the contest serial, where each
     contest's file starts and why its last upload to LoTW failed."
   has: [ShackLogRecord, contest serial]
   not: [ShackLog]
@@ -1096,7 +1096,7 @@ DXCCEntity:
 
 WorkedBefore:
   group: value
-  is: "Whether the CallsignLog of the shack's present callsign holds a QSO with a station, or with
+  is: "Whether the CallsignLog the shack started with holds a QSO with a station, or with
     its DXCCEntity, grid or zone."
   for: "Ranking keeps a station already worked from being called again and judges what is new."
   limits: "Read from the shack log only, for every station alike; no part keeps its own list of
