@@ -330,9 +330,9 @@ package WsjtRustRadioControllerRequirements {
              once.
              dialRange runs from the lowest to the highest end of the receive ranges the radio
              found last names; it is absent until one is found in the shack's run and for a
-             radio that names none, and while it is absent no band is outsideRadio for it
-             ('CL-008-11'). A radio that names no transmit range gives no txRanges, and no band is
-             refused for it. */
+             radio that names none, and while it is absent no working frequency is outsideRadio
+             for it ('CL-008-11'). A radio that names no transmit range gives no txRanges, and no
+             working frequency is refused for it. */
         @DiffersFromSource {
             what = "WSJT-X opens the rig the operator chose, on the port, at the rate and with "
                 + "the other serial settings he chose (Configuration.ui), and finds no radio by "
@@ -1956,7 +1956,7 @@ package WsjtRustRadioControllerRequirements {
             enum insideRadio; enum outsideRadio;
             enum noRanges {
                 doc /* The radio names neither a receive range nor a transmit range: dialRange is
-                       absent, and no band is refused for it. */
+                       absent, and no working frequency is refused for it. */
             }
             enum severalOffers {
                 doc /* The station's band has two offers: its preferred working frequency, the later
@@ -1972,7 +1972,7 @@ package WsjtRustRadioControllerRequirements {
             ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.stationPort.qsoActive; }
         in dialRow : DialRow default DialRow::preferredFirst {
             ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.desiredDialFrequency;
-            ref :> sliceTwin.bandChoicePort.chooseBand; }
+            ref :> sliceTwin.actualDialFrequency; ref :> sliceTwin.bandChoicePort.chooseBand; }
         in trigger : ChoiceTrigger default ChoiceTrigger::chooseBand {
             ref :> sliceTwin.bandChoicePort.chooseBand;
             ref :> sliceTwin.stationPort.operatingMode; ref :> sliceTwin.workingFrequencies; }

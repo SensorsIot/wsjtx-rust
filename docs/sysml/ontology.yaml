@@ -1191,8 +1191,8 @@ band:
 dial frequency:
   group: value
   is: "The frequency a slice is tuned to; every offset counts from it."
-  for: "A station is on a working frequency of its band and mode: the band's own, or another one of
-    the band the operator chose."
+  for: "A station is on a working frequency of its band and mode: the band's own, or another working
+    frequency of the band that the operator chose instead."
   limits: "The slice twin keeps the desired one and reports the actual one; the controls read the
     actual one from the slice twin, the station's other parts through receive. It does not
     change while the transmitter is keyed."
@@ -1213,8 +1213,8 @@ RadioMode:
 
 workingFrequencies:
   group: value
-  is: "The dial frequencies of each band for each OperatingMode, one or several: a setting of the
-    shack."
+  is: "The working frequencies of each band for each OperatingMode: none, one or several; a setting
+    of the shack."
   for: "Every station finds its frequency by one table: from band and mode, or the one of them the
     operator chooses."
   limits: "The settings own them; the slice twins read them."

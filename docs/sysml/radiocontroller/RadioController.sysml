@@ -207,7 +207,8 @@ package WsjtRustRadioController {
         }
         attribute dialRange : FrequencyRange[0..1] {
             doc /* The dial frequencies the radio can be set to, as the radio controller gives it;
-                   while it is absent no band is outsideRadio for it ('CL-008-11'). */
+                   while it is absent no working frequency is outsideRadio for it ('CL-008-11').
+                   */
         }
         attribute txRanges : FrequencyRange[0..*] {
             doc /* The ranges the radio may transmit in, as the radio controller gives them. */
