@@ -422,7 +422,7 @@ package WsjtRustSettingsRequirements {
              among them, keeps the copy in the same step, in the file's directory under the name
              SettingsFiles gives. A copy once kept is never read, overwritten or deleted. Where it
              cannot be kept, the change fails and changes nothing, as one that cannot be kept
-             ('CL-005-02').
+             ('CL-005-02'). A change that fails, for whatever reason, leaves no copy.
              A file of an earlier version that cannot be converted, a file with a form number above
              the present form number, which is one of a newer version, and a file whose form
              number is no Integer from 1 on cannot be used, as one that is damaged or cannot be
@@ -530,7 +530,10 @@ package WsjtRustSettingsRequirements {
              An unfinished change counts as not made at every later start, in each directory in
              which its files stand, also while a file there is held by another program and cannot
              be put back yet; the files are put back as they were before it once a change can be
-             kept there. It ends no start. With a missing directory 'CL-005-01' holds unchanged.
+             kept there. It ends no start, and at none are its files put back, but where 'CL-005-20'
+             says so. With a missing directory 'CL-005-01' holds unchanged.
+             A record of an unfinished change that can be read and is not of its form counts as no
+             record.
              While the record of an unfinished change ('CL-005-19') is there but cannot be read,
              nobody can tell which files the change touched: the small file counts as it stands,
              and, without a missing directory, every other part counts as a kept one whose file

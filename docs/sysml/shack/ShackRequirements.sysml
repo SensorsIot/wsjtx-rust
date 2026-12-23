@@ -362,43 +362,40 @@ package WsjtRustShackRequirements {
         doc /* When the program starts and the dataDirectory holds none of its files, the shack MUST
              take over the files an earlier version kept in the program's directory, all of them
              or none, so that the shack works on with every setting and every QSO.
-             It does so as soon as the dataDirectory is there ('CL-005-19'), before the settings
-             and the shack log read anything.
              The files are the small file, that of each SavedPart and of audioLastNames, every part
              kept aside and every copy of an earlier form (SettingsFiles), the log file and every
              copy of it (LogFile), and the two files of the link byte log (LinkTrafficLog), these
              into the folder Logs ('CL-005-19'). Each goes byte for byte, whether or not it can be
              used. A TLS file is not taken over.
-             What 'CL-005-02' says of an unfinished change of the settings holds also for one an
-             earlier version left, whether its files stand in the program's directory or in a
-             settingsDirectory elsewhere: the files taken over go as they were before it. In the
-             dataDirectory an unfinished change is looked at before the shack looks for these files
-             there.
-             One of these files in the dataDirectory, usable or not, is enough that nothing is taken
-             over, and the program's directory is then not looked at, whatever its state; the
-             record of an unfinished change that is there but cannot be read ('CL-005-02') counts as
-             one of them, the folder Logs does not. The taking over overwrites nothing in the
-             dataDirectory.
-             A dataDirectory that is there but cannot be read, so that nobody can tell whether it
-             holds one of these files, is not ready: the start ends as when it cannot be created.
-             Three things are a failure to take over: a file of the program's directory that cannot
-             be taken over, be it as it stands or as it was before an unfinished change; the record
-             of an unfinished change in the program's directory that cannot be read, so that nobody
-             can tell how the files were before it; and a program's directory that cannot be read,
-             so that nobody can tell whether it holds one of these files.
-             After a failure to take over, the shack removes the files it had put into the
-             dataDirectory, so that the next start takes over again. The failure ends the start
-             (dataDirectoryNotReady, 'CL-005-09'), since a shack that started empty would fill the
-             dataDirectory and leave the QSOs behind for good. A file of the link byte log that
-             cannot be taken over is no failure: it alone is missing.
-             Where the program ended in the middle of the taking over, or could not remove the files
-             of one that failed, the taking over counts as not made: the next start removes the
-             files it had put there, and no other, and takes over again. Where it cannot tell
-             whether a taking over is unfinished, or cannot remove these files, the dataDirectory
-             is not ready: nothing is taken over and the start ends (dataDirectoryNotReady), and
-             the start after it tries again.
-             The taking over changes nothing in the program's directory, and puts no file of an
-             unfinished change back there; what is written there later, 'CL-005-19' says. */
+             What 'CL-005-02' says of an unfinished change of the settings and of its record holds
+             also for one an earlier version left, whether its files stand in the program's
+             directory or in a settingsDirectory elsewhere: the files taken over go as they were
+             before it.
+             Once the dataDirectory is there ('CL-005-19'), and before the settings and the shack
+             log read anything, the shack takes these steps in this order, and waits in none for a
+             file another program holds:
+             1. A taking over is unfinished when the program ended in the middle of it or could not
+             remove the files of one that failed. It counts as not made: the shack removes the
+             files it had put into the dataDirectory, and no other.
+             2. Where the dataDirectory holds one of these files, usable or not, besides those an
+             unfinished change there touches, nothing is taken over. The record of an unfinished
+             change that is there but cannot be read counts as one of these files; the folder Logs
+             and what stands in it do not.
+             3. Else the shack puts the files of an unfinished change there back as they were before
+             it. Where one of these files then stands there, nothing is taken over.
+             4. Else the shack takes over the files the program's directory holds, if any. It
+             overwrites nothing in the dataDirectory and changes nothing in the program's directory,
+             which it looks at in this step only. A file of the link byte log that stands in the
+             folder Logs already or cannot be taken over is left out, which is no failure.
+             The dataDirectory is not ready and the start ends (dataDirectoryNotReady, 'CL-005-09')
+             where the shack cannot read the dataDirectory, cannot tell whether a taking over is
+             unfinished, cannot remove a file in step 1 or put one back in step 3, or fails to take
+             over in step 4: there every other file that cannot be taken over, as it stands or as
+             it was before an unfinished change, a record of an unfinished change that cannot be
+             read, and a program's directory that cannot be read are a failure, after which the
+             shack removes the files it had put into the dataDirectory. The next start takes the
+             steps anew; a shack that started empty instead would fill the dataDirectory and leave
+             the QSOs behind for good. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -407,7 +404,10 @@ package WsjtRustShackRequirements {
         @CaseLevel { level = 3; }
         enum def ProgramDirectoryHolds {
             enum nothingKept;
-            enum everyFile;
+            enum everyFile {
+                doc /* The small file names the dataDirectory, so that the files taken over are
+                       those in use. */
+            }
             enum unfinishedChangeThere {
                 doc /* The files of an earlier version that ended in the middle of a change of the
                        settings, with the settings in the program's directory: the settings are
@@ -437,7 +437,8 @@ package WsjtRustShackRequirements {
             }
             enum programEndsInMiddle {
                 doc /* The next start removes the files put there, leaves every other file in the
-                       dataDirectory and takes over again; its run: programDirectory everyFile. */
+                       dataDirectory, none of them one 'CL-005-20' names, and takes over again; its
+                       run: programDirectory everyFile. */
             }
         }
         in programDirectory : ProgramDirectoryHolds default ProgramDirectoryHolds::nothingKept {
