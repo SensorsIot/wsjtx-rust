@@ -191,11 +191,11 @@ package WsjtRustShack {
         }
         connection bandChoice connect [1] stations.ui.controls.bandChoicePort
             to [1] radioController.sliceTwins.bandChoicePort {
-            doc /* The band the operator chooses in a station's controls goes to the slice twin of
-                   the station; the slice twin gives the controls the station's band, the
-                   dial frequency its slice actually has, why a choice was not taken, and whether
-                   the AudioEndpoint or the stream of its slice audio is there and why not. It
-                   flows both ways. */
+            doc /* The band, or the working frequency of a band, the operator chooses in a station's
+                   controls goes to the slice twin of the station; the slice twin gives the
+                   controls the station's band, the dial frequency its slice actually has,
+                   why a choice was not taken, and whether the AudioEndpoint or the stream of
+                   its slice audio is there and why not. It flows both ways. */
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {
@@ -613,8 +613,8 @@ package WsjtRustShack {
         connection lotwUpload : LoTWUploadLink connect [1] shack.shackLog.lotwUploadPort
             to [1] lotw.lotwUploadPort {
             doc /* At the shack's end the shack log uploads its records not yet sent to LoTW as
-                   one ADIF file, carried by TQSL on the shack's PC, whose exit code says whether
-                   LoTW took them. */
+                   one ADIF file, carried by TQSL on the shack's PC, whose exit code says how the
+                   run ended; what follows for the records says 'CL-010-33'. */
         }
     }
 

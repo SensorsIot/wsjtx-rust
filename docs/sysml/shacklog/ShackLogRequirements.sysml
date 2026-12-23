@@ -26,21 +26,20 @@ package WsjtRustShackLogRequirements {
              gives a file without a QSO line.
              The header is the settings' cabrilloHeader, and the own callsign of the QSO lines the
              shack's callsign (settingsPort), as the settings hold them when the request comes.
-             The text of the file, in UTF-8, every line ending with a line feed: the line
-             START-OF-LOG:3.0; then the header, one line for each value of CabrilloHeader, its tag,
-             ":", a blank and the value, empty while absent: LOCATION location, CONTEST
-             contestName, CALLSIGN headerCallsign, CATEGORY-OPERATOR categoryOperator,
-             CATEGORY-TRANSMITTER categoryTransmitter, CATEGORY-POWER categoryPower,
-             CATEGORY-ASSISTED categoryAssisted, CATEGORY-BAND categoryBand, CLAIMED-SCORE
-             claimedScore, OPERATORS operators, CLUB club, NAME operatorName, ADDRESS address1,
-             ADDRESS address2, in this order; then one QSO line for each QSO; then the line
-             END-OF-LOG:.
+             The text of the file, every line ending with a line feed: the line START-OF-LOG:3.0;
+             then the header, one line for each value of CabrilloHeader, its tag, ":", a blank and
+             the value, empty while absent: LOCATION location, CONTEST contestName, CALLSIGN
+             headerCallsign, CATEGORY-OPERATOR categoryOperator, CATEGORY-TRANSMITTER
+             categoryTransmitter, CATEGORY-POWER categoryPower, CATEGORY-ASSISTED categoryAssisted,
+             CATEGORY-BAND categoryBand, CLAIMED-SCORE claimedScore, OPERATORS operators, CLUB
+             club, NAME operatorName, ADDRESS address1, ADDRESS address2, in this order; then one
+             QSO line for each QSO; then the line END-OF-LOG:.
              A QSO line: "QSO:", a blank, the frequency right-aligned in 5 characters, a blank,
              DG, a blank, 'qso_date' as YYYY-MM-DD, a blank, 'time_on' as HHMM, a blank, the own
              callsign left-aligned in 12 characters, a blank, the QSO exchange transmitted
              left-aligned in 13, a blank, 'call' left-aligned in 12, a blank, and the QSO exchange
-             received left-aligned in 13. A width counts characters, not bytes. A value longer than
-             its width is written whole; an absent one is empty.
+             received left-aligned in 13. A value longer than its width is written whole; an
+             absent one is empty.
              The frequency: for a record of a band from 6m up the band's Cabrillo name (6m 50, 4m
              70, 2m 144, 1.25m 222, 70cm 432, 33cm 902, 23cm 1.2G, 13cm 2.3G, 9cm 3.4G, 6cm 5.7G,
              3cm 10G, 1.25cm 24G, 6mm 47G, 4mm 75G, 2.5mm 134G, 2mm 241G, 1mm LIGHT); else its
@@ -103,21 +102,17 @@ package WsjtRustShackLogRequirements {
              empty. Every other failure, a directory that
              stands there but cannot be read among them, is readError, and so is a file that is not
              as the shack log keeps it, one with an 'app_wsjtrust_contact_id' twice among them: the
-             shack's start ends ('CL-005-09'), and the file is left as it is. The shack log reads
-             its log file by characters and with none of the leniency of a log import
-             ('CL-010-18'). A log file whose records have no field of a QSL sent but
-             'lotw_qsl_sent' and 'lotw_qslsdate', and no further field, is as the shack log keeps
-             it.
+             shack's start ends ('CL-005-09'), and the file is left as it is.
              The shack log has one record for each 'app_wsjtrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
-             only a log import adds a confirmation or a mark that a QSL was sent to it
-             ('CL-010-18'), and an upload to LoTW marks it sent ('CL-010-33').
-             Every change, a record, a confirmation or a mark that a QSL was sent added, records
-             marked sent, lotwUploadFailure set or removed ('CL-010-33'), contestSelections
-             ('CL-010-21') or nextContestSerial ('CL-085-03') changed, is written at once, in the
-             order the changes come, in one step: the file is as before the change or holds the
-             records, contestSelections, nextContestSerial and lotwUploadFailure as the change
-             leaves them, never half written.
+             only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
+             marks it sent ('CL-010-33').
+             Every change, a record or a confirmation added, records marked sent,
+             lotwUploadFailure set or removed ('CL-010-33'), contestSelections ('CL-010-21') or
+             nextContestSerial ('CL-085-03') changed, is written at once, in the order the changes
+             come, in one step: the file is as before the change or holds the records,
+             contestSelections, nextContestSerial and lotwUploadFailure as the change leaves
+             them, never half written.
              While another program has the file locked, a read or a write waits until it is free,
              at most LogLimits::fileWaitSeconds of the time that has passed. A lock that lasts
              longer, and every other failure, at once, is a read error or a write error. Nothing is
@@ -138,31 +133,21 @@ package WsjtRustShackLogRequirements {
              each write: one that stands there makes the write a write error and is left as it is;
              one that appears only after that look is replaced.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
-             ADIF file (ADIFFile) in UTF-8: the line "ADIF Export", then one line for each of the
-             fields adif_ver 3.1.8, created_timestamp (the UTC of the shack time of the export,
-             YYYYMMDD HHMMSS), programid WSJTRUST and programversion (the version of the program),
-             then "<eoh>", every line ending with a line feed; then each record as its fields from
-             call to 'eqsl_qslsdate' in the order of ShackLogRecord, then
-             'app_wsjtrust_contact_id', then its further fields in their order (furtherFields). A
+             ADIF file (ADIFFile): the line "ADIF Export", then one line for each of the fields
+             adif_ver 3.1.8, created_timestamp (the UTC of the shack time of the export, YYYYMMDD
+             HHMMSS), programid WSJTRUST and programversion (the version of the program), then
+             "<eoh>", every line ending with a line feed; then each record as its fields from call
+             to 'eqsl_qslrdate' in the order of ShackLogRecord, then 'app_wsjtrust_contact_id'. A
              field is "<", its name in lower case, ":", the length of its value in characters, ">"
              and the value, with no type indicator. call, gridsquare, mode, 'rst_sent', 'rst_rcvd',
              'qso_date', 'time_on', 'qso_date_off', 'time_off', band, freq and 'station_callsign'
              are written also without a value, of length 0; every other field only with a value. One
-             blank stands between two fields, and a record ends with a blank, "<eor>" and a line
-             feed; it is one line unless a value of it holds line breaks. The shack log keeps its
-             records in this form, in UTF-8 too. An export reads no file, so it neither waits for
-             one nor fails.
-             A log import ('CL-010-18') of an export into an empty shack log gives the same records
-             with the same fields in the same order, but for records that count as one QSO by its
-             rule of a present record. */
+             blank stands between two fields, and a record's line ends with a blank, "<eor>" and a
+             line feed. The shack log keeps its records in this form. An export reads no file, so it
+             neither waits for one nor fails. */
         @FollowsSource {
             reference = "ADIF 3.1.8, the ADI file format; WSJT-X at the behaviour baseline: the "
                 + "record as AdifQso::to_adif (logbook/AdifQso.cpp) writes it";
-        }
-        @DiffersFromSource {
-            what = "ADIF 3.1.8 allows only ASCII in an ADI file and has each user-defined field "
-                + "defined in the header; the shack log writes UTF-8, since it keeps every letter "
-                + "of a log import, and a user-defined field without a definition ('CL-010-23').";
         }
         @DiffersFromSource {
             what = "WSJT-X keeps wsjtx_log.adi beside its settings in its writable data "
@@ -189,10 +174,6 @@ package WsjtRustShackLogRequirements {
         enum def LogUse {
             enum readByRanking; enum exported; enum recordAdded; enum logImport;
             enum selectionChanged;
-            enum exportImported {
-                doc /* The export is taken by a log import into an empty shack log; its run:
-                       furtherFields true. */
-            }
         }
         enum def KeptAtStart {
             enum present {
@@ -216,7 +197,6 @@ package WsjtRustShackLogRequirements {
         in fileLocked : FileLocked default FileLocked::never {
             ref :> shackLog.logFileRead; ref :> shackLog.logLimits; }
         in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
-        in furtherFields : Boolean default false { ref :> shackLog.records; }
         objective { verify 'CL-010-23'; }
     }
 
@@ -285,76 +265,55 @@ package WsjtRustShackLogRequirements {
     requirement <'CL-010-18'> 'The shack log updated from a file' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* When the operator or an agent asks for a log import of another log program's ADIF
-             file (LogImport via logFilePort), the shack log MUST take each QSO of the file whose
-             record it can use, with every field the file gives, so that each QSO stands in it
-             once, and say what it left out (ImportResult, ImportRefused, LogLimits).
-             A byte order mark at the start of the file is skipped. The file is read as UTF-8; when
-             its bytes are not UTF-8, the whole file is read as Windows-1252, where a byte that
-             encoding does not define is a control character. White space is blank, tab, carriage
-             return and line feed.
-             A field's tag is "<", a name, ":", a length in decimal digits, with ":" and a type
-             indicator of one letter or without, and ">". A name is any characters but ",", ":",
-             "<", ">", "{", "}" and control characters. The end tags are "<eoh>" and "<eor>". A
-             name and an end tag are read in either case; a name is kept in lower case (A to Z).
-             A tag begins at the last "<" before its ">"; a "<" that another "<" follows before the
-             next ">" is text. Anything else between "<" and ">" is text when it has no ":", as the
-             tag that ends a file of LoTW; with ":" it is a malformed tag, a faulty value of the
-             field that the text before the first ":" names. After the last end tag of the file a
-             malformed tag is text.
-             What stands before an "<eoh>", from the start of the file or from the "<eor>" before
-             it, is a header, whether or not the file begins with a tag; a file without "<eoh>" has
-             none. Nothing of a header is a record or counts as left out. The first programid of a
-             header, also an empty or a faulty one, counts for the records after it up to the next
-             header; a header without one has none for them. A record ends with "<eor>"; an "<eor>"
-             with no field's tag since the last end tag ends none, and a malformed tag between the
-             two has no entry. Text outside values is a comment and is ignored, whatever characters
-             it has.
-             A length counts bytes of the file or characters. For each value the first of these
-             counts that applies is taken, and the order counts: a file that counts bytes can look
-             right by characters, since a blank is swallowed unseen.
-             1. The count in bytes, when only white space stands between the value and the next tag
-             or the end of the file.
-             2. The count in characters, on the same condition.
-             3. The count in bytes, when white space follows the value directly; the text after it
-             is a comment.
-             4. The count in characters, on the condition of 3.
-             A count that ends inside a character or beyond the end of the file does not apply. For
-             the records of programid WSJTRUST, the shack log's own export, 2 and 4 alone are
-             tried. When none applies, the value is faulty. Reading goes on at the next tag after
-             the value, or, when none applies, after the field's own tag.
-             A value is empty when its length is 0 and a count applies to it; an empty value is an
-             absent field. The first value of a field in its record that is not faulty is taken;
-             each later one that is not empty is left out as repeatedField, whatever else is wrong
-             with it. A value's fault is named in this order, and the first that applies is named:
-             its tag is malformed (malformed) or no count applies (lengthMismatch), which cannot
-             both apply; the value is longer than LogLimits::importValueCharactersMax or its name
-             longer than LogLimits::fieldNameCharactersMax (fieldTooLong); it has a control
-             character, but for tab, carriage return and line feed in 'comment', name and every
-             further field (unsupportedCharacter); it is outside the limits for a file
-             (invalidValue). Every two other neighbouring faults can both apply to one value.
-             The limits for a file, whose letters are A to Z in either case: call,
-             'station_callsign' and operator 1 to 32 letters, digits and "/"; a grid a Maidenhead
-             locator of 2, 4, 6 or 8 characters; mode and submode 1 to 32 letters, digits and "-"; a
-             signal report at most 16 characters; a date a day of the calendar from 1930 on; a time
-             HHMM or HHMMSS; band and 'prop_mode' of their ADIF enumerations in either case; freq,
-             'freq_rx' and 'tx_pwr' positive decimals; 'app_wsjtrust_contact_id' a UUID once in
-             lower case; the statuses and vias of a QSL as ShackLogRecord says. 'comment', name,
-             stx, 'stx_string', srx, 'srx_string', 'contest_id', 'class', 'arrl_sect', 'state',
-             'sat_name', 'sat_mode' and every further field take any value. Letters beyond ASCII
-             are kept wherever these limits allow them.
-             A record without a value taken of call, 'qso_date', 'time_on' or mode is left out
-             whole, with one entry in ImportResult::leftOut: its field is the first of the four, in
-             this order, without a value taken, and its reason the first fault of that field's
-             values in the file, else missingRequiredField. Nothing else of it has an entry. Every
-             other record is taken; each of its values that is faulty or repeated is left out with
-             an entry, also where the record is present or a later value of the field is taken, and
-             counts as absent, an 'app_wsjtrust_contact_id' and a 'lotw_qsl_sent' too.
-             A value is kept as written, an 'app_wsjtrust_contact_id' in lower case. Every field
-             ShackLogRecord does not name is kept as a further field, without its type indicator.
-             The records of programid LoTW, in either case, are LoTW's report, which names LoTW's
-             own confirmation 'qsl_rcvd': there 'qsl_rcvd' is another name of the field
-             'lotw_qsl_rcvd' and 'qslrdate' of 'lotw_qslrdate', and a record without a usable
-             'lotw_qsl_sent' gets Y, since LoTW holds it.
+             file (LogImport via logFilePort), the shack log MUST take the file's QSOs so that
+             each QSO stands in it once (ImportResult, ImportRefused, LogLimits).
+             The file is UTF-8; a byte order mark at its start is skipped. A file that does not
+             begin with a tag has a header of any text and fields up to "<eoh>". A tag is a
+             field's name, ":" and its length, with ":" and a type indicator or without, between
+             "<" and ">", or "<eoh>" or "<eor>"; a tag is read in either case, and the length
+             counts characters. A record ends with "<eor>". Between the fields of a record stands
+             white space; other text after the value of a field ShackLogRecord does not name is
+             left out with that field. Between "<eoh>" or "<eor>" and the next tag, and after the
+             last "<eor>", stands white space; other text there, a control character aside, is
+             malformed. White space is blank, tab, carriage return and line feed.
+             A file is refused whole, and nothing of it is kept, when it cannot be read as ADIF
+             (bytes that are not UTF-8 and a control character other than tab, carriage return
+             and line feed outside a value, unsupportedCharacter; a broken tag, a missing "<eoh>"
+             or "<eor>", an "<eoh>" after the header and an "<eor>" without a field before it,
+             malformed; a length beyond the end of the file, lengthMismatch; a field name longer
+             than the shack log takes, fieldTooLong); when one of its records lacks call,
+             'qso_date', 'time_on' or mode, missingRequiredField, or has a field of
+             ShackLogRecord twice, malformed; and when a value of a field of ShackLogRecord is
+             faulty.
+             A control character other than tab, carriage return and line feed between a value
+             and the next tag is outside a value: unsupportedCharacter, named before every fault
+             of that value, wherever it stands in that text, and also after a field
+             ShackLogRecord does not name.
+             A value is faulty when it is longer than LogLimits::fieldCharactersMax, contains a
+             character that is not printable ASCII, is followed by other text than white space,
+             or is outside the limits for a file. A value's fault is named in this order: text
+             after it (lengthMismatch), longer than fieldCharactersMax (fieldTooLong), a control
+             character or one not printable ASCII (unsupportedCharacter), outside the limits for
+             a file (invalidValue); the first that applies is named, and every two neighbouring
+             faults can both apply to one value.
+             The limits for a file: call, 'station_callsign' and operator 1 to 32 letters, digits
+             and "/"; a grid a Maidenhead locator of 2, 4, 6 or 8 characters; mode and submode 1
+             to 32 letters, digits and "-"; a signal report at most 16 characters; a date a day
+             of the calendar from 1930 on; a time HHMM or HHMMSS; band and 'prop_mode' of their
+             ADIF enumerations in either case; freq, 'freq_rx' and 'tx_pwr' positive decimals;
+             'app_wsjtrust_contact_id' a UUID once in lower case; every other field as
+             ShackLogRecord says. 'comment', name, 'sat_name' and 'sat_mode' take any value that
+             is not faulty.
+             ADIFault names bytes that are not UTF-8 first, as unsupportedCharacter without a
+             record; otherwise the first fault in the order of the file, with its record. Of two
+             faults of two records the earlier is named. ADIFault::field names the first missing
+             one of call, 'qso_date', 'time_on' and mode, in this order; any two can be missing
+             together. A missing field stands at the end of its record, after the faults of its
+             fields: a faulty field and a missing one can both apply, and the faulty one is
+             named. A last record without "<eor>" is named malformed, also when it lacks one of these
+             fields. Every field ShackLogRecord does not name is left out and is no fault. An empty
+             value is an absent field. An 'app_wsjtrust_contact_id' is kept in lower case.
+             Values are kept as written.
              A record is present when its 'app_wsjtrust_contact_id' is in the shack log or was
              added before it from this file, or when such a record has the same callsign without
              regard to letter case, the same effective band, the same ADIF mode ('CL-010-04') and
@@ -363,35 +322,33 @@ package WsjtRustShackLogRequirements {
              first of them in the order of the shack log, the records added from this file after
              the others. A time without seconds starts at second 0. An unknown band equals only
              an unknown band.
-             A present record stays as it is, but for its confirmation and its marks that a QSL was
-             sent: for each of LoTW, QSL card and eQSL that the file's record confirms with Y or V
-             and the present one does not, the present record takes the status and, where the file
-             gives them, its date and its via; and so for each of the three that the file's record
-             gives as sent with Y and the present one does not. Nothing is taken away or lowered.
+             A present record stays as it is, but for its confirmation: for each of LoTW, QSL
+             card and eQSL that the file's record confirms with Y or V and the present one does
+             not, the present record takes the status and, where the file gives them, its date
+             and its via. A confirmation is never taken away or lowered.
              Every other record is added at the end, in the order of the file, with a new
              'app_wsjtrust_contact_id', a UUID, when it has none, and with 'lotw_qsl_sent' N when
              it has none ('CL-010-33').
-             The records added and those whose confirmation or mark that a QSL was sent changed are
-             kept in one change ('CL-010-23').
+             The records added and those whose confirmation changed are kept in one change
+             ('CL-010-23').
              A log import is refused whole and changes nothing (ImportRefused), by the first of
              these that applies, and the order counts: shackClosing when it comes after ShackEnds,
              whatever else applies; autoOn while Auto is on at a station of the shack
-             (autoOnAtStations, 'CL-119-09'); notADIF when the file has neither an "<eoh>" nor an
-             "<eor>", an empty file among them; cutOff when after its last end tag stands a field's
-             tag, or a "<" without a ">" after it; writeError when its change meets a write error
-             ('CL-010-23'). autoOn can apply with notADIF and with cutOff; notADIF and cutOff cannot
-             both apply, since a file without an end tag is notADIF; writeError can apply with
-             neither, since only a file taken is written. A file with a header and no record is
-             taken, and every count of its ImportResult is 0. autoOn is judged when the import's
-             turn comes, after the changes before it, and not again while its own write waits. */
+             (autoOnAtStations, 'CL-119-09'); fileFault, with the fault, for a fault of its file;
+             writeError when its change meets a write error ('CL-010-23'). autoOn and fileFault can
+             both apply; fileFault and writeError cannot, since only a file without a fault is
+             written. autoOn is judged when the import's turn comes, after the changes before it,
+             and not again while its own write waits. */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
-        @DiffersFromSource {
-            what = "ADIF 3.1.8 allows only ASCII in an ADI file; a log import also takes UTF-8 and "
-                + "Windows-1252 and lengths counted in bytes or in characters, as other log "
-                + "programs write them ('CL-010-18').";
+        @LeftOpen {
+            what = "the longest field name the shack log takes, at least the longest it writes "
+                + "itself, 'app_wsjtrust_contact_id' (23 characters): a limit that guards memory";
         }
         @CoderChoice { what = "when autoOn is judged"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice {
+            what = "the fault of a last record without <eor> that also lacks a required field";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -401,26 +358,8 @@ package WsjtRustShackLogRequirements {
             enum presentRecords; enum newRecords; enum presentInFile; enum severalPresent;
         }
         enum def IdGiven { enum idAbsent; enum upperCaseUUID; }
-        enum def FileForm {
-            enum charactersInUTF8 {
-                doc /* Another log program's export in UTF-8, its lengths in characters, its records
-                       with further fields. */
-            }
-            enum lengthsInBytes { doc /* its run: importContent newRecords */ }
-            enum windows1252 { doc /* its run: importContent newRecords */ }
-            enum lotwReport;
-        }
-        enum def LeftOut {
-            enum nothing;
-            enum aValue { doc /* its run: importContent newRecords */ }
-            enum aRecord { doc /* its run: importContent newRecords */ }
-        }
         in importContent : ImportContent default ImportContent::presentRecords {
             ref :> shackLog.logFilePort.logImport; }
-        in fileForm : FileForm default FileForm::charactersInUTF8 {
-            ref :> shackLog.logFilePort.logImport; ref :> shackLog.records; }
-        in leftOut : LeftOut default LeftOut::nothing {
-            ref :> shackLog.logFilePort.importResult; ref :> shackLog.records; }
         in idGiven : IdGiven default IdGiven::idAbsent {
             ref :> shackLog.logFilePort.logImport; }
         in autoOnAtAStation : Boolean default false {
@@ -441,21 +380,19 @@ package WsjtRustShackLogRequirements {
              lotwStationLocation, or no record not yet sent, there is no upload, and
              lotwUploadFailure stays as it is. Otherwise the shack log writes the records not yet
              sent, in the order of the shack log, into one ADIF file as an export writes them
-             ('CL-010-23') but without their further fields, so that no note, address or other
-             program's field kept there leaves the PC with an upload, and runs TQSL with it as
-             LoTWUploadLink says: the program tqslPath names, or while it names none tqsl as the PC
-             finds it by its search path.
-             TQSL's exit code 0, 8 or 9 takes the upload (8 and 9: TQSL skipped some or all QSOs,
-             those LoTW holds already or TQSL refuses, which a second upload would skip again): the
-             records of the file get 'lotw_qsl_sent' Y and 'lotw_qslsdate' the UTC day of the
-             shack time (shackTimePort) in one change ('CL-010-23'), and lotwUploadFailure goes.
+             ('CL-010-23'), and runs TQSL with it as LoTWUploadLink says: the program tqslPath
+             names, or while it names none tqsl as the PC finds it by its search path.
+             Only TQSL's exit code 0 takes the upload: the records of the file get 'lotw_qsl_sent' Y
+             and 'lotw_qslsdate' the UTC day of the shack time (shackTimePort) in one change
+             ('CL-010-23'), and lotwUploadFailure goes.
              Every other end fails the upload, with its LoTWUploadCause: the ADIF file could not
              be written, fileNotWritten, and TQSL is not run; TQSL not started, tqslNotFound;
-             another exit code, a missing callsign certificate among them, tqslFailed with the
-             code; TQSL not ended within LogLimits::lotwUploadMaxSeconds from its start, of the
-             time that has passed, timeLimit, and the shack log ends TQSL's process. A failed
-             upload marks nothing: its records stay not yet sent and go with the next end of the
-             shack; lotwUploadFailure names the cause and the records not yet sent.
+             exit code 8 or 9, by which TQSL says that it skipped some or all QSOs,
+             tqslSkippedQSOs; another exit code, a missing callsign certificate among them,
+             tqslFailed with the code; TQSL not ended within LogLimits::lotwUploadMaxSeconds from
+             its start, of the time that has passed, timeLimit, and the shack log ends TQSL's
+             process. A failed upload marks nothing: its records stay not yet sent and go with the
+             next end of the shack; lotwUploadFailure names the cause and the records not yet sent.
              The change that follows TQSL's end or the file not written, the marking with
              lotwUploadFailure gone or lotwUploadFailure set, is a change of 'CL-010-23'. When it
              meets a write error, what is kept stays as it was, so the records go with the next end
@@ -479,7 +416,7 @@ package WsjtRustShackLogRequirements {
             what = "where the ADIF file of an upload stands on the PC; it is removed at each end "
                 + "of the upload named above, a file not written whole among them";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {

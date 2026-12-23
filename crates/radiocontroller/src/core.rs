@@ -616,14 +616,39 @@ impl Core {
         }
     }
 
+    /// At a change of the radio settings the station keeps its desired dial frequency while that is
+    /// still a working frequency of its band and OperatingMode ('CL-005-15').
+    fn dial_after_radio_settings(&mut self, letter: StationLetter) {
+        let keeps = self.slice_of(letter).station.as_ref().is_some_and(|s| {
+            let frequencies = &self.settings.working_frequencies;
+            let mode = s.values.operating_mode;
+            s.band
+                .as_deref()
+                .zip(s.desired_dial_hz)
+                .is_some_and(|(band, dial)| bands::is_working(frequencies, band, mode, dial))
+        });
+        if !keeps {
+            self.dial_of_band(letter);
+        }
+    }
+
     pub(crate) fn choose_band(&mut self, letter: StationLetter, choose_band: ChooseBand) {
         let on_air = self.transmitter_requested(letter) || self.transmitter_keyed(letter);
         let Some(station) = &mut self.slices[index(letter)].station else {
             return;
         };
-        let band = choose_band.band;
+        let ChooseBand {
+            band,
+            dial_frequency_hz: named,
+        } = choose_band;
         let frequencies = &self.settings.working_frequencies;
-        let dial = bands::dial_of(frequencies, &band, station.values.operating_mode);
+        let mode = station.values.operating_mode;
+        let dial = match named {
+            Some(named) => {
+                bands::is_working(frequencies, &band, mode, named as f64).then_some(named)
+            }
+            None => bands::dial_of(frequencies, &band, mode),
+        };
         let refusal = if station.values.auto_on {
             Some(BandRefusal::AutoOn)
         } else if station.values.qso_active {
@@ -726,7 +751,7 @@ impl Core {
         self.close_input();
         self.close_output();
         for letter in LETTERS {
-            self.dial_of_band(letter);
+            self.dial_after_radio_settings(letter);
         }
         self.link_closes();
     }
@@ -808,6 +833,8 @@ impl Core {
             band_offers: bands::offers(
                 &self.settings.working_frequencies,
                 station.values.operating_mode,
+                station.band.as_deref(),
+                station.desired_dial_hz,
                 self.dial_range,
                 &self.tx_ranges,
             ),

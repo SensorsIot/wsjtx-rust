@@ -125,6 +125,60 @@ fn failed_upload_keeps_the_records_and_the_next_end_sends_them() {
     assert_eq!(b.log().lotw_upload_failure(), None);
 }
 
+/// The calls of the records in the file TQSL got last, in their order.
+fn calls_given(tqsl: &TestFolder) -> Vec<String> {
+    let copy = fs::read_to_string(tqsl.join("tqsl-simulator-file.adi")).expect("the file TQSL got");
+    copy.split("<call:")
+        .skip(1)
+        .map(|rest| {
+            let (length, value) = rest.split_once('>').expect("the end of the tag");
+            let length = length.parse().expect("the length of the call");
+            value.chars().take(length).collect()
+        })
+        .collect()
+}
+
+// Factor: uploadEnd=skipped
+// Proves: TC-000-013-P
+#[test]
+#[ignore = "the TQSL simulator: suite shacklog-simulator"]
+fn upload_with_skipped_qsos_marks_none_and_the_next_end_sends_them_with_a_new_one() {
+    let (tqsl, program) = simulator("9");
+    let uploads = TestFolder::new();
+    let mut b = bench(Some(station_location()), &program, &uploads);
+    b.start();
+    let qsos = [qso(1), qso(2), qso(3), qso(4)];
+    let calls: Vec<String> = qsos.iter().map(|q| record_of(q).call).collect();
+    keep(&mut b, &qsos[..3]);
+    end_shack(&mut b);
+    assert_eq!(calls_given(&tqsl), calls[..3]);
+    let skipped = Some(LoTWUploadFailure {
+        cause: LoTWUploadCause::TqslSkippedQSOs,
+        not_sent: 3,
+    });
+    assert_eq!(b.log().lotw_upload_failure(), skipped);
+    assert_eq!(b.records().len(), 3);
+    assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
+
+    fs::write(tqsl.join(CONTROL), "0").expect("the control file");
+    b.restart();
+    assert_eq!(
+        b.log().lotw_upload_failure(),
+        skipped,
+        "it stands from the next start"
+    );
+    keep(&mut b, &qsos[3..]);
+    end_shack(&mut b);
+    assert_eq!(calls_given(&tqsl), calls, "the same three and the new one");
+    let day = adif_date_time(b.clock.0.get()).0;
+    assert_eq!(b.records().len(), 4);
+    for r in b.records() {
+        assert_eq!(r.lotw_qsl_sent, "Y");
+        assert_eq!(r.lotw_qslsdate.as_deref(), Some(day.as_str()));
+    }
+    assert_eq!(b.log().lotw_upload_failure(), None);
+}
+
 // Factor: uploadEnd=noStationLocation
 // Proves: TC-000-013-P
 #[test]

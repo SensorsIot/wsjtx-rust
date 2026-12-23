@@ -98,6 +98,20 @@ fn spot_of_another_band_does_not_count() {
     });
 }
 
+// The band stays, and a spot counts by its band alone.
+// Proves: TC-039-020-E
+#[test]
+fn spot_from_before_another_dial_on_the_same_band_still_counts() {
+    let mut b = Bench::default();
+    b.spots(vec![spot(SHACK, OTHER, 30), other_hears_another()]);
+    assert_picture(&b, &[OTHER], &[OTHER], Heard);
+    b.dial(Some(DIAL_2));
+    let dial = b.bp.station_status().dial_frequency_hz;
+    assert_eq!(dial, Some(DIAL_2), "the band picture has the new dial");
+    b.advance(1_000);
+    assert_picture(&b, &[OTHER], &[OTHER], Heard);
+}
+
 // Factor: spotMatch=otherOperatingMode
 // Proves: TC-039-020-P
 #[test]

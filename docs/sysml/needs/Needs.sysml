@@ -470,16 +470,18 @@ package WsjtRustNeeds {
     requirement <'FR-034'> 'The shack log updated from a file' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator gives the shack another log program's ADIF file in the ShackUI
-             (logFiles), the shack MUST take each QSO of it whose record has a callsign, a date, a
-             start time and a mode into the shack log once, with every field the file gives,
-             checked against the QSOs the shack log holds, so that the ranking of every station
-             counts them as WorkedBefore, and tell him what it left out.
+             (logFiles), the shack MUST take every QSO of it into the shack log once, with each
+             field of the file that ShackLogRecord names, checked against the QSOs the shack log
+             holds, so that the ranking of every station counts them as WorkedBefore, and tell him
+             which values it corrected or left out; a file of which it cannot take every QSO it
+             refuses whole.
              The shack log merges no other log: a foreign log comes in only by this log import
              ('CL-010-18'). The file reaches the shack in parts over the operator link or the
              agent link ('CL-003-13', 'CL-012-02').
-             While the shack takes a log of LogLimits::undisturbedRecords records, and at every
-             later change of a shack log of that size, every station receives as without it: no
-             period is left undecoded, or decoded too late ('CL-007-14'), because of it. */
+             While the shack takes a log of undisturbedRecords records, every station receives as
+             without it: no period is left undecoded, or decoded too late ('CL-007-14'), because
+             of it. */
+        attribute undisturbedRecords : Integer = 50000;
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -490,14 +492,13 @@ package WsjtRustNeeds {
         enum def LogSize {
             enum fewRecords;
             enum undisturbedRecords {
-                doc /* LogLimits::undisturbedRecords records are taken while a station receives. */
+                doc /* 'FR-034'::undisturbedRecords records are taken while a station receives. */
             }
         }
         in qsoHeldAlready : Boolean default false {
             ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.records; }
         in logSize : LogSize default LogSize::fewRecords {
-            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.logLimits;
-            ref :> shack.stations.receive; }
+            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.stations.receive; }
         objective { verify 'FR-034'; }
     }
 
@@ -570,9 +571,10 @@ package WsjtRustNeeds {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
              that LoTW can confirm it.
-             At the shack's end the shack log uploads every record not yet sent and marks those
-             LoTW took as sent; a record an upload leaves not yet sent goes with the next end of
-             the shack, and the ShackUI shows why the upload failed ('CL-010-33'). */
+             At the shack's end the shack log uploads every record not yet sent and marks the
+             records of an upload sent only when TQSL took the whole upload; a record an upload
+             leaves not yet sent goes with the next end of the shack, and the ShackUI shows why the
+             upload failed ('CL-010-33'). */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -581,7 +583,14 @@ package WsjtRustNeeds {
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
-        enum def UploadEnd { enum taken; enum failed; enum noStationLocation; }
+        enum def UploadEnd {
+            enum taken; enum failed;
+            enum skipped {
+                doc /* TQSL ends with exit code 9, and at the next end of the shack, with a new
+                       record added, with 0. */
+            }
+            enum noStationLocation;
+        }
         in uploadEnd : UploadEnd default UploadEnd::taken {
             ref :> environment.lotwUpload;
             ref :> environment.shack.shackLog.settingsPort.lotwStationLocation;

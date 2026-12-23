@@ -150,8 +150,12 @@ pub struct MeterReadings {
 pub struct BandOffer {
     /// band.
     pub band: String,
+    /// dialFrequency.
+    pub dial_frequency_hz: i64,
     /// outsideRadio.
     pub outside_radio: bool,
+    /// desired: the slice twin keeps its slice at this offer.
+    pub desired: bool,
 }
 
 /// WsjtRustRadioController::BandRefusal.

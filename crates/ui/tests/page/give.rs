@@ -110,6 +110,44 @@ pub fn shack_base() -> Vec<ShackValue> {
     ]
 }
 
+/// A working frequency offered for the station, inside the radio and not the desired one.
+pub fn offer(band: &str, dial_frequency_hz: i64) -> BandOffer {
+    BandOffer {
+        band: band.into(),
+        dial_frequency_hz,
+        outside_radio: false,
+        desired: false,
+    }
+}
+
+/// The offer, which the slice twin keeps its slice at.
+pub fn desired(offer: BandOffer) -> BandOffer {
+    BandOffer {
+        desired: true,
+        ..offer
+    }
+}
+
+/// The offer, outside what the radio can be set to or transmit on.
+pub fn outside(offer: BandOffer) -> BandOffer {
+    BandOffer {
+        outside_radio: true,
+        ..offer
+    }
+}
+
+/// What the slice twin gives when the station on 20 m goes from 14.074 to 14.090 MHz: the dial and
+/// the desired offer change, the band stays.
+pub fn dial_on_the_same_band() -> Vec<StationValue> {
+    vec![
+        StationValue::ActualDialFrequency(Some(14_090_000.0)),
+        StationValue::BandOffers(vec![
+            offer("20m", 14_074_000),
+            desired(offer("20m", 14_090_000)),
+        ]),
+    ]
+}
+
 /// The StationUI's values of a station on 20 m FT8, receiving, Auto off, nothing wrong.
 pub fn station_base(station: StationLetter) -> Vec<StationValue> {
     let abilities = vec![
@@ -121,13 +159,11 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         RadioAbility::ReadPower,
         RadioAbility::ReadSwr,
     ];
-    let offers = ["40m", "20m", "15m"]
-        .iter()
-        .map(|band| BandOffer {
-            band: (*band).into(),
-            outside_radio: false,
-        })
-        .collect();
+    let offers = vec![
+        offer("40m", 7_074_000),
+        desired(offer("20m", 14_074_000)),
+        offer("15m", 21_074_000),
+    ];
     vec![
         StationValue::StationLetter(station),
         StationValue::OperatingMode(OperatingMode::Ft8),

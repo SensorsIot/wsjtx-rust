@@ -330,9 +330,9 @@ package WsjtRustRadioControllerRequirements {
              once.
              dialRange runs from the lowest to the highest end of the receive ranges the radio
              found last names; it is absent until one is found in the shack's run and for a
-             radio that names none, and while it is absent no band is outsideRadio for it
-             ('CL-008-11'). A radio that names no transmit range gives no txRanges, and no band is
-             refused for it. */
+             radio that names none, and while it is absent no working frequency is outsideRadio
+             for it ('CL-008-11'). A radio that names no transmit range gives no txRanges, and no
+             working frequency is refused for it. */
         @DiffersFromSource {
             what = "WSJT-X opens the rig the operator chose, on the port, at the rate and with "
                 + "the other serial settings he chose (Configuration.ui), and finds no radio by "
@@ -1807,56 +1807,71 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-008-11'> 'The station\'s band chosen and held' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        doc /* When the operator chooses a band for a station, its slice twin MUST make the
-             dial frequency of that band for the station's OperatingMode its desired dial
-             frequency at once, unless it refuses the choice, and keep its slice there;
+        doc /* When the operator chooses a band for a station, or one working frequency of a band,
+             its slice twin MUST make the dial frequency of that band for the station's
+             OperatingMode, or the working frequency chosen, its desired dial frequency at once,
+             unless it refuses the choice, and keep its slice there;
              when the OperatingMode changes, it moves the dial on the band; and while the shack
              runs it MUST give the band of its station: the band taken up at the shack's start
              until the operator chooses one, then the band chosen (band, desiredDialFrequency).
              At the shack's start the slice twin takes up as the station's band the band the
              StationRecord of its letter keeps (stationRecords), else 20m, and its dial frequency
              for the station's OperatingMode as its desired dial frequency ('CL-045-01'); a band
-             without a dial frequency for that OperatingMode gives the first band of bandOffers,
-             and none while no band is offered. A station whose slice is gone and attached again
-             keeps its band; nothing is taken up again.
+             without a dial frequency for that OperatingMode gives the first band of bandOffers
+             with its dial frequency, and none while no band is offered. A working frequency
+             chosen is not kept over a new start: the StationRecord keeps the band alone. A
+             station whose slice is gone and attached again keeps its band and its desired dial
+             frequency; nothing is taken up again.
              The dial frequency of a band for an OperatingMode is, among the working frequencies of
              that OperatingMode on that band in the shack's working frequencies
              (workingFrequencies), the one that WSJT-X's default working frequencies mark
              preferred, else the first. A working frequency is so marked where its OperatingMode
              and its dial frequency are those of a row of default_frequency_list marked preferred;
              the operator marks none.
-             A ChooseBand is refused, and nothing changes, with the first of these that applies,
-             in this order, and the order counts, the first three by 'CL-119-09': autoOn while
-             Auto is on at the station (stationPort); qsoActive while the station's QSO is active
-             (stationPort); onAir while a transmission, a Tune or a level finding is on at the
-             station: from the moment the transmitter twin takes a request of the station for the
-             transmitter (RequestTransmitter), its Tune check included, until the transmitter is
-             released or the request is refused or given back (transmitterRequested), and while
-             the radio may be keyed for the station (transmitterKeyed); noWorkingFrequency when
-             that band has no dial frequency for the station's OperatingMode; outsideRadio when that
-             dial frequency lies outside the radio's dial range while there is one (dialRange) or,
-             while the radio names transmit ranges (txRanges), outside all of them. Each of the
-             first three can apply with any later one, and the first decides; noWorkingFrequency
-             gives no frequency to check, so the last two cannot both apply. bandRefusal names the
-             refusal of the last ChooseBand.
-             A ChooseBand not refused is taken at once: its band becomes the band and its dial
-             frequency desiredDialFrequency, which the slice twin sets (CL-044-10), and it gives
+             A ChooseBand chooses the working frequency it names (dialFrequency) or, where it names
+             none, the dial frequency of its band. It is refused, and nothing changes but
+             bandRefusal, with the first of these that applies, in this order, and the order
+             counts, the first three by 'CL-119-09': autoOn while Auto is on at the station
+             (stationPort); qsoActive while the station's QSO is active (stationPort); onAir
+             while a transmission, a Tune or a level finding is on at the station: from the moment
+             the transmitter twin takes a request of the station for the transmitter
+             (RequestTransmitter), its Tune check included, until the transmitter is released or
+             the request is refused or given back (transmitterRequested), and while the radio may be
+             keyed for the station (transmitterKeyed); noWorkingFrequency when that band has no
+             working frequency for the station's OperatingMode, or the dialFrequency named is, to
+             the Hz, none of that OperatingMode on that band;
+             outsideRadio when the frequency chosen lies outside the radio's dial range while there
+             is one (dialRange) or, while the radio names transmit ranges (txRanges), outside all
+             of them. Each of the first three can apply with any later one, and the first decides;
+             noWorkingFrequency leaves no frequency to check, so the last two cannot both apply.
+             bandRefusal names the refusal of the last ChooseBand.
+             A ChooseBand not refused is taken at once: its band becomes the band and the frequency
+             chosen desiredDialFrequency, which the slice twin sets (CL-044-10), and it gives
              the station the band (stationPort). A ChooseBand taken while the link is missing is
-             set when the link is back.
+             set when the link is back. A choice of another working frequency on the band the
+             station has is a ChooseBand like any other; the band stays, so nothing kept per band
+             changes and the station's StationRecord is not updated.
              When the station's OperatingMode changes, the slice twin makes the dial frequency of
-             the new OperatingMode on the band its desired dial frequency at once; without one
-             on that band it keeps the desired dial frequency it has, as WSJT-X does.
+             the new OperatingMode on the band its desired dial frequency at once, whatever
+             working frequency was chosen before; without one on that band it keeps the desired
+             dial frequency it has, as WSJT-X does.
              Only the shack moves the dial: a dial frequency a poll reads that differs from
              desiredDialFrequency, turned at the radio or set by another program, is set back as
              every other kept value (CL-044-10), also while Auto is on or the station's QSO is
              active; the band, desiredDialFrequency and bandRefusal stay as they are.
-             bandOffers: the bands that have a working frequency of the station's OperatingMode,
-             each once, in the order of their first working frequency, each with outsideRadio
-             true where that dial frequency would be refused outsideRadio; it follows each change
-             of the working frequencies, of the OperatingMode and of the radio's ranges.
+             bandOffers: one offer for each working frequency of the station's OperatingMode. The
+             bands stand in the order of their first working frequency, the offers of one band
+             together: first the dial frequency of the band, then its others in the order of the
+             working frequencies. Each has outsideRadio true where its own dialFrequency would be
+             refused outsideRadio, and desired true where its band is the station's band and its
+             dialFrequency is desiredDialFrequency: at most one is desired, and none while
+             desiredDialFrequency is no working frequency of the OperatingMode on that band, as
+             after an edit, or on a band without one for a new OperatingMode. bandOffers follows
+             each change of the working frequencies, of the OperatingMode, of the radio's ranges,
+             of the band and of desiredDialFrequency.
              An edit of the working frequencies moves no dial: it counts at the next ChooseBand,
-             change of the OperatingMode, change of the radio settings ('CL-005-15') or start of
-             the program.
+             change of the OperatingMode, change of the radio settings (as 'CL-005-15' says) or
+             start of the program.
              The slice twin gives the controls the band, the dial frequency its slice actually
              has, bandRefusal, bandOffers and what the radio can do over its link
              (radioAbilities, the radio controller's abilities) (bandChoicePort); it gives the
@@ -1867,7 +1882,9 @@ package WsjtRustRadioControllerRequirements {
                 + "working frequencies, the rows default_frequency_list marks preferred and "
                 + "best_working_frequency, which takes the preferred row of a band first; "
                 + "MainWindow::switch_mode, the dial kept on a band without a working frequency "
-                + "of the new mode";
+                + "of the new mode; widgets/mainwindow.cpp, the band selector, which lists every "
+                + "working frequency (ui->bandComboBox->setModel (m_config.frequencies ()), "
+                + "MainWindow::on_bandComboBox_activated)";
         }
         @DiffersFromSource {
             what = "WSJT-X takes the dial the rig reports with its band "
@@ -1911,6 +1928,12 @@ package WsjtRustRadioControllerRequirements {
                 doc /* The band has two working frequencies of the OperatingMode, neither marked
                        preferred: the first is the dial frequency. */
             }
+            enum otherChosen {
+                doc /* The band has two working frequencies of the OperatingMode, and the ChooseBand
+                       names the one that is not the band's dial frequency: it becomes
+                       desiredDialFrequency, the radio is set to it, and a dial turned away is set
+                       back to it. */
+            }
         }
         enum def ChoiceTrigger {
             enum chooseBand; enum operatingModeChanged;
@@ -1933,7 +1956,14 @@ package WsjtRustRadioControllerRequirements {
             enum insideRadio; enum outsideRadio;
             enum noRanges {
                 doc /* The radio names neither a receive range nor a transmit range: dialRange is
-                       absent, and no band is refused for it. */
+                       absent, and no working frequency is refused for it. */
+            }
+            enum severalOffers {
+                doc /* The station's band has two offers: its preferred working frequency, the later
+                       one of the working frequencies, lies inside the radio's ranges and stands
+                       first with outsideRadio false; the other lies outside them and stands after
+                       it with outsideRadio true; the first is the desired one; its run: dialRow
+                       preferredLater. */
             }
         }
         in source : BandSource default BandSource::chosen {
@@ -1941,7 +1971,8 @@ package WsjtRustRadioControllerRequirements {
             ref :> sliceTwin.band; ref :> sliceTwin.desiredDialFrequency;
             ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.stationPort.qsoActive; }
         in dialRow : DialRow default DialRow::preferredFirst {
-            ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.desiredDialFrequency; }
+            ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.desiredDialFrequency;
+            ref :> sliceTwin.actualDialFrequency; ref :> sliceTwin.bandChoicePort.chooseBand; }
         in trigger : ChoiceTrigger default ChoiceTrigger::chooseBand {
             ref :> sliceTwin.bandChoicePort.chooseBand;
             ref :> sliceTwin.stationPort.operatingMode; ref :> sliceTwin.workingFrequencies; }
@@ -1960,14 +1991,18 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-005-15'> 'The radio given the wanted dial' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* At the program's start and at each change of the radio settings ('CL-005-02'), the
-             slice twin MUST give the radio the dial frequency of its station's band for the
-             station's OperatingMode (desiredDialFrequency) before its slice is live, for a
+             slice twin MUST give the radio its desired dial frequency on its station's band
+             (desiredDialFrequency) before its slice is live, for a
              FlexRadio and for a radio over CAT alike, and not take the dial the radio has then as
              the station's band.
-             The band is the one taken up at the shack's start or chosen since ('CL-008-11'); a
-             change of the radio settings changes neither the band nor the OperatingMode, and the
-             dial frequency is the one the working frequencies give then; while the station has
-             no band, or its band no dial frequency for the OperatingMode, the slice twin keeps
+             The band is the one taken up at the shack's start or chosen since, and at the program's
+             start the desired dial frequency is the one taken up with it ('CL-008-11'). A change
+             of the radio settings changes neither the band nor the OperatingMode, and keeps
+             desiredDialFrequency while it is still a working
+             frequency of the OperatingMode on the band, so that the station does not leave the
+             frequency chosen, also when an edit has added a preferred one; else it becomes the
+             dial frequency of the band as the working frequencies give it then. While the station
+             has no band, or its band no dial frequency for the OperatingMode, the slice twin keeps
              the desired dial frequency it has, as at a change of the OperatingMode.
              On a FlexRadio each slice of the shack is opened and brought to that dial frequency
              in the session's setup, before it is live (CL-013-02, steps 7, 11 and 12). On a radio
@@ -1991,8 +2026,13 @@ package WsjtRustRadioControllerRequirements {
         enum def StartMoment {
             enum programStart;
             enum radioSettingsChanged {
-                doc /* The working frequency of the station's band is edited and then the radio
-                       settings change: the radio gets the edited dial frequency. */
+                doc /* The working frequency of the station's band is edited, so that the one before
+                       is none any more, and then the radio settings change: the radio gets the
+                       edited dial frequency. */
+            }
+            enum otherChosenThenSettings {
+                doc /* A working frequency that is not the band's dial frequency is chosen, and then
+                       the radio settings change: the radio gets the chosen one. */
             }
         }
         enum def DialBefore { enum wanted; enum otherBand; enum noBand; }
@@ -2000,7 +2040,7 @@ package WsjtRustRadioControllerRequirements {
             ref :> sliceTwin.desiredDialFrequency; }
         in startMoment : StartMoment default StartMoment::programStart {
             ref :> sliceTwin.stationRecords; ref :> sliceTwin.band;
-            ref :> sliceTwin.workingFrequencies; }
+            ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.bandChoicePort.chooseBand; }
         in dialBefore : DialBefore default DialBefore::otherBand {
             ref :> sliceTwin.actualDialFrequency; ref :> sliceTwin.sliceLive; }
         objective { verify 'CL-005-15'; }
