@@ -1026,6 +1026,14 @@ impl StationThread {
                 self.ask_settings(id, SettingsRequest::SaveShack(save_shack));
                 return None;
             }
+            StationAct::CreateEntry(create_entry) => {
+                self.ask_settings(id, SettingsRequest::CreateEntry(create_entry));
+                return None;
+            }
+            StationAct::DeleteEntry(delete_entry) => {
+                self.ask_settings(id, SettingsRequest::DeleteEntry(delete_entry));
+                return None;
+            }
             StationAct::SelectContest(select_contest) => {
                 self.ask_settings(id, SettingsRequest::SelectContest(select_contest));
                 return None;

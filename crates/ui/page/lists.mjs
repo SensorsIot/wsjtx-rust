@@ -238,9 +238,9 @@ function hearClicks(list, isHeld, first, second) {
  * @param {object} with_
  * @param {(callsign: string) => void} with_.giveDxCall
  * @param {(met: object) => void} with_.call
- * @param {(callsign: string, event: MouseEvent) => void} with_.offerIgnore
+ * @param {(callsign: string, event: MouseEvent) => void} with_.offerChoices
  * @returns {{show(shown: object, shack: object): void, erase(): void}} */
-export function buildBandActivity(place, { giveDxCall, call, offerIgnore }) {
+export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   const document = place.ownerDocument;
   const header = make(document, "div", { class: "list-title", "data-text": "header" });
   const list = make(document, "div", { class: "list", role: "list", "aria-label": "Band Activity" });
@@ -273,7 +273,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerIgnore }) {
     event.preventDefault();
     const met = event.target.closest("[data-row=received]")?.wsjtRustMessage;
     const callsign = met && senderOf(met.message);
-    if (callsign && !isHeld) offerIgnore(callsign, event);
+    if (callsign && !isHeld) offerChoices(callsign, event);
   });
 
   function periodRows(period, values, display) {
