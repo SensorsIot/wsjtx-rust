@@ -26,11 +26,33 @@ fn linked(activity: Activity) -> Json {
     StationValue::SpecialActivity(activity).json()
 }
 
+/// All that the page shows of the choice, for the message of a failure: the choice and the QSO
+/// exchange as they stand in the page, the option chosen, the text of the controls, and the errors
+/// the page did not catch.
+fn shown(page: &mut Page) -> String {
+    let seen = page.eval(&format!(
+        "(() => {{ const choice = __wsjtRust.one({}); const exchange = __wsjtRust.one({}); \
+         return {{ choice: choice && choice.outerHTML, chosen: choice && choice.selectedIndex, \
+         exchange: exchange && exchange.outerHTML, controls: __wsjtRust.text({}), \
+         sockets: __wsjtRust.records.sockets.length }}; }})()",
+        quoted(&choice()),
+        quoted(&exchange()),
+        quoted(&a(&part("controls")))
+    ));
+    let uncaught = page.uncaught();
+    format!(
+        "the page shows {}; errors not caught: {uncaught:?}",
+        seen.text()
+    )
+}
+
 /// The base run: the eight activities offered in their order, None shown, no QSO exchange beside it.
 // Proves: TC-024-006-P
 #[test]
 fn the_choice_offers_the_eight_activities_and_shows_none() {
     let mut page = open_base();
+    // The scripts below throw where the choice is not there, and would not say what is.
+    assert!(page.exists(&choice()), "no choice: {}", shown(&mut page));
     assert_eq!(
         option_texts(&mut page, &choice()),
         [
@@ -42,11 +64,27 @@ fn the_choice_offers_the_eight_activities_and_shows_none() {
             "Field Day",
             "RTTY Roundup",
             "Hound"
-        ]
+        ],
+        "{}",
+        shown(&mut page)
     );
-    assert_eq!(chosen_text(&mut page, &choice()), "None");
-    assert!(!page.visible(&exchange()), "no QSO exchange for None");
-    assert_eq!(page.disabled(&choice()), Some(false));
+    assert_eq!(
+        chosen_text(&mut page, &choice()),
+        "None",
+        "{}",
+        shown(&mut page)
+    );
+    assert!(
+        !page.visible(&exchange()),
+        "no QSO exchange for None: {}",
+        shown(&mut page)
+    );
+    assert_eq!(
+        page.disabled(&choice()),
+        Some(false),
+        "{}",
+        shown(&mut page)
+    );
 }
 
 // Proves: TC-024-006-P

@@ -14,15 +14,17 @@ fn messages(page: &mut Page) -> Vec<String> {
 }
 
 /// All that Band Activity shows, for the message of a failure: its messages, its header and each of
-/// its rows, whatever their kind.
+/// its rows, whatever their kind; and the errors the page did not catch.
 fn shown(page: &mut Page) -> String {
     let band = part("band_activity");
     let messages = messages(page);
     let header = page.text(&a(&format!("{band} {}", line("header"))));
     let kinds = ["[data-row]", "[data-empty]", "[data-text=\"divider\"]"];
     let rows = page.texts(&kinds.map(|kind| a(&format!("{band} {kind}"))).join(", "));
+    let uncaught = page.uncaught();
     format!(
-        "Band Activity shows the messages {messages:?}, the header {header:?}, the rows {rows:?}"
+        "Band Activity shows the messages {messages:?}, the header {header:?}, the rows {rows:?}; \
+         errors not caught: {uncaught:?}"
     )
 }
 

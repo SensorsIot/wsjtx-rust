@@ -223,6 +223,23 @@ fn a_failure_says_whose_it_is() {
     );
 }
 
+/// An error thrown while the page takes a message does not reach the script that pushed it, and is
+/// told by `uncaught`.
+#[test]
+fn an_error_the_page_does_not_catch_is_told() {
+    let mut page = Page::open(Opening::new(shack_base(), station_base(StationLetter::A)));
+    assert_eq!(page.uncaught(), Vec::<String>::new(), "none at the opening");
+    page.eval(
+        "__wsjtRust.records.sockets[0].addEventListener('message', \
+         () => { throw new Error('while it takes a message'); })",
+    );
+    page.shack(vec![ShackValue::SliceCount(1)]);
+    page.settle();
+    let told = page.uncaught();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("while it takes a message"), "{told:?}");
+}
+
 /// Holds a new file of the folder open without sharing it, so that Windows refuses its removal.
 fn held_file(folder: &std::path::Path) -> std::fs::File {
     use std::os::windows::fs::OpenOptionsExt;

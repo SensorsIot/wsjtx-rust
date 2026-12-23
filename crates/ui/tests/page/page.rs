@@ -333,6 +333,18 @@ impl Page {
         }
     }
 
+    /// The errors nothing in the page caught, as the browser told them so far. One thrown while the
+    /// page takes a message is among them: it does not reach the script that pushed the message.
+    pub fn uncaught(&self) -> Vec<String> {
+        let thrown = string("Runtime.exceptionThrown");
+        self.browser
+            .events
+            .iter()
+            .filter(|event| member(event, "method") == Some(&thrown))
+            .map(Json::text)
+            .collect()
+    }
+
     /// The page's promises and two frames of the browser have run.
     pub fn settle(&mut self) {
         self.eval("__wsjtRust.settle()");
