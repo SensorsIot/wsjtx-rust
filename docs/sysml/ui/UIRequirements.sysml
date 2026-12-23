@@ -1024,6 +1024,11 @@ package WsjtRustUIRequirements {
             what = "the name of the file an export gives the browser: wsjt-rust_log.adi for the "
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
+        @CoderChoice {
+            what = "while a log import of a BrowserPage runs, that page's control for the import "
+                + "of a log is disabled and says why, so that a second import cannot take the "
+                + "place of the first one's result";
+        }
         @LeftOpen {
             what = "how the list of the values a log import corrected or left out is laid out, as "
                 + "long as the operator can reach every entry";

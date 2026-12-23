@@ -410,6 +410,11 @@ package WsjtRustShackLogRequirements {
                 + "can correct, as other log programs write them ('CL-010-18').";
         }
         @CoderChoice { what = "when autoOn is judged"; }
+        @CoderChoice {
+            what = "the value of a faulty programid of a header: the one corrections 1 to 3 give "
+                + "it; white space around a value that a count gives stays, so ' LoTW' is not "
+                + "LoTW";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
