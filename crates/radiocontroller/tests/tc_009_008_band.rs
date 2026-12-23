@@ -559,7 +559,7 @@ fn no_offer_is_desired_once_an_edit_removes_the_frequency_chosen() {
     ];
     let left = |own: BandOffer| [vec![own], of_40_m.to_vec()].concat();
     assert_eq!(offers(&w), left(offer("20m", DIAL_20M_FT8)));
-    // What was chosen before is no working frequency any more, and the band can be chosen.
+    // The removed frequency is refused as no working frequency, and the band can be chosen.
     w.choose_frequency(A, "20m", DIAL_20M_FT8_OTHER);
     let refusal = w.slice(A).band_refusal;
     assert_eq!(refusal, Some(BandRefusal::NoWorkingFrequency));
