@@ -2,7 +2,7 @@
 
 use std::f64::consts::TAU;
 
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioInputStream, NativeFormat, SampleEncoding, WindowsAudio,
 };
 
@@ -212,7 +212,7 @@ pub fn first_chunk_off(
 }
 
 /// The folder a live run may write its recordings to, when the variable names one.
-pub const LIVE_FOLDER: &str = "WSTX_TEST_LIVE_FOLDER";
+pub const LIVE_FOLDER: &str = "WSJT_RUST_TEST_LIVE_FOLDER";
 
 /// Writes these samples as a WAV file of 32-bit floats at RATE_HZ, named `name`, into the folder
 /// LIVE_FOLDER names; the path written, or why none was.

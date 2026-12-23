@@ -1,8 +1,8 @@
-//! The answers of both links: each with its status (WstxShack::StatusRule), and a refusal with its
-//! code, its field and its message ('CL-003-12').
+//! The answers of both links: each with its status (WsjtRustShack::StatusRule), and a refusal with
+//! its code, its field and its message ('CL-003-12').
 
-use wstx_settings::{FaultyField, Json};
-use wstx_ui::{ActAnswer, AnswerItem, Features};
+use wsjt_rust_settings::{FaultyField, Json};
+use wsjt_rust_ui::{ActAnswer, AnswerItem, Features};
 
 use crate::log_import::{LogImportAnswer, LogImportRefusal};
 
@@ -164,7 +164,7 @@ pub(crate) fn number(value: impl std::fmt::Display) -> Json {
     Json::Number(value.to_string())
 }
 
-/// WstxShack::StatusRule.
+/// WsjtRustShack::StatusRule.
 pub(crate) fn status(code: &str) -> u16 {
     match code {
         UNSUPPORTED_VERSION | OUT_OF_RANGE => 400,

@@ -1,8 +1,8 @@
 //! The transmitter twin: who has the transmitter, what halts it, and what its meters say. The
 //! commands to the radio that follow from it are the link's.
 
-use wstx_settings::{SplitOperation, StationLetter};
-use wstx_transmit::{
+use wsjt_rust_settings::{SplitOperation, StationLetter};
+use wsjt_rust_transmit::{
     ReleaseTransmitter, RequestTransmitter, TransmitterNeed, TransmitterRefusal,
     TransmitterRefused, TransmitterUse,
 };

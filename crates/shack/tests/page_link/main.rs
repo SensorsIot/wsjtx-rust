@@ -2,7 +2,7 @@
 //! the PC's browser without a window, served by a link that listens, over the real UIs, with a relay
 //! between them that stands for the network.
 //!
-//! Needs Edge (or the browser WSTX_BROWSER names) on the PC. No serial port and no simulator.
+//! Needs Edge (or the browser WSJT_RUST_BROWSER names) on the PC. No serial port and no simulator.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -22,9 +22,9 @@ use browser::Browser;
 use common::link::{Setup, TestLink};
 use common::relay::Relay;
 use common::{TestClock, TestFolder, HANGS, T0};
-use wstx_radiocontroller::MeterReadings;
-use wstx_settings::{DisplaySettings, Json};
-use wstx_ui::ShackValue;
+use wsjt_rust_radiocontroller::MeterReadings;
+use wsjt_rust_settings::{DisplaySettings, Json};
+use wsjt_rust_ui::ShackValue;
 
 /// A page in the browser, reached through the relay, of a link over the real UIs.
 pub struct LinkedPage {
@@ -87,13 +87,13 @@ impl LinkedPage {
     /// navigation makes it invalid, and a page that has loaded itself again has none.
     pub fn mark(&mut self) {
         self.eval(
-            "window.wstxTestMark = 1; window.wstxTestLeaves = false; \
-             window.navigation.addEventListener('navigate', () => { window.wstxTestLeaves = true; }); 1",
+            "window.wsjtRustTestMark = 1; window.wsjtRustTestLeaves = false; \
+             window.navigation.addEventListener('navigate', () => { window.wsjtRustTestLeaves = true; }); 1",
         );
     }
 
     pub fn marked(&mut self) -> bool {
-        self.eval("window.wstxTestMark === 1 && window.wstxTestLeaves === false")
+        self.eval("window.wsjtRustTestMark === 1 && window.wsjtRustTestLeaves === false")
             == Json::Bool(true)
     }
 }
@@ -110,7 +110,7 @@ pub fn listen(folder: &TestFolder, origin: &str, clock: &TestClock) -> TestLink 
     link
 }
 
-/// WstxSettings::DisplaySettings at the first start.
+/// WsjtRustSettings::DisplaySettings at the first start.
 pub fn first_display_settings() -> DisplaySettings {
     DisplaySettings {
         theme: DisplaySettings::THEME,

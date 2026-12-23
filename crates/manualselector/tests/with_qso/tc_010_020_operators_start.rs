@@ -4,7 +4,7 @@
 //! A start is held only while a QSO with a station is in progress, so the runs of heldEnd choose in
 //! one.
 
-use wstx_radiocontroller::HaltCause;
+use wsjt_rust_radiocontroller::HaltCause;
 
 use crate::bench::*;
 

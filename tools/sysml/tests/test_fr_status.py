@@ -28,8 +28,8 @@ class StatusTests(unittest.TestCase):
         requirement, are each listed and counted."""
         second = ("    requirement <'FR-002'> 'Offset kept' {\n        subject shack : Shack;\n"
                   "        @BuildStatus { build = ImplementationStatus::target; }\n"
-                  "        require WstxClockPart::'CL-001-02' { in :>> clock = shack.clock; }\n"
-                  "        require WstxClockPart::'CL-001-01' { in :>> clock = shack.clock; }\n    }\n}\n")
+                  "        require WsjtRustClockPart::'CL-001-02' { in :>> clock = shack.clock; }\n"
+                  "        require WsjtRustClockPart::'CL-001-01' { in :>> clock = shack.clock; }\n    }\n}\n")
         model = {**MODEL, REQUIREMENTS_KEY: MODEL[REQUIREMENTS_KEY].removesuffix("}\n") + second}
         self.assertEqual(self.lines(model), ["FR-001 partial: requires 1, 1 implemented, 0 partial, 0 target",
                                              "FR-002 target: requires 2, 1 implemented, 0 partial, 1 target",
@@ -46,8 +46,8 @@ class StatusTests(unittest.TestCase):
         """TV-079 (TR-12): an FR that requires an undeclared requirement (a TR-25 fault) is listed
         with that requirement in no state."""
         model = {**MODEL, CLOCK_KEY: MODEL[CLOCK_KEY]}
-        model[REQUIREMENTS_KEY] = MODEL[REQUIREMENTS_KEY].replace("require WstxClockPart::'CL-001-01'",
-                                                                  "require WstxClockPart::'CL-001-09'")
+        model[REQUIREMENTS_KEY] = MODEL[REQUIREMENTS_KEY].replace("require WsjtRustClockPart::'CL-001-01'",
+                                                                  "require WsjtRustClockPart::'CL-001-09'")
         self.assertEqual(self.lines(model)[0], "FR-001 partial: requires 1, 0 implemented, 0 partial, 0 target")
 
 

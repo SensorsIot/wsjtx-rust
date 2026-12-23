@@ -2,7 +2,7 @@
 
 use std::f64::consts::TAU;
 
-use wstx_radiocontroller::{NativeFormat, SampleEncoding};
+use wsjt_rust_radiocontroller::{NativeFormat, SampleEncoding};
 
 use crate::common::audio::{samples_of, vector};
 use crate::common::Ft8;

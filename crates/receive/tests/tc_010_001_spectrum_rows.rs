@@ -11,8 +11,8 @@ mod common;
 use common::signal::*;
 use common::spectrum::{flattened, round, Rows, LEVELS, ROW, TRANSFORM};
 use common::*;
-use wstx_receive::OperatingMode::{Ft4, Ft8};
-use wstx_receive::{DetailedSpectrumRow, SpectrumRow};
+use wsjt_rust_receive::OperatingMode::{Ft4, Ft8};
+use wsjt_rust_receive::{DetailedSpectrumRow, SpectrumRow};
 
 /// What single precision leaves of a level in dB.
 const EDGE: f64 = 0.01;

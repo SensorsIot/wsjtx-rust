@@ -6,10 +6,10 @@
 //! value, in the order of the changes. The filler of a seam calls no operation of RadioController
 //! while RadioController calls it, and it does not wait: an item is handed on after the call.
 
-use wstx_receive::AudioBlock;
-use wstx_settings::{SaveShack, StationLetter};
-use wstx_shacktime::TimeOfDayMs;
-use wstx_transmit::{AudioEnded, AudioStarted, TransmitterRefused};
+use wsjt_rust_receive::AudioBlock;
+use wsjt_rust_settings::{SaveShack, StationLetter};
+use wsjt_rust_shacktime::TimeOfDayMs;
+use wsjt_rust_transmit::{AudioEnded, AudioStarted, TransmitterRefused};
 
 use crate::port::HaltCauseSeen;
 
@@ -57,14 +57,14 @@ pub trait ShackSeam {
     fn halt_cause_seen(&mut self, halt_cause_seen: HaltCauseSeen);
 }
 
-/// RadioController::settingsPort (~WstxSettings::SettingsPort), its request. The radio
+/// RadioController::settingsPort (~WsjtRustSettings::SettingsPort), its request. The radio
 /// controller takes no answer: what the settings take comes with RadioController::settings_changed.
 pub trait SettingsSeam {
     /// SettingsPort::saveShack.
     fn save_shack(&mut self, save_shack: SaveShack);
 }
 
-/// SliceTwin::sliceTwinTimePort (~WstxShackTime::SliceTwinTimePort).
+/// SliceTwin::sliceTwinTimePort (~WsjtRustShackTime::SliceTwinTimePort).
 pub trait SliceTwinTimeSeam {
     /// SliceTwinTimePort::timeOfDayMs, read now.
     fn time_of_day(&self) -> TimeOfDayMs;

@@ -3,8 +3,8 @@
 //! document's visibility set to hidden.
 
 use crate::prelude::*;
-use wstx_ranking::settings::{OperatingMode as RankingMode, OperatorAlertSound};
-use wstx_ranking::OperatorAlertEntry;
+use wsjt_rust_ranking::settings::{OperatingMode as RankingMode, OperatorAlertSound};
+use wsjt_rust_ranking::OperatorAlertEntry;
 
 /// An OperatorAlert of this id, 15 s after the base period per id, with the bell.
 fn alert(id: u64, callsign: &str) -> OperatorAlertEntry {

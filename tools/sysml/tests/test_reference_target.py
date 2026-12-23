@@ -17,7 +17,7 @@ spec.loader.exec_module(tool)
 
 CACHE = Path.home() / ".cache/wsjtx-rust/sysml-tools"
 
-HEAD = '''package WstxShack {
+HEAD = '''package WsjtRustShack {
     part def Client;
     part def Authority;
     part def Frontend { part browsers[*] : Client; }

@@ -4,13 +4,13 @@ mod common;
 
 use common::radio::{kind, set_radio_mode, width_of, Does, LSB, USB_DATA, X};
 use common::{power, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, DIAL_80M_FT8, FT8_PERIOD_MS};
-use wstx_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
+use wsjt_rust_radiocontroller::{
     link_times, ExchangeFailure, HaltCause, HamlibExchange, RadioAbility, RadioNotReady,
     SplitOperation,
 };
-use wstx_settings::OperatingMode;
-use wstx_transmit::TransmitterRefusal;
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_transmit::TransmitterRefusal;
 
 const UNAVAILABLE: Does = Does::Fails(ExchangeFailure::Unavailable);
 const SETS: [X; 5] = [

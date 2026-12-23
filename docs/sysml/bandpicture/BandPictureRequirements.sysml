@@ -1,10 +1,10 @@
-package WstxBandPictureRequirements {
+package WsjtRustBandPictureRequirements {
     doc /* The rules of the band picture and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
 
     requirement <'CL-008-03'> 'DecodedMessages numbered and kept' {
-        subject bandPicture : WstxBandPicture::BandPicture;
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
         doc /* The band picture MUST keep the decoded messages receive writes into it by their
              numbers, without a gap, the latest of them for its readers, and start anew with each
              new source of receive (decodedMessages, keptMessages).
@@ -42,7 +42,7 @@ package WstxBandPictureRequirements {
 
     verification <'TC-009-004'>
         'DecodedMessages across a loss of the slice audio and a band change' {
-        subject bandPicture : WstxBandPicture::BandPicture;
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
         @CaseLevel { level = 1; }
         enum def SourceEvent { enum noEvent; enum newSourceGiven; enum receiveHalted; }
         enum def BandEvent { enum bandKept; enum bandChanged; }
@@ -52,13 +52,13 @@ package WstxBandPictureRequirements {
             ref :> bandPicture.decodingPort.receiveReady; }
         in bandEvent : BandEvent default BandEvent::bandKept {
             ref :> bandPicture.band; ref :> bandPicture.stationReportsPort.decodesCleared; }
-        in operatingMode : WstxSettings::OperatingMode default WstxSettings::OperatingMode::ft8 {
+        in operatingMode : WsjtRustSettings::OperatingMode default WsjtRustSettings::OperatingMode::ft8 {
             ref :> bandPicture.operatingMode; ref :> bandPicture.stationReportsPort.stationDecode; }
         objective { verify 'CL-008-03'; }
     }
 
     requirement <'CL-039-20'> 'Who hears the station' {
-        subject bandPicture : WstxBandPicture::BandPicture;
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
         doc /* The band picture MUST take the PSK spots of PSK Reporter over its pskSpots connection
              ('CL-039-27') while its station is active (sliceLive), keep those it uses, tell from
              those that count which other stations hear the station, whether the other station of
@@ -117,7 +117,7 @@ package WstxBandPictureRequirements {
     }
 
     verification <'TC-039-020'> 'Who hears the station, from PSK Reporter' {
-        subject bandPicture : WstxBandPicture::BandPicture;
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
         @CaseLevel { level = 1; }
         enum def SpotSource {
             enum otherStationHearsAnother; enum ownCallsignAtOtherStation;
@@ -221,7 +221,7 @@ package WstxBandPictureRequirements {
     }
 
     requirement <'CL-039-27'> 'The session with the PSK Reporter broker' {
-        subject link : WstxBandPicture::PSKSpotLink;
+        subject link : WsjtRustBandPicture::PSKSpotLink;
         doc /* While the band picture's station is active (sliceLive) and pskSpotsRead is on, the
              pskSpots connection MUST hold one session with PSK Reporter's broker for that band
              picture, as a subscriber to the spots of the callsigns the band picture wants
@@ -252,7 +252,7 @@ package WstxBandPictureRequirements {
              is held and the wait since the last end is over.
              The CONNECT asks for a clean session, has no will, no user name and no password, and
              gives keepAliveSeconds as its keep-alive.
-             It gives the client identifier wstx, then the first 11 letters and digits of
+             It gives the client identifier wsjtrust, then the first 7 letters and digits of
              the shack's callsign in their order and as the callsign has them, every other
              character left out, then the shack's id (shackId), then the station's letter: at
              most the 23 characters every broker takes (MQTT 3.1.1, 3.1.3.1). So no two band
@@ -317,8 +317,8 @@ package WstxBandPictureRequirements {
              come at one moment the feed not wanted goes first, then the change of the callsign,
              then the end by itself, then the acceptance of the CONNECT; the last two do nothing
              once one before them has ended the attempt or the session. */
-        ref link : WstxBandPicture::PSKSpotLink;
-        ref part bandPicture : WstxBandPicture::BandPicture;
+        ref link : WsjtRustBandPicture::PSKSpotLink;
+        ref part bandPicture : WsjtRustBandPicture::BandPicture;
         attribute feedWanted : Boolean = bandPicture.settingsPort.pskSpotsRead
             and bandPicture.sliceLive {
             doc /* pskSpotsRead is on and the station is active. */
@@ -362,8 +362,8 @@ package WstxBandPictureRequirements {
     }
 
     verification <'TC-039-052'> 'The session with a broker' {
-        subject link : WstxBandPicture::PSKSpotLink;
-        in ref bandPicture : WstxBandPicture::BandPicture;
+        subject link : WsjtRustBandPicture::PSKSpotLink;
+        in ref bandPicture : WsjtRustBandPicture::BandPicture;
         @CaseLevel { level = 3; }
         enum def SessionChange {
             enum noChange; enum readOffAndOn; enum spotsWantedChanged; enum callsignChanged;
@@ -450,7 +450,7 @@ package WstxBandPictureRequirements {
     }
 
     requirement <'CL-039-28'> 'The other stations decoded, sent to PSK Reporter' {
-        subject bandPicture : WstxBandPicture::BandPicture;
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
         doc /* While the setting receptionReportsSent is on, the band picture MUST report to PSK
              Reporter the other stations its station decodes, as WSJT-X does, and send over the
              receptionReports connection nothing beyond what ReceptionReport and
@@ -564,7 +564,7 @@ package WstxBandPictureRequirements {
     }
 
     verification <'TC-039-060'> 'The other stations decoded, in reception reports to PSK Reporter' {
-        subject bandPicture : WstxBandPicture::BandPicture;
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
         @CaseLevel { level = 3; }
         enum def DecodedForm {
             enum withGrid; enum cqWithoutGrid; enum noGridNoCQ; enum notStandard;

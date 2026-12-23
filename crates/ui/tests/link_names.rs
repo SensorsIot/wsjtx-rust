@@ -1,17 +1,17 @@
-//! DetailTest: the lists of what crosses WstxUI::UIPort hold exactly what the ports of the UIs in
-//! the SysmlModel carry, by the naming rule of CL-003-08; and the page uses no other name.
+//! DetailTest: the lists of what crosses WsjtRustUI::UIPort hold exactly what the ports of the UIs
+//! in the SysmlModel carry, by the naming rule of CL-003-08; and the page uses no other name.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use wstx_settings::Json;
-use wstx_ui::{
+use wsjt_rust_settings::Json;
+use wsjt_rust_ui::{
     AnswerItemName, ShackActName, ShackValueName, StationActName, StationItemName,
     StationValueName, INDEX, PAGE_FILES,
 };
 
-/// WstxSettings::SettingsFiles: "_" before each capital after a small letter or a digit, and
+/// WsjtRustSettings::SettingsFiles: "_" before each capital after a small letter or a digit, and
 /// before the last capital of a run of capitals that a small letter follows.
 fn snake_case(name: &str) -> String {
     let letters: Vec<char> = name.chars().collect();
@@ -104,12 +104,12 @@ struct Crossing {
 /// What the ports and the bound attributes of the parts of a UI carry; the settings' values apart.
 fn crossing(model: &[String], parts: &[&str], settings_values: &mut BTreeSet<String>) -> Crossing {
     let mut crossing = Crossing::default();
-    // What is no value a station gives: the constants WstxUI defines itself, and the settings'
+    // What is no value a station gives: the constants WsjtRustUI defines itself, and the settings'
     // DisplaySettings, which the ShackUI has.
     let ui = model
         .iter()
-        .find(|text| text.starts_with("package WstxUI {"))
-        .expect("the package WstxUI");
+        .find(|text| text.starts_with("package WsjtRustUI {"))
+        .expect("the package WsjtRustUI");
     let mut constants: BTreeSet<&str> = ui
         .lines()
         .filter_map(|line| line.trim().strip_prefix("attribute def "))

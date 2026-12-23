@@ -7,7 +7,7 @@ use crate::settings::{
 use crate::shack_log::ShackLogRecord;
 use crate::types::{RankedList, RankedMessage};
 
-/// Ranking::settingsPort (~WstxSettings::SettingsPort), connection rankingSettings.
+/// Ranking::settingsPort (~WsjtRustSettings::SettingsPort), connection rankingSettings.
 pub trait SettingsSeam {
     /// SettingsPort::callsign.
     fn callsign(&self) -> String;
@@ -67,7 +67,7 @@ pub enum SettingsAttribute {
     DisplaySettings,
 }
 
-/// Ranking::bandPicturePort (~WstxBandPicture::BandPicturePort), its attributes.
+/// Ranking::bandPicturePort (~WsjtRustBandPicture::BandPicturePort), its attributes.
 pub trait BandPictureSeam {
     /// BandPicturePort::receiveReady.
     fn receive_ready(&self) -> bool;
@@ -92,7 +92,7 @@ pub enum BandPictureAttribute {
     SendingPskSpots,
 }
 
-/// Ranking::workedBeforePort (~WstxShackLog::WorkedBeforePort).
+/// Ranking::workedBeforePort (~WsjtRustShackLog::WorkedBeforePort).
 pub trait WorkedBeforeSeam {
     /// WorkedBeforePort::records: the same `Arc` while the records are unchanged, another after
     /// each change, also one not reported. Ranking tells a change by it, and keeps what it
@@ -100,7 +100,7 @@ pub trait WorkedBeforeSeam {
     fn records(&self) -> Arc<Vec<ShackLogRecord>>;
 }
 
-/// The attributes of Ranking the station binds (WstxShack, the station's binds of ranking).
+/// The attributes of Ranking the station binds (WsjtRustShack, the station's binds of ranking).
 pub trait StationSeam {
     /// Ranking::selectedStrategy.
     fn selected_strategy(&self) -> OperatingStrategy;

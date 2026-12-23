@@ -1,13 +1,15 @@
 //! TC-003-001: every flow of the UIs carried, and every refusal of a request ('CL-003-08',
 //! 'CL-003-12').
 
-use wstx_settings::StationLetter::{A, B};
-use wstx_settings::{SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns};
-use wstx_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
-use wstx_shack::socket_protocol::EVENT_DELAY_MS;
-use wstx_shack::UiAct;
-use wstx_shacklog::{ADIFFile, ExportLog};
-use wstx_ui::{
+use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_settings::{
+    SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns,
+};
+use wsjt_rust_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
+use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;
+use wsjt_rust_shack::UiAct;
+use wsjt_rust_shacklog::{ADIFFile, ExportLog};
+use wsjt_rust_ui::{
     ActAnswer, AnswerItem, EmergencyHaltRequest, SetAuto, SetLogFields, ShackAct, ShackValue,
     StationAct, StationValue,
 };
@@ -109,7 +111,7 @@ fn a_request_to_the_settings_is_taken_and_answered() {
     };
     link.uis
         .answer_next(ActAnswer::Item(Box::new(AnswerItem::SettingsTaken(
-            wstx_settings::SettingsTaken {
+            wsjt_rust_settings::SettingsTaken {
                 request: SettingsRequest::SelectContest(select.clone()),
             },
         ))));
@@ -159,7 +161,7 @@ fn a_refusal_without_a_code_has_its_items_name_as_code() {
     let link = TestLink::start();
     link.uis
         .answer_next(ActAnswer::Item(Box::new(AnswerItem::OperatingModeRefused(
-            wstx_ui::OperatingModeRefused {
+            wsjt_rust_ui::OperatingModeRefused {
                 what_runs: WhatRuns::Transmission,
             },
         ))));

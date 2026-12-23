@@ -38,7 +38,7 @@ MARKS_MODEL = {
     metadata def DesignGoal;
 }
 """,
-    CARRIERS_KEY: """package WstxCarriers {
+    CARRIERS_KEY: """package WsjtRustCarriers {
     abstract connection def RadioControlCarrier {
         end port shackSide;
         end port farSide;
@@ -52,9 +52,9 @@ MARKS_MODEL = {
 }
 """,
     SHACK_KEY: "\n".join([
-        "package WstxShack {",                                                                 # 1
-        "    private import WstxCarriers::*;",                                                 # 2
-        "    private import WstxClock::*;",                                                    # 3
+        "package WsjtRustShack {",                                                                 # 1
+        "    private import WsjtRustCarriers::*;",                                                 # 2
+        "    private import WsjtRustClock::*;",                                                    # 3
         "    part def ShackEnvironment {",                                                     # 4
         "        part shack : Shack;",                                                         # 5
         "        part radio : Radio;",                                                         # 6
@@ -82,7 +82,7 @@ MARKS_MODEL = {
         "}",                                                                                   # 28
     ]) + "\n",
     CLOCK_KEY: "\n".join([
-        "package WstxClock {",                                                                 # 1
+        "package WsjtRustClock {",                                                                 # 1
         "    private import ScalarValues::*;",                                                 # 2
         "    private import WstxMarks::*;",                                                    # 3
         "    part def Clock {",                                                                # 4
@@ -101,10 +101,10 @@ MARKS_MODEL = {
         "}",                                                                                   # 17
     ]) + "\n",
     CLAUSES_KEY: "\n".join([
-        "package WstxClockRequirements {",                                                     # 1
+        "package WsjtRustClockRequirements {",                                                     # 1
         "    private import WstxMarks::*;",                                                    # 2
-        "    private import WstxClock::*;",                                                    # 3
-        "    private import WstxShack::*;",                                                    # 4
+        "    private import WsjtRustClock::*;",                                                    # 3
+        "    private import WsjtRustShack::*;",                                                    # 4
         "    requirement <'CL-001-01'> 'Time held' {",                                         # 5
         "        subject clock : Clock;",                                                      # 6
         "        @BuildStatus { build = BuildProgress::built; }",                                 # 7
@@ -136,14 +136,14 @@ MARKS_MODEL = {
         "}",                                                                                   # 33
     ]) + "\n",
     NEEDS_KEY: "\n".join([
-        "package WstxNeeds {",                                                                 # 1
+        "package WsjtRustNeeds {",                                                                 # 1
         "    private import WstxMarks::*;",                                                    # 2
-        "    private import WstxShack::*;",                                                    # 3
+        "    private import WsjtRustShack::*;",                                                    # 3
         "    requirement <'FR-001'> 'Time kept' {",                                            # 4
         "        subject shack : Shack;",                                                      # 5
         "        @BuildStatus { build = BuildProgress::partlyBuilt; }",                               # 6
-        "        require WstxClockRequirements::'CL-001-01' { in :>> clock = shack.clock; }",  # 7
-        "        require WstxClockRequirements::'CL-001-03' { in :>> ticker = shack.controller.ticker; }",  # 8
+        "        require WsjtRustClockRequirements::'CL-001-01' { in :>> clock = shack.clock; }",  # 7
+        "        require WsjtRustClockRequirements::'CL-001-03' { in :>> ticker = shack.controller.ticker; }",  # 8
         "    }",                                                                               # 9
         "}",                                                                                   # 10
     ]) + "\n",
@@ -432,7 +432,7 @@ class ValueTests(Fixture):
         refused; an element stating `BuildProgress::partlyBuilt`, or whose definition states `planned`,
         is a known difference; one stating `built` is not."""
         unequal = {**MARKS_CODE, "server/src/clock/controller.rs": "pub struct Hold;\n\npub const HOLD_SECONDS: u64 = 3;\n"}
-        line = f"Model and code differ: WstxClock::Hold::holdSeconds: model 2, code 3: {CLOCK_KEY}:15"
+        line = f"Model and code differ: WsjtRustClock::Hold::holdSeconds: model 2, code 3: {CLOCK_KEY}:15"
         value = "        attribute holdSeconds : Integer = 2;"
         cases = {
             "equal": (MARKS_MODEL, MARKS_CODE, []),
@@ -523,7 +523,7 @@ class CarrierTests(Fixture):
             edited(SHACK_KEY, "    connection def CatLink :> RadioControlCarrier {",
                    "    connection def CatLink :> CAT {"),
             edited(SHACK_KEY, "    connection def ReportLink :> UDP {",
-                   "    connection def ReportLink specializes WstxCarriers::UDP {"),
+                   "    connection def ReportLink specializes WsjtRustCarriers::UDP {"),
             edited(SHACK_KEY, "    connection def ReportLink :> UDP {",
                    "    connection def Plain { end a; end b; }\n    connection def ReportLink :> Plain, UDP {"),
         )
@@ -551,7 +551,7 @@ class CarrierTests(Fixture):
              [f"connection of the root typed by no connection definition: reports: {SHACK_KEY}:9"]),
             (edited(SHACK_KEY, "connection reports : ReportLink connect", "connection reports : UDP connect"),
              [f"{direct}reports : UDP: {SHACK_KEY}:9"]),
-            (edited(SHACK_KEY, "connection cat : CatLink connect", "connection cat : WstxCarriers::CAT connect"),
+            (edited(SHACK_KEY, "connection cat : CatLink connect", "connection cat : WsjtRustCarriers::CAT connect"),
              [f"{direct}cat : CAT: {SHACK_KEY}:8"]),
             (edited(SHACK_KEY, ends, "        doc /* No end of its own. */\n        doc /* None. */\n"),
              [f"{direct}cat : CatLink: {SHACK_KEY}:8"]),
@@ -565,13 +565,13 @@ class CarrierTests(Fixture):
               f"reports : ReportLink (UDP, CAT): {SHACK_KEY}:9"]),
             (edited(SHACK_KEY, "connection tick connect", "connection tick : ReportLink connect"),
              [f"carrier below the root: tick : ReportLink: {SHACK_KEY}:14"]),
-            (edited(SHACK_KEY, "connection tick connect", "connection tick : WstxCarriers::UDP connect"),
+            (edited(SHACK_KEY, "connection tick connect", "connection tick : WsjtRustCarriers::UDP connect"),
              [f"carrier below the root: tick : UDP: {SHACK_KEY}:14"]),
             (edited(SHACK_KEY, "        part reporter : Reporter;\n",
-                    "        part reporter : Reporter;\n        part wire : WstxCarriers::UDP;\n"),
+                    "        part reporter : Reporter;\n        part wire : WsjtRustCarriers::UDP;\n"),
              [f"part typed by a carrier type: wire : UDP: {SHACK_KEY}:8"]),
             (edited(SHACK_KEY, "        part reporter : Reporter;\n",
-                    "        part reporter : Reporter;\n        port wire : WstxCarriers::UDP;\n"),
+                    "        part reporter : Reporter;\n        port wire : WsjtRustCarriers::UDP;\n"),
              [f"port typed by a carrier type: wire : UDP: {SHACK_KEY}:8"]),
             (edited(SHACK_KEY, "        part controller : Controller;\n",
                     "        part controller : Controller;\n        item frame : CatLink;\n"),

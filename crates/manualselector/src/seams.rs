@@ -2,12 +2,12 @@
 //!
 //! The filler of a seam calls no operation of ManualSelector while ManualSelector calls it.
 
-use wstx_qso::StartCQ;
-use wstx_ranking::band_picture::DecodedMessage;
+use wsjt_rust_qso::StartCQ;
+use wsjt_rust_ranking::band_picture::DecodedMessage;
 
 use crate::port::NotForStation;
 
-/// ManualSelector::startPort (WstxQSO::StartPort), what the manual selector uses of it.
+/// ManualSelector::startPort (WsjtRustQSO::StartPort), what the manual selector uses of it.
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
     /// chosen.

@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use wstx_ranking::{ContestRankingResult, RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::{ContestRankingResult, RankedMessage, RankingResultKind};
 
 use super::contest_order;
 use crate::part::tests::{cq, ranked};

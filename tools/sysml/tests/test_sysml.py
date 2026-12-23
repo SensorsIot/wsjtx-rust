@@ -96,7 +96,7 @@ class ValidatorTests(unittest.TestCase):
             pilot = cache / "pilot-0.62.0/sysml"
             pilot.mkdir(parents=True)
             (pilot / "jupyter-sysml-kernel-0.62.0-all.jar").write_bytes(b"not the pinned validator")
-            with mock.patch.dict(os.environ, {"WSTX_SYSML_JAVA": ""}):
+            with mock.patch.dict(os.environ, {"WSJT_RUST_SYSML_JAVA": ""}):
                 with self.assertRaisesRegex(FileNotFoundError, "Semantic validator unavailable"):
                     tool.tool_paths(cache)
                 (pilot / "sysml.library").mkdir()

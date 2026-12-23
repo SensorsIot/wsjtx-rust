@@ -5,9 +5,9 @@
 //! Between the lower edges of two signals the clearance and one signal must lie: 100 Hz in FT8,
 //! 140 Hz in FT4. The levels named are dB; every other offset is at LOUD_DB.
 
-use wstx_qso::TxChoice;
-use wstx_receive::FreeSlotStatus;
-use wstx_settings::{AutoKeys, OperatingMode};
+use wsjt_rust_qso::TxChoice;
+use wsjt_rust_receive::FreeSlotStatus;
+use wsjt_rust_settings::{AutoKeys, OperatingMode};
 
 use crate::bench::*;
 

@@ -1,4 +1,4 @@
-package WstxReceive {
+package WsjtRustReceive {
     doc /* Receive. */
     private import ScalarValues::String;
     private import ScalarValues::Integer;
@@ -6,14 +6,14 @@ package WstxReceive {
     private import ScalarValues::Real;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
-    private import WstxSettings::OperatingMode;
-    private import WstxSettings::OperatingModeFigures;
-    private import WstxSettings::SettingsPort;
-    private import WstxRadioController::SliceAudioPort;
-    private import WstxShackTime::ReceiveShackTimePort;
-    private import WstxBandPicture::DecodedMessage;
-    private import WstxQSO::PeriodParity;
-    private import WstxQSO::QSO::Activity;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustSettings::OperatingModeFigures;
+    private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustRadioController::SliceAudioPort;
+    private import WsjtRustShackTime::ReceiveShackTimePort;
+    private import WsjtRustBandPicture::DecodedMessage;
+    private import WsjtRustQSO::PeriodParity;
+    private import WsjtRustQSO::QSO::Activity;
 
     part def Receive {
         @ImplementedIn {

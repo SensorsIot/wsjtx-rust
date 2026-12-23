@@ -14,7 +14,7 @@ tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
 KEY = "modes/ModeProcessing.sysml"
-ACCEPTED = """package WstxModeProcessing {
+ACCEPTED = """package WsjtRustModeProcessing {
     part functions : ModeFunctions;
     part def ModeFunctions {
         attribute payload : PayloadFields;

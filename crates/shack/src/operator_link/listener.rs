@@ -34,15 +34,23 @@ pub(crate) fn open(listening: &Listening) -> Result<Opened, ListenRefusal> {
     let files = match (&listening.tls_cert, &listening.tls_key) {
         (Some(cert), Some(key)) => Some((cert, key)),
         (None, None) => None,
-        (Some(_), None) => return Err(configuration("WSTX_TLS_CERT is set without WSTX_TLS_KEY")),
-        (None, Some(_)) => return Err(configuration("WSTX_TLS_KEY is set without WSTX_TLS_CERT")),
+        (Some(_), None) => {
+            return Err(configuration(
+                "WSJT_RUST_TLS_CERT is set without WSJT_RUST_TLS_KEY",
+            ))
+        }
+        (None, Some(_)) => {
+            return Err(configuration(
+                "WSJT_RUST_TLS_KEY is set without WSJT_RUST_TLS_CERT",
+            ))
+        }
     };
     // An address that is none cannot be beyond loopback; it is refused where it is opened.
     let address: Option<SocketAddr> = listening.web_bind.parse().ok();
     if address.is_some_and(|address| !address.ip().is_loopback()) {
         if files.is_none() {
             return Err(configuration(
-                "a listener beyond loopback needs WSTX_TLS_CERT and WSTX_TLS_KEY",
+                "a listener beyond loopback needs WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY",
             ));
         }
         if listening.web_origin.is_none() {
@@ -125,21 +133,24 @@ fn tls(directory: &Path, cert: &OsStr, key: &OsStr) -> Result<Arc<ServerConfig>,
         // A relative path counts from the directory; an absolute one takes its place.
         fs::read(directory.join(file)).map_err(|error| unusable(name, &error))
     };
-    let (cert, key) = (read("WSTX_TLS_CERT", cert)?, read("WSTX_TLS_KEY", key)?);
+    let (cert, key) = (
+        read("WSJT_RUST_TLS_CERT", cert)?,
+        read("WSJT_RUST_TLS_KEY", key)?,
+    );
     let chain = CertificateDer::pem_slice_iter(&cert)
         .collect::<Result<Vec<_>, _>>()
         .ok()
         .filter(|chain| !chain.is_empty())
-        .ok_or_else(|| unusable("WSTX_TLS_CERT", &"no certificate chain in PEM"))?;
+        .ok_or_else(|| unusable("WSJT_RUST_TLS_CERT", &"no certificate chain in PEM"))?;
     // What is wrong with a key is not told, so that nothing of it is.
     let key = PrivateKeyDer::from_pem_slice(&key)
-        .map_err(|_| unusable("WSTX_TLS_KEY", &"no private key in PEM"))?;
+        .map_err(|_| unusable("WSJT_RUST_TLS_KEY", &"no private key in PEM"))?;
     let mut config = ServerConfig::builder_with_provider(Arc::new(default_provider()))
         .with_safe_default_protocol_versions()
         .and_then(|builder| builder.with_no_client_auth().with_single_cert(chain, key))
         .map_err(|_| {
             unusable(
-                "WSTX_TLS_CERT and WSTX_TLS_KEY",
+                "WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY",
                 &"the certificate and the private key do not belong together",
             )
         })?;

@@ -1,14 +1,14 @@
-package WstxReceiveRequirements {
+package WsjtRustReceiveRequirements {
     doc /* The rules of receive and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
-    private import WstxSettings::OperatingMode;
-    private import WstxSettings::DecodeDepth;
-    private import WstxQSO::PeriodParity;
-    private import WstxBandPicture::MessageFamily;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustSettings::DecodeDepth;
+    private import WsjtRustQSO::PeriodParity;
+    private import WsjtRustBandPicture::MessageFamily;
 
     requirement <'CL-006-02'> 'Receive readiness' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST tell, while the station is active, whether it is ready and, while it is
              not, why.
              It is ready while its slice twin gives audio (audioReady), and not ready otherwise,
@@ -23,7 +23,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-018-003'> 'Receive ready or not with its reason' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def AudioLoss { enum noLoss; enum lossWhileWaiting; enum lossWhileDecoding; }
         in audioLoss : AudioLoss default AudioLoss::noLoss {
@@ -32,7 +32,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-003-11'> 'Live receive' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* While the station is active, receive MUST decode the messages the stations on its
              band transmit in the periods the station does not transmit in, as far as it keeps up,
              write each it does not drop (CL-007-01) into the band picture, give the waterfall the
@@ -51,7 +51,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-01'> 'Periods decoded' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST, while it is ready, cut its slice audio into the periods of its
              OperatingMode on the shack time, decode each period in the decoder runs of CL-007-05,
              write each decoded message it does not drop into the band picture when it comes
@@ -158,7 +158,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-007-012'> 'Periods, DecodedMessage timing and PeriodDecoded' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def AudioStart {
             enum startBeforePeriod; enum startBeforeFirstRun; enum startAfterLastRun;
@@ -231,7 +231,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-05'> 'Decoder run schedule' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST make the decoder runs of each period at the places at which WSJT-X runs
              its decoder, make no decoder run while another is in work, and restart its decoder
              when a decoder run shows no progress, so that the operator or Auto can choose from the
@@ -290,7 +290,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-004-004'> 'The decoder runs of a period on the shack time' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def RunEnd { enum endsBeforeLimit; enum endsAfterLimit; enum endsAfterNextPlace; }
         enum def Stall {
@@ -319,7 +319,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-061-04'> 'Transmit periods not decoded' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST decode nothing and measure no receive level in a period the station
              transmitted in, and mark the PeriodDecoded and the spectrum rows of that period as a
              transmit period (transmitPeriod, TransmitPeriods).
@@ -372,7 +372,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-061-005'> 'Receive in a transmit period' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def TxMark { enum notOnAir; enum onAirWholePeriod; enum onAirAfterFirstRun;
             enum lastPeriodOnly;
@@ -391,7 +391,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-14'> 'Warning when decoding falls behind' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST mark, in the PeriodDecoded of each period, whether its decoded messages
              came too late to act on in the next period (decodedLate), which the UI shows
              ('CL-057-03').
@@ -409,7 +409,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-007-017'> 'A period decoded too late' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def LateCause {
             enum inTime; enum lastRunNotMade; enum runWithdrawn; enum doneAfterStartWindow;
@@ -426,7 +426,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-006-09'> 'Receive level' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST measure the level of its slice audio while it is ready and give it as
              receiveLevelDb (ReceiveLevelScale).
              The level is the mean power of the samples receive took since the previous value, in
@@ -446,7 +446,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-006-005'> 'Level of the slice audio' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def Level {
             enum midLevel { doc /* From LevelMarks::lowBelowDb to highAboveDb: no mark. */ }
@@ -470,7 +470,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-006-03'> 'Spectrum rows' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST give the waterfall, for each second of its slice audio, a spectrum row,
              and for each fifth of a second a detailed spectrum row.
              A spectrum row has 128 levels over 0 to 3000 Hz for the 12000 samples from its
@@ -528,7 +528,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-010-001'> 'Spectrum rows of the slice audio' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         in audioBreak : Boolean default false { ref :> receive.sliceAudioPort.audioBlock; }
         in flatten : Boolean default true { ref :> receive.settingsPort.displaySettings; }
@@ -536,7 +536,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-065-01'> 'The FreeSlots' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* While the station is active, receive MUST give Auto and the waterfall the free slots
              as each build finds them, with or without a QSO, and give them again from the first
              build after it was not ready (freeSlotStatus).
@@ -616,7 +616,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-066-002'> 'The FreeSlots built' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def BuildTrigger {
             enum periodStart;
@@ -675,7 +675,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-010-26'> 'The a-priori knowledge given' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST give each decoder run the a-priori knowledge of the station as it stands
              when the decoder run is made.
              The knowledge is: the shack's callsign (WSJT-X's MyCall); the other station's
@@ -703,7 +703,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-010-012'> 'The a-priori knowledge of a decoder run' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def SinceTransmission { enum withinAfterS; enum beyondAfterS; }
         enum def QSOContext {
@@ -731,7 +731,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-006-10'> 'The Rx offset kept and changed' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST keep the Rx offset of its station (rxOffset) and change it only as the
              QSO or the waterfall asks it to (SetRxOffset).
              At the shack's start the Rx offset is the one the station gives from its StationRecord
@@ -754,7 +754,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-006-007'> 'The Rx offset as the QSO and the waterfall ask for it' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def AskedBy {
             enum waterfall;
@@ -778,7 +778,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-03'> 'Decoded messages of a decoder run' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive's decoder MUST give, in each decoder run, one decoded message for each
              message WSJT-X's decoder decodes in the same decoder run, and end each decoder run
              with exactly one end.
@@ -855,7 +855,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-004-001'> 'Decoding FT8 and FT4' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def ActivityClass { enum noActivity; enum exchangeActivity; enum hound; }
         enum def During {
@@ -914,7 +914,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-10'> 'Expected messages tried' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive's decoder MUST try WSJT-X's a-priori decoding in every decoder run in which
              WSJT-X's decoder tries it (in FT8 the final decoder run; in FT4 every decoder run
              whose Decode depth is not fast), by the decoder run's a-priori knowledge (CL-010-26),
@@ -978,7 +978,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-004-006'> 'A-priori decoding tried' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def StepClass {
             enum step0;
@@ -1068,7 +1068,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-16'> 'SuperFox transmissions decoded for a Hound' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* For an FT8 decoder run of an even period under the hound, receive's decoder MUST
              decode the SuperFox transmission of that period as WSJT-X's decoder does with its
              setting SuperFox on, and give each message of it as a decoded message.
@@ -1132,7 +1132,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-004-008'> 'A SuperFox decoded' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def SuperFoxContent { enum houndMessages; enum withCQ; enum withFreeText;
             enum hashedFox {
@@ -1166,7 +1166,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-09'> 'Text and fields of a decoded message' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive's decoder MUST give every decoded message the text WSJT-X's decoder shows
              for its 77 bits, and the fields of its message family (PayloadFields).
              The text (content) is the text WSJT-X's unpacker gives for a received message, its
@@ -1192,7 +1192,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-004-005'> 'Decoded messages and their fields' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         in messageFamily : MessageFamily default MessageFamily::'standard' {
             ref :> receive.sliceAudioPort.audioBlock; }
@@ -1204,7 +1204,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-024-01'> 'The table of hashed callsigns' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST hold one table of the callsigns the station learns, and show the
              hashed callsign of every decoded message as that callsign in angle brackets once the
              station has learned it, and as '<...>' until then, as WSJT-X shows it.
@@ -1253,7 +1253,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-024-001'> 'What the table learns and shows' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def LearnedFrom { enum fromDecodedMessage; enum fromPackedText;
             enum fromShackCallsign;
@@ -1307,7 +1307,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-06'> 'Decode quality' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* For the decoder runs of the corpus of DecodeQuality, receive's decoder MUST give a
              decoded message for at least the shares of its transmissions that DecodeQuality
              states, with the accuracy of dt, frequency and SNR it states, and for at least
@@ -1376,7 +1376,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-004-007'> 'Decode quality on whole periods' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
@@ -1385,7 +1385,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-07'> 'No false decoded messages' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Beyond the messages WSJT-X's jt9 prints for the same audio, receive's decoder MUST
              give, in each period of the levels, the pairs and the accuracy of DecodeQuality, no
              decoded message other than its signals, and in each period of NoTransmissionCorpus
@@ -1403,7 +1403,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-08'> 'The same decoded messages for the same decoder runs' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive's decoder MUST give the same decoded messages in the same order whenever it
              is given the same decoder runs in the same order from the shack's start
              (Repeatability).
@@ -1416,7 +1416,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-04'> 'Memory of decoding' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive's decoder MUST decode every decoder run within the memory of DecodeBudgets,
              for one station that decodes DecodeQuality::ft8Recording or ft4Recording, a whole
              period: a process that does nothing but decode these decoder runs, one after the
@@ -1427,7 +1427,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-004-003'> 'No false decoded message, the memory, the same ones again' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
@@ -1435,7 +1435,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-057-02'> 'The same decoded messages on any PC' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive's decoder MUST give for the same decoder runs the same decoded messages in
              the same order on any PC, whatever the number of its logical processors, as WSJT-X's
              standard decoder gives them on one thread.
@@ -1446,7 +1446,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-057-002'> 'Decoded messages on one and on several processors' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         in oneProcessor : Boolean default false {
             doc /* The decoder runs are made on one logical processor, else on several. */ }
@@ -1454,7 +1454,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-003-15'> 'Strong messages decoded as they were transmitted' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive SHOULD write into the band picture the strong messages of periods decoded
              whole, in the share DecodeQuality sets, each with the text it was transmitted with,
              its period and a dt within its OperatingMode's tolerance.
@@ -1468,7 +1468,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-003-004'> 'Message on the air to its DecodedMessage' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
@@ -1476,7 +1476,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-13'> 'Stations taken for the shack time' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST take every station it hears for its estimate of the shack time
              (CL-043-02), every station it decodes for the timing of the band (CL-043-04), and for
              both the end and the audio of every period whose decoding is done, but of no transmit
@@ -1513,7 +1513,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-007-014'> 'Stations and period ends for the shack time' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def NamedStation {
             enum standardFrom; enum nonstandardCQ;
@@ -1541,7 +1541,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-043-02'> 'Estimate from the stations heard' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* While the station is active, receive MUST estimate how far the shack time is off from
              the stations it hears, anew at each period end of CL-007-13, and, where the estimate is
              evidence and the own decoder runs of the period that ends heard a station, ask the
@@ -1570,7 +1570,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-043-001'> 'The estimate from stations with known DT' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def StationCount { enum atLeastMinStations; enum fewerThanMinStations; }
         enum def HeardKind {
@@ -1615,7 +1615,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-043-04'> 'The timing of the band told and coarsely corrected' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST tell the shack time what it has found of the timing of the transmissions
              on its station's band (bandTiming, TimingEvidence), and, when they are not decoded
              because the PC clock is far off, find their rhythm and ask the shack time for a coarse
@@ -1688,7 +1688,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-043-006'> 'The timing told and the coarse request' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def BandBefore {
             enum undecodedSignals {
@@ -1852,7 +1852,7 @@ package WstxReceiveRequirements {
     }
 
     requirement <'CL-007-17'> 'Decoded messages marked for Rx Frequency' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST mark each decoded message it gives that Rx Frequency shows
              (forRxFrequency): every message of at least two words within 10 Hz of the Rx offset,
              every message addressed to the shack's callsign anywhere in the passband, and every
@@ -1876,7 +1876,7 @@ package WstxReceiveRequirements {
     }
 
     verification <'TC-007-018'> 'Each place of a message marked or not' {
-        subject receive : WstxReceive::Receive;
+        subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         enum def MessagePlace {
             enum nearRxOffset {

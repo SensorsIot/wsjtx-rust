@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
-use wstx_settings::{SplitOperation, StationLetter};
+use wsjt_rust_settings::{SplitOperation, StationLetter};
 
 use crate::core::{index, Core, Fault, Life, LinkPart, Port, LETTERS};
 use crate::flex_session::{FlexCommandFailure, SessionEnd};

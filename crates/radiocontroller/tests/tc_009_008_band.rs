@@ -7,12 +7,12 @@ use common::{
     power, working_frequency, Setup, World, A, DIAL_20M_FT4, DIAL_20M_FT8, DIAL_40M_FT8,
     DIAL_80M_FT8, FT8_PERIOD_MS,
 };
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     link_times, BandOffer, BandRefusal, ExchangeFailure, FrequencyRange, HamlibExchange,
 };
-use wstx_settings::OperatingMode::{Ft4, Ft8};
-use wstx_settings::{builtin_operating_strategies, Activity, StationRecord, WorkingFrequency};
-use wstx_transmit::TransmitterUse::ForMessage;
+use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
+use wsjt_rust_settings::{builtin_operating_strategies, Activity, StationRecord, WorkingFrequency};
+use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
 fn record(letter: &str, band: Option<&str>) -> StationRecord {
     StationRecord {
@@ -238,7 +238,7 @@ fn a_dial_turned_at_the_radio_while_auto_is_on_and_the_qso_active_is_set_back() 
 // Proves: TC-009-008-P
 #[test]
 fn a_dial_turned_at_the_radio_is_set_back_whatever_the_station_does() {
-    let doing: [fn(&mut wstx_radiocontroller::StationValues); 3] =
+    let doing: [fn(&mut wsjt_rust_radiocontroller::StationValues); 3] =
         [|_| (), |s| s.auto_on = true, |s| s.qso_active = true];
     for change in doing {
         let mut w = World::linked(Setup::cat());

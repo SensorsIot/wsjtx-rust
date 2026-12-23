@@ -5,13 +5,13 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_settings::StationLetter::{A, B};
-use wstx_shack::link_limits::MAX_COUNT;
-use wstx_shack::socket_protocol::{
+use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_shack::link_limits::MAX_COUNT;
+use wsjt_rust_shack::socket_protocol::{
     COUNTDOWN_THIN_MS, EVENT_DELAY_MS, HEARTBEAT_MS, OUTPUT_MS, SILENT_MS, SOCKETS_MAX,
     THIN_ROW_MS, TICK_DETAIL_MS, TICK_THIN_MS,
 };
-use wstx_ui::{StationItem, StationValue};
+use wsjt_rust_ui::{StationItem, StationValue};
 
 use crate::common::json::Json;
 use crate::common::link::{spectrum, TestLink};
@@ -76,7 +76,12 @@ fn opened() -> (TestLink, Socket) {
 // Factor: spectrumDetail=detail
 #[test]
 fn at_detail_every_row_of_the_station_goes() {
-    let (link, socket) = opened();
+    let link = TestLink::start();
+    let opening = link
+        .opening()
+        .instead("Sec-WebSocket-Protocol", "wsjt-rust.v1");
+    let socket = Socket::open(&link.address(), &opening).unwrap_or_else(|a| panic!("{a:?}"));
+    socket.messages_settled();
     link.subscribe(&socket, "detail", 7, "A");
     for first_sample in [0, 512, 1024, 1536] {
         link.uis.item(A, detailed_row(first_sample));
@@ -462,7 +467,9 @@ fn an_opening_of_another_origin_or_subprotocol_is_refused() {
     refused_opening(&link, opening.clone().without("Origin"), 403);
     refused_opening(
         &link,
-        opening.clone().instead("Sec-WebSocket-Protocol", "wstx.v2"),
+        opening
+            .clone()
+            .instead("Sec-WebSocket-Protocol", "wsjt-rust.v2"),
         400,
     );
     refused_opening(
@@ -473,7 +480,7 @@ fn an_opening_of_another_origin_or_subprotocol_is_refused() {
     // 1 and 2.
     let both = opening
         .instead("Origin", "http://x")
-        .instead("Sec-WebSocket-Protocol", "wstx.v2");
+        .instead("Sec-WebSocket-Protocol", "wsjt-rust.v2");
     refused_opening(&link, both, 403);
 }
 
@@ -485,7 +492,9 @@ fn one_socket_beyond_sockets_max_is_refused() {
     let mut sockets: Vec<Socket> = (0..SOCKETS_MAX).map(|_| link.socket()).collect();
     refused_opening(&link, link.opening(), 503);
     // 2 and 3.
-    let both = link.opening().instead("Sec-WebSocket-Protocol", "wstx.v2");
+    let both = link
+        .opening()
+        .instead("Sec-WebSocket-Protocol", "wsjt-rust.v2");
     refused_opening(&link, both, 400);
     drop(sockets.pop());
     let start = Instant::now();

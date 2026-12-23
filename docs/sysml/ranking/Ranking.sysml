@@ -1,16 +1,16 @@
-package WstxRanking {
+package WsjtRustRanking {
     doc /* Ranking. */
     private import ScalarValues::*;
     private import WstxMarks::*;
-    private import WstxSettings::SettingsPort;
-    private import WstxSettings::OperatingStrategy;
-    private import WstxSettings::OperatingMode;
-    private import WstxSettings::Continent;
-    private import WstxSettings::OperatorAlertSound;
-    private import WstxBandPicture::BandPicturePort;
-    private import WstxBandPicture::DecodedMessage;
-    private import WstxReceive::PeriodDecoded;
-    private import WstxShackLog::WorkedBeforePort;
+    private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustSettings::OperatingStrategy;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustSettings::Continent;
+    private import WsjtRustSettings::OperatorAlertSound;
+    private import WsjtRustBandPicture::BandPicturePort;
+    private import WsjtRustBandPicture::DecodedMessage;
+    private import WsjtRustReceive::PeriodDecoded;
+    private import WsjtRustShackLog::WorkedBeforePort;
 
     part def Ranking {
         @ImplementedIn {

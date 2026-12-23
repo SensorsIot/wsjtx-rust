@@ -1,5 +1,5 @@
 [package]
-name = "wstx-shacklog"
+name = "wsjt-rust-shacklog"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,17 +9,17 @@ publish = false
 # The neighbours whose types cross the shack log's ports: StationDecode, DecodesCleared,
 # StationStatus and ShackLogSeam; ShackLogRecord; UDPTarget, CabrilloHeader and Contest; the
 # shack time.
-wstx-bandpicture = { path = "../bandpicture" }
-wstx-ranking = { path = "../ranking" }
-wstx-settings = { path = "../settings" }
-wstx-shacktime = { path = "../shacktime" }
+wsjt-rust-bandpicture = { path = "../bandpicture" }
+wsjt-rust-ranking = { path = "../ranking" }
+wsjt-rust-settings = { path = "../settings" }
+wsjt-rust-shacktime = { path = "../shacktime" }
 # The externalLogMessages connection sets the multicast interface and the IPv6 hop limit of a
 # link ('CL-040-01'), which std does not set.
 socket2 = "0.6"
 
 [dev-dependencies]
 # The real neighbours of the real-neighbour tests.
-wstx-receive = { path = "../receive" }
+wsjt-rust-receive = { path = "../receive" }
 
 # The ExternalLog simulator reads the destination, the arrival interface and the TTL or hop limit
 # of each datagram (WSARecvMsg), which std does not give.

@@ -6,7 +6,7 @@ struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str) -> Self {
         let path =
-            std::env::temp_dir().join(format!("wstx-shacklog-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("wsjt-rust-shacklog-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).expect("the temporary folder takes a folder");
         Self(path)
@@ -120,5 +120,5 @@ fn a_host_name_opens_its_link_once_it_resolves() {
 #[test]
 fn a_host_name_that_does_not_resolve_cannot_be_opened() {
     let mut udp = OperatingSystemUdp::new();
-    assert!(end_of(udp.open(&opening_to("wstx-no-such-host.invalid"))).is_err());
+    assert!(end_of(udp.open(&opening_to("wsjt-rust-no-such-host.invalid"))).is_err());
 }

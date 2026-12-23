@@ -364,7 +364,7 @@ fn a_decoded_message_reaches_its_readers_and_the_collector() {
     let holds = |part: &[u8]| datagram[..length].windows(part.len()).any(|w| w == part);
     assert_eq!(datagram[8..16], [0, 0, 0, 0, 0, 0, 0, 7]);
     assert!(holds(
-        b"\x06HB9ABC\x04JN47\x0dWSTX-Rust 1.2\x00\x0eNo CAT control"
+        b"\x06HB9ABC\x04JN47\x0dwsjt-rust 1.2\x00\x0eNo CAT control"
     ));
     // 14 075 500.5 Hz goes up to 14 075 501 Hz, 0xd6c66d; the period starts at 1 799 999 985 s.
     let mut record = b"\x05W9XYZ\x00\x00\xd6\xc6\x6d\xf9\x03FT8\x04EN37\x01".to_vec();

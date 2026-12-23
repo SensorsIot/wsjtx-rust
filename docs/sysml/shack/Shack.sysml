@@ -1,80 +1,80 @@
-package WstxShack {
+package WsjtRustShack {
     doc /* The shack, its stations, and the shack's environment. */
     private import ScalarValues::*;
     private import SequenceFunctions::size;
     private import ControlFunctions::forAll;
     private import WstxMarks::*;
-    private import WstxRadio::Radio;
-    private import WstxBandPicture::BandPicture;
-    private import WstxOperator::Operator;
-    private import WstxAgent::ShackAgent;
-    private import WstxPCClock::PCClock;
-    private import WstxPCAudio::PCAudio;
-    private import WstxPSKReporter::PSKReporter;
-    private import WstxExternalLog::ExternalLog;
-    private import WstxClubLog::ClubLog;
-    private import WstxFoxVerifier::FoxVerifier;
-    private import WstxLoTW::LoTW;
-    private import WstxCountryFiles::CountryFiles;
-    private import WstxQSO::QSO;
-    private import WstxAuto::Auto;
-    private import WstxReceive::Receive;
-    private import WstxTransmit::Transmit;
-    private import WstxRanking::Ranking;
-    private import WstxUI::UIPort;
-    private import WstxUI::StationUI;
-    private import WstxUI::ShackUI;
-    private import WstxUI::ShackLifePort;
-    private import WstxUI::ShackCloseAnswer;
-    private import WstxUI::HaltRequestPort;
-    private import WstxUI::EmergencyHaltRequest;
-    private import WstxUI::AutoPort;
-    private import WstxUI::SetAuto;
-    private import WstxUI::TransmitCondition;
-    private import WstxUI::OffReason;
-    private import WstxRadioController::RadioController;
-    private import WstxRadioController::SlicePort;
-    private import WstxRadioController::RadioHaltPort;
-    private import WstxRadioController::HaltCauseSeen;
-    private import WstxRadioController::HaltTransmitter;
-    private import WstxRadioController::HaltCause;
-    private import WstxManualSelector::ManualSelector;
-    private import WstxShackLog::ShackLog;
-    private import WstxShackLog::LogFileRead;
-    private import WstxSettings::ShackSettings;
-    private import WstxSettings::SettingsPort;
-    private import WstxSettings::OperatingMode;
-    private import WstxSettings::OperatingModePort;
-    private import WstxSettings::SetOperatingMode;
-    private import WstxSettings::OperatingModeRefused;
-    private import WstxSettings::StrategySelectionRefused;
-    private import WstxSettings::WhatRuns;
-    private import WstxSettings::UpdateEntry;
-    private import WstxSettings::SettingsCollection;
-    private import WstxSettings::StationRecord;
-    private import WstxSettings::OperatingStrategy;
-    private import WstxSettings::StrategySelectionPort;
-    private import WstxSettings::SetOperatingStrategy;
-    private import WstxSettings::SetSpecialActivity;
-    private import WstxSettings::SetLogFields;
-    private import WstxQSO::HaltQSO;
-    private import WstxQSO::PeriodParity;
-    private import WstxQSO::QSO::Activity;
-    private import WstxShackTime::ShackTime;
-    private import WstxCarriers::*;
-    private import WstxRadioController::CatLink;
-    private import WstxRadioController::SliceAudioLink;
-    private import WstxRadioController::TransmitterAudioLink;
-    private import WstxShackLog::ExternalLogLink;
-    private import WstxShackLog::LoTWUploadLink;
-    private import WstxBandPicture::ReceptionReportLink;
-    private import WstxBandPicture::PSKSpotLink;
-    private import WstxQSO::FoxVerificationLink;
-    private import WstxSettings::MostWantedListLink;
-    private import WstxSettings::CountryFileLink;
-    private import WstxSettings::PCAudioLink;
-    private import WstxPCClock::PCTimeLink;
-    private import WstxNeeds::BehaviorBaseline;
+    private import WsjtRustRadio::Radio;
+    private import WsjtRustBandPicture::BandPicture;
+    private import WsjtRustOperator::Operator;
+    private import WsjtRustAgent::ShackAgent;
+    private import WsjtRustPCClock::PCClock;
+    private import WsjtRustPCAudio::PCAudio;
+    private import WsjtRustPSKReporter::PSKReporter;
+    private import WsjtRustExternalLog::ExternalLog;
+    private import WsjtRustClubLog::ClubLog;
+    private import WsjtRustFoxVerifier::FoxVerifier;
+    private import WsjtRustLoTW::LoTW;
+    private import WsjtRustCountryFiles::CountryFiles;
+    private import WsjtRustQSO::QSO;
+    private import WsjtRustAuto::Auto;
+    private import WsjtRustReceive::Receive;
+    private import WsjtRustTransmit::Transmit;
+    private import WsjtRustRanking::Ranking;
+    private import WsjtRustUI::UIPort;
+    private import WsjtRustUI::StationUI;
+    private import WsjtRustUI::ShackUI;
+    private import WsjtRustUI::ShackLifePort;
+    private import WsjtRustUI::ShackCloseAnswer;
+    private import WsjtRustUI::HaltRequestPort;
+    private import WsjtRustUI::EmergencyHaltRequest;
+    private import WsjtRustUI::AutoPort;
+    private import WsjtRustUI::SetAuto;
+    private import WsjtRustUI::TransmitCondition;
+    private import WsjtRustUI::OffReason;
+    private import WsjtRustRadioController::RadioController;
+    private import WsjtRustRadioController::SlicePort;
+    private import WsjtRustRadioController::RadioHaltPort;
+    private import WsjtRustRadioController::HaltCauseSeen;
+    private import WsjtRustRadioController::HaltTransmitter;
+    private import WsjtRustRadioController::HaltCause;
+    private import WsjtRustManualSelector::ManualSelector;
+    private import WsjtRustShackLog::ShackLog;
+    private import WsjtRustShackLog::LogFileRead;
+    private import WsjtRustSettings::ShackSettings;
+    private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustSettings::OperatingModePort;
+    private import WsjtRustSettings::SetOperatingMode;
+    private import WsjtRustSettings::OperatingModeRefused;
+    private import WsjtRustSettings::StrategySelectionRefused;
+    private import WsjtRustSettings::WhatRuns;
+    private import WsjtRustSettings::UpdateEntry;
+    private import WsjtRustSettings::SettingsCollection;
+    private import WsjtRustSettings::StationRecord;
+    private import WsjtRustSettings::OperatingStrategy;
+    private import WsjtRustSettings::StrategySelectionPort;
+    private import WsjtRustSettings::SetOperatingStrategy;
+    private import WsjtRustSettings::SetSpecialActivity;
+    private import WsjtRustSettings::SetLogFields;
+    private import WsjtRustQSO::HaltQSO;
+    private import WsjtRustQSO::PeriodParity;
+    private import WsjtRustQSO::QSO::Activity;
+    private import WsjtRustShackTime::ShackTime;
+    private import WsjtRustCarriers::*;
+    private import WsjtRustRadioController::CatLink;
+    private import WsjtRustRadioController::SliceAudioLink;
+    private import WsjtRustRadioController::TransmitterAudioLink;
+    private import WsjtRustShackLog::ExternalLogLink;
+    private import WsjtRustShackLog::LoTWUploadLink;
+    private import WsjtRustBandPicture::ReceptionReportLink;
+    private import WsjtRustBandPicture::PSKSpotLink;
+    private import WsjtRustQSO::FoxVerificationLink;
+    private import WsjtRustSettings::MostWantedListLink;
+    private import WsjtRustSettings::CountryFileLink;
+    private import WsjtRustSettings::PCAudioLink;
+    private import WsjtRustPCClock::PCTimeLink;
+    private import WsjtRustNeeds::BehaviorBaseline;
 
     part def Shack {
         @ImplementedIn {
@@ -186,8 +186,8 @@ package WstxShack {
                    answer about one of these. It flows both ways. */
         }
         connection shackLife connect [1] shackUI.shackLifePort to [1] shackLifePort {
-            doc /* The operator's confirmed closing of the program in the ShackUI asks the shack
-                   for it; the shack gives whether it closes. It flows both ways. */
+            doc /* The operator's confirmed closing in the ShackUI asks the shack to end; the shack
+                   gives whether it closes. It flows both ways. */
         }
         connection bandChoice connect [1] stations.ui.controls.bandChoicePort
             to [1] radioController.sliceTwins.bandChoicePort {
@@ -369,9 +369,10 @@ package WstxShack {
                    closing in inService; one that comes in startup is taken as soon as startup is
                    left. */
             @DiffersFromSource {
-                what = "WSJT-X closes at once when its window is closed "
-                    + "(MainWindow::closeEvent); the ShackUI asks the operator to confirm first "
-                    + "('CL-010-31'), since the closing shuts down every station (life).";
+                what = "WSJT-X ends at once when its main window is closed "
+                    + "(MainWindow::closeEvent); closing a BrowserPage ends nothing "
+                    + "('CL-005-09'), and the closing asks the operator to confirm first "
+                    + "('CL-010-31'), since it shuts down every station (life).";
             }
             entry; then startup;
             state startup {
@@ -673,7 +674,9 @@ package WstxShack {
                hints of its answers to server/discover and tools/list. */
         attribute path : String = "/mcp";
         attribute bodyBytesMax : Integer = 65536;
-        attribute serverName : String = "wstx-rust";
+        attribute serverName : String = "wsjt-rust" {
+            doc /* The program name. */
+        }
         attribute ttlMs : Integer = 0;
         attribute cacheScope : String = "private";
     }
@@ -719,9 +722,9 @@ package WstxShack {
 
     attribute def ToolCatalog {
         doc /* The names of the agent link's tools and of their arguments ('CL-012-02'). */
-        attribute readTool : String = "wstx_read";
-        attribute shackTool : String = "wstx_shack";
-        attribute stationTool : String = "wstx_station";
+        attribute readTool : String = "wsjt_rust_read";
+        attribute shackTool : String = "wsjt_rust_shack";
+        attribute stationTool : String = "wsjt_rust_station";
         attribute viewArgument : String = "view";
         attribute stationArgument : String = "station";
         attribute requestArgument : String = "request";
@@ -774,13 +777,13 @@ package WstxShack {
 
     attribute def SourceCommit {
         doc /* The 40 lower-case hexadecimal digits of the commit the program was built from
-               (WSTX_SOURCE_COMMIT), or unknown when the build had none or one of another
+               (WSJT_RUST_SOURCE_COMMIT), or unknown when the build had none or one of another
                form. */
     }
 
     attribute def SocketProtocol {
         doc /* The socket of a BrowserPage: the GET of /ws with the shack's origin and the
-               subprotocol wstx.v1; text messages of one JSON object each, at most
+               subprotocol wsjt-rust.v1; text messages of one JSON object each, at most
                LinkLimits::controlBytes from the BrowserPage; a binary message closes it with
                1003. At the socket's opening the shack sends station.status with the program's
                version and build, then every value whole. The BrowserPage sends {v, type, id,

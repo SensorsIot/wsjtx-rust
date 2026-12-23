@@ -1,6 +1,6 @@
 //! An input AudioEndpoint that runs: its buffers come as its frames do, 10 ms in each step.
 
-use wstx_radiocontroller::{capture_stream, AudioBlock, NativeBuffer, NativeFormat};
+use wsjt_rust_radiocontroller::{capture_stream, AudioBlock, NativeBuffer, NativeFormat};
 
 use super::sound::FLOAT_STEREO;
 use super::{Setup, World, A, STEP_MS};

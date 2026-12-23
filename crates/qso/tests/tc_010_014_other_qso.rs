@@ -5,8 +5,8 @@
 mod common;
 
 use common::*;
-use wstx_bandpicture::DecodedMessage;
-use wstx_qso::busy_other_station_limits::FREE_TEXT_HZ;
+use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_qso::busy_other_station_limits::FREE_TEXT_HZ;
 
 /// A QSO whose other station is busy with OTHER.
 fn busy() -> Bench {

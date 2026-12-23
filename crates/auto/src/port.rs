@@ -1,8 +1,8 @@
 //! The definitions that cross the ports of Auto.
 
-use wstx_settings::OperatingMode;
+use wsjt_rust_settings::OperatingMode;
 
-/// WstxAuto::WaitReason, the context reasons in their order.
+/// WsjtRustAuto::WaitReason, the context reasons in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WaitReason {
     /// noReceive.
@@ -17,7 +17,7 @@ pub enum WaitReason {
     NoQsoExchange,
 }
 
-/// WstxAuto::Leaving.
+/// WsjtRustAuto::Leaving.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Leaving {
     /// otherCallsign.
@@ -26,7 +26,7 @@ pub struct Leaving {
     pub leave_reason: LeaveReason,
 }
 
-/// WstxAuto::LeaveReason.
+/// WsjtRustAuto::LeaveReason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LeaveReason {
     /// repetitions.
@@ -39,7 +39,7 @@ pub enum LeaveReason {
     CallingStation,
 }
 
-/// WstxAuto::RetryPause.
+/// WsjtRustAuto::RetryPause.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RetryPause {
     /// otherCallsign.
@@ -52,7 +52,7 @@ pub struct RetryPause {
     pub end_ms: i64,
 }
 
-/// WstxAuto::LeaveCount.
+/// WsjtRustAuto::LeaveCount.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LeaveCount {
     /// remaining.

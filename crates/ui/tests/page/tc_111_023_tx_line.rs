@@ -1,9 +1,9 @@
 //! TC-111-023 'Each transmit condition on the transmit line' (CL-111-04), on the page.
 
 use crate::prelude::*;
-use wstx_radiocontroller::HaltCause;
-use wstx_transmit::{TransmissionRefusal, TransmitterRefusal};
-use wstx_ui::TransmitCondition;
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_transmit::{TransmissionRefusal, TransmitterRefusal};
+use wsjt_rust_ui::TransmitCondition;
 
 /// The transmit line of station A with these values, and the texts of TX_LINE.
 fn line_with(values: Vec<StationValue>) -> (String, Page) {

@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use aws_lc_rs::digest::{Context, SHA256};
 use flate2::write::GzEncoder;
 use flate2::Compression;
-use wstx_ui::{PageFile, BUILD_PLACE, INDEX, PAGE_FILES};
+use wsjt_rust_ui::{PageFile, BUILD_PLACE, INDEX, PAGE_FILES};
 
 use super::http::{Head, Response};
 use crate::limits::client_build;
@@ -51,7 +51,7 @@ impl PageFiles {
             status: 200,
             headers: vec![
                 ("Content-Type", INDEX.content_type.to_owned()),
-                ("x-wstx-source-commit", source_commit.to_owned()),
+                ("x-wsjt-rust-source-commit", source_commit.to_owned()),
             ],
             body: self.index.clone(),
         }
@@ -77,8 +77,8 @@ impl PageFiles {
     }
 }
 
-/// WstxShack::ClientBuild. Each file counts with its name and its length, so that no two sets of
-/// files have the same bytes one after the other.
+/// WsjtRustShack::ClientBuild. Each file counts with its name and its length, so that no two sets
+/// of files have the same bytes one after the other.
 fn client_build() -> String {
     let mut context = Context::new(&SHA256);
     for file in [INDEX].iter().chain(PAGE_FILES) {

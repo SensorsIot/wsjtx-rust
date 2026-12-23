@@ -1,4 +1,4 @@
-//! The values of WstxQSO.
+//! The values of WsjtRustQSO.
 
 /// QSO::SignalReportRange.
 pub mod signal_report_range {
@@ -48,7 +48,7 @@ pub mod fox_verification_limits {
     pub const ANSWER_MAX_MS: u64 = 5000;
 }
 
-/// WstxQSO::FreeSlotChoiceLimits.
+/// WsjtRustQSO::FreeSlotChoiceLimits.
 pub mod free_slot_choice_limits {
     /// clearanceHz.
     pub const CLEARANCE_HZ: i64 = 50;

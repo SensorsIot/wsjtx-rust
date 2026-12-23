@@ -3,11 +3,12 @@ use super::*;
 #[test]
 fn the_waveform_lasts_the_frame() {
     for (mode, receive_mode) in [
-        (OperatingMode::Ft8, wstx_receive::OperatingMode::Ft8),
-        (OperatingMode::Ft4, wstx_receive::OperatingMode::Ft4),
+        (OperatingMode::Ft8, wsjt_rust_receive::OperatingMode::Ft8),
+        (OperatingMode::Ft4, wsjt_rust_receive::OperatingMode::Ft4),
     ] {
-        let tones = wstx_receive::tones(receive_mode, &[false; wstx_receive::MESSAGE_BITS]);
-        let samples = wstx_receive::waveform(receive_mode, &tones, 1500.0, 48_000);
+        let tones =
+            wsjt_rust_receive::tones(receive_mode, &[false; wsjt_rust_receive::MESSAGE_BITS]);
+        let samples = wsjt_rust_receive::waveform(receive_mode, &tones, 1500.0, 48_000);
         assert_eq!(
             samples.len() as i64,
             timing(mode).frame_ms * SAMPLES_PER_MS,

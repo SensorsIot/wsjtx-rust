@@ -1,4 +1,4 @@
-//! WstxCarriers::HTTP as the settings use it: the fillers of MostWantedListSeam and
+//! WsjtRustCarriers::HTTP as the settings use it: the fillers of MostWantedListSeam and
 //! CountryFileSeam, which fetch a query's address and give its answer as a download.
 //!
 //! The PC's own HTTP client, `curl.exe` of Windows, carries each fetch, with TLS where the

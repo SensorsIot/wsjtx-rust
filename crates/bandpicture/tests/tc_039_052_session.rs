@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use common::broker::*;
 use common::*;
-use wstx_bandpicture::feed_session::*;
-use wstx_bandpicture::*;
+use wsjt_rust_bandpicture::feed_session::*;
+use wsjt_rust_bandpicture::*;
 
 const STEP_WAIT_MS: i64 = STEP_WAIT_SECONDS * 1000;
 const KEEP_ALIVE_MS: i64 = KEEP_ALIVE_SECONDS * 1000;
@@ -156,7 +156,7 @@ fn session_is_made_subscribes_and_gives_the_spots() {
             // A clean session; no will, no user name, no password.
             flags: 0b0000_0010,
             keep_alive: KEEP_ALIVE_SECONDS as u16,
-            client_id: format!("wstx{SHACK}{SHACK_ID}A"),
+            client_id: format!("wsjtrust{SHACK}{SHACK_ID}A"),
             rest: Vec::new(),
         })
     );
@@ -218,7 +218,7 @@ fn slash_of_a_callsign_is_a_dot_in_its_topic() {
     let wanted = topics("F.HB9BLA.P", "K1ABC.QRP");
     until_session(&mut b, &broker, 0, &wanted);
     let connect = broker.connect(0).expect("a CONNECT");
-    assert_eq!(connect.client_id, format!("wstxFHB9BLAP{SHACK_ID}A"));
+    assert_eq!(connect.client_id, format!("wsjtrustFHB9BLA{SHACK_ID}A"));
 }
 
 // Factor: callsignForm=otherStationNotWanted
@@ -248,24 +248,47 @@ fn without_a_callsign_no_attempt_begins_until_the_shack_has_one() {
     until_session(&mut b, &broker, 0, &topics(SHACK, OTHER));
 }
 
+/// The client identifier of the session a shack of this callsign makes.
+#[track_caller]
+fn client_id_of(callsign: &str) -> String {
+    let broker = Broker::default();
+    let mut setup = Setup::default();
+    setup.settings.callsign = callsign.into();
+    let mut b = linked(setup, &broker);
+    let in_topic = callsign.replace('/', ".");
+    until_session(&mut b, &broker, 0, &topics(&in_topic, OTHER));
+    broker.connect(0).expect("a CONNECT").client_id
+}
+
 // Factor: callsignLonger=true
-// The "/" is left out before the 11 are counted.
+// The "/" is left out before the 7 are counted.
 // Proves: TC-039-052-P
 #[test]
-fn client_identifier_takes_the_first_11_letters_and_digits_of_a_longer_callsign() {
-    for (callsign, in_topic) in [
-        ("VP2EDL1ABCDE", "VP2EDL1ABCDE"),
-        ("VP2E/DL1ABCD", "VP2E.DL1ABCD"),
+fn client_identifier_takes_the_first_7_letters_and_digits_of_a_longer_callsign() {
+    for (callsign, expected) in [
+        // 8 letters and digits, one more than fit.
+        ("VP2EDL1A", "wsjtrustVP2EDL1"),
+        ("VP2E/DL1A", "wsjtrustVP2EDL1"),
+        ("VP2EDL1ABCDE", "wsjtrustVP2EDL1"),
+        ("VP2E/DL1ABCD", "wsjtrustVP2EDL1"),
     ] {
-        let broker = Broker::default();
-        let mut setup = Setup::default();
-        setup.settings.callsign = callsign.into();
-        let mut b = linked(setup, &broker);
-        until_session(&mut b, &broker, 0, &topics(in_topic, OTHER));
-        let client_id = broker.connect(0).expect("a CONNECT").client_id;
-        let expected = format!("wstxVP2EDL1ABCD{SHACK_ID}A");
-        assert_eq!(client_id, expected, "{callsign}");
-        assert_eq!(client_id.len(), 23);
+        let client_id = client_id_of(callsign);
+        assert_eq!(client_id, format!("{expected}{SHACK_ID}A"), "{callsign}");
+        assert_eq!(client_id.len(), 23, "{callsign}");
+    }
+}
+
+// With the "/" counted, the second would lose its last character.
+// Proves: TC-039-052-E
+#[test]
+fn client_identifier_holds_a_callsign_of_7_letters_and_digits_whole() {
+    for (callsign, expected) in [
+        ("HB9ABCD", "wsjtrustHB9ABCD"),
+        ("HB9BLA/P", "wsjtrustHB9BLAP"),
+    ] {
+        let client_id = client_id_of(callsign);
+        assert_eq!(client_id, format!("{expected}{SHACK_ID}A"), "{callsign}");
+        assert_eq!(client_id.len(), 23, "{callsign}");
     }
 }
 
@@ -425,7 +448,7 @@ fn change_of_the_callsign_ends_the_session_and_the_next_has_the_new_one() {
     assert_waits(&mut b, FIRST_RETRY_SECONDS);
     until_session(&mut b, &broker, 1, &topics("HB9XYZ", OTHER));
     let connect = broker.connect(1).expect("a CONNECT");
-    assert_eq!(connect.client_id, format!("wstxHB9XYZ{SHACK_ID}A"));
+    assert_eq!(connect.client_id, format!("wsjtrustHB9XYZ{SHACK_ID}A"));
 }
 
 // Factor: change=brokerChanged
@@ -579,7 +602,7 @@ fn change_of_the_callsign_in_the_wait_goes_into_the_next_connect() {
     assert_waits(&mut b, FIRST_RETRY_SECONDS);
     until_session(&mut b, &broker, 1, &topics("HB9XYZ", OTHER));
     let connect = broker.connect(1).expect("a CONNECT");
-    assert_eq!(connect.client_id, format!("wstxHB9XYZ{SHACK_ID}A"));
+    assert_eq!(connect.client_id, format!("wsjtrustHB9XYZ{SHACK_ID}A"));
 }
 
 // Factor: change=spotsWantedChanged, moment=inWait

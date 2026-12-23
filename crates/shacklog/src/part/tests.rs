@@ -6,9 +6,9 @@ use std::io;
 use std::path::Path;
 use std::rc::Rc;
 
-use wstx_bandpicture::StationStatus;
-use wstx_settings::{contest_table, CabrilloHeader, UDPTarget};
-use wstx_shacktime::CurrentTimeMs;
+use wsjt_rust_bandpicture::StationStatus;
+use wsjt_rust_settings::{contest_table, CabrilloHeader, UDPTarget};
+use wsjt_rust_shacktime::CurrentTimeMs;
 
 use super::*;
 use crate::record::tests::record;
@@ -217,7 +217,7 @@ fn run_at(world: &World, log: &mut ShackLog, ms: i64) {
 /// A CompletedQSO of a contest, with a QSO exchange.
 fn qso(id: &str) -> CompletedQSO {
     CompletedQSO {
-        app_wstxrust_contact_id: id.into(),
+        app_wsjtrust_contact_id: id.into(),
         call: "K1ABC".into(),
         gridsquare: None,
         mode: "FT8".into(),
@@ -341,7 +341,7 @@ fn each_change_waits_for_the_locked_file_on_its_own() {
     world.answer.set(Answer::Takes);
     log.run();
     assert_eq!(log.not_logged_qsos().len(), 1);
-    assert_eq!(log.records()[0].app_wstxrust_contact_id, "id-2");
+    assert_eq!(log.records()[0].app_wsjtrust_contact_id, "id-2");
 }
 
 #[test]

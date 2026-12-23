@@ -1,8 +1,8 @@
 //! The items that cross the ports of RadioController and its twins.
 
-use wstx_settings::StationLetter;
+use wsjt_rust_settings::StationLetter;
 
-/// WstxRadioController::HaltCause.
+/// WsjtRustRadioController::HaltCause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HaltCause {
     /// operatorAsked.
@@ -15,18 +15,18 @@ pub enum HaltCause {
     SwrFault,
 }
 
-/// WstxRadioController::HaltCauseSeen.
+/// WsjtRustRadioController::HaltCauseSeen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltCauseSeen {
     /// haltCause.
     pub halt_cause: HaltCause,
 }
 
-/// WstxRadioController::HaltTransmitter.
+/// WsjtRustRadioController::HaltTransmitter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltTransmitter;
 
-/// WstxRadioController::SliceLostAnswer.
+/// WsjtRustRadioController::SliceLostAnswer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SliceLostAnswer {
     /// letter, one of RadioController::slicesLost.
@@ -35,14 +35,14 @@ pub struct SliceLostAnswer {
     pub open_new: bool,
 }
 
-/// WstxRadioController::ChooseBand.
+/// WsjtRustRadioController::ChooseBand.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChooseBand {
     /// band.
     pub band: String,
 }
 
-/// WstxRadioController::SetTxLevel.
+/// WsjtRustRadioController::SetTxLevel.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SetTxLevel {
     /// band.
@@ -51,7 +51,7 @@ pub struct SetTxLevel {
     pub drive_db: i64,
 }
 
-/// WstxRadioController::SetTxPower.
+/// WsjtRustRadioController::SetTxPower.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SetTxPower {
     /// band.

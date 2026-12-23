@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
 use common::FakePcTime;
-use wstx_shacktime::*;
+use wsjt_rust_shacktime::*;
 
 #[test]
 fn fake_pc_time_gives_the_time_of_day_the_test_sets() {

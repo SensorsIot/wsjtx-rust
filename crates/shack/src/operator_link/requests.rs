@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use wstx_settings::{FaultyField, FromJson, Json, StationLetter};
-use wstx_ui::{BodyLimit, Features, ShackAct, ShackActName, StationAct, StationActName};
+use wsjt_rust_settings::{FaultyField, FromJson, Json, StationLetter};
+use wsjt_rust_ui::{BodyLimit, Features, ShackAct, ShackActName, StationAct, StationActName};
 
 use super::answers::{LinkAnswer, INVALID_REQUEST, NOT_FOUND, UNSUPPORTED_VERSION};
 use super::{UiAct, UisSeam};

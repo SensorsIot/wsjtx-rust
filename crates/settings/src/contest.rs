@@ -1,9 +1,9 @@
-//! WstxSettings: the contests of a ContestFile and the keys the operator gives them.
+//! WsjtRustSettings: the contests of a ContestFile and the keys the operator gives them.
 
 use crate::neighbours::Activity;
 use crate::strategy::{AutoKeys, OperatorAlertSound, RankingKeys};
 
-/// WstxSettings::Contest.
+/// WsjtRustSettings::Contest.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Contest {
     /// id.
@@ -38,7 +38,7 @@ pub struct Contest {
     pub operator_alert_sound: Option<OperatorAlertSound>,
 }
 
-/// WstxSettings::ContestKeys.
+/// WsjtRustSettings::ContestKeys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ContestKeys {
     /// rankingKeys.
@@ -49,7 +49,7 @@ pub struct ContestKeys {
     pub operator_alert_sound: Option<OperatorAlertSound>,
 }
 
-/// WstxSettings::KeptContestKeys.
+/// WsjtRustSettings::KeptContestKeys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct KeptContestKeys {
     /// contestId.
@@ -58,7 +58,7 @@ pub struct KeptContestKeys {
     pub keys: ContestKeys,
 }
 
-/// WstxSettings::DuplicateQSORule.
+/// WsjtRustSettings::DuplicateQSORule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 pub enum DuplicateQSORule {
@@ -72,7 +72,7 @@ pub enum DuplicateQSORule {
     PerBandGrid,
 }
 
-/// WstxSettings::PointsRule.
+/// WsjtRustSettings::PointsRule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PointsRule {
     /// onePlusPer3000Km.
@@ -91,7 +91,7 @@ pub enum PointsRule {
     OnePerCallsign,
 }
 
-/// WstxSettings::MultiplierRule.
+/// WsjtRustSettings::MultiplierRule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MultiplierRule {
     /// noMultiplier.
@@ -102,7 +102,7 @@ pub enum MultiplierRule {
     GridPerBand,
 }
 
-/// WstxSettings::CountedModes.
+/// WsjtRustSettings::CountedModes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CountedModes {
     /// ft8FT4.
@@ -115,7 +115,7 @@ pub enum CountedModes {
     Any,
 }
 
-/// WstxSettings::ContestTable: the contests of the ContestFile the shack ships, in their
+/// WsjtRustSettings::ContestTable: the contests of the ContestFile the shack ships, in their
 /// order, with their shipped keys.
 pub fn contest_table() -> Vec<Contest> {
     use crate::strategy::{CQDirectiveList, DXCCEntityList, LeaveMode, USStateFilter};

@@ -31,11 +31,11 @@ use common::real::{on_the_real_radio, play_endpoint};
 use common::shack::radio::X;
 use common::shack::{Setup, World, A};
 use common::{civ, ends, on_the_radio, tester, until_linked, until_slice_live};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     level_finding, level_monitor, tx_level, HamlibAnswer, HamlibExchange, LevelResult,
     LevelWarning, Meter, WindowsAudio,
 };
-use wstx_settings::AudioDirection;
+use wsjt_rust_settings::AudioDirection;
 
 /// The radio linked, its sound input fed by the cable or, on the real radio, by its CODEC.
 fn linked_with_the_cable() -> (World, common::Log) {

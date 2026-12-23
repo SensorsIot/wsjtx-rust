@@ -4,8 +4,8 @@
 
 use crate::prelude::*;
 use crate::spectrum::*;
-use wstx_receive::{LevelMark, ReceiveNotReady};
-use wstx_settings::{DisplaySettingChange, OperatingMode, Theme, WaterfallRows};
+use wsjt_rust_receive::{LevelMark, ReceiveNotReady};
+use wsjt_rust_settings::{DisplaySettingChange, OperatingMode, Theme, WaterfallRows};
 
 /// The levels of the tests, and their colour indexes at the base display (Zero 0, Gain 50,
 /// flatten on): 10 is 51, 30 is 153.
@@ -19,8 +19,8 @@ fn colour_of(page: &mut Page, level: u8) -> Rgb {
         page,
         expected_index(
             level,
-            wstx_settings::DisplaySettings::ZERO_DB,
-            wstx_settings::DisplaySettings::GAIN_DB,
+            wsjt_rust_settings::DisplaySettings::ZERO_DB,
+            wsjt_rust_settings::DisplaySettings::GAIN_DB,
             true,
             reference,
         ),
@@ -197,7 +197,7 @@ fn a_row_not_given_in_its_time_is_one_grey_gap() {
     let height = row_height(
         &mut page,
         DETAILED_MS,
-        wstx_settings::DisplaySettings::SPEED,
+        wsjt_rust_settings::DisplaySettings::SPEED,
     );
     let column = column(&mut page, 0.5);
     let gaps = runs_of(&column, gap);
@@ -288,7 +288,7 @@ fn after_a_loss_of_the_slice_audio_the_rows_stay_with_one_gap_row() {
     let height = row_height(
         &mut page,
         DETAILED_MS,
-        wstx_settings::DisplaySettings::SPEED,
+        wsjt_rust_settings::DisplaySettings::SPEED,
     );
     let column = column(&mut page, 0.5);
     let gaps = runs_of(&column, gap);

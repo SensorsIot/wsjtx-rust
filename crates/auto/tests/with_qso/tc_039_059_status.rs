@@ -1,8 +1,8 @@
 //! TC-039-059 "Auto's status at its start and at each change". Base run: each value of the status
 //! changes as the rule that keeps it says.
 
-use wstx_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
-use wstx_qso::TxChoice;
+use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
+use wsjt_rust_qso::TxChoice;
 
 use crate::bench::*;
 

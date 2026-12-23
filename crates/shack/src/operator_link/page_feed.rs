@@ -1,11 +1,11 @@
-//! What one socket sends and when ('CL-003-02', WstxShack::SocketProtocol): the opening, then each
-//! change at its pace. It reads no clock and sends nothing itself.
+//! What one socket sends and when ('CL-003-02', WsjtRustShack::SocketProtocol): the opening, then
+//! each change at its pace. It reads no clock and sends nothing itself.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use wstx_settings::{Json, StationLetter};
-use wstx_ui::{Features, ShackValueName, StationItemName, StationValueName};
+use wsjt_rust_settings::{Json, StationLetter};
+use wsjt_rust_ui::{Features, ShackValueName, StationItemName, StationValueName};
 
 use super::UiChange;
 use crate::limits::socket_protocol::{

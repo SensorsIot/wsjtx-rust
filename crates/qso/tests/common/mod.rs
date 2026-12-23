@@ -25,20 +25,20 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
-use wstx_bandpicture::{DecodedMessage, PeriodDecoded};
-use wstx_qso::*;
-use wstx_receive as rx;
-use wstx_settings::{Contest, SettingChange};
-use wstx_shacklog::ShackLog;
-use wstx_shacktime as sh;
+use wsjt_rust_bandpicture::{DecodedMessage, PeriodDecoded};
+use wsjt_rust_qso::*;
+use wsjt_rust_receive as rx;
+use wsjt_rust_settings::{Contest, SettingChange};
+use wsjt_rust_shacklog::ShackLog;
+use wsjt_rust_shacktime as sh;
 
 use folder::TestFolder;
 use real::RealSettings;
 
 pub use messages::*;
-pub use wstx_qso::Activity;
-pub use wstx_qso::PeriodParity::{Even, Odd};
-pub use wstx_settings::OperatingMode::{self, Ft4, Ft8};
+pub use wsjt_rust_qso::Activity;
+pub use wsjt_rust_qso::PeriodParity::{Even, Odd};
+pub use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
 
 /// The start of an even period in FT8 and in FT4, and of a minute, in ms since the Unix epoch.
 pub const T0: i64 = 1_755_000_000_000;

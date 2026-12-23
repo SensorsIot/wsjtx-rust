@@ -1,4 +1,4 @@
-//! WstxShack::Shack: its life, the one emergency halt and what it gives its parts ('CL-005-09',
+//! WsjtRustShack::Shack: its life, the one emergency halt and what it gives its parts ('CL-005-09',
 //! 'CL-008-20').
 //!
 //! The parts of the shack stand behind its CodeSeams. A seam gives a value at once and hands an
@@ -6,14 +6,14 @@
 
 use std::path::{Path, PathBuf};
 
-use wstx_radiocontroller::HaltCause;
-use wstx_settings::StationLetter;
-use wstx_shacklog::LogFileRead;
-use wstx_ui::ShackCloseAnswer;
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_settings::StationLetter;
+use wsjt_rust_shacklog::LogFileRead;
+use wsjt_rust_ui::ShackCloseAnswer;
 
 use crate::limits::shack_end_limits;
 
-/// The CodeSeams of WstxShack::Shack, filled by the entry point.
+/// The CodeSeams of WsjtRustShack::Shack, filled by the entry point.
 pub struct ShackSeams {
     /// Shack::radioHaltPort and what the shack reads of and orders Shack::radioController.
     pub radio_controller: Box<dyn RadioControllerSeam>,
@@ -33,7 +33,7 @@ pub struct ShackSeams {
     pub passed_time: Box<dyn PassedTimeSeam>,
 }
 
-/// WstxRadioController::RadioHaltPort and RadioController, as the shack uses them.
+/// WsjtRustRadioController::RadioHaltPort and RadioController, as the shack uses them.
 pub trait RadioControllerSeam {
     /// RadioHaltPort::haltTransmitter. It overtakes everything that waits for the radio thread. At
     /// the operator's halt the shack gives it first, before the stations their EmergencyHalt
@@ -66,13 +66,13 @@ pub trait StationsSeam {
     fn all_in_shutdown(&self) -> bool;
 }
 
-/// WstxSettings::ShackSettings, as the shack uses it.
+/// WsjtRustSettings::ShackSettings, as the shack uses it.
 pub trait SettingsSeam {
     /// ShackSettings::saving.
     fn saving(&self) -> bool;
 }
 
-/// WstxShackLog::ShackLog, as the shack uses it.
+/// WsjtRustShackLog::ShackLog, as the shack uses it.
 pub trait ShackLogSeam {
     /// ShackLog::logFileRead.
     fn log_file_read(&self) -> Option<LogFileRead>;
@@ -131,7 +131,7 @@ pub enum ShackLife {
     Ended,
 }
 
-/// WstxShack::ShackStartRefusal.
+/// WsjtRustShack::ShackStartRefusal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackStartRefusal {
     /// otherShack.
@@ -161,7 +161,7 @@ pub(crate) const STATION_LETTERS: [StationLetter; 6] = [
     StationLetter::F,
 ];
 
-/// WstxShack::Shack.
+/// WsjtRustShack::Shack.
 pub struct Shack {
     seams: ShackSeams,
     life: ShackLife,
@@ -175,8 +175,8 @@ pub struct Shack {
 }
 
 impl Shack {
-    /// WstxShack::Shack at the start of the program: it claims the PC, and is in startup, or ended
-    /// where another shack runs.
+    /// WsjtRustShack::Shack at the start of the program: it claims the PC, and is in startup, or
+    /// ended where another shack runs.
     pub fn new(mut seams: ShackSeams) -> Self {
         let claimed = seams.other_shack.claim();
         let mut shack = Self {

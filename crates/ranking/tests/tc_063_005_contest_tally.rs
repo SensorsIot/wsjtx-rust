@@ -10,9 +10,9 @@
 mod common;
 
 use common::*;
-use wstx_ranking::settings::{CountedModes, DuplicateQSORule, MultiplierRule, PointsRule};
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_ranking::ContestTally;
+use wsjt_rust_ranking::settings::{CountedModes, DuplicateQSORule, MultiplierRule, PointsRule};
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_ranking::ContestTally;
 
 fn c(call: &str, band: &str, grid: &str, time_on: &str) -> ShackLogRecord {
     rec(call, Some(band), T0_DATE, time_on)
@@ -46,7 +46,7 @@ fn records() -> Vec<ShackLogRecord> {
 
 /// The tally of the RankedList of one period under the contest.
 fn tally(
-    contest: wstx_ranking::settings::Contest,
+    contest: wsjt_rust_ranking::settings::Contest,
     records: Vec<ShackLogRecord>,
 ) -> Option<ContestTally> {
     let mut bench = Bench::start(Setup {
@@ -57,7 +57,7 @@ fn tally(
     bench.period(vec![cq("PY1ABC", Some("GG66"))]).tally
 }
 
-fn base_contest() -> wstx_ranking::settings::Contest {
+fn base_contest() -> wsjt_rust_ranking::settings::Contest {
     contest(&["20m", "40m"])
 }
 

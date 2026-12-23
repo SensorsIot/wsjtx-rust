@@ -12,10 +12,10 @@ mod common;
 use common::band::request_of;
 use common::signal::*;
 use common::*;
-use wstx_receive::DecoderPoint::MessageGiven;
-use wstx_receive::FT8DecoderRun::{Final, First};
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::TimingEvidence::{self, NoEvidence, StationDecoded};
+use wsjt_rust_receive::DecoderPoint::MessageGiven;
+use wsjt_rust_receive::FT8DecoderRun::{Final, First};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::TimingEvidence::{self, NoEvidence, StationDecoded};
 
 /// Three stations in step with the shack time, each calling CQ.
 fn three() -> Vec<Signal> {

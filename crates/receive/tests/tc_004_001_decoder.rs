@@ -13,11 +13,11 @@ use std::sync::OnceLock;
 use common::signal::*;
 use common::*;
 use common::{corpus, reference};
-use wstx_receive::decoder_run_schedule as schedule;
-use wstx_receive::DecoderPoint::{self, BeforeEnd, Begun, HaltPoint, MessageGiven};
-use wstx_receive::FT8DecoderRun::{self, Final, First, Second};
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::{Activity, DecodeDepth, PeriodDecoded, TimingEvidence};
+use wsjt_rust_receive::decoder_run_schedule as schedule;
+use wsjt_rust_receive::DecoderPoint::{self, BeforeEnd, Begun, HaltPoint, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{self, Final, First, Second};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::{Activity, DecodeDepth, PeriodDecoded, TimingEvidence};
 
 const P: i64 = 15_000;
 

@@ -5,11 +5,11 @@ mod common;
 
 use common::radio::{Does, X};
 use common::{cat_settings, level, power, Setup, World, A, TRANSMISSION_MS};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     level_monitor, tx_level, BandLevel, ExchangeFailure, LevelMode, RadioControllerSettings,
 };
-use wstx_settings::{OperatingMode, SettingChange};
-use wstx_transmit::TransmitterUse::{ForLevelFinding, ForMessage, ForTune};
+use wsjt_rust_settings::{OperatingMode, SettingChange};
+use wsjt_rust_transmit::TransmitterUse::{ForLevelFinding, ForMessage, ForTune};
 
 /// The common level the settings keep at first.
 const KEPT_DB: i64 = -10;

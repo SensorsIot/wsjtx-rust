@@ -1,13 +1,15 @@
 //! TC-020-001: the operator's acts through the tools of the agent link, the values it reads, and
 //! the checks of a tools/call ('CL-012-02').
 
-use wstx_settings::StationLetter::{A, B, C};
-use wstx_settings::{SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns};
-use wstx_shack::link_limits::CONTROL_BYTES;
-use wstx_shack::tool_catalog::{READ_TOOL, SHACK_TOOL, STATION_TOOL};
-use wstx_shack::UiAct;
-use wstx_shacklog::{ImportResult, LogImport};
-use wstx_ui::{
+use wsjt_rust_settings::StationLetter::{A, B, C};
+use wsjt_rust_settings::{
+    SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns,
+};
+use wsjt_rust_shack::link_limits::CONTROL_BYTES;
+use wsjt_rust_shack::tool_catalog::{READ_TOOL, SHACK_TOOL, STATION_TOOL};
+use wsjt_rust_shack::UiAct;
+use wsjt_rust_shacklog::{ImportResult, LogImport};
+use wsjt_rust_ui::{
     ActAnswer, AnswerItem, EmergencyHaltRequest, SetAuto, ShackAct, ShackValue, StationAct,
     StationValue,
 };
@@ -66,7 +68,8 @@ fn tool_error(agent: &TestAgent, rpc: &Rpc, status: i64, code: &str, field: Opti
 fn a_value_of_the_shack_is_read() {
     let agent = agent();
     agent.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
-    let value = taken(&agent, &Rpc::read("callsign", None, MODERN), READ_TOOL);
+    let rpc = Rpc::call("wsjt_rust_read", r#"{"view":"callsign"}"#, MODERN);
+    let value = taken(&agent, &rpc, "wsjt_rust_read");
     assert_eq!(value, Json::text("K1ABC"));
     agent.uis.assert_no_request();
 }
@@ -141,7 +144,7 @@ fn the_radio_list_is_read() {
 fn a_shack_act_goes_to_its_owner_as_the_operators() {
     let agent = agent();
     let rpc = Rpc::act(None, "emergency_halt_request", r#"{"v":1}"#, MODERN);
-    let answer = taken(&agent, &rpc, SHACK_TOOL);
+    let answer = taken(&agent, &rpc, "wsjt_rust_shack");
     assert_eq!(answer, Json::read(r#"{"v":1}"#));
     assert_eq!(
         agent.uis.request(),
@@ -155,7 +158,8 @@ fn a_shack_act_goes_to_its_owner_as_the_operators() {
 fn a_station_act_goes_to_the_station_named() {
     let agent = agent();
     let rpc = Rpc::act(Some(B), "set_auto", r#"{"v":1,"on":true}"#, MODERN);
-    assert_eq!(taken(&agent, &rpc, STATION_TOOL), Json::read(r#"{"v":1}"#));
+    let answer = taken(&agent, &rpc, "wsjt_rust_station");
+    assert_eq!(answer, Json::read(r#"{"v":1}"#));
     assert_eq!(
         agent.uis.request(),
         UiAct::Station(B, StationAct::SetAuto(SetAuto { on: true }))
@@ -243,7 +247,8 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
         .iter()
         .map(|t| t.clone().at(&["name"]).clone())
         .collect();
-    assert_eq!(names, [READ_TOOL, SHACK_TOOL, STATION_TOOL].map(Json::text));
+    let expected = ["wsjt_rust_read", "wsjt_rust_shack", "wsjt_rust_station"];
+    assert_eq!(names, expected.map(Json::text));
     for mut tool in tools {
         let name = tool.at(&["name"]).clone();
         assert!(matches!(tool.at(&["title"]), Json::Text(t) if !t.is_empty()));
@@ -333,10 +338,10 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
 #[test]
 fn a_tool_that_is_none_is_refused_as_an_unknown_tool() {
     let agent = agent();
-    let modern = Rpc::call("wstx_other", r#"{"view":"callsign"}"#, MODERN);
+    let modern = Rpc::call("wsjt_rust_other", r#"{"view":"callsign"}"#, MODERN);
     assert_eq!(rpc_error(&agent.ask(&modern), 400).0, INVALID_PARAMS);
     let handshake = Rpc::call(
-        "wstx_other",
+        "wsjt_rust_other",
         r#"{"view":"callsign"}"#,
         Version::Handshake(0),
     );
@@ -517,7 +522,7 @@ fn a_station_the_shack_has_not_is_not_found() {
 fn of_two_neighbouring_checks_the_first_decides() {
     let agent = agent();
     // 1 and 2.
-    let rpc = Rpc::call("wstx_other", "[]", MODERN);
+    let rpc = Rpc::call("wsjt_rust_other", "[]", MODERN);
     assert_eq!(rpc_error(&agent.ask(&rpc), 400).0, INVALID_PARAMS);
     // 3 and 4: an argument unknown, and a body too large.
     let large = format!(r#"{{"v":1,"pad":"{}"}}"#, "x".repeat(CONTROL_BYTES));

@@ -3,8 +3,8 @@
 mod common;
 
 use common::*;
-use wstx_bandpicture::kept_messages::{MAXIMUM_KEPT, MINIMUM_KEPT};
-use wstx_bandpicture::*;
+use wsjt_rust_bandpicture::kept_messages::{MAXIMUM_KEPT, MINIMUM_KEPT};
+use wsjt_rust_bandpicture::*;
 
 fn marked(message: DecodedMessage) -> DecodedMessage {
     DecodedMessage {

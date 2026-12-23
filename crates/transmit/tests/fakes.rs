@@ -6,7 +6,7 @@ use std::f64::consts::PI;
 
 use common::audio::*;
 use common::*;
-use wstx_transmit::{encode_reference, waveform_match};
+use wsjt_rust_transmit::{encode_reference, waveform_match};
 
 const CQ: &str = "CQ K1ABC FN42";
 

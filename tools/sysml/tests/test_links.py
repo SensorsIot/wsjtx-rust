@@ -15,7 +15,7 @@ spec = importlib.util.spec_from_file_location("links_tool", Path(__file__).resol
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
-REQUIRE = "require WstxClockPart::'CL-001-01' { in :>> clock = shack.clock; }"
+REQUIRE = "require WsjtRustClockPart::'CL-001-01' { in :>> clock = shack.clock; }"
 
 
 class LinkTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class LinkTests(unittest.TestCase):
         cases = (
             (requirements.replace("'CL-001-01' {", "'CL-001-09' {"), MODEL[CLOCK_KEY],
              [f"FR-001 require CL-001-09: names no requirement: {REQUIREMENTS_KEY}:6"]),
-            (requirements.replace(REQUIRE, "require WstxClockPart::'CL-001-01';"), MODEL[CLOCK_KEY],
+            (requirements.replace(REQUIRE, "require WsjtRustClockPart::'CL-001-01';"), MODEL[CLOCK_KEY],
              [f"FR-001 require CL-001-01: unbound clock: {REQUIREMENTS_KEY}:6"]),
             (requirements, MODEL[CLOCK_KEY].replace("subject clock : Clock;\n        doc",
                                                     "subject clock : Clock;\n        in ref station : Station;\n        doc"),

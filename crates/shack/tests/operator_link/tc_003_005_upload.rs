@@ -4,11 +4,11 @@
 use std::sync::mpsc::channel;
 use std::thread;
 
-use wstx_shack::link_limits::{UPLOAD_BYTES_MAX, UPLOAD_CHUNK_BYTES};
-use wstx_shack::upload_limits::IDLE_SECONDS;
-use wstx_shack::UiAct;
-use wstx_shacklog::{ImportRefusalReason, ImportRefused, ImportResult, LogImport};
-use wstx_ui::{ActAnswer, AnswerItem, ShackAct};
+use wsjt_rust_shack::link_limits::{UPLOAD_BYTES_MAX, UPLOAD_CHUNK_BYTES};
+use wsjt_rust_shack::upload_limits::IDLE_SECONDS;
+use wsjt_rust_shack::UiAct;
+use wsjt_rust_shacklog::{ImportRefusalReason, ImportRefused, ImportResult, LogImport};
+use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct};
 
 use crate::common::base64;
 use crate::common::json::Json;

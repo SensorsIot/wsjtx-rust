@@ -1,6 +1,6 @@
 //! The codes of Foxes and what the Fox verifier says of them ('CL-024-07').
 
-use wstx_bandpicture::DecodedMessage;
+use wsjt_rust_bandpicture::DecodedMessage;
 
 use crate::port::{
     FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationResult,

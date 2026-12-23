@@ -4,10 +4,10 @@
 mod common;
 
 use common::*;
-use wstx_bandpicture::DecodedMessage;
-use wstx_qso::signal_report_range::{MAXIMUM_DB, MINIMUM_DB};
-use wstx_qso::tu_window::{LAST_RR73_S, LAST_TRANSMISSION_S};
-use wstx_settings::SettingChange;
+use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_qso::signal_report_range::{MAXIMUM_DB, MINIMUM_DB};
+use wsjt_rust_qso::tu_window::{LAST_RR73_S, LAST_TRANSMISSION_S};
+use wsjt_rust_settings::SettingChange;
 
 const FULL: &str = "PJ4/K1ABC";
 const OWN_FULL: &str = "PJ4/HB9BLA";

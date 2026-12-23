@@ -1,12 +1,12 @@
 //! What the radio controller and its twins know, and what the operations of the part change of it.
 //! Nothing here waits: what takes time with the radio is the link's (link.rs).
 
-use wstx_receive::operating_mode_figures;
-use wstx_settings::{
+use wsjt_rust_receive::operating_mode_figures;
+use wsjt_rust_settings::{
     CatPlace, OperatingMode, RadioChoice, RadioKind, RadioPlace, SaveShack, SettingChange,
     StationLetter,
 };
-use wstx_transmit::TransmitterRefusal;
+use wsjt_rust_transmit::TransmitterRefusal;
 
 use crate::bands;
 use crate::flex_session::{FlexCommandFailure, SessionEnd};

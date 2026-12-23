@@ -2,8 +2,8 @@
 //! request of the controls to the settings.
 
 use crate::prelude::*;
-use wstx_settings::{OperatingMode, WhatRuns};
-use wstx_ui::{AnswerItem, OperatingModeRefused};
+use wsjt_rust_settings::{OperatingMode, WhatRuns};
+use wsjt_rust_ui::{AnswerItem, OperatingModeRefused};
 
 fn mode() -> String {
     a(&act("set_operating_mode"))
@@ -40,7 +40,7 @@ fn a_refused_request_shows_its_refusal_in_the_result_line() {
     page.choose(&mode(), "ft4");
     page.one_post();
     page.wait(
-        &format!("__wstx.text({}) !== ''", quoted(&result_a())),
+        &format!("__wsjtRust.text({}) !== ''", quoted(&result_a())),
         "the refusal shows",
     );
     let (_, body) = answer_body(&refused);
@@ -61,17 +61,17 @@ fn a_request_whose_link_fails_shows_no_answer_and_is_not_given_again() {
     page.choose(&mode(), "ft4");
     page.one_post();
     page.wait(
-        &format!("__wstx.text({}) !== ''", quoted(&result_a())),
+        &format!("__wsjtRust.text({}) !== ''", quoted(&result_a())),
         "no answer shows",
     );
     assert_eq!(page.shown_text(&result_a()), "No answer from the shack");
-    page.eval("__wstx.lose()");
+    page.eval("__wsjtRust.lose()");
     page.advance(60_000);
     page.wait(
-        "__wstx.records.sockets.length >= 2",
+        "__wsjtRust.records.sockets.length >= 2",
         "the page opens a new socket",
     );
-    page.eval("__wstx.open()");
+    page.eval("__wsjtRust.open()");
     page.give_opening(&Opening::new(shack_base(), station_base(A)));
     page.settle();
     assert_eq!(

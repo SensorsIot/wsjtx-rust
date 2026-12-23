@@ -1,8 +1,8 @@
 //! TC-039-033 'Every cause of Auto off, with what the QSO gets' ('CL-081-01'), on the assembled
 //! program with the radio over CAT.
 
-use wstx_settings::StationLetter::A;
-use wstx_ui::{OffReason, StationValue, StationValueName};
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_ui::{OffReason, StationValue, StationValueName};
 
 use crate::common::program::{taken, RadioSetup, Start, TestProgram, CALLSIGN, OTHER, PERIOD_MS};
 use crate::common::TestFolder;

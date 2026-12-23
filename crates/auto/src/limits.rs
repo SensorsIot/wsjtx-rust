@@ -1,6 +1,6 @@
-//! The values of WstxAuto.
+//! The values of WsjtRustAuto.
 
-/// WstxAuto::MoveOffLimits.
+/// WsjtRustAuto::MoveOffLimits.
 pub mod move_off_limits {
     /// clearlyHeardDb.
     pub const CLEARLY_HEARD_DB: i32 = -5;

@@ -1,7 +1,7 @@
 //! The Cabrillo file of a contest's QSOs ('CL-010-21'), as WSJT-X's Export Cabrillo writes it.
 
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_settings::CabrilloHeader;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_settings::CabrilloHeader;
 
 use crate::dates;
 use crate::kept::ContestSelection;

@@ -21,8 +21,8 @@ const ON_THE_CABLE: &str = "hears the tone of the FT-8 Band Simulator on CABLE";
 use common::cables::{id_of, peak_of, samples_of, within_1_db, CABLE_OUT};
 use common::shack::{Setup, World, A};
 use common::{tester, TESTER_MS};
-use wstx_radiocontroller::{AudioCondition, WindowsAudio};
-use wstx_settings::AudioDirection;
+use wsjt_rust_radiocontroller::{AudioCondition, WindowsAudio};
+use wsjt_rust_settings::AudioDirection;
 
 const TONE_HZ: f64 = 1000.0;
 const TONE_DBFS: f64 = -24.0;

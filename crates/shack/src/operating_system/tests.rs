@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
+use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, SendMessageW};
 
 use super::*;
 
@@ -15,7 +15,7 @@ impl Folder {
     fn new() -> Self {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
         let folder = std::env::temp_dir().join(format!(
-            "wstx-shack-{}-{}",
+            "wsjt-rust-shack-{}-{}",
             std::process::id(),
             NUMBER.fetch_add(1, Ordering::Relaxed)
         ));
@@ -71,6 +71,20 @@ fn the_end_of_the_session_waits_for_the_shack() {
 }
 
 #[test]
+fn a_close_request_leaves_the_window_which_goes_only_with_its_session() {
+    let pc_session = OperatingSystemPcSession::new();
+    let window = pc_session.window.expect("the PC gives a window");
+    // SAFETY: IsWindow takes any handle.
+    let is_there = || unsafe { IsWindow(window as HWND) } != 0;
+    // SAFETY: the window lives until `pc_session` is dropped, and the message carries no pointer.
+    unsafe { SendMessageW(window as HWND, WM_CLOSE, 0, 0) };
+    assert!(is_there());
+    assert!(!pc_session.ends());
+    drop(pc_session);
+    assert!(!is_there());
+}
+
+#[test]
 fn a_session_dropped_ends_its_thread_also_twice_in_one_process() {
     drop(OperatingSystemPcSession::new());
     let again = OperatingSystemPcSession::new();
@@ -120,7 +134,7 @@ fn a_registered_path_is_read_in_any_language() {
 
 #[test]
 fn a_program_the_pc_has_not_is_an_error() {
-    let started = OperatingSystemStartProgram.start("wstx-no-such-program", &[]);
+    let started = OperatingSystemStartProgram.start("wsjt-rust-no-such-program", &[]);
     assert_eq!(
         started.map_err(|error| error.kind()),
         Err(io::ErrorKind::NotFound)
@@ -130,7 +144,7 @@ fn a_program_the_pc_has_not_is_an_error() {
 #[test]
 fn the_read_error_names_the_file() {
     assert_eq!(
-        read_error_text(Path::new(r"C:\log\wstx_log.adi")),
-        r"Log file read error · C:\log\wstx_log.adi"
+        read_error_text(Path::new(r"C:\log\wsjt-rust_log.adi")),
+        r"Log file read error · C:\log\wsjt-rust_log.adi"
     );
 }

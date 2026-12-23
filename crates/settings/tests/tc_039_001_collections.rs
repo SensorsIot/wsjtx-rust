@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 use SettingsCollection as Coll;
 use StationLetter::{A, B};

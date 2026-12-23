@@ -24,7 +24,7 @@
 
 const eventOf = (element, name, bubbles, detail) => {
   const Event = element.ownerDocument.defaultView?.CustomEvent ?? CustomEvent;
-  return new Event(`wstx-${name}`, { bubbles, detail });
+  return new Event(`wsjt-rust-${name}`, { bubbles, detail });
 };
 
 /** Asks what holds the element.
@@ -37,7 +37,7 @@ export function ask(element, name, detail = {}) {
 
 /** Answers what an element inside this one asks. */
 export function answerTo(element, name, give) {
-  element.addEventListener(`wstx-${name}`, (event) => {
+  element.addEventListener(`wsjt-rust-${name}`, (event) => {
     event.stopPropagation();
     event.detail.answer = give(event.detail);
   });
@@ -50,7 +50,7 @@ export function tell(place, name, detail) {
 
 /** Hears what the UI in this place is told. */
 export function hear(place, name, take) {
-  place.addEventListener(`wstx-${name}`, (event) => {
+  place.addEventListener(`wsjt-rust-${name}`, (event) => {
     if (event.target === place) take(event.detail);
   });
 }
@@ -87,14 +87,14 @@ export function setText(element, text) {
 
 /** Gives a control its help, what it does and when; its title shows it on hover. */
 export function setHelp(control, help) {
-  control.wstxHelp = help;
+  control.wsjtRustHelp = help;
   if (!control.disabled) setMark(control, "title", help);
 }
 
 /** Disables a control with the reason as its help, or enables it at null. */
 export function setDisabled(control, reason) {
   control.disabled = reason !== null;
-  setMark(control, "title", reason ?? control.wstxHelp);
+  setMark(control, "title", reason ?? control.wsjtRustHelp);
 }
 
 /** Builds a button.
@@ -117,8 +117,8 @@ export function button(document, label, help, attributes, press) {
  *   `off` is why a choice cannot be taken */
 export function setChoices(select, choices) {
   const signature = JSON.stringify(choices);
-  if (select.wstxChoices === signature) return;
-  select.wstxChoices = signature;
+  if (select.wsjtRustChoices === signature) return;
+  select.wsjtRustChoices = signature;
   const document = select.ownerDocument;
   const groups = new Map();
   select.replaceChildren();
@@ -165,7 +165,7 @@ export const NOT_KNOWN = "not known";
  * @param {{key: string, content: unknown, build: () => HTMLElement}[]} rows a row is built again
  *   only when its content differs */
 export function setRows(place, rows) {
-  const known = (place.wstxRows ??= new Map());
+  const known = (place.wsjtRustRows ??= new Map());
   const next = new Map();
   let at = place.firstChild;
   for (const row of rows) {
@@ -188,7 +188,7 @@ export function setRows(place, rows) {
   for (const [key, entry] of known) {
     if (!next.has(key)) entry.element.remove();
   }
-  place.wstxRows = next;
+  place.wsjtRustRows = next;
 }
 
 /** Opens an overlay over a UI and puts the focus into it.
@@ -228,7 +228,7 @@ export function openOverlay(layer, with_, content) {
       if (before?.isConnected) before.focus();
     },
   };
-  overlay.wstxClose = handle.close;
+  overlay.wsjtRustClose = handle.close;
   if (with_.title !== undefined) {
     const head = make(
       document,
@@ -259,7 +259,7 @@ export function closeByEscape(document) {
     if (event.key !== "Escape") return;
     const open = [...document.querySelectorAll("[data-overlay]")];
     const last = open.filter((overlay) => overlay.matches("[data-question]")).pop() ?? open.pop();
-    last?.wstxClose?.();
+    last?.wsjtRustClose?.();
   };
   document.addEventListener("keydown", listener);
   return () => document.removeEventListener("keydown", listener);
