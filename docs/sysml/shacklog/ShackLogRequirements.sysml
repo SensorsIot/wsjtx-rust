@@ -416,7 +416,7 @@ package WsjtRustShackLogRequirements {
             what = "where the ADIF file of an upload stands on the PC; it is removed at each end "
                 + "of the upload named above, a file not written whole among them";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {

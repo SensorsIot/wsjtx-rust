@@ -1202,7 +1202,7 @@ package WsjtRustUIRequirements {
             what = "the wording of the texts about the end of the shack that are not quoted, as "
                 + "long as each says that the server stops, and the help of No that it goes on";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
