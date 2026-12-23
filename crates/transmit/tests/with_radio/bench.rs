@@ -10,14 +10,14 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
-use wstx_hamlib::LinkedHamlib;
-use wstx_qso::{Message, PeriodParity, TransmissionStarted};
-use wstx_radiocontroller::{
+use wsjt_rust_hamlib::LinkedHamlib;
+use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
+use wsjt_rust_radiocontroller::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, RegisteredRig,
     SplitOperation, WindowsAudio,
 };
-use wstx_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
-use wstx_transmit::*;
+use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
+use wsjt_rust_transmit::*;
 
 use crate::ear::Ear;
 use crate::world::radio::COM4;
@@ -30,8 +30,8 @@ pub const ON_THE_CABLE: &str = "hears the transmitted audio on the virtual cable
 pub const PREPARE: &str =
     "inconclusive: prepare the IC-7300 simulator on COM5 of the com0com pair \
     COM4/COM5 at 115200 baud, with an SWR near 1; a virtual audio cable at 48 kHz; and the \
-    AudioEndpoint ids of its two ends: WSTX_TEST_CABLE_PLAY, to which the product plays, and \
-    WSTX_TEST_CABLE_RECORD, from which the test records";
+    AudioEndpoint ids of its two ends: WSJT_RUST_TEST_CABLE_PLAY, to which the product plays, and \
+    WSJT_RUST_TEST_CABLE_RECORD, from which the test records";
 
 fn prepared(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{PREPARE}. Missing: {name}"))
@@ -128,7 +128,7 @@ impl QsoSeam for End {
 }
 
 impl ReceiveSeam for End {
-    fn packed_text(&mut self, _: wstx_receive::PackedText) {}
+    fn packed_text(&mut self, _: wsjt_rust_receive::PackedText) {}
 }
 
 impl RxFrequencySeam for End {
@@ -155,8 +155,8 @@ impl Bench {
     /// its Tx offset as given, and the cable silent.
     #[track_caller]
     pub fn new(split: SplitOperation, tx_offset_hz: i64) -> Bench {
-        let play = prepared("WSTX_TEST_CABLE_PLAY");
-        let ear = Ear::at(&prepared("WSTX_TEST_CABLE_RECORD"));
+        let play = prepared("WSJT_RUST_TEST_CABLE_PLAY");
+        let ear = Ear::at(&prepared("WSJT_RUST_TEST_CABLE_RECORD"));
         let mut setup = Setup::cat().direct().with(|s| {
             s.split = split;
             s.output_audio_endpoint = Some(play);
@@ -185,7 +185,7 @@ impl Bench {
                 transmitter_twin: Box::new(to_twin.clone()),
                 rx_frequency: Box::new(to_twin.clone()),
             },
-            wstx_settings::OperatingMode::Ft8,
+            wsjt_rust_settings::OperatingMode::Ft8,
             Some(tx_offset_hz),
         );
         let mut b = Bench {

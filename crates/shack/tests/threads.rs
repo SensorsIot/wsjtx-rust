@@ -1,7 +1,7 @@
 //! DetailTest: what goes between the threads of the shack can go between threads.
 
-use wstx_settings::SettingsValues;
-use wstx_shack::{
+use wsjt_rust_settings::SettingsValues;
+use wsjt_rust_shack::{
     LogEvent, OperatorLink, Published, RadioEvent, ShackEvent, StationEvent, TransmitValues,
     UiChange,
 };

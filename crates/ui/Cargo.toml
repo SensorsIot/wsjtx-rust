@@ -1,5 +1,5 @@
 [package]
-name = "wstx-ui"
+name = "wsjt-rust-ui"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -8,17 +8,17 @@ publish = false
 [dependencies]
 # The values and the items the UIs take from these parts, and the requests they give them; from the
 # settings also the JSON they are written in.
-wstx-auto = { path = "../auto" }
-wstx-bandpicture = { path = "../bandpicture" }
-wstx-manualselector = { path = "../manualselector" }
-wstx-qso = { path = "../qso" }
-wstx-radiocontroller = { path = "../radiocontroller" }
-wstx-ranking = { path = "../ranking" }
-wstx-receive = { path = "../receive" }
-wstx-settings = { path = "../settings" }
-wstx-shacklog = { path = "../shacklog" }
-wstx-shacktime = { path = "../shacktime" }
-wstx-transmit = { path = "../transmit" }
+wsjt-rust-auto = { path = "../auto" }
+wsjt-rust-bandpicture = { path = "../bandpicture" }
+wsjt-rust-manualselector = { path = "../manualselector" }
+wsjt-rust-qso = { path = "../qso" }
+wsjt-rust-radiocontroller = { path = "../radiocontroller" }
+wsjt-rust-ranking = { path = "../ranking" }
+wsjt-rust-receive = { path = "../receive" }
+wsjt-rust-settings = { path = "../settings" }
+wsjt-rust-shacklog = { path = "../shacklog" }
+wsjt-rust-shacktime = { path = "../shacktime" }
+wsjt-rust-transmit = { path = "../transmit" }
 
 # The page tests start the browser in a Job Object, so that it ends with the test process however
 # that ends (tests/page/browser.rs, also used by the shack's tests).

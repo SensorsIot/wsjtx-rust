@@ -1,18 +1,18 @@
-package WstxAuto {
+package WsjtRustAuto {
     doc /* Auto. */
     private import ScalarValues::*;
     private import WstxMarks::*;
-    private import WstxQSO::StartPort;
-    private import WstxQSO::PeriodParity;
-    private import WstxQSO::TxChoice;
-    private import WstxQSO::FreeSlotChoiceLimits;
-    private import WstxQSO::QSO::Activity;
-    private import WstxSettings::SettingsPort;
-    private import WstxSettings::OperatingStrategy;
-    private import WstxSettings::OperatingMode;
-    private import WstxReceive::FreeSlotsPort;
-    private import WstxTransmit::TxOffsetPort;
-    private import WstxRanking::RankedListPort;
+    private import WsjtRustQSO::StartPort;
+    private import WsjtRustQSO::PeriodParity;
+    private import WsjtRustQSO::TxChoice;
+    private import WsjtRustQSO::FreeSlotChoiceLimits;
+    private import WsjtRustQSO::QSO::Activity;
+    private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustSettings::OperatingStrategy;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustReceive::FreeSlotsPort;
+    private import WsjtRustTransmit::TxOffsetPort;
+    private import WsjtRustRanking::RankedListPort;
 
     part def Auto {
         @ImplementedIn {

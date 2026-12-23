@@ -4,9 +4,9 @@
 mod common;
 
 use common::*;
-use wstx_bandpicture::DecodedMessage;
-use wstx_qso::DialogueEntry;
-use wstx_settings::SettingChange;
+use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_qso::DialogueEntry;
+use wsjt_rust_settings::SettingChange;
 
 // Proves: TC-007-001-P
 #[test]

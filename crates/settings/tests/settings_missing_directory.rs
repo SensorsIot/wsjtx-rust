@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use common::files::*;
 use common::json::{quoted, Json};
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 /// How a named directory is missing at a start.
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -1,19 +1,19 @@
-package WstxRankingRequirements {
+package WsjtRustRankingRequirements {
     doc /* The rules of ranking and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
-    private import WstxSettings::WorkedBeforeScope;
-    private import WstxSettings::WorkedBeforeBasis;
-    private import WstxSettings::DuplicateQSORule;
-    private import WstxSettings::PointsRule;
-    private import WstxSettings::MultiplierRule;
-    private import WstxSettings::CountedModes;
-    private import WstxSettings::RegionKind;
-    private import WstxSettings::WindowKind;
-    private import WstxRanking::WorkedBeforeResult;
+    private import WsjtRustSettings::WorkedBeforeScope;
+    private import WsjtRustSettings::WorkedBeforeBasis;
+    private import WsjtRustSettings::DuplicateQSORule;
+    private import WsjtRustSettings::PointsRule;
+    private import WsjtRustSettings::MultiplierRule;
+    private import WsjtRustSettings::CountedModes;
+    private import WsjtRustSettings::RegionKind;
+    private import WsjtRustSettings::WindowKind;
+    private import WsjtRustRanking::WorkedBeforeResult;
 
     requirement <'CL-039-02'> 'The decoded messages of a period ranked' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST keep the decoded messages of each period
              ranked under the contest selected for the shack (settingsPort.selectedContest) while
              there is one, else under the station's operating strategy (selectedStrategy), one
@@ -69,16 +69,16 @@ package WstxRankingRequirements {
         require 'CL-055-02' { in :>> ranking = ranking; }
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     metadata noOtherStationWhy : CoderChoice about 'CL-039-02',
-        WstxRanking::WhyText::noOtherStation {
+        WsjtRustRanking::WhyText::noOtherStation {
         what = "the why of a RankedMessage whose decoded message names no other station";
     }
 
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def EvaluationTrigger { enum periodDecodedGiven; enum setsChanged; }
         enum def SelectionKind { enum strategySelected; enum contestSelected; }
@@ -142,7 +142,7 @@ package WstxRankingRequirements {
     requirement <'CL-097-02'>
     'Ranked only on the operating strategy\'s bands and through every line of its filter'
     {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking evaluates a decoded message under a selected operating strategy, it
              MUST give it a rank only on the strategy's bands, and there only when it can be
              called as a wanted one, or when it passes every line asked of it, and else name in
@@ -228,20 +228,20 @@ package WstxRankingRequirements {
                 + "replies by itself to no station that calls it, which "
                 + "callingStationsFirst off follows";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
-        WstxRanking::WhyText::newText, WstxRanking::WhyText::thingSeparator,
-        WstxRanking::WhyText::onText, WstxRanking::WorkedBeforeThingNames,
-        WstxRanking::OperatingModeNames {
+        WsjtRustRanking::WhyText::newText, WsjtRustRanking::WhyText::thingSeparator,
+        WsjtRustRanking::WhyText::onText, WsjtRustRanking::WorkedBeforeThingNames,
+        WsjtRustRanking::OperatingModeNames {
         what = "the words and separators of a candidate's why";
     }
 
     verification <'TC-039-030'>
     'A decoded message ranked only on the operating strategy\'s bands and through every filter line'
     {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def MessageUnderStrategy {
             enum aCQ; enum callsOwnCallsign;
@@ -324,7 +324,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking has the RankedMessages of an evaluation under a selected operating
              strategy, it MUST order them by the criteria of the strategy, the ranked ones first
              and then the others, each next key breaking a tie of the keys before, the order of
@@ -397,7 +397,7 @@ package WstxRankingRequirements {
     verification <'TC-097-008'>
     'The RankedMessages ordered by the operating strategy\'s criteria'
     {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def FirstCriterion {
             enum mostWanted;
@@ -438,7 +438,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-042-01'> 'What of a station is not WorkedBefore' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking evaluates an other station under a selected operating strategy, it
              MUST judge for which WorkedBeforeThing of the station not WorkedBefore is true from
              what the shack log says has been worked and confirmed, and claim not WorkedBefore of
@@ -461,7 +461,7 @@ package WstxRankingRequirements {
     }
 
     verification <'TC-042-001'> 'Each key WorkedBefore or not, by scope and basis' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def WorkedBeforeThingChecked {
             enum dxccChecked; enum callsignChecked; enum gridChecked; enum prefixChecked;
@@ -486,7 +486,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-039-03'> 'A CQ that is not for the station greyed' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking evaluates a CQ, ranking MUST judge whether its CQ directive leaves the
              station out, under every operating strategy and contest, and then mark it grey
              without a rank.
@@ -512,7 +512,7 @@ package WstxRankingRequirements {
     }
 
     verification <'TC-039-002'> 'Directed CQs and the station\'s continent' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def CQDirectiveCarried {
             enum noDirective; enum dx; enum shackWord; enum rankingKeysWord;
@@ -544,7 +544,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-039-33'> 'The station\'s continent kept' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST keep the station's continent, from the
              shack's setting, else from the shack's callsign, else from the shack's grid locator
              (ownContinent).
@@ -558,7 +558,7 @@ package WstxRankingRequirements {
     }
 
     verification <'TC-039-058'> 'The station\'s continent kept and given' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def ContinentSource {
             enum continentSet; enum ofCallsign; enum ofGrid; enum continentUnknown;
@@ -580,7 +580,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-055-02'> 'What ranking adds to each decoded message' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST give Band Activity, for each decoded
              message whose other station it can name, a RankedMessage, two for a DXpedition
              message (CL-039-02), with the station's DXCCEntity, for which WorkedBeforeThing of
@@ -653,7 +653,7 @@ package WstxRankingRequirements {
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def OtherStationForm {
             enum standardCallsign; enum nonstandardCallsign;
@@ -732,7 +732,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-010-13'> 'What has been worked' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST find, at each evaluation, from the shack
              log's records and the CountryFile as they are then, what has been worked and what is
              confirmed in the window it ranks by (worked set).
@@ -783,7 +783,7 @@ package WstxRankingRequirements {
     }
 
     verification <'TC-011-003'> 'What has been worked and confirmed, per window' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def RecordKind {
             enum confirmed; enum unconfirmed; enum withoutBand; enum withoutGrid;
@@ -807,7 +807,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-039-10'> 'The Most Wanted rank of a DXCCEntity' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking orders stations by the criterion mostWanted, it MUST give each
              station's DXCCEntity its Most Wanted rank from the MostWantedList the settings
              hold (settingsPort.mostWantedListInUse).
@@ -820,7 +820,7 @@ package WstxRankingRequirements {
     }
 
     verification <'TC-039-031'> 'The Most Wanted rank of a DXCCEntity by its ADIF number' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def MostWantedDXCCEntity { enum onList; enum notRanked; }
         in listGiven : Boolean default true { ref :> ranking.settingsPort.mostWantedListInUse; }
@@ -836,7 +836,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-042-02'> 'The ignore list' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* When the operator or an agent puts an entry on the ignore list, takes one off or
              clears the list (IgnoreCommand, ClearIgnoreList via rankingPort), ranking MUST change
              the list as asked, holding that one list until the shack ends (ignoreList).
@@ -860,7 +860,7 @@ package WstxRankingRequirements {
     }
 
     verification <'TC-042-002'> 'Entries put on and taken off' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def IgnoreTrigger {
             enum ignoreOn; enum ignoreAgain; enum ignoreOff; enum ignoreOffUnlisted; enum clearList;
@@ -872,7 +872,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-042-09'> 'An ignored station ranked by no operating strategy' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* In each evaluation it makes, ranking MUST give no rank to an other station whose
              callsign an entry of the ignore list (CL-042-02) matches.
              An entry matches a callsign when it matches the whole callsign: "*" stands for any
@@ -890,7 +890,7 @@ package WstxRankingRequirements {
     }
 
     verification <'TC-042-008'> 'The stations an entry matches' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def EntryForm {
             enum exactCallsign; enum starPattern; enum questionPattern; enum exactAndPattern;
@@ -905,7 +905,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-124-02'> 'A wanted station ranked first' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* In each evaluation it makes, ranking MUST give a wanted station whose decoded
              message can be called, and under a contest is on the rankingKeys' bands while they
              have bands, a rank before every station that is not wanted, under every operating
@@ -932,11 +932,11 @@ package WstxRankingRequirements {
              first in the order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-124-001'> 'A wanted station ranked first while it can be called' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def WantedEntryForm { enum exactCallsign; enum pattern; enum exactAndPattern; }
         enum def WantedMessage {
@@ -988,7 +988,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST report each exact entry of the wanted list
              with whose callsign a QSO that ends at or after the entry's addedUTCMs is logged,
              on any band and in any OperatingMode, so that the settings take the entry off the
@@ -1007,11 +1007,11 @@ package WstxRankingRequirements {
              halts being wanted by CL-124-02. */
         @CoderChoice { what = "the occasions on which ranking gives WantedWorked"; }
         require 'CL-010-13' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-124-002'> 'A worked exact entry reported, a pattern kept' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def WorkedEntry {
             enum exactWorked; enum exactWorkedBeforeAdded; enum exactWorkedWithSuffix;
@@ -1041,7 +1041,7 @@ package WstxRankingRequirements {
     requirement <'CL-042-04'>
     'An OperatorAlert for each newly ranked station, a ring for each call'
     {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST record one OperatorAlert for each other
              station of a newly decoded message that the selection ranks as wanted, and for each
              ranked candidate the selection asks for, once for a callsign and band within the
@@ -1094,11 +1094,11 @@ package WstxRankingRequirements {
         @CoderChoice { what = "which recorded OperatorAlerts the dedupe time counts, and how"; }
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-042-006'> 'OperatorAlerts recorded, kept and cleared' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def AlertSelection {
             enum strategyWithSound; enum soundOff; enum contestNewMultiplier;
@@ -1167,7 +1167,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-063-09'> 'The QSOs of the selected contest counted by its rules' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active under a selected contest, ranking MUST keep the QSOs
              logged under the contest since its selection counted by the rules of the contest,
              each station once as its DuplicateQSORule says, and tell the QSOs, the Multipliers,
@@ -1220,11 +1220,11 @@ package WstxRankingRequirements {
                 + "('CL-010-23'), and each contest counts its duplicate QSOs by its own "
                 + "DuplicateQSORule, the rule of 'CL-063-09'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-063-005'> 'The tally of the selected contest' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def ContestRecord {
             enum sinceSelection; enum beforeSelection; enum otherContest; enum otherStation;
@@ -1246,7 +1246,7 @@ package WstxRankingRequirements {
     }
 
     requirement <'CL-063-04'> 'A contest\'s stations ranked by what they are worth' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking evaluates decoded messages under a selected contest, it MUST give a
              rank only to a station that can be called in the contest and is no duplicate QSO, or
              that can be called as a wanted one, and order those stations by whether a QSO with
@@ -1312,11 +1312,11 @@ package WstxRankingRequirements {
                 + "the station ranks every station that can be called, a new Multiplier before "
                 + "none and then by the points, the rule of 'CL-063-04'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-063-006'> 'The RankedMessages and their order under a contest' {
-        subject ranking : WstxRanking::Ranking;
+        subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def ContestMessage {
             enum aCQ; enum callsOwnCallsign;

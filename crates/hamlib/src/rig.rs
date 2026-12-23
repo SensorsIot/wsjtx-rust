@@ -6,11 +6,11 @@ use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     ExchangeFailure, FrequencyRange, HamlibAnswer, HamlibExchange, Meter, RadioAbility, RadioMode,
     RegisteredRig, RigCapabilities, RigModel, Sideband,
 };
-use wstx_settings::HamlibRig;
+use wsjt_rust_settings::HamlibRig;
 
 use crate::exchange_end;
 use crate::ffi;
@@ -57,9 +57,9 @@ fn registered_rig(model: u32) -> Option<RegisteredRig> {
                 model_name: text(ffi::rig_get_caps_cptr(model, ffi::CAPS_MODEL_NAME)),
                 on_serial_port: port_type(model) == ffi::PORT_SERIAL,
             },
-            lowest_serial_rate: i64::from(ffi::wstx_caps_rate_min(caps)),
-            highest_serial_rate: i64::from(ffi::wstx_caps_rate_max(caps)),
-            timeout_ms: i64::from(ffi::wstx_caps_timeout(caps)),
+            lowest_serial_rate: i64::from(ffi::wsjt_rust_caps_rate_min(caps)),
+            highest_serial_rate: i64::from(ffi::wsjt_rust_caps_rate_max(caps)),
+            timeout_ms: i64::from(ffi::wsjt_rust_caps_timeout(caps)),
         })
     }
 }
@@ -357,7 +357,7 @@ impl OpenRig {
                 }
             }
             // SAFETY: `caps` is the static capabilities of the model.
-            filter_modes = unsafe { ffi::wstx_caps_filter_modes(caps) };
+            filter_modes = unsafe { ffi::wsjt_rust_caps_filter_modes(caps) };
         }
         let [rx_1, tx_1, rx_2, tx_2] = lists;
         RigCapabilities {
@@ -450,7 +450,8 @@ fn ranges(
         let (mut low, mut high, mut modes) = (0.0, 0.0, 0);
         // SAFETY: `caps` is the static capabilities of a registered model; the shim checks the
         // list and the index and writes to three locals.
-        let there = unsafe { ffi::wstx_caps_range(caps, list, i, &mut low, &mut high, &mut modes) };
+        let there =
+            unsafe { ffi::wsjt_rust_caps_range(caps, list, i, &mut low, &mut high, &mut modes) };
         (there != 0).then(|| {
             let range = FrequencyRange {
                 low_hz: low.round() as i64,

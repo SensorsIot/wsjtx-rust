@@ -3,9 +3,9 @@
 //! templates in as the requirement says and compares.
 
 use crate::prelude::*;
-use wstx_radiocontroller::{AudioCondition, HaltCause};
-use wstx_shacklog::{UDPCondition, UDPTargetCondition};
-use wstx_transmit::TransmissionRefusal;
+use wsjt_rust_radiocontroller::{AudioCondition, HaltCause};
+use wsjt_rust_shacklog::{UDPCondition, UDPTargetCondition};
+use wsjt_rust_transmit::TransmissionRefusal;
 
 /// An entry of station A's controls.
 fn station_entry(name: &str) -> String {
@@ -229,7 +229,7 @@ fn more_entries_than_the_block_holds_scroll_inside_and_never_move_the_controls()
     assert_eq!(page.count(&station_entry("external_log_failed")), 30);
     assert_eq!(place(&mut page, &cq), before, "the controls stay");
     let scrolls = page.eval(&format!(
-        "(() => {{ const part = __wstx.one({}); let e = __wstx.one({}).parentElement; \
+        "(() => {{ const part = __wsjtRust.one({}); let e = __wsjtRust.one({}).parentElement; \
          while (e && e !== part) {{ const s = getComputedStyle(e).overflowY; \
          if ((s === 'auto' || s === 'scroll') && e.scrollHeight > e.clientHeight) return true; \
          e = e.parentElement; }} return false; }})()",

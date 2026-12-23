@@ -1,9 +1,9 @@
-package WstxShackTime {
+package WsjtRustShackTime {
     doc /* The shack time. */
     private import ScalarValues::Integer;
     private import ScalarValues::Boolean;
     private import WstxMarks::ImplementedIn;
-    private import WstxPCClock::PCTimePort;
+    private import WsjtRustPCClock::PCTimePort;
 
     part def ShackTime {
         @ImplementedIn {

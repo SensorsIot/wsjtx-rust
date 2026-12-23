@@ -1,4 +1,4 @@
-package WstxTransmit {
+package WsjtRustTransmit {
     doc /* A station's transmit. */
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
@@ -7,11 +7,11 @@ package WstxTransmit {
     private import SequenceFunctions::isEmpty;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
-    private import WstxReceive::HashedCallsignsPort;
-    private import WstxSettings::OperatingMode;
-    private import WstxQSO::MessageToSendPort;
-    private import WstxShackTime::TxBeginPort;
-    private import WstxBandPicture::Message;
+    private import WsjtRustReceive::HashedCallsignsPort;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustQSO::MessageToSendPort;
+    private import WsjtRustShackTime::TxBeginPort;
+    private import WsjtRustBandPicture::Message;
 
     part def Transmit {
         @ImplementedIn {

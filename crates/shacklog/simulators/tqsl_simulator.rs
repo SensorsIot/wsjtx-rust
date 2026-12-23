@@ -1,5 +1,5 @@
 //! The TQSL simulator: a program the tests of the shack log run in place of ARRL's TQSL
-//! (WstxShackLog::LoTWUploadLink, 'CL-010-33'). It records and never judges; it uploads nothing
+//! (WsjtRustShackLog::LoTWUploadLink, 'CL-010-33'). It records and never judges; it uploads nothing
 //! and opens no network connection. The product never runs it, and no installation carries it.
 //!
 //! A test copies it as `tqsl.exe` into a folder of its own and writes the control file

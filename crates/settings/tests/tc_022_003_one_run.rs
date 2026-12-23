@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 /// A run that changes every part through the settings' own requests; its files.
 fn run_that_keeps_every_part() -> (Bench, SettingsValues) {

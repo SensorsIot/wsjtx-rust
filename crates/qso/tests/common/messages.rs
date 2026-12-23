@@ -1,8 +1,8 @@
 //! Decoded messages as receive gives them, with the fields of their family
-//! (WstxBandPicture::DecodedMessage). Period, SNR and frequency are the test's; a message starts
-//! with SNR and HZ, and the Bench gives it its period.
+//! (WsjtRustBandPicture::DecodedMessage). Period, SNR and frequency are the test's; a message
+//! starts with SNR and HZ, and the Bench gives it its period.
 
-use wstx_bandpicture::*;
+use wsjt_rust_bandpicture::*;
 
 use super::{HIS, OWN};
 

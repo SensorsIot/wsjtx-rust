@@ -1,7 +1,7 @@
-package WstxPCClock {
+package WsjtRustPCClock {
     doc /* The clock of the PC the shack runs on. */
     private import ScalarValues::Integer;
-    private import WstxCarriers::OperatingSystem;
+    private import WsjtRustCarriers::OperatingSystem;
 
     part def PCClock {
         port pcTimePort : PCTimePort;

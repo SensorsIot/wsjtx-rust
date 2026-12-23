@@ -22,7 +22,7 @@ const NO_WINDOW: u32 = 0x0800_0000;
 const READ_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-Add-Type -Namespace Wstx -Name Nodes -MemberDefinition @'
+Add-Type -Namespace WsjtRust -Name Nodes -MemberDefinition @'
 [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
 public static extern int CM_Locate_DevNodeW(out uint node, string id, int flags);
 [DllImport("cfgmgr32.dll")]
@@ -33,13 +33,13 @@ public static extern int CM_Get_Device_IDW(uint node, System.Text.StringBuilder 
 $tab = [string][char]9
 function Chain([string]$id) {
     [uint32]$node = 0
-    if ([Wstx.Nodes]::CM_Locate_DevNodeW([ref]$node, $id, 0) -ne 0) { return }
+    if ([WsjtRust.Nodes]::CM_Locate_DevNodeW([ref]$node, $id, 0) -ne 0) { return }
     do {
         $text = New-Object System.Text.StringBuilder 201
-        if ([Wstx.Nodes]::CM_Get_Device_IDW($node, $text, $text.Capacity, 0) -ne 0) { return }
+        if ([WsjtRust.Nodes]::CM_Get_Device_IDW($node, $text, $text.Capacity, 0) -ne 0) { return }
         $text.ToString()
         [uint32]$above = 0
-        $more = [Wstx.Nodes]::CM_Get_Parent([ref]$above, $node, 0) -eq 0
+        $more = [WsjtRust.Nodes]::CM_Get_Parent([ref]$above, $node, 0) -eq 0
         $node = $above
     } while ($more)
 }

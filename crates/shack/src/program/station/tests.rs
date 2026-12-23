@@ -2,10 +2,10 @@
 
 use std::sync::mpsc::{channel, Receiver};
 
-use wstx_qso::{HaltQSO, StartCQ};
-use wstx_radiocontroller::HaltCause;
-use wstx_transmit::{FindLevel, SetTune};
-use wstx_ui::{ActAnswer, SetAuto, StationAct};
+use wsjt_rust_qso::{HaltQSO, StartCQ};
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_transmit::{FindLevel, SetTune};
+use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct};
 
 use super::{drop_halted, halts_first};
 use crate::threads::StationEvent;

@@ -1,4 +1,4 @@
-//! WstxBandPicture::PSKSpotLink: the session with the broker of PSK Reporter's spots.
+//! WsjtRustBandPicture::PSKSpotLink: the session with the broker of PSK Reporter's spots.
 
 use std::collections::{HashMap, VecDeque};
 use std::io;
@@ -21,8 +21,8 @@ use crate::seams::{
     RootCertificate,
 };
 
-/// WstxBandPicture::PSKSpotLink ('CL-039-27'), the filler of PskSpotsSeam. Each band picture has
-/// one of its own.
+/// WsjtRustBandPicture::PSKSpotLink ('CL-039-27'), the filler of PskSpotsSeam. Each band picture
+/// has one of its own.
 pub struct PSKSpotLink {
     name_resolution: Arc<dyn NameResolutionSeam>,
     accepted_roots: Box<dyn AcceptedRootsSeam>,
@@ -471,14 +471,17 @@ fn broker(named: Option<&str>) -> (String, u16) {
 
 /// The client identifier of the CONNECT.
 fn client_id(inputs: &FeedInputs) -> String {
-    const CALLSIGN_CHARS: usize = 11;
+    const CALLSIGN_CHARS: usize = 7;
     let callsign: String = inputs
         .callsign
         .chars()
         .filter(char::is_ascii_alphanumeric)
         .take(CALLSIGN_CHARS)
         .collect();
-    format!("wstx{callsign}{}{}", inputs.shack_id, inputs.station_letter)
+    format!(
+        "wsjtrust{callsign}{}{}",
+        inputs.shack_id, inputs.station_letter
+    )
 }
 
 /// The filters of the subscriptions for the callsigns wanted.

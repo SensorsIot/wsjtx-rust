@@ -55,7 +55,10 @@ fn tab_reaches_each_control_with_the_focus_visible_and_enter_and_space_press_it(
         "Tab reaches Halt QSO"
     );
     page.key(Key::Space, 0);
-    page.wait("__wstx.records.posts.length == 2", "Space presses Halt QSO");
+    page.wait(
+        "__wsjtRust.records.posts.length == 2",
+        "Space presses Halt QSO",
+    );
     let posts = page.posts();
     assert_eq!(posts[1].name, "halt_qso");
     assert_eq!(posts.len(), 2);
@@ -159,4 +162,41 @@ fn no_other_key_gives_an_act_of_its_own() {
     }
     assert_eq!(snapshot(&mut page), before);
     page.assert_no_post();
+}
+
+/// What a key does on a row of Band Activity that has the focus: how often it asks the browser for
+/// the row's menu, and whether an overlay of the StationUI opens.
+fn on_a_row_with_the_focus(key: Key, modifiers: u32) -> (Json, bool) {
+    let mut page = with_period();
+    let row = a(&format!(
+        "{} {}",
+        part("band_activity"),
+        rows_of("received")
+    ));
+    assert!(tab_to(&mut page, &row), "Tab reaches a row");
+    page.eval(&format!(
+        "(() => {{ window.menus = 0; window.addEventListener('contextmenu', (event) => {{ \
+         if (event.target.closest({})) window.menus += 1; }}, true); }})()",
+        quoted(&row)
+    ));
+    page.key(key, modifiers);
+    page.assert_no_post();
+    (page.eval("window.menus"), page.exists(&a("[data-overlay]")))
+}
+
+/// The two keys by which a browser opens the menu of what has the focus, as the other button does.
+// Proves: TC-007-009-N
+// Factor: key=otherKey
+#[test]
+fn no_key_opens_the_choices_on_a_row() {
+    let found = [(Key::ContextMenu, 0), (Key::F10, 8)]
+        .map(|(key, modifiers)| (key, on_a_row_with_the_focus(key, modifiers)));
+    let asks_and_opens_nothing = (Json::Number("1".into()), false);
+    assert_eq!(
+        found,
+        [
+            (Key::ContextMenu, asks_and_opens_nothing.clone()),
+            (Key::F10, asks_and_opens_nothing),
+        ]
+    );
 }

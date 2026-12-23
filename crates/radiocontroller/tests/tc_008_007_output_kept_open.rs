@@ -4,8 +4,8 @@ mod common;
 
 use common::sound::{Opens, FLOAT_STEREO};
 use common::{Event, Setup, World, A, OUT};
-use wstx_radiocontroller::{reopen_wait, AudioOutputState, HaltCause, RadioNotReady};
-use wstx_transmit::TransmitterUse::{ForMessage, ForTune};
+use wsjt_rust_radiocontroller::{reopen_wait, AudioOutputState, HaltCause, RadioNotReady};
+use wsjt_rust_transmit::TransmitterUse::{ForMessage, ForTune};
 
 const OTHER: &str = "another output";
 const NONE: [&str; 0] = [];

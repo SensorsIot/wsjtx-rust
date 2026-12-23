@@ -1,4 +1,4 @@
-//! WstxBandPicture::BandPicture: the part, its CodeSeams filled, the items it takes and the
+//! WsjtRustBandPicture::BandPicture: the part, its CodeSeams filled, the items it takes and the
 //! values it gives.
 
 use std::sync::Arc;
@@ -20,8 +20,8 @@ use crate::seams::{
 };
 use crate::spots::{may_be_asked_for, KeptSpots};
 
-/// The ports, the bound attributes and the PC's means of WstxBandPicture::BandPicture, filled by
-/// the entry point.
+/// The ports, the bound attributes and the PC's means of WsjtRustBandPicture::BandPicture, filled
+/// by the entry point.
 pub struct BandPictureSeams {
     /// BandPicture::decodingPort, its attribute.
     pub receive: Box<dyn ReceiveSeam>,
@@ -50,7 +50,7 @@ pub struct BandPictureSeams {
     pub program_version: String,
 }
 
-/// WstxBandPicture::BandPicture. Each station has one of its own.
+/// WsjtRustBandPicture::BandPicture. Each station has one of its own.
 ///
 /// The entry point calls its operations one after the other, and none of them waits for the
 /// network. It calls `run` again and again, at most RUN_INTERVAL_MS apart, also while the
@@ -92,7 +92,7 @@ impl BandPicture {
     /// The longest time between two calls of `run`.
     pub const RUN_INTERVAL_MS: u64 = 100;
 
-    /// WstxBandPicture::BandPicture at the shack's start. It reaches the network in later calls
+    /// WsjtRustBandPicture::BandPicture at the shack's start. It reaches the network in later calls
     /// only.
     pub fn new(mut seams: BandPictureSeams) -> Self {
         let now = seams.shack_time.read();

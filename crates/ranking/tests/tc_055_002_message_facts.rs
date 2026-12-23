@@ -10,9 +10,9 @@ mod common;
 use std::collections::HashSet;
 
 use common::*;
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::settings::Continent;
-use wstx_ranking::{
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::settings::Continent;
+use wsjt_rust_ranking::{
     DXpeditionAddressee, Highlight, NotWorkedBeforeFlag as F, RankedMessage, SettingsAttribute,
     StationAttribute, WhyText, WorkedBeforeResult,
 };

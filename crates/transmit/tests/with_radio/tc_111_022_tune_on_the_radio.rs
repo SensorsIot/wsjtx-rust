@@ -3,8 +3,8 @@
 //! the tone reaches the cable before the radio reports that it transmits, and the tone lasts from
 //! that report until it is switched off.
 
-use wstx_radiocontroller::{split_rule, SplitOperation};
-use wstx_transmit::tune_tone;
+use wsjt_rust_radiocontroller::{split_rule, SplitOperation};
+use wsjt_rust_transmit::tune_tone;
 
 use crate::bench::{Bench, ON_THE_CABLE};
 use crate::ear::{first_chunk_off, keep_recording, sound, LEAST_SHARE, RATE_HZ};

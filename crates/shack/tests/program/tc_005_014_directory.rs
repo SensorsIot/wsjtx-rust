@@ -10,8 +10,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use wstx_settings::SettingChange;
-use wstx_shack::{link_traffic_log, program_directory, socket_protocol};
+use wsjt_rust_settings::SettingChange;
+use wsjt_rust_shack::{link_traffic_log, program_directory, socket_protocol};
 
 use super::tls;
 use crate::common::program::{kept_settings, taken, RadioSetup, Start, TestProgram};
@@ -19,7 +19,7 @@ use crate::common::web::{self, Request, Socket};
 use crate::common::TestFolder;
 
 const CHILD: &str = "tc_005_014_directory::the_shack_in_another_working_directory";
-const FOLDER: &str = "WSTX_TEST_PROGRAM_FOLDER";
+const FOLDER: &str = "WSJT_RUST_TEST_PROGRAM_FOLDER";
 
 /// Not a test of its own: the child of `the_program_uses_its_own_directory_whatever_the_working_
 /// directory`. It runs in the empty working directory and fails where the program does not use

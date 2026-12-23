@@ -15,7 +15,7 @@ impl Folder {
     fn new() -> Self {
         static NUMBER: AtomicU32 = AtomicU32::new(0);
         let folder = std::env::temp_dir().join(format!(
-            "wstx-shack-{}-{}",
+            "wsjt-rust-shack-{}-{}",
             std::process::id(),
             NUMBER.fetch_add(1, Ordering::Relaxed)
         ));
@@ -134,7 +134,7 @@ fn a_registered_path_is_read_in_any_language() {
 
 #[test]
 fn a_program_the_pc_has_not_is_an_error() {
-    let started = OperatingSystemStartProgram.start("wstx-no-such-program", &[]);
+    let started = OperatingSystemStartProgram.start("wsjt-rust-no-such-program", &[]);
     assert_eq!(
         started.map_err(|error| error.kind()),
         Err(io::ErrorKind::NotFound)
@@ -144,7 +144,7 @@ fn a_program_the_pc_has_not_is_an_error() {
 #[test]
 fn the_read_error_names_the_file() {
     assert_eq!(
-        read_error_text(Path::new(r"C:\log\wstx_log.adi")),
-        r"Log file read error · C:\log\wstx_log.adi"
+        read_error_text(Path::new(r"C:\log\wsjt-rust_log.adi")),
+        r"Log file read error · C:\log\wsjt-rust_log.adi"
     );
 }

@@ -25,8 +25,8 @@ use common::broker::{
     inconclusive, tls_front_of, topic_and_payload, TestRoots, Witness, TESTER_HANGS,
 };
 use common::*;
-use wstx_bandpicture::feed_session::BROKER_HOST;
-use wstx_bandpicture::*;
+use wsjt_rust_bandpicture::feed_session::BROKER_HOST;
+use wsjt_rust_bandpicture::*;
 
 const SIMULATOR: &str = "127.0.0.1:1883";
 /// The topics of the spot the tester is asked to publish.
@@ -79,7 +79,7 @@ fn reports(witness: &Witness) -> Vec<Option<i32>> {
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
     let simulator: SocketAddr = SIMULATOR.parse().expect("an address");
-    let witness = Witness::subscribe(simulator, "wstx-session-witness", ASKED_SPOT);
+    let witness = Witness::subscribe(simulator, "wsjt-rust-session-witness", ASKED_SPOT);
     let front = tls_front_of(simulator);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("now");
     let setup = Setup {

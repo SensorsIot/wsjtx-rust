@@ -15,8 +15,8 @@ use common::child;
 use common::corpus::{self, *};
 use common::model::number;
 use common::signal::*;
-use wstx_receive::DecodedMessage;
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::DecodedMessage;
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
 
 fn other(mode: OperatingMode) -> OperatingMode {
     match mode {

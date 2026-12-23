@@ -4,8 +4,8 @@
 //! written and is built so; if the question goes, these runs go with it.
 
 use crate::prelude::*;
-use wstx_settings::{RadioChoice, RadioKind, SaveShack, SettingChange};
-use wstx_ui::ShackAct;
+use wsjt_rust_settings::{RadioChoice, RadioKind, SaveShack, SettingChange};
+use wsjt_rust_ui::ShackAct;
 
 /// The IC-705, a radio of the list other than the one named.
 fn ic705() -> RadioChoice {
@@ -26,7 +26,7 @@ fn give_radio_list(page: &mut Page, radios: &[RadioChoice]) {
         ("v", Json::Number("1".into())),
         ("radio_list", Json::Array(list)),
     ]);
-    page.eval(&format!("__wstx.radioList = {}", body.text()));
+    page.eval(&format!("__wsjtRust.radioList = {}", body.text()));
 }
 
 /// The page of a shack with these values anew.

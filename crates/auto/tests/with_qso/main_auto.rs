@@ -1,7 +1,8 @@
 //! The tests of the part Auto, with the real QSO below it.
 //!
 //! They name the types of the QSO's neighbours, so the crate needs the dev-dependencies
-//! wstx-bandpicture, wstx-shacklog and wstx-shacktime and a [[test]] entry with this path.
+//! wsjt-rust-bandpicture, wsjt-rust-shacklog and wsjt-rust-shacktime and a [[test]] entry with this
+//! path.
 
 mod bench;
 mod of_ranking;

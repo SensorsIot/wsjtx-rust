@@ -1,18 +1,18 @@
-package WstxShackLog {
+package WsjtRustShackLog {
     doc /* The shack log. */
     private import ScalarValues::*;
     private import SequenceFunctions::size;
     private import WstxMarks::*;
-    private import WstxQSO::CompletedQSOPort;
-    private import WstxQSO::CompletedQSO;
-    private import WstxSettings::SettingsPort;
-    private import WstxShackTime::ShackTimePort;
-    private import WstxCarriers::UDP;
-    private import WstxCarriers::TQSL;
-    private import WstxBandPicture::StationReportsPort;
-    private import WstxBandPicture::StationDecode;
-    private import WstxBandPicture::DecodesCleared;
-    private import WstxBandPicture::StationStatus;
+    private import WsjtRustQSO::CompletedQSOPort;
+    private import WsjtRustQSO::CompletedQSO;
+    private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustShackTime::ShackTimePort;
+    private import WsjtRustCarriers::UDP;
+    private import WsjtRustCarriers::TQSL;
+    private import WsjtRustBandPicture::StationReportsPort;
+    private import WsjtRustBandPicture::StationDecode;
+    private import WsjtRustBandPicture::DecodesCleared;
+    private import WsjtRustBandPicture::StationStatus;
 
     part def ShackLog {
         @ImplementedIn {
@@ -106,6 +106,11 @@ package WstxShackLog {
         }
     }
 
+    attribute def LogFile {
+        doc /* The shack log's file in the settings' runDirectory ('CL-010-23'). */
+        attribute fileName : String = "wsjt-rust-shacklog.adi";
+    }
+
     port def WorkedBeforePort {
         doc /* Written from the shack log's side: its records go out. Ranking uses the
                conjugate. */
@@ -124,9 +129,9 @@ package WstxShackLog {
         @DiffersFromSource {
             what = "WSJT-X writes no QSL field and no field of its own; the record adds "
                 + "'lotw_qsl_sent' and 'lotw_qslsdate', by which the shack log uploads each record "
-                + "to LoTW once ('CL-010-33'), 'lotw_qsl_rcvd' to 'eqsl_qslrdate', which a log "
-                + "import brings, and 'app_wstxrust_contact_id', the QSO's identity, of which the "
-                + "shack log has one record each ('CL-010-23').";
+                + "to LoTW until an upload with it is taken ('CL-010-33'), 'lotw_qsl_rcvd' to "
+                + "'eqsl_qslrdate', which a log import brings, and 'app_wsjtrust_contact_id', the "
+                + "QSO's identity, of which the shack log has one record each ('CL-010-23').";
         }
         attribute call : String;
         attribute gridsquare : String[0..1];
@@ -159,12 +164,12 @@ package WstxShackLog {
         attribute 'arrl_sect' : String[0..1];
         attribute 'state' : String[0..1];
         attribute 'lotw_qsl_sent' : String {
-            doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once the record is
-                   uploaded to LoTW, N while it is not yet sent, which the shack log writes into
-                   each record it keeps of a CompletedQSO ('CL-010-33'). */
+            doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once an upload
+                   to LoTW with the record is taken, N while it is not yet sent, which the shack
+                   log writes into each record it keeps of a CompletedQSO ('CL-010-33'). */
         }
         attribute 'lotw_qslsdate' : String[0..1] {
-            doc /* The day the record was uploaded to LoTW, YYYYMMDD. */
+            doc /* The day of the upload to LoTW that was taken with the record, YYYYMMDD. */
         }
         attribute 'lotw_qsl_rcvd' : String[0..1] {
             doc /* This, 'qsl_rcvd' and 'eqsl_qsl_rcvd': a value of the ADIF enumeration QSL
@@ -178,7 +183,7 @@ package WstxShackLog {
         }
         attribute 'eqsl_qsl_rcvd' : String[0..1];
         attribute 'eqsl_qslrdate' : String[0..1];
-        attribute 'app_wstxrust_contact_id' : String {
+        attribute 'app_wsjtrust_contact_id' : String {
             doc /* The QSO's identity: a UUID in lower case. */
         }
     }
@@ -215,11 +220,13 @@ package WstxShackLog {
 
     enum def LoTWUploadCause {
         doc /* fileNotWritten: the ADIF file for TQSL could not be written. tqslNotFound: TQSL
-               could not be started. tqslFailed: TQSL ended with an exit code other than 0, 8 and
-               9, also for a missing callsign certificate. timeLimit: TQSL had not ended within
-               LogLimits::lotwUploadMaxSeconds. */
+               could not be started. tqslSkippedQSOs: TQSL ended with exit code 8 or 9, having
+               skipped some or all QSOs. tqslFailed: TQSL ended with an exit code other than 0, 8
+               and 9, also for a missing callsign certificate. timeLimit: TQSL had not ended
+               within LogLimits::lotwUploadMaxSeconds. */
         enum fileNotWritten;
         enum tqslNotFound;
+        enum tqslSkippedQSOs;
         enum tqslFailed;
         enum timeLimit;
     }
@@ -227,7 +234,7 @@ package WstxShackLog {
     attribute def LogQSO {
         doc /* A CompletedQSO as the controls and the ShackUI name it, logged or not. */
         attribute contactId : String {
-            doc /* Its 'app_wstxrust_contact_id'. */
+            doc /* Its 'app_wsjtrust_contact_id'. */
         }
         attribute stationLetter : String {
             doc /* The letter of the station whose QSO handed it. */
@@ -332,7 +339,9 @@ package WstxShackLog {
         attribute firstSchema : Integer = 2;
         attribute schemaMax : Integer = 3;
         attribute pulseSeconds : Integer = 15;
-        attribute instanceName : String = "WSTX-Rust";
+        attribute instanceName : String = "wsjt-rust" {
+            doc /* The program name. */
+        }
         attribute udpTargetsMax : Integer = 16;
         attribute decodeHoldShare : Real = 0.6 {
             doc /* The share of a period after a station's band change in which its decoded
@@ -351,7 +360,7 @@ package WstxShackLog {
                Propagation mode: name, operator, prop_mode. Then Satellite, Satellite mode and Rx
                frequency: sat_name, sat_mode, freq_rx. An absent field is empty.
                Logged ADIF: a line feed, "<adif_ver:5>3.1.8", a line feed,
-               "<programid:8>WSTXRUST", a line feed, "<EOH>", a line feed, the record's fields as
+               "<programid:8>WSJTRUST", a line feed, "<EOH>", a line feed, the record's fields as
                the shack log writes them but 'lotw_qsl_sent' and 'lotw_qslsdate', then " <EOR>".
                */
         @FollowsSource {

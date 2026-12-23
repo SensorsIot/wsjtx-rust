@@ -3,8 +3,8 @@
 
 #![allow(dead_code)]
 
-use wstx_receive::MessageFamily::{self, *};
-use wstx_receive::OperatingMode::Ft8;
+use wsjt_rust_receive::MessageFamily::{self, *};
+use wsjt_rust_receive::OperatingMode::Ft8;
 
 use super::signal::{period, signal, Signal};
 

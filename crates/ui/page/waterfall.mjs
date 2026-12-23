@@ -1,4 +1,4 @@
-// WstxUI::Waterfall on the page: the rows on a canvas, the free slots and the Rx and Tx strip.
+// WsjtRustUI::Waterfall on the page: the rows on a canvas, the free slots and the Rx and Tx strip.
 //
 // The canvas data-canvas="waterfall" fills its place: 0 Hz at its left edge, 3000 Hz at its right,
 // the newest row at its top. Each level is drawn in colour(its index); a gap in GAP_COLOUR, a run of
@@ -15,7 +15,7 @@ import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs
 const SCALE_HZ = 3000;
 /** The distance of the ruler's ticks with a number, in Hz. */
 const TICK_HZ = 200;
-/** The samples of the slice audio in a second (WstxReceive::SliceAudio). */
+/** The samples of the slice audio in a second (WsjtRustReceive::SliceAudio). */
 const SAMPLES_PER_SECOND = 12000;
 /** The slice audio of a detailed row and of a spectrum row, in ms (CL-006-02). */
 const DETAILED_ROW_MS = 200;
@@ -29,7 +29,7 @@ const DEFAULT_HEIGHT_PX = 120;
 /** The height of the band of a run of transmit rows. */
 const TRANSMIT_BAND_PX = 6;
 const PERIOD_LINE_COLOUR = Object.freeze([150, 160, 175]);
-/** The level at the top of a level's range (WstxReceive, 120 dB above -120 dBFS). */
+/** The level at the top of a level's range (WsjtRustReceive, 120 dB above -120 dBFS). */
 const LEVEL_MAX = 120;
 /** The width of a signal by the OperatingMode, in Hz (OperatingModeFigures): WSJT-X's bracket. */
 const SIGNAL_HZ = Object.freeze({ ft8: 50, ft4: 83.3 });
@@ -319,8 +319,8 @@ export function buildWaterfall(place, act) {
   function showView() {
     for (const { input, path } of views) {
       const value = settings?.[path];
-      if (place.ownerDocument.activeElement === input && input.value !== String(input.wstxShown)) continue;
-      input.wstxShown = value ?? "";
+      if (place.ownerDocument.activeElement === input && input.value !== String(input.wsjtRustShown)) continue;
+      input.wsjtRustShown = value ?? "";
       input.value = value ?? "";
     }
   }
@@ -342,8 +342,8 @@ export function buildWaterfall(place, act) {
   function showSlots(status) {
     const given = isOff() || !status ? [] : status.slots;
     const signature = JSON.stringify(given);
-    if (slots.wstxSlots === signature) return;
-    slots.wstxSlots = signature;
+    if (slots.wsjtRustSlots === signature) return;
+    slots.wsjtRustSlots = signature;
     slots.replaceChildren(
       ...given.map(({ lo_hz: lo, hi_hz: hi }) => {
         const bar = el("div", { class: "slot", "data-slot": `${lo}-${hi}` });
@@ -521,9 +521,9 @@ export function buildWaterfall(place, act) {
     function showField(which, always) {
       const field = fields[which];
       const text = Number.isFinite(offsets[which]) ? String(Math.round(offsets[which])) : "";
-      const isTyping = place.ownerDocument.activeElement === field && field.value !== field.wstxShown;
+      const isTyping = place.ownerDocument.activeElement === field && field.value !== field.wsjtRustShown;
       if (isTyping && !always) return;
-      field.wstxShown = text;
+      field.wsjtRustShown = text;
       if (field.value !== text) field.value = text;
     }
     return {

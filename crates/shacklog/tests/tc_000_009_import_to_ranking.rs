@@ -10,9 +10,9 @@
 mod common;
 mod support;
 
-use wstx_ranking::{RankedMessage, RankingResultKind, WhyText, WorkedBeforeResult};
-use wstx_settings::SettingChange;
-use wstx_shacklog::*;
+use wsjt_rust_ranking::{RankedMessage, RankingResultKind, WhyText, WorkedBeforeResult};
+use wsjt_rust_settings::SettingChange;
+use wsjt_rust_shacklog::*;
 
 const CQ: &str = "CQ JA2ABC PM96";
 

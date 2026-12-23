@@ -3,11 +3,11 @@
 use super::*;
 use std::cell::RefCell;
 use std::rc::Rc;
-use wstx_bandpicture::DecodedMessage;
-use wstx_qso::Message;
-use wstx_ranking::band_picture as ranked;
-use wstx_ranking::{receive::PeriodDecoded, DXpeditionAddressee, RankedList};
-use wstx_settings::OperatingMode;
+use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_qso::Message;
+use wsjt_rust_ranking::band_picture as ranked;
+use wsjt_rust_ranking::{receive::PeriodDecoded, DXpeditionAddressee, RankedList};
+use wsjt_rust_settings::OperatingMode;
 
 struct Owners;
 
@@ -252,7 +252,7 @@ fn both_messages_of_a_dxpedition_message_are_named_apart() {
 
 #[test]
 fn the_kept_messages_of_the_band_picture_can_be_named_and_the_memory_stays_bounded() {
-    use wstx_bandpicture::kept_messages::MAXIMUM_KEPT;
+    use wsjt_rust_bandpicture::kept_messages::MAXIMUM_KEPT;
     let (mut ui, _) = station_ui();
     let given = 6 * MAXIMUM_KEPT as u32;
     for number in 0..given {

@@ -5,11 +5,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wstx_bandpicture as bp;
-use wstx_manualselector::*;
-use wstx_qso::{CallStation, QSOEnded, StartCQ};
-use wstx_radiocontroller::HaltCause;
-use wstx_ranking as rk;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_manualselector::*;
+use wsjt_rust_qso::{CallStation, QSOEnded, StartCQ};
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_ranking as rk;
 
 #[path = "../../../qso/tests/common/mod.rs"]
 pub mod shack;

@@ -1,8 +1,8 @@
 //! TC-024-015 'The activity in force kept' ('CL-024-06'), on the assembled program with the radio
 //! over CAT. The contests are the shipped ones the settings hold.
 
-use wstx_settings::StationLetter::A;
-use wstx_settings::{Activity, Contest, OperatingMode};
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{Activity, Contest, OperatingMode};
 
 use crate::common::program::{taken, RadioSetup, Start, TestProgram, PERIOD_MS};
 use crate::common::TestFolder;

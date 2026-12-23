@@ -1,11 +1,11 @@
 //! The fixtures of the records and the texts the SysmlModel states for them, each written here
 //! from the words of its requirement, not from the code:
 //! - a record line and the ADIF export: 'CL-010-23';
-//! - Logged ADIF: WstxShackLog::LoggedFields;
+//! - Logged ADIF: WsjtRustShackLog::LoggedFields;
 //! - the Cabrillo file: 'CL-010-21'.
 
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_shacklog::CompletedQSO;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_shacklog::CompletedQSO;
 
 /// The start of the first QSO of a test, in ms of UTC: noon of a December day.
 pub const T0: i64 = 1_797_249_600_000;
@@ -86,7 +86,7 @@ pub fn qso(n: u32) -> CompletedQSO {
     let (date_on, time_on) = adif_date_time(start);
     let (date_off, time_off) = adif_date_time(start + 45_000);
     CompletedQSO {
-        app_wstxrust_contact_id: uuid(n),
+        app_wsjtrust_contact_id: uuid(n),
         call: CALLS[n as usize % CALLS.len()].into(),
         gridsquare: Some("JO62".into()),
         mode: "FT8".into(),
@@ -171,7 +171,7 @@ pub fn record_of(q: &CompletedQSO) -> ShackLogRecord {
         qsl_rcvd_via: None,
         eqsl_qsl_rcvd: None,
         eqsl_qslrdate: None,
-        app_wstxrust_contact_id: q.app_wstxrust_contact_id.clone(),
+        app_wsjtrust_contact_id: q.app_wsjtrust_contact_id.clone(),
     }
 }
 
@@ -217,7 +217,7 @@ pub fn bare_record(call: &str, date: &str, time: &str, id: &str) -> ShackLogReco
         qsl_rcvd_via: None,
         eqsl_qsl_rcvd: None,
         eqsl_qslrdate: None,
-        app_wstxrust_contact_id: id.into(),
+        app_wsjtrust_contact_id: id.into(),
     }
 }
 
@@ -238,7 +238,7 @@ const ALWAYS_WRITTEN: [&str; 12] = [
 ];
 
 /// The fields of a record from call to 'eqsl_qslrdate' in the order of ShackLogRecord, then
-/// 'app_wstxrust_contact_id', each with its value or none.
+/// 'app_wsjtrust_contact_id', each with its value or none.
 pub fn fields_of(r: &ShackLogRecord) -> Vec<(&'static str, Option<String>)> {
     let some = |v: &String| Some(v.clone());
     vec![
@@ -281,7 +281,7 @@ pub fn fields_of(r: &ShackLogRecord) -> Vec<(&'static str, Option<String>)> {
         ("qsl_rcvd_via", r.qsl_rcvd_via.clone()),
         ("eqsl_qsl_rcvd", r.eqsl_qsl_rcvd.clone()),
         ("eqsl_qslrdate", r.eqsl_qslrdate.clone()),
-        ("app_wstxrust_contact_id", some(&r.app_wstxrust_contact_id)),
+        ("app_wsjtrust_contact_id", some(&r.app_wsjtrust_contact_id)),
     ]
 }
 
@@ -318,7 +318,7 @@ pub fn export_text(created: &str, records: &[ShackLogRecord]) -> String {
     for (name, value) in [
         ("adif_ver", "3.1.8"),
         ("created_timestamp", created),
-        ("programid", "WSTXRUST"),
+        ("programid", "WSJTRUST"),
         ("programversion", PROGRAM_VERSION),
     ] {
         text.push_str(&field(name, value));
@@ -381,7 +381,7 @@ pub fn created(ms: i64) -> String {
 /// The text of Logged ADIF of a record (LoggedFields).
 pub fn logged_adif(r: &ShackLogRecord) -> String {
     let fields = written_fields(r, &["lotw_qsl_sent", "lotw_qslsdate"]).join(" ");
-    format!("\n<adif_ver:5>3.1.8\n<programid:8>WSTXRUST\n<EOH>\n{fields} <EOR>")
+    format!("\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n<EOH>\n{fields} <EOR>")
 }
 
 /// Cabrillo: a value left-aligned in `width` characters, written whole when it is longer.
@@ -412,7 +412,7 @@ pub fn cabrillo_line(
 
 /// The header lines of a Cabrillo file, in the order of 'CL-010-21', each value empty while
 /// absent.
-pub fn cabrillo_header_lines(h: &wstx_settings::CabrilloHeader) -> String {
+pub fn cabrillo_header_lines(h: &wsjt_rust_settings::CabrilloHeader) -> String {
     let value = |v: &Option<String>| v.clone().unwrap_or_default();
     let lines = [
         ("LOCATION", value(&h.location)),
@@ -437,7 +437,7 @@ pub fn cabrillo_header_lines(h: &wstx_settings::CabrilloHeader) -> String {
 }
 
 /// A whole Cabrillo file.
-pub fn cabrillo_text(header: &wstx_settings::CabrilloHeader, qso_lines: &[String]) -> String {
+pub fn cabrillo_text(header: &wsjt_rust_settings::CabrilloHeader, qso_lines: &[String]) -> String {
     let mut text = String::from("START-OF-LOG:3.0\n");
     text.push_str(&cabrillo_header_lines(header));
     for line in qso_lines {
@@ -448,9 +448,9 @@ pub fn cabrillo_text(header: &wstx_settings::CabrilloHeader, qso_lines: &[String
 }
 
 /// A Cabrillo header with every value set.
-pub fn full_header() -> wstx_settings::CabrilloHeader {
+pub fn full_header() -> wsjt_rust_settings::CabrilloHeader {
     let s = |v: &str| Some(v.to_string());
-    wstx_settings::CabrilloHeader {
+    wsjt_rust_settings::CabrilloHeader {
         location: s("DX"),
         contest_name: s("TEST-DIGI"),
         header_callsign: s("HB9BLA"),
@@ -469,8 +469,8 @@ pub fn full_header() -> wstx_settings::CabrilloHeader {
 }
 
 /// A Cabrillo header with no value.
-pub fn empty_header() -> wstx_settings::CabrilloHeader {
-    wstx_settings::CabrilloHeader {
+pub fn empty_header() -> wsjt_rust_settings::CabrilloHeader {
+    wsjt_rust_settings::CabrilloHeader {
         location: None,
         contest_name: None,
         header_callsign: None,

@@ -1,7 +1,7 @@
 //! What the radio controller does while the link is there: one thing after the other, the most
 //! urgent first.
 
-use wstx_settings::{SplitOperation, StationLetter};
+use wsjt_rust_settings::{SplitOperation, StationLetter};
 
 use super::{again, By, Fail, Kept, Link, Stop, Until, OTHER};
 use crate::core::{Core, Fault};
@@ -387,7 +387,7 @@ impl Link {
                 Ok(()) => core.check_passed(),
                 Err(Stop::Closing | Stop::Interrupted) => {}
                 Err(Stop::NotSet | Stop::Lost) => {
-                    core.check_fails(wstx_transmit::TransmitterRefusal::RadioNotReady);
+                    core.check_fails(wsjt_rust_transmit::TransmitterRefusal::RadioNotReady);
                 }
             }
             core.settle();

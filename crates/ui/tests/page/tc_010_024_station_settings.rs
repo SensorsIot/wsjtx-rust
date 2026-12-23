@@ -1,7 +1,7 @@
 //! TC-010-024 'Every section of a station's settings' (CL-227-02).
 
 use crate::prelude::*;
-use wstx_transmit::TransmitterRefusal;
+use wsjt_rust_transmit::TransmitterRefusal;
 
 /// Station A's drawer.
 fn drawer() -> String {
@@ -32,7 +32,7 @@ fn settings_opens_the_drawer_with_the_station_values_in_its_sections() {
     let mut page = opened();
     assert!(page.visible(&drawer()));
     let sections = page.eval(&format!(
-        "__wstx.all({}).map(e => e.getAttribute('data-section'))",
+        "__wsjtRust.all({}).map(e => e.getAttribute('data-section'))",
         quoted(&format!("{} [data-section]", drawer()))
     ));
     assert_eq!(

@@ -1,4 +1,4 @@
-//! WstxCarriers::OperatingSystem as the band picture uses it: the fillers of NameResolutionSeam
+//! WsjtRustCarriers::OperatingSystem as the band picture uses it: the fillers of NameResolutionSeam
 //! and RandomSeam, and the passed time of ShackTimeSeam.
 
 use std::collections::hash_map::RandomState;

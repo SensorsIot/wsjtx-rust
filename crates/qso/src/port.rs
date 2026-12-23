@@ -1,30 +1,30 @@
 //! The definitions that cross the ports of QSO.
 
-use wstx_bandpicture::DecodedMessage;
+use wsjt_rust_bandpicture::DecodedMessage;
 
-/// WstxQSO::CallStation.
+/// WsjtRustQSO::CallStation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CallStation {
     /// receivedMessage, with the fields by which 'CL-010-02' classes it.
     pub received_message: DecodedMessage,
 }
 
-/// WstxQSO::StartCQ.
+/// WsjtRustQSO::StartCQ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StartCQ;
 
-/// WstxQSO::HaltQSO.
+/// WsjtRustQSO::HaltQSO.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltQSO;
 
-/// WstxQSO::QSOEnded.
+/// WsjtRustQSO::QSOEnded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QSOEnded {
     /// wasLogged.
     pub was_logged: bool,
 }
 
-/// WstxBandPicture::Message: a message of the station as it goes on the air.
+/// WsjtRustBandPicture::Message: a message of the station as it goes on the air.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Message {
     /// content.
@@ -37,14 +37,14 @@ pub struct Message {
     pub snr_db: Option<i32>,
 }
 
-/// WstxQSO::TransmissionStarted.
+/// WsjtRustQSO::TransmissionStarted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransmissionStarted {
     /// sentMessage.
     pub sent_message: Message,
 }
 
-/// WstxTransmit::SetTxOffset.
+/// WsjtRustTransmit::SetTxOffset.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SetTxOffset {
     /// frequency.
@@ -66,7 +66,7 @@ pub struct DialogueEntry {
     pub count: u32,
 }
 
-/// WstxQSO::FoxVerificationQuery.
+/// WsjtRustQSO::FoxVerificationQuery.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FoxVerificationQuery {
     /// foxCallsign.
@@ -77,7 +77,7 @@ pub struct FoxVerificationQuery {
     pub code: String,
 }
 
-/// WstxQSO::FoxVerificationAnswer.
+/// WsjtRustQSO::FoxVerificationAnswer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FoxVerificationAnswer {
     /// query.

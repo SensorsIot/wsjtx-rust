@@ -2,8 +2,8 @@
 //! the TestFake of the page's clock.
 
 use crate::prelude::*;
-use wstx_manualselector::WaitingStart;
-use wstx_shacklog::{LogQSO, QSOKept};
+use wsjt_rust_manualselector::WaitingStart;
+use wsjt_rust_shacklog::{LogQSO, QSOKept};
 
 const MESSAGE: &str = "K1ABC HB9BLA -12";
 

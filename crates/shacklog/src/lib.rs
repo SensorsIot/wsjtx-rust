@@ -1,4 +1,4 @@
-//! WstxShackLog::ShackLog.
+//! WsjtRustShackLog::ShackLog.
 
 #![forbid(unsafe_code)]
 

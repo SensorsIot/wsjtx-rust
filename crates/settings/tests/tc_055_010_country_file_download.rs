@@ -8,7 +8,7 @@
 mod common;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 fn update() -> SettingsRequest {
     SettingsRequest::UpdateCountryFile(UpdateCountryFile)

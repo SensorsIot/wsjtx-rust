@@ -10,10 +10,10 @@ use std::fs;
 use support::adif::*;
 use support::folder::TestFolder;
 use support::*;
-use wstx_shacklog::*;
+use wsjt_rust_shacklog::*;
 
 /// The contest of the tests, its QSOs logged with its id ('CL-085-02').
-const TEST_CONTEST: &str = "WSTX-TEST";
+const TEST_CONTEST: &str = "WSJT-RUST-TEST";
 
 /// At the next start the shack has no contest selected, so that only what the shack log kept
 /// tells the contests' selections ('CL-010-21').
@@ -71,6 +71,7 @@ fn starting_locked(qsos: &[CompletedQSO]) -> Bench {
 fn records_kept_in_one_run_are_read_whole_and_in_order_in_the_next() {
     let (first, second) = (qso(1), qso(2));
     let mut b = Bench::keeping(&[first.clone(), second.clone()]);
+    assert!(b.folder.join("wsjt-rust-shacklog.adi").is_file());
     b.restart();
 
     assert_eq!(b.log().log_file_read(), Some(LogFileRead::RecordsRead));
@@ -187,6 +188,8 @@ fn start_without_a_log_file_begins_an_empty_shack_log() {
     assert_eq!(b.log().log_file_read(), Some(LogFileRead::NoLogFile));
     assert!(b.told(ShackLogValue::LogFileRead));
     assert!(b.records().is_empty());
+    b.complete("A", qso(1));
+    assert!(b.folder.join("wsjt-rust-shacklog.adi").is_file());
 }
 
 // Factor: keptAtStart=noLogFile

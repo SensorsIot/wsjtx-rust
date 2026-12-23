@@ -1,4 +1,4 @@
-//! WstxSettings::SettingsPort: its values, its requests and their answers, and the
+//! WsjtRustSettings::SettingsPort: its values, its requests and their answers, and the
 //! connections a request comes over.
 
 use crate::audio::{AudioEndpointEntry, AudioEndpointFailure};
@@ -13,7 +13,7 @@ use crate::values::{
     UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
-/// A connection of WstxShack::Shack to settingsPort, with the station at its other end where
+/// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where
 /// it connects several. The connection a request comes over is its sender ('CL-005-07'), and
 /// its answer goes back over it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -179,7 +179,7 @@ pub struct SettingsValues {
     pub web_origin: Option<String>,
 }
 
-/// WstxSettings::SettingsRequest.
+/// WsjtRustSettings::SettingsRequest.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SettingsRequest {
     /// ListAudioEndpoints.
@@ -208,11 +208,11 @@ pub enum SettingsRequest {
     UpdateCountryFile(UpdateCountryFile),
 }
 
-/// WstxSettings::ListAudioEndpoints.
+/// WsjtRustSettings::ListAudioEndpoints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ListAudioEndpoints;
 
-/// WstxSettings::SaveShack.
+/// WsjtRustSettings::SaveShack.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SaveShack {
     /// expectedRevision.
@@ -221,7 +221,7 @@ pub struct SaveShack {
     pub changes: Vec<SettingChange>,
 }
 
-/// WstxSettings::SettingChange: one value a SaveShack names, by its kind with its new value.
+/// WsjtRustSettings::SettingChange: one value a SaveShack names, by its kind with its new value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SettingChange {
     /// A name no kind of SettingChange carries: displaySettings as a whole, shackId, webBind,
@@ -317,7 +317,7 @@ pub enum SettingChange {
     LotwStationLocation(Option<String>),
 }
 
-/// WstxSettings::DisplaySettingChange: one value of displaySettings, by its kind with its new
+/// WsjtRustSettings::DisplaySettingChange: one value of displaySettings, by its kind with its new
 /// value.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DisplaySettingChange {
@@ -349,7 +349,7 @@ pub enum DisplaySettingChange {
     ShowFoxCodes(bool),
 }
 
-/// WstxSettings::SettingsCollection.
+/// WsjtRustSettings::SettingsCollection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsCollection {
     /// operatingStrategies.
@@ -364,7 +364,7 @@ pub enum SettingsCollection {
     ContestKeys,
 }
 
-/// WstxSettings::CreateEntry.
+/// WsjtRustSettings::CreateEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CreateEntry {
     /// collection.
@@ -379,7 +379,7 @@ pub struct CreateEntry {
     pub frequency: Option<WorkingFrequency>,
 }
 
-/// WstxSettings::UpdateEntry.
+/// WsjtRustSettings::UpdateEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UpdateEntry {
     /// collection.
@@ -398,7 +398,7 @@ pub struct UpdateEntry {
     pub contest_keys: Option<ContestKeys>,
 }
 
-/// WstxSettings::DeleteEntry.
+/// WsjtRustSettings::DeleteEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeleteEntry {
     /// collection.
@@ -409,47 +409,47 @@ pub struct DeleteEntry {
     pub key: String,
 }
 
-/// WstxSettings::ResetFrequencies.
+/// WsjtRustSettings::ResetFrequencies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ResetFrequencies {
     /// expectedRevision.
     pub expected_revision: Option<i64>,
 }
 
-/// WstxSettings::ReplaceContestFile.
+/// WsjtRustSettings::ReplaceContestFile.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReplaceContestFile {
     /// contests.
     pub contests: Vec<Contest>,
 }
 
-/// WstxSettings::UseShippedContests.
+/// WsjtRustSettings::UseShippedContests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UseShippedContests;
 
-/// WstxSettings::SelectContest.
+/// WsjtRustSettings::SelectContest.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SelectContest {
     /// contestId; absent: the selection ends.
     pub contest_id: Option<String>,
 }
 
-/// WstxSettings::SelectionEnd.
+/// WsjtRustSettings::SelectionEnd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SelectionEnd {
     /// contestLeftOut.
     ContestLeftOut,
 }
 
-/// WstxSettings::UpdateMostWanted.
+/// WsjtRustSettings::UpdateMostWanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UpdateMostWanted;
 
-/// WstxSettings::UpdateCountryFile.
+/// WsjtRustSettings::UpdateCountryFile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UpdateCountryFile;
 
-/// WstxSettings::WantedWorked.
+/// WsjtRustSettings::WantedWorked.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WantedWorked {
     /// pattern.
@@ -467,14 +467,14 @@ pub enum SettingsAnswer {
     Failed(SettingsFailed),
 }
 
-/// WstxSettings::SettingsTaken.
+/// WsjtRustSettings::SettingsTaken.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsTaken {
     /// request.
     pub request: SettingsRequest,
 }
 
-/// WstxSettings::SettingsRefused.
+/// WsjtRustSettings::SettingsRefused.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsRefused {
     /// request.
@@ -487,7 +487,7 @@ pub struct SettingsRefused {
     pub what_runs: Option<WhatRuns>,
 }
 
-/// WstxSettings::SettingsRefusal.
+/// WsjtRustSettings::SettingsRefusal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsRefusal {
     /// invalidSettings.
@@ -506,7 +506,7 @@ pub enum SettingsRefusal {
     InUse,
 }
 
-/// WstxSettings::WhatRuns.
+/// WsjtRustSettings::WhatRuns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WhatRuns {
     /// auto.
@@ -521,7 +521,7 @@ pub enum WhatRuns {
     Selection,
 }
 
-/// WstxSettings::SettingsFailed.
+/// WsjtRustSettings::SettingsFailed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsFailed {
     /// request.
@@ -532,7 +532,7 @@ pub struct SettingsFailed {
     pub detail: Option<String>,
 }
 
-/// WstxSettings::SettingsFailure.
+/// WsjtRustSettings::SettingsFailure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsFailure {
     /// storageUnavailable.

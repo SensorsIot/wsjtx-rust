@@ -9,11 +9,11 @@ mod common;
 use common::reference;
 use common::signal::*;
 use common::*;
-use wstx_receive::decoder_run_schedule as schedule;
-use wstx_receive::DecoderPoint::{Begun, MessageGiven};
-use wstx_receive::FT8DecoderRun::{First, Second};
-use wstx_receive::OperatingMode::{Ft4, Ft8};
-use wstx_receive::{Activity, DecodeDepth, PackedText, PayloadFields};
+use wsjt_rust_receive::decoder_run_schedule as schedule;
+use wsjt_rust_receive::DecoderPoint::{Begun, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{First, Second};
+use wsjt_rust_receive::OperatingMode::{Ft4, Ft8};
+use wsjt_rust_receive::{Activity, DecodeDepth, PackedText, PayloadFields};
 
 const P: i64 = 15_000;
 const ALL: [u32; 3] = [10, 12, 22];

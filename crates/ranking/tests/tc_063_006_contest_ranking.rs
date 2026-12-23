@@ -7,12 +7,14 @@
 mod common;
 
 use common::*;
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::settings::{
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::settings::{
     Contest, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule, MultiplierRule,
     OperatingStrategyBands, PointsRule,
 };
-use wstx_ranking::{ContestRankingResult, RankedList, RankedMessage, RankingResultKind, WhyText};
+use wsjt_rust_ranking::{
+    ContestRankingResult, RankedList, RankedMessage, RankingResultKind, WhyText,
+};
 
 const JA: &str = "CQ JA1XYZ PM95";
 const DK: &str = "CQ DK2XY JO52";

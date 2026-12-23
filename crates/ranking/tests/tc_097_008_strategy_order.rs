@@ -7,9 +7,9 @@
 mod common;
 
 use common::*;
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::settings::QSOValueCriterion;
-use wstx_ranking::{QSOValueOrder, RankedList, RankingResultKind, WhyText};
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::settings::QSOValueCriterion;
+use wsjt_rust_ranking::{QSOValueOrder, RankedList, RankingResultKind, WhyText};
 
 fn mark(rank: u32) -> String {
     format!("{}{rank}", WhyText::MOST_WANTED_MARK)

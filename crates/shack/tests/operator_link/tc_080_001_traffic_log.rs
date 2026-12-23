@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 use std::fs;
 
-use wstx_settings::StationLetter::A;
-use wstx_shack::link_traffic_log::{FILE_NAME, ROTATE_BYTES};
-use wstx_shack::socket_protocol::EVENT_DELAY_MS;
-use wstx_shack::{ProgramDirectoryLog, TrafficLine, TrafficLogSeam};
-use wstx_shacktime::CurrentTimeMs;
-use wstx_ui::StationValue;
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_shack::link_traffic_log::{FILE_NAME, ROTATE_BYTES};
+use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;
+use wsjt_rust_shack::{ProgramDirectoryLog, TrafficLine, TrafficLogSeam};
+use wsjt_rust_shacktime::CurrentTimeMs;
+use wsjt_rust_ui::StationValue;
 
 use crate::common::link::{Setup, TestLink};
 use crate::common::web::{Arrived, Socket};

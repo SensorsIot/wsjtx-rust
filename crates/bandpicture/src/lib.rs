@@ -1,4 +1,4 @@
-//! WstxBandPicture::BandPicture.
+//! WsjtRustBandPicture::BandPicture.
 
 #![forbid(unsafe_code)]
 
