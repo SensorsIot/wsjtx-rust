@@ -497,9 +497,9 @@ package WsjtRustShack {
 
     item def ShackEnds {
         doc /* The shack's order to a part of it to end, given when the shack closes: the radio
-               controller releases the transmitter, closes the shack's slices and the radio link; the
-               shack log, once every station is in shutdown, carries out all that was handed to it
-               and then uploads its records not yet sent to LoTW. */
+               controller releases the transmitter, closes the shack's slices and the radio link;
+               the shack log, once every station is in shutdown, carries out all that was handed to
+               it and then uploads its records not yet sent to LoTW. */
     }
 
     attribute def ShackEndLimits {
