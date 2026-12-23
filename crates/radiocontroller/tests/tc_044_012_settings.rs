@@ -7,12 +7,12 @@ use common::radio::{
     set_radio_mode, set_second_vfo_radio_mode, width_of, Does, LSB, OWN_WIDTH_HZ, USB_DATA, X,
 };
 use common::{power, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
-use wstx_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
+use wsjt_rust_radiocontroller::{
     keying_limits, ExchangeFailure, HaltCause, HamlibAnswer, HamlibExchange, RadioNotReady,
     SetTxPower, SplitOperation,
 };
-use wstx_transmit::TransmitterUse;
+use wsjt_rust_transmit::TransmitterUse;
 
 const REJECTED: Does = Does::Fails(ExchangeFailure::Rejected);
 const POWER: [X; 2] = [X::ReadOutputPower, X::SetOutputPower];

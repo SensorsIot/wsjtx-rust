@@ -1,9 +1,9 @@
 //! TC-037-004 'A row's actions' (CL-037-05), in Band Activity.
 
 use crate::prelude::*;
-use wstx_manualselector::{NotForStation, StationChosen};
-use wstx_ranking::RankedMessage;
-use wstx_ui::AnswerItem;
+use wsjt_rust_manualselector::{NotForStation, StationChosen};
+use wsjt_rust_ranking::RankedMessage;
+use wsjt_rust_ui::AnswerItem;
 
 /// The received row of Band Activity of this message number.
 fn row(number: u32) -> String {
@@ -31,7 +31,7 @@ fn cqs(values: Vec<StationValue>) -> Page {
 /// The acts the page gave once it has given this many.
 fn posts(page: &mut Page, count: usize) -> Vec<Post> {
     page.wait(
-        &format!("__wstx.records.posts.length >= {count}"),
+        &format!("__wsjtRust.records.posts.length >= {count}"),
         "the page gives its acts",
     );
     page.settle();
@@ -95,7 +95,7 @@ fn a_click_during_a_qso_in_progress_gives_the_dx_call_too() {
 #[test]
 fn enter_on_a_row_with_the_focus_gives_the_dx_call() {
     let mut page = cqs(station_base(A));
-    page.eval(&format!("__wstx.one({}).focus()", quoted(&row(3))));
+    page.eval(&format!("__wsjtRust.one({}).focus()", quoted(&row(3))));
     page.key(Key::Enter, 0);
     assert_dx_call(&page.one_post(), "JA1AAA");
 }
@@ -251,7 +251,7 @@ fn while_auto_is_on_no_act_on_a_row_gives_anything() {
     page.click(&row(1));
     page.double_click(&row(2));
     page.right_click(&row(3));
-    page.eval(&format!("__wstx.one({}).focus()", quoted(&row(1))));
+    page.eval(&format!("__wsjtRust.one({}).focus()", quoted(&row(1))));
     page.key(Key::Enter, 0);
     page.assert_no_post();
     assert!(!page.exists(&a(&overlay("ignore"))), "no menu");

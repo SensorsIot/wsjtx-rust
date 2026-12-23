@@ -1,5 +1,6 @@
-//! WstxCarriers::OperatingSystem as the settings use it: the fillers of TimerSeam and RandomSeam,
-//! and that of PcAudioSeam, which reads the PC's active AudioEndpoints and opens none of them.
+//! WsjtRustCarriers::OperatingSystem as the settings use it: the fillers of TimerSeam and
+//! RandomSeam, and that of PcAudioSeam, which reads the PC's active AudioEndpoints and opens none
+//! of them.
 //!
 //! Windows PowerShell reads them where Windows keeps them: each AudioEndpoint of the registry
 //! of Windows' audio (MMDevices) whose state is active and whose device node is present, by its
@@ -189,7 +190,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 function B([string]$t) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t)) }
 function V($t) { if ($null -eq $t) { '-' } else { B "$t" } }
-Add-Type -Namespace Wstx -Name Nodes -MemberDefinition @'
+Add-Type -Namespace WsjtRust -Name Nodes -MemberDefinition @'
 [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
 public static extern int CM_Locate_DevNodeW(out uint node, string id, int flags);
 [DllImport("cfgmgr32.dll")]
@@ -199,14 +200,14 @@ public static extern int CM_Get_Device_IDW(uint node, System.Text.StringBuilder 
 '@
 function Chain([string]$id) {
     [uint32]$node = 0
-    if ([Wstx.Nodes]::CM_Locate_DevNodeW([ref]$node, $id, 0) -ne 0) { return $null }
+    if ([WsjtRust.Nodes]::CM_Locate_DevNodeW([ref]$node, $id, 0) -ne 0) { return $null }
     $chain = @()
     do {
         $text = New-Object System.Text.StringBuilder 201
-        if ([Wstx.Nodes]::CM_Get_Device_IDW($node, $text, $text.Capacity, 0) -ne 0) { break }
+        if ([WsjtRust.Nodes]::CM_Get_Device_IDW($node, $text, $text.Capacity, 0) -ne 0) { break }
         $chain += $text.ToString()
         [uint32]$above = 0
-        $more = [Wstx.Nodes]::CM_Get_Parent([ref]$above, $node, 0) -eq 0
+        $more = [WsjtRust.Nodes]::CM_Get_Parent([ref]$above, $node, 0) -eq 0
         $node = $above
     } while ($more)
     $chain -join "`n"

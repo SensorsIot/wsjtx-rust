@@ -6,8 +6,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use wstx_ranking::settings::{Continent, WantedWorked};
-use wstx_ranking::{SettingsSeam, StationSeam, WorkedBeforeSeam};
+use wsjt_rust_ranking::settings::{Continent, WantedWorked};
+use wsjt_rust_ranking::{SettingsSeam, StationSeam, WorkedBeforeSeam};
 
 #[test]
 fn grid_centre_is_the_middle_of_the_four_character_square() {
@@ -98,7 +98,7 @@ fn fake_station_and_log_give_their_values() {
     let station = Rc::new(RefCell::new(StationState {
         selected_strategy: Setup::default().strategy(),
         band: Some("20m".into()),
-        operating_mode: wstx_ranking::settings::OperatingMode::Ft8,
+        operating_mode: wsjt_rust_ranking::settings::OperatingMode::Ft8,
         auto_on: false,
         other_callsign: None,
         kept_callsigns: vec!["K1ABC".into()],

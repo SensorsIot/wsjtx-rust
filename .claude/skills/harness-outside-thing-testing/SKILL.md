@@ -14,7 +14,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=cecda90efaff4acd8b2e2dcfee6e6269965dc133ef51753d71c3987ed52f36fd -->
-<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=c57d1bda5f70542a702240bce9fb6b548fb381f0a603edb25d9a523e1ae015bb -->
+<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=4c64c966fd49bcf7da266b840c10959be012acca9b8ee489b3f13cd289e3842d -->
 
 ## This project
 
@@ -54,7 +54,7 @@ The simulators of this project:
   reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
-  (`reserve.py run simulator --by <role> -- <command>`).
+  (`reserve.py run simulator --by <role> --minutes <N> -- <command>`).
 - An open contact on the simulator is never the principal's: who holds its reservation aborts it and takes
   the simulator. A stop that a test triggers never aborts a contact at or after RR73 or 73.
 - No simulated contact reaches the real logbook, the principal's logger, Club Log or PSK Reporter.
@@ -78,4 +78,4 @@ The simulators of this project:
   `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
   ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
-<!-- harness-forwarder-v1 sha256=5c97fb637761d2ba0689e34c1b485e39962ead158dba3e73394f74cdbcf7b63a -->
+<!-- harness-forwarder-v1 sha256=450b0f97da7d9fe7405318cd43c0a54cf3262252064dd8c6c87064e85b1179cf -->

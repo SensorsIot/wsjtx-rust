@@ -1,15 +1,15 @@
-//! WstxQSO::TxOffsetChoice ('CL-039-09'), which Auto, the QSO's start without Auto and its busy
+//! WsjtRustQSO::TxOffsetChoice ('CL-039-09'), which Auto, the QSO's start without Auto and its busy
 //! move take.
 
-use wstx_receive::{free_slot_limits, free_slot_range, FreeSlotGridOffset, FreeSlotStatus};
-use wstx_settings::OperatingMode;
+use wsjt_rust_receive::{free_slot_limits, free_slot_range, FreeSlotGridOffset, FreeSlotStatus};
+use wsjt_rust_settings::OperatingMode;
 
 use crate::limits::free_slot_choice_limits;
 
 #[cfg(test)]
 mod tests;
 
-/// WstxQSO::ChoicePurpose.
+/// WsjtRustQSO::ChoicePurpose.
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChoicePurpose {
@@ -23,7 +23,7 @@ pub enum ChoicePurpose {
     ForCallFromCq,
 }
 
-/// WstxQSO::TxChoice.
+/// WsjtRustQSO::TxChoice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TxChoice {
     /// txOffsetHz.
@@ -32,8 +32,8 @@ pub struct TxChoice {
     pub level_db: Option<i32>,
 }
 
-/// WstxQSO::TxOffsetChoice, within free_slot_choice_limits. `operating_mode` gives the width of a
-/// signal and the highest candidate, also while there is no free slot status. `other_signals_hz`:
+/// WsjtRustQSO::TxOffsetChoice, within free_slot_choice_limits. `operating_mode` gives the width of
+/// a signal and the highest candidate, also while there is no free slot status. `other_signals_hz`:
 /// the other station's signals, each of which the choice keeps clear of; none, no clearance.
 pub fn tx_offset_choice(
     free_slot_status: Option<&FreeSlotStatus>,

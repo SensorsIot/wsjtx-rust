@@ -1,4 +1,4 @@
-//! WstxUI::ShackUI and WstxUI::StationUI: each keeps what its owners last gave it, for a BrowserPage
+//! WsjtRustUI::ShackUI and WsjtRustUI::StationUI: each keeps what its owners last gave it, for a BrowserPage
 //! that opens and for the agent, passes every change on, and turns each act into one request to
 //! its owner ('CL-010-16').
 //!
@@ -11,9 +11,9 @@ use crate::flows::{ShackAct, ShackValue, StationAct, StationItem, StationValue};
 use crate::port::{ActAnswer, ActId, RankedMessageRef};
 use shown::ShownItems;
 use std::collections::BTreeMap;
-use wstx_ranking::RankedMessage;
+use wsjt_rust_ranking::RankedMessage;
 
-/// The ports of WstxUI::ShackUI, filled by the entry point.
+/// The ports of WsjtRustUI::ShackUI, filled by the entry point.
 pub struct ShackUISeams {
     /// The owners of what the acts change.
     pub owners: Box<dyn ShackOwnersSeam>,
@@ -21,14 +21,14 @@ pub struct ShackUISeams {
     pub links: Box<dyn LinksSeam<ShackValue>>,
 }
 
-/// The owners behind the ports of WstxUI::ShackUI: the shack, the transmitter twin, the radio
+/// The owners behind the ports of WsjtRustUI::ShackUI: the shack, the transmitter twin, the radio
 /// controller, the shack log and the settings.
 pub trait ShackOwnersSeam {
     /// Hands the act to its owner, which answers later by ShackUI::act_answered.
     fn request(&mut self, id: ActId, act: ShackAct);
 }
 
-/// The ports of WstxUI::StationUI and of its parts, filled by the entry point.
+/// The ports of WsjtRustUI::StationUI and of its parts, filled by the entry point.
 pub struct StationUISeams {
     /// The owners of what the acts change.
     pub owners: Box<dyn StationOwnersSeam>,
@@ -47,13 +47,13 @@ pub struct SourcedItem {
     pub item: StationItem,
 }
 
-/// The owners behind the ports of the parts of one WstxUI::StationUI.
+/// The owners behind the ports of the parts of one WsjtRustUI::StationUI.
 pub trait StationOwnersSeam {
     /// Hands the act to its owner, which answers later by StationUI::act_answered.
     fn request(&mut self, id: ActId, act: StationAct);
 }
 
-/// WstxUI::UIPort, its out features, towards the operator link and the agent link.
+/// WsjtRustUI::UIPort, its out features, towards the operator link and the agent link.
 pub trait LinksSeam<V> {
     /// shownValue: an owner gave the value.
     fn shown_value(&mut self, value: &V);
@@ -61,13 +61,13 @@ pub trait LinksSeam<V> {
     fn act_answer(&mut self, id: ActId, answer: ActAnswer);
 }
 
-/// WstxUI::UIPort of a StationUI, which alone shows items too.
+/// WsjtRustUI::UIPort of a StationUI, which alone shows items too.
 pub trait StationLinksSeam: LinksSeam<StationValue> {
     /// shownValue: an owner gave the item.
     fn shown_item(&mut self, item: &SourcedItem);
 }
 
-/// WstxUI::ShackUI.
+/// WsjtRustUI::ShackUI.
 pub struct ShackUI {
     seams: ShackUISeams,
     /// The values given so far, by their place in the list.
@@ -75,7 +75,7 @@ pub struct ShackUI {
 }
 
 impl ShackUI {
-    /// WstxUI::ShackUI at the shack's start: no value is given yet.
+    /// WsjtRustUI::ShackUI at the shack's start: no value is given yet.
     pub fn new(seams: ShackUISeams) -> Self {
         Self {
             seams,
@@ -106,8 +106,8 @@ impl ShackUI {
     }
 }
 
-/// WstxUI::StationUI with its parts BandActivity, RxFrequency, Waterfall and Controls: which part
-/// shows a value is the page's.
+/// WsjtRustUI::StationUI with its parts BandActivity, RxFrequency, Waterfall and Controls: which
+/// part shows a value is the page's.
 pub struct StationUI {
     seams: StationUISeams,
     /// The values given so far, by their place in the list.
@@ -116,7 +116,7 @@ pub struct StationUI {
 }
 
 impl StationUI {
-    /// WstxUI::StationUI at the station's start: no value is given yet.
+    /// WsjtRustUI::StationUI at the station's start: no value is given yet.
     pub fn new(seams: StationUISeams) -> Self {
         Self {
             seams,
@@ -181,7 +181,7 @@ impl StationUI {
 
     /// The RankedMessage ranking last gave under the reference, for the StationChosen of the manual
     /// selector; none of an earlier source. It is there for every decoded message the band picture
-    /// keeps (wstx_bandpicture::kept_messages); whether it keeps this one, the caller checks.
+    /// keeps (wsjt_rust_bandpicture::kept_messages); whether it keeps this one, the caller checks.
     pub fn ranked_message(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
         self.items.ranked_message(named)
     }

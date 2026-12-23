@@ -1,13 +1,13 @@
-//! WstxShackLog::ShackLog: the part, its CodeSeams filled, the items it takes and the values it
+//! WsjtRustShackLog::ShackLog: the part, its CodeSeams filled, the items it takes and the values it
 //! gives.
 
 use std::collections::{HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use wstx_bandpicture::{DecodesCleared, ShackLogSeam, StationDecode};
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_settings::Contest;
+use wsjt_rust_bandpicture::{DecodesCleared, ShackLogSeam, StationDecode};
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_settings::Contest;
 
 use crate::adif_read::{self, Checks};
 use crate::cabrillo;
@@ -36,7 +36,7 @@ const LOTW_UPLOAD_MAX_MS: i64 = LOTW_UPLOAD_MAX_SECONDS * 1000;
 /// TQSL's exit codes that take the upload ('CL-010-33').
 const TAKEN_EXIT_CODES: [i32; 3] = [0, 8, 9];
 
-/// The ports, the bound attributes and the PC's means of WstxShackLog::ShackLog, filled by the
+/// The ports, the bound attributes and the PC's means of WsjtRustShackLog::ShackLog, filled by the
 /// entry point.
 pub struct ShackLogSeams {
     /// ShackLog::settingsPort.
@@ -63,7 +63,7 @@ pub struct ShackLogSeams {
     pub tqsl: Box<dyn TqslSeam>,
     /// The upload file for TQSL; in the product an UploadFolder.
     pub upload_file: Box<dyn UploadFileSeam>,
-    /// The PC's random source; in the product wstx_settings::OperatingSystemRandom.
+    /// The PC's random source; in the product wsjt_rust_settings::OperatingSystemRandom.
     pub random: Box<dyn RandomSeam>,
     /// The program's version, as Heartbeat and the ADIF export's programversion name it.
     pub program_version: String,
@@ -80,7 +80,7 @@ enum Change {
     Selection(ContestSelection),
     /// nextContestSerial.
     Serial(i64),
-    /// TQSL took the upload of the records of these 'app_wstxrust_contact_id'.
+    /// TQSL took the upload of the records of these 'app_wsjtrust_contact_id'.
     UploadTaken(HashSet<String>),
     UploadFailed(LoTWUploadCause),
 }
@@ -126,7 +126,7 @@ struct Values {
     lotw_upload_failure: Option<LoTWUploadFailure>,
 }
 
-/// WstxShackLog::ShackLog. The shack has one.
+/// WsjtRustShackLog::ShackLog. The shack has one.
 ///
 /// The entry point calls its operations one after the other, and none of them waits for the
 /// network, for TQSL or for a locked file. It calls `run` again and again, at most
@@ -149,7 +149,7 @@ struct Values {
 /// with a wait of its own.
 ///
 /// What a settled one gives has gone out: a CompletedQSO its QSOKept or its entry in
-/// notLoggedQSOs, and neither when a record has its 'app_wstxrust_contact_id'; a LogImport its
+/// notLoggedQSOs, and neither when a record has its 'app_wsjtrust_contact_id'; a LogImport its
 /// ImportResult or ImportRefused; a contest's selection and a ContestSerialSent nothing but the
 /// content given to the store. `next_contest_serial` has their value once the read at the start
 /// has ended, also while their change waits. An ExportLog and an ExportCabrillo change nothing: they are answered in their call,
@@ -161,8 +161,8 @@ struct Values {
 /// ShackLog::shackInService is false from `new`; its turns come as
 /// `shack_in_service_turns_true` and `shack_in_service_turns_false`, each at most once and in
 /// this order. After LogFileRead::ReadError the shack's start ends: the entry point hands it
-/// nothing more and drops it. Else it drops it once the shack has ended (WstxShack::Shack, life,
-/// shackEnded). The drop sends nothing.
+/// nothing more and drops it. Else it drops it once the shack has ended (WsjtRustShack::Shack,
+/// life, shackEnded). The drop sends nothing.
 pub struct ShackLog {
     seams: ShackLogSeams,
     log_file_read: Option<LogFileRead>,
@@ -197,7 +197,7 @@ impl ShackLog {
     /// The longest time between two calls of `run`.
     pub const RUN_INTERVAL_MS: u64 = 100;
 
-    /// WstxShackLog::ShackLog at the shack's start. It reads the log file in this call, which
+    /// WsjtRustShackLog::ShackLog at the shack's start. It reads the log file in this call, which
     /// tells ReadersSeam the values it changes, logFileRead among them; where the file is locked
     /// the read ends in a later operation ('CL-010-23'). It opens no link.
     pub fn new(seams: ShackLogSeams) -> Self {
@@ -362,8 +362,8 @@ impl ShackLog {
         });
     }
 
-    /// WstxShack::ShackEnds, which the shack gives once, after the confirmed closing, as soon as
-    /// every station is in shutdown ('CL-005-09'). It changes nothing on the links.
+    /// WsjtRustShack::ShackEnds, which the shack gives once, after the confirmed closing, as soon
+    /// as every station is in shutdown ('CL-005-09'). It changes nothing on the links.
     pub fn shack_ends(&mut self) {
         self.operation(|log, _| log.after_read(|log| log.shack_ended = true));
     }
@@ -593,7 +593,7 @@ impl ShackLog {
         let mut kept = self.kept.clone();
         let end = match change {
             Change::Record(record, qso) => {
-                if has_id(&kept.records, &record.app_wstxrust_contact_id) {
+                if has_id(&kept.records, &record.app_wsjtrust_contact_id) {
                     return None;
                 }
                 kept.records.push(*record);
@@ -619,7 +619,7 @@ impl ShackLog {
             Change::UploadTaken(contact_ids) => {
                 let day = dates::date_of_ms(self.seams.shack_time.current_time().0);
                 for record in &mut kept.records {
-                    if contact_ids.contains(&record.app_wstxrust_contact_id) {
+                    if contact_ids.contains(&record.app_wsjtrust_contact_id) {
                         record.lotw_qsl_sent = "Y".to_owned();
                         record.lotw_qslsdate = Some(day.clone());
                     }
@@ -663,7 +663,7 @@ impl ShackLog {
     fn take(&mut self, station_letter: String, qso: CompletedQSO) {
         let record = record_of(qso);
         let log_qso = LogQSO {
-            contact_id: record.app_wstxrust_contact_id.clone(),
+            contact_id: record.app_wsjtrust_contact_id.clone(),
             station_letter,
             call: record.call.clone(),
             qso_date: record.qso_date.clone(),
@@ -832,7 +832,7 @@ impl ShackLog {
         };
         let contact_ids: HashSet<String> = not_sent
             .iter()
-            .map(|r| r.app_wstxrust_contact_id.clone())
+            .map(|r| r.app_wsjtrust_contact_id.clone())
             .collect();
         let text = self.export_text(not_sent);
         let file = match self.seams.upload_file.write(&text) {
@@ -893,7 +893,7 @@ fn selection(settings: &dyn SettingsSeam) -> Option<(Contest, String)> {
 fn has_id(records: &[ShackLogRecord], contact_id: &str) -> bool {
     records
         .iter()
-        .any(|r| r.app_wstxrust_contact_id.eq_ignore_ascii_case(contact_id))
+        .any(|r| r.app_wsjtrust_contact_id.eq_ignore_ascii_case(contact_id))
 }
 
 fn upsert(selections: &mut Vec<ContestSelection>, selection: ContestSelection) {
@@ -954,7 +954,7 @@ fn record_of(qso: CompletedQSO) -> ShackLogRecord {
         qsl_rcvd_via: None,
         eqsl_qsl_rcvd: None,
         eqsl_qslrdate: None,
-        app_wstxrust_contact_id: qso.app_wstxrust_contact_id,
+        app_wsjtrust_contact_id: qso.app_wsjtrust_contact_id,
     }
 }
 

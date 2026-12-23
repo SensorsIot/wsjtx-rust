@@ -1,4 +1,4 @@
-//! The one list of what crosses WstxUI::UIPort of each UI, with the name of each ('CL-003-08').
+//! The one list of what crosses WsjtRustUI::UIPort of each UI, with the name of each ('CL-003-08').
 //!
 //! Each row is one act, value or item: its name, then its type. The name is its feature's in snake
 //! case, and nothing else writes it: the routes of the operator link, the names on the socket and
@@ -21,23 +21,23 @@ use crate::port::{
     EmergencyHaltRequest, MostWantedListDate, OffReason, SetAuto, ShackCloseAnswer, StationChosen,
     TransmitCondition,
 };
-use wstx_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
-use wstx_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
-use wstx_manualselector::{NotForStation, WaitingStart};
-use wstx_qso::{FoxVerificationResult, HaltQSO, Message, SetTxOffset, StartCQ, TxChoice};
-use wstx_radiocontroller::{
+use wsjt_rust_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
+use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
+use wsjt_rust_manualselector::{NotForStation, WaitingStart};
+use wsjt_rust_qso::{FoxVerificationResult, HaltQSO, Message, SetTxOffset, StartCQ, TxChoice};
+use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
     LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel, SetTxPower,
     SliceLostAnswer,
 };
-use wstx_ranking::{
+use wsjt_rust_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
     RankedMessage, RankingRefused,
 };
-use wstx_receive::{
+use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlotStatus, LevelMark, ReceiveNotReady, SetRxOffset, SpectrumRow,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
     CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry,
     DisplaySettings, ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice,
@@ -46,15 +46,15 @@ use wstx_settings::{
     StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
     UseShippedContests, WantedEntry, WorkingFrequency,
 };
-use wstx_shacklog::{
+use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
     ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
     QSOKept, UDPTargetCondition,
 };
-use wstx_shacktime::{CurrentTimeMs, ShackTimeCondition};
-use wstx_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
+use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
+use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
 
-/// Which of WstxShack::LinkLimits holds for the body of an act.
+/// Which of WsjtRustShack::LinkLimits holds for the body of an act.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BodyLimit {
     /// controlBytes.
@@ -114,7 +114,7 @@ macro_rules! flows {
 }
 
 flows! {
-    /// An act in the ShackUI: an item a port of WstxUI::ShackUI gives its owner.
+    /// An act in the ShackUI: an item a port of WsjtRustUI::ShackUI gives its owner.
     ShackAct,
     /// The names of ShackAct.
     ShackActName {

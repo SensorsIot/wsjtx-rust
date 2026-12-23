@@ -1,21 +1,21 @@
-//! WstxShack::AgentLink: MCP at its endpoint (mcp_endpoint) on the operator link's listener
+//! WsjtRustShack::AgentLink: MCP at its endpoint (mcp_endpoint) on the operator link's listener
 //! ('CL-012-01', 'CL-012-02').
 //!
-//! Its tools are the lists of wstx-ui: viewArgument enumerates ShackValueName, StationValueName,
-//! StationItemName and `radio_list`, requestArgument ShackActName or StationActName. The value of an
-//! item's name is the list of those of its items a BrowserPage is given at its socket's opening, in
-//! their order and in the form the socket gives each; it is an empty list while there is none, and
-//! never `notFound`.
+//! Its tools are the lists of wsjt-rust-ui: viewArgument enumerates ShackValueName,
+//! StationValueName, StationItemName and `radio_list`, requestArgument ShackActName or
+//! StationActName. The value of an item's name is the list of those of its items a BrowserPage is
+//! given at its socket's opening, in their order and in the form the socket gives each; it is an
+//! empty list while there is none, and never `notFound`.
 //!
-//! A body is read by the same wstx_ui::ShackAct::read, wstx_ui::StationAct::read and
+//! A body is read by the same wsjt_rust_ui::ShackAct::read, wsjt_rust_ui::StationAct::read and
 //! LogImportRequest::read as a request of the operator link, and an answer written by the same
-//! wstx_ui::AnswerItem.
+//! wsjt_rust_ui::AnswerItem.
 
 use std::sync::mpsc::channel;
 use std::sync::Arc;
 
-use wstx_settings::Json;
-use wstx_ui::ShackValue;
+use wsjt_rust_settings::Json;
+use wsjt_rust_ui::ShackValue;
 
 use crate::limits::{mcp_endpoint, protocol_versions};
 use crate::log_import::LogUpload;
@@ -201,7 +201,7 @@ enum Body {
     Notification,
 }
 
-/// WstxShack::AgentLink.
+/// WsjtRustShack::AgentLink.
 pub struct AgentLink {
     uis: Arc<dyn UisSeam>,
     log_upload: Arc<LogUpload>,

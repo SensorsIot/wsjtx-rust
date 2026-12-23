@@ -4,9 +4,9 @@
 mod common;
 
 use common::*;
-use wstx_bandpicture::psk_spot_limits::{HEARD_MAX, HEARD_WINDOW_SECONDS, MAX_FIELD_LENGTH};
-use wstx_bandpicture::HearingCondition::{Heard, No, NotReporting, Unknown};
-use wstx_bandpicture::*;
+use wsjt_rust_bandpicture::psk_spot_limits::{HEARD_MAX, HEARD_WINDOW_SECONDS, MAX_FIELD_LENGTH};
+use wsjt_rust_bandpicture::HearingCondition::{Heard, No, NotReporting, Unknown};
+use wsjt_rust_bandpicture::*;
 
 /// A station that is not the shack, the QSO's other station or the receiver under test.
 const ANOTHER: &str = "W9XYZ";

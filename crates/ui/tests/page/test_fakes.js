@@ -206,7 +206,7 @@
     open() {
       const s = records.sockets[records.sockets.length - 1];
       s.readyState = 1;
-      s.protocol = "wstx.v1";
+      s.protocol = "wsjt-rust.v1";
       s.fire("open", new Event("open"));
     },
     push(message) {
@@ -297,5 +297,5 @@
       );
     },
   };
-  window.__wstx = fakes;
+  window.__wsjtRust = fakes;
 })();

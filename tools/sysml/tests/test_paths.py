@@ -43,7 +43,7 @@ R1_EXPECTED = "\n".join([
 CONTACT_KEY = "qso/Contact.sysml"
 # Two folders deep, with CRLF line endings; the link label shows the old path and stays.
 CONTACT = "\r\n".join([
-    "package WstxQsoContactPart {",                                                                # 1
+    "package WsjtRustQsoContactPart {",                                                                # 1
     "    part def Contact {",                                                                      # 2
     "        doc /* See [server/src/contact.rs](../../../server/src/contact.rs#writer) and [vectors](../../../server/tests/vectors.rs). */",  # 3
     '        @ImplementedIn { module = "server/src/contact.rs"; }',                                # 4
@@ -65,7 +65,7 @@ CONTACT = "\r\n".join([
     "}",                                                                                           # 20
 ]) + "\r\n"
 CONTACT_EXPECTED = "\r\n".join([
-    "package WstxQsoContactPart {",
+    "package WsjtRustQsoContactPart {",
     "    part def Contact {",
     "        doc /* See [server/src/contact.rs](../../../server/src/qso/contact.rs#writer) and [vectors](../../../server/tests/qso/vectors.rs). */",
     '        @ImplementedIn { module = "server/src/qso/contact.rs"; }',
@@ -101,7 +101,7 @@ R1_FILES = ("server/src/qso/contact.rs", "server/tests/qso/vectors.rs", "client/
 
 RADIO_KEY = "radio/Radio.sysml"
 R2_MODEL = "\n".join([
-    "package WstxRadioPart {",                                                                     # 1
+    "package WsjtRustRadioPart {",                                                                     # 1
     "    doc /* The folder server/src/radio_control holds it; see server/src/radio_control/cat.rs. */",  # 2
     "    verification <'TC-001-001'> 'Configuration' {",                                           # 3
     "        doc /* server/src/radio_control/mod.rs::Configuration; server/src/radio_control_tests.rs */",  # 4
@@ -110,7 +110,7 @@ R2_MODEL = "\n".join([
     "}",                                                                                           # 7
 ]) + "\n"
 R2_EXPECTED = "\n".join([
-    "package WstxRadioPart {",
+    "package WsjtRustRadioPart {",
     "    doc /* The folder server/src/radio_control holds it; see server/src/radio/control/cat.rs. */",
     "    verification <'TC-001-001'> 'Configuration' {",
     "        doc /* server/src/radio/control/mod.rs::Configuration; server/src/radio_control_tests.rs */",
@@ -127,7 +127,7 @@ Path rewrite: 3 rewrites in 1 model files
 LOG_KEY = "qso/Log.sysml"
 # Joined values whose literals meet at `; `: each literal holds whole paths.
 JOINED_MODEL = "\n".join([
-    "package WstxQsoLogPart {",                                                                    # 1
+    "package WsjtRustQsoLogPart {",                                                                    # 1
     "    part def Log {",                                                                          # 2
     "        @ImplementedIn {",                                                                    # 3
     '            module = "server/src/contact.rs; "',                                              # 4
@@ -138,7 +138,7 @@ JOINED_MODEL = "\n".join([
     "}",                                                                                           # 9
 ]) + "\n"
 JOINED_EXPECTED = "\n".join([
-    "package WstxQsoLogPart {",
+    "package WsjtRustQsoLogPart {",
     "    part def Log {",
     "        @ImplementedIn {",
     '            module = "server/src/qso/contact.rs; "',
@@ -155,7 +155,7 @@ Path rewrite: 2 rewrites in 1 model files
 JOINED_FILES = ("server/src/qso/contact.rs", "server/src/log.rs", "server/tests/log.rs", "server/tests/qso/vectors.rs")
 # A joined value is one value: its path ends at `::`, not at the end of a literal.
 SYMBOL_MODEL = "\n".join([
-    "package WstxQsoLogPart {",                                                                    # 1
+    "package WsjtRustQsoLogPart {",                                                                    # 1
     "    part def Log {",                                                                          # 2
     '        @ImplementedIn { module = "server/src/log.rs::" + "Log"; }',                          # 3
     "    }",                                                                                       # 4
@@ -164,7 +164,7 @@ SYMBOL_MODEL = "\n".join([
 SYMBOL_EXPECTED = SYMBOL_MODEL.replace('"server/src/log.rs::"', '"server/src/qso/log.rs::"')
 # A path split inside by `+` is still one path of the value.
 SPLIT_MODEL = "\n".join([
-    "package WstxQsoLogPart {",                                                                    # 1
+    "package WsjtRustQsoLogPart {",                                                                    # 1
     "    part def Log {",                                                                          # 2
     '        @ImplementedIn { module = "server/src/con" + "tact.rs"; }',                           # 3
     "    }",                                                                                       # 4
@@ -174,7 +174,7 @@ SPLIT_MODEL = "\n".join([
 # The refusals: a small model consistent with the tree, so each refusal stands alone.
 SMALL_KEY = "qso/Store.sysml"
 SMALL = "\n".join([
-    "package WstxQsoStorePart {",                                                                  # 1
+    "package WsjtRustQsoStorePart {",                                                                  # 1
     "    part def Store {",                                                                        # 2
     "        doc /* [vectors](../../../server/tests/qso/vectors.rs) */",                        # 3
     '        @ImplementedIn { module = "server/src/qso/contact.rs"; }',                            # 4

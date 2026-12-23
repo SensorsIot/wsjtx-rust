@@ -1,4 +1,4 @@
-package WstxNeeds {
+package WsjtRustNeeds {
     doc /* What the operator and the principal need of the whole shack. Each need stands on the
            shack, or on the shack's environment where it is about what the shack does with a
            thing outside, and requires the rules of the parts that keep it. */
@@ -14,7 +14,7 @@ package WstxNeeds {
     }
 
     requirement <'FR-022'> 'Stations side by side on one PC' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST run a station for each slice its one radio offers, at most six,
              side by side in one program on one PC, each named by its letter, A to F, and each
              active while the slice of its letter is attached.
@@ -35,8 +35,8 @@ package WstxNeeds {
              ShackUI; every station is then shut down.
              A second start of the program on the same PC ends at once (otherShack); the shack
              that runs goes on. */
-        require WstxShackRequirements::'CL-005-09' { in :>> shack = shack; }
-        require WstxRadioControllerRequirements::'CL-009-17' {
+        require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
+        require WsjtRustRadioControllerRequirements::'CL-009-17' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @DiffersFromSource {
             what = "WSJT-X runs one station per program, each started with its own rig, settings "
@@ -49,7 +49,7 @@ package WstxNeeds {
     }
 
     verification <'TC-000-003'> 'Up to six stations side by side' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 4; }
         enum def RadioSlices { enum oneSliceByCAT; enum twoSlices; enum fourSlices; }
         enum def StationEvent {
@@ -72,7 +72,7 @@ package WstxNeeds {
     }
 
     requirement <'FR-029'> 'The stations monitored' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST show the operator, in the ShackUI for what the stations share and in
              the StationUI of each station it concerns, every problem of what its stations need
              (the radio, the shack time, the decoding) that it cannot repair, as long as the
@@ -98,27 +98,27 @@ package WstxNeeds {
              it.
              While the shack time is not synchronized no transmission starts ('CL-009-02'); one
              under way runs to its end. */
-        require WstxShackRequirements::'CL-008-20' { in :>> shack = shack; }
-        require WstxUIRequirements::'CL-037-02' { in :>> controls = shack.stations.ui.controls; }
-        require WstxReceiveRequirements::'CL-006-02' { in :>> receive = shack.stations.receive; }
-        require WstxReceiveRequirements::'CL-006-09' { in :>> receive = shack.stations.receive; }
-        require WstxReceiveRequirements::'CL-007-14' { in :>> receive = shack.stations.receive; }
-        require WstxShackTimeRequirements::'CL-043-01' { in :>> shackTime = shack.shackTime; }
-        require WstxTransmitRequirements::'CL-111-01' { in :>> transmit = shack.stations.transmit; }
-        require WstxTransmitRequirements::'CL-009-02' { in :>> transmit = shack.stations.transmit; }
-        require WstxRadioControllerRequirements::'CL-008-04' {
+        require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = shack; }
+        require WsjtRustUIRequirements::'CL-037-02' { in :>> controls = shack.stations.ui.controls; }
+        require WsjtRustReceiveRequirements::'CL-006-02' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-006-09' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-14' { in :>> receive = shack.stations.receive; }
+        require WsjtRustShackTimeRequirements::'CL-043-01' { in :>> shackTime = shack.shackTime; }
+        require WsjtRustTransmitRequirements::'CL-111-01' { in :>> transmit = shack.stations.transmit; }
+        require WsjtRustTransmitRequirements::'CL-009-02' { in :>> transmit = shack.stations.transmit; }
+        require WsjtRustRadioControllerRequirements::'CL-008-04' {
             in :>> radioController = shack.radioController; }
-        require WstxRadioControllerRequirements::'CL-009-09' {
+        require WsjtRustRadioControllerRequirements::'CL-009-09' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
-        require WstxRadioControllerRequirements::'CL-044-14' {
+        require WsjtRustRadioControllerRequirements::'CL-044-14' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
-        require WstxRadioControllerRequirements::'CL-044-21' {
+        require WsjtRustRadioControllerRequirements::'CL-044-21' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-004'> 'A problem of what the stations need shown until it is gone' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         enum def Problem {
             enum sliceNotLive; enum radioDiffers; enum linkMissing; enum receiveNotReady;
@@ -145,7 +145,7 @@ package WstxNeeds {
     }
 
     requirement <'FR-030'> 'The radio connected' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
              or a FlexRadio's own API, while the shack runs: keep every slice at the
              dial frequency and RadioMode its slice twin keeps and the transmitter as the
@@ -158,33 +158,33 @@ package WstxNeeds {
              stands on those connections (CAT or the FlexRadioAPI, a SoundDevice or DAX); an
              error there that trying again cannot cure reaches the shack as a cause of the
              emergency halt (radioError, 'CL-008-20'). */
-        require WstxShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
-        require WstxRadioControllerRequirements::'CL-008-04' {
+        require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
+        require WsjtRustRadioControllerRequirements::'CL-008-04' {
             in :>> radioController = environment.shack.radioController; }
-        require WstxRadioControllerRequirements::'CL-044-10' {
+        require WsjtRustRadioControllerRequirements::'CL-044-10' {
             in :>> radioController = environment.shack.radioController; }
-        require WstxRadioControllerRequirements::'CL-009-09' {
+        require WsjtRustRadioControllerRequirements::'CL-009-09' {
             in :>> transmitterTwin = environment.shack.radioController.transmitterTwin; }
-        require WstxRadioControllerRequirements::'CL-009-12' {
+        require WsjtRustRadioControllerRequirements::'CL-009-12' {
             in :>> transmitterTwin = environment.shack.radioController.transmitterTwin; }
-        require WstxRadioControllerRequirements::'CL-008-08' {
+        require WsjtRustRadioControllerRequirements::'CL-008-08' {
             in :>> link = environment.receiveAudio; }
-        require WstxRadioControllerRequirements::'CL-009-08' {
+        require WsjtRustRadioControllerRequirements::'CL-009-08' {
             in :>> link = environment.transmitAudio; }
-        require WstxRadioControllerRequirements::'CL-009-14' {
+        require WsjtRustRadioControllerRequirements::'CL-009-14' {
             in :>> link = environment.transmitAudio; }
-        require WstxRadioControllerRequirements::'CL-013-01' { in :>> link = environment.cat; }
-        require WstxRadioControllerRequirements::'CL-013-09' { in :>> link = environment.cat; }
-        require WstxRadioControllerRequirements::'CL-008-06' { in :>> link = environment.cat; }
-        require WstxRadioControllerRequirements::'CL-044-24' { in :>> link = environment.cat; }
-        require WstxUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
-        require WstxSettingsRequirements::'CL-044-07' {
+        require WsjtRustRadioControllerRequirements::'CL-013-01' { in :>> link = environment.cat; }
+        require WsjtRustRadioControllerRequirements::'CL-013-09' { in :>> link = environment.cat; }
+        require WsjtRustRadioControllerRequirements::'CL-008-06' { in :>> link = environment.cat; }
+        require WsjtRustRadioControllerRequirements::'CL-044-24' { in :>> link = environment.cat; }
+        require WsjtRustUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
+        require WsjtRustSettingsRequirements::'CL-044-07' {
             in :>> settings = environment.shack.settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-005'> 'The radio connected, lost and connected again' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def RadioLink { enum cat; enum flexApi; }
         enum def LinkEvent { enum linkLost; enum linkBack; enum errorNotCured; }
@@ -196,7 +196,7 @@ package WstxNeeds {
     }
 
     requirement <'FR-019'> 'The shack presented to whoever works it' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST give the operator the ShackUI and a StationUI for each active
              station, in which he sees what each owner gives and from which each of his actions
              reaches its owner as a request ('CL-010-16'); and MUST let an agent work the shack
@@ -212,41 +212,41 @@ package WstxNeeds {
              too (stationHaltRequest). The UIs reach the operator over the operator link, carried
              by HTTP to each BrowserPage, which is given every change at once and polls nothing
              ('CL-003-08'), and the agent over the agent link ('CL-012-01'). */
-        require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
-        require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
-        require WstxUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
-        require WstxUIRequirements::'CL-017-01' { in :>> ui = environment.shack.stations.ui; }
-        require WstxUIRequirements::'CL-010-14' {
+        require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
+        require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
+        require WsjtRustUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
+        require WsjtRustUIRequirements::'CL-017-01' { in :>> ui = environment.shack.stations.ui; }
+        require WsjtRustUIRequirements::'CL-010-14' {
             in :>> controls = environment.shack.stations.ui.controls; }
-        require WstxUIRequirements::'CL-111-04' {
+        require WsjtRustUIRequirements::'CL-111-04' {
             in :>> controls = environment.shack.stations.ui.controls; }
-        require WstxUIRequirements::'CL-037-04' {
+        require WsjtRustUIRequirements::'CL-037-04' {
             in :>> controls = environment.shack.stations.ui.controls; }
-        require WstxUIRequirements::'CL-050-05' {
+        require WsjtRustUIRequirements::'CL-050-05' {
             in :>> controls = environment.shack.stations.ui.controls; }
-        require WstxUIRequirements::'CL-010-09' {
+        require WsjtRustUIRequirements::'CL-010-09' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WstxUIRequirements::'CL-057-03' {
+        require WsjtRustUIRequirements::'CL-057-03' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WstxUIRequirements::'CL-057-01' {
+        require WsjtRustUIRequirements::'CL-057-01' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WstxUIRequirements::'CL-113-01' {
+        require WsjtRustUIRequirements::'CL-113-01' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WstxUIRequirements::'CL-050-09' {
+        require WsjtRustUIRequirements::'CL-050-09' {
             in :>> rxFrequency = environment.shack.stations.ui.rxFrequency; }
-        require WstxUIRequirements::'CL-006-08' {
+        require WsjtRustUIRequirements::'CL-006-08' {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
-        require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
-        require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
-        require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }
-        require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
-        require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
-        require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
+        require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
+        require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
+        require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }
+        require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
+        require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
+        require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def WorkedBy { enum byOperator; enum byAgent; }
         enum def WorkedIn { enum shackUI; enum stationUI; }
@@ -258,7 +258,7 @@ package WstxNeeds {
     }
 
     requirement <'FR-028'> 'QSOs worked' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* When a station's QSO takes a QSO start, from the manual selector or from Auto, the
              shack MUST carry the QSO on message by message, by itself, until it is completed and
              in the shack log, or halted. When it is completed, an exact entry of the wanted list
@@ -273,38 +273,38 @@ package WstxNeeds {
              selector gives the starts the operator asks for ('CL-010-29'), Auto its own
              ('CL-039-05'). Ranking reports the worked exact entry ('CL-124-03'), and the
              settings take it off the list ('CL-039-01'). */
-        require WstxQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
-        require WstxQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
-        require WstxQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
-        require WstxQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
-        require WstxShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
-        require WstxManualSelectorRequirements::'CL-010-29' {
+        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
-        require WstxAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
-        require WstxReceiveRequirements::'CL-003-11' { in :>> receive = shack.stations.receive; }
-        require WstxReceiveRequirements::'CL-007-16' { in :>> receive = shack.stations.receive; }
-        require WstxRadioControllerRequirements::'CL-008-02' {
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
+        require WsjtRustReceiveRequirements::'CL-003-11' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-16' { in :>> receive = shack.stations.receive; }
+        require WsjtRustRadioControllerRequirements::'CL-008-02' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
-        require WstxRadioControllerRequirements::'CL-009-06' {
+        require WsjtRustRadioControllerRequirements::'CL-009-06' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
-        require WstxBandPictureRequirements::'CL-008-03' {
+        require WsjtRustBandPictureRequirements::'CL-008-03' {
             in :>> bandPicture = shack.stations.bandPicture; }
-        require WstxShackLogRequirements::'CL-085-03' { in :>> shackLog = shack.shackLog; }
-        require WstxReceiveRequirements::'CL-003-15' { in :>> receive = shack.stations.receive; }
-        require WstxReceiveRequirements::'CL-007-06' { in :>> receive = shack.stations.receive; }
-        require WstxReceiveRequirements::'CL-007-07' { in :>> receive = shack.stations.receive; }
-        require WstxReceiveRequirements::'CL-007-08' { in :>> receive = shack.stations.receive; }
-        require WstxReceiveRequirements::'CL-007-04' { in :>> receive = shack.stations.receive; }
-        require WstxReceiveRequirements::'CL-057-02' { in :>> receive = shack.stations.receive; }
-        require WstxRadioControllerRequirements::'CL-008-19' {
+        require WsjtRustShackLogRequirements::'CL-085-03' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustReceiveRequirements::'CL-003-15' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-06' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-07' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-08' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-04' { in :>> receive = shack.stations.receive; }
+        require WsjtRustReceiveRequirements::'CL-057-02' { in :>> receive = shack.stations.receive; }
+        require WsjtRustRadioControllerRequirements::'CL-008-19' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
-        require WstxRankingRequirements::'CL-124-03' { in :>> ranking = shack.stations.ranking; }
-        require WstxSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
+        require WsjtRustRankingRequirements::'CL-124-03' { in :>> ranking = shack.stations.ranking; }
+        require WsjtRustSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-001'> 'A QSO carried on and logged' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         enum def StartedBy { enum byManualSelector; enum byAuto; }
         enum def QSOEnd { enum completed; enum halted; }
@@ -322,13 +322,13 @@ package WstxNeeds {
             ref :> shack.shackLog.completedQSOPort; ref :> shack.stations.ui.controls.haltQSOPort; }
         in wantedEntry : WantedEntryKind default WantedEntryKind::noEntry {
             ref :> shack.settings.wantedList; }
-        in operatingMode : WstxSettings::OperatingMode default WstxSettings::OperatingMode::ft8 {
+        in operatingMode : WsjtRustSettings::OperatingMode default WsjtRustSettings::OperatingMode::ft8 {
             ref :> shack.stations.operatingModePort.setOperatingMode; }
         objective { verify 'FR-028'; }
     }
 
     requirement <'FR-032'> 'Auto works the station' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         doc /* When the operator switches Auto on at a station, under any operating strategy or
              contest, the shack MUST have that station call the stations ranking puts first, or
              call CQ, one QSO after another, and leave a station by the rules of the contest
@@ -342,34 +342,34 @@ package WstxNeeds {
              'CL-039-22' and 'CL-081-01'; whom to call is ranking's ('CL-039-02'), with who hears
              the station from the spots the band picture takes from PSK Reporter ('CL-039-20')
              over the pskSpots connection ('CL-039-27'). */
-        require WstxShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
-        require WstxStationRequirements::'CL-081-01' {
+        require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
+        require WsjtRustStationRequirements::'CL-081-01' {
             in :>> station = environment.shack.stations; }
-        require WstxRankingRequirements::'CL-039-02' {
+        require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = environment.shack.stations.ranking; }
-        require WstxAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-039-05' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-08' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-11' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-04' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-06' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-039-09' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-05' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-13' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-098-08' { in :>> auto = environment.shack.stations.auto; }
-        require WstxAutoRequirements::'CL-039-34' { in :>> auto = environment.shack.stations.auto; }
-        require WstxReceiveRequirements::'CL-065-01' {
+        require WsjtRustAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-04' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-06' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-09' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-05' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-13' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-098-08' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-34' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustReceiveRequirements::'CL-065-01' {
             in :>> receive = environment.shack.stations.receive; }
-        require WstxBandPictureRequirements::'CL-039-20' {
+        require WsjtRustBandPictureRequirements::'CL-039-20' {
             in :>> bandPicture = environment.shack.stations.bandPicture; }
-        require WstxBandPictureRequirements::'CL-039-27' { in :>> link = environment.pskSpots; }
-        require WstxUIRequirements::'CL-039-31' {
+        require WsjtRustBandPictureRequirements::'CL-039-27' { in :>> link = environment.pskSpots; }
+        require WsjtRustUIRequirements::'CL-039-31' {
             in :>> controls = environment.shack.stations.ui.controls; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-007'> 'Auto works stations one after another' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def AutoCourse { enum callRanked; enum callCQ; }
         enum def SelectedKind { enum aStrategy; enum aContest; }
@@ -382,7 +382,7 @@ package WstxNeeds {
     }
 
     requirement <'FR-033'> 'A setting or a selection taking effect' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* When the operator changes a setting or selects a contest, or selects for a station a
              band, an OperatingMode, an operating strategy or a special activity, or the settings
              take a newer CountryFile or MostWantedList ('CL-055-06', 'CL-039-30'), every part
@@ -411,32 +411,32 @@ package WstxNeeds {
              offsets its StationRecord keeps ('CL-045-01'), and its slice twin gives the radio the
              dial of that band and OperatingMode ('CL-005-15'). A station's selections hold also
              while its slice is gone. */
-        require WstxSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
-        require WstxSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
-        require WstxSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }
-        require WstxStationRequirements::'CL-008-07' { in :>> station = shack.stations; }
-        require WstxStationRequirements::'CL-063-03' { in :>> station = shack.stations; }
-        require WstxStationRequirements::'CL-024-06' { in :>> station = shack.stations; }
-        require WstxStationRequirements::'CL-045-01' { in :>> station = shack.stations; }
-        require WstxRadioControllerRequirements::'CL-008-11' {
+        require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }
+        require WsjtRustStationRequirements::'CL-008-07' { in :>> station = shack.stations; }
+        require WsjtRustStationRequirements::'CL-063-03' { in :>> station = shack.stations; }
+        require WsjtRustStationRequirements::'CL-024-06' { in :>> station = shack.stations; }
+        require WsjtRustStationRequirements::'CL-045-01' { in :>> station = shack.stations; }
+        require WsjtRustRadioControllerRequirements::'CL-008-11' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
-        require WstxRadioControllerRequirements::'CL-005-15' {
+        require WsjtRustRadioControllerRequirements::'CL-005-15' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
-        require WstxShackRequirements::'CL-045-04' { in :>> shack = shack; }
-        require WstxShackRequirements::'CL-119-09' { in :>> shack = shack; }
-        require WstxShackRequirements::'CL-005-19' { in :>> shack = shack; }
-        require WstxSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
-        require WstxSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
-        require WstxSettingsRequirements::'CL-063-10' { in :>> settings = shack.settings; }
-        require WstxUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
-        require WstxUIRequirements::'CL-227-02' { in :>> controls = shack.stations.ui.controls; }
-        require WstxUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
-        require WstxUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
+        require WsjtRustShackRequirements::'CL-045-04' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-119-09' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-19' { in :>> shack = shack; }
+        require WsjtRustSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-063-10' { in :>> settings = shack.settings; }
+        require WsjtRustUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
+        require WsjtRustUIRequirements::'CL-227-02' { in :>> controls = shack.stations.ui.controls; }
+        require WsjtRustUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
+        require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         enum def Change {
             enum bandOrOperatingMode; enum setting; enum operatingStrategy;
@@ -467,13 +467,13 @@ package WstxNeeds {
     }
 
     verification <'TC-000-012'> 'A setting taking effect at every station' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 4; }
         objective { verify 'FR-033'; }
     }
 
     requirement <'FR-034'> 'The shack log updated from a file' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* When the operator gives the shack another log program's ADIF file in the ShackUI
              (logFiles), the shack MUST take each of its QSOs into the shack log
              once, checked against the QSOs the shack log holds, so that the ranking of every
@@ -481,12 +481,12 @@ package WstxNeeds {
              The shack log merges no other log: a foreign log comes in only by this log import
              ('CL-010-18'). The file reaches the shack in parts over the operator link or the
              agent link ('CL-003-13', 'CL-012-02'). */
-        require WstxShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         in qsoHeldAlready : Boolean default false {
             ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.records; }
@@ -494,19 +494,19 @@ package WstxNeeds {
     }
 
     requirement <'FR-035'> 'The shack log given out' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         doc /* When the operator asks in the ShackUI (logFiles), the shack MUST
              give him the shack log as an ADIF file of every record ('CL-010-23'), or the QSOs of
              a contest since its latest selection as a CabrilloFile ('CL-010-21'). Either reads
              only the shack log's records and kept selections and the settings, and changes
              nothing. */
-        require WstxShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
-        require WstxShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-010'> 'The shack log given out as a file' {
-        subject shack : WstxShack::Shack;
+        subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         enum def ExportForm { enum adif; enum cabrillo; }
         in form : ExportForm default ExportForm::adif {
@@ -516,7 +516,7 @@ package WstxNeeds {
     }
 
     requirement <'FR-036'> 'The stations given to the external logs' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST give each external log, for each station as one instance of the
              WSJT-X UDP protocol, the station's status, its decoded messages and each QSO it
              logs, as WSJT-X gives them to its UDP server.
@@ -526,21 +526,21 @@ package WstxNeeds {
              each change of a station's band ('CL-040-10'), and each QSO the shack log keeps as
              QSO Logged and Logged ADIF ('CL-112-05'). The shack takes no command from an
              external log. */
-        require WstxShackLogRequirements::'CL-040-01' {
+        require WsjtRustShackLogRequirements::'CL-040-01' {
             in :>> link = environment.externalLogMessages; }
-        require WstxShackLogRequirements::'CL-040-07' {
+        require WsjtRustShackLogRequirements::'CL-040-07' {
             in :>> link = environment.externalLogMessages; }
-        require WstxShackLogRequirements::'CL-040-04' {
+        require WsjtRustShackLogRequirements::'CL-040-04' {
             in :>> shackLog = environment.shack.shackLog; }
-        require WstxShackLogRequirements::'CL-040-10' {
+        require WsjtRustShackLogRequirements::'CL-040-10' {
             in :>> shackLog = environment.shack.shackLog; }
-        require WstxShackLogRequirements::'CL-112-05' {
+        require WsjtRustShackLogRequirements::'CL-112-05' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-011'> 'Each station given to an external log' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def GivenMessage {
             enum status; enum decodedMessage; enum bandChanged; enum qsoLogged;
@@ -559,19 +559,19 @@ package WstxNeeds {
     }
 
     requirement <'FR-037'> 'The logged QSOs uploaded to LoTW' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
              that LoTW can confirm it.
              At the shack's end the shack log uploads every record not yet sent and marks those
              LoTW took as sent; a record an upload leaves not yet sent goes with the next end of
              the shack, and the ShackUI shows why the upload failed ('CL-010-33'). */
-        require WstxShackLogRequirements::'CL-010-33' {
+        require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def UploadEnd { enum taken; enum failed; enum noStationLocation; }
         in uploadEnd : UploadEnd default UploadEnd::taken {
@@ -583,18 +583,18 @@ package WstxNeeds {
     }
 
     requirement <'FR-038'> 'The decoded stations reported to PSK Reporter' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         doc /* While the operator allows it (receptionReportsSent), the shack MUST report to PSK
              Reporter the other stations its stations decode, as WSJT-X does, each station's band
              picture its own, and send over the receptionReports connection nothing beyond what a
              reception report gives ('CL-039-28'). */
-        require WstxBandPictureRequirements::'CL-039-28' {
+        require WsjtRustBandPictureRequirements::'CL-039-28' {
             in :>> bandPicture = environment.shack.stations.bandPicture; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-014'> 'The decoded stations reported while the operator allows it' {
-        subject environment : WstxShack::ShackEnvironment;
+        subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def ReportsAllowed {
             enum allowed; enum notAllowed; enum switchedOn; enum switchedOff;

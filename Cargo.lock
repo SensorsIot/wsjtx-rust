@@ -842,20 +842,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
-name = "wstx-auto"
+name = "wsjt-rust-auto"
 version = "0.1.0"
 dependencies = [
- "wstx-bandpicture",
- "wstx-qso",
- "wstx-ranking",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacklog",
- "wstx-shacktime",
+ "wsjt-rust-bandpicture",
+ "wsjt-rust-qso",
+ "wsjt-rust-ranking",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacklog",
+ "wsjt-rust-shacktime",
 ]
 
 [[package]]
-name = "wstx-bandpicture"
+name = "wsjt-rust-bandpicture"
 version = "0.1.0"
 dependencies = [
  "mio",
@@ -866,77 +866,77 @@ dependencies = [
 ]
 
 [[package]]
-name = "wstx-hamlib"
+name = "wsjt-rust-hamlib"
 version = "0.1.0"
 dependencies = [
  "cc",
- "wstx-qso",
- "wstx-radiocontroller",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacktime",
- "wstx-transmit",
+ "wsjt-rust-qso",
+ "wsjt-rust-radiocontroller",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacktime",
+ "wsjt-rust-transmit",
 ]
 
 [[package]]
-name = "wstx-manualselector"
+name = "wsjt-rust-manualselector"
 version = "0.1.0"
 dependencies = [
- "wstx-bandpicture",
- "wstx-qso",
- "wstx-radiocontroller",
- "wstx-ranking",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacklog",
- "wstx-shacktime",
+ "wsjt-rust-bandpicture",
+ "wsjt-rust-qso",
+ "wsjt-rust-radiocontroller",
+ "wsjt-rust-ranking",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacklog",
+ "wsjt-rust-shacktime",
 ]
 
 [[package]]
-name = "wstx-qso"
+name = "wsjt-rust-qso"
 version = "0.1.0"
 dependencies = [
  "rcgen",
  "rustls",
- "wstx-bandpicture",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacklog",
- "wstx-shacktime",
+ "wsjt-rust-bandpicture",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacklog",
+ "wsjt-rust-shacktime",
 ]
 
 [[package]]
-name = "wstx-radiocontroller"
+name = "wsjt-rust-radiocontroller"
 version = "0.1.0"
 dependencies = [
  "wasapi",
- "wstx-qso",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacktime",
- "wstx-transmit",
+ "wsjt-rust-qso",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacktime",
+ "wsjt-rust-transmit",
 ]
 
 [[package]]
-name = "wstx-ranking"
+name = "wsjt-rust-ranking"
 version = "0.1.0"
 
 [[package]]
-name = "wstx-receive"
+name = "wsjt-rust-receive"
 version = "0.1.0"
 dependencies = [
- "wstx-bandpicture",
- "wstx-ranking",
- "wstx-settings",
- "wstx-shacktime",
+ "wsjt-rust-bandpicture",
+ "wsjt-rust-ranking",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacktime",
 ]
 
 [[package]]
-name = "wstx-settings"
+name = "wsjt-rust-settings"
 version = "0.1.0"
 
 [[package]]
-name = "wstx-shack"
+name = "wsjt-rust-shack"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
@@ -946,64 +946,64 @@ dependencies = [
  "rustls",
  "socket2",
  "windows-sys 0.61.2",
- "wstx-auto",
- "wstx-bandpicture",
- "wstx-hamlib",
- "wstx-manualselector",
- "wstx-qso",
- "wstx-radiocontroller",
- "wstx-ranking",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacklog",
- "wstx-shacktime",
- "wstx-transmit",
- "wstx-ui",
+ "wsjt-rust-auto",
+ "wsjt-rust-bandpicture",
+ "wsjt-rust-hamlib",
+ "wsjt-rust-manualselector",
+ "wsjt-rust-qso",
+ "wsjt-rust-radiocontroller",
+ "wsjt-rust-ranking",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacklog",
+ "wsjt-rust-shacktime",
+ "wsjt-rust-transmit",
+ "wsjt-rust-ui",
 ]
 
 [[package]]
-name = "wstx-shacklog"
+name = "wsjt-rust-shacklog"
 version = "0.1.0"
 dependencies = [
  "socket2",
  "windows-sys 0.61.2",
- "wstx-bandpicture",
- "wstx-ranking",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacktime",
+ "wsjt-rust-bandpicture",
+ "wsjt-rust-ranking",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacktime",
 ]
 
 [[package]]
-name = "wstx-shacktime"
+name = "wsjt-rust-shacktime"
 version = "0.1.0"
 
 [[package]]
-name = "wstx-transmit"
+name = "wsjt-rust-transmit"
 version = "0.1.0"
 dependencies = [
- "wstx-qso",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacktime",
+ "wsjt-rust-qso",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacktime",
 ]
 
 [[package]]
-name = "wstx-ui"
+name = "wsjt-rust-ui"
 version = "0.1.0"
 dependencies = [
  "windows-sys 0.61.2",
- "wstx-auto",
- "wstx-bandpicture",
- "wstx-manualselector",
- "wstx-qso",
- "wstx-radiocontroller",
- "wstx-ranking",
- "wstx-receive",
- "wstx-settings",
- "wstx-shacklog",
- "wstx-shacktime",
- "wstx-transmit",
+ "wsjt-rust-auto",
+ "wsjt-rust-bandpicture",
+ "wsjt-rust-manualselector",
+ "wsjt-rust-qso",
+ "wsjt-rust-radiocontroller",
+ "wsjt-rust-ranking",
+ "wsjt-rust-receive",
+ "wsjt-rust-settings",
+ "wsjt-rust-shacklog",
+ "wsjt-rust-shacktime",
+ "wsjt-rust-transmit",
 ]
 
 [[package]]

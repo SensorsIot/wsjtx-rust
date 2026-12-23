@@ -1,11 +1,11 @@
-//! WstxQSO::QSO: the part, its CodeSeams filled, its values and the items it takes.
+//! WsjtRustQSO::QSO: the part, its CodeSeams filled, its values and the items it takes.
 
 use std::collections::VecDeque;
 
-use wstx_bandpicture::{DecodedMessage, PayloadFields, PeriodDecoded, QSOExchange};
-use wstx_receive::{operating_mode_figures, APrioriContext, PeriodParity, SetRxOffset};
-use wstx_settings::{Activity, OperatingMode, ShackSettings};
-use wstx_shacklog::ContestSerialSent;
+use wsjt_rust_bandpicture::{DecodedMessage, PayloadFields, PeriodDecoded, QSOExchange};
+use wsjt_rust_receive::{operating_mode_figures, APrioriContext, PeriodParity, SetRxOffset};
+use wsjt_rust_settings::{Activity, OperatingMode, ShackSettings};
+use wsjt_rust_shacklog::ContestSerialSent;
 
 use crate::active::{Active, Next, OtherStation, Step};
 use crate::fox_code::FoxChecks;
@@ -27,7 +27,7 @@ use crate::unlogged::{Alike, UnloggedQSOs};
 #[cfg(test)]
 mod tests;
 
-/// The ports of WstxQSO::QSO, filled by the entry point.
+/// The ports of WsjtRustQSO::QSO, filled by the entry point.
 pub struct QSOSeams {
     /// QSO::settingsPort.
     pub settings: Box<dyn SettingsSeam>,
@@ -59,7 +59,7 @@ const HOUND_LOWEST_HZ: f64 = 999.0;
 const HOUND_DRAWN_FROM_HZ: u64 = 1000;
 const HOUND_DRAWN_OFFSETS: u64 = 1999;
 
-/// WstxQSO::QSO of one station.
+/// WsjtRustQSO::QSO of one station.
 ///
 /// One object serves the station for its whole run, also while no QSO is active: from logged and
 /// from halted its life returns to starting by itself at once, with nothing of the QSO that ended
@@ -92,7 +92,7 @@ impl QSO {
     /// The longest time between two calls of `run`, in ms.
     pub const RUN_INTERVAL_MS: u64 = 100;
 
-    /// WstxQSO::QSO in starting.
+    /// WsjtRustQSO::QSO in starting.
     pub fn new(seams: QSOSeams) -> Self {
         let activity = seams.station.activity_in_force();
         Self {

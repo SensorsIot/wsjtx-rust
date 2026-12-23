@@ -10,7 +10,7 @@ pub(crate) fn record(call: &str, date: &str, time: &str, id: &str) -> ShackLogRe
             "time_on" => Some(time),
             "freq" => Some("14.074"),
             "lotw_qsl_sent" => Some("N"),
-            "app_wstxrust_contact_id" => Some(id),
+            "app_wsjtrust_contact_id" => Some(id),
             _ => None,
         }
         .map(str::to_owned)
@@ -26,7 +26,7 @@ fn a_record_line_writes_the_always_written_fields_also_empty() {
         "<call:6>DL1ABC <gridsquare:0> <mode:3>FT8 <rst_sent:0> <rst_rcvd:0> \
          <qso_date:8>20240101 <time_on:4>1200 <qso_date_off:0> <time_off:0> <band:0> \
          <freq:6>14.074 <station_callsign:0> <lotw_qsl_sent:1>N \
-         <app_wstxrust_contact_id:4>id-1 <eor>\n"
+         <app_wsjtrust_contact_id:4>id-1 <eor>\n"
     );
 }
 
@@ -37,7 +37,7 @@ fn a_field_counts_characters_not_bytes() {
 
 #[test]
 fn a_record_needs_its_six_held_fields() {
-    let without_id = from_values(|name| (name != "app_wstxrust_contact_id").then(|| "X".into()));
+    let without_id = from_values(|name| (name != "app_wsjtrust_contact_id").then(|| "X".into()));
     assert_eq!(without_id, None);
 }
 
@@ -95,6 +95,6 @@ fn an_export_has_its_header_then_its_records() {
     );
     assert!(text.starts_with(
         "ADIF Export\n<adif_ver:5>3.1.8\n<created_timestamp:15>20240102 030405\n\
-         <programid:8>WSTXRUST\n<programversion:5>1.2.3\n<eoh>\n<call:6>DL1ABC "
+         <programid:8>WSJTRUST\n<programversion:5>1.2.3\n<eoh>\n<call:6>DL1ABC "
     ));
 }

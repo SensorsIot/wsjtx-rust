@@ -1,11 +1,11 @@
 //! TC-057-004 'The latest even and odd periods' (CL-057-03, CL-113-01), in Band Activity.
 
 use crate::prelude::*;
-use wstx_qso::{FoxCheckResult, FoxVerificationResult};
-use wstx_radiocontroller::AudioCondition;
-use wstx_ranking::RankedMessage;
-use wstx_settings::Activity;
-use wstx_ui::StationItem;
+use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult};
+use wsjt_rust_radiocontroller::AudioCondition;
+use wsjt_rust_ranking::RankedMessage;
+use wsjt_rust_settings::Activity;
+use wsjt_rust_ui::StationItem;
 
 /// The rows of Band Activity, of any kind.
 fn rows() -> String {
@@ -67,7 +67,7 @@ fn the_latest_period_stands_on_top_and_the_other_parity_below_its_divider() {
     assert_ne!(latest_parity, other_parity, "two parities");
     let mut full = many_rows(layout::min_height_px());
     assert_eq!(full.attr("body", "data-layout").as_deref(), Some("wide"));
-    assert_eq!(full.eval("__wstx.scrollsDown()"), Json::Bool(false));
+    assert_eq!(full.eval("__wsjtRust.scrollsDown()"), Json::Bool(false));
     let shown = rows_shown_whole(&mut full);
     assert!(
         shown >= LEAST_ROWS,
@@ -99,7 +99,7 @@ fn many_rows(height: u32) -> Page {
 /// the window: rows inside every box that clips them up to Band Activity, and inside the window.
 fn rows_shown_whole(page: &mut Page) -> usize {
     let shown = page.eval(&format!(
-        "(() => {{ const part = __wstx.one({}); const first = part.querySelector('[data-row]'); \
+        "(() => {{ const part = __wsjtRust.one({}); const first = part.querySelector('[data-row]'); \
          for (let e = first.parentElement; e && e !== part.parentElement; e = e.parentElement) \
            e.scrollTop = 0; \
          window.scrollTo(0, window.scrollY + part.getBoundingClientRect().top); \

@@ -1,9 +1,9 @@
-//! WstxTransmit::Transmit: the part, its CodeSeams filled, its values and the items it takes.
+//! WsjtRustTransmit::Transmit: the part, its CodeSeams filled, its values and the items it takes.
 
-use wstx_qso::{Message, PeriodParity, SetTxOffset, TransmissionStarted};
-use wstx_receive::{HashedCallsignTable, PackedMessage, PackedText, PassedTimeMs};
-use wstx_settings::OperatingMode;
-use wstx_shacktime::ShackTimeCondition;
+use wsjt_rust_qso::{Message, PeriodParity, SetTxOffset, TransmissionStarted};
+use wsjt_rust_receive::{HashedCallsignTable, PackedMessage, PackedText, PassedTimeMs};
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_shacktime::ShackTimeCondition;
 
 use crate::limits::{release_limits, tune_tone, tx_offset_range};
 use crate::period::{period_gone_pct, timing, Period, SAMPLES_PER_MS};
@@ -23,7 +23,7 @@ mod tests;
 /// The rate of the samples the transmitter twin plays.
 const SAMPLES_PER_SECOND: u32 = 48_000;
 
-/// The ports of WstxTransmit::Transmit, filled by the entry point.
+/// The ports of WsjtRustTransmit::Transmit, filled by the entry point.
 pub struct TransmitSeams {
     /// Transmit::txBeginPort.
     pub shack_time: Box<dyn ShackTimeSeam>,
@@ -39,7 +39,7 @@ pub struct TransmitSeams {
     pub rx_frequency: Box<dyn RxFrequencySeam>,
 }
 
-/// WstxTransmit::Transmit of one station.
+/// WsjtRustTransmit::Transmit of one station.
 pub struct Transmit {
     seams: TransmitSeams,
     operating_mode: OperatingMode,
@@ -131,10 +131,10 @@ enum TuneStage {
 }
 
 /// The operating mode as receive's crate names it.
-fn receive_mode(operating_mode: OperatingMode) -> wstx_receive::OperatingMode {
+fn receive_mode(operating_mode: OperatingMode) -> wsjt_rust_receive::OperatingMode {
     match operating_mode {
-        OperatingMode::Ft8 => wstx_receive::OperatingMode::Ft8,
-        OperatingMode::Ft4 => wstx_receive::OperatingMode::Ft4,
+        OperatingMode::Ft8 => wsjt_rust_receive::OperatingMode::Ft8,
+        OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
     }
 }
 
@@ -151,11 +151,11 @@ impl ReadyWaveform {
         played_frequency_hz: f64,
     ) -> Self {
         let operating_mode = receive_mode(operating_mode);
-        let tones = wstx_receive::tones(operating_mode, &packed.bits);
+        let tones = wsjt_rust_receive::tones(operating_mode, &packed.bits);
         Self {
             packed: packed.clone(),
             played_frequency_hz,
-            samples: wstx_receive::waveform(
+            samples: wsjt_rust_receive::waveform(
                 operating_mode,
                 &tones,
                 played_frequency_hz,
@@ -169,7 +169,7 @@ impl Transmit {
     /// The longest time between two calls of `run`, in ms.
     pub const RUN_INTERVAL_MS: u64 = 10;
 
-    /// WstxTransmit::Transmit at the shack's start. `tx_offset_hz` is the one the station's
+    /// WsjtRustTransmit::Transmit at the shack's start. `tx_offset_hz` is the one the station's
     /// StationRecord keeps, none at the first start. Until it is told another value,
     /// transmitAllowed, autoOn, qsoActive, sliceLive and approved are false, ownParity is odd,
     /// messageToSend is absent and the table of hashed callsigns is empty.

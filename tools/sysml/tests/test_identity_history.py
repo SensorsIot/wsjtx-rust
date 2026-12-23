@@ -35,7 +35,7 @@ NEW = "The clock MUST measure the PC clock against a time server."
 def clock_file(*clauses) -> str:
     """The clock's function file with one target clause per (identity, sentence); clause n
     (from 0) starts at line 2 + 4 n."""
-    lines = ["package WstxStationClock {"]
+    lines = ["package WsjtRustStationClock {"]
     for identity, sentence in clauses:
         lines += [f"    requirement <'{identity}'> 'Clock' {{",
                   f"        doc /* {sentence} */",

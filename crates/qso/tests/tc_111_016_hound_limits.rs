@@ -4,8 +4,8 @@
 mod common;
 
 use common::*;
-use wstx_qso::hound_limits::{CALLING_MS, REPLY_PERIODS};
-use wstx_settings::SettingChange;
+use wsjt_rust_qso::hound_limits::{CALLING_MS, REPLY_PERIODS};
+use wsjt_rust_settings::SettingChange;
 
 /// A Hound that calls the Fox; its QSO starts now.
 fn calling() -> Bench {

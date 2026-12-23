@@ -1,12 +1,12 @@
 //! The BrowserPage in the browser without a window, started with the TestFakes of the operator link
 //! and of the browser (setup P). What the shack sends is made by the real `json` of the UIs' lists,
-//! in the envelope of WstxShack's socket; the pointer, the keys and the touches are real input
+//! in the envelope of WsjtRustShack's socket; the pointer, the keys and the touches are real input
 //! events of the DevTools protocol.
 
 use std::time::{Duration, Instant};
 
-use wstx_settings::{Json, StationLetter};
-use wstx_ui::{ShackValue, SourcedItem, StationValue};
+use wsjt_rust_settings::{Json, StationLetter};
+use wsjt_rust_ui::{ShackValue, SourcedItem, StationValue};
 
 use crate::browser::{member, object, string, Browser, HANGS};
 use crate::server::{Server, PAGE_BUILD};
@@ -14,7 +14,7 @@ use crate::server::{Server, PAGE_BUILD};
 /// A constant of the page, as `words.mjs` states it for the SysmlModel's value:
 /// `export const <object> = Object.freeze({ ... <name>: <number>, ... })`.
 pub fn page_constant(object: &str, name: &str) -> f64 {
-    let file = wstx_ui::PAGE_FILES
+    let file = wsjt_rust_ui::PAGE_FILES
         .iter()
         .find(|file| file.name == "words.mjs")
         .expect("words.mjs is built in");
@@ -50,7 +50,7 @@ pub fn model_integer(file: &str, definition: &str, name: &str) -> i64 {
     value.trim().parse().expect("an Integer")
 }
 
-/// WstxUI::ScreenLayout, in CSS pixels: the page's constant, which must be the SysmlModel's.
+/// WsjtRustUI::ScreenLayout, in CSS pixels: the page's constant, which must be the SysmlModel's.
 pub mod layout {
     use super::{model_integer, page_constant};
 
@@ -138,18 +138,18 @@ impl Post {
         }
     }
 
-    /// The act of the ShackUI as the operator link reads it (wstx_ui::ShackAct::read).
+    /// The act of the ShackUI as the operator link reads it (wsjt_rust_ui::ShackAct::read).
     #[track_caller]
-    pub fn shack_act(&self) -> wstx_ui::ShackAct {
+    pub fn shack_act(&self) -> wsjt_rust_ui::ShackAct {
         assert_eq!(self.station, None, "an act of the ShackUI");
-        let name = wstx_ui::ShackActName::from_link(&self.name).expect("a ShackAct's name");
-        wstx_ui::ShackAct::read(name, self.features())
+        let name = wsjt_rust_ui::ShackActName::from_link(&self.name).expect("a ShackAct's name");
+        wsjt_rust_ui::ShackAct::read(name, self.features())
             .unwrap_or_else(|fault| panic!("{} reads: {fault:?}", self.name))
     }
 
-    /// The act of a StationUI as the operator link reads it (wstx_ui::StationAct::read).
+    /// The act of a StationUI as the operator link reads it (wsjt_rust_ui::StationAct::read).
     #[track_caller]
-    pub fn station_act(&self) -> wstx_ui::StationAct {
+    pub fn station_act(&self) -> wsjt_rust_ui::StationAct {
         let station = [
             StationLetter::A,
             StationLetter::B,
@@ -161,8 +161,9 @@ impl Post {
         .into_iter()
         .find(|s| Some(letter(*s)) == self.station.as_deref())
         .unwrap_or_else(|| panic!("an act of a StationUI: {:?}", self.station));
-        let name = wstx_ui::StationActName::from_link(&self.name).expect("a StationAct's name");
-        wstx_ui::StationAct::read(name, station, self.features())
+        let name =
+            wsjt_rust_ui::StationActName::from_link(&self.name).expect("a StationAct's name");
+        wsjt_rust_ui::StationAct::read(name, station, self.features())
             .unwrap_or_else(|fault| panic!("{} reads: {fault:?}", self.name))
     }
 }
@@ -252,8 +253,8 @@ impl Page {
             browser,
             _server: server,
         };
-        page.eval("__wstx.start()");
-        page.eval("__wstx.open()");
+        page.eval("__wsjtRust.start()");
+        page.eval("__wsjtRust.open()");
         page.give_opening(&opening);
         page
     }
@@ -283,7 +284,7 @@ impl Page {
 
     /// The shack sends a message.
     pub fn push(&mut self, message: &Json) {
-        self.eval(&format!("__wstx.push({})", message.text()));
+        self.eval(&format!("__wsjtRust.push({})", message.text()));
     }
 
     /// The shack sends values of the ShackUI.
@@ -330,12 +331,12 @@ impl Page {
 
     /// The page's promises and two frames of the browser have run.
     pub fn settle(&mut self) {
-        self.eval("__wstx.settle()");
+        self.eval("__wsjtRust.settle()");
     }
 
     /// The page's timers have run for this long.
     pub fn advance(&mut self, ms: u64) {
-        self.eval(&format!("__wstx.clock.advance({ms})"));
+        self.eval(&format!("__wsjtRust.clock.advance({ms})"));
         self.settle();
     }
 
@@ -354,7 +355,7 @@ impl Page {
 
     /// The text of an element; none where there is no such element.
     pub fn text(&mut self, selector: &str) -> Option<String> {
-        match self.eval(&format!("__wstx.text({})", quoted(selector))) {
+        match self.eval(&format!("__wsjtRust.text({})", quoted(selector))) {
             Json::String(text) => Some(text),
             _ => None,
         }
@@ -369,7 +370,7 @@ impl Page {
 
     /// The texts of every such element, in the order of the page.
     pub fn texts(&mut self, selector: &str) -> Vec<String> {
-        match self.eval(&format!("__wstx.texts({})", quoted(selector))) {
+        match self.eval(&format!("__wsjtRust.texts({})", quoted(selector))) {
             Json::Array(texts) => texts
                 .into_iter()
                 .map(|t| match t {
@@ -384,7 +385,7 @@ impl Page {
     /// An attribute of an element.
     pub fn attr(&mut self, selector: &str, name: &str) -> Option<String> {
         match self.eval(&format!(
-            "__wstx.attr({}, {})",
+            "__wsjtRust.attr({}, {})",
             quoted(selector),
             quoted(name)
         )) {
@@ -395,7 +396,7 @@ impl Page {
 
     /// The count of such elements.
     pub fn count(&mut self, selector: &str) -> usize {
-        match self.eval(&format!("__wstx.all({}).length", quoted(selector))) {
+        match self.eval(&format!("__wsjtRust.all({}).length", quoted(selector))) {
             Json::Number(n) => n.parse().expect("a count"),
             other => panic!("a count: {}", other.text()),
         }
@@ -408,12 +409,12 @@ impl Page {
 
     /// Whether the element is there and visible.
     pub fn visible(&mut self, selector: &str) -> bool {
-        self.eval(&format!("__wstx.shown({})", quoted(selector))) == Json::Bool(true)
+        self.eval(&format!("__wsjtRust.shown({})", quoted(selector))) == Json::Bool(true)
     }
 
     /// Whether the control is disabled; none where it is not there.
     pub fn disabled(&mut self, selector: &str) -> Option<bool> {
-        match self.eval(&format!("__wstx.disabled({})", quoted(selector))) {
+        match self.eval(&format!("__wsjtRust.disabled({})", quoted(selector))) {
             Json::Bool(disabled) => Some(disabled),
             _ => None,
         }
@@ -426,7 +427,7 @@ impl Page {
 
     /// The acts the page gave, in order.
     pub fn posts(&mut self) -> Vec<Post> {
-        let Json::Array(posts) = self.eval("__wstx.records.posts") else {
+        let Json::Array(posts) = self.eval("__wsjtRust.records.posts") else {
             panic!("the records of the acts");
         };
         posts
@@ -448,7 +449,10 @@ impl Page {
     /// The one act the page gave, once it has given it.
     #[track_caller]
     pub fn one_post(&mut self) -> Post {
-        self.wait("__wstx.records.posts.length > 0", "the page gives an act");
+        self.wait(
+            "__wsjtRust.records.posts.length > 0",
+            "the page gives an act",
+        );
         self.settle();
         let posts = self.posts();
         assert_eq!(posts.len(), 1, "one act: {posts:?}");
@@ -470,7 +474,7 @@ impl Page {
             ("body", body),
         ]);
         self.eval(&format!(
-            "__wstx.answer({}, {})",
+            "__wsjtRust.answer({}, {})",
             quoted(name),
             answer.text()
         ));
@@ -490,7 +494,7 @@ impl Page {
     pub fn no_answer(&mut self, name: &str) {
         let answer = object(vec![("fail", Json::Bool(true))]);
         self.eval(&format!(
-            "__wstx.answer({}, {})",
+            "__wsjtRust.answer({}, {})",
             quoted(name),
             answer.text()
         ));
@@ -498,11 +502,11 @@ impl Page {
 
     /// The records of the browser's own acts: sounds, notes, windows, reloads, files.
     pub fn records(&mut self, name: &str) -> Json {
-        self.eval(&format!("__wstx.records.{name}"))
+        self.eval(&format!("__wsjtRust.records.{name}"))
     }
 
     fn centre(&mut self, selector: &str) -> (f64, f64) {
-        let centre = self.eval(&format!("__wstx.centre({})", quoted(selector)));
+        let centre = self.eval(&format!("__wsjtRust.centre({})", quoted(selector)));
         let number = |name| match member(&centre, name) {
             Some(Json::Number(n)) => n.parse::<f64>().expect("a coordinate"),
             _ => panic!("a coordinate of {selector}"),
@@ -699,7 +703,7 @@ impl Page {
     /// The element is given the focus and its value is replaced by typing this text.
     pub fn fill(&mut self, selector: &str, text: &str) {
         self.eval(&format!(
-            "(() => {{ const e = __wstx.one({}); e.focus(); if ('select' in e) e.select(); }})()",
+            "(() => {{ const e = __wsjtRust.one({}); e.focus(); if ('select' in e) e.select(); }})()",
             quoted(selector)
         ));
         self.type_text(text);
@@ -709,7 +713,7 @@ impl Page {
     /// tells the page.
     pub fn choose(&mut self, selector: &str, value: &str) {
         self.eval(&format!(
-            "(() => {{ const e = __wstx.one({}); e.focus(); e.value = {}; \
+            "(() => {{ const e = __wsjtRust.one({}); e.focus(); e.value = {}; \
              e.dispatchEvent(new Event('input', {{bubbles: true}})); \
              e.dispatchEvent(new Event('change', {{bubbles: true}})); }})()",
             quoted(selector),

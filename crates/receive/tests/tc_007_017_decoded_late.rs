@@ -7,11 +7,11 @@ mod common;
 
 use common::signal::*;
 use common::*;
-use wstx_receive::decoder_run_schedule as schedule;
-use wstx_receive::DecoderPoint::{Begun, MessageGiven};
-use wstx_receive::FT8DecoderRun::{Final, First};
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::PeriodDecoded;
+use wsjt_rust_receive::decoder_run_schedule as schedule;
+use wsjt_rust_receive::DecoderPoint::{Begun, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{Final, First};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::PeriodDecoded;
 
 /// The moment the start window of the period after the first closes.
 fn window_closes(b: &Bench, mode: OperatingMode) -> i64 {

@@ -13,7 +13,7 @@ use std::io::{BufRead, BufReader, Lines, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use wstx_shacktime::*;
+use wsjt_rust_shacktime::*;
 
 const ROUNDS: usize = 50;
 

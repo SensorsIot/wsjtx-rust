@@ -3,11 +3,11 @@
 
 use crate::prelude::*;
 use crate::spectrum::*;
-use wstx_qso::SetTxOffset;
-use wstx_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
-use wstx_receive::SetRxOffset;
-use wstx_settings::OperatingMode;
-use wstx_ui::StationAct;
+use wsjt_rust_qso::SetTxOffset;
+use wsjt_rust_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
+use wsjt_rust_receive::SetRxOffset;
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_ui::StationAct;
 
 /// 8 Shift, 2 Ctrl, 1 Alt, as the DevTools protocol counts them.
 const SHIFT: u32 = 8;
@@ -40,7 +40,7 @@ fn spot(page: &mut Page, share: f64) -> (f64, f64, f64) {
 
 /// The field gets the focus, its text as it is.
 fn focus(page: &mut Page, selector: &str) {
-    page.eval(&format!("__wstx.one({}).focus()", quoted(selector)));
+    page.eval(&format!("__wsjtRust.one({}).focus()", quoted(selector)));
     page.settle();
 }
 

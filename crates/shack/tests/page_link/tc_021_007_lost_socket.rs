@@ -5,9 +5,9 @@
 //! The value that changes while the socket is lost is the transmitter's meters, which the
 //! ShackUI's bar always shows.
 
-use wstx_settings::Json;
-use wstx_settings::StationLetter::{A, B};
-use wstx_ui::StationValue;
+use wsjt_rust_settings::Json;
+use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_ui::StationValue;
 
 use crate::browser::Browser;
 use crate::common::TestClock;
@@ -68,6 +68,9 @@ fn a_lost_socket_is_stale_with_link_lost_and_the_new_one_shows_its_own() {
         "document.querySelector('[data-ui=\"station\"][data-station=\"B\"]') === null",
     );
     assert!(page.relay.socket_openings() > openings);
+    let asked = page.relay.subprotocols();
+    assert!(asked.len() > openings, "{asked:?}");
+    assert!(asked.iter().all(|s| s == "wsjt-rust.v1"), "{asked:?}");
 }
 
 /// One attempt at a time, as long as it is open: back after three refused.

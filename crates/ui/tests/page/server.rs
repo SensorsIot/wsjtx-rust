@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
 
-use wstx_ui::{BUILD_PLACE, INDEX, PAGE_FILES};
+use wsjt_rust_ui::{BUILD_PLACE, INDEX, PAGE_FILES};
 
 /// The build the BrowserPage of the tests carries in data-build.
 pub const PAGE_BUILD: &str = "0123456789abcdef";

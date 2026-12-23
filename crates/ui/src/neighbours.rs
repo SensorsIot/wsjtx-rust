@@ -1,30 +1,30 @@
-//! The definitions of WstxSettings that cross between a station and its controls. The station takes
-//! them and the settings do not, so they stand here and not in the crate of the settings.
+//! The definitions of WsjtRustSettings that cross between a station and its controls. The station
+//! takes them and the settings do not, so they stand here and not in the crate of the settings.
 
-use wstx_settings::{Activity, OperatingMode, WhatRuns};
+use wsjt_rust_settings::{Activity, OperatingMode, WhatRuns};
 
-/// WstxSettings::SetOperatingMode.
+/// WsjtRustSettings::SetOperatingMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SetOperatingMode {
     /// operatingMode.
     pub operating_mode: OperatingMode,
 }
 
-/// WstxSettings::OperatingModeRefused.
+/// WsjtRustSettings::OperatingModeRefused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OperatingModeRefused {
     /// whatRuns.
     pub what_runs: WhatRuns,
 }
 
-/// WstxSettings::SetOperatingStrategy.
+/// WsjtRustSettings::SetOperatingStrategy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SetOperatingStrategy {
     /// name.
     pub name: String,
 }
 
-/// WstxSettings::SetSpecialActivity.
+/// WsjtRustSettings::SetSpecialActivity.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SetSpecialActivity {
     /// specialActivity.
@@ -33,7 +33,7 @@ pub struct SetSpecialActivity {
     pub qso_exchange: Option<String>,
 }
 
-/// WstxSettings::SetLogFields.
+/// WsjtRustSettings::SetLogFields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SetLogFields {
     /// txPower.
@@ -42,7 +42,7 @@ pub struct SetLogFields {
     pub propagation_mode: Option<String>,
 }
 
-/// WstxSettings::StrategySelectionRefused.
+/// WsjtRustSettings::StrategySelectionRefused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StrategySelectionRefused {
     /// whatRuns.

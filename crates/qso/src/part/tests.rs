@@ -1,13 +1,13 @@
 use std::cell::{RefCell, RefMut};
 use std::rc::Rc;
 
-use wstx_bandpicture::{
+use wsjt_rust_bandpicture::{
     CallsignField, CallsignFieldKind, FreeTextFields, QSOExchangeKind, StandardFields,
 };
-use wstx_receive::FreeSlotStatus;
-use wstx_settings::{contest_table, Contest};
-use wstx_shacklog::CompletedQSO;
-use wstx_shacktime::CurrentTimeMs;
+use wsjt_rust_receive::FreeSlotStatus;
+use wsjt_rust_settings::{contest_table, Contest};
+use wsjt_rust_shacklog::CompletedQSO;
+use wsjt_rust_shacktime::CurrentTimeMs;
 
 use super::*;
 use crate::port::{FoxVerificationAnswer, FoxVerificationQuery, Message};

@@ -1,6 +1,6 @@
-package WstxExternalLog {
+package WsjtRustExternalLog {
     doc /* The external log. */
-    private import WstxShackLog::ExternalLogPort;
+    private import WsjtRustShackLog::ExternalLogPort;
 
     part def ExternalLog {
         port externalLogPort : ~ExternalLogPort;

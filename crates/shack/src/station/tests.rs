@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use wstx_settings::WhatRuns;
+use wsjt_rust_settings::WhatRuns;
 
 use super::*;
 

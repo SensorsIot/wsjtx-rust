@@ -42,8 +42,8 @@ from pathlib import Path
 INCONCLUSIVE = 77     # the suite's exit code that gate.py reads as INCONCLUSIVE
 CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 GATE_TOOLS = Path(__file__).resolve().parents[2] / "general" / "core" / "tools"
-# They point a test at the real IC-7300, under the former name of the program and under its present one.
-WITHHELD = tuple(program + kind for program in ("WSTX_", "WSJT_RUST_") for kind in ("TEST_RADIO_", "TEST_IC7300_"))
+# They point a test at the real IC-7300.
+WITHHELD = ("WSJT_RUST_TEST_RADIO_", "WSJT_RUST_TEST_IC7300_")
 REFUSED_PORTS = {"COM3": "the real IC-7300's", "COM4": "the product's end of the pair"}
 GRACE_SECONDS = 30    # how long a child is given to set back what it started after Ctrl-C
 OPEN_SECONDS = 10     # how long the first opening of the port is tried

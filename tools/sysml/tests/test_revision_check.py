@@ -66,7 +66,7 @@ FILES = {
     "docs/sysml/needs/Requirements.sysml": """package WstxRequirements {
     private import WstxModelBindings::ImplementationStatus;
     private import WstxModelBindings::BuildStatus;
-    private import WstxClock::Clock;
+    private import WsjtRustClock::Clock;
 
     requirement <'FR-001'> 'Time kept' {
         subject clock : Clock;
@@ -75,8 +75,8 @@ FILES = {
     }
 }
 """,
-    "docs/sysml/structure/Context.sysml": """package WstxContext {
-    private import WstxClock::Clock;
+    "docs/sysml/structure/Context.sysml": """package WsjtRustContext {
+    private import WsjtRustClock::Clock;
 
     part def Shack {
         doc /* The shack with its clock. */
@@ -85,7 +85,7 @@ FILES = {
     part context : Shack;
 }
 """,
-    CLOCK: """package WstxClock {
+    CLOCK: """package WsjtRustClock {
     private import WstxModelBindings::ImplementationStatus;
     private import WstxModelBindings::BuildStatus;
     private import WstxCaseLevel::CaseLevel;
@@ -200,7 +200,7 @@ class RevisionCheckTests(unittest.TestCase):
         clause = cls.root / CLOCK
         clause.write_bytes(clause.read_bytes().replace(b"ImplementationStatus::target", b"ImplementationStatus::partial", 1))
         (cls.root / "tests/untracked.test.cjs").write_bytes(b"test('untracked', () => {});\n")
-        (cls.root / "docs/sysml/Untracked.sysml").write_bytes(b"package WstxUntracked {\n}\n")
+        (cls.root / "docs/sysml/Untracked.sysml").write_bytes(b"package WsjtRustUntracked {\n}\n")
         cls.working_fault = cls.writing_fault()
         return cls.git("status", "--porcelain")
 

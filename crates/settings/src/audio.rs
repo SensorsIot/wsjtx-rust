@@ -1,11 +1,11 @@
-//! WstxSettings: the AudioEndpoints of the PC, the items of pcAudioPort and the list the
+//! WsjtRustSettings: the AudioEndpoints of the PC, the items of pcAudioPort and the list the
 //! settings give.
 
 /// The identity of one ReadAudioEndpoints, by which its AudioEndpointsReading names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReadId(pub u64);
 
-/// WstxSettings::ReadAudioEndpoints.
+/// WsjtRustSettings::ReadAudioEndpoints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReadAudioEndpoints {
     /// The read's identity.
@@ -17,7 +17,7 @@ impl ReadAudioEndpoints {
     pub const ANSWER_MAX_SECONDS: i64 = 5;
 }
 
-/// WstxSettings::AudioEndpointsReading.
+/// WsjtRustSettings::AudioEndpointsReading.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AudioEndpointsReading {
     /// read.
@@ -28,7 +28,7 @@ pub struct AudioEndpointsReading {
     pub failed: bool,
 }
 
-/// WstxSettings::ReadAudioEndpoint.
+/// WsjtRustSettings::ReadAudioEndpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReadAudioEndpoint {
     /// id.
@@ -43,7 +43,7 @@ pub struct ReadAudioEndpoint {
     pub usb_parent: Option<String>,
 }
 
-/// WstxSettings::AudioDirection.
+/// WsjtRustSettings::AudioDirection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AudioDirection {
     /// input.
@@ -52,7 +52,7 @@ pub enum AudioDirection {
     Output,
 }
 
-/// WstxSettings::AudioEndpointEntry.
+/// WsjtRustSettings::AudioEndpointEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AudioEndpointEntry {
     /// id.
@@ -69,7 +69,7 @@ pub struct AudioEndpointEntry {
     pub radio_model: Option<String>,
 }
 
-/// WstxSettings::NamedAudioEndpoint.
+/// WsjtRustSettings::NamedAudioEndpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NamedAudioEndpoint {
     /// direction.
@@ -80,7 +80,7 @@ pub struct NamedAudioEndpoint {
     pub name: String,
 }
 
-/// WstxSettings::AudioEndpointFailure.
+/// WsjtRustSettings::AudioEndpointFailure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AudioEndpointFailure {
     /// audioEndpointLimit.
@@ -89,7 +89,7 @@ pub enum AudioEndpointFailure {
     AudioUnavailable,
 }
 
-/// WstxSettings::RadioPlace.
+/// WsjtRustSettings::RadioPlace.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RadioPlace {
     /// container.
@@ -100,7 +100,7 @@ pub struct RadioPlace {
     pub model: Option<String>,
 }
 
-/// WstxSettings::AudioEndpointNaming.
+/// WsjtRustSettings::AudioEndpointNaming.
 pub mod audio_endpoint_naming {
     /// maxTextBytes.
     pub const MAX_TEXT_BYTES: usize = 256;

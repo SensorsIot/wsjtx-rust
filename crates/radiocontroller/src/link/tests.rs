@@ -1,5 +1,5 @@
-use wstx_settings::{BandLevel, CatPlace, SettingChange, SplitOperation, StationLetter};
-use wstx_transmit::{
+use wsjt_rust_settings::{BandLevel, CatPlace, SettingChange, SplitOperation, StationLetter};
+use wsjt_rust_transmit::{
     HaltAudio, ReleaseTransmitter, Tone, TransmitterNeed, TransmitterRefusal, TransmitterUse,
     Waveform,
 };

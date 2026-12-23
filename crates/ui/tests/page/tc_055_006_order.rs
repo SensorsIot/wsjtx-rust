@@ -1,7 +1,7 @@
 //! TC-055-006 'Band Activity in ranking's order' (CL-055-04).
 
 use crate::prelude::*;
-use wstx_ranking::RankedMessage;
+use wsjt_rust_ranking::RankedMessage;
 
 /// The messages of Band Activity, top first.
 fn messages(page: &mut Page) -> Vec<String> {
@@ -111,7 +111,7 @@ fn a_partial_ranked_list_shows_in_its_order_and_the_complete_one_takes_its_place
 /// Marks the header of a column of Band Activity, found by its text, for a click.
 fn mark_header(page: &mut Page, text: &str) -> bool {
     page.eval(&format!(
-        "(() => {{ const part = __wstx.one({}); \
+        "(() => {{ const part = __wsjtRust.one({}); \
          const e = [...part.querySelectorAll('*')].find(x => !x.closest('[data-row]') \
          && x.children.length === 0 && x.textContent.trim() === {}); \
          if (!e) return false; e.setAttribute('data-test-header', ''); return true; }})()",
@@ -129,7 +129,7 @@ fn a_click_on_a_column_header_sorts_nothing() {
         assert!(mark_header(&mut page, header), "the header {header}");
         page.click("[data-test-header]");
         page.double_click("[data-test-header]");
-        page.eval("__wstx.one('[data-test-header]').removeAttribute('data-test-header')");
+        page.eval("__wsjtRust.one('[data-test-header]').removeAttribute('data-test-header')");
         page.settle();
         assert_eq!(messages(&mut page), RANKED, "after a click on {header}");
     }

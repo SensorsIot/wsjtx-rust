@@ -2,8 +2,10 @@
 
 use std::sync::Arc;
 
-use wstx_settings::{FaultyField, Json, StationLetter, ToJson};
-use wstx_ui::{ShackActName, ShackValueName, StationActName, StationItemName, StationValueName};
+use wsjt_rust_settings::{FaultyField, Json, StationLetter, ToJson};
+use wsjt_rust_ui::{
+    ShackActName, ShackValueName, StationActName, StationItemName, StationValueName,
+};
 
 use super::{member, shown, text_of, RpcError, INVALID_PARAMS};
 use crate::limits::tool_catalog::{
@@ -158,7 +160,7 @@ fn schema(properties: Vec<(String, Json)>, required: Vec<Json>) -> Json {
     ])
 }
 
-/// The schema of WstxShack::ToolResult.
+/// The schema of WsjtRustShack::ToolResult.
 fn output_schema() -> Json {
     let of_type = |name: &str| object([("type", string(name))]);
     let v = object([

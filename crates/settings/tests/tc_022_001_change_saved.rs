@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 // Proves: TC-022-001-P
 #[test]

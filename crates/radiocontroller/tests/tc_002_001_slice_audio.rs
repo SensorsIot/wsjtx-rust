@@ -4,7 +4,7 @@ mod common;
 
 use common::capture::{gaps, new_starts, samples, Feed};
 use common::{A, STEP_MS};
-use wstx_radiocontroller::{capture_stream, AudioInputEvent, NativeBuffer};
+use wsjt_rust_radiocontroller::{capture_stream, AudioInputEvent, NativeBuffer};
 
 const RATE_HZ: u32 = 48_000;
 const TOLERANCE_MS: f64 = capture_stream::GLITCH_TOLERANCE_MS as f64;

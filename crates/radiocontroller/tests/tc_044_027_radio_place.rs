@@ -5,7 +5,7 @@ mod common;
 use common::radio::COM4;
 use common::sound::port;
 use common::{cat_choice, Setup, World};
-use wstx_settings::RadioPlace;
+use wsjt_rust_settings::RadioPlace;
 
 fn place(model_name: &str, com: &str) -> RadioPlace {
     let port = port(com);

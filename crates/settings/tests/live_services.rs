@@ -18,7 +18,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 /// The download that comes before the settings give up the query.
 fn before_the_limit<T>(downloads: &Receiver<T>, max_seconds: i64) -> T {

@@ -1,12 +1,12 @@
 //! TC-009-001 at the binding to Hamlib: which end of an exchange each return code of Hamlib is
 //! ('CL-008-06', and ExchangeFailure, which names the codes of each).
 
-use wstx_hamlib::exchange_end;
-use wstx_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
-use wstx_radiocontroller::ExchangeFailure::{
+use wsjt_rust_hamlib::exchange_end;
+use wsjt_rust_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
+use wsjt_rust_radiocontroller::ExchangeFailure::{
     self, PortFailed, Protocol, Rejected, Timeout, Unavailable,
 };
-use wstx_radiocontroller::{HamlibExchange, Meter, RadioMode, RigModel};
+use wsjt_rust_radiocontroller::{HamlibExchange, Meter, RadioMode, RigModel};
 
 /// The numbers of `enum rig_errcode_e` of Hamlib's public header rig.h. A function gives them
 /// negative.

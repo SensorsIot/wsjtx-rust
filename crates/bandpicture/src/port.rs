@@ -8,7 +8,7 @@ use crate::limits::psk_spot_limits::MAX_FIELD_LENGTH;
 use crate::message::DecodedMessage;
 use crate::neighbours::{Activity, OperatingMode, QSOExchange};
 
-/// WstxBandPicture::StationDecode.
+/// WsjtRustBandPicture::StationDecode.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StationDecode {
     /// stationLetter.
@@ -19,14 +19,14 @@ pub struct StationDecode {
     pub decoded_message: DecodedMessage,
 }
 
-/// WstxBandPicture::DecodesCleared.
+/// WsjtRustBandPicture::DecodesCleared.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DecodesCleared {
     /// stationLetter.
     pub station_letter: String,
 }
 
-/// WstxBandPicture::StationStatus.
+/// WsjtRustBandPicture::StationStatus.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StationStatus {
     /// stationLetter.
@@ -61,7 +61,7 @@ pub struct StationStatus {
     pub message_to_send: Option<String>,
 }
 
-/// WstxBandPicture::PSKSpot.
+/// WsjtRustBandPicture::PSKSpot.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PSKSpot {
     /// heardCallsign.
@@ -130,7 +130,7 @@ fn whole_number(value: &Value) -> Option<i64> {
     })
 }
 
-/// WstxBandPicture::OtherStationHearing.
+/// WsjtRustBandPicture::OtherStationHearing.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OtherStationHearing {
     /// callsign.
@@ -143,7 +143,7 @@ pub struct OtherStationHearing {
     pub snr_db: Option<i32>,
 }
 
-/// WstxBandPicture::HearingCondition.
+/// WsjtRustBandPicture::HearingCondition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HearingCondition {
     /// heard.
@@ -156,7 +156,7 @@ pub enum HearingCondition {
     Unknown,
 }
 
-/// WstxBandPicture::FeedCondition.
+/// WsjtRustBandPicture::FeedCondition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FeedCondition {
     /// off.

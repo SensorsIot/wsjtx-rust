@@ -1,6 +1,6 @@
 //! The limits of the shack log and the fixed values of its connection to the external logs.
 
-/// WstxShackLog::LogLimits.
+/// WsjtRustShackLog::LogLimits.
 pub mod log_limits {
     /// fileWaitSeconds, of the time that has passed.
     pub const FILE_WAIT_SECONDS: i64 = 5;
@@ -12,7 +12,13 @@ pub mod log_limits {
     pub const LOTW_UPLOAD_MAX_SECONDS: i64 = 45;
 }
 
-/// WstxShackLog::ProtocolValues.
+/// WsjtRustShackLog::LogFile.
+pub mod log_file {
+    /// fileName.
+    pub const FILE_NAME: &str = "wsjt-rust-shacklog.adi";
+}
+
+/// WsjtRustShackLog::ProtocolValues.
 pub mod protocol_values {
     /// firstSchema.
     pub const FIRST_SCHEMA: u32 = 2;
@@ -21,7 +27,7 @@ pub mod protocol_values {
     /// pulseSeconds, of the time that has passed.
     pub const PULSE_SECONDS: i64 = 15;
     /// instanceName.
-    pub const INSTANCE_NAME: &str = "WSTX-Rust";
+    pub const INSTANCE_NAME: &str = "wsjt-rust";
     /// udpTargetsMax.
     pub const UDP_TARGETS_MAX: usize = 16;
     /// decodeHoldShare, a share of a period, of the time that has passed.

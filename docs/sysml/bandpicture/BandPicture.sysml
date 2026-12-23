@@ -1,17 +1,17 @@
-package WstxBandPicture {
+package WsjtRustBandPicture {
     doc /* The station's band picture, the other stations it hears and their messages. */
     private import ScalarValues::*;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
-    private import WstxReceive::DecodingPort;
-    private import WstxReceive::PeriodDecoded;
-    private import WstxReceive::NewSource;
-    private import WstxQSO::QSOExchange;
-    private import WstxSettings::SettingsPort;
-    private import WstxSettings::OperatingMode;
-    private import WstxQSO::QSO::Activity;
-    private import WstxCarriers::UDP;
-    private import WstxCarriers::MQTT;
+    private import WsjtRustReceive::DecodingPort;
+    private import WsjtRustReceive::PeriodDecoded;
+    private import WsjtRustReceive::NewSource;
+    private import WsjtRustQSO::QSOExchange;
+    private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustQSO::QSO::Activity;
+    private import WsjtRustCarriers::UDP;
+    private import WsjtRustCarriers::MQTT;
 
     part def BandPicture {
         @ImplementedIn {
@@ -295,7 +295,7 @@ package WstxBandPicture {
         attribute receiverCallsign : String;
         attribute receiverGrid : String[0..1];
         attribute decodingSoftware : String {
-            doc /* "WSTX-Rust", a space and the program's version. */
+            doc /* "wsjt-rust", a space and the program's version. */
         }
         attribute antennaInformation : String = "" {
             doc /* Empty, as WSJT-X's without a description of the station. */

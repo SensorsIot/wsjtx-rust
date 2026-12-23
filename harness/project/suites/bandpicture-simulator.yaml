@@ -1,9 +1,9 @@
 - suite: bandpicture-simulator
   reservations: simulator
-  run: python harness/project/tools/simulator_ready.py pskreporter && cargo test --locked -p "*-bandpicture" --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
+  run: python harness/project/tools/simulator_ready.py pskreporter && cargo test --locked -p wsjt-rust-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
   filter: >-
     python harness/project/tools/simulator_ready.py pskreporter && python harness/general/core/tools/filter_run.py bandpicture-simulator {filter}
-    @libtest cargo test --locked -p "*-bandpicture" --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
+    @libtest cargo test --locked -p wsjt-rust-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
   paths:
   - crates/bandpicture/
   - Cargo.toml

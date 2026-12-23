@@ -13,7 +13,7 @@
 //! radio itself over CI-V before and after the product (common::civ) and leaves it released on
 //! 14.074 MHz.
 //!
-//! On the real IC-7300 (common::real), at the rate of `WSTX_TEST_RADIO_BAUD`, the tests of the readings, the dial set, the key and the
+//! On the real IC-7300 (common::real), at the rate of `WSJT_RUST_TEST_RADIO_BAUD`, the tests of the readings, the dial set, the key and the
 //! release, the meters and the search run, each under the guard of common::civ that sets the
 //! radio back; those that need a fault of the simulator or a dial turned by the tester skip.
 
@@ -28,12 +28,12 @@ use common::{civ, ends, linked, tester, until_linked, Log, TESTER_MS};
 
 /// Why a test of a fault of the simulator skips on the real radio.
 const NEEDS_A_FAULT: &str = "needs a fault of the IC-7300 simulator";
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     keying_limits, link_times, HaltCause, HamlibAnswer, HamlibExchange, Meter, RadioAbility,
     RadioNotReady,
 };
-use wstx_transmit::TransmitterRefusal::RadioNotReady as NotReady;
-use wstx_transmit::TransmitterUse::ForMessage;
+use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
+use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
 const DIAL_HZ: u64 = 14_074_000;
 

@@ -18,7 +18,7 @@ pub struct RegisteredRig {
     pub model: RigModel,
     /// What RadioController::hamlibRigs says of it, from `rig_get_caps_cptr` and
     /// `rig_get_caps_int`.
-    pub rig: wstx_settings::HamlibRig,
+    pub rig: wsjt_rust_settings::HamlibRig,
     /// The lowest serial rate of the model, in baud: `serial_rate_min` of its `rig_caps`.
     pub lowest_serial_rate: i64,
     /// The highest serial rate of the model, in baud: `serial_rate_max` of its `rig_caps`.

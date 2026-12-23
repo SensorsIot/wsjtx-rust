@@ -20,8 +20,8 @@ use external_log_simulator::{
 use support::adif::PROGRAM_VERSION;
 use support::wire::{self, Message};
 use support::*;
-use wstx_settings::UDPTarget;
-use wstx_shacklog::*;
+use wsjt_rust_settings::UDPTarget;
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const PULSE_MS: i64 = protocol_values::PULSE_SECONDS * 1000;
@@ -104,7 +104,7 @@ fn heartbeats(sim: &ExternalLogSimulator) -> Vec<ReceivedDatagram> {
 #[track_caller]
 fn assert_heartbeat(d: &ReceivedDatagram, schema: u32) {
     let w = wire::read_sent(&d.bytes);
-    assert_eq!(w.id, station_id("A"));
+    assert_eq!(w.id, "wsjt-rust - A");
     assert_eq!(w.schema, schema);
     assert_eq!(
         w.message,

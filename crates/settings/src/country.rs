@@ -1,4 +1,4 @@
-//! WstxSettings: the CountryFile, the DXCCEntity of a callsign, and the items of
+//! WsjtRustSettings: the CountryFile, the DXCCEntity of a callsign, and the items of
 //! countryFilePort.
 
 use std::collections::HashSet;
@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use crate::json::{self, Json};
 use crate::values::Continent;
 
-/// WstxSettings::CountryFile.
+/// WsjtRustSettings::CountryFile.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CountryFile {
     /// dxccEntities.
@@ -21,7 +21,7 @@ impl CountryFile {
     pub const BUNDLED_VERSION: &str = "VER20250115";
 }
 
-/// WstxSettings::CountryFileEntry.
+/// WsjtRustSettings::CountryFileEntry.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CountryFileEntry {
     /// key.
@@ -42,7 +42,7 @@ pub struct CountryFileEntry {
     pub longitude_deg: Option<f64>,
 }
 
-/// WstxSettings::DXCCEntity.
+/// WsjtRustSettings::DXCCEntity.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DXCCEntity {
     /// name.
@@ -65,7 +65,7 @@ pub struct DXCCEntity {
     pub dxcc_number: Option<i64>,
 }
 
-/// WstxSettings::CountryFileSource.
+/// WsjtRustSettings::CountryFileSource.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CountryFileSource {
     /// bundled.
@@ -74,7 +74,7 @@ pub enum CountryFileSource {
     Fetched,
 }
 
-/// WstxSettings::CountryFileStatus.
+/// WsjtRustSettings::CountryFileStatus.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CountryFileStatus {
     /// source.
@@ -87,7 +87,7 @@ pub struct CountryFileStatus {
     pub dxcc_entity_names: Vec<String>,
 }
 
-/// WstxSettings::DXCCEntityOf.
+/// WsjtRustSettings::DXCCEntityOf.
 pub fn dxcc_entity_of(of_callsign: &str, country_file: &CountryFile) -> Option<DXCCEntity> {
     let callsign = of_callsign.trim().to_ascii_uppercase();
     if callsign.is_empty()
@@ -159,7 +159,7 @@ fn effective_prefix(callsign: &str) -> &str {
     }
 }
 
-/// WstxSettings::NearestDXCCEntity, the point in degrees, positive north and east.
+/// WsjtRustSettings::NearestDXCCEntity, the point in degrees, positive north and east.
 pub fn nearest_dxcc_entity(
     latitude_deg: f64,
     longitude_deg: f64,
@@ -480,7 +480,7 @@ fn read_entry(item: &str, entity: &DXCCEntity) -> Option<Option<CountryFileEntry
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CountryFileQueryId(pub u64);
 
-/// WstxSettings::CountryFileQuery.
+/// WsjtRustSettings::CountryFileQuery.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CountryFileQuery {
     /// The query's identity.
@@ -498,7 +498,7 @@ impl CountryFileQuery {
     pub const ANSWER_MAX_SECONDS: i64 = 20;
 }
 
-/// WstxSettings::CountryFileDownload.
+/// WsjtRustSettings::CountryFileDownload.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CountryFileDownload {
     /// query.
@@ -512,7 +512,7 @@ pub struct CountryFileDownload {
 #[cfg(test)]
 mod tests;
 
-/// WstxSettings::AnswerBody: its bytes in their order.
+/// WsjtRustSettings::AnswerBody: its bytes in their order.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AnswerBody {
     /// bytes.

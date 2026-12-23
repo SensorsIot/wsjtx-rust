@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use wstx_receive::{APrioriContext, PackedText};
+use wsjt_rust_receive::{APrioriContext, PackedText};
 
 #[test]
 fn the_hashes_of_made_messages_are_those_of_receive() {
@@ -60,8 +60,8 @@ fn the_hashes_of_made_messages_are_those_of_receive() {
 #[test]
 fn the_start_of_the_bench_is_an_even_period_of_both_modes() {
     for length in [
-        wstx_receive::operating_mode_figures::FT8_PERIOD_MS,
-        wstx_receive::operating_mode_figures::FT4_PERIOD_MS,
+        wsjt_rust_receive::operating_mode_figures::FT8_PERIOD_MS,
+        wsjt_rust_receive::operating_mode_figures::FT4_PERIOD_MS,
         MINUTE_MS,
     ] {
         assert_eq!(T0 % length, 0);

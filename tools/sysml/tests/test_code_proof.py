@@ -284,19 +284,19 @@ REQUIREMENTS = "\n".join([
     "    requirement <'FR-001'> 'Time kept' {",
     "        doc /* The station keeps time. */",
     "        @BuildStatus { build = ImplementationStatus::target; }",
-    "        require WstxStationClock::'CL-001-01';",
-    "        require WstxLogbook::'CL-001-02';",
+    "        require WsjtRustStationClock::'CL-001-01';",
+    "        require WsjtRustLogbook::'CL-001-02';",
     "    }",
     "    requirement <'FR-002'> 'Time shown' {",
     "        doc /* The station shows time. */",
     "        @BuildStatus { build = ImplementationStatus::target; }",
-    "        require WstxStationClock::'CL-002-01';",
-    "        assume WstxStationClock::'CL-001-01';",
+    "        require WsjtRustStationClock::'CL-002-01';",
+    "        assume WsjtRustStationClock::'CL-001-01';",
     "    }",
     "}",
 ]) + "\n"
 STATION_CLOCK = "\n".join([
-    "package WstxStationClock {",                                                                  # 1
+    "package WsjtRustStationClock {",                                                                  # 1
     "    requirement <'CL-001-01'> 'Station time held' {",                                         # 2
     "        doc /* The clock MUST hold station time. */",                                         # 3
     "        @BuildStatus { build = ImplementationStatus::implemented; }",                         # 4
@@ -313,7 +313,7 @@ STATION_CLOCK = "\n".join([
     "}",
 ]) + "\n"
 LOGBOOK = "\n".join([
-    "package WstxLogbook {",
+    "package WsjtRustLogbook {",
     "    requirement <'CL-001-02'> 'Contacts held' {",
     "        subject log : Log;",
     "        doc /* The log MUST hold the contacts. */",
@@ -329,9 +329,9 @@ LOGBOOK = "\n".join([
     "    }",
     "}",
 ]) + "\n"
-CLOCK_PART = ("package WstxClockPart {\n    part def Clock {\n        @ImplementedIn { module = \"server/src/clock/mod.rs; "
+CLOCK_PART = ("package WsjtRustClockPart {\n    part def Clock {\n        @ImplementedIn { module = \"server/src/clock/mod.rs; "
               "server/src/clock/time.rs; server/src/clock/tick.rs\"; }\n    }\n}\n")
-LOG_PART = "package WstxLogPart {\n    part def Log {\n        @ImplementedIn { module = \"server/src/log/mod.rs\"; }\n    }\n}\n"
+LOG_PART = "package WsjtRustLogPart {\n    part def Log {\n        @ImplementedIn { module = \"server/src/log/mod.rs\"; }\n    }\n}\n"
 NODE_CLOCK = "\n".join([
     "const test = require('node:test');",
     "",
@@ -382,13 +382,13 @@ CHANGES = {
     "an own link to another file name": (edit(TRACED, CLOCK_KEY, "server/src/clock/time.rs;", "server/src/clock/mod.rs;"),
                                          "CL-001-01 implemented requires - assumes - cases TC-001-001 link own tick.rs,time.rs"),
     "a part definition's link removed": ({key: (text if key != "docs/sysml/log/Log.sysml" else
-                                                "package WstxLogPart {\n    part def Log;\n}\n")
+                                                "package WsjtRustLogPart {\n    part def Log;\n}\n")
                                           for key, text in TRACED.items() if key != "server/src/log/mod.rs"},
                                          "CL-001-02 target requires - assumes - cases TC-001-002 link part Log"),
-    "an FR losing a requirement": (edit(TRACED, REQUIREMENTS_KEY, "        require WstxLogbook::'CL-001-02';\n", ""),
+    "an FR losing a requirement": (edit(TRACED, REQUIREMENTS_KEY, "        require WsjtRustLogbook::'CL-001-02';\n", ""),
                                    "FR-001 target requires CL-001-01,CL-001-02 assumes - cases - link none"),
-    "a require turned assume": (edit(TRACED, REQUIREMENTS_KEY, "require WstxStationClock::'CL-002-01'",
-                                     "assume WstxStationClock::'CL-002-01'"),
+    "a require turned assume": (edit(TRACED, REQUIREMENTS_KEY, "require WsjtRustStationClock::'CL-002-01'",
+                                     "assume WsjtRustStationClock::'CL-002-01'"),
                                 "FR-002 target requires CL-002-01 assumes CL-001-01 cases - link none"),
     "a case level": (edit(TRACED, CLOCK_KEY, "level = 2;", "level = 1;"),
                      "TC-001-001 level 2 verifies CL-001-01 tests rust ticks"),
@@ -486,7 +486,7 @@ class TraceListingTests(unittest.TestCase):
                        CLOCK_KEY, "ImplementationStatus::target", "ImplementationStatus::partial")
         self.repository.write({**changed, "server/tests/clock.rs": "#[test]\nfn ticks() {}\n#[test]\nfn added() {}\n",
                                "tests/extra.test.cjs": "test('untracked', () => {});\n",
-                               "docs/sysml/clock/Extra.sysml": "package WstxExtra {\n}\n"})
+                               "docs/sysml/clock/Extra.sysml": "package WsjtRustExtra {\n}\n"})
         status = self.repository.git("status", "--porcelain")
         after = outputs()
         self.assertEqual([after[0], after[2]], [before[0], before[2]])

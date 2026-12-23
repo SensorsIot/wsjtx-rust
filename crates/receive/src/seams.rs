@@ -13,7 +13,7 @@ use crate::port::{
     APrioriContext, DetailedSpectrumRow, FT8DecoderRun, NewSource, PeriodDecoded, SpectrumRow,
 };
 
-/// Receive::sliceAudioPort (~WstxRadioController::SliceAudioPort), its attributes.
+/// Receive::sliceAudioPort (~WsjtRustRadioController::SliceAudioPort), its attributes.
 pub trait SliceAudioSeam {
     /// SliceAudioPort::audioReady.
     fn audio_ready(&self) -> bool;
@@ -30,7 +30,7 @@ pub enum SliceAudioAttribute {
     ActualDialFrequency,
 }
 
-/// Receive::receiveShackTimePort (~WstxShackTime::ReceiveShackTimePort), the station's own end
+/// Receive::receiveShackTimePort (~WsjtRustShackTime::ReceiveShackTimePort), the station's own end
 /// of the connection.
 pub trait ShackTimeSeam {
     /// ReceiveShackTimePort::currentTimeMs and clockCorrection, read now, both of one moment.
@@ -43,7 +43,7 @@ pub trait ShackTimeSeam {
     fn clock_correction_request(&mut self, request: ClockCorrectionRequest);
 }
 
-/// The out attributes of WstxShackTime::ReceiveShackTimePort at one moment.
+/// The out attributes of WsjtRustShackTime::ReceiveShackTimePort at one moment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ShackTimeReading {
     /// currentTimeMs.
@@ -52,7 +52,7 @@ pub struct ShackTimeReading {
     pub clock_correction: ClockCorrectionMs,
 }
 
-/// Receive::settingsPort (~WstxSettings::SettingsPort). Receive reads each when it needs it.
+/// Receive::settingsPort (~WsjtRustSettings::SettingsPort). Receive reads each when it needs it.
 pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
@@ -64,7 +64,7 @@ pub trait SettingsSeam {
     fn flatten(&self) -> bool;
 }
 
-/// The attributes of Receive the station binds (WstxShack, the station's binds of receive).
+/// The attributes of Receive the station binds (WsjtRustShack, the station's binds of receive).
 pub trait StationSeam {
     /// Receive::operatingMode.
     fn operating_mode(&self) -> OperatingMode;

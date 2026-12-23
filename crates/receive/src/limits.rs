@@ -1,6 +1,6 @@
 //! The values of the SysmlModel that Receive works by.
 
-/// WstxReceive::RxOffsetRange.
+/// WsjtRustReceive::RxOffsetRange.
 pub mod rx_offset_range {
     /// minimumHz.
     pub const MINIMUM_HZ: i64 = 200;
@@ -8,7 +8,7 @@ pub mod rx_offset_range {
     pub const MAXIMUM_HZ: i64 = 5000;
 }
 
-/// WstxReceive::FreeSlotLimits.
+/// WsjtRustReceive::FreeSlotLimits.
 pub mod free_slot_limits {
     /// highestFreeLevelDb.
     pub const HIGHEST_FREE_LEVEL_DB: i32 = 1;
@@ -22,7 +22,7 @@ pub mod free_slot_limits {
     pub const FT4_SIGNAL_HZ: i64 = 90;
 }
 
-/// WstxReceive::FreeSlotRange.
+/// WsjtRustReceive::FreeSlotRange.
 pub mod free_slot_range {
     /// ft8LowHz.
     pub const FT8_LOW_HZ: i64 = 300;
@@ -34,7 +34,7 @@ pub mod free_slot_range {
     pub const FT4_HIGH_HZ: i64 = 2610;
 }
 
-/// WstxReceive::DecoderRunSchedule.
+/// WsjtRustReceive::DecoderRunSchedule.
 pub mod decoder_run_schedule {
     /// ft8FirstSamples.
     pub const FT8_FIRST_SAMPLES: i64 = 141_696;
@@ -54,7 +54,7 @@ pub mod decoder_run_schedule {
     pub const FT4_STALL_MS: i64 = 6000;
 }
 
-/// WstxReceive::AudioRange.
+/// WsjtRustReceive::AudioRange.
 pub mod audio_range {
     /// lowHz.
     pub const LOW_HZ: i64 = 200;
@@ -64,13 +64,13 @@ pub mod audio_range {
     pub const HOUND_HIGH_HZ: i64 = 1000;
 }
 
-/// WstxReceive::TransmitPeriods.
+/// WsjtRustReceive::TransmitPeriods.
 pub mod transmit_periods {
     /// keptPeriods.
     pub const KEPT_PERIODS: usize = 16;
 }
 
-/// WstxReceive::ReceiveLevelScale.
+/// WsjtRustReceive::ReceiveLevelScale.
 pub mod receive_level_scale {
     /// maxDb.
     pub const MAX_DB: i32 = 90;
@@ -80,7 +80,7 @@ pub mod receive_level_scale {
     pub const LEVEL_SECONDS: i64 = 1;
 }
 
-/// WstxReceive::LevelMarks.
+/// WsjtRustReceive::LevelMarks.
 pub mod level_marks {
     /// lowBelowDb.
     pub const LOW_BELOW_DB: i32 = 15;
@@ -88,7 +88,7 @@ pub mod level_marks {
     pub const HIGH_ABOVE_DB: i32 = 85;
 }
 
-/// WstxReceive::EstimateLimits.
+/// WsjtRustReceive::EstimateLimits.
 pub mod estimate_limits {
     /// minSnrDb.
     pub const MIN_SNR_DB: i32 = -20;
@@ -104,7 +104,7 @@ pub mod estimate_limits {
     pub const SAME_SIDE_PCT: usize = 80;
 }
 
-/// WstxReceive::DecoderWindow.
+/// WsjtRustReceive::DecoderWindow.
 pub mod decoder_window {
     /// ft8BoundMs.
     pub const FT8_BOUND_MS: i64 = 2500;
@@ -112,7 +112,7 @@ pub mod decoder_window {
     pub const FT4_BOUND_MS: i64 = 1000;
 }
 
-/// WstxReceive::CoarseRule.
+/// WsjtRustReceive::CoarseRule.
 pub mod coarse_rule {
     /// undecodedPeriods.
     pub const UNDECODED_PERIODS: usize = 4;
@@ -126,13 +126,13 @@ pub mod coarse_rule {
     pub const AGREE_WITHIN_MS: i64 = 1000;
 }
 
-/// WstxReceive::CQOnlyRule.
+/// WsjtRustReceive::CQOnlyRule.
 pub mod cq_only_rule {
     /// afterS.
     pub const AFTER_S: i64 = 300;
 }
 
-/// WstxSettings::OperatingModeFigures.
+/// WsjtRustSettings::OperatingModeFigures.
 pub mod operating_mode_figures {
     /// ft8PeriodMs.
     pub const FT8_PERIOD_MS: i64 = 15_000;
@@ -146,7 +146,7 @@ pub mod operating_mode_figures {
     pub const FT4_DECODE_SAMPLES: i64 = 72_576;
 }
 
-/// WstxBandPicture::ReceptionReportLimits, of which Receive uses the moments at which a period
+/// WsjtRustBandPicture::ReceptionReportLimits, of which Receive uses the moments at which a period
 /// takes the dial frequency ('CL-007-01').
 pub mod reception_report_limits {
     /// dialTakenFt8Ms.

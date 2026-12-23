@@ -2,8 +2,8 @@
 
 use std::collections::VecDeque;
 
-use wstx_bandpicture::{DecodedMessage, QSOExchange};
-use wstx_settings::{Activity, OperatingMode};
+use wsjt_rust_bandpicture::{DecodedMessage, QSOExchange};
+use wsjt_rust_settings::{Activity, OperatingMode};
 
 use crate::dialogue::{is_same_message, Dialogue};
 use crate::limits::{busy_other_station_limits, hound_limits};

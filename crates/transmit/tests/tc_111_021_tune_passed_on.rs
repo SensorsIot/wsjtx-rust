@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use wstx_transmit::*;
+use wsjt_rust_transmit::*;
 
 /// What the controls read: tuneOn, tuneRemainingSeconds, refusal and transmitterRefusal.
 type Shown = (

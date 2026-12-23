@@ -14,7 +14,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::civ;
-use wstx_radiocontroller::{PcSerialPort, SerialPortsSeam, WindowsSerialPorts};
+use wsjt_rust_radiocontroller::{PcSerialPort, SerialPortsSeam, WindowsSerialPorts};
 
 /// Each port of the PC as a line: its name, its friendly name, its vendor, its product, its
 /// container and its USB parent, separated by tabs, the last two as RadioPlace defines them.

@@ -55,7 +55,10 @@ fn tab_reaches_each_control_with_the_focus_visible_and_enter_and_space_press_it(
         "Tab reaches Halt QSO"
     );
     page.key(Key::Space, 0);
-    page.wait("__wstx.records.posts.length == 2", "Space presses Halt QSO");
+    page.wait(
+        "__wsjtRust.records.posts.length == 2",
+        "Space presses Halt QSO",
+    );
     let posts = page.posts();
     assert_eq!(posts[1].name, "halt_qso");
     assert_eq!(posts.len(), 2);

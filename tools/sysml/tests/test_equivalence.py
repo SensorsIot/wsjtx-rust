@@ -763,13 +763,13 @@ class ReaderRecognitionTests(unittest.TestCase):
         packages they declare."""
         integrity, oracle = "tools/sysml/tests/test_architecture_integrity.py", "tools/sysml/tests/test_architecture_oracle.py"
         texts = {path: (ROOT / path).read_text(encoding="utf-8") for path in (integrity, oracle)}
-        shared = {"WstxRequirements", "WstxStationLink", "WstxReceiveControl", "WstxCat", "WstxSupervisorPart", "WstxWebPart",
-                  "WstxReceivePart", "WstxRadioControlPart", "WstxBrowserClientPart", "WstxProfilePart", "WstxShack",
-                  "WstxContext", "WstxModelBindings"}
+        shared = {"WstxRequirements", "WstxStationLink", "WstxReceiveControl", "WsjtRustCat", "WsjtRustSupervisorPart", "WsjtRustWebPart",
+                  "WsjtRustReceivePart", "WsjtRustRadioControlPart", "WsjtRustBrowserClientPart", "WsjtRustProfilePart", "WsjtRustShack",
+                  "WsjtRustContext", "WstxModelBindings"}
         self.assertEqual(tool.citation_reader(integrity, texts[integrity]), ("fixture", shared | {
-            "WstxStationCommands", "WstxOperatorInteraction", "WstxRadioProperties", "WstxMcpPart", "WstxAudioPart",
-            "WstxModesPart", "WstxClockPart", "WstxTransmitPart", "WstxOperatingPart", "WstxRankingPart",
-            "WstxAutoPart", "WstxQsoPart", "WstxLogPart", "WstxSpotsPart", "WstxUdpPart", "WstxFlexAdapterPart"}))
+            "WsjtRustStationCommands", "WsjtRustOperatorInteraction", "WsjtRustRadioProperties", "WsjtRustMcpPart", "WsjtRustAudioPart",
+            "WsjtRustModesPart", "WsjtRustClockPart", "WsjtRustTransmitPart", "WsjtRustOperatingPart", "WsjtRustRankingPart",
+            "WsjtRustAutoPart", "WsjtRustQsoPart", "WsjtRustLogPart", "WsjtRustSpotsPart", "WsjtRustUdpPart", "WsjtRustFlexAdapterPart"}))
         self.assertEqual(tool.citation_reader(oracle, texts[oracle]), ("fixture", shared))
 
     def test_head_against_itself_has_no_stale_citation(self):

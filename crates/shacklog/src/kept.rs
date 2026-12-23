@@ -6,24 +6,24 @@
 
 use std::collections::HashSet;
 
-use wstx_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
 use crate::adif_read::{self, AdifFile, Checks};
 use crate::port::{LoTWUploadCause, LoTWUploadFailure};
 use crate::record::{self, field, ADIF_VERSION, PROGRAM_ID};
 
 /// The first line of the kept file.
-const FIRST_LINE: &str = "WSTX-Rust shack log\n";
+const FIRST_LINE: &str = "wsjt-rust shack log\n";
 
-const SELECTION_CONTEST: &str = "app_wstxrust_selection_contest_id";
-const SELECTION_LOGGED: &str = "app_wstxrust_selection_logged_contest_id";
-const SELECTION_AT: &str = "app_wstxrust_selection_selected_at";
-const NEXT_SERIAL: &str = "app_wstxrust_next_contest_serial";
-const FAILURE_CAUSE: &str = "app_wstxrust_lotw_failure_cause";
-const FAILURE_EXIT_CODE: &str = "app_wstxrust_lotw_failure_exit_code";
-const FAILURE_NOT_SENT: &str = "app_wstxrust_lotw_failure_not_sent";
+const SELECTION_CONTEST: &str = "app_wsjtrust_selection_contest_id";
+const SELECTION_LOGGED: &str = "app_wsjtrust_selection_logged_contest_id";
+const SELECTION_AT: &str = "app_wsjtrust_selection_selected_at";
+const NEXT_SERIAL: &str = "app_wsjtrust_next_contest_serial";
+const FAILURE_CAUSE: &str = "app_wsjtrust_lotw_failure_cause";
+const FAILURE_EXIT_CODE: &str = "app_wsjtrust_lotw_failure_exit_code";
+const FAILURE_NOT_SENT: &str = "app_wsjtrust_lotw_failure_not_sent";
 
-/// WstxShackLog::ContestSelection.
+/// WsjtRustShackLog::ContestSelection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ContestSelection {
     pub(crate) contest_id: String,
@@ -93,8 +93,8 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<Kept> {
     let mut ids = HashSet::new();
     for fields in &file.records {
         let record = record::from_values(|name| AdifFile::value(fields, name).map(str::to_owned))?;
-        if !ids.insert(record.app_wstxrust_contact_id.clone()) {
-            // A file with an 'app_wstxrust_contact_id' twice is not as it is kept.
+        if !ids.insert(record.app_wsjtrust_contact_id.clone()) {
+            // A file with an 'app_wsjtrust_contact_id' twice is not as it is kept.
             return None;
         }
         records.push(record);

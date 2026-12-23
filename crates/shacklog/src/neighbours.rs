@@ -1,11 +1,11 @@
 //! The definitions of the unbuilt neighbour parts that cross the ports of the shack log.
 
-/// WstxQSO::CompletedQSO: the ADIF fields of a completed QSO, as the QSO gives them, each named as
-/// ADIF names it.
+/// WsjtRustQSO::CompletedQSO: the ADIF fields of a completed QSO, as the QSO gives them, each named
+/// as ADIF names it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CompletedQSO {
-    /// app_wstxrust_contact_id.
-    pub app_wstxrust_contact_id: String,
+    /// app_wsjtrust_contact_id.
+    pub app_wsjtrust_contact_id: String,
     /// call.
     pub call: String,
     /// gridsquare.
@@ -60,7 +60,7 @@ pub struct CompletedQSO {
     pub state: Option<String>,
 }
 
-/// WstxQSO::ContestSerialSent.
+/// WsjtRustQSO::ContestSerialSent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ContestSerialSent {
     /// serial.

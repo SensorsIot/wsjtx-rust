@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     ExchangeFailure, ExchangeTimes, FrequencyRange, HamlibAnswer, HamlibExchange, HamlibRig,
     HamlibSeam, Meter, RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, Sideband,
 };

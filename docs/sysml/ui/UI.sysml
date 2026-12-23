@@ -1,37 +1,37 @@
-package WstxUI {
+package WsjtRustUI {
     doc /* The UIs: the ShackUI, and the StationUI of each station with its parts. */
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
     private import ScalarValues::String;
     private import ScalarValues::Real;
     private import WstxMarks::*;
-    private import WstxSettings::OperatingMode;
-    private import WstxSettings::DisplaySettings;
-    private import WstxSettings::WantedEntry;
-    private import WstxQSO::QSO::Activity;
-    private import WstxQSO::QSO::FoxVerificationResult;
-    private import WstxRanking::RankedMessagePort;
-    private import WstxTransmit::SentMessagePort;
-    private import WstxQSO::HaltQSOPort;
-    private import WstxSettings::OperatingModePort;
-    private import WstxSettings::StrategySelectionPort;
-    private import WstxReceive::ReceiveWaterfallPort;
-    private import WstxShackTime::TimeConditionPort;
-    private import WstxTransmit::TunePort;
-    private import WstxTransmit::TxOffsetPort;
-    private import WstxRadioController::TransmitterStatusPort;
-    private import WstxRadioController::BandChoicePort;
-    private import WstxRadioController::RadioControllerPort;
-    private import WstxRadioController::HaltCause;
-    private import WstxRanking::RankingPort;
-    private import WstxManualSelector::ManualChoicePort;
-    private import WstxManualSelector::ManualCQPort;
-    private import WstxBandPicture::RxFrequencyPort;
-    private import WstxAuto::AutoStatusPort;
-    private import WstxShackLog::LogFilePort;
-    private import WstxShackLog::LogAgainPort;
-    private import WstxShackLog::DXCallPort;
-    private import WstxSettings::SettingsPort;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustSettings::DisplaySettings;
+    private import WsjtRustSettings::WantedEntry;
+    private import WsjtRustQSO::QSO::Activity;
+    private import WsjtRustQSO::QSO::FoxVerificationResult;
+    private import WsjtRustRanking::RankedMessagePort;
+    private import WsjtRustTransmit::SentMessagePort;
+    private import WsjtRustQSO::HaltQSOPort;
+    private import WsjtRustSettings::OperatingModePort;
+    private import WsjtRustSettings::StrategySelectionPort;
+    private import WsjtRustReceive::ReceiveWaterfallPort;
+    private import WsjtRustShackTime::TimeConditionPort;
+    private import WsjtRustTransmit::TunePort;
+    private import WsjtRustTransmit::TxOffsetPort;
+    private import WsjtRustRadioController::TransmitterStatusPort;
+    private import WsjtRustRadioController::BandChoicePort;
+    private import WsjtRustRadioController::RadioControllerPort;
+    private import WsjtRustRadioController::HaltCause;
+    private import WsjtRustRanking::RankingPort;
+    private import WsjtRustManualSelector::ManualChoicePort;
+    private import WsjtRustManualSelector::ManualCQPort;
+    private import WsjtRustBandPicture::RxFrequencyPort;
+    private import WsjtRustAuto::AutoStatusPort;
+    private import WsjtRustShackLog::LogFilePort;
+    private import WsjtRustShackLog::LogAgainPort;
+    private import WsjtRustShackLog::DXCallPort;
+    private import WsjtRustSettings::SettingsPort;
 
     abstract part def UI {
         @ImplementedIn {
@@ -155,8 +155,9 @@ package WstxUI {
     }
 
     port def ShackLifePort {
-        doc /* Written from the ShackUI's side: the confirmed closing goes out; whether the shack
-               closes comes in. The shack uses the conjugate. */
+        doc /* Written from the ShackUI's side: the confirmed closing, by which the operator stops
+               the shack, goes out; whether the shack closes comes in. The shack uses the
+               conjugate. */
         in attribute shackClosing : Boolean;
         out item shackCloseAnswer : ShackCloseAnswer {
             doc /* The operator's confirmed closing. */
@@ -164,8 +165,8 @@ package WstxUI {
     }
 
     item def ShackCloseAnswer {
-        doc /* The operator has closed the program in the ShackUI and has said yes to the page's
-               question ('CL-010-31'); it is given only on yes. */
+        doc /* The operator has asked in the ShackUI to stop the shack and has said yes to the
+               page's question ('CL-010-31'); it is given only on yes. */
     }
 
     port def HaltRequestPort {

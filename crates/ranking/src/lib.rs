@@ -1,4 +1,4 @@
-//! WstxRanking::Ranking.
+//! WsjtRustRanking::Ranking.
 
 #![forbid(unsafe_code)]
 

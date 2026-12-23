@@ -1,6 +1,6 @@
 //! The definitions that cross the ports of Transmit.
 
-/// WstxTransmit::TransmitterNeed.
+/// WsjtRustTransmit::TransmitterNeed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmitterNeed {
     /// forCQ.
@@ -9,7 +9,7 @@ pub enum TransmitterNeed {
     ForQso,
 }
 
-/// WstxTransmit::RequestTransmitter.
+/// WsjtRustTransmit::RequestTransmitter.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RequestTransmitter {
     /// txOffset.
@@ -18,7 +18,7 @@ pub struct RequestTransmitter {
     pub transmitter_use: TransmitterUse,
 }
 
-/// WstxTransmit::TransmitterUse.
+/// WsjtRustTransmit::TransmitterUse.
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmitterUse {
@@ -30,21 +30,21 @@ pub enum TransmitterUse {
     ForLevelFinding,
 }
 
-/// WstxTransmit::ReleaseTransmitter.
+/// WsjtRustTransmit::ReleaseTransmitter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReleaseTransmitter {
     /// atHalt.
     pub at_halt: bool,
 }
 
-/// WstxTransmit::TransmitterRefused.
+/// WsjtRustTransmit::TransmitterRefused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TransmitterRefused {
     /// reason.
     pub reason: TransmitterRefusal,
 }
 
-/// WstxTransmit::TransmitterRefusal.
+/// WsjtRustTransmit::TransmitterRefusal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmitterRefusal {
     /// otherStationTransmits.
@@ -61,7 +61,7 @@ pub enum TransmitterRefusal {
     FindingEnded,
 }
 
-/// WstxTransmit::Waveform.
+/// WsjtRustTransmit::Waveform.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Waveform {
     /// samples: mono at 48 kHz, amplitude 1; at least one.
@@ -70,26 +70,26 @@ pub struct Waveform {
     pub skip_samples: usize,
 }
 
-/// WstxTransmit::Tone.
+/// WsjtRustTransmit::Tone.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tone {
     /// playedFrequency.
     pub played_frequency_hz: f64,
 }
 
-/// WstxTransmit::HaltAudio.
+/// WsjtRustTransmit::HaltAudio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltAudio;
 
-/// WstxTransmit::AudioStarted.
+/// WsjtRustTransmit::AudioStarted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AudioStarted;
 
-/// WstxTransmit::AudioEnded.
+/// WsjtRustTransmit::AudioEnded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AudioEnded;
 
-/// WstxTransmit::SetTune.
+/// WsjtRustTransmit::SetTune.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SetTune {
     /// enabled.
@@ -98,11 +98,11 @@ pub struct SetTune {
     pub tx_offset_hz: Option<f64>,
 }
 
-/// WstxTransmit::FindLevel.
+/// WsjtRustTransmit::FindLevel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FindLevel;
 
-/// WstxTransmit::TransmissionRefusal.
+/// WsjtRustTransmit::TransmissionRefusal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmissionRefusal {
     /// autoOn.

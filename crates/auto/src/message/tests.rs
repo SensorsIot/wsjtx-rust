@@ -1,5 +1,5 @@
-use wstx_qso::Activity;
-use wstx_ranking::band_picture::{
+use wsjt_rust_qso::Activity;
+use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, NonstandardFields,
     PayloadFields,
 };

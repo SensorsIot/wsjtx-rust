@@ -2,9 +2,9 @@
 //! (fixtures/decoder/reference/README.md): the WAV files and streams, and `calls.txt`, one line for
 //! each call: the reference file it gives, a tab, and the call.
 //!
-//! `cargo test -p wstx-receive --test export -- --ignored --nocapture` writes them to the folder of
-//! the environment variable WSTX_EXPORT, without it to `reference-export` in Cargo's folder for
-//! the files of tests.
+//! `cargo test -p wsjt-rust-receive --test export -- --ignored --nocapture` writes them to the
+//! folder of the environment variable WSJT_RUST_EXPORT, without it to `reference-export` in Cargo's
+//! folder for the files of tests.
 
 mod common;
 
@@ -15,7 +15,7 @@ use common::corpus::{self, all_with_signals, noise_periods, Period};
 use common::families::{self, FAMILIES};
 use common::signal::*;
 use common::SHACK;
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
 
 struct Export {
     root: PathBuf,
@@ -104,7 +104,7 @@ fn stream(periods: &[(String, Vec<f32>)]) -> Vec<u8> {
 
 /// The folder the files go to.
 fn root() -> PathBuf {
-    match std::env::var_os("WSTX_EXPORT") {
+    match std::env::var_os("WSJT_RUST_EXPORT") {
         Some(folder) => folder.into(),
         None => Path::new(env!("CARGO_TARGET_TMPDIR")).join("reference-export"),
     }
@@ -139,7 +139,7 @@ fn export() {
 
 #[test]
 fn stream_tells_the_whole_knowledge_with_each_period() {
-    use wstx_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
+    use wsjt_rust_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
     let same = "\"ap_width_hz\":50,\"mycall\":\"HB9BLA\"";
     let common = "\"rxfreq\":1500,\"tx_audio_offset_hz\":2400";
     let fixed = "\"contest_type\":\"none\",\"superfox_mode\":false,\"nfa\":200,\"nfb\":3500";

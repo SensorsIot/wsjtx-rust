@@ -7,10 +7,10 @@ mod common;
 
 use common::signal::*;
 use common::*;
-use wstx_receive::DecoderPoint::Begun;
-use wstx_receive::FT8DecoderRun::First;
-use wstx_receive::OperatingMode::Ft8;
-use wstx_receive::{Activity, DecodedMessage, SetRxOffset};
+use wsjt_rust_receive::DecoderPoint::Begun;
+use wsjt_rust_receive::FT8DecoderRun::First;
+use wsjt_rust_receive::OperatingMode::Ft8;
+use wsjt_rust_receive::{Activity, DecodedMessage, SetRxOffset};
 
 const RX_HZ: f64 = 1500.0;
 /// The Rx offset under the hound, who decodes up to 1000 Hz.

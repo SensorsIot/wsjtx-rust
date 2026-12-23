@@ -1,10 +1,10 @@
-package WstxSettingsRequirements {
+package WsjtRustSettingsRequirements {
     doc /* The rules of the shack's settings and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
 
     requirement <'CL-216-01'> 'A built-in changed in place and set back' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator changes a built-in operating strategy, or asks for its Factory
              reset and confirms it, the settings MUST hold that built-in with the values he gave
              it, or again with the values it ships with, saved with the shack's settings, so that
@@ -39,7 +39,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-216-001'> 'A built-in changed, and set back by its Factory reset' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def BuiltinChange { enum valuesChanged; enum factoryReset; }
         enum def ChangedThing { enum builtinStrategy; enum contestKeys; }
@@ -76,7 +76,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-098-02'> 'The contests from the ContestFile' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* The settings MUST hold the contests of one ContestFile in use, the one the
              shack ships or one the operator has put in its place (contests, contestTable).
              Each Contest of a ContestFile has the facts of its official rules in the form of
@@ -110,7 +110,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-098-021'> 'The contests of the ContestFile in use' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def FileInUse {
             doc /* The ContestFile in use when contests is read. */
@@ -133,7 +133,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-063-10'> 'The contest selected for the shack' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator or an agent asks for it (SelectContest over settingsUI), the
              settings MUST select one contest of the ContestFile in use for the shack and all its
              stations at once, with the moment of the selection, or end the selected one, keep
@@ -166,7 +166,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-063-014'> 'The contest of the shack selected, ended and taken up' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def ContestEvent {
             enum selected;
@@ -210,7 +210,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-005-01'> 'The settings of one run of the shack' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* At the shack's start the settings MUST take what they kept at the end of the last
              run (the settings, the saved operating strategies, the wanted list, the
              MostWantedList, the ContestFile, the CountryFile, each station's StationRecord and
@@ -268,7 +268,7 @@ package WstxSettingsRequirements {
              SaveShack that names settingsDirectory and no other value.
              This change names the missing directory when the written text of its path does,
              without regard to letter case, "/" for "\", several separators in a row for one
-             (D:\\wstx for D:\wstx, but for the two that begin a network path), a closing
+             (D:\\radio for D:\radio, but for the two that begin a network path), a closing
              separator, "." and ".."; a change to absent names the program's directory, by the
              text of its path. Every other path names another directory, also one inside the
              missing directory and one that leads to the missing directory another way (a link, a
@@ -296,7 +296,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def StrategiesRead { enum asSaved; enum builtinOtherCase; enum builtinChanged; }
         enum def UnusablePart {
@@ -407,7 +407,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-005-02'> 'A change of the settings saved' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator, an agent or a part asks for a change of the settings
              (SaveShack, 'CL-005-07'), the settings MUST take it only when every value lies within
              its rule, keep it from one run of the shack to the next, and answer it with the
@@ -503,7 +503,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def ChangedValue {
             enum shackValue;
@@ -585,7 +585,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-005-07'> 'The shack\'s settings shared by its stations' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* The settings MUST be the one owner of every setting of the shack: every part reads
              a setting over its connection to the settings as they hold it at that moment, a
              change taken counts for every station of the shack at once, and no part keeps a
@@ -653,7 +653,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def SettingsChange {
             enum askedChange; enum recordUpdatedMeanwhile;
@@ -698,7 +698,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-039-01'> 'The collections of settings' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator or an agent creates, changes or deletes a member of a collection
              of settings, or resets the working frequencies (CreateEntry, UpdateEntry,
              DeleteEntry, ResetFrequencies), when a station updates its StationRecord, and when
@@ -777,7 +777,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-039-001'> 'A member of a collection created, changed and deleted' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def EntryRequest {
             enum create; enum update; enum delete; enum reset; enum takenOffAsWorked;
@@ -832,7 +832,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-005-18'> 'The ContestFile kept' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator or an agent puts a ContestFile in place of the one in use
              (ReplaceContestFile), the settings MUST keep its contests as the shack's ContestFile
              and answer with it, or refuse or fail it and change nothing; when he asks for the
@@ -862,7 +862,7 @@ package WstxSettingsRequirements {
 
     verification <'TC-022-013'>
         'The ContestFile replaced or refused, and the shipped one in use again' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def ContestFileRequest { enum replace; enum useShipped; }
         in request : ContestFileRequest default ContestFileRequest::replace {
@@ -872,7 +872,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-055-03'> 'The CountryFile in use' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* The settings MUST hold the CountryFile in use, the one last fetched and kept
              ('CL-055-06'), else the one bundled with the shack, and give it to every reader with
              its status (countryFileInUse, countryFileStatus); every reader finds the DXCCEntity
@@ -964,7 +964,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-055-001'> 'The CountryFile in use, and the DXCCEntity of a callsign' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def CountryFileUse { enum dxccEntityOf; enum nearest; }
         in kept : Boolean default false { ref :> settings.countryFileInUse; }
@@ -974,7 +974,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-055-06'> 'The CountryFile fetched' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator or an agent asks for it (UpdateCountryFile), the settings MUST
              fetch the newest CountryFile from country-files.com, keep the one they take, and
              answer with it, or fail the request (SettingsTaken, SettingsFailed).
@@ -1011,19 +1011,19 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-055-009'> 'The CountryFile fetched from country-files.com' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 3; }
         objective { verify 'CL-055-06'; }
     }
 
     verification <'TC-055-010'> 'The CountryFile taken or refused from its download' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         objective { verify 'CL-055-06'; }
     }
 
     requirement <'CL-039-30'> 'The MostWantedList fetched' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator or an agent asks for it (UpdateMostWanted), the settings MUST
              fetch Club Log's MostWantedList, keep the list they take, and answer with it, or
              fail the request (mostWantedListInUse, SettingsTaken, SettingsFailed).
@@ -1061,19 +1061,19 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-039-055'> 'The MostWantedList fetched from Club Log' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 3; }
         objective { verify 'CL-039-30'; }
     }
 
     verification <'TC-039-061'> 'The MostWantedList taken or refused from its download' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         objective { verify 'CL-039-30'; }
     }
 
     requirement <'CL-044-20'> 'The active AudioEndpoints read' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* For each list of the AudioEndpoints ('CL-044-07') the settings MUST read the
              active AudioEndpoints of the PC (ReadAudioEndpoints, pcAudioPort), each with its id,
              its name, its container and its USB parent, and open none for it.
@@ -1086,13 +1086,13 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-044-024'> 'The AudioEndpoints listed, none opened' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 3; }
         objective { verify 'CL-044-20'; }
     }
 
     verification <'TC-044-030'> 'The AudioEndpoints taken or refused from their reading' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         in containerPresent : Boolean default true {
             ref :> settings.pcAudioPort.audioEndpointsReading; }
@@ -1102,7 +1102,7 @@ package WstxSettingsRequirements {
     }
 
     requirement <'CL-044-07'> 'The AudioEndpoint list' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         doc /* At the shack's start and on each ListAudioEndpoints, the settings MUST read the
              AudioEndpoints of the PC ('CL-044-20'), renew the last known names of the two they
              name (audioLastNames), and give the AudioEndpoints by name (audioEndpoints), each
@@ -1156,7 +1156,7 @@ package WstxSettingsRequirements {
     }
 
     verification <'TC-044-006'> 'The names, labels and remembered names of the AudioEndpoints' {
-        subject settings : WstxSettings::ShackSettings;
+        subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def ListTrigger {
             enum listAsked;

@@ -5,14 +5,14 @@ mod common;
 
 use common::radio::{Does, X};
 use common::{Setup, World, A};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     level_finding, level_monitor, tx_level, ExchangeFailure, HaltCause, LevelResult, LevelWarning,
     RadioControllerSettings,
 };
-use wstx_transmit::TransmitterRefusal::{
+use wsjt_rust_transmit::TransmitterRefusal::{
     self, BandUnknown, FindingEnded, NotAutomatic, RadioNotReady as NotReady, SwrFaultLasts,
 };
-use wstx_transmit::TransmitterUse::ForLevelFinding;
+use wsjt_rust_transmit::TransmitterUse::ForLevelFinding;
 
 const KEPT_DB: i64 = -10;
 const START_DB: i64 = level_finding::START_DB;

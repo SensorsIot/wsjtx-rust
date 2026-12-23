@@ -1,7 +1,7 @@
 //! TC-097-023 "The CQ pause counted and ended". Base run: a pause of 2 lists, each with nothing to
 //! call, runs out.
 
-use wstx_settings::AutoKeys;
+use wsjt_rust_settings::AutoKeys;
 
 use crate::bench::*;
 
