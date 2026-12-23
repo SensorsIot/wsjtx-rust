@@ -626,6 +626,12 @@ package WsjtRustSettingsRequirements {
              with settingsNotCreated and changes nothing, also one that names the value already
              held, a part's own request and a UseShippedContests; what fails a download comes
              first. Excepted is a ListAudioEndpoints, answered as ever. */
+        @DiffersFromSource {
+            what = "WSJT-X that finds no configuration takes a default name for one and goes on "
+                + "with default values, asking nothing (MultiSettings::impl::impl); the settings "
+                + "ask first, so that lost settings are seen before anything is transmitted with "
+                + "first values ('CL-005-24').";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

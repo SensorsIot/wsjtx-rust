@@ -628,8 +628,8 @@ package WsjtRustShackRequirements {
              every event to each BrowserPage over its socket as it comes ('CL-003-02'), take the
              operator's acts as requests, and refuse a request not of its form. The BrowserPage
              polls nothing; its requests are only the operator's acts and, when the ShackUI opens
-             Settings at radio, the GET of /shack/radio_list, which is answered by v and
-             radio_list.
+             Settings, at whichever section, the GET of /shack/radio_list, which is answered by v
+             and radio_list.
              It checks each request in this order; the first check that fails answers with the
              refusal's code and the status of StatusRule, and the order counts: 1. the route,
              matched exactly (notFound; a method the route has not: 405 with Allow, no body);

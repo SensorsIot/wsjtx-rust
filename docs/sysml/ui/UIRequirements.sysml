@@ -1395,7 +1395,7 @@ package WsjtRustUIRequirements {
              'Use another directory' shows a field for the path and its confirmation, which gives
              one SaveShack of settingsDirectory with the revision; an empty path is not given.
              A refusal, a failure or no answer (CL-073-01) shows in words in the question, which
-             stays.
+             stays, and not in the result line (CL-010-16).
              While it is otherDirectoryNamed the question reads 'Settings directory
              <settingsDirectory> is used from the next start. Stop the server and start it again.'
              and has no answer to give.
@@ -1403,9 +1403,11 @@ package WsjtRustUIRequirements {
              In both the question offers the closing, 'Stop server' with its own question, where
              the bar offers it (CL-010-31), and an Emergency halt (CL-037-03).
              Only the value closes the question, on every page at once: not Esc (CL-010-08), a
-             click outside, a reload or a new socket. Nothing else of the page takes an act
-             meanwhile. While the shack closes (shackLifePort::shackClosing) the question does not
-             show. */
+             click outside, a reload or a new socket. By itself it does not hold the load of a new
+             build ('CL-051-02'), but a path typed in it and not yet given does, as a typed change
+             of the settings, and the closing's question over it does, as a confirmation.
+             Nothing else of the page takes an act meanwhile. While the shack closes
+             (shackLifePort::shackClosing) the question does not show. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1438,6 +1440,13 @@ package WsjtRustUIRequirements {
                 doc /* The closing's question stands over it; No leads back to it, and Yes gives the
                        ShackCloseAnswer and takes it away. */
             }
+            enum newBuildSeen {
+                doc /* The page loads itself again, and the question shows after it. */
+            }
+            enum newBuildWhileTyped {
+                doc /* A path is typed and not given: the page loads itself only once it is given.
+                       */
+            }
         }
         in question : QuestionShown default QuestionShown::open {
             ref :> shackUI.settingsPort.settingsQuestion;
@@ -1450,7 +1459,8 @@ package WsjtRustUIRequirements {
             ref :> shackUI.shackLifePort.shackCloseAnswer; }
         assert constraint answerNeedsQuestion {
             question == QuestionShown::open or course == QuestionCourse::reloaded
-                or course == QuestionCourse::escPressed or course == QuestionCourse::closingAsked }
+                or course == QuestionCourse::escPressed or course == QuestionCourse::closingAsked
+                or course == QuestionCourse::newBuildSeen }
         objective { verify 'CL-010-40'; }
     }
 
