@@ -17,6 +17,7 @@ mod tc_000_002_worked_from_outside;
 mod tc_000_003_shack_run;
 mod tc_000_008_taking_effect;
 mod tc_000_008_wanted_callsign;
+mod tc_000_012_shared_setting;
 mod tc_003_002_lines;
 mod tc_005_004_start_end;
 mod tc_005_006_changes_refused;
