@@ -790,8 +790,8 @@ MCP:
 
 TQSL:
   group: thing
-  is: "ARRL's program on the shack's PC that signs an ADIF file with a station location's callsign
-    certificate and uploads it to LoTW; it carries the upload of each CallsignLog."
+  is: "ARRL's program on the shack's PC that signs an ADIF file for a station location with a
+    callsign's certificate and uploads it to LoTW; it carries the upload of each CallsignLog."
   for: "The shack's QSOs reach LoTW signed as LoTW asks, without the shack holding a certificate
     or speaking LoTW's protocol."
   limits: "The operator installs it and the callsign certificate; the shack only runs it in batch
