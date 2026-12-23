@@ -207,15 +207,16 @@ impl QSO {
     }
 
     /// DecodedMessagePort::periodDecoded: the period's messages of the other station settle
-    /// busyWith, and the busy move follows ('CL-010-28', 'CL-010-11').
+    /// busyWith, which stays absent under the Hound ('CL-010-28').
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
         self.take_activity();
         let Some(active) = &mut self.active else {
             return;
         };
-        let busy_before = active.busy_with.clone();
         active.settle_busy(period_decoded.period_start_ms);
-        self.move_from_busy(busy_before.as_deref());
+        if self.activity == Activity::Hound {
+            active.busy_with = None;
+        }
         self.publish();
     }
 
@@ -375,10 +376,8 @@ impl QSO {
         let texts = messages::with_station(&own, callsign, &basis)?;
 
         let mut active = Active::new(step, own, basis, texts, now_ms);
-        let signals_hz = self.signals_of(callsign, message.period_start_ms);
-        let other = OtherStation::of(callsign, message, &reading, &signals_hz);
-        let his_signals_hz = other.signals_hz.clone();
-        active.other = Some(other);
+        let his_signals_hz = self.signals_of(callsign, message);
+        active.other = Some(OtherStation::of(callsign, message, &reading));
         if let Some(earlier) = alike.and_then(|alike| self.unlogged.take(&alike, now_ms)) {
             active.go_on_as(earlier);
         }
@@ -412,11 +411,12 @@ impl QSO {
         Some(())
     }
 
-    /// The signals of a station in a period: the frequencies of his messages decoded in it.
-    fn signals_of(&self, callsign: &str, period_start_ms: i64) -> Vec<i64> {
-        let mut signals_hz: Vec<i64> = Vec::new();
+    /// The signals of a station in the period of a message of his: the frequencies of his messages
+    /// decoded in it. The message itself may be older than those kept.
+    fn signals_of(&self, callsign: &str, message: &DecodedMessage) -> Vec<i64> {
+        let mut signals_hz = vec![message.frequency_hz.round() as i64];
         for (period, from, hz) in &self.recent {
-            if *period == period_start_ms && from == callsign && !signals_hz.contains(hz) {
+            if *period == message.period_start_ms && from == callsign && !signals_hz.contains(hz) {
                 signals_hz.push(*hz);
             }
         }
@@ -497,9 +497,8 @@ impl QSO {
         let mut basis = self.basis_of_start(message.snr_db, false);
         self.keep_serial_sent(&mut basis, alike.as_ref(), now_ms);
         let texts = messages::with_station(&active.own, &callsign, &basis)?;
-        let signals_hz = self.signals_of(&callsign, message.period_start_ms);
-        let other = OtherStation::of(&callsign, message, &reading, &signals_hz);
-        let his_signals_hz = other.signals_hz.clone();
+        let his_signals_hz = self.signals_of(&callsign, message);
+        let other = OtherStation::of(&callsign, message, &reading);
         let active = self.active.as_mut()?;
         active.answer(step, other, basis, texts);
         if let Some(earlier) = alike.and_then(|alike| self.unlogged.take(&alike, now_ms)) {
@@ -668,33 +667,6 @@ impl QSO {
         }
         let alike = self.alike_now(&active.other.as_ref()?.callsign, &active.own.callsign)?;
         self.unlogged.take(&alike, now_ms)
-    }
-
-    /// The busy move ('CL-010-11').
-    fn move_from_busy(&mut self, busy_before: Option<&str>) {
-        let Some(active) = &mut self.active else {
-            return;
-        };
-        if self.activity == Activity::Hound {
-            active.busy_with = None;
-        }
-        if active.busy_with.is_none() || active.busy_with.as_deref() == busy_before {
-            return;
-        }
-        let his_signals_hz = active
-            .other
-            .as_ref()
-            .map_or(&[][..], |other| &other.signals_hz[..]);
-        let choice = tx_offset_choice(
-            self.seams.receive.free_slot_status().as_ref(),
-            self.seams.station.operating_mode(),
-            self.seams.transmit.tx_offset_hz(),
-            his_signals_hz,
-            ChoicePurpose::ForMove,
-        );
-        if let Some(choice) = choice {
-            self.ask_tx_offset(choice.tx_offset_hz as f64);
-        }
     }
 
     /// Halts the sending whose message has been transmitted as often as the limit allows
