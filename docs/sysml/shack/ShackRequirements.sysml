@@ -348,9 +348,9 @@ package WsjtRustShackRequirements {
              waits until that shack listens, which then opens its page itself ('CL-103-01'), or
              has ended, and then ends and tells nothing: a shack whose start is refused has told
              the operator itself ('CL-005-09', 'CL-003-07').
-             Where the shack that runs has neither given its origin nor ended within
-             shackEndLimits::addressWaitMs of the time that has passed since the second start, the
-             program tells the operator, on the PC it runs on, before it ends:
+             Where the shack that runs has neither given its origin nor ended 10 s after the second
+             start, of the time that has passed, the program tells the operator, on the PC it runs
+             on, before it ends:
              'Page not opened · the shack that runs gives no address'. Where the page cannot be
              opened, it tells him what 'CL-103-01' says.
              The program ends with an error where it told the operator that no page was opened,
@@ -370,13 +370,13 @@ package WsjtRustShackRequirements {
                 doc /* Its start is refused while the second start waits. */
             }
             enum givesNoAddress {
-                doc /* It runs on, and addressWaitMs pass without its origin. */
+                doc /* It runs on, and the time 'CL-005-22' gives it passes without its origin. */
             }
         }
         in shackThatRuns : ShackThatRuns default ShackThatRuns::inService {
             doc /* The shack that runs at the second start. In every run it does what it does
                    without a second start. */
-            ref :> shack.startRefusal; ref :> shack.life; ref :> shack.shackEndLimits; }
+            ref :> shack.startRefusal; ref :> shack.life; }
         in pageOpens : Boolean default true {
             doc /* Edge or the default browser can be started on the PC. */
             ref :> shack.shackUI.uiPort; }
@@ -394,7 +394,8 @@ package WsjtRustShackRequirements {
              ('CL-003-07') still reaches whoever started it with these redirected; without a
              reader the lines are lost, and nothing else changes. */
         @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: its program has no console window";
+            reference = "WSJT-X at the behaviour baseline: WIN32_EXECUTABLE ON for the target "
+                + "wsjtx in CMakeLists.txt, a program without a console window";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }

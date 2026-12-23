@@ -477,14 +477,9 @@ package WsjtRustShack {
     }
 
     attribute def ShackEndLimits {
-        doc /* How long the shack waits at most before it ends, of the time that has passed. */
-        attribute closeWaitMs : Integer = 2000 {
-            doc /* At its end, for the radio link closed ('CL-005-09'). */
-        }
-        attribute addressWaitMs : Integer = 10000 {
-            doc /* At a start while another shack runs, for the origin of that one ('CL-005-22').
-                   */
-        }
+        doc /* How long the shack waits at its end for the radio link closed, of the time that
+               has passed. */
+        attribute closeWaitMs : Integer = 2000;
     }
 
     enum def ShackStartRefusal {
