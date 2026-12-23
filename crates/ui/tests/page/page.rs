@@ -177,6 +177,10 @@ pub enum Key {
     Escape,
     ArrowUp,
     ArrowDown,
+    /// The key by which a browser opens the menu of what has the focus.
+    ContextMenu,
+    /// With Shift the same.
+    F10,
     Char(char),
 }
 
@@ -663,6 +667,8 @@ impl Page {
             Key::Escape => ("Escape", "Escape", 27, ""),
             Key::ArrowUp => ("ArrowUp", "ArrowUp", 38, ""),
             Key::ArrowDown => ("ArrowDown", "ArrowDown", 40, ""),
+            Key::ContextMenu => ("ContextMenu", "ContextMenu", 93, ""),
+            Key::F10 => ("F10", "F10", 121, ""),
             Key::Char(_) => ("", "", 0, ""),
         };
         let own;
@@ -687,8 +693,13 @@ impl Page {
             }
             object(members)
         };
-        self.browser
-            .page("Input.dispatchKeyEvent", event("keyDown"));
+        // A key without a text comes as the PC gives it, before any character is made of it.
+        let down = if text.is_empty() {
+            "rawKeyDown"
+        } else {
+            "keyDown"
+        };
+        self.browser.page("Input.dispatchKeyEvent", event(down));
         self.browser.page("Input.dispatchKeyEvent", event("keyUp"));
         self.settle();
     }
