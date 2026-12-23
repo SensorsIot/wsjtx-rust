@@ -31,7 +31,7 @@ hooks:
 <!-- source harness/general/core/skills/improvement/SKILL.md sha256=4410a6f6000d9aeda03fee4815a002974ce2c91bf506a397f3c58057ed792ad5 -->
 <!-- source harness/project/docs/Skills.md sha256=8ef9fc4715d50442a3eb31180d631acef0edfa134f8e2f7e07bbdfb6212897a9 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=87a5d4bd7de40e9582ef6317a2eb0038ab115079b9cf776d7a2ad277cdf68c03 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=d564c09b94906a5b73ea3ae0298c8e142227804e024c471dd6ccbc2198321ff8 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=cfe9fd98eb96a9fc79ef451fd1d112921c63f43f74d4856587d75c824fe94ab4 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=9ae50686bf7ab8b0fdb9312055aab9f40c32c22c7156dbd659d921024cfc771d -->
 <!-- source harness/project/config.yaml sha256=9c3e662b4730c18e89da46d72fdbabe266e0328d25cb907406cb96fbe2db6ef9 -->
 <!-- source harness/general/lang/rust/pack.yaml sha256=183b143c58c5344c49a5f82bf99e60799170f4767667945740438f4995afa79d -->
@@ -494,4 +494,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 - No web query or URL holds: `DESKTOP-HB9BLA`, `HB9BLA`, `wsjtx-rust`
 
-<!-- harness-agent-v1 sha256=92f992d6633e4634266cb1dfdae59c49445dfd1a7c825eb4452a54a924a9cca9 -->
+<!-- harness-agent-v1 sha256=57cc6945665f36d083d8804a27f461c4ccfa2cd419174d89da0c11eba4a29316 -->
