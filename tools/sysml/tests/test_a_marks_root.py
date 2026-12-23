@@ -37,13 +37,13 @@ STATES = {
 }
 ROOT = "ShackEnvironment"
 PARTS = {
-    "ShackEnvironment.shack": "WstxShack::Shack",
-    "ShackEnvironment.radio": "WstxShack::Radio",
-    "ShackEnvironment.reporter": "WstxShack::Reporter",
-    "ShackEnvironment.shack.clock": "WstxClock::Clock",
-    "ShackEnvironment.shack.controller": "WstxClock::Controller",
-    "ShackEnvironment.shack.controller.ticker": "WstxClock::Ticker",
-    "ShackEnvironment.shack.controller.spare": "WstxClock::Spare",
+    "ShackEnvironment.shack": "WsjtRustShack::Shack",
+    "ShackEnvironment.radio": "WsjtRustShack::Radio",
+    "ShackEnvironment.reporter": "WsjtRustShack::Reporter",
+    "ShackEnvironment.shack.clock": "WsjtRustClock::Clock",
+    "ShackEnvironment.shack.controller": "WsjtRustClock::Controller",
+    "ShackEnvironment.shack.controller.ticker": "WsjtRustClock::Ticker",
+    "ShackEnvironment.shack.controller.spare": "WsjtRustClock::Spare",
 }
 CONNECTIONS = {
     "ShackEnvironment": [["shack.clock", "reporter"], ["shack.controller", "radio"]],
@@ -79,7 +79,7 @@ class MarksRootTests(unittest.TestCase):
         root and the comparison passes; an abstract part definition and an unused connection
         definition are no root."""
         records = tool.inventory_records(self.inventory("base").stdout)
-        self.assertEqual(records["ROOTPART"], [["WstxShack::ShackEnvironment"]])
+        self.assertEqual(records["ROOTPART"], [["WsjtRustShack::ShackEnvironment"]])
         paths = [row[0] for kind in ("PART", "REF", "PORT", "ITEM", "EDGE") for row in records.get(kind, [])]
         self.assertEqual([path for path in paths if path != ROOT and not path.startswith(ROOT + ".")], [])
         tool.fixed_rules(records, form=tool.MARKS_FORM)
@@ -101,7 +101,7 @@ class MarksRootTests(unittest.TestCase):
             self.assertEqual(output.getvalue().splitlines()[-1], "Architecture oracle written: 7 parts, 0 references, "
                                                                  "0 contracts, 0 ports, 3 connections, 0 bindings")
             written = json.loads(oracle.read_text(encoding="utf-8"))
-            self.assertEqual(written["root"], "WstxShack::ShackEnvironment")
+            self.assertEqual(written["root"], "WsjtRustShack::ShackEnvironment")
             self.assertEqual({path: entry["type"] for path, entry in written["parts"].items()}, PARTS)
             self.assertEqual(written["connections"], CONNECTIONS)
             self.assertEqual(tool.architecture_integrity(self.results["base"].stdout, oracle, tool.MARKS_FORM),
@@ -112,7 +112,7 @@ class MarksRootTests(unittest.TestCase):
         and a view that adds a part."""
         refusals = {"none": "Architecture integrity: expected one root part definition, found 0",
                     "two": "Architecture integrity: expected one root part definition, found 2: "
-                           "WstxShack::Antenna, WstxShack::ShackEnvironment",
+                           "WsjtRustShack::Antenna, WsjtRustShack::ShackEnvironment",
                     "view part": "Architecture integrity: views may expose, not create runtime parts/connections"}
         for state, message in refusals.items():
             with self.subTest(state):
@@ -125,10 +125,10 @@ class MarksRootTests(unittest.TestCase):
         is refused with both names, not as a count."""
         records = tool.inventory_records(self.inventory("base").stdout)
         with self.assertRaises(ValueError) as refused:
-            tool.fixed_rules(records, "WstxContext::context", tool.MARKS_FORM)
+            tool.fixed_rules(records, "WsjtRustContext::context", tool.MARKS_FORM)
         self.assertEqual(str(refused.exception), "Architecture integrity: root part definition "
-                         "WstxShack::ShackEnvironment is not the oracle's root WstxContext::context")
-        tool.fixed_rules(records, "WstxShack::ShackEnvironment", tool.MARKS_FORM)
+                         "WsjtRustShack::ShackEnvironment is not the oracle's root WsjtRustContext::context")
+        tool.fixed_rules(records, "WsjtRustShack::ShackEnvironment", tool.MARKS_FORM)
 
 
 if __name__ == "__main__":

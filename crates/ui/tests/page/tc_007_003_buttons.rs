@@ -1,11 +1,11 @@
 //! TC-007-003 'The buttons and the activity's mark' (CL-037-04), on the page.
 
 use crate::prelude::*;
-use wstx_radiocontroller::HaltCause;
-use wstx_settings::Activity;
-use wstx_shacklog::{LogAgain, LogAgainAnswer};
-use wstx_transmit::TransmitterRefusal;
-use wstx_ui::AnswerItem;
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_settings::Activity;
+use wsjt_rust_shacklog::{LogAgain, LogAgainAnswer};
+use wsjt_rust_transmit::TransmitterRefusal;
+use wsjt_rust_ui::AnswerItem;
 
 /// The seven buttons of the row, left to right.
 fn buttons() -> [String; 7] {
@@ -129,7 +129,7 @@ fn log_again(given: bool) -> String {
     page.click(&a(&act("log_again")));
     assert_eq!(page.one_post().name, "log_again");
     page.wait(
-        &format!("__wstx.text({}) !== ''", quoted(&result_a())),
+        &format!("__wsjtRust.text({}) !== ''", quoted(&result_a())),
         "the answer of Log again shows",
     );
     page.shown_text(&result_a())

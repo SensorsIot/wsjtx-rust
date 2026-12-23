@@ -1,8 +1,8 @@
 //! TC-098-022 "Auto waits when the contest's QSO exchange cannot be sent". Base run: a contest whose
 //! activity needs a QSO exchange is selected, the station has none, and no CQ is in progress.
 
-use wstx_auto::WaitReason;
-use wstx_settings::Activity;
+use wsjt_rust_auto::WaitReason;
+use wsjt_rust_settings::Activity;
 
 use crate::bench::*;
 

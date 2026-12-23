@@ -7,12 +7,12 @@ use common::flex::FlexDoes;
 use common::radio::{Does, X};
 use common::sound::{Opens, FLOAT_STEREO};
 use common::{cat_choice, Setup, World, A, B, DIAL_40M_FT8, OUT};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     ExchangeFailure, FlexCommand, FlexCommandFailure, HaltCause, RadioNotReady,
 };
-use wstx_settings::StationLetter;
-use wstx_transmit::TransmitterRefusal::RadioNotReady as NotReady;
-use wstx_transmit::TransmitterUse::{ForMessage, ForTune};
+use wsjt_rust_settings::StationLetter;
+use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
+use wsjt_rust_transmit::TransmitterUse::{ForMessage, ForTune};
 
 const REFUSED: Does = Does::Fails(ExchangeFailure::Rejected);
 

@@ -14,10 +14,10 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=de73d67cd940dfa45b7839b9b3c012cff83715a9d94a091309dc1c17ccb3a007 -->
-<!-- source harness/project/docs/Skills.md#documentation sha256=7950221a8afc2c670316e832acc446e5dcc8a565882d4d96597ba6a8d5d48572 -->
+<!-- source harness/project/docs/Skills.md#documentation sha256=ec0bed7be70df1ba55a91f69f7a810571f93cbc98c2d534f1c3c5bba9ecee318 -->
 
 ## This project
 
-- The UserDocumentation is `README.md`.
+- The UserDocumentation is `README.md` and the user guide in `docs/user/`.
 
-<!-- harness-forwarder-v1 sha256=5d71d3692861c8d411c2f7c3aa2c69a61253518b83106a4af44580ab12f2cf1f -->
+<!-- harness-forwarder-v1 sha256=fac6c8ff4bc72dc25f43340112ef139510abf149d5e9610c6b5db6f8418b3c2a -->

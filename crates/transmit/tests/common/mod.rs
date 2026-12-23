@@ -17,13 +17,13 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
-use wstx_qso::{Message, PeriodParity, TransmissionStarted};
-use wstx_receive as rx;
-use wstx_settings::OperatingMode;
-use wstx_shacktime as sh;
-use wstx_transmit::*;
+use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
+use wsjt_rust_receive as rx;
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_shacktime as sh;
+use wsjt_rust_transmit::*;
 
-pub use wstx_settings::OperatingMode::{Ft4, Ft8};
+pub use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 
 /// The start of an even period in FT8 and in FT4, in ms since the Unix epoch.
 pub const T0: i64 = 1_755_000_000_000;
@@ -150,7 +150,7 @@ impl ShackTimeSeam for ShackClock {
     }
 }
 
-impl wstx_qso::ShackTimeSeam for ShackClock {
+impl wsjt_rust_qso::ShackTimeSeam for ShackClock {
     fn current_time(&self) -> sh::CurrentTimeMs {
         self.0.borrow().read_shack_time()
     }

@@ -1,4 +1,4 @@
-//! WstxShackTime::ShackTime: the part, its CodeSeam filled, its reads and the items it takes.
+//! WsjtRustShackTime::ShackTime: the part, its CodeSeam filled, its reads and the items it takes.
 
 use crate::port::{
     BandTiming, ClockCorrectionMs, ClockCorrectionRequest, CurrentTimeMs, ReceiveShackTimeValues,
@@ -10,16 +10,16 @@ use crate::seams::PcTimeSeam;
 #[cfg(test)]
 mod tests;
 
-/// The stations WstxSettings::StationLetter names.
+/// The stations WsjtRustSettings::StationLetter names.
 const STATION_COUNT: usize = 6;
 
-/// The port of WstxShackTime::ShackTime through which it reads, filled by the entry point.
+/// The port of WsjtRustShackTime::ShackTime through which it reads, filled by the entry point.
 pub struct ShackTimeSeams {
     /// ShackTime::pcTimePort; in the product OperatingSystemPcTime.
     pub pc_time: Box<dyn PcTimeSeam>,
 }
 
-/// WstxShackTime::ShackTime ('CL-043-01').
+/// WsjtRustShackTime::ShackTime ('CL-043-01').
 ///
 /// One serves the whole shack: the entry point gives it the reads of every reader and the items
 /// of every station one after the other. Each read makes one reading of the PC clock, so a
@@ -33,7 +33,7 @@ pub struct ShackTime {
 }
 
 impl ShackTime {
-    /// WstxShackTime::ShackTime at the shack's start.
+    /// WsjtRustShackTime::ShackTime at the shack's start.
     pub fn new(seams: ShackTimeSeams) -> Self {
         Self {
             seams,

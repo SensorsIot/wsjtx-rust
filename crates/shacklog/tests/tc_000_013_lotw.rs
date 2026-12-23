@@ -6,7 +6,7 @@
 //! simulator, which takes the upload; the records are marked sent on the UTC day of the shack
 //! time.
 //!
-//! Safety: the station location is WSTX-TEST-<uuid>; tqslPath names a copy of the simulator in
+//! Safety: the station location is WSJT-RUST-TEST-<uuid>; tqslPath names a copy of the simulator in
 //! the test's own folder; udpTargets are empty.
 
 mod support;
@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 use support::adif::*;
 use support::folder::TestFolder;
 use support::*;
-use wstx_settings::SettingChange;
-use wstx_shacklog::*;
+use wsjt_rust_settings::SettingChange;
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const CONTROL: &str = "tqsl-simulator-control.txt";
@@ -31,7 +31,7 @@ fn station_location() -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!(
-        "WSTX-TEST-{:08x}-0000-4000-8000-{:012x}",
+        "WSJT-RUST-TEST-{:08x}-0000-4000-8000-{:012x}",
         std::process::id(),
         nanos as u64 & 0xffff_ffff_ffff
     )

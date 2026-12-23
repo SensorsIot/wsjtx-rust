@@ -6,9 +6,9 @@ mod common;
 
 use common::real_qso::RealQso;
 use common::*;
-use wstx_qso::{SetTxOffset, StartCQ};
-use wstx_settings::OperatingMode;
-use wstx_transmit::*;
+use wsjt_rust_qso::{SetTxOffset, StartCQ};
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_transmit::*;
 
 const OFFSET: f64 = STORED_HZ as f64;
 
@@ -382,7 +382,7 @@ fn due_under(obstacles: &[Obstacle]) -> Bench {
     };
     let mut b = Bench::at_start(Ft8, Some(stored));
     b.tell(|t| t.slice_live_changed(true));
-    b.tell(|t| t.own_parity_changed(wstx_qso::PeriodParity::Even));
+    b.tell(|t| t.own_parity_changed(wsjt_rust_qso::PeriodParity::Even));
     b.tell(|t| t.transmit_allowed_changed(true));
     if has(Obstacle::Tune) {
         b.tone_plays();
@@ -650,11 +650,11 @@ fn without_a_shift_the_offset_in_force_at_the_audio_counts_and_with_one_the_offs
 
 /// The audio of an FT8 text at this played frequency, by receive's packer and waveform maker.
 fn expected_audio(text: &str, tone_zero_hz: f64) -> Vec<f32> {
-    let empty = wstx_receive::HashedCallsignTable {
+    let empty = wsjt_rust_receive::HashedCallsignTable {
         hashed_callsigns: Vec::new(),
     };
-    let packed = wstx_receive::pack_text(text, &empty).expect("the test's text");
-    let tones = wstx_receive::tones(of_receive(Ft8), &packed.bits);
+    let packed = wsjt_rust_receive::pack_text(text, &empty).expect("the test's text");
+    let tones = wsjt_rust_receive::tones(of_receive(Ft8), &packed.bits);
     audio::samples_of(Ft8, &tones, tone_zero_hz)
 }
 

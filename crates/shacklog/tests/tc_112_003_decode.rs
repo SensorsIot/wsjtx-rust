@@ -8,10 +8,10 @@ mod support;
 use support::adif::*;
 use support::wire::{self, Message};
 use support::*;
-use wstx_bandpicture as bp;
-use wstx_receive::operating_mode_figures::{FT4_PERIOD_MS, FT8_PERIOD_MS};
-use wstx_settings::UDPMessage;
-use wstx_shacklog::*;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_receive::operating_mode_figures::{FT4_PERIOD_MS, FT8_PERIOD_MS};
+use wsjt_rust_settings::UDPMessage;
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 

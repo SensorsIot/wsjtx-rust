@@ -28,7 +28,7 @@ fn the_window_holds_the_contests_records_from_its_selection_by_start() {
     ];
     let ids: Vec<&str> = window(&records, &selection())
         .iter()
-        .map(|r| r.app_wstxrust_contact_id.as_str())
+        .map(|r| r.app_wsjtrust_contact_id.as_str())
         .collect();
     assert_eq!(ids, ["c", "e", "a"]);
 }

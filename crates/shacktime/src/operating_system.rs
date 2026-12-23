@@ -1,4 +1,5 @@
-//! WstxPCClock::PCTimeLink, carried by WstxCarriers::OperatingSystem: the filler of PcTimeSeam.
+//! WsjtRustPCClock::PCTimeLink, carried by WsjtRustCarriers::OperatingSystem: the filler of
+//! PcTimeSeam.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

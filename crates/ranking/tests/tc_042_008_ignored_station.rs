@@ -5,8 +5,8 @@
 mod common;
 
 use common::*;
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::{IgnoreCommand, RankedList, WhyText};
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::{IgnoreCommand, RankedList, WhyText};
 
 fn ignored_bench(entries: &[&str], setup: Setup) -> Bench {
     let mut bench = Bench::start(setup);

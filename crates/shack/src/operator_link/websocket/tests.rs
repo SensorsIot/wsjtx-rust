@@ -26,7 +26,7 @@ fn opening(change: impl Fn(&str) -> String) -> Option<String> {
     let lines = "GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: WebSocket\r\n\
                  Connection: keep-alive, Upgrade\r\nSec-WebSocket-Version: 13\r\n\
                  Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
-                 Sec-WebSocket-Protocol: other, wstx.v1";
+                 Sec-WebSocket-Protocol: other, wsjt-rust.v1";
     accept(&Head::parse(change(lines).as_bytes()).unwrap())
 }
 
@@ -45,8 +45,8 @@ fn a_request_that_opens_no_socket_of_the_subprotocol_has_no_answer() {
         ("keep-alive, Upgrade", "keep-alive"),
         ("Version: 13", "Version: 8"),
         ("dGhlIHNhbXBsZSBub25jZQ==", "dGhl"),
-        ("wstx.v1", "WSTX.v1"),
-        ("wstx.v1", "wstx.v10"),
+        ("wsjt-rust.v1", "WSJT-RUST.v1"),
+        ("wsjt-rust.v1", "wsjt-rust.v10"),
     ] {
         assert_eq!(opening(|lines| lines.replace(from, to)), None, "{to}");
     }

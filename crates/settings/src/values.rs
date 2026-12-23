@@ -1,4 +1,4 @@
-//! WstxSettings: the definitions of the values of ShackSettings.
+//! WsjtRustSettings: the definitions of the values of ShackSettings.
 
 use crate::neighbours::Activity;
 use crate::strategy::OperatingStrategy;
@@ -21,7 +21,7 @@ pub enum StationLetter {
     F,
 }
 
-/// WstxSettings::Continent.
+/// WsjtRustSettings::Continent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Continent {
     /// AF.
@@ -40,7 +40,7 @@ pub enum Continent {
     Sa,
 }
 
-/// WstxSettings::OperatingMode.
+/// WsjtRustSettings::OperatingMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperatingMode {
     /// ft8.
@@ -49,7 +49,7 @@ pub enum OperatingMode {
     Ft4,
 }
 
-/// WstxSettings::DecodeDepth.
+/// WsjtRustSettings::DecodeDepth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DecodeDepth {
     /// fast.
@@ -60,7 +60,7 @@ pub enum DecodeDepth {
     Deep,
 }
 
-/// WstxSettings::WantedEntry.
+/// WsjtRustSettings::WantedEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WantedEntry {
     /// pattern.
@@ -69,7 +69,7 @@ pub struct WantedEntry {
     pub added_utc_ms: i64,
 }
 
-/// WstxSettings::DisplaySettings.
+/// WsjtRustSettings::DisplaySettings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DisplaySettings {
     /// theme.
@@ -128,7 +128,7 @@ impl DisplaySettings {
     pub const SHOW_FOX_CODES: bool = false;
 }
 
-/// WstxSettings::Theme.
+/// WsjtRustSettings::Theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Theme {
     /// day.
@@ -139,7 +139,7 @@ pub enum Theme {
     Night,
 }
 
-/// WstxSettings::WaterfallRows.
+/// WsjtRustSettings::WaterfallRows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WaterfallRows {
     /// detailed.
@@ -150,7 +150,7 @@ pub enum WaterfallRows {
     Off,
 }
 
-/// WstxSettings::RadioChoice.
+/// WsjtRustSettings::RadioChoice.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RadioChoice {
     /// model.
@@ -164,7 +164,7 @@ pub struct RadioChoice {
 /// The serial rates a radio through CAT is asked at, from the highest down ('CL-044-15').
 pub const SERIAL_RATES: [i64; 8] = [115_200, 57_600, 38_400, 19_200, 9600, 4800, 2400, 1200];
 
-/// WstxSettings::CatPlace: the serial port and the serial rate at which the radio through CAT
+/// WsjtRustSettings::CatPlace: the serial port and the serial rate at which the radio through CAT
 /// answered ('CL-044-15').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CatPlace {
@@ -178,7 +178,7 @@ pub struct CatPlace {
     pub serial_rate: i64,
 }
 
-/// WstxSettings::RadioKind.
+/// WsjtRustSettings::RadioKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RadioKind {
     /// cat.
@@ -187,7 +187,7 @@ pub enum RadioKind {
     FlexRadio,
 }
 
-/// WstxSettings::StationRecord.
+/// WsjtRustSettings::StationRecord.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StationRecord {
     /// stationLetter.
@@ -212,7 +212,7 @@ pub struct StationRecord {
     pub propagation_mode: Option<String>,
 }
 
-/// WstxSettings::StationUIPlace.
+/// WsjtRustSettings::StationUIPlace.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StationUIPlace {
     /// stationLetter.
@@ -223,7 +223,7 @@ pub struct StationUIPlace {
     pub window_place: Option<String>,
 }
 
-/// WstxSettings::UDPTarget.
+/// WsjtRustSettings::UDPTarget.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UDPTarget {
     /// address.
@@ -240,7 +240,7 @@ pub struct UDPTarget {
     pub multicast_interface: Option<String>,
 }
 
-/// WstxSettings::UDPMessage.
+/// WsjtRustSettings::UDPMessage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UDPMessage {
     /// heartbeat.
@@ -259,7 +259,7 @@ pub enum UDPMessage {
     Close,
 }
 
-/// WstxSettings::CabrilloHeader.
+/// WsjtRustSettings::CabrilloHeader.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CabrilloHeader {
     /// location.
@@ -292,7 +292,7 @@ pub struct CabrilloHeader {
     pub address2: Option<String>,
 }
 
-/// WstxSettings::WorkingFrequency.
+/// WsjtRustSettings::WorkingFrequency.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WorkingFrequency {
     /// operatingMode.
@@ -303,7 +303,7 @@ pub struct WorkingFrequency {
     pub dial_frequency_hz: i64,
 }
 
-/// WstxSettings::SavedPart.
+/// WsjtRustSettings::SavedPart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SavedPart {
     /// shackSettings.
@@ -322,7 +322,7 @@ pub enum SavedPart {
     SettingsDirectory,
 }
 
-/// WstxSettings::RunDirectory ('CL-005-01').
+/// WsjtRustSettings::RunDirectory ('CL-005-01').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RunDirectory {
     /// path; absent: the program's directory.
@@ -331,7 +331,7 @@ pub struct RunDirectory {
     pub missing: bool,
 }
 
-/// WstxSettings::RenamedStrategy.
+/// WsjtRustSettings::RenamedStrategy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RenamedStrategy {
     /// savedName.

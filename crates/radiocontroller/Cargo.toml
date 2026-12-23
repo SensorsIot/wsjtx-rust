@@ -1,5 +1,5 @@
 [package]
-name = "wstx-radiocontroller"
+name = "wsjt-rust-radiocontroller"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -12,14 +12,14 @@ wasapi = "0.19"
 # The neighbours whose types cross the radio controller's ports: AudioBlock; the radio, the kept
 # levels and the StationRecords; the time of day; the items of TransmitterSlicePort and
 # TransmissionAudioPort.
-wstx-receive = { path = "../receive" }
-wstx-settings = { path = "../settings" }
-wstx-shacktime = { path = "../shacktime" }
-wstx-transmit = { path = "../transmit" }
+wsjt-rust-receive = { path = "../receive" }
+wsjt-rust-settings = { path = "../settings" }
+wsjt-rust-shacktime = { path = "../shacktime" }
+wsjt-rust-transmit = { path = "../transmit" }
 
 [dev-dependencies]
 # The tests drive the real Transmit, whose operations take its types.
-wstx-qso = { path = "../qso" }
+wsjt-rust-qso = { path = "../qso" }
 
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]

@@ -14,7 +14,7 @@ pub struct TimeOfDayMs(pub i64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ClockCorrectionMs(pub i64);
 
-/// WstxShackTime::ShackTimeCondition.
+/// WsjtRustShackTime::ShackTimeCondition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackTimeCondition {
     /// synchronized.
@@ -23,8 +23,8 @@ pub enum ShackTimeCondition {
     Unsynchronized,
 }
 
-/// WstxSettings::StationLetter: the station whose end of ShackTime::receiveShackTimePort an item
-/// comes over.
+/// WsjtRustSettings::StationLetter: the station whose end of ShackTime::receiveShackTimePort an
+/// item comes over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationLetter {
     /// A.
@@ -41,7 +41,7 @@ pub enum StationLetter {
     F,
 }
 
-/// The out attributes of WstxShackTime::ReceiveShackTimePort, from one reading.
+/// The out attributes of WsjtRustShackTime::ReceiveShackTimePort, from one reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReceiveShackTimeValues {
     /// currentTimeMs.
@@ -50,14 +50,14 @@ pub struct ReceiveShackTimeValues {
     pub clock_correction: ClockCorrectionMs,
 }
 
-/// The out attribute of WstxShackTime::SliceTwinTimePort.
+/// The out attribute of WsjtRustShackTime::SliceTwinTimePort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SliceTwinTimeValues {
     /// timeOfDayMs.
     pub time_of_day: TimeOfDayMs,
 }
 
-/// The out attributes of WstxShackTime::TimeConditionPort, from one reading.
+/// The out attributes of WsjtRustShackTime::TimeConditionPort, from one reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TimeConditionValues {
     /// currentTimeMs.
@@ -66,7 +66,7 @@ pub struct TimeConditionValues {
     pub time_condition: ShackTimeCondition,
 }
 
-/// The out attributes of WstxShackTime::TxBeginPort, from one reading.
+/// The out attributes of WsjtRustShackTime::TxBeginPort, from one reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TxBeginValues {
     /// currentTimeMs.
@@ -75,21 +75,21 @@ pub struct TxBeginValues {
     pub time_condition: ShackTimeCondition,
 }
 
-/// WstxShackTime::ClockCorrectionRequest.
+/// WsjtRustShackTime::ClockCorrectionRequest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClockCorrectionRequest {
     /// clockCorrection: the one asked for itself, no difference from the one in force.
     pub clock_correction: ClockCorrectionMs,
 }
 
-/// WstxShackTime::BandTiming.
+/// WsjtRustShackTime::BandTiming.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BandTiming {
     /// evidence.
     pub evidence: TimingEvidence,
 }
 
-/// WstxShackTime::TimingEvidence.
+/// WsjtRustShackTime::TimingEvidence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TimingEvidence {
     /// stationDecoded.

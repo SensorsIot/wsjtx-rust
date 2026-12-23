@@ -1,7 +1,7 @@
-package WstxPSKReporter {
+package WsjtRustPSKReporter {
     doc /* PSK Reporter. */
-    private import WstxBandPicture::PSKSpotsPort;
-    private import WstxBandPicture::ReceptionReportPort;
+    private import WsjtRustBandPicture::PSKSpotsPort;
+    private import WsjtRustBandPicture::ReceptionReportPort;
 
     part def PSKReporter {
         port pskSpotsPort : PSKSpotsPort;

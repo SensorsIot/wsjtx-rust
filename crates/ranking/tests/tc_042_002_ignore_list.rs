@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use wstx_ranking::{
+use wsjt_rust_ranking::{
     ClearIgnoreList, IgnoreCommand, RankingLimits, RankingRefusalReason, RankingRefused,
     RankingRequest, StationAttribute,
 };

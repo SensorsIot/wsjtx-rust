@@ -1,8 +1,8 @@
-# WSTX Rust
+# wsjt-rust
 
 A WSJT-family program for the shack: its stations, their radios, receiving and transmitting FT8
 and FT4, the log and the work without a person at the PC. It is compared with WSJT-X
-v3.3.0-beta4. WSTX Rust is a working name.
+v3.3.0-beta4.
 
 What the product does is stated in its model, `docs/sysml/`, and only there: the needs
 ([Needs.sysml](docs/sysml/needs/Needs.sysml)), the shack and its stations

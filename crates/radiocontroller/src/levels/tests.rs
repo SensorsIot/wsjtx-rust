@@ -1,4 +1,4 @@
-use wstx_settings::SplitOperation;
+use wsjt_rust_settings::SplitOperation;
 
 use super::*;
 

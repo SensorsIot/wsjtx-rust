@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 
 use shack::radio::{kind, COM4, X};
 use shack::{Setup, World};
-use wstx_hamlib::LinkedHamlib;
-use wstx_radiocontroller::{
+use wsjt_rust_hamlib::LinkedHamlib;
+use wsjt_rust_radiocontroller::{
     link_times, ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam,
     RadioControllerSeams, RegisteredRig,
 };
@@ -261,7 +261,7 @@ pub fn until_linked(w: &mut World) {
 /// takes a SetTune or a FindLevel ('CL-111-06'). A linked radio is not enough; the slice goes live
 /// only after the first poll.
 #[track_caller]
-pub fn until_slice_live(w: &mut World, letter: wstx_settings::StationLetter) {
+pub fn until_slice_live(w: &mut World, letter: wsjt_rust_settings::StationLetter) {
     let max_ms = 2 * link_times::CONNECT_MAX_MS;
     w.until("the slice live", max_ms, |w| {
         w.slice_audio(letter).is_some_and(|v| v.slice_live)

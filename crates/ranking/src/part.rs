@@ -19,7 +19,7 @@ use crate::types::{
 
 const MS_PER_MINUTE: i64 = 60_000;
 
-/// The ports and bound attributes of WstxRanking::Ranking, filled by the entry point.
+/// The ports and bound attributes of WsjtRustRanking::Ranking, filled by the entry point.
 pub struct RankingSeams {
     /// Ranking::settingsPort.
     pub settings: Box<dyn SettingsSeam>,
@@ -53,7 +53,7 @@ struct SetsBasis {
     selected_at: Option<String>,
 }
 
-/// WstxRanking::Ranking.
+/// WsjtRustRanking::Ranking.
 pub struct Ranking {
     seams: RankingSeams,
     ignore_list: Vec<String>,
@@ -74,7 +74,7 @@ pub struct Ranking {
 }
 
 impl Ranking {
-    /// WstxRanking::Ranking, at the shack's start.
+    /// WsjtRustRanking::Ranking, at the shack's start.
     pub fn new(seams: RankingSeams) -> Self {
         let sets = Sets::new(&seams.settings.country_file_in_use());
         let mut ranking = Self {

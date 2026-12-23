@@ -6,10 +6,10 @@
 mod common;
 
 use common::*;
-use wstx_ranking::settings::{
+use wsjt_rust_ranking::settings::{
     DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands, RankingKeys,
 };
-use wstx_ranking::{
+use wsjt_rust_ranking::{
     BandPictureAttribute, DXpeditionAddressee, RankedList, RankingResultKind, SettingsAttribute,
     StationAttribute, WhyText,
 };

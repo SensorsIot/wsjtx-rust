@@ -5,8 +5,8 @@ mod common;
 
 use common::radio::{kind, LSB, X};
 use common::{working_frequency, Event, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, DIAL_80M_FT8};
-use wstx_radiocontroller::FlexCommand;
-use wstx_settings::OperatingMode::Ft8;
+use wsjt_rust_radiocontroller::FlexCommand;
+use wsjt_rust_settings::OperatingMode::Ft8;
 
 /// Runs until the station's slice becomes live, and stops there.
 #[track_caller]

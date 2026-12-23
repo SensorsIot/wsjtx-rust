@@ -44,7 +44,7 @@ pub(crate) fn record(call: &str, date: &str, band: Option<&str>, mode: &str) -> 
         qsl_rcvd_via: None,
         eqsl_qsl_rcvd: None,
         eqsl_qslrdate: None,
-        app_wstxrust_contact_id: "id".to_string(),
+        app_wsjtrust_contact_id: "id".to_string(),
     }
 }
 

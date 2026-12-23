@@ -17,18 +17,18 @@ use common::program::{
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
 use common::{signal, TestClock, TestFolder, T0};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioOutputSeam, AudioOutputState, ExchangeFailure,
     ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, HamlibAnswer,
     HamlibExchange, HamlibSeam, RadioAbility, SerialPortsSeam,
 };
-use wstx_settings::StationLetter::{A, B};
-use wstx_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
-use wstx_shack::{
+use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
+use wsjt_rust_shack::{
     PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
-use wstx_shacktime::{PcTimeSeam, TimeOfDayMs};
-use wstx_ui::{ActAnswer, SetAuto, StationAct, StationValue};
+use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
+use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
 
 /// A wire whose far end has already said everything; what goes out is kept.
 struct Script(Cursor<Vec<u8>>, Arc<Mutex<Vec<u8>>>);
@@ -111,7 +111,7 @@ fn an_answer_cut_off_is_an_error_and_one_to_head_has_no_body() {
 /// its sizes and its Adler-32.
 #[test]
 fn a_stream_another_program_wrote_is_read() {
-    let icons = wstx_ui::PAGE_FILES.iter();
+    let icons = wsjt_rust_ui::PAGE_FILES.iter();
     let icons: Vec<_> = icons.filter(|f| f.content_type == "image/png").collect();
     assert!(!icons.is_empty());
     for icon in icons {
@@ -266,7 +266,7 @@ fn a_socket_gives_each_message_whole_answers_a_ping_and_tells_its_end() {
         stream.write_all(&[0x80, 2, b'a', b'"']).unwrap();
         stream.write_all(&[0x88, 2, 0x03, 0xEB]).unwrap();
     });
-    let opening = web::opening("http://x", "/ws", "wstx.v1");
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
     let socket = Socket::open(&address, &opening).unwrap_or_else(|a| panic!("{a:?}"));
     assert_eq!(socket.next(), Arrived::Ping);
     assert_eq!(socket.next(), Arrived::Text("{\"a\"".into()));
@@ -308,7 +308,7 @@ fn a_socket_settles_once_two_round_trips_bring_nothing() {
         ping_payload(&mut stream, 8);
         stream.write_all(&[0x81, 1, b'c']).unwrap();
     });
-    let opening = web::opening("http://x", "/ws", "wstx.v1");
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
     let socket = Socket::open(&address, &opening).unwrap_or_else(|a| panic!("{a:?}"));
     let settling = socket.settling();
     settling.settle();
@@ -335,7 +335,7 @@ fn a_stuck_socket_returns_once_its_message_is_taken() {
         pong(&mut stream, &payload);
         stream.write_all(&[0x88, 0]).unwrap();
     });
-    let opening = web::opening("http://x", "/ws", "wstx.v1");
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
     let mut socket = StuckSocket::open(&address, &opening);
     socket.send_taken("x");
     assert!(socket.drains_to_a_close_message(), "the rest is unread");
@@ -344,7 +344,7 @@ fn a_stuck_socket_returns_once_its_message_is_taken() {
 #[test]
 fn a_stuck_socket_sees_the_end_and_no_close_message() {
     let address = socket_server(drop);
-    let opening = web::opening("http://x", "/ws", "wstx.v1");
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
     let mut socket = StuckSocket::open(&address, &opening);
     common::wait_until("the end", || socket.ended());
     assert!(!socket.drains_to_a_close_message());
@@ -570,7 +570,7 @@ fn the_band_gives_its_period_at_the_rate_of_the_audio_endpoint() {
     };
     assert_eq!((buffer.first_frame, buffer.frames), (0, 48_000));
     assert_eq!(buffer.data.len(), 48_000 * 8);
-    let samples = |buffer: &wstx_radiocontroller::NativeBuffer| -> Vec<f32> {
+    let samples = |buffer: &wsjt_rust_radiocontroller::NativeBuffer| -> Vec<f32> {
         let bytes = buffer.data.chunks_exact(4);
         bytes
             .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
@@ -702,7 +702,7 @@ fn a_flex_slice_that_keeps_its_dial_ends_a_tuning_with_readback_mismatch() {
     assert_eq!(
         ended.last(),
         Some(&FlexReport::CommandEnded(Err(
-            wstx_radiocontroller::FlexCommandFailure::ReadbackMismatch
+            wsjt_rust_radiocontroller::FlexCommandFailure::ReadbackMismatch
         ))),
     );
     flex.begin_command(tune(14_100_000.0));
@@ -752,7 +752,7 @@ fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
     else {
         panic!("the first settings");
     };
-    assert_ne!(first.web_bind, wstx_settings::ShackSettings::WEB_BIND);
+    assert_ne!(first.web_bind, wsjt_rust_settings::ShackSettings::WEB_BIND);
     assert!(first.web_bind.starts_with("127.0.0.1:"));
     assert_eq!(first.callsign, program::CALLSIGN);
     // The settings a test puts are read back with the port of the run.
@@ -788,7 +788,7 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
     );
     let kept = || program::kept_settings(folder.path()).is_some();
     assert_eq!(keepings.read_between(kept), Some(false), "none asked for");
-    let step = wstx_settings::KeepStep::Parts {
+    let step = wsjt_rust_settings::KeepStep::Parts {
         directory: None,
         set_aside: Vec::new(),
         removed: Vec::new(),
@@ -797,11 +797,11 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
         )))],
     };
     let again = step.clone();
-    storage.keep(wstx_settings::KeepingId(1), step);
+    storage.keep(wsjt_rust_settings::KeepingId(1), step);
     common::wait_until("the end held", || ends_held.load(Ordering::SeqCst) == 1);
     assert_eq!(keepings.read_between(kept), Some(true), "it has ended");
     let read_while_one_begins =
-        keepings.read_between(|| storage.keep(wstx_settings::KeepingId(2), again));
+        keepings.read_between(|| storage.keep(wsjt_rust_settings::KeepingId(2), again));
     assert_eq!(read_while_one_begins, None, "a read beside a keeping");
     assert!(
         ended.recv_timeout(Duration::from_millis(100)).is_err(),
@@ -809,7 +809,7 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
     );
     hold.store(false, Ordering::SeqCst);
     let (id, _) = ended.recv_timeout(common::HANGS).expect("the end given on");
-    assert_eq!(id, wstx_settings::KeepingId(1));
+    assert_eq!(id, wsjt_rust_settings::KeepingId(1));
     assert_eq!(ends_held.load(Ordering::SeqCst), 1);
 }
 

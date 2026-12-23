@@ -1,4 +1,4 @@
-//! WstxQSO::QSO.
+//! WsjtRustQSO::QSO.
 //!
 //! The QSO runs on its station's thread, beside Receive, BandPicture, Ranking and Auto or the
 //! ManualSelector. It is made on that thread and never leaves it, so none of its CodeSeams need be
@@ -49,8 +49,8 @@ pub use seams::{
 };
 pub use tx_offset_choice::{tx_offset_choice, ChoicePurpose, TxChoice};
 
-// The types of the built crates that stand for definitions of WstxQSO.
-pub use wstx_bandpicture::{QSOExchange, QSOExchangeKind};
-pub use wstx_receive::PeriodParity;
-pub use wstx_settings::Activity;
-pub use wstx_shacklog::{CompletedQSO, ContestSerialSent};
+// The types of the built crates that stand for definitions of WsjtRustQSO.
+pub use wsjt_rust_bandpicture::{QSOExchange, QSOExchangeKind};
+pub use wsjt_rust_receive::PeriodParity;
+pub use wsjt_rust_settings::Activity;
+pub use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};

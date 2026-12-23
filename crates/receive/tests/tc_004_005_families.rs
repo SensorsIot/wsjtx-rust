@@ -12,11 +12,11 @@ use common::families::{self, FAMILIES};
 use common::reference;
 use common::signal::*;
 use common::*;
-use wstx_receive::CallsignFieldKind::{IsCallsign, IsHash, IsToken};
-use wstx_receive::OperatingMode::{Ft4, Ft8};
-use wstx_receive::PayloadFields as Fields;
-use wstx_receive::QSOExchangeKind::{self, *};
-use wstx_receive::*;
+use wsjt_rust_receive::CallsignFieldKind::{IsCallsign, IsHash, IsToken};
+use wsjt_rust_receive::OperatingMode::{Ft4, Ft8};
+use wsjt_rust_receive::PayloadFields as Fields;
+use wsjt_rust_receive::QSOExchangeKind::{self, *};
+use wsjt_rust_receive::*;
 
 fn callsign(text: &str) -> CallsignField {
     CallsignField {

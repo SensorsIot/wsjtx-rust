@@ -1,18 +1,18 @@
 //! TC-008-006 at the CodeSeam of the output AudioEndpoint: the encodings no virtual cable of this
 //! PC takes, and the ends that need the clock ('CL-009-08'). Its live runs stand in the crate
-//! wstx-hamlib.
+//! wsjt-rust-hamlib.
 
 mod common;
 
 use common::sound::{Opens, FLOAT_STEREO};
 use common::{Event, Setup, World, A, OUT, TRANSMISSION_MS};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     output_limits, tx_level, AudioOutputState, HaltCause, NativeFormat, RadioNotReady,
     SampleEncoding,
 };
-use wstx_transmit::TransmitterRefusal::RadioNotReady as NotReady;
-use wstx_transmit::TransmitterUse::ForMessage;
-use wstx_transmit::Waveform;
+use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
+use wsjt_rust_transmit::TransmitterUse::ForMessage;
+use wsjt_rust_transmit::Waveform;
 
 const STALL_MS: i64 = output_limits::STALL_MS;
 

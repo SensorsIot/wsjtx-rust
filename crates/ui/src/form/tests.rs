@@ -3,12 +3,12 @@
 use super::written::snake_case;
 use super::*;
 use crate::port::RankedMessageRef;
-use wstx_ranking::band_picture as ranked;
-use wstx_ranking::{
+use wsjt_rust_ranking::band_picture as ranked;
+use wsjt_rust_ranking::{
     receive::PeriodDecoded, ClearIgnoreList, RankedList, RankedMessage, RankingRefusalReason,
     RankingRefused, RankingRequest,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     DisplaySettingChange, ListAudioEndpoints, SettingChange, SettingsRefusal, SettingsRefused,
     SettingsRequest, WhatRuns,
 };
@@ -107,7 +107,7 @@ fn a_station_chosen_names_its_ranked_message() {
         RankedMessageRef {
             source: 3,
             message_number: 7,
-            dxpedition_addressee: Some(wstx_ranking::DXpeditionAddressee::SecondCallsign),
+            dxpedition_addressee: Some(wsjt_rust_ranking::DXpeditionAddressee::SecondCallsign),
         }
     );
 }
@@ -263,8 +263,8 @@ fn ranked_message(number: u32, from: Option<ranked::CallsignField>) -> RankedMes
             to_callsign: field("HB9BLA"),
             from_callsign,
             ack: false,
-            exchange: wstx_ranking::qso::QSOExchange {
-                exchange_kind: wstx_ranking::qso::QSOExchangeKind::Blank,
+            exchange: wsjt_rust_ranking::qso::QSOExchange {
+                exchange_kind: wsjt_rust_ranking::qso::QSOExchangeKind::Blank,
                 text_value: None,
                 numeric_value: None,
             },

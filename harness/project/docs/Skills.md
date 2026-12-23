@@ -41,7 +41,7 @@ empty
 
 ## documentation
 
-- The UserDocumentation is `README.md`.
+- The UserDocumentation is `README.md` and the user guide in `docs/user/`.
 
 ## first-version
 
@@ -109,7 +109,7 @@ The simulators of this project:
   reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
-  (`reserve.py run simulator --by <role> -- <command>`).
+  (`reserve.py run simulator --by <role> --minutes <N> -- <command>`).
 - An open contact on the simulator is never the principal's: who holds its reservation aborts it and takes
   the simulator. A stop that a test triggers never aborts a contact at or after RR73 or 73.
 - No simulated contact reaches the real logbook, the principal's logger, Club Log or PSK Reporter.
@@ -167,13 +167,13 @@ empty
   baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
   `shared/Protocol.md` the FT8 and FT4 protocol as WSJT-X does it, with its data in `fixtures/`,
   and `ontology.yaml` the ProductOntology.
-- A package is `Wstx` plus its folder's name (`WstxShack`, `WstxMarks`); a file is named after
-  its part, its requirements file adds `Requirements`.
+- A package is `WsjtRust` plus its folder's name (`WsjtRustShack`); the marks stand in
+  `WstxMarks`. A file is named after its part, its requirements file adds `Requirements`.
 - The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
   that states such a name states the SysmlModel's name; there is no second name per feature.
 - A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
   own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
-  `WstxNeeds::BehaviorBaseline`.
+  `WsjtRustNeeds::BehaviorBaseline`.
 - `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
   SysmlModel binds to the code by `@ImplementedIn`.
 - The checks of the SysmlModel are the model tool's `check` and the cheap contract check `traces`

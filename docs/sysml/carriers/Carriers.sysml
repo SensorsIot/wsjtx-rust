@@ -1,4 +1,4 @@
-package WstxCarriers {
+package WsjtRustCarriers {
     doc /* The carriers of the shack's connections to the outside, each a connection definition
            with an end on the shack's side and one on the far side. A connection's own
            definition specializes its carrier and redefines its two ends; what is the

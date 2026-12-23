@@ -67,7 +67,7 @@ fn a_query_is_one_get_with_the_headers_of_the_program() {
         "GET /check/KH1%2FKH7Z/2024-03-01T23:59:30Z/012345.text HTTP/1.1"
     );
     assert!(requests[0].contains(
-        &"User-Agent: WSTX-Rust/1.2.3 (+https://github.com/SensorsIot/wsjtx-rust)".to_string()
+        &"User-Agent: wsjt-rust/1.2.3 (+https://github.com/SensorsIot/wsjtx-rust)".to_string()
     ));
     assert!(requests[0].contains(&"Accept: */*".to_string()));
 }

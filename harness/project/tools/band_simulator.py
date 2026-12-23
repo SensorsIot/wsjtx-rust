@@ -18,8 +18,8 @@ of the band's cables.
 band: COMMAND's test programs run through this tool as their cargo runner
 (CARGO_TARGET_<host>_RUNNER). For each program it lists the tests the program would run; a test
 whose name holds `ft4` runs with the band in FT4, every other in FT8. For each mode that has a test,
-the band is prepared and started, the program runs those tests by their exact names, and the band
-is stopped. While they run, each event of the band (band_events) is written to stderr as a line
+the band is prepared, with each station below LOWEST_HZ moved up to it, and started, the program
+runs those tests by their exact names, and the band is stopped. While they run, each event of the band (band_events) is written to stderr as a line
 `band_simulator: event JSON`. A program with no test to run, and a listing (`--list`), run without
 a band. COMMAND
 gets no variable of WITHHELD (ic7300_simulator.py), and the setting may not give one.
@@ -53,6 +53,7 @@ HOST_API = "Windows WASAPI"
 MODES = (("ft4", "FT4"),)     # a word of a test's name, and the band's mode for it
 OTHER_MODE = "FT8"
 TONE_HZ, TONE_DBFS, RATE = 1000, -24, 48000
+LOWEST_HZ = 300        # noise moves a signal at 200 Hz, where the FT4 search begins, out of the search
 EVENT_SECONDS = 2      # how often the band's events are read while the tests run
 REPORT = "BAND_SIMULATOR_REPORT"   # the file the runners write a failed program and an unprepared band to
 
@@ -142,7 +143,10 @@ async def band(call, s, mode):
         if len(found) != 1:
             raise RuntimeError(f"{len(found)} {HOST_API} {direction} named {name}")
         keys[direction] = found[0]
-    await call("band_prepare", **{**s["prepare"], "mode": mode})
+    prepared = await call("band_prepare", **{**s["prepare"], "mode": mode})
+    for station in prepared["band"]["stations"]:
+        if station["frequency_hz"] < LOWEST_HZ:
+            await call("station_configure", call=station["call"], fields={"frequency_hz": LOWEST_HZ})
     await call("band_start", input_device_key=keys["inputs"], output_device_key=keys["outputs"])
     print(f"band_simulator: the band plays in {mode}", flush=True)
     try:

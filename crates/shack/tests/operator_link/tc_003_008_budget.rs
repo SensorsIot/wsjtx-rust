@@ -10,13 +10,13 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_settings::StationLetter::{A, B};
-use wstx_shack::thin_link_budget::{
+use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_shack::thin_link_budget::{
     BITS_PER_SECOND, IDLE_BYTES_PER_SECOND, MEASUREMENT_SECONDS, ROUND_TRIP_MS, STATUS_SHOWN_MS,
     THIN_BYTES_PER_SECOND,
 };
-use wstx_shack::OperatorLink;
-use wstx_ui::{StationValue, TransmitCondition};
+use wsjt_rust_shack::OperatorLink;
+use wsjt_rust_ui::{StationValue, TransmitCondition};
 
 use crate::common::json::Json;
 use crate::common::link::{spectrum, TestLink};

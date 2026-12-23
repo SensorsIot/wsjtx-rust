@@ -7,8 +7,10 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(test: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("wstx-settings-files-{}-{test}", std::process::id()));
+        let path = std::env::temp_dir().join(format!(
+            "wsjt-rust-settings-files-{}-{test}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir(&path).unwrap();
         Folder(path)
@@ -463,25 +465,28 @@ fn a_path_is_compared_by_its_written_text_alone() {
     let files = folder.files();
     let place = |text: &str| files.place(Some(text));
     for same in [
-        r"d:\WSTX",
-        "D:/wstx/",
-        r"D:\x\..\wstx",
-        r"D:\.\wstx\.",
-        r"D:\..\wstx",
-        r"D:\\wstx",
+        r"d:\WSJT-RUST",
+        "D:/wsjt-rust/",
+        r"D:\x\..\wsjt-rust",
+        r"D:\.\wsjt-rust\.",
+        r"D:\..\wsjt-rust",
+        r"D:\\wsjt-rust",
     ] {
-        assert!(same_path(&place(same), &place(r"D:\wstx")), "{same}");
+        assert!(same_path(&place(same), &place(r"D:\wsjt-rust")), "{same}");
     }
-    let network = place(r"\\pc\share\\wstx\");
-    assert_eq!(network, Path::new(r"\\pc\share\wstx"));
+    let network = place(r"\\pc\share\\wsjt-rust\");
+    assert_eq!(network, Path::new(r"\\pc\share\wsjt-rust"));
     for other in [
-        r"D:\wstx\new",
+        r"D:\wsjt-rust\new",
         r"D:\wst",
-        r"E:\wstx",
-        r"\\?\D:\wstx",
+        r"E:\wsjt-rust",
+        r"\\?\D:\wsjt-rust",
         r"D:\",
     ] {
-        assert!(!same_path(&place(other), &place(r"D:\wstx")), "{other}");
+        assert!(
+            !same_path(&place(other), &place(r"D:\wsjt-rust")),
+            "{other}"
+        );
     }
 }
 

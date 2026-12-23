@@ -5,9 +5,9 @@ mod common;
 use common::radio::{Does, X};
 use common::sound::{Opens, FLOAT_STEREO};
 use common::{Event, Setup, World, A, B, DIAL_40M_FT8, OUT};
-use wstx_radiocontroller::{ExchangeFailure, HaltCause, RadioAbility, RadioNotReady};
-use wstx_transmit::TransmitterRefusal::{OtherStationTransmits, RadioNotReady as NotReady};
-use wstx_transmit::TransmitterUse::{self, ForLevelFinding, ForMessage, ForTune};
+use wsjt_rust_radiocontroller::{ExchangeFailure, HaltCause, RadioAbility, RadioNotReady};
+use wsjt_rust_transmit::TransmitterRefusal::{OtherStationTransmits, RadioNotReady as NotReady};
+use wsjt_rust_transmit::TransmitterUse::{self, ForLevelFinding, ForMessage, ForTune};
 
 const REFUSED: Does = Does::Fails(ExchangeFailure::Rejected);
 /// The readings of every value the twins keep on a radio without a split.

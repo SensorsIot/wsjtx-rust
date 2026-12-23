@@ -6,7 +6,7 @@
 
 use std::f64::consts::PI;
 
-use wstx_receive::AudioBlock;
+use wsjt_rust_receive::AudioBlock;
 
 use crate::audio::AudioPacket;
 use crate::limits::{capture_clock, capture_stream};

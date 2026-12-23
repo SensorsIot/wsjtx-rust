@@ -1,7 +1,7 @@
 //! TC-039-022 "Auto moves its Tx offset". Base run: the other station does not hear the station and
 //! does not answer; at the second unanswered call the Tx offset moves.
 
-use wstx_settings::AutoKeys;
+use wsjt_rust_settings::AutoKeys;
 
 use crate::bench::*;
 

@@ -1,4 +1,4 @@
-package WstxRadioController {
+package WsjtRustRadioController {
     doc /* The radio controller of the shack, the digital twin of its radio. */
     private import ScalarValues::Integer;
     private import ScalarValues::Boolean;
@@ -6,16 +6,16 @@ package WstxRadioController {
     private import ScalarValues::String;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
-    private import WstxSettings::SettingsPort;
-    private import WstxSettings::WorkingFrequency;
-    private import WstxSettings::RadioChoice;
-    private import WstxSettings::RadioPlace;
-    private import WstxSettings::StationRecord;
-    private import WstxSettings::OperatingMode;
-    private import WstxTransmit::TransmitterSlicePort;
-    private import WstxTransmit::TransmissionAudioPort;
-    private import WstxShackTime::SliceTwinTimePort;
-    private import WstxCarriers::*;
+    private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustSettings::WorkingFrequency;
+    private import WsjtRustSettings::RadioChoice;
+    private import WsjtRustSettings::RadioPlace;
+    private import WsjtRustSettings::StationRecord;
+    private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustTransmit::TransmitterSlicePort;
+    private import WsjtRustTransmit::TransmissionAudioPort;
+    private import WsjtRustShackTime::SliceTwinTimePort;
+    private import WsjtRustCarriers::*;
 
     part def RadioController {
         @ImplementedIn {

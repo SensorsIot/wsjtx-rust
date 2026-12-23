@@ -13,8 +13,8 @@
 //! The seam carries no VOX, output power, split or meters, and no audio of the transmitter: how a
 //! transmission reaches a FlexRadio is not stated ('CL-013-09').
 
-use wstx_settings::RadioChoice;
-use wstx_shacktime::TimeOfDayMs;
+use wsjt_rust_settings::RadioChoice;
+use wsjt_rust_shacktime::TimeOfDayMs;
 
 use crate::audio::AudioPacket;
 use crate::flex_radio::FlexRadioSeam;
@@ -88,7 +88,7 @@ pub enum FlexCommandFailure {
     Timeout,
 }
 
-/// WstxRadioController::SessionEnd.
+/// WsjtRustRadioController::SessionEnd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SessionEnd {
     /// discoveryUnavailable.

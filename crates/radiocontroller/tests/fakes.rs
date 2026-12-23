@@ -10,7 +10,7 @@ use common::radio::{
 };
 use common::sound::{FakeOutput, Opens};
 use common::{waveform_of, Clock, Events, OUT};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     output_limits, AudioOutputSeam, AudioOutputState, ExchangeFailure, ExchangeTimes, FlexCommand,
     FlexCommandFailure, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, HamlibAnswer,
     HamlibExchange, HamlibSeam, RigModel,
@@ -23,7 +23,7 @@ const TIMES: ExchangeTimes = ExchangeTimes {
 
 #[test]
 fn the_settings_forget_the_cat_place_only_when_another_radio_is_named() {
-    let place = wstx_settings::CatPlace {
+    let place = wsjt_rust_settings::CatPlace {
         container: None,
         usb_parent: None,
         serial_port: COM4.into(),

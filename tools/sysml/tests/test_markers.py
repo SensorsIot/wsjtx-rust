@@ -60,7 +60,7 @@ ENTRY = "\n".join([
     "}",                                                                                    # 17
 ]) + "\n"
 ZETA = "\n".join([
-    "package WstxZeta {",                                                                   # 1
+    "package WsjtRustZeta {",                                                                   # 1
     "    action def Late {",                                                                # 2
     '        @WstxModelNotes::DiffersFromSource { what = "never on"; } @FollowsSource { reference = "WSJT-X 3.3.0"; }',  # 3
     "    }",                                                                                # 4
@@ -68,7 +68,7 @@ ZETA = "\n".join([
 ]) + "\n"
 PART_KEY = "qso/Part.sysml"
 PART = "\n".join([
-    "package WstxQsoPart {",                                                                # 1
+    "package WsjtRustQsoPart {",                                                                # 1
     "    action def Run {",                                                                 # 2
     '        @WstxModelNotes::NotStated { what = "the first"; }',                           # 3
     "    }",                                                                                # 4
@@ -122,7 +122,7 @@ qso/Part.sysml:15: Debugging:
 # A value of three literals joined by `+`, meeting at `; ` and at a space, over two lines.
 JOINED_KEY = "antenna/Mast.sysml"
 JOINED = "\n".join([
-    "package WstxAntennaMastPart {",                                                        # 1
+    "package WsjtRustAntennaMastPart {",                                                        # 1
     "    part def Mast {",                                                                  # 2
     '        @NotStated { what = "the height; " + "the guy wires "',                        # 3
     '            + "and their anchors"; }',                                                 # 4
@@ -185,7 +185,7 @@ class MarkerListingTests(unittest.TestCase):
         with self.subTest("a new kind is listed without a tool change"):
             self.write(NOTES_KEY, NOTES.replace("    metadata def LeftOpen", "    metadata def Deferred { attribute what : String; "
                                                 "attribute until : String; }\n    metadata def LeftOpen"))
-            self.write("Extra.sysml", 'package WstxExtra {\n    @Deferred { what = "the antenna"; until = "the mast stands"; }\n}\n')
+            self.write("Extra.sysml", 'package WsjtRustExtra {\n    @Deferred { what = "the antenna"; until = "the mast stands"; }\n}\n')
             self.assertEqual(self.markers(), (0, WITH_A_NEW_KIND, ""))
             self.assertEqual(self.markers("Deferred"), (0, "Extra.sysml:2: Deferred: the antenna; the mast stands\n"
                                                            "1 markers: 1 Deferred\n", ""))
@@ -217,7 +217,7 @@ class MarkerListingTests(unittest.TestCase):
         with self.subTest("no WstxModelNotes file"):
             self.assertEqual(self.markers(), (0, "0 markers\n", ""))
         with self.subTest("a file of that name with another package"):
-            self.write(NOTES_KEY, NOTES.replace("package WstxModelNotes", "package WstxOtherNotes"))
+            self.write(NOTES_KEY, NOTES.replace("package WstxModelNotes", "package WsjtRustOtherNotes"))
             self.assertEqual(self.markers(), (0, "0 markers\n", ""))
             status, output, errors = self.markers("NotStated")
             self.assertEqual((status, output), (2, ""))

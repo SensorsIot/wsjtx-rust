@@ -3,7 +3,7 @@
 //! `simulators`). Every other factor stays at its base value: started by the manual selector,
 //! completed, no wanted entry.
 
-use wstx_settings::OperatingMode;
+use wsjt_rust_settings::OperatingMode;
 
 use crate::common::program::log_file;
 use crate::simulators::qso_on_the_simulators;

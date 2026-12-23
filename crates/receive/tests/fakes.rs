@@ -13,8 +13,8 @@ use common::reference::{of_period, parse_codec, parse_jt9, recording_from, Expec
 use common::signal::*;
 use common::spectrum::{self, Rows};
 use common::{child, hold, model, Pace, T0};
-use wstx_receive::OperatingMode::{Ft4, Ft8};
-use wstx_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, FT8DecoderRun};
+use wsjt_rust_receive::OperatingMode::{Ft4, Ft8};
+use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, FT8DecoderRun};
 
 // ---------------------------------------------------------------------------------------------
 // The signal maker.
@@ -75,7 +75,7 @@ fn scrambled_tones_are_those_of_ft4sim() {
 
 /// The greatest difference, in steps, between the maker's samples and those of a file the
 /// baseline's program made without noise.
-fn difference(file: &str, mode: wstx_receive::OperatingMode) -> i32 {
+fn difference(file: &str, mode: wsjt_rust_receive::OperatingMode) -> i32 {
     let expected = read_wav(&repository_file("fixtures/transmit").join(file));
     let signal = signal("CQ K1ABC FN42", 1500.0).amplitude(1.0);
     let mut mix = Mix::silence(expected.len());
@@ -185,7 +185,7 @@ fn signal_has_its_level_over_the_noise() {
 #[test]
 fn wav_file_gives_the_samples_back() {
     let audio = noise(1000, 3);
-    let path = std::env::temp_dir().join(format!("wstx-receive-{}.wav", std::process::id()));
+    let path = std::env::temp_dir().join(format!("wsjt-rust-receive-{}.wav", std::process::id()));
     write_wav(&path, &audio);
     let read = wav_audio(&path);
     std::fs::remove_file(&path).unwrap();
@@ -336,7 +336,7 @@ struct Checkouts(PathBuf);
 
 impl Checkouts {
     fn new(test: &str) -> Checkouts {
-        let name = format!("wstx-receive-{}-{test}", std::process::id());
+        let name = format!("wsjt-rust-receive-{}-{test}", std::process::id());
         let tree = Checkouts(std::env::temp_dir().join(name));
         let git_folder = tree.0.join("home/main/.git/worktrees/side");
         std::fs::create_dir_all(&git_folder).unwrap();

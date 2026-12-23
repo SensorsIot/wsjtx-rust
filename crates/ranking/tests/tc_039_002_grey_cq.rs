@@ -6,8 +6,8 @@
 mod common;
 
 use common::*;
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::{RankedMessage, RankingResultKind, SettingsAttribute, WhyText};
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::{RankedMessage, RankingResultKind, SettingsAttribute, WhyText};
 
 fn rank(setup: Setup, message: DecodedMessage) -> RankedMessage {
     let mut bench = Bench::start(setup);

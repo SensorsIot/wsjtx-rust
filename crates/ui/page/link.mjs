@@ -16,17 +16,17 @@
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
  *   as in `messages` or a sent_message */
 
-/** The version of the messages of the link (WstxShack::SocketProtocol). */
+/** The version of the messages of the link (WsjtRustShack::SocketProtocol). */
 const VERSION = 1;
 
-/** The subprotocol the socket offers (WstxShack::SocketProtocol). */
-export const SUBPROTOCOL = "wstx.v1";
+/** The subprotocol the socket offers (WsjtRustShack::SocketProtocol). */
+export const SUBPROTOCOL = "wsjt-rust.v1";
 
 /** The wait before a new socket, in ms: short at first, since a new start of the program takes a
  * moment, then longer, and never given up. */
 const RETRY_MS = Object.freeze([500, 1000, 2000, 5000]);
 
-/** The bytes of a part of a log file (WstxShack::LinkLimits::uploadChunkBytes). */
+/** The bytes of a part of a log file (WsjtRustShack::LinkLimits::uploadChunkBytes). */
 const UPLOAD_CHUNK_BYTES = 16384;
 
 /** How often in a row an upload is reserved again whose answer was lost. */

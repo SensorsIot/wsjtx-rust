@@ -17,7 +17,7 @@ use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
 
 pub const RATE: usize = 12_000;
 /// The steps of full scale.

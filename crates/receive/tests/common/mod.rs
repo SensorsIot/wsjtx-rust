@@ -30,10 +30,10 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_receive::decoder_run_schedule as schedule;
-use wstx_receive::operating_mode_figures as figures;
-use wstx_receive::OperatingMode::{Ft4, Ft8};
-use wstx_receive::*;
+use wsjt_rust_receive::decoder_run_schedule as schedule;
+use wsjt_rust_receive::operating_mode_figures as figures;
+use wsjt_rust_receive::OperatingMode::{Ft4, Ft8};
+use wsjt_rust_receive::*;
 
 use signal::RATE;
 

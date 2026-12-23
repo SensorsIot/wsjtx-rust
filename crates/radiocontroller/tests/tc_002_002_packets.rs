@@ -1,14 +1,14 @@
 //! TC-002-002 at the CodeSeam of the input AudioEndpoint: the buffers no virtual cable of this PC
-//! gives ('CL-008-14'). Its live runs stand in the crate wstx-hamlib.
+//! gives ('CL-008-14'). Its live runs stand in the crate wsjt-rust-hamlib.
 
 mod common;
 
 use common::sound::{tone_buffer, Opens, FLOAT_STEREO};
 use common::{Setup, World, A, IN};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     audio_packet, AudioCondition, AudioPacket, NativeBuffer, NativeFormat, SampleEncoding,
 };
-use wstx_shacktime::TimeOfDayMs;
+use wsjt_rust_shacktime::TimeOfDayMs;
 
 const NOW: TimeOfDayMs = TimeOfDayMs(1_800_000_000_500);
 

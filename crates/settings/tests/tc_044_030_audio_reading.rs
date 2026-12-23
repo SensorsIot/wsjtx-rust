@@ -11,7 +11,7 @@ use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 fn list_request() -> SettingsRequest {
     SettingsRequest::ListAudioEndpoints(ListAudioEndpoints)

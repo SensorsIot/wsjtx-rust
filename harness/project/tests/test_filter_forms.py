@@ -181,7 +181,7 @@ class Registry(unittest.TestCase):
         self.assertNotEqual(step_findings(row), [])
 
     WRAPPER = "python harness/project/tools/ic7300_simulator.py -- python harness/project/tools/band_simulator.py band --"
-    CARGO = "cargo test --locked -p '*-shack' -- --ignored --test-threads=1"
+    CARGO = "cargo test --locked -p wsjt-rust-shack -- --ignored --test-threads=1"
 
     def wrapped(self, run_wrapper, form_wrapper):
         return {"suite": "shack-simulator", "run": f"{run_wrapper} {self.CARGO}".strip(),

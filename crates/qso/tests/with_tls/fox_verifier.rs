@@ -16,7 +16,7 @@ use rcgen::{
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
-use wstx_bandpicture::RootCertificate;
+use wsjt_rust_bandpicture::RootCertificate;
 
 /// The certificate the server shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

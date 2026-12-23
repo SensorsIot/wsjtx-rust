@@ -1,8 +1,8 @@
-package WstxRadio {
+package WsjtRustRadio {
     doc /* A radio outside the shack, its slices and its transmitter. */
-    private import WstxRadioController::CatPort;
-    private import WstxRadioController::AudioPacketPort;
-    private import WstxRadioController::AudioFramePort;
+    private import WsjtRustRadioController::CatPort;
+    private import WsjtRustRadioController::AudioPacketPort;
+    private import WsjtRustRadioController::AudioFramePort;
 
     part def Radio {
         port catPort : CatPort;

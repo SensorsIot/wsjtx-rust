@@ -61,24 +61,24 @@
 
 use std::sync::{Arc, PoisonError, RwLock};
 
-use wstx_bandpicture::{DecodesCleared, StationDecode};
-use wstx_qso::{Message, SetTxOffset, TransmissionStarted};
-use wstx_radiocontroller::{
+use wsjt_rust_bandpicture::{DecodesCleared, StationDecode};
+use wsjt_rust_qso::{Message, SetTxOffset, TransmissionStarted};
+use wsjt_rust_radiocontroller::{
     ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetTxLevel, SetTxPower,
     SliceAudioValues, SliceLostAnswer, StationValues,
 };
-use wstx_receive::{AudioBlock, HashedCallsignTable, PackedText, PeriodParity};
-use wstx_settings::{
+use wsjt_rust_receive::{AudioBlock, HashedCallsignTable, PackedText, PeriodParity};
+use wsjt_rust_settings::{
     AudioEndpointsReading, Contest, CountryFileDownload, KeepOutcome, KeepingId,
     MostWantedDownload, OperatingMode, SettingsAnswer, SettingsConnection, SettingsRequest,
     StationLetter, TimerId,
 };
-use wstx_shacklog::{
+use wsjt_rust_shacklog::{
     CompletedQSO, ContestSerialSent, DXCallGiven, ExportCabrillo, ExportLog, LogAgain, LogImport,
     QSOKept, ShackLogValue,
 };
-use wstx_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
-use wstx_ui::{ActId, AnswerItem, ShackAct, StationAct};
+use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
+use wsjt_rust_ui::{ActId, AnswerItem, ShackAct, StationAct};
 
 use crate::operator_link::Answered;
 

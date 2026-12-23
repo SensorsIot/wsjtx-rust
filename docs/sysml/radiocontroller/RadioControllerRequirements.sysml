@@ -1,13 +1,13 @@
-package WstxRadioControllerRequirements {
+package WsjtRustRadioControllerRequirements {
     doc /* The rules of the radio controller, its slice twins and its transmitter twin, and their
            test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
-    private import WstxRadioController::SplitOperation;
-    private import WstxRadioController::RadioController;
+    private import WsjtRustRadioController::SplitOperation;
+    private import WsjtRustRadioController::RadioController;
 
     requirement <'CL-008-04'> 'The radio link and the shack\'s slices kept' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         doc /* From when the shack is in service (shackInService) until the shack's end, the radio
              controller MUST keep its radio link to the shack's radio, make it anew by itself
              after every loss with a growing wait and without end, poll the radio, and keep the
@@ -124,7 +124,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-003'> 'The radio link and the shack\'s slices kept by themselves' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def LinkEvent {
             enum noEvent; enum attemptFails; enum linkMissing; enum linkError;
@@ -203,7 +203,7 @@ package WstxRadioControllerRequirements {
             ref :> radioController.transmitterTwin.transmitterSlicePort.requestTransmitter; }
         assert constraint checkNeedsWaiting {
             not checkWhileWaiting or moment == EventMoment::waiting }
-        in radioKind : WstxSettings::RadioKind default WstxSettings::RadioKind::flexRadio {
+        in radioKind : WsjtRustSettings::RadioKind default WsjtRustSettings::RadioKind::flexRadio {
             ref :> radioController.settingsPort.radio; }
         in sliceEvent : SliceEvent default SliceEvent::noSliceEvent {
             ref :> radioController.settingsPort.sliceCount;
@@ -214,7 +214,7 @@ package WstxRadioControllerRequirements {
         in otherClientSlice : Boolean default false {
             ref :> radioController.sliceTwins.attached; }
         assert constraint slicesOfAFlexRadio {
-            radioKind == WstxSettings::RadioKind::flexRadio
+            radioKind == WsjtRustSettings::RadioKind::flexRadio
                 or (sliceEvent == SliceEvent::noSliceEvent and not otherClientSlice) }
         in searchOutcome : SearchOutcome default SearchOutcome::namedFound {
             ref :> radioController.radioFound; ref :> radioController.radioDiffers;
@@ -275,7 +275,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-044-15'> 'The radio found' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         doc /* When the shack comes into service, after each change of the radio settings taken
              ('CL-005-02'), and in each attempt on a radio through CAT that CL-008-04 sends to
              search, the radio controller MUST find where the radio is and which radio is there,
@@ -344,7 +344,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-05'> 'Only what the radio answered' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         doc /* While the shack runs, each twin of the radio controller MUST report of the radio only
              what the radio itself has reported, and keep it apart from the desired value.
              A reported value is set by the radio's report of that value and by nothing else: a
@@ -356,7 +356,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-006'> 'Values only from the radio\'s answers' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def ReportEvent { enum reported; enum settingBegun; }
         in reportEvent : ReportEvent default ReportEvent::reported {
@@ -366,7 +366,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-044-09'> 'A value changed only where it differs, confirmed by its readback' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         doc /* When a twin of the radio controller sets a value of the radio, to set back a
              difference or to take a new desired value (CL-044-10), it MUST read the value
              first, set it only where it differs from the desired one, and count it set only
@@ -423,7 +423,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-012'> 'A value changed only where it differs, by its readback' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def ChangedValue {
             enum dialFrequency; enum outputPower;
@@ -498,7 +498,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-044-10'> 'The values the twins keep on the radio' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         doc /* While the link is there, the twins of the radio controller MUST keep each value
              they keep at its desired value on the radio, read it in the polls, and set back
              every difference at once; the desired value is the only source (RadioValue).
@@ -561,7 +561,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-009'> 'The kept values' {
-        subject radioController : WstxRadioController::RadioController;
+        subject radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def KeepTrigger {
             enum newDesired;
@@ -607,7 +607,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-09'> 'Keying and releasing the transmitter' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST key the radio when it approves a request for the
              transmitter, release it when the station gives the transmitter back, when it takes
              its approval back, at a halt and before the link is closed, confirm each by the
@@ -720,7 +720,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-007'> 'Keying and releasing' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def SwitchEvent {
             enum keyAndRelease; enum releaseOnly; enum releaseBeforeKeyOut;
@@ -831,7 +831,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-17'> 'The meters read while the radio may be keyed' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST read the radio's meters only while the radio may be keyed,
              for each reading of 'CL-044-14', 'CL-044-21' and 'CL-044-23', and take what the radio
              gives (meters).
@@ -853,13 +853,13 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-013'> 'The meters read while keyed' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         objective { verify 'CL-008-17'; }
     }
 
     requirement <'CL-008-13'> 'The split around the key' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* Before it keys for a transmission or a tone in a split operation, the transmitter
              twin MUST have the radio confirm the shift ('CL-009-07'), and with fakeIt set the
              dial back after it, whatever becomes of the key (keyingLimits).
@@ -901,7 +901,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-017'> 'The shift confirmed before the key' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def ShiftCourse {
             enum keyedAndReleased; enum notConfirmed;
@@ -926,8 +926,8 @@ package WstxRadioControllerRequirements {
                        splitChosen rig. */
             }
         }
-        in splitChosen : WstxRadioController::SplitOperation
-            default WstxRadioController::SplitOperation::rig {
+        in splitChosen : WsjtRustRadioController::SplitOperation
+            default WsjtRustRadioController::SplitOperation::rig {
             ref :> transmitterTwin.transmitterSlicePort.shiftHz; }
         in shiftCourse : ShiftCourse default ShiftCourse::keyedAndReleased {
             ref :> transmitterTwin.transmitterSlicePort.approved;
@@ -940,7 +940,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-09'> 'The radio ready to transmit' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* While the shack runs, the transmitter twin MUST refuse the transmitter while the
              radio cannot transmit for a station, show why, and keep each fault until it ends as
              said below (radioNotReady).
@@ -993,7 +993,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-010'> 'The radio ready to transmit or not' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def Fault {
             enum noFault; enum attemptFailed; enum linkMissing; enum keyNotConfirmed;
@@ -1045,7 +1045,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-11'> 'The Tune check' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* On every request for the transmitter for a Tune or a level finding that is refused
              neither with otherStationTransmits nor for a halt (CL-009-17), the transmitter twin
              MUST check the link, the release and the kept values once before it approves, clear
@@ -1085,7 +1085,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-011'> 'The Tune check on request' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def CheckMoment {
             enum whileLinked; enum afterKeyNotConfirmed; enum whileWaiting;
@@ -1114,7 +1114,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-12'> 'Keying a FlexRadio' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST key, release and check a FlexRadio as it does any radio
              (CL-008-09, CL-009-11), on the slice the transmitter belongs to. */
         @NotStated {
@@ -1140,7 +1140,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-018'> 'A FlexRadio keyed, released and checked' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 3; }
         enum def FlexAct { enum key; enum release; enum check; }
         enum def SliceOfTransmitter { enum sliceA; enum laterSlice; }
@@ -1153,7 +1153,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-06'> 'The audio of a transmission played' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* On each waveform and tone a station gives it while its approval holds, the
              transmitter twin MUST play it to the radio's transmitter at the audio drive that
              counts for the station ('CL-044-12') until all of a waveform is played or the audio
@@ -1205,7 +1205,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-008-004'> 'A waveform and a tone played' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def AudioKind { enum waveform; enum tone; }
         enum def DuringAudio {
@@ -1245,7 +1245,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-17'> 'One station at a time on the transmitter' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST give the transmitter to one station at a time, keep it with
              a station's QSO until that QSO needs it no more, give it then to the stations that
              wait in the order they asked, refuse every other request at once, and move the
@@ -1298,7 +1298,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-016'> 'One station at a time' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def SecondRequest {
             enum noSecond; enum whileApproved; enum whileChecking;
@@ -1338,7 +1338,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-07'> 'The shift of a split operation' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* For every transmission and every Tune tone in a split operation, the transmitter
              twin MUST have the radio shift its transmit frequency so that the audio is played in
              one fixed range of audio frequencies, and give the station's transmit the shift
@@ -1382,7 +1382,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-009'> 'The shift in the key and in the audio' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def KeyedFor { enum aMessage; enum aTone; enum aFindingTone; enum changedWhileKeyed; }
         in splitChosen : SplitOperation default SplitOperation::noSplit {
@@ -1393,7 +1393,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-044-12'> 'The audio drive of the station' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* While the shack runs, the transmitter twin MUST keep the audio drive of each band
              and play each station's audio at the level of that station's band, set by the
              operator in manual, and in automatic found with the Tune tone (CL-044-23) and
@@ -1504,7 +1504,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-013'> 'The audio drive in a transmission and a tone' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def BandEntry { enum withEntry; enum withoutEntry; enum bandNotKnown; }
         enum def LevelChangeAt {
@@ -1577,7 +1577,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-044-23'> 'The level found with the Tune tone' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* On every request for the transmitter for a level finding that it approves, the
              transmitter twin MUST find with the Tune tone ('CL-111-06') and the radio's meters
              the audio drive of the station's band that gives the power target within the ALC
@@ -1635,7 +1635,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-026'> 'A level found and its result' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def AlcCourse {
             enum targetReached {
@@ -1672,13 +1672,13 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-028'> 'A level found on request and set' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 3; }
         objective { verify 'CL-044-23'; }
     }
 
     requirement <'CL-044-14'> 'The transmit signal watched' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* While the shack runs, the transmitter twin MUST watch the radio's transmit signal
              by reading its meters once in every transmission, show trouble that lasts, and halt
              the transmitter at an SWR fault and approve no transmission from then until a Tune
@@ -1720,7 +1720,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-017'> 'The meters read in a transmission' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def WatchReading {
             enum readingClean; enum alcAtHigh; enum poAtLow; enum swrAtHigh; enum swrAtFaultLevel;
@@ -1751,7 +1751,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-044-21'> 'A fault of the transmitter corrected by a tune' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST let the operator check the radio's transmit signal with
              the Tune tone and clear an SWR fault with it: a tune that runs clean clears it; a
              tune ends at once at a fault-level SWR (levelFinding, txLevel).
@@ -1778,7 +1778,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-029'> 'A tune under an SWR fault' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def TuneCourse {
             enum clean; enum faultAgain; enum tuneReadingFails; enum readingFailsUnderFault;
@@ -1806,7 +1806,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-11'> 'The station\'s band chosen and held' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* When the operator chooses a band for a station, or one working frequency of a band,
              its slice twin MUST make the dial frequency of that band for the station's
              OperatingMode, or the working frequency chosen, its desired dial frequency at once,
@@ -1905,7 +1905,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-008'> 'The station\'s band taken up and chosen' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
         enum def BandSource {
             enum chosen; enum kept; enum noRecord; enum keptWithoutFrequency; enum noneOffered;
@@ -1989,7 +1989,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-005-15'> 'The radio given the wanted dial' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* At the program's start and at each change of the radio settings ('CL-005-02'), the
              slice twin MUST give the radio its desired dial frequency on its station's band
              (desiredDialFrequency) before its slice is live, for a
@@ -2020,7 +2020,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-005-013'> 'The wanted dial given to the radio' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
         enum def RadioKind { enum cat; enum flexRadio; }
         enum def StartMoment {
@@ -2047,7 +2047,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-14'> 'The input AudioEndpoint opened' {
-        subject link : WstxRadioController::SliceAudioLink;
+        subject link : WsjtRustRadioController::SliceAudioLink;
         doc /* For a radio through CAT, the receiveAudio connection MUST open the input
              AudioEndpoint the settings name (inputAudioEndpoint of its slice twin), by its id and
              by nothing else, and give its buffers to the slice twin as AudioPackets until the
@@ -2074,8 +2074,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-002-002'> 'An input AudioEndpoint opened by its id' {
-        subject link : WstxRadioController::SliceAudioLink;
-        in ref sliceTwin : WstxRadioController::SliceTwin;
+        subject link : WsjtRustRadioController::SliceAudioLink;
+        in ref sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 3; }
         enum def SampleEncoding { enum float32; enum pcm16; enum pcm24; enum pcm32; }
         enum def BuffersGiven {
@@ -2101,7 +2101,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-08'> 'The slice audio kept coming' {
-        subject link : WstxRadioController::SliceAudioLink;
+        subject link : WsjtRustRadioController::SliceAudioLink;
         doc /* While the shack is in service and has a radio (noRadio false), the receiveAudio
              connection MUST keep the audio of its slice coming to the slice twin: on a radio
              through CAT from the input AudioEndpoint the settings name (CL-008-14), on a
@@ -2154,8 +2154,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-002-003'> 'The slice audio\'s condition, its loss and its reopening' {
-        subject link : WstxRadioController::SliceAudioLink;
-        in ref sliceTwin : WstxRadioController::SliceTwin;
+        subject link : WsjtRustRadioController::SliceAudioLink;
+        in ref sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
         enum def AudioSource { enum soundDevice; enum daxStream; enum noSource; }
         enum def AudioEndpointChange {
@@ -2195,7 +2195,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-013-06'> 'The DAX receive stream given to the slice twin' {
-        subject link : WstxRadioController::SliceAudioLink;
+        subject link : WsjtRustRadioController::SliceAudioLink;
         doc /* From each setup of a session (CL-013-02) to its end, on a FlexRadio the
              receiveAudio connection MUST give the slice twin its slice's DAX receive stream as
              AudioPackets of the form the input AudioEndpoint gives (CL-008-14), with every loss
@@ -2224,7 +2224,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-023-001'> 'The DAX receive stream in order, with its losses' {
-        subject link : WstxRadioController::SliceAudioLink;
+        subject link : WsjtRustRadioController::SliceAudioLink;
         @CaseLevel { level = 3; }
         enum def StreamArrival {
             enum inOrder; enum swappedWithinDepth; enum lostBeyondDepth; enum lostEightInRow;
@@ -2238,7 +2238,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-08'> 'The output AudioEndpoint opened' {
-        subject link : WstxRadioController::TransmitterAudioLink;
+        subject link : WsjtRustRadioController::TransmitterAudioLink;
         doc /* For a radio through CAT, the transmitAudio connection MUST open the output
              AudioEndpoint the settings name (outputAudioEndpoint of the transmitter twin), by
              its id and by nothing else, and write the frames the transmitter twin plays to it in
@@ -2260,8 +2260,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-008-006'> 'An output AudioEndpoint opened by its id' {
-        subject link : WstxRadioController::TransmitterAudioLink;
-        in ref transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject link : WsjtRustRadioController::TransmitterAudioLink;
+        in ref transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 3; }
         enum def SampleEncoding { enum float32; enum pcm16; enum pcm24; enum pcm32; }
         enum def FramesGiven { enum inTime; enum late; }
@@ -2281,7 +2281,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-14'> 'The output AudioEndpoint kept open' {
-        subject link : WstxRadioController::TransmitterAudioLink;
+        subject link : WsjtRustRadioController::TransmitterAudioLink;
         doc /* While the shack is in service with a radio through CAT, the transmitAudio connection
              MUST keep the output AudioEndpoint the settings name (outputAudioEndpoint) open, so
              that the transmitter twin knows at every moment whether it can play, and open the
@@ -2316,8 +2316,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-008-007'> 'The output AudioEndpoint\'s state, its loss and its reopening' {
-        subject link : WstxRadioController::TransmitterAudioLink;
-        in ref transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject link : WsjtRustRadioController::TransmitterAudioLink;
+        in ref transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def AudioEndpointChange {
             enum noChange; enum otherWhileOpen; enum noneWhileOpen; enum otherWhileOpening;
@@ -2352,7 +2352,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-013-01'> 'The session with a FlexRadio' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* While the shack is in service with a FlexRadio, the cat connection MUST keep one
              session at a time with the radio over the FlexRadioAPI, one for the shack, and set
              up a new one by itself after every failure that trying again can cure (SessionEnd,
@@ -2384,7 +2384,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-013-05'> 'Receive only' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* In each session, from its first command to its end, the cat connection MUST send a
              FlexRadio only the commands of its receive session, so that nothing it sends keys
              the radio or changes what another client has. The one datagram it sends is the
@@ -2394,8 +2394,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-023-002'> 'The session kept by itself' {
-        subject link : WstxRadioController::CatLink;
-        in ref radioController : WstxRadioController::RadioController;
+        subject link : WsjtRustRadioController::CatLink;
+        in ref radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 3; }
         enum def EndMoment { enum ready; enum connecting; enum waiting; }
         enum def FailuresBefore { enum noFailure; enum one; enum toMax; enum readyBetween; }
@@ -2410,7 +2410,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-013-02'> 'A session set up from the settings' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* For each attempt on a FlexRadio the cat connection MUST set up the session from the
              settings, with the shack's one FlexRadio where it speaks SessionLife::admittedVersion
              of the API, bind it to the GUIClient the settings name, open the shack's slices up to
@@ -2460,8 +2460,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-023-003'> 'A session set up on a shared radio' {
-        subject link : WstxRadioController::CatLink;
-        in ref radioController : WstxRadioController::RadioController;
+        subject link : WsjtRustRadioController::CatLink;
+        in ref radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 3; }
         enum def RadioPath {
             enum discovered; enum discoveredAt; enum saved; enum savedWithPort; enum severalHeard;
@@ -2490,7 +2490,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-013-04'> 'Only the shack\'s slices and streams on a shared radio' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* In each session the cat connection MUST open, change and close only the slices of
              the shack on a FlexRadio, the slices attached to its stations, and take samples only
              from the streams the session made, each as long as the radio reports it so under the
@@ -2504,7 +2504,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-013-07'> 'Tuning a slice of the shack' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* On each dial frequency or RadioMode a slice twin sets on a FlexRadio (CL-044-10),
              and at each setup (CL-013-02 step 11), the cat connection MUST bring the slice to it
              and confirm it only when the radio's own status of that slice shows it.
@@ -2521,7 +2521,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-023-008'> 'Tuning a slice' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         @CaseLevel { level = 3; }
         enum def SliceBefore {
             enum otherFrequency; enum sameFrequency; enum otherSliceMode;
@@ -2540,7 +2540,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-013-09'> 'Transmitting through a FlexRadio' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* The cat connection MUST carry the key, the release and the check of a FlexRadio's
              transmitter for the transmitter twin, and the transmitAudio connection its audio, so
              that the shack can transmit and make the Tune check on a FlexRadio (CL-009-12). */
@@ -2557,8 +2557,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-013-001'> 'The transmitter of a FlexRadio keyed, released, checked and fed' {
-        subject link : WstxRadioController::CatLink;
-        in ref radioController : WstxRadioController::RadioController;
+        subject link : WsjtRustRadioController::CatLink;
+        in ref radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 3; }
         enum def FlexCarried { enum key; enum release; enum check; enum audio; }
         in carried : FlexCarried default FlexCarried::key {
@@ -2569,7 +2569,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-06'> 'One CAT exchange at a time' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* While it is carried by CAT, the cat connection MUST carry one CAT exchange at a
              time, each one command of the radio controller to the radio through Hamlib and the
              radio's answer to it, and send the radio nothing but the exchanges of the radio
@@ -2651,8 +2651,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-001'> 'The CAT exchanges with the radio' {
-        subject link : WstxRadioController::CatLink;
-        in ref radioController : WstxRadioController::RadioController;
+        subject link : WsjtRustRadioController::CatLink;
+        in ref radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def ExchangeOwner {
             enum poll; enum change; enum keyOrRelease; enum meterRead; enum search;
@@ -2697,7 +2697,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-009-019'> 'The exchanges through Hamlib with the radio' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         @CaseLevel { level = 3; }
         enum def ExchangeKind {
             enum poll; enum setting; enum keyAndRelease; enum meterRead; enum search;
@@ -2734,7 +2734,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-044-22'> 'The serial ports of the PC' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* For each search for a radio through CAT (CL-044-15), and each attempt that asks
              first at the kept place ('CL-008-04'), the cat connection MUST read the serial ports
              of the shack's PC, each with its name and number, its friendly name, its USB vendor
@@ -2749,7 +2749,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-025'> 'The serial ports read, none opened' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         @CaseLevel { level = 3; }
         enum def PortLeftOut { enum noneLeftOut; enum notCOMn; }
         in leftOut : PortLeftOut default PortLeftOut::noneLeftOut { ref :> link.serialPorts; }
@@ -2758,7 +2758,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-044-24'> 'Where the radio is attached' {
-        subject link : WstxRadioController::CatLink;
+        subject link : WsjtRustRadioController::CatLink;
         doc /* When a search finds the radio through CAT on a serial port (CL-044-15), the cat
              connection MUST give the radio controller where the radio is attached to the PC
              (radioPlace), from the serial ports it read for that search (CL-044-22), without
@@ -2772,8 +2772,8 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-044-027'> 'The place of the radio read' {
-        subject link : WstxRadioController::CatLink;
-        in ref radioController : WstxRadioController::RadioController;
+        subject link : WsjtRustRadioController::CatLink;
+        in ref radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def RadioOnPort { enum foundOnPort; enum notFound; enum flexRadio; }
         in radioOnPort : RadioOnPort default RadioOnPort::foundOnPort {
@@ -2782,7 +2782,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-02'> 'The slice audio' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* While audioReady is true (CL-008-08), the slice twin MUST give its station's
              receive the slice audio as AudioBlocks (SliceAudioPort::audioBlock): one mono stream
              at CaptureStream::rateHz, channel 0 of the AudioPackets, in which every loss is
@@ -2813,7 +2813,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-002-001'> 'The slice audio from packets' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
         enum def StreamDisturbance {
             enum noDisturbance; enum knownGap; enum silentPacket; enum flaggedContinuing;
@@ -2825,7 +2825,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-008-19'> 'The slice audio true to the packets' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* The slice twin's conversion SHOULD change the level of the slice audio by at most
              passbandRippleDb up to passbandHighHz, lower it by at least stopbandDb from
              stopbandLowHz upward, and put each sample at its place in the packets to within one
@@ -2835,7 +2835,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-002-004'> 'The conversion of the slice audio' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
         enum def PacketRate { enum hz44100; enum hz48000; }
         in rate : PacketRate default PacketRate::hz48000 { ref :> sliceTwin.captureStream; }
@@ -2843,7 +2843,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-007-11'> 'The slice audio tied to the PC clock' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* For each new start of the slice audio (CL-008-02) the slice twin MUST tie its
              samples to the PC clock's time of day as the shack time gives it (sliceTwinTimePort)
              and follow the drift of the audio's clock against it (captureClock).
@@ -2858,7 +2858,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-007-011'> 'The tie of the slice audio to the PC clock' {
-        subject sliceTwin : WstxRadioController::SliceTwin;
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
         enum def AudioDrift {
             enum steady; enum moving;
@@ -2874,7 +2874,7 @@ package WstxRadioControllerRequirements {
     }
 
     requirement <'CL-009-15'> 'The frames of a transmission\'s audio played' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST play the frames of each waveform and tone on the open
              output AudioEndpoint (CL-009-08) from its first frames until the AudioEndpoint has
              played every frame written to it and the last of them end a waveform, or until a
@@ -2887,7 +2887,7 @@ package WstxRadioControllerRequirements {
     }
 
     verification <'TC-008-008'> 'The frames of a transmission\'s audio played to their end' {
-        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 3; }
         enum def FramesEnd { enum waveformEnd; enum halted; enum closed; }
         in ending : FramesEnd default FramesEnd::waveformEnd {

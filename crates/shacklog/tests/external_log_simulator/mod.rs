@@ -1,6 +1,6 @@
 //! The ExternalLog simulator: an external log on the shack's PC in the test's own process, which
 //! receives what the shack log's externalLogMessages connection sends over UDP
-//! (WstxShackLog::ExternalLogLink, 'CL-040-01'). It records and never judges, builds no message
+//! (WsjtRustShackLog::ExternalLogLink, 'CL-040-01'). It records and never judges, builds no message
 //! of the protocol and keeps nothing outside the test's process.
 //!
 //! It binds a port of its own, chosen by the PC (port 0), on which no other socket of the PC

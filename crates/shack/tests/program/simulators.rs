@@ -14,12 +14,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_qso::StartCQ;
-use wstx_radiocontroller::{ChooseBand, HamlibAnswer, HamlibExchange};
-use wstx_settings::StationLetter::A;
-use wstx_settings::{OperatingMode, RadioKind, SettingChange};
-use wstx_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
-use wstx_ui::{
+use wsjt_rust_qso::StartCQ;
+use wsjt_rust_radiocontroller::{ChooseBand, HamlibAnswer, HamlibExchange};
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
+use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
+use wsjt_rust_ui::{
     ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, StationAct, StationItem,
     StationValue, StationValueName,
 };
@@ -39,8 +39,8 @@ fn prepare(mode: OperatingMode) -> String {
         "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator on COM5 of \
          the com0com pair COM4/COM5 at 115200 baud and CI-V address 94; the FT-8 Band Simulator \
          in {band_mode} with the callsign K1ABC and one station that answers a CQ, started on two \
-         virtual audio cables; and the AudioEndpoint ids the product uses: WSTX_TEST_BAND_RECORD, \
-         from which it records the band, and WSTX_TEST_BAND_PLAY, to which it plays"
+         virtual audio cables; and the AudioEndpoint ids the product uses: WSJT_RUST_TEST_BAND_RECORD, \
+         from which it records the band, and WSJT_RUST_TEST_BAND_PLAY, to which it plays"
     )
 }
 
@@ -198,8 +198,8 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     let until = |what: &str, max: Duration, holds: &dyn Fn() -> bool| {
         holds_within(what, max, &prepare, holds);
     };
-    let record_from = prepared("WSTX_TEST_BAND_RECORD", &prepare);
-    let play_to = prepared("WSTX_TEST_BAND_PLAY", &prepare);
+    let record_from = prepared("WSJT_RUST_TEST_BAND_RECORD", &prepare);
+    let play_to = prepared("WSJT_RUST_TEST_BAND_PLAY", &prepare);
     let folder = TestFolder::new();
     let directory = folder.join("program");
     std::fs::create_dir_all(&directory).expect("the program's directory");
@@ -212,7 +212,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     put_settings(&directory, settings);
 
     let on = on_the_pc(directory.clone(), folder.join("shack.lock"), || {
-        Box::new(wstx_hamlib::LinkedHamlib::new())
+        Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
     let ends = Arc::clone(&on.hamlib_ends);
     let program = ShackProgram::start(on.seams);

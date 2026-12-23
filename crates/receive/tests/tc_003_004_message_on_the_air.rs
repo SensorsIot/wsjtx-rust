@@ -14,7 +14,7 @@ use common::corpus::{level, of_mode};
 use common::model::quality;
 use common::signal::*;
 use common::*;
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
 
 const EARLY_MS: i64 = 100;
 

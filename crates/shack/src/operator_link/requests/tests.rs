@@ -1,4 +1,4 @@
-use wstx_settings::Json;
+use wsjt_rust_settings::Json;
 
 use super::{as_for_a, features, is_integer, letter, letter_text, LETTERS};
 

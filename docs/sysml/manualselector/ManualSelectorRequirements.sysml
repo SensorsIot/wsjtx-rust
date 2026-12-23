@@ -1,9 +1,9 @@
-package WstxManualSelectorRequirements {
+package WsjtRustManualSelectorRequirements {
     doc /* The rules of the manual selector and their test cases. */
     private import WstxMarks::*;
 
     requirement <'CL-010-29'> 'The manual selector starts what the operator chooses' {
-        subject manualSelector : WstxManualSelector::ManualSelector;
+        subject manualSelector : WsjtRustManualSelector::ManualSelector;
         doc /* While Auto is off, the manual selector MUST give the QSO the start the operator
              chooses, a CallStation for the RankedMessage he double-clicks in Band Activity or in
              Rx Frequency (StationChosen via manualChoicePort or rxFrequencyChoicePort) and a
@@ -41,7 +41,7 @@ package WstxManualSelectorRequirements {
     }
 
     verification <'TC-010-020'> 'The operator\'s start given on, held or asked back' {
-        subject manualSelector : WstxManualSelector::ManualSelector;
+        subject manualSelector : WsjtRustManualSelector::ManualSelector;
         @CaseLevel { level = 1; }
         enum def OperatorChoice { enum doubleClick; enum doubleClickRxFrequency; enum cqButton; }
         enum def QSOAtChoice { enum notActive; enum callingCQ; enum withStation; }

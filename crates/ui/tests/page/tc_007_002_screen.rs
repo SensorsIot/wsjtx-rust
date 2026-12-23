@@ -1,10 +1,10 @@
 //! TC-007-002 'The operating screen and its readinesses' (CL-010-16, CL-010-07), on the page.
 
 use crate::prelude::*;
-use wstx_radiocontroller::{BandRefusal, HaltCause};
-use wstx_receive::ReceiveNotReady;
-use wstx_settings::{OperatingMode, Theme};
-use wstx_ui::{StationItem, StationValueName, TransmitCondition};
+use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
+use wsjt_rust_receive::ReceiveNotReady;
+use wsjt_rust_settings::{OperatingMode, Theme};
+use wsjt_rust_ui::{StationItem, StationValueName, TransmitCondition};
 
 /// The four parts stand where CL-010-16 puts them: the waterfall across the top, Band Activity
 /// below it with Rx Frequency to its right, the controls below the two lists.
@@ -44,8 +44,8 @@ fn a_wide_window_shows_the_four_parts_in_their_places_without_scrolling() {
     let mut page = open_base();
     assert_eq!(page.attr("body", "data-layout").as_deref(), Some("wide"));
     assert_wide_places(&mut page);
-    assert_eq!(page.eval("__wstx.scrollsDown()"), Json::Bool(false));
-    assert_eq!(page.eval("__wstx.scrollsSideways()"), Json::Bool(false));
+    assert_eq!(page.eval("__wsjtRust.scrollsDown()"), Json::Bool(false));
+    assert_eq!(page.eval("__wsjtRust.scrollsSideways()"), Json::Bool(false));
     let on = page.word("TX_LINE", "on");
     assert_eq!(
         page.shown_text(&format!("{}[data-station=\"A\"]", control("tab"))),
@@ -74,11 +74,11 @@ fn assert_stacked(page: &mut Page) {
     let rx = place(page, &a(&part("rx_frequency")));
     assert!(rx[1] + 0.5 >= band[3], "Rx Frequency below Band Activity");
     assert_eq!(
-        page.eval("__wstx.scrollsDown()"),
+        page.eval("__wsjtRust.scrollsDown()"),
         Json::Bool(true),
         "the page scrolls up and down"
     );
-    assert_eq!(page.eval("__wstx.scrollsSideways()"), Json::Bool(false));
+    assert_eq!(page.eval("__wsjtRust.scrollsSideways()"), Json::Bool(false));
 }
 
 // Proves: TC-007-002-E
@@ -213,7 +213,7 @@ fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
         Some("20m")
     );
     page.choose(&a(&act("set_operating_mode")), "ft4");
-    page.wait("__wstx.records.posts.length == 2", "the next request");
+    page.wait("__wsjtRust.records.posts.length == 2", "the next request");
     assert!(
         page.text(&result_a()).unwrap_or_default().is_empty(),
         "gone at the next request"
@@ -233,7 +233,7 @@ fn an_operating_mode_refused_shows_its_refusal_in_the_result_line() {
     );
     page.choose(&a(&act("set_operating_mode")), "ft4");
     page.wait(
-        &format!("__wstx.text({}) !== ''", quoted(&result_a())),
+        &format!("__wsjtRust.text({}) !== ''", quoted(&result_a())),
         "the refusal shows",
     );
     assert_eq!(page.shown_text(&result_a()), "A QSO runs: the mode stays");
@@ -276,7 +276,7 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
 fn with_rows() -> Page {
     let cqs = three_cqs(T0, 1);
     let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(period(T0, cqs)));
-    let heard = wstx_bandpicture::DecodedMessage {
+    let heard = wsjt_rust_bandpicture::DecodedMessage {
         content: "HB9BLA K1ABC FN42".into(),
         frequency_hz: 1500.0,
         period_start_ms: T0,

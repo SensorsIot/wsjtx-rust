@@ -1,8 +1,8 @@
-//! WstxSettings: the definitions that cross Ranking::settingsPort.
+//! WsjtRustSettings: the definitions that cross Ranking::settingsPort.
 
 use crate::qso::Activity;
 
-/// WstxSettings::OperatingStrategy.
+/// WsjtRustSettings::OperatingStrategy.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OperatingStrategy {
     /// name.
@@ -15,7 +15,7 @@ pub struct OperatingStrategy {
     pub operator_alert_sound: Option<OperatorAlertSound>,
 }
 
-/// WstxSettings::Contest.
+/// WsjtRustSettings::Contest.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Contest {
     /// id.
@@ -50,7 +50,7 @@ pub struct Contest {
     pub operator_alert_sound: Option<OperatorAlertSound>,
 }
 
-/// WstxSettings::RankingKeys.
+/// WsjtRustSettings::RankingKeys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RankingKeys {
     /// bands.
@@ -85,7 +85,7 @@ pub struct RankingKeys {
     pub calling_stations_first: bool,
 }
 
-/// WstxSettings::WorkedBeforeThing.
+/// WsjtRustSettings::WorkedBeforeThing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkedBeforeThing {
     /// dxcc.
@@ -104,7 +104,7 @@ pub enum WorkedBeforeThing {
     Prefix,
 }
 
-/// WstxSettings::WorkedBeforeScope.
+/// WsjtRustSettings::WorkedBeforeScope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkedBeforeScope {
     /// ever.
@@ -115,7 +115,7 @@ pub enum WorkedBeforeScope {
     BandOperatingMode,
 }
 
-/// WstxSettings::WorkedBeforeBasis.
+/// WsjtRustSettings::WorkedBeforeBasis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkedBeforeBasis {
     /// notWorked.
@@ -124,7 +124,7 @@ pub enum WorkedBeforeBasis {
     NotConfirmed,
 }
 
-/// WstxSettings::RegionKind.
+/// WsjtRustSettings::RegionKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RegionKind {
     /// all.
@@ -135,7 +135,7 @@ pub enum RegionKind {
     Selected,
 }
 
-/// WstxSettings::WindowKind.
+/// WsjtRustSettings::WindowKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WindowKind {
     /// all.
@@ -146,7 +146,7 @@ pub enum WindowKind {
     FromTo,
 }
 
-/// WstxSettings::WorkedSince.
+/// WsjtRustSettings::WorkedSince.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WorkedSince {
     /// kind.
@@ -157,14 +157,14 @@ pub struct WorkedSince {
     pub last_date: Option<String>,
 }
 
-/// WstxSettings::OperatingStrategyBands.
+/// WsjtRustSettings::OperatingStrategyBands.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OperatingStrategyBands {
     /// bands.
     pub bands: Vec<String>,
 }
 
-/// WstxSettings::DXCCEntityEntryKind.
+/// WsjtRustSettings::DXCCEntityEntryKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DXCCEntityEntryKind {
     /// prefix.
@@ -173,7 +173,7 @@ pub enum DXCCEntityEntryKind {
     DxccEntity,
 }
 
-/// WstxSettings::DXCCEntityEntry.
+/// WsjtRustSettings::DXCCEntityEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DXCCEntityEntry {
     /// kind.
@@ -184,7 +184,7 @@ pub struct DXCCEntityEntry {
     pub bands: Option<OperatingStrategyBands>,
 }
 
-/// WstxSettings::DXCCEntityList.
+/// WsjtRustSettings::DXCCEntityList.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DXCCEntityList {
     /// included.
@@ -193,7 +193,7 @@ pub struct DXCCEntityList {
     pub excluded: Vec<DXCCEntityEntry>,
 }
 
-/// WstxSettings::USStateFilter.
+/// WsjtRustSettings::USStateFilter.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct USStateFilter {
     /// included.
@@ -202,7 +202,7 @@ pub struct USStateFilter {
     pub excluded: Vec<String>,
 }
 
-/// WstxSettings::CQDirectiveList.
+/// WsjtRustSettings::CQDirectiveList.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CQDirectiveList {
     /// included.
@@ -211,7 +211,7 @@ pub struct CQDirectiveList {
     pub excluded: Vec<String>,
 }
 
-/// WstxSettings::QSOValueCriterion.
+/// WsjtRustSettings::QSOValueCriterion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum QSOValueCriterion {
     /// mostWanted.
@@ -250,7 +250,7 @@ pub enum QSOValueCriterion {
     Cq,
 }
 
-/// WstxSettings::AutoKeys.
+/// WsjtRustSettings::AutoKeys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AutoKeys {
     /// leaveMode.
@@ -283,7 +283,7 @@ pub struct AutoKeys {
     pub leave_for_calling_stations: bool,
 }
 
-/// WstxSettings::LeaveMode.
+/// WsjtRustSettings::LeaveMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LeaveMode {
     /// calls.
@@ -294,7 +294,7 @@ pub enum LeaveMode {
     Contest,
 }
 
-/// WstxSettings::OperatorAlertSound.
+/// WsjtRustSettings::OperatorAlertSound.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperatorAlertSound {
     /// oldPhone.
@@ -307,7 +307,7 @@ pub enum OperatorAlertSound {
     Beep,
 }
 
-/// WstxSettings::DuplicateQSORule.
+/// WsjtRustSettings::DuplicateQSORule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 pub enum DuplicateQSORule {
@@ -321,7 +321,7 @@ pub enum DuplicateQSORule {
     PerBandGrid,
 }
 
-/// WstxSettings::PointsRule.
+/// WsjtRustSettings::PointsRule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PointsRule {
     /// onePlusPer3000Km.
@@ -340,7 +340,7 @@ pub enum PointsRule {
     OnePerCallsign,
 }
 
-/// WstxSettings::MultiplierRule.
+/// WsjtRustSettings::MultiplierRule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MultiplierRule {
     /// noMultiplier.
@@ -351,7 +351,7 @@ pub enum MultiplierRule {
     GridPerBand,
 }
 
-/// WstxSettings::CountedModes.
+/// WsjtRustSettings::CountedModes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CountedModes {
     /// ft8FT4.
@@ -364,7 +364,7 @@ pub enum CountedModes {
     Any,
 }
 
-/// WstxSettings::MostWantedList.
+/// WsjtRustSettings::MostWantedList.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedList {
     /// date.
@@ -373,7 +373,7 @@ pub struct MostWantedList {
     pub rows: Vec<MostWantedRow>,
 }
 
-/// WstxSettings::MostWantedRow.
+/// WsjtRustSettings::MostWantedRow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MostWantedRow {
     /// mostWantedRank.
@@ -382,7 +382,7 @@ pub struct MostWantedRow {
     pub adif_number: u32,
 }
 
-/// WstxSettings::CountryFile.
+/// WsjtRustSettings::CountryFile.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CountryFile {
     /// dxccEntities.
@@ -391,7 +391,7 @@ pub struct CountryFile {
     pub entries: Vec<CountryFileEntry>,
 }
 
-/// WstxSettings::CountryFileEntry.
+/// WsjtRustSettings::CountryFileEntry.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CountryFileEntry {
     /// key.
@@ -412,7 +412,7 @@ pub struct CountryFileEntry {
     pub longitude_deg: Option<f64>,
 }
 
-/// WstxSettings::DXCCEntity.
+/// WsjtRustSettings::DXCCEntity.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DXCCEntity {
     /// name.
@@ -435,7 +435,7 @@ pub struct DXCCEntity {
     pub dxcc_number: Option<u32>,
 }
 
-/// WstxSettings::Continent.
+/// WsjtRustSettings::Continent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Continent {
     /// AF.
@@ -454,7 +454,7 @@ pub enum Continent {
     Sa,
 }
 
-/// WstxSettings::WantedEntry.
+/// WsjtRustSettings::WantedEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WantedEntry {
     /// pattern.
@@ -463,14 +463,14 @@ pub struct WantedEntry {
     pub added_utc_ms: i64,
 }
 
-/// WstxSettings::WantedWorked.
+/// WsjtRustSettings::WantedWorked.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WantedWorked {
     /// pattern.
     pub pattern: String,
 }
 
-/// WstxSettings::DisplaySettings.
+/// WsjtRustSettings::DisplaySettings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DisplaySettings {
     /// theme.
@@ -501,7 +501,7 @@ pub struct DisplaySettings {
     pub show_fox_codes: bool,
 }
 
-/// WstxSettings::Theme.
+/// WsjtRustSettings::Theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Theme {
     /// day.
@@ -512,7 +512,7 @@ pub enum Theme {
     Night,
 }
 
-/// WstxSettings::WaterfallRows.
+/// WsjtRustSettings::WaterfallRows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WaterfallRows {
     /// detailed.
@@ -523,7 +523,7 @@ pub enum WaterfallRows {
     Off,
 }
 
-/// WstxSettings::OperatingMode.
+/// WsjtRustSettings::OperatingMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperatingMode {
     /// ft8.

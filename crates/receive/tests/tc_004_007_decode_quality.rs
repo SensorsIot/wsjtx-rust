@@ -13,8 +13,8 @@ use common::corpus::{self, *};
 use common::model::quality;
 use common::reference::{self, Expected};
 use common::signal::{wav_audio, Signal};
-use wstx_receive::DecodedMessage;
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::DecodedMessage;
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
 
 fn decoded(mode: OperatingMode, periods: &[Period]) -> Vec<Vec<DecodedMessage>> {
     on_all_processors(periods, |p| corpus::decode(mode, &p.audio(mode), |_| ()))

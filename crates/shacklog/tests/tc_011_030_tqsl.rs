@@ -5,8 +5,8 @@
 //! Base run: tqslFound byPath, tqslEnd exitZero: tqslPath names the simulator, copied as
 //! tqsl.exe into the test's own folder; it ends with exit code 0.
 //!
-//! Safety: the station location is WSTX-TEST-<uuid>; tqslPath names only the test's folder; the
-//! search path is the test's folder alone while a test needs it, and a tqsl.exe where Windows
+//! Safety: the station location is WSJT-RUST-TEST-<uuid>; tqslPath names only the test's folder;
+//! the search path is the test's folder alone while a test needs it, and a tqsl.exe where Windows
 //! looks first stops the test as inconclusive.
 
 mod support;
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use support::adif::*;
 use support::folder::TestFolder;
 use support::*;
-use wstx_shacklog::*;
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const LIMIT_MS: i64 = log_limits::LOTW_UPLOAD_MAX_SECONDS * 1000;
@@ -27,14 +27,14 @@ const CONTROL: &str = "tqsl-simulator-control.txt";
 const ARGUMENTS: &str = "tqsl-simulator-arguments.txt";
 const FILE_COPY: &str = "tqsl-simulator-file.adi";
 
-/// A station location no operator has: WSTX-TEST- and a UUID of this run.
+/// A station location no operator has: WSJT-RUST-TEST- and a UUID of this run.
 fn station_location() -> String {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!(
-        "WSTX-TEST-{:08x}-0000-4000-8000-{:012x}",
+        "WSJT-RUST-TEST-{:08x}-0000-4000-8000-{:012x}",
         std::process::id(),
         nanos as u64 & 0xffff_ffff_ffff
     )
@@ -149,7 +149,7 @@ fn assert_taken(
     b: &mut Bench,
     sim: &Simulator,
     uploads: &TestFolder,
-    records: &[wstx_ranking::shack_log::ShackLogRecord],
+    records: &[wsjt_rust_ranking::shack_log::ShackLogRecord],
 ) {
     let location = b
         .settings

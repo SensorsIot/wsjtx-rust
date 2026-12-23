@@ -8,8 +8,8 @@
 use std::sync::mpsc::channel;
 use std::sync::Arc;
 
-use wstx_settings::StationLetter;
-use wstx_shack::{
+use wsjt_rust_settings::StationLetter;
+use wsjt_rust_shack::{
     mcp_endpoint, protocol_versions, AgentAnswer, AgentLink, AgentRequest, LogUpload,
 };
 
@@ -108,7 +108,11 @@ impl Rpc {
             None => String::new(),
         };
         let arguments = format!(r#"{{"view":{}{station}}}"#, quoted(view));
-        Self::call(wstx_shack::tool_catalog::READ_TOOL, &arguments, version)
+        Self::call(
+            wsjt_rust_shack::tool_catalog::READ_TOOL,
+            &arguments,
+            version,
+        )
     }
 
     /// The shackTool or stationTool with the request's name and body.
@@ -118,7 +122,7 @@ impl Rpc {
         body: &str,
         version: Version,
     ) -> Self {
-        use wstx_shack::tool_catalog::{SHACK_TOOL, STATION_TOOL};
+        use wsjt_rust_shack::tool_catalog::{SHACK_TOOL, STATION_TOOL};
         let arguments = match station {
             None => format!(r#"{{"request":{},"body":{body}}}"#, quoted(request)),
             Some(letter) => format!(

@@ -4,8 +4,8 @@
 mod common;
 
 use common::*;
-use wstx_settings::OperatingMode;
-use wstx_transmit::*;
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_transmit::*;
 
 const OFFSET: f64 = STORED_HZ as f64;
 
@@ -184,7 +184,7 @@ fn an_approval_1_ms_before_the_window_closes_gives_the_audio() {
 #[test]
 fn a_changed_own_parity_moves_the_start_to_the_periods_of_that_parity() {
     let mut b = Bench::sending(Ft8);
-    b.tell(|t| t.own_parity_changed(wstx_qso::PeriodParity::Odd));
+    b.tell(|t| t.own_parity_changed(wsjt_rust_qso::PeriodParity::Odd));
     b.to(period_ms(Ft8) - 1);
     assert_eq!(b.take_course(), []);
     b.to(period_ms(Ft8));

@@ -6,9 +6,9 @@
 mod support;
 
 use support::*;
-use wstx_bandpicture as bp;
-use wstx_settings::UDPMessage;
-use wstx_shacklog::*;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_settings::UDPMessage;
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 

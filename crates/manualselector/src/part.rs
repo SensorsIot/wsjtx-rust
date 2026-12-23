@@ -1,9 +1,9 @@
-//! WstxManualSelector::ManualSelector: the part, its CodeSeams filled, its value and the items it
-//! takes.
+//! WsjtRustManualSelector::ManualSelector: the part, its CodeSeams filled, its value and the items
+//! it takes.
 
-use wstx_qso::{QSOEnded, StartCQ};
-use wstx_radiocontroller::HaltCause;
-use wstx_ranking::band_picture::DecodedMessage;
+use wsjt_rust_qso::{QSOEnded, StartCQ};
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_ranking::band_picture::DecodedMessage;
 
 use crate::message::called_callsign;
 use crate::port::{NotForStation, StationChosen, WaitingStart};
@@ -12,7 +12,7 @@ use crate::seams::{ManualChoiceSeam, QsoSeam};
 #[cfg(test)]
 mod tests;
 
-/// The ports of WstxManualSelector::ManualSelector, filled by the entry point.
+/// The ports of WsjtRustManualSelector::ManualSelector, filled by the entry point.
 pub struct ManualSelectorSeams {
     /// ManualSelector::startPort.
     pub qso: Box<dyn QsoSeam>,
@@ -22,8 +22,8 @@ pub struct ManualSelectorSeams {
     pub rx_frequency_choice: Box<dyn ManualChoiceSeam>,
 }
 
-/// WstxManualSelector::ManualSelector of one station, while Auto is off: the station makes a new
-/// one each time Auto goes off ('CL-010-29'). It reads no clock and needs no `run`.
+/// WsjtRustManualSelector::ManualSelector of one station, while Auto is off: the station makes a
+/// new one each time Auto goes off ('CL-010-29'). It reads no clock and needs no `run`.
 pub struct ManualSelector {
     seams: ManualSelectorSeams,
     held: Option<HeldStart>,
@@ -48,7 +48,7 @@ enum QsoNow {
 }
 
 impl ManualSelector {
-    /// WstxManualSelector::ManualSelector, holding no start.
+    /// WsjtRustManualSelector::ManualSelector, holding no start.
     pub fn new(seams: ManualSelectorSeams) -> Self {
         Self { seams, held: None }
     }

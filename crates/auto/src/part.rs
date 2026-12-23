@@ -1,17 +1,17 @@
-//! WstxAuto::Auto: the part, its CodeSeams filled, its values and the items it takes.
+//! WsjtRustAuto::Auto: the part, its CodeSeams filled, its values and the items it takes.
 
 use std::rc::Rc;
 
-use wstx_qso::free_slot_choice_limits::CLEARANCE_HZ;
-use wstx_qso::{
+use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
+use wsjt_rust_qso::{
     qso_exchange_sendable, tx_offset_choice, Activity, ChoicePurpose, HaltQSO, QSOEnded,
     QSOExchangeKind, SetTxOffset, StartCQ, TxChoice,
 };
-use wstx_ranking::receive::PeriodDecoded;
-use wstx_ranking::{calls_the_station, RankedList, RankedMessage};
-use wstx_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
-use wstx_receive::FreeSlotStatus;
-use wstx_settings::{AutoKeys, OperatingMode};
+use wsjt_rust_ranking::receive::PeriodDecoded;
+use wsjt_rust_ranking::{calls_the_station, RankedList, RankedMessage};
+use wsjt_rust_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
+use wsjt_rust_receive::FreeSlotStatus;
+use wsjt_rust_settings::{AutoKeys, OperatingMode};
 
 use crate::limits::move_off_limits::CLEARLY_HEARD_DB;
 use crate::message::{completes, goes_to, is_standard_callsign, plain, sender};
@@ -33,7 +33,7 @@ const MS_PER_MINUTE: i64 = 60_000;
 const GRID_LOCATOR_MIN: usize = 4;
 const GRID_LOCATOR_EU_VHF: usize = 6;
 
-/// The ports of WstxAuto::Auto, filled by the entry point.
+/// The ports of WsjtRustAuto::Auto, filled by the entry point.
 pub struct AutoSeams {
     /// Auto::startPort.
     pub qso: Box<dyn QsoSeam>,
@@ -47,8 +47,8 @@ pub struct AutoSeams {
     pub station: Box<dyn StationSeam>,
 }
 
-/// WstxAuto::Auto of one station, from its switching on to its switching off: the station makes a
-/// new one each time ('CL-039-22'). It reads no clock and needs no `run`.
+/// WsjtRustAuto::Auto of one station, from its switching on to its switching off: the station makes
+/// a new one each time ('CL-039-22'). It reads no clock and needs no `run`.
 pub struct Auto {
     seams: AutoSeams,
     choice: Choice,
@@ -76,7 +76,7 @@ pub struct Auto {
     asked_offset: Option<AskedOffset>,
 }
 
-/// WstxQSO::TxOffsetChoice.
+/// WsjtRustQSO::TxOffsetChoice.
 type Choice =
     fn(Option<&FreeSlotStatus>, OperatingMode, f64, &[i64], ChoicePurpose) -> Option<TxChoice>;
 
@@ -116,7 +116,7 @@ struct AskedOffset {
 }
 
 impl Auto {
-    /// WstxAuto::Auto switched on. It takes the context reasons that hold then.
+    /// WsjtRustAuto::Auto switched on. It takes the context reasons that hold then.
     pub fn new(seams: AutoSeams) -> Self {
         Self::with_choice(seams, tx_offset_choice)
     }

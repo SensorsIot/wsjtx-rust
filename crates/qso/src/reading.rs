@@ -1,9 +1,9 @@
 //! What a decoded message says to whom, and its class for the QSO ('CL-010-02').
 
-use wstx_bandpicture::{
+use wsjt_rust_bandpicture::{
     CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields, QSOExchange, QSOExchangeKind,
 };
-use wstx_settings::Activity;
+use wsjt_rust_settings::Activity;
 
 use crate::limits::signal_report_range;
 use crate::messages::exchanges_grids;

@@ -8,8 +8,8 @@ mod support;
 
 use support::adif::*;
 use support::*;
-use wstx_settings::Contest;
-use wstx_shacklog::*;
+use wsjt_rust_settings::Contest;
+use wsjt_rust_shacklog::*;
 
 const LOGGED_ID: &str = "ARRL-DIGI";
 
@@ -307,7 +307,7 @@ fn qsos_stand_in_the_order_of_their_start_those_of_one_start_as_kept() {
     let late = digi_qso(5);
     let early = digi_qso(2);
     let same_start = CompletedQSO {
-        app_wstxrust_contact_id: uuid(102),
+        app_wsjtrust_contact_id: uuid(102),
         call: "OK1XYZ".into(),
         ..digi_qso(2)
     };

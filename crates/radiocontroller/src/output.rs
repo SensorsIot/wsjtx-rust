@@ -3,8 +3,8 @@
 
 use std::f64::consts::TAU;
 
-use wstx_settings::StationLetter;
-use wstx_transmit::{AudioEnded, AudioStarted, Tone, TransmitterUse, Waveform};
+use wsjt_rust_settings::StationLetter;
+use wsjt_rust_transmit::{AudioEnded, AudioStarted, Tone, TransmitterUse, Waveform};
 
 use crate::audio::{encode, AudioOutputState, AudioOutputStream, NativeFormat};
 use crate::core::{Core, Fault, LinkPart};

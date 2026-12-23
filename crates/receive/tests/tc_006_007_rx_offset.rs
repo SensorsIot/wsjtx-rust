@@ -6,8 +6,8 @@
 mod common;
 
 use common::Bench;
-use wstx_receive::rx_offset_range::{MAXIMUM_HZ, MINIMUM_HZ};
-use wstx_receive::SetRxOffset;
+use wsjt_rust_receive::rx_offset_range::{MAXIMUM_HZ, MINIMUM_HZ};
+use wsjt_rust_receive::SetRxOffset;
 
 /// The Rx offset at the shack's start without a stored one (CL-006-10).
 const WITHOUT_STORED_HZ: i64 = 1500;

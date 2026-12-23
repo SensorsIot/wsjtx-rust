@@ -29,12 +29,18 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Socket, Type};
-use wstx_bandpicture::NameResolutionSeam;
-use wstx_qso::{
+use windows_sys::core::BOOL;
+use windows_sys::Win32::Foundation::{HWND, LPARAM};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetClassNameW, GetWindowThreadProcessId, SendMessageW, WM_CLOSE, WM_ENDSESSION,
+    WM_QUERYENDSESSION,
+};
+use wsjt_rust_bandpicture::NameResolutionSeam;
+use wsjt_rust_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
 };
-use wstx_radiocontroller::ChooseBand;
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::ChooseBand;
+use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
@@ -42,11 +48,11 @@ use wstx_radiocontroller::{
     RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
     SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
     SettingsRefusal, SettingsRefused,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
     CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
     KeptPartKind, KeptRead, KeptShackSettings, MostWantedDownload, MostWantedListSeam,
@@ -54,17 +60,17 @@ use wstx_settings::{
     RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings,
     StationLetter, StationRecord, StorageSeam, WorkingFrequency,
 };
-use wstx_shack::{
-    AppWindowSeam, OperatingSystemAppWindow, OperatingSystemOtherShack, PcSessionSeam,
-    ProgramSeams, ReadErrorSeam, ShackLife, ShackProgram, ShackStartRefusal, ShackThread,
-    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
+use wsjt_rust_shack::{
+    AppWindowSeam, OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPcSession,
+    PcSessionSeam, ProgramSeams, ReadErrorSeam, ShackLife, ShackProgram, ShackStartRefusal,
+    ShackThread, StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
-use wstx_shacklog::{
+use wsjt_rust_shacklog::{
     LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
 };
-use wstx_shacktime::TimeOfDayMs;
-use wstx_transmit::SetTune;
-use wstx_ui::{
+use wsjt_rust_shacktime::TimeOfDayMs;
+use wsjt_rust_transmit::SetTune;
+use wsjt_rust_ui::{
     ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode,
     SetOperatingStrategy, SetSpecialActivity, ShackAct, ShackCloseAnswer, ShackValue,
     ShackValueName, StationAct, StationItem, StationValue, StationValueName,
@@ -473,8 +479,8 @@ impl Band {
     pub fn put(&self, period_start_ms: i64, mode: OperatingMode, signals: &[Signal]) {
         assert_eq!(period_start_ms % PERIOD_MS, 0, "a period's start");
         let mode = match mode {
-            OperatingMode::Ft8 => wstx_receive::OperatingMode::Ft8,
-            OperatingMode::Ft4 => wstx_receive::OperatingMode::Ft4,
+            OperatingMode::Ft8 => wsjt_rust_receive::OperatingMode::Ft8,
+            OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
         };
         let audio = signal::period(mode, signals, period_start_ms as u64);
         lock(&self.0).insert(period_start_ms, Arc::new(audio));
@@ -794,7 +800,7 @@ impl FlexStandIn {
             if f.work == FlexWork::Session {
                 f.work = FlexWork::Nothing;
                 f.streams.clear();
-                let end = wstx_radiocontroller::SessionEnd::TransportLost;
+                let end = wsjt_rust_radiocontroller::SessionEnd::TransportLost;
                 f.reports.push(FlexReport::Ended(end));
             }
         });
@@ -816,7 +822,7 @@ impl FlexStandIn {
 }
 
 fn not_found() -> FlexReport {
-    FlexReport::Ended(wstx_radiocontroller::SessionEnd::RadioNotFound)
+    FlexReport::Ended(wsjt_rust_radiocontroller::SessionEnd::RadioNotFound)
 }
 
 impl FlexSessionSeam for FlexStandIn {
@@ -871,7 +877,7 @@ impl FlexSessionSeam for FlexStandIn {
                             f.ours.insert(letter);
                             f.reports.push(FlexReport::SliceOpened(letter));
                         }
-                        _ => end = Err(wstx_radiocontroller::FlexCommandFailure::Rejected),
+                        _ => end = Err(wsjt_rust_radiocontroller::FlexCommandFailure::Rejected),
                     }
                 }
                 FlexCommand::CloseSlice(letter) => {
@@ -906,7 +912,9 @@ impl FlexSessionSeam for FlexStandIn {
                         }
                         // No status shows the dial asked: the setting fails ('CL-013-07').
                         if kept.is_some_and(|k| dial_frequency_hz.is_some_and(|d| d != k)) {
-                            end = Err(wstx_radiocontroller::FlexCommandFailure::ReadbackMismatch);
+                            end = Err(
+                                wsjt_rust_radiocontroller::FlexCommandFailure::ReadbackMismatch,
+                            );
                         }
                     }
                     if let Some(&(dial_frequency_hz, radio_mode)) = f.slices.get(&letter) {
@@ -1216,6 +1224,100 @@ impl PcSessionSeam for TestSession {
     }
 }
 
+/// The product's own OperatingSystemPcSession, its release recorded. The flag of the TestSession
+/// ends it too, so that a program whose test failed can be closed.
+struct ProductSession {
+    product: OperatingSystemPcSession,
+    test: TestSession,
+}
+
+impl PcSessionSeam for ProductSession {
+    fn ends(&self) -> bool {
+        self.product.ends() || self.test.ends()
+    }
+
+    fn released(&mut self) {
+        // Recorded first: the PC's call of the session's end returns as soon as it is released.
+        self.test.released();
+        self.product.released();
+    }
+}
+
+/// The never shown window by which one program of this process follows the end of the PC's session.
+/// Messages go to this window alone, never to that of another test or of a shack that runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionWindow(isize);
+
+impl SessionWindow {
+    /// The product's session, and the window it made.
+    fn made_by_the_product() -> (OperatingSystemPcSession, SessionWindow) {
+        // One at a time in this process, so that the window that is new is this session's.
+        static MAKING: Mutex<()> = Mutex::new(());
+        let _making = lock(&MAKING);
+        let before = Self::of_this_process();
+        let product = OperatingSystemPcSession::new();
+        let mut new = Self::of_this_process();
+        new.retain(|window| !before.contains(window));
+        assert_eq!(new.len(), 1, "one new session window: {new:?}");
+        (product, new[0])
+    }
+
+    fn of_this_process() -> Vec<SessionWindow> {
+        unsafe extern "system" fn take(window: HWND, found: LPARAM) -> BOOL {
+            let window = SessionWindow(window as isize);
+            if window.is_there() {
+                // SAFETY: `found` is the Vec of the call below, which alone uses it meanwhile.
+                unsafe { (*(found as *mut Vec<SessionWindow>)).push(window) };
+            }
+            1
+        }
+        let mut found: Vec<SessionWindow> = Vec::new();
+        // SAFETY: `take` has the form Windows calls, and `found` lives through the call.
+        unsafe { EnumWindows(Some(take), std::ptr::addr_of_mut!(found) as LPARAM) };
+        found
+    }
+
+    /// Whether it is a session window of this process.
+    pub fn is_there(self) -> bool {
+        let mut process = 0;
+        let mut class = [0; 64];
+        // SAFETY: both take any handle, and write into variables that live through the calls.
+        let length = unsafe {
+            GetWindowThreadProcessId(self.0 as HWND, &mut process);
+            GetClassNameW(self.0 as HWND, class.as_mut_ptr(), class.len() as i32)
+        };
+        process == std::process::id()
+            && String::from_utf16_lossy(&class[..length as usize]) == "WsjtRustShackSession"
+    }
+
+    #[track_caller]
+    fn send(self, message: u32, wparam: usize) -> isize {
+        assert!(self.is_there(), "the session window is there");
+        // SAFETY: SendMessageW takes any handle, and none of these messages carries a pointer.
+        unsafe { SendMessageW(self.0 as HWND, message, wparam, 0) }
+    }
+
+    /// The PC asks the window to close; returns once the window has answered.
+    #[track_caller]
+    pub fn close_request(self) {
+        self.send(WM_CLOSE, 0);
+    }
+
+    /// The PC's session ends, as at a logoff: the window agrees and is told the end. The PC's call
+    /// returns only once the shack has ended; the receiver then has its sign.
+    #[track_caller]
+    pub fn session_ends(self) -> Receiver<()> {
+        let agreed = self.send(WM_QUERYENDSESSION, 0);
+        assert_eq!(agreed, 1, "the session may end");
+        let (returned, returns) = mpsc::channel();
+        thread::spawn(move || {
+            self.send(WM_ENDSESSION, 1);
+            let _ = returned.send(());
+        });
+        returns
+    }
+}
+
 struct TestReadError(Record);
 
 impl ReadErrorSeam for TestReadError {
@@ -1330,7 +1432,7 @@ impl UdpSeam for NoUdp {
 }
 
 impl UdpOpening for NoUdpOpening {
-    fn ended(&mut self) -> Option<io::Result<Box<dyn wstx_shacklog::UdpLink>>> {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn wsjt_rust_shacklog::UdpLink>>> {
         Some(Err(io::Error::other("no UDP in a test")))
     }
 }
@@ -1664,11 +1766,14 @@ pub struct Start {
     pub hold_at_start: Vec<ShackThread>,
     /// The listener's address; none, a free port of the loopback.
     pub web_bind: Option<String>,
-    /// WSTX_TLS_CERT and WSTX_TLS_KEY as the environment gives them.
+    /// WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY as the environment gives them.
     pub tls: Option<(OsString, OsString)>,
     /// The app window is the product's OperatingSystemAppWindow over a PC whose programs the test
     /// gives: Some(true) a PC without Edge. None: a TestFake at AppWindowSeam.
     pub edge_missing: Option<bool>,
+    /// The end of the PC's session comes by the product's own window
+    /// ('TestProgram::session_window'), in place of the TestSession.
+    pub product_session: bool,
 }
 
 impl Start {
@@ -1688,6 +1793,7 @@ impl Start {
             web_bind: None,
             tls: None,
             edge_missing: None,
+            product_session: false,
         }
     }
 }
@@ -1730,6 +1836,7 @@ pub struct TestProgram {
     pub audio: TestAudio,
     pub pace: Arc<TestPace>,
     pub session: TestSession,
+    window: Arc<Mutex<Option<SessionWindow>>>,
     pub tqsl: TestTqsl,
     pub storage_hold: Arc<AtomicBool>,
     /// The ends of keepings that waited for `storage_hold`, so far.
@@ -1798,6 +1905,7 @@ impl TestProgram {
             ends: Arc::default(),
             record: record.clone(),
         };
+        let window: Arc<Mutex<Option<SessionWindow>>> = Arc::default();
         let storage_hold: Arc<AtomicBool> = Arc::default();
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
         let keepings: Arc<Keepings> = Arc::default();
@@ -1822,6 +1930,7 @@ impl TestProgram {
                 None => (None, None),
             };
             let edge_missing = start.edge_missing;
+            let (product_session, made) = (start.product_session, window.clone());
             ProgramSeams {
                 program_directory: directory.clone(),
                 tls_cert,
@@ -1832,7 +1941,15 @@ impl TestProgram {
                 passed_time: Arc::new(clock.clone()),
                 thread_pace: pace.clone(),
                 other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
-                pc_session: Box::new(move || Box::new(session)),
+                pc_session: Box::new(move || -> Box<dyn PcSessionSeam> {
+                    if !product_session {
+                        return Box::new(session);
+                    }
+                    let (product, window) = SessionWindow::made_by_the_product();
+                    *lock(&made) = Some(window);
+                    let test = session;
+                    Box::new(ProductSession { product, test })
+                }),
                 read_error: Box::new(move || Box::new(TestReadError(r1))),
                 app_window: Box::new(move || -> Box<dyn AppWindowSeam> {
                     match edge_missing {
@@ -1901,6 +2018,7 @@ impl TestProgram {
             audio,
             pace,
             session,
+            window,
             tqsl,
             storage_hold,
             storage_ends_held,
@@ -1929,6 +2047,12 @@ impl TestProgram {
 
     pub fn life(&self) -> ShackLife {
         self.program().life()
+    }
+
+    /// The product's session window of a start with `product_session`, once it is made.
+    #[track_caller]
+    pub fn session_window(&self) -> SessionWindow {
+        wait_for("the session window", || *lock(&self.window))
     }
 
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
@@ -2676,7 +2800,7 @@ pub fn wait_answer(program: &TestProgram, answered: &Receiver<ActAnswer>) -> Act
 pub fn settings_refused(answer: &ActAnswer) -> Option<SettingsRefused> {
     match answer {
         ActAnswer::Item(item) => match &**item {
-            wstx_ui::AnswerItem::SettingsRefused(refused) => Some(refused.clone()),
+            wsjt_rust_ui::AnswerItem::SettingsRefused(refused) => Some(refused.clone()),
             _ => None,
         },
         _ => None,
@@ -2691,7 +2815,7 @@ pub fn revision_conflict(answer: &ActAnswer) -> bool {
 /// Whether these changes are a view change: one view value at least and no other
 /// ('CL-005-02': stationUIShown, stationUIPlaces and the waterfall's Zero, Gain, Speed and height).
 pub fn is_view_change(changes: &[SettingChange]) -> bool {
-    use wstx_settings::DisplaySettingChange as D;
+    use wsjt_rust_settings::DisplaySettingChange as D;
     !changes.is_empty()
         && changes.iter().all(|change| {
             matches!(
@@ -2709,7 +2833,7 @@ pub fn is_view_change(changes: &[SettingChange]) -> bool {
 pub fn taken(answer: &ActAnswer) -> bool {
     match answer {
         ActAnswer::Given => true,
-        ActAnswer::Item(item) => matches!(**item, wstx_ui::AnswerItem::SettingsTaken(_)),
+        ActAnswer::Item(item) => matches!(**item, wsjt_rust_ui::AnswerItem::SettingsTaken(_)),
         ActAnswer::NotFound => false,
     }
 }
@@ -2848,8 +2972,8 @@ pub fn on_the_pc_at(
         tls_key: None,
         standard_output: Box::new(standard_output.clone()),
         standard_error: Box::new(standard_error.clone()),
-        pc_time: Box::new(wstx_shacktime::OperatingSystemPcTime),
-        passed_time: Arc::new(wstx_shack::OperatingSystemPassedTime::new()),
+        pc_time: Box::new(wsjt_rust_shacktime::OperatingSystemPcTime),
+        passed_time: Arc::new(wsjt_rust_shack::OperatingSystemPassedTime::new()),
         thread_pace: Arc::new(TestPace::default()),
         other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
         pc_session: Box::new(move || Box::new(session)),
@@ -2857,7 +2981,9 @@ pub fn on_the_pc_at(
         app_window: Box::new(move || Box::new(TestAppWindow(r2))),
         settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
         settings_storage: Box::new(move |ends| Box::new(FileStorage::new(storage_directory, ends))),
-        pc_audio: Box::new(|answers| Box::new(wstx_settings::OperatingSystemPcAudio::new(answers))),
+        pc_audio: Box::new(|answers| {
+            Box::new(wsjt_rust_settings::OperatingSystemPcAudio::new(answers))
+        }),
         most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
         country_file: Box::new(|answers| Box::new(NoDownload(answers))),
         hamlib: Box::new(move || Box::new(WrittenDown::new(&hamlib_port, hamlib(), ends))),
@@ -2867,8 +2993,8 @@ pub fn on_the_pc_at(
             let none = FlexStandIn::new(0, TestClock::at(T0), Band::default(), Record::default());
             Box::new(none)
         }),
-        audio_input: Box::new(|| Box::new(wstx_radiocontroller::WindowsAudio)),
-        audio_output: Box::new(|| Box::new(wstx_radiocontroller::WindowsAudio)),
+        audio_input: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
+        audio_output: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
         name_resolution: Arc::new(NoNames),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
         udp: Box::new(|| Box::new(NoUdp)),

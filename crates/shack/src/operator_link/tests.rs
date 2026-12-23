@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
-use wstx_settings::{RadioChoice, StationLetter};
-use wstx_shacktime::CurrentTimeMs;
+use wsjt_rust_settings::{RadioChoice, StationLetter};
+use wsjt_rust_shacktime::CurrentTimeMs;
 
 use super::{
     source_commit, Answered, ListenRefusalCode, Listening, OperatorLink, OperatorLinkSeams,
@@ -138,7 +138,7 @@ impl Setup {
             "GET /ws HTTP/1.1\r\nHost: x\r\nOrigin: {}\r\nUpgrade: websocket\r\n\
              Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n\
              Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
-             Sec-WebSocket-Protocol: wstx.v1\r\n\r\n",
+             Sec-WebSocket-Protocol: wsjt-rust.v1\r\n\r\n",
             self.link.origin()
         );
         stream.write_all(request.as_bytes()).unwrap();
@@ -194,7 +194,7 @@ fn requests_are_answered_by_the_first_check_that_fails() {
     let json = format!("{origin}Content-Type: application/json\r\n");
     let large = "a".repeat(1025);
     for (request, headers, body, status, text) in [
-        ("GET /", "", "", 200, "x-wstx-source-commit: unknown"),
+        ("GET /", "", "", 200, "x-wsjt-rust-source-commit: unknown"),
         (
             "GET /shack/radio_list",
             "",
@@ -271,10 +271,10 @@ fn an_agent_is_answered_at_its_endpoint() {
     let answer = setup.ask(
         "POST /mcp",
         "Content-Type: application/json\r\nMCP-Protocol-Version: 2025-06-18\r\n",
-        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"wstx_read",
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"wsjt_rust_read",
             "arguments":{"view":"ranked_list","station":"A"}}}"#,
     );
-    let result = r#""structuredContent":{"v":1,"tool":"wstx_read","status":200,"result":[]}"#;
+    let result = r#""structuredContent":{"v":1,"tool":"wsjt_rust_read","status":200,"result":[]}"#;
     assert!(answer.contains(result), "{answer}");
 }
 
@@ -425,7 +425,7 @@ struct Files(PathBuf);
 
 impl Files {
     fn new(name: &str) -> Self {
-        let name = format!("wstx-453-{name}-{}", std::process::id());
+        let name = format!("wsjt-rust-453-{name}-{}", std::process::id());
         let directory = std::env::temp_dir().join(name);
         std::fs::create_dir_all(&directory).unwrap();
         for own in ["own", "other"] {

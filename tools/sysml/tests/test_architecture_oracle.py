@@ -65,7 +65,7 @@ BASE = {
     }
 }
 ''',
-    "radio/Cat.sysml": '''package WstxCat {
+    "radio/Cat.sysml": '''package WsjtRustCat {
     private import ScalarValues::*;
     item def CatFrame { attribute bytes : String; }
     port def CatPort {
@@ -77,35 +77,35 @@ BASE = {
     }
 }
 ''',
-    "frontend/BrowserClient.sysml": '''package WstxBrowserClientPart {
+    "frontend/BrowserClient.sysml": '''package WsjtRustBrowserClientPart {
     private import WstxStationLink::StationLinkPort;
     part def BrowserClient {
         port station : StationLinkPort;
     }
 }
 ''',
-    "web/Web.sysml": '''package WstxWebPart {
+    "web/Web.sysml": '''package WsjtRustWebPart {
     private import WstxStationLink::StationLinkPort;
     part def WebAdapter {
         port client : ~StationLinkPort;
     }
 }
 ''',
-    SUPERVISOR: '''package WstxSupervisorPart {
+    SUPERVISOR: '''package WsjtRustSupervisorPart {
     private import WstxReceiveControl::JobPort;
     part def Supervisor {
         port receive : JobPort;
     }
 }
 ''',
-    "rx/Receive.sysml": '''package WstxReceivePart {
+    "rx/Receive.sysml": '''package WsjtRustReceivePart {
     private import WstxReceiveControl::JobPort;
     part def ReceiveService {
         port jobs : ~JobPort;
     }
 }
 ''',
-    "profile/Profile.sysml": '''package WstxProfilePart {
+    "profile/Profile.sysml": '''package WsjtRustProfilePart {
     part def Recordings {
         doc /* The recordings of the profile. */
     }
@@ -114,21 +114,21 @@ BASE = {
     }
 }
 ''',
-    "radio/RadioControl.sysml": '''package WstxRadioControlPart {
-    private import WstxCat::CatPort;
+    "radio/RadioControl.sysml": '''package WsjtRustRadioControlPart {
+    private import WsjtRustCat::CatPort;
     part def CatAdapter {
         port radio : CatPort;
     }
 }
 ''',
-    SHACK: '''package WstxShack {
-    private import WstxBrowserClientPart::BrowserClient;
-    private import WstxSupervisorPart::Supervisor;
-    private import WstxWebPart::WebAdapter;
-    private import WstxReceivePart::ReceiveService;
-    private import WstxProfilePart::PersistedProfile;
-    private import WstxProfilePart::Recordings;
-    private import WstxRadioControlPart::CatAdapter;
+    SHACK: '''package WsjtRustShack {
+    private import WsjtRustBrowserClientPart::BrowserClient;
+    private import WsjtRustSupervisorPart::Supervisor;
+    private import WsjtRustWebPart::WebAdapter;
+    private import WsjtRustReceivePart::ReceiveService;
+    private import WsjtRustProfilePart::PersistedProfile;
+    private import WsjtRustProfilePart::Recordings;
+    private import WsjtRustRadioControlPart::CatAdapter;
     private import WstxStationLink::StationLink;
     private import WstxReceiveControl::ReceiveControl;
 
@@ -154,10 +154,10 @@ BASE = {
     }
 }
 ''',
-    CONTEXT: '''package WstxContext {
-    private import WstxShack::Shack;
-    private import WstxCat::CatPort;
-    private import WstxCat::Cat;
+    CONTEXT: '''package WsjtRustContext {
+    private import WsjtRustShack::Shack;
+    private import WsjtRustCat::CatPort;
+    private import WsjtRustCat::Cat;
 
     part def ShackContext {
         part shack : Shack;
@@ -179,25 +179,25 @@ STATIONS = "context.shack.stations"
 BACKEND = STATIONS + ".backend"
 # The deployment of BASE, written by hand from the fixture text: part path -> type, port path -> port definition.
 PARTS = {
-    "context.shack": "WstxShack::Shack",
+    "context.shack": "WsjtRustShack::Shack",
     "context.catRadio": "Parts::Part",
-    STATIONS: "WstxShack::Station",
-    STATIONS + ".frontend": "WstxShack::Frontend",
-    STATIONS + ".frontend.browsers": "WstxBrowserClientPart::BrowserClient",
-    BACKEND: "WstxShack::Backend",
-    BACKEND + ".supervisor": "WstxSupervisorPart::Supervisor",
-    BACKEND + ".web": "WstxWebPart::WebAdapter",
-    BACKEND + ".receive": "WstxReceivePart::ReceiveService",
-    BACKEND + ".profile": "WstxProfilePart::PersistedProfile",
-    BACKEND + ".catAdapter": "WstxRadioControlPart::CatAdapter",
+    STATIONS: "WsjtRustShack::Station",
+    STATIONS + ".frontend": "WsjtRustShack::Frontend",
+    STATIONS + ".frontend.browsers": "WsjtRustBrowserClientPart::BrowserClient",
+    BACKEND: "WsjtRustShack::Backend",
+    BACKEND + ".supervisor": "WsjtRustSupervisorPart::Supervisor",
+    BACKEND + ".web": "WsjtRustWebPart::WebAdapter",
+    BACKEND + ".receive": "WsjtRustReceivePart::ReceiveService",
+    BACKEND + ".profile": "WsjtRustProfilePart::PersistedProfile",
+    BACKEND + ".catAdapter": "WsjtRustRadioControlPart::CatAdapter",
 }
 PORTS = {
-    "context.catRadio.link": "~WstxCat::CatPort",
+    "context.catRadio.link": "~WsjtRustCat::CatPort",
     STATIONS + ".frontend.browsers.station": "WstxStationLink::StationLinkPort",
     BACKEND + ".web.client": "~WstxStationLink::StationLinkPort",
     BACKEND + ".supervisor.receive": "WstxReceiveControl::JobPort",
     BACKEND + ".receive.jobs": "~WstxReceiveControl::JobPort",
-    BACKEND + ".catAdapter.radio": "WstxCat::CatPort",
+    BACKEND + ".catAdapter.radio": "WsjtRustCat::CatPort",
 }
 
 CAT_LINK = "        interface catLink : Cat connect shack.stations.backend.catAdapter.radio to catRadio.link;\n"
@@ -216,13 +216,13 @@ STATES = {
                                                            "    port def JobPort")),
     "second deployment": ((CONTEXT, "    part context : ShackContext;\n",
                            "    part context : ShackContext;\n    part spareContext : ShackContext;\n"),),
-    "view part": ((CONTEXT, EXPOSE, EXPOSE + "        part inventedStation : WstxShack::Station;\n"),),
+    "view part": ((CONTEXT, EXPOSE, EXPOSE + "        part inventedStation : WsjtRustShack::Station;\n"),),
     "unjoined outside port": ((CONTEXT, CAT_LINK, ""),),
 }
 # The edits in sequence on BASE, each followed by `oracle`, with the one line written before the run.
 SEQUENCE = (
-    ("part", f"added part {BACKEND}.logbook WstxProfilePart::Recordings"),
-    ("base", f"removed part {BACKEND}.logbook WstxProfilePart::Recordings"),
+    ("part", f"added part {BACKEND}.logbook WsjtRustProfilePart::Recordings"),
+    ("base", f"removed part {BACKEND}.logbook WsjtRustProfilePart::Recordings"),
     ("port", f"added port {BACKEND}.supervisor.spare WstxReceiveControl::JobPort"),
     ("base", f"removed port {BACKEND}.supervisor.spare WstxReceiveControl::JobPort"),
     ("connection", f"added connection {STATIONS} backend.supervisor.receive <-> backend.receive.jobs"),
@@ -323,7 +323,7 @@ class OracleCommandTests(unittest.TestCase):
                                     "3 connections, 0 bindings")
         written = json.loads(self.oracle.read_text(encoding="utf-8"))
         self.assertEqual(written["about"], tool.ORACLE_ABOUT)
-        self.assertEqual(written["root"], "WstxContext::context")
+        self.assertEqual(written["root"], "WsjtRustContext::context")
         self.assertEqual({path: entry["type"] for path, entry in written["parts"].items()}, PARTS)
         self.assertEqual(written["ports"], PORTS)
         self.assertEqual(self.changes(lines), sorted(
@@ -332,8 +332,8 @@ class OracleCommandTests(unittest.TestCase):
             + [f"added connection {BACKEND} supervisor.receive <-> receive.jobs",
                f"added connection {STATIONS} frontend.browsers.station <-> backend.web.client",
                "added connection context shack.stations.backend.catAdapter.radio <-> catRadio.link",
-               "changed contracts WstxCat::CatPort", "changed contracts WstxReceiveControl::JobPort",
-               "changed contracts WstxStationLink::StationLinkPort", "changed root WstxContext::context"]))
+               "changed contracts WsjtRustCat::CatPort", "changed contracts WstxReceiveControl::JobPort",
+               "changed contracts WstxStationLink::StationLinkPort", "changed root WsjtRustContext::context"]))
         self.assertEqual(self.compare("base"), {"parts": 12, "references": 0, "ports": 6, "connections": 3})
         before = self.oracle.read_bytes()
         code, lines, err = self.run_command("oracle", "base")
@@ -403,7 +403,7 @@ class OracleCommandTests(unittest.TestCase):
         """TV-016 (TR-09): the inventory starts at the one package-level part usage; the fixed rules
         refuse none, two, or a view that adds a part."""
         records = tool.inventory_records(self.inventory("base").stdout)
-        self.assertEqual(records["ROOTPART"], [["WstxContext::context"]])
+        self.assertEqual(records["ROOTPART"], [["WsjtRustContext::context"]])
         paths = [row[0] for kind in ("PART", "REF", "PORT", "ITEM", "EDGE") for row in records.get(kind, [])]
         self.assertTrue(paths)
         self.assertEqual([path for path in paths if path != "context" and not path.startswith("context.")], [])

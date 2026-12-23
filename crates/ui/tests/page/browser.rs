@@ -1,10 +1,11 @@
 //! The PC's Edge without a window, worked over its DevTools protocol: one browser for each test,
 //! reached by a WebSocket client of RFC 6455 written here, since the crate has no client of its own.
 //!
-//! The browser is found at WSTX_BROWSER, else where Edge stands on Windows. It keeps its profile in
-//! a directory of the test's own, and its temporary files in a folder of that directory; both go
-//! with the test. It runs in a Job Object that ends it with the test, also where the test fails or
-//! panics, and with the test process, also where that ends without unwinding (a time limit, a kill).
+//! The browser is found at WSJT_RUST_BROWSER, else where Edge stands on Windows. It keeps its
+//! profile in a directory of the test's own, and its temporary files in a folder of that directory;
+//! both go with the test. It runs in a Job Object that ends it with the test, also where the test
+//! fails or panics, and with the test process, also where that ends without unwinding (a time
+//! limit, a kill).
 //!
 //! At most AT_ONCE browsers run in the test process at once: a test waits for its turn before it
 //! starts its browser, and gives the turn back once every process of its browser has ended.
@@ -32,7 +33,7 @@ use windows_sys::Win32::System::JobObjects::{
 use windows_sys::Win32::System::Threading::{
     OpenThread, ResumeThread, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
 };
-use wstx_settings::Json;
+use wsjt_rust_settings::Json;
 
 /// How long a test waits for the browser before it gives up: a guard against a hang, no promise.
 pub const HANGS: Duration = Duration::from_secs(20);
@@ -76,13 +77,13 @@ impl Drop for Turn {
 
 /// The browser's program.
 fn program() -> PathBuf {
-    if let Some(given) = env::var_os("WSTX_BROWSER") {
+    if let Some(given) = env::var_os("WSJT_RUST_BROWSER") {
         return PathBuf::from(given);
     }
     EDGE.iter()
         .map(PathBuf::from)
         .find(|path| path.is_file())
-        .expect("Edge, or the browser WSTX_BROWSER names, on this PC")
+        .expect("Edge, or the browser WSJT_RUST_BROWSER names, on this PC")
 }
 
 /// A directory of the test's own, removed when it is dropped.
@@ -92,7 +93,10 @@ impl OwnDirectory {
     pub fn new(name: &str) -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let count = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = env::temp_dir().join(format!("wstx-ui-{name}-{}-{count}", std::process::id()));
+        let path = env::temp_dir().join(format!(
+            "wsjt-rust-ui-{name}-{}-{count}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).expect("a directory of the test's own");
         OwnDirectory(path)

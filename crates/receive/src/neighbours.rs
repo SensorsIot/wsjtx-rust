@@ -1,7 +1,7 @@
 //! The definitions of the radio controller, the shack time, the QSO and the settings that cross
 //! the ports of Receive.
 
-/// WstxRadioController::AudioBlock.
+/// WsjtRustRadioController::AudioBlock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioBlock {
     /// samples: mono at 12 kHz, full scale 1; at least one.
@@ -14,7 +14,8 @@ pub struct AudioBlock {
     pub new_start: bool,
 }
 
-/// WstxShackTime::ReceiveShackTimePort::currentTimeMs: the shack time, as Unix time in ms (UTC).
+/// WsjtRustShackTime::ReceiveShackTimePort::currentTimeMs: the shack time, as Unix time in ms
+/// (UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CurrentTimeMs(pub i64);
 
@@ -22,21 +23,21 @@ pub struct CurrentTimeMs(pub i64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ClockCorrectionMs(pub i64);
 
-/// WstxShackTime::ClockCorrectionRequest.
+/// WsjtRustShackTime::ClockCorrectionRequest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClockCorrectionRequest {
     /// clockCorrection: the one asked for itself, no difference from the one in force.
     pub clock_correction: ClockCorrectionMs,
 }
 
-/// WstxShackTime::BandTiming.
+/// WsjtRustShackTime::BandTiming.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BandTiming {
     /// evidence.
     pub evidence: TimingEvidence,
 }
 
-/// WstxShackTime::TimingEvidence.
+/// WsjtRustShackTime::TimingEvidence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TimingEvidence {
     /// stationDecoded.
@@ -47,7 +48,7 @@ pub enum TimingEvidence {
     NoEvidence,
 }
 
-/// WstxQSO::QSO::Activity.
+/// WsjtRustQSO::QSO::Activity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Activity {
     /// none.
@@ -68,7 +69,7 @@ pub enum Activity {
     Hound,
 }
 
-/// WstxQSO::PeriodParity.
+/// WsjtRustQSO::PeriodParity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PeriodParity {
     /// even.
@@ -77,7 +78,7 @@ pub enum PeriodParity {
     Odd,
 }
 
-/// WstxQSO::QSOExchange.
+/// WsjtRustQSO::QSOExchange.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct QSOExchange {
     /// exchangeKind.
@@ -88,7 +89,7 @@ pub struct QSOExchange {
     pub numeric_value: Option<i32>,
 }
 
-/// WstxQSO::QSOExchangeKind.
+/// WsjtRustQSO::QSOExchangeKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum QSOExchangeKind {
     /// blank.
@@ -105,7 +106,7 @@ pub enum QSOExchangeKind {
     Serial,
 }
 
-/// WstxSettings::OperatingMode.
+/// WsjtRustSettings::OperatingMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OperatingMode {
     /// ft8.
@@ -114,7 +115,7 @@ pub enum OperatingMode {
     Ft4,
 }
 
-/// WstxSettings::DecodeDepth.
+/// WsjtRustSettings::DecodeDepth.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DecodeDepth {
     /// fast.

@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use wstx_receive as rx;
-use wstx_settings::{Activity, OperatingMode};
-use wstx_shacklog as sl;
-use wstx_shacktime as sh;
+use wsjt_rust_receive as rx;
+use wsjt_rust_settings::{Activity, OperatingMode};
+use wsjt_rust_shacklog as sl;
+use wsjt_rust_shacktime as sh;
 
 use super::folder::TestFolder;
 use super::real::{RealSettings, RealSettingsPort};
@@ -184,7 +184,7 @@ impl sl::ShackSeam for AroundLog {
 }
 
 impl sl::StationReportsSeam for AroundLog {
-    fn station_statuses(&self) -> Vec<wstx_bandpicture::StationStatus> {
+    fn station_statuses(&self) -> Vec<wsjt_rust_bandpicture::StationStatus> {
         Vec::new()
     }
 }

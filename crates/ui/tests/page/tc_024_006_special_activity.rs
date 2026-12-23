@@ -1,7 +1,7 @@
 //! TC-024-006 'The special activity chosen' (CL-111-09), in the controls.
 
 use crate::prelude::*;
-use wstx_settings::{contest_table, Activity};
+use wsjt_rust_settings::{contest_table, Activity};
 
 /// The choice of the activity.
 fn choice() -> String {

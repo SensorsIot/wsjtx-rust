@@ -62,7 +62,7 @@ FILES = {
     }
 }
 ''',
-    STATION_COMMANDS: '''package WstxStationCommands {
+    STATION_COMMANDS: '''package WsjtRustStationCommands {
     private import ScalarValues::*;
     item def Halt {
         doc /* The emergency stop. */
@@ -126,7 +126,7 @@ FILES = {
     }
 }
 ''',
-    "frontend/OperatorInteraction.sysml": '''package WstxOperatorInteraction {
+    "frontend/OperatorInteraction.sysml": '''package WsjtRustOperatorInteraction {
     private import ScalarValues::*;
     item def Gesture { attribute key : String; }
     item def Screen { attribute text : String; }
@@ -140,7 +140,7 @@ FILES = {
     }
 }
 ''',
-    "radio/Cat.sysml": '''package WstxCat {
+    "radio/Cat.sysml": '''package WsjtRustCat {
     private import ScalarValues::*;
     item def CatFrame { attribute bytes : String; }
     port def CatPort {
@@ -152,7 +152,7 @@ FILES = {
     }
 }
 ''',
-    "radio/RadioProperties.sysml": '''package WstxRadioProperties {
+    "radio/RadioProperties.sysml": '''package WsjtRustRadioProperties {
     private import ScalarValues::*;
     part def Radio {
         doc /* A transceiver. */
@@ -160,9 +160,9 @@ FILES = {
     }
 }
 ''',
-    SUPERVISOR: '''package WstxSupervisorPart {
-    private import WstxStationCommands::StationOperations;
-    private import WstxStationCommands::AgentOperations;
+    SUPERVISOR: '''package WsjtRustSupervisorPart {
+    private import WsjtRustStationCommands::StationOperations;
+    private import WsjtRustStationCommands::AgentOperations;
     private import WstxReceiveControl::JobPort;
     part def Supervisor {
         port webOperations : ~StationOperations;
@@ -171,31 +171,31 @@ FILES = {
     }
 }
 ''',
-    "web/Web.sysml": '''package WstxWebPart {
+    "web/Web.sysml": '''package WsjtRustWebPart {
     private import WstxStationLink::StationLinkPort;
-    private import WstxStationCommands::StationOperations;
+    private import WsjtRustStationCommands::StationOperations;
     part def WebAdapter {
         port client : ~StationLinkPort;
         port supervisor : StationOperations;
     }
 }
 ''',
-    MCP: '''package WstxMcpPart {
-    private import WstxStationCommands::AgentOperations;
+    MCP: '''package WsjtRustMcpPart {
+    private import WsjtRustStationCommands::AgentOperations;
     part def McpAdapter {
         port supervisor : AgentOperations;
     }
 }
 ''',
-    RECEIVE: '''package WstxReceivePart {
+    RECEIVE: '''package WsjtRustReceivePart {
     private import WstxReceiveControl::JobPort;
     part def ReceiveService {
         port jobs : ~JobPort;
     }
 }
 ''',
-    RADIO_CONTROL: '''package WstxRadioControlPart {
-    private import WstxCat::CatPort;
+    RADIO_CONTROL: '''package WsjtRustRadioControlPart {
+    private import WsjtRustCat::CatPort;
     part def RadioControlInterface {
         doc /* The radio control part. */
     }
@@ -204,7 +204,7 @@ FILES = {
     }
 }
 ''',
-    "audio/Audio.sysml": '''package WstxAudioPart {
+    "audio/Audio.sysml": '''package WsjtRustAudioPart {
     part def AudioInterface {
         doc /* The audio part. */
     }
@@ -213,112 +213,112 @@ FILES = {
     }
 }
 ''',
-    "profile/Profile.sysml": '''package WstxProfilePart {
+    "profile/Profile.sysml": '''package WsjtRustProfilePart {
     part def PersistedProfile {
         doc /* The PersistedProfile part. */
     }
 }
 ''',
-    "modes/Modes.sysml": '''package WstxModesPart {
+    "modes/Modes.sysml": '''package WsjtRustModesPart {
     part def ModeFunctions {
         doc /* The ModeFunctions part. */
     }
 }
 ''',
-    "clock/Clock.sysml": '''package WstxClockPart {
+    "clock/Clock.sysml": '''package WsjtRustClockPart {
     part def ClockService {
         doc /* The ClockService part. */
     }
 }
 ''',
-    "tx/Transmit.sysml": '''package WstxTransmitPart {
+    "tx/Transmit.sysml": '''package WsjtRustTransmitPart {
     part def TransmitService {
         doc /* The TransmitService part. */
     }
 }
 ''',
-    "structure/Operating.sysml": '''package WstxOperatingPart {
+    "structure/Operating.sysml": '''package WsjtRustOperatingPart {
     part def OperatingService {
         doc /* The OperatingService part. */
     }
 }
 ''',
-    "ranking/Ranking.sysml": '''package WstxRankingPart {
+    "ranking/Ranking.sysml": '''package WsjtRustRankingPart {
     part def RankingService {
         doc /* The RankingService part. */
     }
 }
 ''',
-    "auto/Auto.sysml": '''package WstxAutoPart {
+    "auto/Auto.sysml": '''package WsjtRustAutoPart {
     part def AutoService {
         doc /* The AutoService part. */
     }
 }
 ''',
-    "qso/Qso.sysml": '''package WstxQsoPart {
+    "qso/Qso.sysml": '''package WsjtRustQsoPart {
     part def QsoService {
         doc /* The QsoService part. */
     }
 }
 ''',
-    "log/Log.sysml": '''package WstxLogPart {
+    "log/Log.sysml": '''package WsjtRustLogPart {
     part def LogService {
         doc /* The LogService part. */
     }
 }
 ''',
-    "spots/Spots.sysml": '''package WstxSpotsPart {
+    "spots/Spots.sysml": '''package WsjtRustSpotsPart {
     part def SpotsService {
         doc /* The SpotsService part. */
     }
 }
 ''',
-    "udp/Udp.sysml": '''package WstxUdpPart {
+    "udp/Udp.sysml": '''package WsjtRustUdpPart {
     part def UdpService {
         doc /* The UdpService part. */
     }
 }
 ''',
-    "flex/FlexAdapter.sysml": '''package WstxFlexAdapterPart {
+    "flex/FlexAdapter.sysml": '''package WsjtRustFlexAdapterPart {
     part def FlexAdapter {
         doc /* The FlexAdapter part. */
     }
 }
 ''',
-    BROWSER: '''package WstxBrowserClientPart {
+    BROWSER: '''package WsjtRustBrowserClientPart {
     private import WstxStationLink::StationLinkPort;
-    private import WstxOperatorInteraction::OperatorInteractionPort;
+    private import WsjtRustOperatorInteraction::OperatorInteractionPort;
     part def BrowserClient {
         port station : StationLinkPort;
         port operator : OperatorInteractionPort;
     }
 }
 ''',
-    SHACK: '''package WstxShack {
-    private import WstxBrowserClientPart::BrowserClient;
-    private import WstxSupervisorPart::Supervisor;
-    private import WstxWebPart::WebAdapter;
-    private import WstxMcpPart::McpAdapter;
-    private import WstxProfilePart::PersistedProfile;
-    private import WstxReceivePart::ReceiveService;
-    private import WstxModesPart::ModeFunctions;
-    private import WstxClockPart::ClockService;
-    private import WstxTransmitPart::TransmitService;
-    private import WstxOperatingPart::OperatingService;
-    private import WstxRankingPart::RankingService;
-    private import WstxAutoPart::AutoService;
-    private import WstxQsoPart::QsoService;
-    private import WstxLogPart::LogService;
-    private import WstxSpotsPart::SpotsService;
-    private import WstxUdpPart::UdpService;
-    private import WstxAudioPart::AudioInterface;
-    private import WstxAudioPart::AudioDeviceAdapter;
-    private import WstxRadioControlPart::RadioControlInterface;
-    private import WstxRadioControlPart::CatAdapter;
-    private import WstxFlexAdapterPart::FlexAdapter;
+    SHACK: '''package WsjtRustShack {
+    private import WsjtRustBrowserClientPart::BrowserClient;
+    private import WsjtRustSupervisorPart::Supervisor;
+    private import WsjtRustWebPart::WebAdapter;
+    private import WsjtRustMcpPart::McpAdapter;
+    private import WsjtRustProfilePart::PersistedProfile;
+    private import WsjtRustReceivePart::ReceiveService;
+    private import WsjtRustModesPart::ModeFunctions;
+    private import WsjtRustClockPart::ClockService;
+    private import WsjtRustTransmitPart::TransmitService;
+    private import WsjtRustOperatingPart::OperatingService;
+    private import WsjtRustRankingPart::RankingService;
+    private import WsjtRustAutoPart::AutoService;
+    private import WsjtRustQsoPart::QsoService;
+    private import WsjtRustLogPart::LogService;
+    private import WsjtRustSpotsPart::SpotsService;
+    private import WsjtRustUdpPart::UdpService;
+    private import WsjtRustAudioPart::AudioInterface;
+    private import WsjtRustAudioPart::AudioDeviceAdapter;
+    private import WsjtRustRadioControlPart::RadioControlInterface;
+    private import WsjtRustRadioControlPart::CatAdapter;
+    private import WsjtRustFlexAdapterPart::FlexAdapter;
     private import WstxStationLink::StationLink;
-    private import WstxStationCommands::StationCommands;
-    private import WstxStationCommands::AgentCommands;
+    private import WsjtRustStationCommands::StationCommands;
+    private import WsjtRustStationCommands::AgentCommands;
     private import WstxReceiveControl::ReceiveControl;
 
     part def Shack {
@@ -362,13 +362,13 @@ FILES = {
     }
 }
 ''',
-    CONTEXT: '''package WstxContext {
-    private import WstxShack::Shack;
-    private import WstxRadioProperties::Radio;
-    private import WstxOperatorInteraction::OperatorInteractionPort;
-    private import WstxOperatorInteraction::OperatorInteraction;
-    private import WstxCat::CatPort;
-    private import WstxCat::Cat;
+    CONTEXT: '''package WsjtRustContext {
+    private import WsjtRustShack::Shack;
+    private import WsjtRustRadioProperties::Radio;
+    private import WsjtRustOperatorInteraction::OperatorInteractionPort;
+    private import WsjtRustOperatorInteraction::OperatorInteraction;
+    private import WsjtRustCat::CatPort;
+    private import WsjtRustCat::Cat;
 
     part def ShackContext {
         part shack : Shack;
@@ -399,47 +399,47 @@ FILES = {
 STATIONS = "context.shack.stations"
 BACKEND = STATIONS + ".backend"
 PARTS = {
-    "context.shack": ("WstxShack::Shack", "1..1"),
+    "context.shack": ("WsjtRustShack::Shack", "1..1"),
     "context.operator": ("Parts::Part", "1..1"),
-    "context.catRadio": ("WstxRadioProperties::Radio", "1..1"),
-    STATIONS: ("WstxShack::Station", "0..*"),
-    STATIONS + ".frontend": ("WstxShack::Frontend", "1..1"),
-    STATIONS + ".frontend.browsers": ("WstxBrowserClientPart::BrowserClient", "0..*"),
-    BACKEND: ("WstxShack::Backend", "1..1"),
-    BACKEND + ".supervisor": ("WstxSupervisorPart::Supervisor", "1..1"),
-    BACKEND + ".web": ("WstxWebPart::WebAdapter", "1..1"),
-    BACKEND + ".mcp": ("WstxMcpPart::McpAdapter", "1..1"),
-    BACKEND + ".profile": ("WstxProfilePart::PersistedProfile", "1..1"),
-    BACKEND + ".receive": ("WstxReceivePart::ReceiveService", "1..1"),
-    BACKEND + ".modes": ("WstxModesPart::ModeFunctions", "1..1"),
-    BACKEND + ".clock": ("WstxClockPart::ClockService", "1..1"),
-    BACKEND + ".transmit": ("WstxTransmitPart::TransmitService", "1..1"),
-    BACKEND + ".operating": ("WstxOperatingPart::OperatingService", "1..1"),
-    BACKEND + ".operating.ranking": ("WstxRankingPart::RankingService", "1..1"),
-    BACKEND + ".operating.auto": ("WstxAutoPart::AutoService", "1..1"),
-    BACKEND + ".operating.qso": ("WstxQsoPart::QsoService", "1..1"),
-    BACKEND + ".log": ("WstxLogPart::LogService", "1..1"),
-    BACKEND + ".spots": ("WstxSpotsPart::SpotsService", "1..1"),
-    BACKEND + ".udp": ("WstxUdpPart::UdpService", "1..1"),
-    BACKEND + ".audio": ("WstxAudioPart::AudioInterface", "1..1"),
-    BACKEND + ".radioControl": ("WstxRadioControlPart::RadioControlInterface", "1..1"),
-    BACKEND + ".flexAdapter": ("WstxFlexAdapterPart::FlexAdapter", "0..1"),
-    BACKEND + ".audioAdapter": ("WstxAudioPart::AudioDeviceAdapter", "1..1"),
-    BACKEND + ".catAdapter": ("WstxRadioControlPart::CatAdapter", "1..1"),
+    "context.catRadio": ("WsjtRustRadioProperties::Radio", "1..1"),
+    STATIONS: ("WsjtRustShack::Station", "0..*"),
+    STATIONS + ".frontend": ("WsjtRustShack::Frontend", "1..1"),
+    STATIONS + ".frontend.browsers": ("WsjtRustBrowserClientPart::BrowserClient", "0..*"),
+    BACKEND: ("WsjtRustShack::Backend", "1..1"),
+    BACKEND + ".supervisor": ("WsjtRustSupervisorPart::Supervisor", "1..1"),
+    BACKEND + ".web": ("WsjtRustWebPart::WebAdapter", "1..1"),
+    BACKEND + ".mcp": ("WsjtRustMcpPart::McpAdapter", "1..1"),
+    BACKEND + ".profile": ("WsjtRustProfilePart::PersistedProfile", "1..1"),
+    BACKEND + ".receive": ("WsjtRustReceivePart::ReceiveService", "1..1"),
+    BACKEND + ".modes": ("WsjtRustModesPart::ModeFunctions", "1..1"),
+    BACKEND + ".clock": ("WsjtRustClockPart::ClockService", "1..1"),
+    BACKEND + ".transmit": ("WsjtRustTransmitPart::TransmitService", "1..1"),
+    BACKEND + ".operating": ("WsjtRustOperatingPart::OperatingService", "1..1"),
+    BACKEND + ".operating.ranking": ("WsjtRustRankingPart::RankingService", "1..1"),
+    BACKEND + ".operating.auto": ("WsjtRustAutoPart::AutoService", "1..1"),
+    BACKEND + ".operating.qso": ("WsjtRustQsoPart::QsoService", "1..1"),
+    BACKEND + ".log": ("WsjtRustLogPart::LogService", "1..1"),
+    BACKEND + ".spots": ("WsjtRustSpotsPart::SpotsService", "1..1"),
+    BACKEND + ".udp": ("WsjtRustUdpPart::UdpService", "1..1"),
+    BACKEND + ".audio": ("WsjtRustAudioPart::AudioInterface", "1..1"),
+    BACKEND + ".radioControl": ("WsjtRustRadioControlPart::RadioControlInterface", "1..1"),
+    BACKEND + ".flexAdapter": ("WsjtRustFlexAdapterPart::FlexAdapter", "0..1"),
+    BACKEND + ".audioAdapter": ("WsjtRustAudioPart::AudioDeviceAdapter", "1..1"),
+    BACKEND + ".catAdapter": ("WsjtRustRadioControlPart::CatAdapter", "1..1"),
 }
 PORTS = {
-    "context.operator.link": "~WstxOperatorInteraction::OperatorInteractionPort",
-    "context.catRadio.link": "~WstxCat::CatPort",
+    "context.operator.link": "~WsjtRustOperatorInteraction::OperatorInteractionPort",
+    "context.catRadio.link": "~WsjtRustCat::CatPort",
     STATIONS + ".frontend.browsers.station": "WstxStationLink::StationLinkPort",
-    STATIONS + ".frontend.browsers.operator": "WstxOperatorInteraction::OperatorInteractionPort",
+    STATIONS + ".frontend.browsers.operator": "WsjtRustOperatorInteraction::OperatorInteractionPort",
     BACKEND + ".web.client": "~WstxStationLink::StationLinkPort",
-    BACKEND + ".web.supervisor": "WstxStationCommands::StationOperations",
-    BACKEND + ".mcp.supervisor": "WstxStationCommands::AgentOperations",
-    BACKEND + ".supervisor.webOperations": "~WstxStationCommands::StationOperations",
-    BACKEND + ".supervisor.mcpOperations": "~WstxStationCommands::AgentOperations",
+    BACKEND + ".web.supervisor": "WsjtRustStationCommands::StationOperations",
+    BACKEND + ".mcp.supervisor": "WsjtRustStationCommands::AgentOperations",
+    BACKEND + ".supervisor.webOperations": "~WsjtRustStationCommands::StationOperations",
+    BACKEND + ".supervisor.mcpOperations": "~WsjtRustStationCommands::AgentOperations",
     BACKEND + ".supervisor.receive": "WstxReceiveControl::JobPort",
     BACKEND + ".receive.jobs": "~WstxReceiveControl::JobPort",
-    BACKEND + ".catAdapter.radio": "WstxCat::CatPort",
+    BACKEND + ".catAdapter.radio": "WsjtRustCat::CatPort",
 }
 # Connections by owner path, written by hand from the interfaces of Shack and Context.
 CONNECTIONS = {
@@ -482,7 +482,7 @@ STATES = {
                              "        interface spareJobs : ReceiveControl\n"
                              "            connect backend.supervisor.receive to backend.receive.jobs;\n"),),
     "second deployment": ((CONTEXT, CONTEXT_PART, CONTEXT_PART + "    part spareContext : ShackContext;\n"),),
-    "view part": ((CONTEXT, EXPOSE, EXPOSE + "        part inventedStation : WstxShack::Station;\n"),),
+    "view part": ((CONTEXT, EXPOSE, EXPOSE + "        part inventedStation : WsjtRustShack::Station;\n"),),
 }
 
 
@@ -597,7 +597,7 @@ class ArchitectureIntegrityTests(unittest.TestCase):
         self.assertEqual(lines[-1], "Architecture oracle written: 27 parts, 0 references, 6 contracts, 12 ports, "
                                     "6 connections, 0 bindings")
         written = self.oracle()
-        self.assertEqual(written["root"], "WstxContext::context")
+        self.assertEqual(written["root"], "WsjtRustContext::context")
         self.assertEqual(written["about"], tool.ORACLE_ABOUT)
         self.assertEqual({path: (entry["type"], entry["population"]) for path, entry in written["parts"].items()}, PARTS)
         self.assertEqual(written["ports"], PORTS)
@@ -736,17 +736,17 @@ class ArchitectureIntegrityTests(unittest.TestCase):
         StationCommand stands in the oracle with both types joined by `,` and the comparison
         passes; a type list with an empty or unqualified name, a space or another shape is
         refused whole."""
-        operations = "WstxStationCommands::StationOperations"
+        operations = "WsjtRustStationCommands::StationOperations"
         written = self.oracle()
         self.assertEqual(written["contracts"][operations]["items"]["halt"],
-                         ["out", "WstxStationCommands::Halt,WstxStationCommands::StationCommand"])
+                         ["out", "WsjtRustStationCommands::Halt,WsjtRustStationCommands::StationCommand"])
         self.assertEqual(self.judge(self.inventory("base"), written), COUNTS)
-        malformed = {"trailing comma": "WstxStationCommands::Halt,",
-                     "leading comma": ",WstxStationCommands::Halt",
-                     "empty between": "WstxStationCommands::Halt,,WstxStationCommands::StationCommand",
-                     "space": "WstxStationCommands::Halt, WstxStationCommands::StationCommand",
-                     "unqualified": "WstxStationCommands::Halt,StationCommand",
-                     "a list": ["WstxStationCommands::Halt", "WstxStationCommands::StationCommand"]}
+        malformed = {"trailing comma": "WsjtRustStationCommands::Halt,",
+                     "leading comma": ",WsjtRustStationCommands::Halt",
+                     "empty between": "WsjtRustStationCommands::Halt,,WsjtRustStationCommands::StationCommand",
+                     "space": "WsjtRustStationCommands::Halt, WsjtRustStationCommands::StationCommand",
+                     "unqualified": "WsjtRustStationCommands::Halt,StationCommand",
+                     "a list": ["WsjtRustStationCommands::Halt", "WsjtRustStationCommands::StationCommand"]}
         for name, typed in malformed.items():
             with self.subTest(case=name):
                 oracle = self.oracle()

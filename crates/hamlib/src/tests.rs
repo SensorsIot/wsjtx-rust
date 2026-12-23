@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, Meter, RadioAbility,
     RadioMode, RigModel, Sideband,
 };

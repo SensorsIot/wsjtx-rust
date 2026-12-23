@@ -11,10 +11,10 @@ mod common;
 use common::ipfix::{self, Receiver, Report, Sender};
 use common::*;
 use std::net::{SocketAddr, UdpSocket};
-use wstx_bandpicture::reception_report::*;
-use wstx_bandpicture::reception_report_limits::*;
-use wstx_bandpicture::reception_report_link::*;
-use wstx_bandpicture::*;
+use wsjt_rust_bandpicture::reception_report::*;
+use wsjt_rust_bandpicture::reception_report_limits::*;
+use wsjt_rust_bandpicture::reception_report_link::*;
+use wsjt_rust_bandpicture::*;
 
 const SEND_MS: i64 = SEND_SECONDS * 1000;
 const T0_S: i64 = T0 / 1000;
@@ -180,7 +180,7 @@ fn stations_decoded_go_to_the_collector_at_the_first_send_moment() {
         Receiver {
             callsign: SHACK.into(),
             grid: "JN37VL".into(),
-            software: format!("{DECODING_SOFTWARE_NAME} {PROGRAM_VERSION}"),
+            software: format!("wsjt-rust {PROGRAM_VERSION}"),
             antenna: ANTENNA_INFORMATION.into(),
             rig: "IC-7300".into(),
         }

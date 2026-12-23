@@ -5,7 +5,7 @@
 //! program is given COM3 alone as its serial ports and the radio's USB Audio CODEC as the band's
 //! input and output. It keys nothing: Auto stays off and Hold Tx on, no CQ and no Tune is given.
 //! It lets four FT8 periods on 20 m pass and prints each decode, so that the run can be compared
-//! with another receiver (the principal's WSJT-X `WSTX-Comparison`).
+//! with another receiver (the principal's WSJT-X).
 //!
 //! DeviceFeedback: the radio's own answers - those the program's Hamlib got (dial, RadioMode,
 //! transmitting) and those the test reads itself on COM3 before and after the program. The dial,
@@ -15,10 +15,10 @@
 //! Nothing reaches the network: no logbook but the program's own in the test's folder, no logger
 //! over UDP, no Club Log, no PSK Reporter, no LoTW.
 //!
-//! The radio's CI-V rate is `WSTX_TEST_RADIO_BAUD` (115200 when unset; the principal's IC-7300
-//! answers at 9600), set before the command with `$env:WSTX_TEST_RADIO_BAUD = '9600'`.
+//! The radio's CI-V rate is `WSJT_RUST_TEST_RADIO_BAUD` (115200 when unset; the principal's IC-7300
+//! answers at 9600), set before the command with `$env:WSJT_RUST_TEST_RADIO_BAUD = '9600'`.
 //!
-//! The suite `shack-simulator` runs every ignored test of wstx-shack; without the variables of
+//! The suite `shack-simulator` runs every ignored test of wsjt-rust-shack; without the variables of
 //! the IC-7300 this test opens no port and only says that it was skipped.
 
 use std::panic::{self, AssertUnwindSafe};
@@ -29,13 +29,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     ChooseBand, ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, RadioMode,
 };
-use wstx_settings::StationLetter::A;
-use wstx_settings::{OperatingMode, RadioKind, SettingChange};
-use wstx_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
-use wstx_ui::{
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
+use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
+use wsjt_rust_ui::{
     ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, StationAct, StationItem,
     StationValue, StationValueName,
 };
@@ -49,22 +49,22 @@ use crate::common::TestFolder;
 /// The real IC-7300: its serial port, the variable of its CI-V rate with the rate where it is
 /// unset, and its name in Hamlib's list.
 const PORT: &str = "COM3";
-const BAUD: &str = "WSTX_TEST_RADIO_BAUD";
+const BAUD: &str = "WSJT_RUST_TEST_RADIO_BAUD";
 const DEFAULT_BAUD: i64 = 115_200;
 const MANUFACTURER: &str = "Icom";
 const MODEL: &str = "IC-7300";
 
 /// The variables of the run: the folder the live run writes below, and the AudioEndpoint ids of
 /// the IC-7300's USB Audio CODEC.
-const LIVE_FOLDER: &str = "WSTX_TEST_LIVE_FOLDER";
-const RECORD: &str = "WSTX_TEST_IC7300_RECORD";
-const PLAY: &str = "WSTX_TEST_IC7300_PLAY";
+const LIVE_FOLDER: &str = "WSJT_RUST_TEST_LIVE_FOLDER";
+const RECORD: &str = "WSJT_RUST_TEST_IC7300_RECORD";
+const PLAY: &str = "WSJT_RUST_TEST_IC7300_PLAY";
 
 const PREPARE: &str = "inconclusive: prepare, under the reservation IC-7300 and with the \
-    principal present, the IC-7300 switched on at COM3 (CI-V at WSTX_TEST_RADIO_BAUD baud, 115200 \
-    when unset), nothing else holding COM3, and the variables WSTX_TEST_LIVE_FOLDER (an existing folder the live run may write \
-    below), WSTX_TEST_IC7300_RECORD (the capture AudioEndpoint id of its USB Audio CODEC) and \
-    WSTX_TEST_IC7300_PLAY (its render AudioEndpoint id)";
+    principal present, the IC-7300 switched on at COM3 (CI-V at WSJT_RUST_TEST_RADIO_BAUD baud, 115200 \
+    when unset), nothing else holding COM3, and the variables WSJT_RUST_TEST_LIVE_FOLDER (an existing folder the live run may write \
+    below), WSJT_RUST_TEST_IC7300_RECORD (the capture AudioEndpoint id of its USB Audio CODEC) and \
+    WSJT_RUST_TEST_IC7300_PLAY (its render AudioEndpoint id)";
 
 /// The periods the test lets pass.
 const PERIODS: i64 = 4;
@@ -101,7 +101,7 @@ fn prepared() -> Option<(PathBuf, String, String)> {
     Some((folder, missing(record, RECORD), missing(play, PLAY)))
 }
 
-/// The radio's CI-V rate in baud: `WSTX_TEST_RADIO_BAUD`, DEFAULT_BAUD when unset.
+/// The radio's CI-V rate in baud: `WSJT_RUST_TEST_RADIO_BAUD`, DEFAULT_BAUD when unset.
 fn serial_rate() -> i64 {
     match std::env::var(BAUD) {
         Ok(rate) => rate
@@ -140,7 +140,7 @@ struct OwnLink(Box<dyn HamlibSeam>);
 
 impl OwnLink {
     fn open() -> OwnLink {
-        let mut hamlib: Box<dyn HamlibSeam> = Box::new(wstx_hamlib::LinkedHamlib::new());
+        let mut hamlib: Box<dyn HamlibSeam> = Box::new(wsjt_rust_hamlib::LinkedHamlib::new());
         let rig = hamlib
             .rigs()
             .into_iter()
@@ -522,7 +522,7 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
 // Proves: TC-005-008-P
 // Factor: radioKind=cat
 #[test]
-#[ignore = "needs the real IC-7300 at COM3 and the principal; skipped without WSTX_TEST_IC7300_*"]
+#[ignore = "needs the real IC-7300 at COM3 and the principal; skipped without WSJT_RUST_TEST_IC7300_*"]
 fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     let Some((live_folder, record_from, play_to)) = prepared() else {
         println!("skipped: not the real IC-7300's run (no {LIVE_FOLDER}, {RECORD}, {PLAY}); COM3 untouched");
@@ -553,7 +553,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     put_settings(&directory, settings);
 
     let on = on_the_pc_at(PORT, directory, folder.join("shack.lock"), || {
-        Box::new(wstx_hamlib::LinkedHamlib::new())
+        Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
     let ends = Arc::clone(&on.hamlib_ends);
     let session_ends = Arc::clone(&on.pc_session_ends);

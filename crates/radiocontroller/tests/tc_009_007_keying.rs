@@ -5,13 +5,13 @@ mod common;
 
 use common::radio::{Does, X};
 use common::{Setup, World, A, B, STEP_MS};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     keying_limits, ExchangeFailure, FlexCommand, HaltCause, HamlibExchange, RadioAbility,
     RadioNotReady,
 };
-use wstx_transmit::TransmitterNeed::ForQso;
-use wstx_transmit::TransmitterRefusal::RadioNotReady as NotReady;
-use wstx_transmit::TransmitterUse::{ForMessage, ForTune};
+use wsjt_rust_transmit::TransmitterNeed::ForQso;
+use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
+use wsjt_rust_transmit::TransmitterUse::{ForMessage, ForTune};
 
 const SETTLE_MS: i64 = keying_limits::SWITCH_SETTLE_MS;
 const MAX_MS: i64 = keying_limits::SWITCH_MAX_MS;

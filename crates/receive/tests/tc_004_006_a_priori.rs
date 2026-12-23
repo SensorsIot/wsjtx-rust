@@ -9,11 +9,11 @@ mod common;
 use common::apriori::{reference, Reference, TX_HZ};
 use common::signal::*;
 use common::*;
-use wstx_receive::decoder_run_schedule::FT8_STALL_MS;
-use wstx_receive::DecoderPoint::{BeforeEnd, MessageGiven};
-use wstx_receive::FT8DecoderRun::{Final, First};
-use wstx_receive::OperatingMode::Ft4;
-use wstx_receive::{APrioriContext, Activity, DecodedMessage, SetRxOffset};
+use wsjt_rust_receive::decoder_run_schedule::FT8_STALL_MS;
+use wsjt_rust_receive::DecoderPoint::{BeforeEnd, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{Final, First};
+use wsjt_rust_receive::OperatingMode::Ft4;
+use wsjt_rust_receive::{APrioriContext, Activity, DecodedMessage, SetRxOffset};
 
 const P: i64 = 15_000;
 
