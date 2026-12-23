@@ -275,25 +275,35 @@ package WsjtRustShackLogRequirements {
             enum selectionChanged;
         }
         enum def KeptAtStart {
+            doc /* The file of the present callsign log at the start, and no other file. */
             enum present {
-                doc /* The log file stands in the runDirectory as the shack log keeps it. */
+                doc /* It stands in the runDirectory as the shack log keeps it. */
             }
-            enum noLogFile; enum readError;
+            enum noLogFile {
+                doc /* It does not stand there: the shack log creates it at the start, without a
+                       record of its own. */
+            }
+            enum readError {
+                doc /* It stands there and cannot be used: the start ends, and unusableLogFile names
+                       it. */
+            }
         }
         enum def FileLocked {
-            doc /* How long another program has the file locked when the read at the start meets
-                   it. */
+            doc /* How long another program has the file of the present callsign log locked when the
+                   read at the start meets it. */
             enum never; enum withinWait; enum outlastsWait;
         }
         enum def CallsignAtNextStart {
-            doc /* The settings' callsign at a second start, with a QSO logged in each run. */
+            doc /* The settings' callsign at a second start, with a QSO logged in each run whose
+                   start no readError ended. */
             enum same;
             enum another {
-                doc /* The records given and the export are those of the new callsign, in a file of
-                       their own; the file of the first callsign is as it was. */
+                doc /* The callsign of the other callsign log at the start: the records given and
+                       the export are those that log had and the QSO logged under it; the file of
+                       the first callsign is as it was. */
             }
             enum withAddition {
-                doc /* The same callsign with "/P": it is another callsign. */
+                doc /* The same callsign with "/P": it is another callsign, one without a file. */
             }
             enum backToFirst {
                 doc /* A third start with the first callsign after a second with another: the
@@ -301,22 +311,21 @@ package WsjtRustShackLogRequirements {
                        later QSO behind them. */
             }
         }
-        enum def FilesAtStart {
-            enum ofCallsignLogs {
-                doc /* The files of two callsign logs, one of them the present one. */
-            }
-            enum withoutCallsign {
-                doc /* The log file without a callsign, with a record that names the present
-                       callsign, one that names another and one that names none. */
-            }
-            enum noneOfPresent {
-                doc /* The file of another callsign log and none of the present one: it is created
-                       at the start, without a record; its run: keptAtStart noLogFile. */
+        enum def OtherFilesAtStart {
+            doc /* What stands in the runDirectory beside the file of the present callsign log. */
+            enum otherCallsignLog {
+                doc /* The file of one other callsign log, as the shack log keeps it. */
             }
             enum otherDamaged {
-                doc /* The files of two callsign logs, that of the other callsign damaged: the
-                       start goes on, unreadableCallsignLogs gives its path, and the file is as it
-                       was. */
+                doc /* That file, damaged: the start goes on, unreadableCallsignLogs gives its path,
+                       and the file is as it was. */
+            }
+            enum withoutCallsign {
+                doc /* The log file without a callsign and no file of any callsign log, as at the
+                       first start that keeps a log for each callsign; its records name the present
+                       callsign, another one and none. They go into the logs of both callsigns,
+                       logFileRead is recordsRead, and the file is kept aside; its run: keptAtStart
+                       noLogFile. */
             }
         }
         in logUse : LogUse default LogUse::readByRanking {
@@ -326,7 +335,7 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.settingsPort.contestSelectedAt; ref :> shackLog.contestSelections; }
         in keptAtStart : KeptAtStart default KeptAtStart::present {
             ref :> shackLog.records; ref :> shackLog.logFileRead;
-            ref :> shackLog.settingsPort.runDirectory; }
+            ref :> shackLog.unusableLogFile; ref :> shackLog.settingsPort.runDirectory; }
         in fileLocked : FileLocked default FileLocked::never {
             ref :> shackLog.logFileRead; ref :> shackLog.logLimits; }
         in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
@@ -334,12 +343,10 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.settingsPort.callsign; ref :> shackLog.callsignLogs;
             ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
             ref :> shackLog.completedQSOPort.completedQSO; }
-        in filesAtStart : FilesAtStart default FilesAtStart::ofCallsignLogs {
+        in otherFilesAtStart : OtherFilesAtStart default OtherFilesAtStart::otherCallsignLog {
             ref :> shackLog.callsignLogs; ref :> shackLog.logFileRead;
             ref :> shackLog.unreadableCallsignLogs;
             ref :> shackLog.settingsPort.runDirectory; ref :> shackLog.settingsPort.callsign; }
-        assert constraint filePresentAtStart {
-            filesAtStart != FilesAtStart::noneOfPresent or keptAtStart == KeptAtStart::noLogFile }
         objective { verify 'CL-010-23'; verify 'CL-010-37'; verify 'CL-010-38'; }
     }
 

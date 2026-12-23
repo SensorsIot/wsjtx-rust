@@ -218,11 +218,11 @@ package WsjtRustShackRequirements {
              in shutdown does the shack give the shack log its ShackEnds and read whether the
              settings have kept all that was handed to them (saving): a CompletedQSO or a
              StationRecord a station hands over last is logged and kept before the upload to LoTW
-             begins and before the shack ends. The shack
-             gives that it closes (shackClosing) from the confirmed closing on. While the shack
-             closes, another confirmed closing changes nothing but that no new start follows, and
-             an emergency halt, asked or caused, halts nothing more: the transmitter is halted
-             already (life).
+             begins and before the shack ends. The shack gives that it closes (shackClosing) from
+             the moment it begins to close, at a confirmed closing and at a change of its callsign
+             alike. While the shack closes, a confirmed closing changes nothing but that no new
+             start follows, and an emergency halt, asked or caused, halts nothing more: the
+             transmitter is halted already (life).
              The shack waits for the radio link closed (linkClosed), at most
              shackEndLimits::closeWaitMs from its order, of the time that has passed, and not at
              all where linkClosed is true already; and it waits, each with no bound of its own,

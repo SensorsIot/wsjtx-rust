@@ -174,8 +174,7 @@ package WsjtRustShackLog {
     attribute def ShackLogRecord {
         doc /* One QSO of the shack log, as its ADIF fields in the order the shack log writes
                them, each named as ADIF names it and absent while the record has none. A record
-               of a CompletedQSO has the fields the QSO gave ('CL-010-04'); one of a log import
-               keeps what its file says ('CL-010-18'). */
+               of a CompletedQSO has the fields the QSO gave ('CL-010-04'). */
         @FollowsSource {
             reference = "ADIF 3.1.8: the QSO fields of these names; WSJT-X at the behaviour "
                 + "baseline: AdifQso::to_adif (logbook/AdifQso.cpp), the field set and its order";
@@ -248,8 +247,9 @@ package WsjtRustShackLog {
             doc /* The longest wait for a file another program has locked ('CL-010-23'). */
         }
         attribute fieldCharactersMax : Integer = 1024 {
-            doc /* The longest value of a field: a value at the limit is taken, one over is not.
-                   */
+            doc /* The longest value of a field. In the shack's own requests a value at the limit is
+                   taken and one over it is not; what a log import does with a longer value,
+                   'CL-010-18' says. */
         }
         attribute consolidationSeconds : Integer = 120 {
             doc /* The longest time between the starts of two records that count as one QSO in a

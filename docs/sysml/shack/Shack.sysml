@@ -384,7 +384,7 @@ package WsjtRustShack {
             @DiffersFromSource {
                 what = "WSJT-X ends at once when its main window is closed "
                     + "(MainWindow::closeEvent); closing a BrowserPage ends nothing "
-                    + "('CL-005-09'), and the closing asks the operator to confirm first "
+                    + "('CL-005-09'), and the operator's closing asks him to confirm first "
                     + "('CL-010-31'), since it shuts down every station (life).";
             }
             entry; then startup;
@@ -489,15 +489,15 @@ package WsjtRustShack {
     }
 
     item def ShutDownStation {
-        doc /* The shack's order to every station to shut down, given at the confirmed closing: its
+        doc /* The shack's order to every station to shut down, given when the shack closes: its
                transmission and its Tune end at once and its QSO in progress is halted and not
                logged; each stays in shutdown until the shack ends, and the ShackUI shows the
                closing ('CL-010-31'). */
     }
 
     item def ShackEnds {
-        doc /* The shack's order to a part of it to end: the radio controller, at the confirmed
-               closing, releases the transmitter, closes the shack's slices and the radio link; the
+        doc /* The shack's order to a part of it to end, given when the shack closes: the radio
+               controller releases the transmitter, closes the shack's slices and the radio link; the
                shack log, once every station is in shutdown, carries out all that was handed to it
                and then uploads its records not yet sent to LoTW. */
     }

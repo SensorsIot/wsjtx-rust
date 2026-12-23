@@ -32,7 +32,8 @@ package WsjtRustNeeds {
              The stations start by themselves at the program's start, and the radio is connected,
              and connected anew after a change of the radio settings, without an act of the
              operator ('CL-008-04'). The shack ends when the operator confirms its closing in the
-             ShackUI; every station is then shut down.
+             ShackUI; at a change of its callsign it ends by itself and starts again ('FR-039',
+             'CL-005-09'). In both every station is shut down.
              A second start of the program on the same PC ends at once (otherShack); the shack
              that runs goes on. */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
