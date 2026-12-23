@@ -1387,19 +1387,21 @@ package WsjtRustUIRequirements {
         doc /* While settingsPort::settingsQuestion is not none ('CL-005-24'), the ShackUI MUST show
              the question for new settings over the screen on every open page.
              While it is open the question reads 'No settings found in <directory>. Create new
-             settings?', <directory> the path of runDirectory, with two answers, 'Create new
-             settings' and 'Use another directory'.
+             settings?', with two answers, 'Create new settings' and 'Use another directory'.
              'Create new settings' gives the settings one CreateSettings. When it is taken,
              Settings opens at the section shack on the page that gave it, so that the operator
              enters his callsign, his grid locator, his radio and the output power of his bands.
              'Use another directory' shows a field for the path and its confirmation, which gives
-             one SaveShack of settingsDirectory with the revision; an empty path is not given.
+             one SaveShack of settingsDirectory with the revision; an empty path is not given. A
+             path typed and not confirmed is dropped when the question closes or has no answer to
+             give any more.
              A refusal, a failure or no answer (CL-073-01) shows in words in the question, which
-             stays, and not in the result line (CL-010-16).
-             While it is otherDirectoryNamed the question reads 'Settings directory
-             <settingsDirectory> is used from the next start. Stop the server and start it again.'
-             and has no answer to give.
-             In both texts a path that is absent reads 'the default folder'.
+             stays, and not in the result line (CL-010-16); one that comes when the question is
+             gone already, answered on another page, shows in the result line.
+             While it is otherDirectoryNamed the question reads 'Settings directory <directory> is
+             used from the next start. Stop the server and start it again.' and has no answer to
+             give.
+             In both texts <directory> is settingsPort::questionDirectory.
              In both the question offers the closing, 'Stop server' with its own question, where
              the bar offers it (CL-010-31), and an Emergency halt (CL-037-03).
              Only the value closes the question, on every page at once: not Esc (CL-010-08), a
@@ -1434,6 +1436,11 @@ package WsjtRustUIRequirements {
             enum answeredOnOtherPage {
                 doc /* The question goes, and Settings does not open. */
             }
+            enum directoryGivenAfterOtherPageCreated {
+                doc /* The path is confirmed just as another page has created the settings: the
+                       question is gone, the refusal revisionConflict shows in the result line, and
+                       Settings does not open. */
+            }
             enum reloaded;
             enum escPressed { doc /* The question stays, and so does what is behind it. */ }
             enum closingAsked {
@@ -1450,8 +1457,7 @@ package WsjtRustUIRequirements {
         }
         in question : QuestionShown default QuestionShown::open {
             ref :> shackUI.settingsPort.settingsQuestion;
-            ref :> shackUI.settingsPort.runDirectory;
-            ref :> shackUI.settingsPort.settingsDirectory; }
+            ref :> shackUI.settingsPort.questionDirectory; }
         in course : QuestionCourse default QuestionCourse::created {
             ref :> shackUI.settingsPort.createSettings; ref :> shackUI.settingsPort.saveShack;
             ref :> shackUI.settingsPort.settingsFailed;

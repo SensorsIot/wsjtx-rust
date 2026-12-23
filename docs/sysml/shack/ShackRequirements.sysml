@@ -313,6 +313,10 @@ package WsjtRustShackRequirements {
                 doc /* An Emergency halt: every station is given its halt and the question stays;
                        after the CreateSettings the shack is in service. */
             }
+            enum otherDirectoryNamed {
+                doc /* No radio is searched and the shack does not come into service; the confirmed
+                       closing ends it; its run: linkAtEnd missing. */
+            }
         }
         in shackStart : ShackStart default ShackStart::alone {
             ref :> shack.startRefusal; ref :> shack.shackLog.logFileRead; }
@@ -348,7 +352,8 @@ package WsjtRustShackRequirements {
                     or closeAnswer == CloseAnswer::pcEnds) }
         assert constraint neverInService {
             (settingsAsked != SettingsAsked::closedWhileAsked
-                and settingsAsked != SettingsAsked::pcEndsWhileAsked)
+                and settingsAsked != SettingsAsked::pcEndsWhileAsked
+                and settingsAsked != SettingsAsked::otherDirectoryNamed)
                 or (sliceEvent == SliceEvent::noEvent
                     and closedUnconfirmed == ClosedUnconfirmed::nothing
                     and linkAtEnd == LinkAtEnd::missing and not lotwUploading
@@ -381,9 +386,9 @@ package WsjtRustShackRequirements {
              that would transmit by itself.
              At every change, not only at the end, the owner of a kept value gives it to the
              settings, which keep it whole and durably before they answer ('CL-005-02',
-             'CL-039-01'). A change the
-             settings fail ('CL-005-02', 'CL-005-01') is not kept, and the state kept is the one
-             before it. Each kept value is given as 'CL-005-07' names its sender: a station's
+             'CL-039-01'). A change the settings fail ('CL-005-02', 'CL-005-01', 'CL-005-24') is
+             not kept, and the state kept is the one before it.
+             Each kept value is given as 'CL-005-07' names its sender: a station's
              StationRecord, the slice count the radio controller lowers and the levels and output
              powers of the transmitter twin are a part's own request, which passes 'CL-119-09';
              stationUIShown and stationUIPlaces come as the operator's view change, which the

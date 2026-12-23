@@ -357,9 +357,9 @@ package WsjtRustShack {
             to [1] shackUI.settingsPort {
             doc /* The settings give the ShackUI every setting of the shack, its revision, what
                    could not be used at the start, whether they wait for the operator's word to
-                   write new settings, the CountryFile's status and the attribution of
-                   the MostWantedList; the operator's change there asks the settings for it, a
-                   fetch and the writing of new settings among them, and the settings answer that
+                   write new settings and for which directory, the CountryFile's status and the
+                   attribution of the MostWantedList; the operator's change there asks the
+                   settings for it, a fetch and the writing of new settings among them, and the settings answer that
                    they took, refused or failed it. It flows both ways. */
         }
         connection shackLogShackTime connect [1] shackTime.shackTimePort

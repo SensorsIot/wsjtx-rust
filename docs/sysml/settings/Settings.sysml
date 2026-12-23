@@ -200,6 +200,11 @@ package WsjtRustSettings {
                    ('CL-005-24'). The settings own it; the shack comes into service only while it is
                    none ('CL-005-09'). Not kept. */
         }
+        attribute questionDirectory : String[0..1] {
+            doc /* The directory settingsQuestion speaks of ('CL-005-24'), by its absolute path,
+                   also where no settingsDirectory is named; absent while settingsQuestion is none.
+                   The settings own it. Not kept. */
+        }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
         }
@@ -518,6 +523,7 @@ package WsjtRustSettings {
         bind settingsPort.settingsDirectory = settingsDirectory;
         bind settingsPort.runDirectory = runDirectory;
         bind settingsPort.settingsQuestion = settingsQuestion;
+        bind settingsPort.questionDirectory = questionDirectory;
         bind settingsPort.displaySettings = displaySettings;
         bind settingsPort.pskSpotsRead = pskSpotsRead;
         bind settingsPort.pskSpotsUsed = pskSpotsUsed;
@@ -653,6 +659,7 @@ package WsjtRustSettings {
         out attribute settingsDirectory : String[0..1];
         out attribute runDirectory : RunDirectory;
         out attribute settingsQuestion : SettingsQuestion;
+        out attribute questionDirectory : String[0..1];
         out attribute displaySettings : DisplaySettings;
         out attribute pskSpotsRead : Boolean;
         out attribute pskSpotsUsed : Boolean;

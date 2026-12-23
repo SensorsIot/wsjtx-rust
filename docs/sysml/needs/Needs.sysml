@@ -148,7 +148,7 @@ package WsjtRustNeeds {
     requirement <'FR-030'> 'The radio connected' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
-             or a FlexRadio's own API, while the shack runs: keep every slice at the
+             or a FlexRadio's own API, while the shack is in service: keep every slice at the
              dial frequency and RadioMode its slice twin keeps and the transmitter as the
              transmitter twin keeps it, and set back whatever differs, whoever changed it, the
              dial too ('CL-044-10', 'CL-008-11'); make the radio link
@@ -406,8 +406,8 @@ package WsjtRustNeeds {
              choice of a band, change of the OperatingMode or change of the radio settings
              ('CL-008-11'). A change of the settings directory takes effect at the next start of
              the program. At a start without settings the operator says first whether new ones are
-             written or which directory holds his, and until then no other setting changes
-             ('CL-005-24', 'CL-010-40').
+             written or which directory holds his, and until then no setting is kept, the
+             settingsDirectory excepted ('CL-005-24', 'CL-010-40').
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): the settings with the contest selected, and
              a station with the band, OperatingMode, operating strategy, special activity and
@@ -454,6 +454,12 @@ package WsjtRustNeeds {
                        every station. */
             }
             enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
+            enum createdAtStart {
+                doc /* The program starts with an empty directory: the page shows the question, and
+                       nothing has reached the radio. After the CreateSettings the file is there,
+                       the shack is in service and the radio is searched; the next start asks
+                       nothing. */
+            }
         }
         in change : Change default Change::bandOrOperatingMode {
             ref :> shack.stations.operatingModePort.setOperatingMode;
@@ -465,9 +471,13 @@ package WsjtRustNeeds {
             ref :> shack.settings.settingsPort.createEntry; ref :> shack.settings.wantedList;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.radio; }
+            ref :> shack.settings.radio;
+            ref :> shack.settings.settingsPort.createSettings;
+            ref :> shack.settings.settingsQuestion; ref :> shack.shackInService; }
         in refused : Boolean default false {
             ref :> shack.stations.autoOn; }
+        assert constraint nothingRunsAtACreatedStart {
+            change != Change::createdAtStart or not refused }
         objective { verify 'FR-033'; }
     }
 

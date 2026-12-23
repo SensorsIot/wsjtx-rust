@@ -483,8 +483,18 @@ settingsQuestion:
   limits: "The settings own it. It is asked only where the directory is there and holds no
     settings; settings that cannot be used and a missing directory ask nothing. The answer is new
     settings or another directory; without one the next start asks again. Until new settings are
-    written the shack is not in service, and nothing but the settingsDirectory can be changed."
+    written the shack is not in service, and no setting is kept, the settingsDirectory excepted."
   not: [setting]
+  source: "ours"
+
+questionDirectory:
+  group: value
+  is: "The directory the settingsQuestion speaks of: the one searched for settings at this start, or,
+    once the operator has named another, the one the next start uses."
+  for: "The operator who misses his settings sees where they were looked for."
+  limits: "Always an absolute path, also where no settingsDirectory is named; absent while nothing
+    is asked."
+  not: [settingsDirectory, runDirectory]
   source: "ours"
 
 ShackLog:

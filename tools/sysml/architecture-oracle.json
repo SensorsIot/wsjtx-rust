@@ -100,6 +100,7 @@
       ["settingsPort.pskSpotsRead", "pskSpotsRead"],
       ["settingsPort.pskSpotsUsed", "pskSpotsUsed"],
       ["settingsPort.qsoComment", "qsoComment"],
+      ["settingsPort.questionDirectory", "questionDirectory"],
       ["settingsPort.radio", "radio"],
       ["settingsPort.radioList", "radioList"],
       ["settingsPort.receptionReportsSent", "receptionReportsSent"],
