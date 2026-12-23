@@ -990,8 +990,8 @@ package WsjtRustShackRequirements {
         doc /* While a BrowserPage is open, the operator link MUST keep its one socket to the shack
              ('CL-003-02'), show every value and every event as stale from a loss of the socket
              until the whole opening of a new one has come, open the new one by itself, and then
-             show none of an earlier socket but the values of the open tab of Settings, stale until
-             its new ones have come.
+             show none of an earlier socket but the values given with the open tab of Settings
+             (ShackSettingsSection), stale until the answer with that tab's new ones has come.
              The BrowserPage opens its socket as SocketProtocol says and is connected once the
              whole opening has come ('CL-003-08'), not at its station.status; it then asks again
              the detail of each StationUI it shows ('CL-006-08') and the values of the open tab of
@@ -1002,10 +1002,11 @@ package WsjtRustShackRequirements {
              itself, one attempt at a time, as long as it is open. Of a socket lost before its
              opening is whole the UIs show nothing, and nothing they show changes.
              Once connected, the BrowserPage drops every value and every event it has, those of a
-             tab opened before and left among them, but for those of the open tab, and shows those
-             of the new socket, all at once, so that after a new start of the program it equals a
-             freshly loaded one, without a reload. What the operator has typed is no value and is
-             not dropped by this (CL-227-01).
+             tab opened before and left among them, but for those given with the open tab, and
+             shows those of the new socket, all at once, so that after a new start of the program
+             it equals a freshly loaded one, without a reload. A value given at the opening is
+             then a new one and not stale, also where the open tab shows it. What the operator has
+             typed is no value and is not dropped by this (CL-227-01).
              The operator's acts go as requests, not on the socket, and their answers come
              whatever the socket does ('CL-073-01'). */
         @LeftOpen {
@@ -1028,10 +1029,11 @@ package WsjtRustShackRequirements {
                    then the new ones show all at once. */
             ref :> link.socketProtocol; ref :> link.ui; }
         in settingsOpen : Boolean default false {
-            doc /* A tab of Settings is open over the loss: it is asked for again and stays stale
-                   until its values come, after all else shows the new ones. Another tab, opened
-                   before the loss and left, shows its values as not known when it is opened on the
-                   new socket, until they come. */
+            doc /* A tab of Settings is open over the loss and asked for again once the opening is
+                   whole. The values given at the opening that it shows are then the new ones, not
+                   stale; those given with it stay stale until its answer comes. Another tab,
+                   opened before the loss and left, shows the values given with it as not known
+                   when it is opened on the new socket, until they come. */
             ref :> link.socketProtocol; ref :> link.ui; }
         objective { verify 'CL-003-04'; }
     }
@@ -1047,8 +1049,8 @@ package WsjtRustShackRequirements {
              BrowserPage load itself again, once for each build in its window, and never while
              the operator is in the middle of an act.
              It waits while a station it shows has its QSO active, is on the air or has its Tune
-             on, while a confirmation is open, and while something is typed in Settings and not
-             given ('CL-227-01', 'CL-227-02'); every list of problems then shows the entry
+             on, while a confirmation is open, and while something is typed in Settings and not yet
+             taken ('CL-227-01', 'CL-227-02'); every list of problems then shows the entry
              shackUpdated, whose click loads the BrowserPage again. A station.status of a build it
              has loaded itself for already shows the entry and loads nothing by itself.
              A load loses nothing the operator chose: where each UI shows and how is kept by the

@@ -168,11 +168,12 @@ package WsjtRustUIRequirements {
              put on the ignore list in the opened list (CL-039-04), and the wanted list is changed
              in the ShackUI's Settings (CL-227-01).
              Tab moves the focus from control to control, with the focus visible; Enter and Space
-             press the control that has the focus, and Enter in the field of a setting gives its
-             text (CL-227-01); the arrow keys step an offset field that has the focus (CL-050-01);
-             Esc closes the open question, else the open overlay, and does nothing else. Every
-             other key does what the browser does with it; no key gives a
-             request of its own.
+             press the control that has the focus; Enter in the field of a setting gives its text,
+             and in an entry of a new member of the wanted list or of the working frequencies it
+             does what its Add does (CL-227-01); the arrow keys step an offset field that has the
+             focus (CL-050-01); Esc closes the open question, else the open overlay, and does
+             nothing else. Every other key does what the browser does with it, and none of them
+             gives a request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
              Shift-click, a drag of the divider, the wheel) stand with the part that takes them;
@@ -184,7 +185,7 @@ package WsjtRustUIRequirements {
                 + "used by keyboard with the keys of a browser page alone, the rule of "
                 + "'CL-010-08'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-009'> 'The keys tried' {
@@ -1033,35 +1034,55 @@ package WsjtRustUIRequirements {
              answer brings no value, and also for the values given at the opening that a tab shows,
              as the wanted list and the radio. For a list is saved whole, so that a change made on
              values not given or old would overwrite another's. Until the answer has come, a value
-             of the tab the BrowserPage does not have shows as not known, and one it has stays
-             shown, stale.
+             given with the tab (ShackSettingsSection) shows as not known where the BrowserPage
+             has none, and stale where it has one; a value given at the opening shows as
+             everywhere else ('CL-003-04').
              The choice of the radio alone waits also for the list of radios, which the BrowserPage
              asks for with the tab radio ('CL-003-08'): until it has come, that field shows the
              radio named and takes no change, and every other field waits for the tab's values
              alone. Where the request for the list fails, the field says that the list could not be
              read and that opening the tab again asks anew, until a list comes.
-             A text typed in the field of a setting is given with Enter or when the operator leaves
-             the field within the page, so also by a click on another tab, on the close control or
-             outside the drawer; Esc gives nothing, and while the window itself loses the focus the
-             text stays typed and not given. Typed and not given are: a text in a field not left
-             yet; the entries of a new member of a collection before its Add; what is edited in the
-             editor of CL-097-12 before its Save; a text refused; and a text left while the tab
-             takes no change, which is given at the next Enter in its field or leaving of it after
-             the values have come.
-             What is typed and not given stays while Settings is open, also while another tab is
-             shown and over a new socket; a close of Settings drops it, and a text typed in a row
-             of a list goes with its row.
-             A text refused, by its field or by the settings, or whose request got no answer
-             (CL-073-01), stays in its field with the reason beside it until the operator changes
-             it, the settings give the value it asks for, or Settings is closed. A choice of a list
-             or a switch that is refused shows the settings' value again.
+             A text typed in the field of a setting is given with Enter, each time, and when the
+             operator leaves the field within the page, so also by a click on another tab, on the
+             close control or outside the drawer. Leaving gives a text once: again only after he
+             has typed in the field anew, and a text its field refuses counts as given in this.
+             Esc gives nothing, nor does the window itself losing the focus. A text that asks for
+             the value its owner gives already is no change: nothing is given, and a reason beside
+             it goes. Enter in an entry of a new member of the wanted list or of the working
+             frequencies does what its Add does; leaving the entry gives nothing.
+             Typed and not yet taken are: a text in a field not left yet; a text left while the
+             tab takes no change, which is not given by that, so that the next Enter in its field
+             or leaving of it gives it once the tab takes changes; a text given that waits for
+             its answer, was refused by its field or by its owner, failed (storageUnavailable),
+             or whose request got no answer (CL-073-01); the entries of a new member of a
+             collection until its Add is taken; and an edit in the editor of CL-097-12.
+             What is typed and not yet taken stays while Settings is open, also while another tab
+             is shown and over a new socket; a close of Settings drops it. A text typed in a row
+             of a list goes only when the values its owner gives do not have that row any more;
+             that its tab was left or its values were dropped after a loss does not take it. The
+             UDPTargets have no key: their row is the place in the list, and when the list gets
+             shorter, every text typed in its rows goes.
+             A text refused or failed, or whose request got no answer, stays in its field with the
+             reason beside it until the operator changes it or its owner gives the value it asks
+             for. A text taken gives its place to the value its owner gives, also where that is
+             another, as after a SetTxLevel out of range, which changes nothing. A choice of a
+             list or a switch that gives its change at once and is refused, fails or gets no
+             answer shows its owner's value again, with the reason beside it. In the editor of
+             CL-097-12 and in the entries of a new member everything stays as the operator set it.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
-             changed or deleted by its own request. A refusal shows its reason at the field it
-             names, and one that comes while another tab is shown shows above the tabs too, with
-             the name of its tab; one that comes after Settings is closed, and one by the field
-             itself at the act that closes Settings, shows in the ShackUI's result line
+             changed or deleted by its own request.
+             Every request but the editor's Save is made when it is given: from the values its
+             owner gave last, with only the operator's change in them, since a row, a list and the
+             Cabrillo header are saved whole, and with the revision that counts them
+             ('CL-005-07'). So a text kept over a loss or over another's change overwrites nothing
+             but its own value.
+             A refusal shows its reason at the field it names, or, where it names none or one the
+             tab does not show (revisionConflict, inUse, storageUnavailable), at the control that
+             gave the change. One that comes while another tab is shown shows above the tabs too,
+             with the name of its tab; one that comes after Settings is closed, and one by the
+             field itself at the act that closes Settings, shows in the ShackUI's result line
              (CL-010-16); a change refused while something that uses its value runs ('CL-119-09')
              says what runs. A value shows as changed once the settings give it.
              A field that takes a number gives nothing for a text that is no number, nor for an
@@ -1071,8 +1092,8 @@ package WsjtRustUIRequirements {
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
              no number says 'Frequency must be a number in MHz'.
-             While something is typed and not given, a close or a reload of the window brings the
-             browser's own question whether to leave the page; none comes otherwise.
+             While something is typed and not yet taken, a close or a reload of the window brings
+             the browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; a level or a power changed gives it SetTxLevel or
              SetTxPower. The display settings count for every StationUI; the operating
@@ -1169,8 +1190,13 @@ package WsjtRustUIRequirements {
         subject shackUI : WsjtRustUI::ShackUI;
         @CaseLevel { level = 3; }
         enum def SectionTried {
-            enum shack; enum radio; enum operating; enum wantedAndContests; enum files;
-            enum pskReporter; enum strategies; enum display;
+            enum shack; enum radio; enum operating;
+            enum wantedAndContests { doc /* its run: change createMember */ }
+            enum files; enum pskReporter;
+            enum strategies {
+                doc /* An operating strategy is edited and saved; its run: change updateMember */
+            }
+            enum display;
         }
         enum def ChangeKind {
             enum saveShack;
@@ -1205,7 +1231,7 @@ package WsjtRustUIRequirements {
             enum typedKept {
                 doc /* A new entry of the wanted list typed and not added, another tab shown and the
                        first again: the text stands; Settings closed and opened again: it is gone.
-                       Its run: section wantedAndContests. */
+                       Its run: section wantedAndContests, change createMember. */
             }
             enum refusedAfterLeaving {
                 doc /* The click on another tab leaves the field and so gives its text; the refusal
@@ -1241,17 +1267,20 @@ package WsjtRustUIRequirements {
              the station gives it, and ask the station for each change.
              Settings in the controls opens the drawer over the StationUI; the waterfall keeps
              running; its close control, a click outside or Esc (CL-010-08) closes it. It has no
-             tabs, and its values come at the opening of the socket ('CL-003-08').
+             tabs, and its values come at the opening of the socket ('CL-003-08'). The Tx power and
+             the propagation mode take no change from a loss of the socket until the whole opening
+             of a new one has come ('CL-003-04').
              A change of the Tx power or the propagation mode gives the station a SetLogFields
              (strategySelectionPort); Set level gives transmit a FindLevel (tunePort), whose
              refusal shows as transmit gives it. The Retain switches, the display settings and
              the operating strategies are the shack's settings (CL-227-01).
              These rules of CL-227-01 hold here too, with the station in place of the settings and
-             this drawer in place of Settings: a value shows as changed once its owner gives it;
-             what gives a typed text, what is typed and not given, how long it stays and when the
-             browser asks; and where a refusal shows and what then stands in the field, but that
-             one CL-227-01 shows in the ShackUI's result line shows in that of this StationUI
-             (CL-010-16). */
+             this drawer in place of Settings and of its tab: a value shows as changed once its
+             owner gives it; what gives a typed text and how often; what is typed and not yet
+             taken, how long it stays and when the browser asks; from which values a request is
+             made; what a field and a choice show once their change is taken, refused or failed or
+             got no answer; and where a refusal shows, but that one CL-227-01 shows in the
+             ShackUI's result line shows in that of this StationUI (CL-010-16). */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -1544,11 +1573,25 @@ package WsjtRustUIRequirements {
              (Contest::rankingKeys); its name is not edited, it has no Delete and is not copied.
              An operating strategy shows its decisions in their order, the OperatorAlert among
              them (Off or a sound, each heard when chosen), the CQ pause and 'CQ calls without an
-             answer'. A refused value shows at its control with its reason.
-             Save gives the settings one request and selects nothing; Delete, of the operator's
-             own only, gives its request; the settings refuse to delete or rename a strategy a
-             station has selected ('CL-119-09'), and the editor shows the refusal. */
-        @BuildStatus { build = BuildProgress::built; }
+             answer'.
+             An edit begins with its first change, that of a copy with its making, and stays until
+             its Save is taken, the operator leaves it, he deletes there what it edits or sets it
+             back, or Settings is closed. Choosing another strategy or contest, or making a copy,
+             during an edit asks first, in one line: 'Leave this without saving? Your changes to
+             it are lost.', with Leave and Cancel; Leave drops the edit, Cancel keeps it.
+             Save gives the settings one request and selects nothing; Enter in a field of the
+             editor and leaving one give nothing. Save gives nothing while a field of the edit
+             refuses its text; the field says why. Save carries the revision that counts what is
+             edited ('CL-005-07') as the BrowserPage had it when the edit began. Refused with
+             revisionConflict, the edit stays, with the reason, and the next Save carries the
+             revision the settings give then, and so overwrites what was changed meanwhile. After
+             any other refusal, a failure or no answer (CL-073-01) the edit stays too, and its
+             revision with it.
+             Delete, of the operator's own only, gives its request; the settings refuse to delete
+             or rename a strategy a station has selected ('CL-119-09'), and the editor shows the
+             refusal. A refused value shows at its control with its reason; a refusal that names
+             no field, or one the form does not show, shows above the form. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-020'> 'An operating strategy copied, edited or deleted' {
@@ -1558,6 +1601,15 @@ package WsjtRustUIRequirements {
             enum copySaved; enum editSaved; enum deleted; enum selectedDeleted;
             enum operatorAlertChosen; enum builtinEdited; enum factoryReset; enum refusedValue;
             enum contestKeysEdited; enum contestKeysReset;
+            enum changedMeanwhile {
+                doc /* Another BrowserPage changes the strategy during the edit: Save is refused
+                       with revisionConflict, and the edit stays; a second Save carries the present
+                       revision and is taken. */
+            }
+            enum leftEdited {
+                doc /* Another strategy is chosen during an edit: the question comes; Cancel keeps
+                       the edit, and at the next choice Leave drops it. */
+            }
         }
         in edit : EditorAction default EditorAction::copySaved {
             ref :> shackUI.settingsPort; }
