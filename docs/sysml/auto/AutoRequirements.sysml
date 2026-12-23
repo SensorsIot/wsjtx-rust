@@ -153,7 +153,7 @@ package WsjtRustAutoRequirements {
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @CoderChoice { what = "a list between the end of a QSO or CQ and its QSOEnded"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the most valuable station' {
@@ -336,7 +336,7 @@ package WsjtRustAutoRequirements {
         }
         @CoderChoice { what = "the minutes left rounded up"; }
         @CoderChoice { what = "HaltQSO at Auto's start while receive is not ready"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-043'> 'Auto leaves a station by the LeaveMode' {

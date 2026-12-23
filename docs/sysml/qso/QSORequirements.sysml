@@ -200,7 +200,7 @@ package WsjtRustQSORequirements {
                 + "station whose unlogged QSO it keeps, so that nothing of that QSO is lost, "
                 + "the rule of 'CL-010-01' with 'CL-010-34'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-001'> 'A QSO prepared' {
@@ -316,7 +316,7 @@ package WsjtRustQSORequirements {
         @CoderChoice { what = "going on at Call 1st, without what the CQ before it sent"; }
         @CoderChoice { what = "which of two unlogged QSOs with the same station is kept"; }
         @CoderChoice { what = "a kept QSO dropped when a QSO with the same station is logged"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-019'> 'An unlogged QSO goes on' {
@@ -583,7 +583,7 @@ package WsjtRustQSORequirements {
             reference = "WSJT-X at the behaviour baseline: QsoProgress.hpp (QSOProgress), "
                 + "Protocol.md 3.5.7";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on' {
