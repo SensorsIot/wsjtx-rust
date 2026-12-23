@@ -998,10 +998,10 @@ package WsjtRustUIRequirements {
                  message alone (ImportRefused). Export ADIF, of every record (ExportLog); Export
                  Cabrillo, of the contest the operator chooses among those of the file in use, with
                  its header, or why it was refused (CabrilloRefused); either export gives the file
-                 to the browser as a download; the country file with Update; the UDPTargets of the external logs,
-                 each with its address, enabled, its UDPMessages, its multicastTtl and its
-                 multicastInterface; the operator link's
-                 webBind and webOrigin, shown and not changed, since no SaveShack changes them;
+                 to the browser as a download; the country file with Update; the UDPTargets of the
+                 external logs, each with its address, enabled, its UDPMessages, its multicastTtl
+                 and its multicastInterface; the operator link's webBind and webOrigin, shown and
+                 not changed, since no SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the program';
                  the upload to LoTW: the TQSL path and the station location, with 'Without a
                  station location nothing is uploaded'. */
