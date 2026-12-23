@@ -527,7 +527,7 @@ package WsjtRustUIRequirements {
                 + "single click gives nothing; here a double-click waits for the QSO's end and "
                 + "every click gives the DX call, the rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-037-004'> 'A row\'s actions' {

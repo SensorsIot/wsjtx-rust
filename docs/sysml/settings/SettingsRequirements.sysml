@@ -649,7 +649,7 @@ package WsjtRustSettingsRequirements {
              counted alike, each collection by its own revision (strategiesRevision,
              wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
              count with the settings. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
