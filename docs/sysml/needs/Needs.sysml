@@ -483,7 +483,7 @@ package WsjtRustNeeds {
              field of the file that ShackLogRecord names, checked against the QSOs the shack log
              holds, so that the ranking of every station counts them as WorkedBefore, and tell him
              which values it corrected or left out; a file of which it cannot take every QSO it
-             refuses whole.
+             refuses whole, but for the callsign logs written before a write error ('CL-010-18').
              The shack log merges no other log: a foreign log comes in only by this log import
              ('CL-010-18'). The file reaches the shack in parts over the operator link or the
              agent link ('CL-003-13', 'CL-012-02'). Each QSO goes into the log of the callsign it
