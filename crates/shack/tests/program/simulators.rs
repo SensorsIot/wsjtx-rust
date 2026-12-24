@@ -2,8 +2,9 @@
 //! Simulator, in the PC's own time: the program started on COM4, the radio named, station A on
 //! 20 m in the OperatingMode asked for, one QSO from StartCQ until it is kept, where the test asks
 //! for it another callsign and the new start after it, then the close with the release before it
-//! and COM4 free.
+//! and COM4 free. Its output shows what station A receives and sends.
 
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -14,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use wsjt_rust_qso::StartCQ;
 use wsjt_rust_radiocontroller::{ChooseBand, HamlibAnswer, HamlibExchange};
@@ -23,8 +24,8 @@ use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
 use wsjt_rust_ui::{
-    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, StationAct, StationItem,
-    StationValue, StationValueName,
+    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, SourcedItem, StationAct,
+    StationItem, StationValue, StationValueName,
 };
 
 use crate::common::program::{
@@ -61,6 +62,108 @@ const HEARD_MAX: Duration = Duration::from_secs(10 * 60);
 /// The longest a run of the shack takes to start or to end.
 const LIFE_MAX: Duration = Duration::from_secs(60);
 
+/// HH:MM:SS.mmm in UTC of a time in ms since the Unix epoch.
+fn utc(ms: i64) -> String {
+    let (s, ms) = (ms.div_euclid(1000).rem_euclid(86_400), ms.rem_euclid(1000));
+    format!("{:02}:{:02}:{:02}.{ms:03}", s / 3600, s / 60 % 60, s % 60)
+}
+
+/// The test's output of what station A receives and sends, as it comes.
+#[derive(Default)]
+struct Printed {
+    /// The source and the message number of each decoded message printed.
+    messages: HashSet<(Option<u64>, u32)>,
+    /// The start of each period whose decoding is printed as done.
+    periods: HashSet<i64>,
+}
+
+/// Prints the line after the PC's time of day. The test program holds the output back until the
+/// test ends, so the line itself says when it came.
+fn print_now(line: &str) {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now_ms = now.expect("after 1970").as_millis() as i64;
+    println!("{} {line}", utc(now_ms));
+}
+
+/// Prints a decoded message. The band picture and ranking have a type each for it, with the same
+/// fields.
+macro_rules! print_decoded {
+    ($printed:expr, $source:expr, $message:expr) => {
+        let m = $message;
+        if $printed.messages.insert(($source, m.message_number)) {
+            print_now(&format!(
+                "decoded: period {}, SNR {} dB, dt {:.1} s, {:.0} Hz, {}",
+                utc(m.period_start_ms),
+                m.snr_db,
+                m.dt_s,
+                m.frequency_hz,
+                m.content,
+            ));
+        }
+    };
+}
+
+impl Printed {
+    /// Prints the change where it has a line.
+    fn print(&mut self, change: &UiChange) {
+        match change {
+            UiChange::StationValue(A, value) => match value {
+                StationValue::AudioCondition(condition) => {
+                    print_now(&format!("slice audio: {condition:?}"));
+                }
+                StationValue::ReceiveReady(true) => print_now("receive ready"),
+                // ReceiveReady(false) comes with its reason, which has the line.
+                StationValue::NotReadyReason(Some(reason)) => {
+                    print_now(&format!("receive not ready: {reason:?}"));
+                }
+                _ => {}
+            },
+            UiChange::StationItem(A, sourced) => self.print_item(sourced),
+            _ => {}
+        }
+    }
+
+    /// No item alone has every decoded message: DecodedMessage only those for the Rx frequency,
+    /// RankedMessage only those that name another station, and RankedList all, but only once the
+    /// period's decoding is done. Each is printed where it comes first.
+    fn print_item(&mut self, sourced: &SourcedItem) {
+        let source = sourced.source;
+        match &sourced.item {
+            StationItem::DecodedMessage(message) => {
+                print_decoded!(self, source, message);
+            }
+            StationItem::RankedMessage(ranked) => {
+                print_decoded!(self, source, &ranked.decoded_message);
+            }
+            StationItem::RankedList(list) => {
+                for ranked in &list.ranked_messages {
+                    print_decoded!(self, source, &ranked.decoded_message);
+                }
+                // Ranking gives the latest list again when a worked set changes.
+                let period = &list.period_decoded;
+                if self.periods.insert(period.period_start_ms) {
+                    let mark = |holds: bool, mark: &'static str| if holds { mark } else { "" };
+                    print_now(&format!(
+                        "decoding done: period {}, {} messages, {}complete{}{}",
+                        utc(period.period_start_ms),
+                        period.next_number.wrapping_sub(period.first_number),
+                        mark(!period.complete, "in"),
+                        mark(period.transmit_period, ", transmit period"),
+                        mark(period.decoded_late, ", decoded late"),
+                    ));
+                }
+            }
+            StationItem::SentMessage(m) => print_now(&format!(
+                "sent: period {}, {:.0} Hz, {}",
+                utc(m.period_start_ms),
+                m.frequency_hz,
+                m.content,
+            )),
+            _ => {}
+        }
+    }
+}
+
 /// What the UIs of one run of the shack have shown.
 struct Shown {
     changes: Arc<Mutex<Vec<Arc<UiChange>>>>,
@@ -78,11 +181,14 @@ impl Shown {
             Err(TryRecvError::Empty) => {}
             Err(TryRecvError::Disconnected) => return None,
         }
+        let mut printed = Printed::default();
+        first.iter().for_each(|change| printed.print(change));
         let shown = Arc::new(Mutex::new(first));
         let ended = Arc::new(AtomicBool::new(false));
         let (kept, over) = (Arc::clone(&shown), Arc::clone(&ended));
         thread::spawn(move || {
             for change in coming {
+                printed.print(&change);
                 kept.lock().expect("shown").push(change);
             }
             over.store(true, Ordering::SeqCst);
