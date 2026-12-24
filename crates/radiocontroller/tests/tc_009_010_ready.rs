@@ -6,9 +6,12 @@ mod common;
 use common::flex::FlexDoes;
 use common::radio::{Does, X};
 use common::sound::{Opens, FLOAT_STEREO};
-use common::{cat_choice, Setup, World, A, B, DIAL_40M_FT8, OUT};
+use common::{
+    cat_choice, Event, Setup, World, A, B, DIAL_20M_FT8, DIAL_40M_FT8, IN, OUT, TRANSMISSION_MS,
+};
 use wsjt_rust_radiocontroller::{
-    ExchangeFailure, FlexCommand, FlexCommandFailure, HaltCause, RadioNotReady,
+    reopen_wait, AudioCondition, AudioInputEvent, AudioOutputState, ExchangeFailure, FlexCommand,
+    FlexCommandFailure, HaltCause, HamlibAnswer, HamlibExchange, RadioNotReady,
 };
 use wsjt_rust_settings::StationLetter;
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
@@ -24,10 +27,42 @@ fn linked() -> World {
 #[track_caller]
 fn refused(w: &mut World, letter: StationLetter) {
     w.release(letter, true);
+    message_refused(w, letter);
+}
+
+/// A request for a message is refused, with no act of the station before it.
+#[track_caller]
+fn message_refused(w: &mut World, letter: StationLetter) {
     let mark = w.mark();
     w.request(letter, ForMessage);
     assert_eq!(w.refusals(mark, letter), [NotReady]);
     assert!(w.approvals(mark, letter).is_empty());
+}
+
+#[track_caller]
+fn message_approved(w: &mut World) {
+    let mark = w.mark();
+    w.request(A, ForMessage);
+    assert_eq!(w.refusals(mark, A), []);
+    assert_eq!(w.approvals(mark, A).len(), 1);
+}
+
+/// The open input goes missing, and each opening after it is answered so.
+fn input_goes_missing(w: &mut World, reopens: Opens) {
+    w.input.opens(IN, reopens);
+    w.input.gives(AudioInputEvent::Missing);
+    w.step();
+}
+
+/// The shack in service with its link there and an input that is not open.
+#[track_caller]
+fn linked_without_input(setup: Setup, opens: Opens) -> World {
+    let mut w = World::new(setup);
+    w.input.opens(IN, opens);
+    w.in_service();
+    until_linked(&mut w);
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+    w
 }
 
 #[track_caller]
@@ -320,6 +355,212 @@ fn a_fault_of_a_slice_leaves_the_transmitter_to_another_station() {
     assert_eq!(w.refusals(mark, B), []);
     assert_eq!(w.approvals(mark, B).len(), 1);
     w.until_keyed();
+}
+
+// Factor: inputAudioEndpoint=missing
+// Proves: TC-009-010-P
+#[test]
+fn a_missing_input_refuses_a_message_until_it_has_opened_again_by_itself() {
+    let mut w = linked();
+    let mark = w.mark();
+    input_goes_missing(&mut w, Opens::Missing);
+    let end = w.clock.passed_ms() + 10_000;
+    while w.clock.passed_ms() < end {
+        assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+        w.step();
+    }
+    message_refused(&mut w, A);
+    assert_eq!(w.halt_causes(mark), []);
+    w.input.opens(IN, Opens::With(FLOAT_STEREO));
+    w.until(
+        "the input open again",
+        reopen_wait::MAX_RETRY_MS + 50,
+        |w| w.not_ready().is_empty(),
+    );
+    message_approved(&mut w);
+    w.until_keyed();
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: inputAudioEndpoint=beingOpened
+// Proves: TC-009-010-P
+#[test]
+fn an_input_being_opened_refuses_a_message_until_it_is_open() {
+    let mut w = linked_without_input(Setup::cat().direct(), Opens::Waits);
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::AudioOpening);
+    message_refused(&mut w, A);
+    w.input.gives(AudioInputEvent::Opened(FLOAT_STEREO));
+    w.step();
+    assert_eq!(w.not_ready(), []);
+    message_approved(&mut w);
+    assert_eq!(w.halt_causes(0), []);
+}
+
+// Factor: inputAudioEndpoint=noneNamed
+// Proves: TC-009-010-P
+#[test]
+fn with_no_input_named_a_message_is_refused_until_one_is() {
+    let setup = Setup::cat().with(|s| s.input_audio_endpoint = None);
+    let mut w = linked_without_input(setup.direct(), Opens::With(FLOAT_STEREO));
+    message_refused(&mut w, A);
+    assert_eq!(w.halt_causes(0), []);
+    w.name_input(Some(IN));
+    w.run_ms(50);
+    assert_eq!(w.not_ready(), []);
+    message_approved(&mut w);
+}
+
+// Factor: inputAudioEndpoint=missingDuringTransmission
+// Proves: TC-009-010-P
+#[test]
+fn a_transmission_plays_to_its_last_sample_when_its_input_goes_missing() {
+    let mut w = linked();
+    w.keyed_for(A, ForMessage);
+    let mark = w.mark();
+    let samples = w.waveform(A, TRANSMISSION_MS, 0);
+    w.run_ms(500);
+    input_goes_missing(&mut w, Opens::Missing);
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+    w.until("the end of the audio", 2 * TRANSMISSION_MS, |w| {
+        w.happened(mark, &Event::AudioEnded(A)) == 1
+    });
+    w.run_ms(200);
+    assert_eq!(w.refusals(mark, A), []);
+    assert_eq!(w.count(mark, X::Release), 0, "the approval holds");
+    assert!(w.radio.transmitting());
+    let mut heard = w.output.at(0, |s| s.heard(0));
+    heard.retain(|s| *s != 0.0);
+    assert_eq!(heard.len(), samples.len(), "no sample of it is 0");
+
+    w.release(A, false);
+    w.until_released();
+    message_refused(&mut w, A);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+/// The tone meets every condition in which the station hears nothing.
+// Factor: inputAudioEndpoint=missingDuringTuneTone
+// Proves: TC-009-010-P
+#[test]
+fn a_tune_tone_plays_on_until_it_is_switched_off_when_its_input_goes_missing() {
+    let mut w = linked();
+    w.tone_for(A, ForTune);
+    let mark = w.mark();
+    w.name_input(None);
+    w.run_ms(1000);
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::NoAudioEndpoint);
+    w.input.opens(IN, Opens::Waits);
+    w.name_input(Some(IN));
+    w.run_ms(2000);
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::AudioOpening);
+    input_goes_missing(&mut w, Opens::Missing);
+    w.run_ms(5000);
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+    let from = w.output.last(|s| s.played as usize);
+    w.run_ms(1000);
+    let tone = w.output.last(|s| s.heard(0)).split_off(from);
+    let silent = tone.iter().filter(|s| **s == 0.0).count();
+    assert!(tone.len() > 40_000 && silent < tone.len() / 8, "{silent}");
+    assert_eq!(w.refusals(mark, A), []);
+    assert_eq!(w.count(mark, X::Release), 0);
+
+    w.tone_off(A);
+    let mark = w.mark();
+    w.request(A, ForTune);
+    w.until("the refusal", 2000, |w| !w.refusals(mark, A).is_empty());
+    assert_eq!(w.refusals(mark, A), [NotReady]);
+    w.run_ms(1000);
+    assert_eq!(w.count(mark, X::Key), 0);
+    assert_eq!(w.halt_causes(0), []);
+}
+
+/// The output is lost with the input, or while the input is missing already.
+// Factor: inputAudioEndpoint=missingDuringTransmission
+// Proves: TC-009-010-N
+#[test]
+fn an_output_lost_too_ends_the_transmission() {
+    for input_first_ms in [0, 500] {
+        let mut w = linked();
+        w.keyed_for(A, ForMessage);
+        let mark = w.mark();
+        w.waveform(A, TRANSMISSION_MS, 0);
+        w.run_ms(500);
+        w.input.opens(IN, Opens::Missing);
+        w.input.gives(AudioInputEvent::Missing);
+        w.run_ms(input_first_ms);
+        assert_eq!(w.refusals(mark, A), []);
+        w.output.opens(OUT, Opens::Missing);
+        w.output.last(|s| s.state = AudioOutputState::Missing);
+        w.run_ms(50);
+        assert_eq!(w.refusals(mark, A), [NotReady], "{input_first_ms}");
+        assert!(w.not_ready().contains(&RadioNotReady::LinkMissing));
+        w.until_released();
+        assert_eq!(w.happened(mark, &Event::AudioEnded(A)), 0);
+        assert_eq!(w.halt_causes(mark), []);
+    }
+}
+
+// Factor: fault=linkMissing, inputAudioEndpoint=missing
+// Proves: TC-009-010-N
+#[test]
+fn without_a_link_a_missing_input_is_not_named() {
+    let mut w = linked();
+    input_goes_missing(&mut w, Opens::Missing);
+    let port_failed = Does::Fails(ExchangeFailure::PortFailed);
+    w.radio.once(X::Open, port_failed);
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    until_fault(&mut w, RadioNotReady::LinkMissing);
+    let mark = w.mark();
+    // The new link is there when the radio has reported a dial frequency ('CL-008-04').
+    let dial = |w: &World| {
+        let read = Event::ExchangeEnd(
+            HamlibExchange::ReadFrequency,
+            Ok(HamlibAnswer::Frequency(DIAL_20M_FT8)),
+        );
+        w.happened(mark, &read) > 0
+    };
+    while !dial(&w) {
+        assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+        w.step();
+        assert!(w.clock.passed_ms() < 1_060_000, "a link");
+    }
+    assert!(w.count(mark, X::Open) >= 2, "a failed attempt before it");
+    until_linked(&mut w);
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+}
+
+// Factor: fault=keyNotConfirmed, inputAudioEndpoint=missing
+// Proves: TC-009-010-N
+#[test]
+fn a_missing_input_and_a_fault_are_both_shown() {
+    let mut w = key_not_confirmed();
+    input_goes_missing(&mut w, Opens::Missing);
+    let reasons = w.not_ready();
+    assert_eq!(reasons.len(), 2, "{reasons:?}");
+    assert!(reasons.contains(&RadioNotReady::KeyNotConfirmed));
+    assert!(reasons.contains(&RadioNotReady::AudioInputMissing));
+}
+
+// Proves: TC-009-010-N
+#[test]
+fn an_open_input_that_gives_no_buffers_refuses_nothing() {
+    let mut w = linked();
+    w.run_ms(60_000);
+    assert_eq!(w.not_ready(), []);
+    message_approved(&mut w);
+}
+
+/// audioInputMissing is a reason on a radio through CAT alone.
+// Proves: TC-009-010-N
+#[test]
+fn a_flex_slice_without_its_stream_leaves_the_radio_ready() {
+    let mut w = World::new(Setup::flex(1).direct());
+    let streams = |c: &FlexCommand| matches!(c, FlexCommand::OpenAudioStreams);
+    w.flex.always(streams, FlexDoes::TakesOnly);
+    w.link();
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::AudioMissing);
+    assert_eq!(w.not_ready(), []);
+    message_approved(&mut w);
 }
 
 // Factor: fault=keyNotConfirmed

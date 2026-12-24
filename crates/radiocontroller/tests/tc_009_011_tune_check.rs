@@ -4,8 +4,11 @@ mod common;
 
 use common::radio::{Does, X};
 use common::sound::{Opens, FLOAT_STEREO};
-use common::{Event, Setup, World, A, B, DIAL_40M_FT8, OUT};
-use wsjt_rust_radiocontroller::{ExchangeFailure, HaltCause, RadioAbility, RadioNotReady};
+use common::{Event, Setup, World, A, B, DIAL_40M_FT8, IN, OUT, STEP_MS};
+use wsjt_rust_radiocontroller::output_limits::OPEN_MAX_MS;
+use wsjt_rust_radiocontroller::{
+    AudioCondition, AudioInputEvent, ExchangeFailure, HaltCause, RadioAbility, RadioNotReady,
+};
 use wsjt_rust_transmit::TransmitterRefusal::{OtherStationTransmits, RadioNotReady as NotReady};
 use wsjt_rust_transmit::TransmitterUse::{self, ForLevelFinding, ForMessage, ForTune};
 
@@ -220,6 +223,274 @@ fn an_output_that_does_not_open_at_once_fails_the_check_before_its_release() {
     assert!(!check_ended(&mut w, mark), "refused");
     assert_eq!(w.output.openings().len(), 5);
     assert_eq!(w.kinds_of(mark, &[X::Key, X::Release]), []);
+}
+
+/// How long a radio thread may take to act on what is due.
+const LATE_MS: i64 = 50;
+const OPENED: AudioInputEvent = AudioInputEvent::Opened(FLOAT_STEREO);
+
+/// The shack in service with its link there, and its input is not open.
+#[track_caller]
+fn linked_without_input(setup: Setup, opens: Opens) -> World {
+    let mut w = World::new(setup);
+    w.input.opens(IN, opens);
+    w.in_service();
+    w.until("the link", 5000, |w| {
+        w.not_ready() == [RadioNotReady::AudioInputMissing]
+    });
+    w.run_ms(600);
+    w
+}
+
+/// An input whose opening has been in work for longer than a check waits for one.
+#[track_caller]
+fn input_being_opened() -> World {
+    let mut w = linked_without_input(Setup::cat().direct(), Opens::Waits);
+    w.run_ms(2 * OPEN_MAX_MS);
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::AudioOpening);
+    w
+}
+
+/// An input that refused its format, and the station made its own halt since.
+#[track_caller]
+fn input_refused() -> World {
+    let mut w = World::new(Setup::cat().direct());
+    w.input.opens(IN, Opens::Refused);
+    w.in_service();
+    w.run_ms(5000);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkError]);
+    assert_eq!(w.input.openings(), [IN]);
+    w.release(A, true);
+    w
+}
+
+/// The request was refused at the first step of its check: nothing was released or keyed.
+#[track_caller]
+fn refused_at_first_step(w: &World, mark: usize) {
+    assert_eq!(w.refusals(mark, A), [NotReady]);
+    assert!(w.approvals(mark, A).is_empty());
+    assert_eq!(w.kinds_of(mark, &[X::Key, X::Release]), []);
+}
+
+/// The check of this request fails at once, and it begins no opening of the input.
+#[track_caller]
+fn fails_at_once(w: &mut World, transmitter_use: TransmitterUse) {
+    let openings = w.input.openings();
+    let mark = w.mark();
+    let asked = w.clock.passed_ms();
+    w.request(A, transmitter_use);
+    assert!(!check_ended(w, mark), "refused");
+    assert!(w.clock.passed_ms() - asked <= LATE_MS, "at once");
+    w.run_ms(2000);
+    refused_at_first_step(w, mark);
+    assert_eq!(w.input.openings(), openings);
+}
+
+/// A missing input, just after an opening that the longest wait follows.
+#[track_caller]
+fn input_between_two_openings() -> World {
+    let mut w = linked_without_input(Setup::cat().direct(), Opens::Missing);
+    w.until("a longer wait", 20_000, |w| w.input.openings().len() == 4);
+    w.run_ms(100);
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::AudioMissing);
+    w
+}
+
+// Factor: atCheck=inputAudioEndpointNotOpen
+// Proves: TC-009-011-P
+#[test]
+fn a_missing_input_fails_the_check_at_once_and_is_not_opened_for_it() {
+    let mut w = input_between_two_openings();
+    fails_at_once(&mut w, ForTune);
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+    assert_eq!(w.halt_causes(0), []);
+}
+
+// Factor: atCheck=inputAudioEndpointNotOpen, useAsked=forLevelFinding
+// Proves: TC-009-011-N
+#[test]
+fn a_level_finding_is_refused_while_the_input_is_missing() {
+    let mut w = input_between_two_openings();
+    fails_at_once(&mut w, ForLevelFinding);
+    assert!(!w.twin().finding);
+}
+
+// Factor: atCheck=inputAudioEndpointNotOpen
+// Proves: TC-009-011-N
+#[test]
+fn with_no_input_named_the_check_fails_at_once() {
+    let setup = Setup::cat().with(|s| s.input_audio_endpoint = None);
+    let mut w = linked_without_input(setup.direct(), Opens::With(FLOAT_STEREO));
+    fails_at_once(&mut w, ForTune);
+}
+
+// Factor: atCheck=inputAudioEndpointBeingOpened
+// Proves: TC-009-011-P
+#[test]
+fn a_check_waits_for_an_opening_of_the_input_in_work_and_passes() {
+    let mut w = input_being_opened();
+    let mark = w.mark();
+    w.request(A, ForTune);
+    w.run_ms(OPEN_MAX_MS / 2);
+    assert_eq!(w.refusals(mark, A), []);
+    assert_eq!(w.count(mark, X::Release), 0, "it waits at its first step");
+    w.input.gives(OPENED);
+    assert!(check_ended(&mut w, mark), "approved");
+    w.until_keyed();
+    assert_eq!(w.input.openings(), [IN]);
+    assert_eq!(w.not_ready(), []);
+}
+
+/// The wait counts from the check, not from the opening's begin.
+// Factor: atCheck=inputAudioEndpointBeingOpened
+// Proves: TC-009-011-E
+#[test]
+fn an_opening_just_within_its_longest_time_passes_and_a_longer_one_fails_the_check() {
+    let mut w = input_being_opened();
+    let mark = w.mark();
+    w.request(A, ForTune);
+    w.run_ms(OPEN_MAX_MS - 2 * STEP_MS);
+    w.input.gives(OPENED);
+    assert!(check_ended(&mut w, mark), "approved");
+
+    let mut w = input_being_opened();
+    let mark = w.mark();
+    let asked = w.clock.passed_ms();
+    w.request(A, ForTune);
+    assert!(!check_ended(&mut w, mark), "refused");
+    let waited = w.clock.passed_ms() - asked;
+    let at_limit = OPEN_MAX_MS..=OPEN_MAX_MS + LATE_MS;
+    assert!(at_limit.contains(&waited), "{waited}");
+    w.input.gives(OPENED);
+    w.run_ms(2000);
+    refused_at_first_step(&w, mark);
+    assert_eq!(w.not_ready(), [], "the input is open, and no fault began");
+}
+
+// Factor: atCheck=inputAudioEndpointBeingOpened
+// Proves: TC-009-011-N
+#[test]
+fn an_opening_that_ends_without_an_open_input_fails_the_check_at_once() {
+    let ends = [
+        (AudioInputEvent::Missing, RadioNotReady::AudioInputMissing),
+        (AudioInputEvent::Refused, RadioNotReady::LinkError),
+    ];
+    for (end, reason) in ends {
+        let mut w = input_being_opened();
+        let mark = w.mark();
+        w.request(A, ForTune);
+        w.run_ms(OPEN_MAX_MS / 2);
+        assert_eq!(w.refusals(mark, A), []);
+        w.input.gives(end);
+        w.run_ms(LATE_MS);
+        assert_eq!(w.refusals(mark, A), [NotReady], "{reason:?}");
+        assert_eq!(w.count(mark, X::Key), 0);
+        assert_eq!(w.not_ready(), [reason]);
+    }
+}
+
+// Factor: atCheck=afterLinkError
+// Proves: TC-009-011-E
+#[test]
+fn an_input_opened_for_the_check_that_takes_too_long_fails_it_and_the_link_error_stays() {
+    let mut w = input_refused();
+    w.input.opens(IN, Opens::Waits);
+    let mark = w.mark();
+    w.request(A, ForTune);
+    w.run_ms(OPEN_MAX_MS - 2 * STEP_MS);
+    assert_eq!(w.input.openings(), [IN, IN]);
+    let reasons = w.not_ready();
+    assert_eq!(reasons.len(), 2, "{reasons:?}");
+    assert!(reasons.contains(&RadioNotReady::LinkError));
+    assert!(reasons.contains(&RadioNotReady::AudioInputMissing));
+    w.input.gives(OPENED);
+    assert!(check_ended(&mut w, mark), "approved");
+    assert_eq!(w.not_ready(), []);
+
+    let mut w = input_refused();
+    w.input.opens(IN, Opens::Waits);
+    let mark = w.mark();
+    w.request(A, ForTune);
+    w.run_ms(OPEN_MAX_MS + LATE_MS);
+    refused_at_first_step(&w, mark);
+    w.input.gives(OPENED);
+    w.run_ms(2000);
+    refused_at_first_step(&w, mark);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkError]);
+}
+
+// Factor: atCheck=afterLinkError, finding=faultFound
+// Proves: TC-009-011-N
+#[test]
+fn an_input_that_refuses_its_format_again_fails_the_check() {
+    let mut w = input_refused();
+    let mark = w.mark();
+    w.request(A, ForTune);
+    assert!(!check_ended(&mut w, mark), "refused");
+    w.run_ms(2000);
+    assert_eq!(w.input.openings(), [IN, IN]);
+    assert_eq!(w.count(mark, X::Key), 0);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkError]);
+}
+
+// Factor: atCheck=inputAudioEndpointLost
+// Proves: TC-009-011-P
+#[test]
+fn an_input_lost_after_the_first_step_fails_the_check() {
+    let mut w = linked();
+    let mark = w.mark();
+    w.request(A, ForTune);
+    w.until("the second step", 1000, |w| w.count(mark, X::Release) == 1);
+    w.input.opens(IN, Opens::Missing);
+    w.input.gives(AudioInputEvent::Missing);
+    assert!(!check_ended(&mut w, mark), "refused");
+    w.run_ms(2000);
+    assert_eq!(w.refusals(mark, A), [NotReady]);
+    assert_eq!(w.count(mark, X::Key), 0);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+/// The input is lost after the first step and opened again by itself before the last one ends:
+/// what counts is whether it is open at that moment.
+// Factor: atCheck=inputAudioEndpointLost
+// Proves: TC-009-011-E
+#[test]
+fn an_input_lost_and_open_again_at_the_approval_passes_and_one_still_opening_fails() {
+    for (reopens, passes) in [(Opens::With(FLOAT_STEREO), true), (Opens::Waits, false)] {
+        let mut w = linked();
+        for reading in [X::ReadSplit, X::ReadVox] {
+            w.radio.once(reading, Does::AnswersAfter(900));
+        }
+        let mark = w.mark();
+        w.request(A, ForTune);
+        w.until("the second step", 2000, |w| w.count(mark, X::Release) == 1);
+        w.input.opens(IN, reopens);
+        w.input.gives(AudioInputEvent::Missing);
+        assert_eq!(check_ended(&mut w, mark), passes, "{reopens:?}");
+        assert_eq!(w.input.openings(), [IN, IN], "opened again by itself");
+    }
+}
+
+/// The change closes the input the check waited for, and the next link opens it anew: the check
+/// waits for that opening from its own begin.
+// Factor: atCheck=inputAudioEndpointBeingOpened
+// Proves: TC-009-011-N
+#[test]
+fn a_check_that_goes_on_to_the_next_link_waits_anew_for_the_input() {
+    let mut w = input_being_opened();
+    let mark = w.mark();
+    w.request(A, ForTune);
+    let nearly = OPEN_MAX_MS - 100;
+    w.run_ms(nearly);
+    w.change_radio_settings();
+    w.until("the next link", 10_000, |w| {
+        w.count(mark, X::Open) >= 1 && w.not_ready() == [RadioNotReady::AudioInputMissing]
+    });
+    assert_eq!(w.input.openings(), [IN, IN]);
+    w.run_ms(nearly);
+    assert_eq!(w.refusals(mark, A), []);
+    w.input.gives(OPENED);
+    assert!(check_ended(&mut w, mark), "approved");
 }
 
 // Factor: finding=faultFound

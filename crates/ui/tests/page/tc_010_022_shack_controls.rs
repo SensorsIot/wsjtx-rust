@@ -306,6 +306,20 @@ fn radio_not_ready_shows_its_reasons_in_words() {
 }
 
 // Proves: TC-010-022-P
+// Factor: problem=radioNotReady
+#[test]
+fn a_missing_audio_input_shows_in_words_and_not_as_its_name() {
+    let reasons = vec![RadioNotReady::AudioInputMissing];
+    let mut page = shack_page(vec![ShackValue::RadioNotReady(reasons)]);
+    let name = "audio_input_missing";
+    let reason = in_words(&mut page, "radio_not_ready", name);
+    assert!(!reason.trim().is_empty());
+    assert_shack_entry(&mut page, "radio_not_ready", &[&reason]);
+    let text = page.shown_text(&shack_entry("radio_not_ready"));
+    assert!(!text.contains(name), "{text}");
+}
+
+// Proves: TC-010-022-P
 // Factor: problem=shackTimeOff
 #[test]
 fn an_unsynchronized_shack_time_blocks_tx() {
