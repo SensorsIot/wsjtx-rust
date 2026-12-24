@@ -61,6 +61,12 @@ STARTED_BY = {
         ("crates/shack/tests/operator_link/main.rs", "crates/receive/tests/common/corpus.rs",
          "crates/ui/tests/modules/waterfall.test.js", "docs/sysml/shack/Shack.sysml", "fixtures/transmit/ft8code-vectors.json",
          "README.md")),
+    "install-simulator": (
+        ("project-settings/tools/install.py", "project-settings/tools/installer/procedure.py",
+         "project-settings/tools/installer/start.ps1", "project-settings/tests/install_simulator.py",
+         "crates/shack/tests/installed_program.rs", "crates/shack/src/main.rs", "project-settings/tools/band_simulator.py"),
+        ("crates/shack/tests/program/tc_005_008_simulator.rs", "project-settings/tests/test_install.py",
+         "crates/ui/tests/modules/waterfall.test.js", "docs/sysml/shack/Shack.sysml", "README.md")),
     "hamlib-simulator": (
         ("crates/hamlib/src/caps_shim.c", "crates/hamlib/build.rs", "crates/hamlib/tests/tc_009_019_exchanges.rs",
          "crates/transmit/tests/with_radio/bench.rs", "crates/radiocontroller/tests/common/mod.rs",
