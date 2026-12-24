@@ -31,6 +31,10 @@ export const SUBPROTOCOL = "wsjt-rust.v1";
  * moment, then longer, and never given up. */
 const RETRY_MS = Object.freeze([500, 1000, 2000, 5000]);
 
+/** How long the open socket may bring no whole message, and an attempt no station.status, in ms
+ * (WsjtRustShack::SocketProtocol::silentMs). */
+const SILENT_MS = 15000;
+
 /** The bytes of a part of a log file (WsjtRustShack::LinkLimits::uploadChunkBytes). */
 const UPLOAD_CHUNK_BYTES = 16384;
 
@@ -74,8 +78,13 @@ export function messageKey(source, number) {
 /** Opens the socket and keeps it open ('CL-003-04').
  * @param {object} with_
  * @param {() => WebSocket} with_.openSocket
+<<<<<<< HEAD
  * @param {(call: () => void, ms: number) => unknown} with_.after
  * @param {() => number} with_.now the time that passes, in ms
+=======
+ * @param {(call: () => void, ms: number) => () => void} with_.after calls once after the time; what
+ *   it returns cancels the call
+>>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
  * @param {(change: {station: string|null, names: string[], item?: object}) => void} with_.changed
  * @param {(connected: boolean) => void} with_.connected true once the whole opening has come, before
  *   its values are given to `changed`; false when the socket is lost
@@ -99,6 +108,8 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
   let closed = false;
   let socket = null;
   let attempts = 0;
+  /** Cancels the link's one timer: the silence of `socket`, or without one the wait before the next. */
+  let cancelTimer = () => {};
   let nextId = 0;
   const details = new Map();
   /** The open tab of Settings, and the id under which it was asked for last. */
@@ -192,6 +203,12 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     switch (message.type) {
       case "station.status":
         attempts = 0;
+<<<<<<< HEAD
+=======
+        isConnected = true;
+        awaitMessage();
+        saidLost = false;
+>>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
         opening = new Map();
         status = { version: String(message.version), build: String(message.build) };
         break;
@@ -229,8 +246,20 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     }
   }
 
+  /** Begins the time `socket` may be silent anew. */
+  function awaitMessage() {
+    cancelTimer();
+    const silent = socket;
+    cancelTimer = after(() => {
+      // Lost first: its own close event, also one fired at once, then finds another socket or none.
+      lost(silent);
+      silent.close();
+    }, SILENT_MS);
+  }
+
   function lost(of) {
     if (of !== socket || closed) return;
+    cancelTimer();
     socket = null;
     isConnected = false;
     opening = null;
@@ -241,7 +270,7 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     }
     const wait = RETRY_MS[Math.min(attempts, RETRY_MS.length - 1)];
     attempts += 1;
-    after(attempt, wait);
+    cancelTimer = after(attempt, wait);
   }
 
   function attempt() {
@@ -254,6 +283,7 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
       lost(undefined);
       return;
     }
+<<<<<<< HEAD
     socket = next;
     listen(next, "message", (event) => {
       if (next !== socket) return;
@@ -261,6 +291,18 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
       if (message && message.v === VERSION) take(message);
     });
     listen(next, "close", () => lost(next));
+=======
+    socket = opened;
+    listen(opened, "message", (event) => {
+      if (opened !== socket) return;
+      // Until station.status the time runs from the beginning of the attempt.
+      if (isConnected) awaitMessage();
+      const message = objectOf(event.data);
+      if (message && message.v === VERSION) take(message);
+    });
+    listen(opened, "close", () => lost(opened));
+    awaitMessage();
+>>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
   }
 
   attempt();
@@ -280,6 +322,7 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     },
     close() {
       closed = true;
+      cancelTimer();
       const open = socket;
       socket = null;
       open?.close();

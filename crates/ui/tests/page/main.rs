@@ -28,6 +28,7 @@ mod tc_010_022_shack_controls;
 mod tc_010_023_radio;
 mod tc_010_024_station_settings;
 mod tc_017_001_help;
+mod tc_021_007_silent_link;
 mod tc_024_006_special_activity;
 mod tc_037_002_problems;
 mod tc_037_004_row_acts;

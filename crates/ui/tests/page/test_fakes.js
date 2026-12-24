@@ -38,12 +38,17 @@
         }
         if (due === null) break;
         const [id, timer] = due;
-        clock.now = timer.at;
+        clock.now = Math.max(clock.now, timer.at);
         if (timer.every) timer.at += Math.max(1, Number(timer.every) || 1);
         else clock.timers.delete(id);
         timer.call();
       }
       clock.now = end;
+    },
+    // The browser held the timers back for this long: those due run only now, each late.
+    late(ms) {
+      clock.now += ms;
+      clock.advance(0);
     },
   };
 
@@ -96,9 +101,9 @@
       this.fire("message", new MessageEvent("message", { data: JSON.stringify(message) }));
     }
     close() {
-      if (this.readyState === 3) return;
-      this.readyState = 3;
-      this.fire("close", new CloseEvent("close", { code: 1000, wasClean: true }));
+      if (this.readyState >= 2) return;
+      this.readyState = 2;
+      if (!fakes.closesLate) fakes.closed(records.sockets.indexOf(this));
     }
   }
   FakeSocket.CONNECTING = 0;
@@ -107,7 +112,7 @@
   FakeSocket.CLOSED = 3;
 
   function socket() {
-    const open = records.sockets.filter((s) => s.readyState !== 3);
+    const open = records.sockets.filter((s) => s.readyState < 2);
     if (open.length === 0) throw new Error("the page has no socket");
     return open[open.length - 1];
   }
@@ -228,6 +233,9 @@
     tabs: {},
     holdTabs: false,
     refuseWindows: false,
+    // The close event of a socket the page closes comes only when the test calls `closed`, as a
+    // browser fires it later; else it comes at once.
+    closesLate: false,
     page: null,
 
     // The page starts in this document with the fakes.
@@ -240,11 +248,13 @@
     // The link: the socket opens, and the shack sends a message.
     open() {
       const s = records.sockets[records.sockets.length - 1];
+      if (!s || s.readyState !== 0) throw new Error("the page has begun no new socket");
       s.readyState = 1;
       s.protocol = "wsjt-rust.v1";
       s.fire("open", new Event("open"));
     },
     push(message) {
+<<<<<<< HEAD
       const s = socket();
       s.give(message);
       if (message.type !== "values.whole") return;
@@ -260,6 +270,31 @@
     // The answer to the last `settings.` message comes now, where it was held.
     answerTab() {
       socket().answerTab();
+=======
+      fakes.pushTo(records.sockets.indexOf(socket()), message);
+    },
+    // A message that comes on the socket of this number, given up or not.
+    pushTo(n, message) {
+      const data = JSON.stringify(message);
+      records.sockets[n].fire("message", new MessageEvent("message", { data }));
+    },
+    // The end of the socket of this number that the page has closed, as the browser tells it.
+    closed(n) {
+      const s = records.sockets[n];
+      if (s.readyState !== 2) throw new Error("the page has not closed socket " + n);
+      s.readyState = 3;
+      s.fire("close", new CloseEvent("close", { code: 1000, wasClean: true }));
+    },
+    // The timers run until the page begins a new socket, and stop at that moment.
+    newSocket() {
+      const before = records.sockets.length;
+      const end = clock.now + 600000;
+      while (records.sockets.length === before) {
+        const next = Math.min(...Array.from(clock.timers.values(), (timer) => timer.at));
+        if (!(next <= end)) throw new Error("the page begins no new socket");
+        clock.advance(Math.max(0, next - clock.now));
+      }
+>>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
     },
     lose() {
       const s = socket();

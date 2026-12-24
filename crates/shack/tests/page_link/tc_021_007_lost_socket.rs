@@ -8,11 +8,16 @@
 use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::StationLetter::{A, B};
+<<<<<<< HEAD
 use wsjt_rust_settings::{Json, WantedEntry};
 use wsjt_rust_ui::{MostWantedListDate, ShackValue, StationValue};
+=======
+use wsjt_rust_shack::socket_protocol::{HEARTBEAT_MS, SILENT_MS, TICK_THIN_MS};
+use wsjt_rust_ui::StationValue;
+>>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
 
 use crate::browser::Browser;
-use crate::common::{TestClock, HANGS};
+use crate::common::{wait_until, HANGS};
 use crate::{
     attached, listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR,
     SHACK_TIME_SHOWN,
@@ -75,6 +80,78 @@ fn a_lost_socket_is_stale_with_link_lost_and_the_new_one_shows_its_own() {
     assert!(asked.iter().all(|s| s == "wsjt-rust.v1"), "{asked:?}");
 }
 
+/// The network goes silent and closes nothing, while the shack goes on sending: the page finds the
+/// loss by itself, and comes back by itself once bytes pass again.
+// Proves: TC-021-007-P
+// Factor: loss=silent
+#[test]
+fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
+    let mut page = LinkedPage::open();
+    page.mark();
+    let openings = page.relay.socket_openings();
+    page.relay.hold();
+    page.link.uis.shack_value(meters(CHANGED_SWR));
+    assert_lost(&mut page);
+    page.relay.release();
+    assert_back(&mut page, CHANGED_SWR);
+    assert!(page.relay.socket_openings() > openings, "a new socket");
+    assert!(page.marked(), "no reload");
+}
+
+/// The attempt after the loss is taken and brings nothing: the page gives it up and begins another
+/// while the first is still held, so not because of anything it learned of the first.
+// Proves: TC-021-007-P
+// Factor: loss=silentAtOpening
+#[test]
+fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
+    let mut page = LinkedPage::open();
+    page.mark();
+    let openings = page.relay.socket_openings();
+    page.relay.hold();
+    page.relay.cut_all();
+    assert_lost(&mut page);
+    page.link.uis.shack_value(meters(CHANGED_SWR));
+    let relay = page.relay.clone();
+    wait_until("the attempt that is held", || {
+        relay.socket_openings() == openings + 1
+    });
+    wait_until("the attempt after it", || {
+        relay.socket_openings() == openings + 2
+    });
+    assert_lost(&mut page);
+    page.relay.release();
+    assert_back(&mut page, CHANGED_SWR);
+    assert_eq!(
+        page.relay.socket_openings(),
+        openings + 2,
+        "back by the attempt after the one given up"
+    );
+    assert!(page.marked(), "no reload");
+}
+
+/// Nothing changes in the shack for longer than silentMs: what it sends by itself keeps the socket.
+/// Then the socket is lost and comes back as in the base run.
+// Proves: TC-021-007-P
+// Factor: quietShack=true
+#[test]
+fn a_quiet_shack_loses_no_socket() {
+    let mut page = LinkedPage::open();
+    let openings = page.relay.socket_openings();
+    let quiet = Duration::from_millis((SILENT_MS + HEARTBEAT_MS) as u64);
+    let start = Instant::now();
+    while start.elapsed() < quiet {
+        assert_eq!(page.eval(STALE), Json::Number("0".into()), "never stale");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(page.relay.socket_openings(), openings, "the same socket");
+    page.relay.refuse_next(usize::MAX);
+    page.relay.cut_all();
+    assert_lost(&mut page);
+    page.link.uis.shack_value(meters(CHANGED_SWR));
+    page.relay.refuse_next(0);
+    assert_back(&mut page, CHANGED_SWR);
+}
+
 /// One attempt at a time, as long as it is open: back after three refused.
 // Proves: TC-021-007-P
 // Factor: back=afterThree
@@ -105,11 +182,7 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
     page.relay.cut_all();
     let mut old = std::mem::replace(
         &mut page.link,
-        listen(
-            &page.folder,
-            &page.origin,
-            &TestClock::at(crate::common::T0),
-        ),
+        listen(&page.folder, &page.origin, &page.clock),
     );
     old.end();
     page.relay.retarget(&page.link.address());
@@ -125,10 +198,22 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
         "the fresh page's meters",
         &shows("meters", &swr_text(CHANGED_SWR)),
     );
-    let body = "document.body.innerText";
-    assert_eq!(page.eval(body), fresh.eval(body));
-    let values = "[...document.querySelectorAll('[data-value]')].map(e => e.dataset.value + '=' + e.textContent).join('|')";
-    assert_eq!(page.eval(values), fresh.eval(values));
+    // Both at one shack time: the clock stands, and each has the station.tick of its last step.
+    page.stop_clock();
+    page.clock.step(TICK_THIN_MS);
+    let time = shows("current_time_ms", &time_text(page.clock.now()));
+    page.wait("the last shack time", &time);
+    wait(&mut fresh, "the fresh page's last shack time", &time);
+    let all = "document.body.innerText + '|' + [...document.querySelectorAll('[data-value]')]\
+         .map(e => e.dataset.value + '=' + e.textContent).join('|')";
+    assert_eq!(page.eval(all), fresh.eval(all));
+}
+
+/// The time of day in UTC as the bar shows it, in whole seconds.
+fn time_text(time_of_day_ms: i64) -> String {
+    let seconds = time_of_day_ms / 1000 % 86_400;
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    format!("{hours:02}:{minutes:02}:{:02}", seconds % 60)
 }
 
 /// The first new socket is lost before its opening is whole, the opening of the next one comes

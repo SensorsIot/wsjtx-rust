@@ -308,6 +308,34 @@ impl Opening {
     }
 }
 
+/// SocketProtocol::silentMs of the SysmlModel.
+pub fn silent_ms() -> u64 {
+    model_integer("shack/Shack.sysml", "SocketProtocol", "silentMs") as u64
+}
+
+/// SocketProtocol::heartbeatMs of the SysmlModel.
+pub fn heartbeat_ms() -> u64 {
+    model_integer("shack/Shack.sysml", "SocketProtocol", "heartbeatMs") as u64
+}
+
+/// A message of its type alone: heartbeat, values.whole.
+pub fn bare_message(kind: &str) -> Json {
+    object(vec![
+        ("v", Json::Number("1".into())),
+        ("type", string(kind)),
+    ])
+}
+
+/// The message `station.status` of a program with this build.
+pub fn status_message(build: &str) -> Json {
+    object(vec![
+        ("v", Json::Number("1".into())),
+        ("type", string("station.status")),
+        ("version", string("0.1.0")),
+        ("build", string(build)),
+    ])
+}
+
 /// The message `values` of one UI.
 pub fn values_message(station: Option<StationLetter>, values: Vec<(&str, Json)>) -> Json {
     let mut members = vec![("v", Json::Number("1".into())), ("type", string("values"))];
@@ -365,15 +393,21 @@ impl Page {
     /// Loads the BrowserPage, starts it with the TestFakes, opens its socket and gives it the
     /// opening.
     pub fn open(opening: Opening) -> Self {
+        let mut page = Page::load(opening.width, opening.height);
+        page.eval("__wsjtRust.open()");
+        page.give_opening(&opening);
+        page
+    }
+
+    /// Loads the BrowserPage and starts it with the TestFakes: it has begun its first socket.
+    pub fn load(width: u32, height: u32) -> Self {
         let server = Server::start();
-        let browser = Browser::start(&server.url(), opening.width, opening.height);
+        let browser = Browser::start(&server.url(), width, height);
         let mut page = Page {
             browser,
             _server: server,
         };
         page.eval("__wsjtRust.start()");
-        page.eval("__wsjtRust.open()");
-        page.give_opening(&opening);
         page
     }
 
@@ -381,12 +415,7 @@ impl Page {
     /// of Settings, which the fake keeps for the answer to `settings.<section>`, the names of the
     /// strategies and the contests, the items and values.whole.
     pub fn give_opening(&mut self, opening: &Opening) {
-        self.push(&object(vec![
-            ("v", Json::Number("1".into())),
-            ("type", string("station.status")),
-            ("version", string("0.1.0")),
-            ("build", string(&opening.build)),
-        ]));
+        self.push(&status_message(&opening.build));
         self.shack(opening.shack.clone());
         for (station, values, items) in &opening.stations {
             self.station(*station, values.clone());
@@ -394,10 +423,7 @@ impl Page {
                 self.item(*station, item.clone());
             }
         }
-        self.push(&object(vec![
-            ("v", Json::Number("1".into())),
-            ("type", string("values.whole")),
-        ]));
+        self.push(&bare_message("values.whole"));
         self.settle();
     }
 
@@ -513,9 +539,27 @@ impl Page {
         self.eval("__wsjtRust.settle()");
     }
 
-    /// The page's timers have run for this long.
+    /// The page's timers have run for this long, and nothing came on its socket: from silentMs on
+    /// the page loses it ('CL-003-04').
     pub fn advance(&mut self, ms: u64) {
         self.eval(&format!("__wsjtRust.clock.advance({ms})"));
+        self.settle();
+    }
+
+    /// The page's timers have run for this long, and the shack sent its heartbeat every
+    /// heartbeatMs, as the real one does.
+    pub fn advance_with_heartbeats(&mut self, ms: u64) {
+        let every = heartbeat_ms();
+        for _ in 0..ms / every {
+            self.eval(&format!("__wsjtRust.clock.advance({every})"));
+            self.push(&bare_message("heartbeat"));
+        }
+        self.advance(ms % every);
+    }
+
+    /// The page's timers have run exactly until it begins its next socket.
+    pub fn new_socket(&mut self) {
+        self.eval("__wsjtRust.newSocket()");
         self.settle();
     }
 

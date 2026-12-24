@@ -268,7 +268,7 @@ export function start(document, window, browser) {
     },
     after: (call, ms) => {
       const timer = window.setTimeout(call, ms);
-      takeAway.push(() => window.clearTimeout(timer));
+      return () => window.clearTimeout(timer);
     },
     now,
     changed,
