@@ -45,14 +45,14 @@ struct HeldStart {
 
 /// What answers a StationChosen that is not simply taken.
 enum ChoiceAnswer {
-    NotForStation(NotForStation),
+    NotForStation(Box<NotForStation>),
     StartRefused(StartRefused),
 }
 
 impl ChoiceAnswer {
     fn give(self, list: &mut dyn ManualChoiceSeam) {
         match self {
-            Self::NotForStation(not_for_station) => list.not_for_station(not_for_station),
+            Self::NotForStation(not_for_station) => list.not_for_station(*not_for_station),
             Self::StartRefused(start_refused) => list.start_refused(start_refused),
         }
     }
@@ -128,9 +128,9 @@ impl ManualSelector {
     fn choose(&mut self, station_chosen: StationChosen) -> Option<ChoiceAnswer> {
         self.held_refused = None;
         if station_chosen.ranked_message.grey && !station_chosen.cq_directive_confirmed {
-            return Some(ChoiceAnswer::NotForStation(NotForStation {
+            return Some(ChoiceAnswer::NotForStation(Box::new(NotForStation {
                 station_chosen,
-            }));
+            })));
         }
         let message = station_chosen.ranked_message.decoded_message;
         self.take(Start::Call(Box::new(message)))
