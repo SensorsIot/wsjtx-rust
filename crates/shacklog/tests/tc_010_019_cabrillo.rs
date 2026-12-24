@@ -376,6 +376,35 @@ fn value_longer_than_its_width_is_written_whole() {
     assert!(text.contains(&expected), "{text}");
 }
 
+/// The letters come with a log import; each stands for one character of its width.
+// Proves: TC-010-019-E
+#[test]
+fn widths_count_characters_and_the_file_has_every_letter() {
+    let mut b = selected();
+    let mut header = full_header();
+    header.operator_name = Some("Jürg Müßli".into());
+    header.address1 = Some("Bahnhofstraße 1, 日本".into());
+    b.settings.0.borrow_mut().cabrillo_header = header.clone();
+    let q = CompletedQSO {
+        stx_string: Some("1 Zürich".into()),
+        srx_string: Some("2 Ångström".into()),
+        ..digi_qso(1)
+    };
+    let answer = b.import(&file_of_records(&[record_of(&q)]));
+    assert!(
+        matches!(answer.as_slice(), [UiItem::Result(r)] if r.added == 1),
+        "{answer:?}"
+    );
+
+    let text = file_of(&mut b, &digi().id);
+    let ends = format!(
+        " HB9BLA       1 Zürich      {} 2 Ångström   \n",
+        left(&q.call, 12)
+    );
+    assert!(text.contains(&ends), "{text}");
+    assert_eq!(text, cabrillo_text(&header, &[line(&q)]));
+}
+
 // Proves: TC-010-019-E
 #[test]
 fn header_and_own_callsign_are_those_the_settings_hold_when_the_request_comes() {
