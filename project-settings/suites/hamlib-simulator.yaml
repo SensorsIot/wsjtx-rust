@@ -1,5 +1,6 @@
 - suite: hamlib-simulator
   reservations: simulator
+  real_time: true
   run: >-
     python project-settings/tools/ic7300_simulator.py -- python project-settings/tools/band_simulator.py tone --
     cargo test --locked -p wsjt-rust-hamlib -- --ignored --show-output --test-threads=1
