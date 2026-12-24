@@ -89,7 +89,7 @@ package WsjtRustUIRequirements {
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -623,7 +623,7 @@ package WsjtRustUIRequirements {
              While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
         require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-006'> 'The operating strategy line' {
@@ -897,7 +897,7 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the label of the special operation "
                 + "and its colour (MainWindow::updateHoundVerificationStyle)";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-003'> 'The buttons and the activity\'s mark' {
@@ -1088,7 +1088,7 @@ package WsjtRustUIRequirements {
         @LeftOpen {
             what = "the name of each tab, as long as it says what the tab holds";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {

@@ -689,7 +689,7 @@ package WsjtRustShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
@@ -808,8 +808,9 @@ package WsjtRustShackRequirements {
         @ImplementedIn {
             module = "crates/shack/src/operator_link/page_socket.rs; "
                 + "crates/shack/src/operator_link/page_feed.rs; "
-                + "crates/shack/src/operator_link/websocket.rs; crates/shack/src/socket.rs; "
-                + "crates/shack/src/program/uis.rs";
+                + "crates/shack/src/operator_link/websocket.rs; "
+                + "crates/shack/src/operator_link/wire.rs; crates/shack/src/socket.rs; "
+                + "crates/shack/src/socket/section.rs; crates/shack/src/program/uis.rs";
         }
         doc /* Until the shack has ended, the operator link MUST hold one socket for each
              BrowserPage that opens one, push on it the values, their changes and the events
@@ -832,7 +833,7 @@ package WsjtRustShackRequirements {
              of it within that time is not closed for its output, however long the message. One
              closed for its silence or its output ends without a close message. No socket ends for
              its age. A slow socket delays no other. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-005'> 'The sockets, their values and events, and their bounds' {
@@ -1011,7 +1012,7 @@ package WsjtRustShackRequirements {
             what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
                 + "while it is open";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
@@ -1055,7 +1056,7 @@ package WsjtRustShackRequirements {
              whole opening of the next one decides again.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-051-006'> 'Another build seen, with and without an act in work' {
@@ -1340,7 +1341,7 @@ package WsjtRustShackRequirements {
                 + "(tools/list, tools/call, inputSchema, outputSchema, structuredContent, "
                 + "isError, annotations); RFC 4648 section 4";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-020-001'> 'The operator\'s acts through the tools' {

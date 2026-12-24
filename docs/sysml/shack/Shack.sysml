@@ -634,8 +634,8 @@ package WsjtRustShack {
                 + "crates/shack/src/operator_link/requests.rs; "
                 + "crates/shack/src/operator_link/websocket.rs; "
                 + "crates/shack/src/operator_link/wire.rs; "
-                + "crates/shack/src/socket.rs; crates/shack/src/log_import.rs; "
-                + "crates/shack/src/log_import/base64.rs";
+                + "crates/shack/src/socket.rs; crates/shack/src/socket/section.rs; "
+                + "crates/shack/src/log_import.rs; crates/shack/src/log_import/base64.rs";
         }
         doc /* The operator link: every flow between the operator and the ShackUI and each
                StationUI, carried by HTTP between the shack and each BrowserPage: the operator's
