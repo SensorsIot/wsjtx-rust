@@ -3,6 +3,7 @@
 //! requirement names.
 
 use crate::prelude::*;
+use crate::tc_039_021_tabs::{result, Change};
 use crate::tc_097_020_editor as editor;
 use wsjt_rust_radiocontroller::LevelMode;
 use wsjt_rust_settings::{
@@ -927,6 +928,192 @@ fn while_an_import_runs_its_control_is_disabled_and_says_why() {
         );
         assert_eq!(page.help(&import), help);
     }
+}
+
+/// The control for the import of a log.
+fn import_control() -> String {
+    format!("{} {}", section("files"), control("import_log"))
+}
+
+fn close_settings(page: &mut Page) {
+    page.click(&format!("{} {}", drawer(), control("close")));
+    assert!(!page.exists(&drawer()), "closed");
+}
+
+/// An import refused as qsoUnreadable for the field time_on of record 418.
+fn qso_unreadable() -> AnswerItem {
+    let unreadable = fault(ADIFaultKind::MissingRequiredField, 418, "time_on", None);
+    import_refused(ImportRefusalReason::QsoUnreadable(unreadable))
+}
+
+/// The page at the tab files, where an import runs that is answered with this item at `release`.
+fn import_running(answer: &AnswerItem) -> Page {
+    let mut page = opened("files", shack_base());
+    hold_with(&mut page, "log_import", answer);
+    import_a_file(&mut page);
+    page
+}
+
+/// The result line shows the refusal of `qso_unreadable`, with its record and its fault.
+#[track_caller]
+fn assert_unreadable_in_result_line(page: &mut Page) {
+    let text = result(page);
+    let refused = qso_unreadable();
+    let message = refused.message().expect("a refusal has a message");
+    assert!(text.contains(message), "{message} in {text}");
+    assert_names_fault(page, &text, 418, "time_on", "missing_required_field");
+}
+
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_refused_while_another_tab_is_open_shows_in_the_result_line() {
+    let mut page = import_running(&qso_unreadable());
+    page.click(&tab("display"));
+    let before = page.shown_text(&section("display"));
+    assert_eq!(result(&mut page), "", "not refused yet");
+    release(&mut page);
+    assert_unreadable_in_result_line(&mut page);
+    assert_eq!(tab_shown(&mut page), "display");
+    assert_eq!(page.shown_text(&section("display")), before, "not in it");
+}
+
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused, course=closed
+#[test]
+fn an_import_refused_after_settings_is_closed_shows_in_the_result_line() {
+    let mut page = import_running(&qso_unreadable());
+    close_settings(&mut page);
+    assert_eq!(result(&mut page), "", "not refused yet");
+    release(&mut page);
+    assert_unreadable_in_result_line(&mut page);
+}
+
+/// What is open when the answer comes decides the place of the refusal.
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_refused_once_settings_is_open_again_at_files_shows_there() {
+    let mut page = import_running(&qso_unreadable());
+    close_settings(&mut page);
+    open_tab(&mut page, "files");
+    release(&mut page);
+    let text = page.shown_text(&refusal("log_import"));
+    assert_names_fault(&mut page, &text, 418, "time_on", "missing_required_field");
+    assert_eq!(result(&mut page), "", "in the tab alone");
+}
+
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importWithFaults
+#[test]
+fn the_result_of_an_import_stands_after_another_tab() {
+    let mut page = opened("files", shack_base());
+    let faults = vec![fault(ADIFaultKind::InvalidValue, 418, "band", None)];
+    let taken = import_taken([1201, 302, 53], faults);
+    answer_with(&mut page, "log_import", &taken);
+    import_a_file(&mut page);
+    let counts = page.shown_text(&import_result());
+    assert_counts(&counts, &[1201, 302, 53, 0, 1]);
+    let entries = page.texts(&import_faults());
+    assert_eq!(entries.len(), 1);
+
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display");
+    page.click(&tab("files"));
+    assert_eq!(page.shown_text(&import_result()), counts);
+    assert_eq!(page.texts(&import_faults()), entries);
+}
+
+/// The answer comes while its place is not shown: the result line stays empty, as for each request
+/// taken, and the tab files shows the result when it is opened.
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importWithFaults, course=closed
+#[test]
+fn an_import_taken_after_settings_is_closed_shows_when_files_is_opened() {
+    let faults = vec![fault(ADIFaultKind::InvalidValue, 418, "band", None)];
+    let mut page = import_running(&import_taken([1201, 302, 53], faults));
+    close_settings(&mut page);
+    release(&mut page);
+    assert_eq!(result(&mut page), "", "a request taken");
+    open_tab(&mut page, "files");
+    assert_counts(&page.shown_text(&import_result()), &[1201, 302, 53, 0, 1]);
+    assert_eq!(page.count(&import_faults()), 1);
+}
+
+/// The CoderChoice of 'CL-227-01' holds for the import, not for the tab it was begun in.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importTaken, course=closed
+#[test]
+fn the_control_of_a_running_import_stays_disabled_when_settings_is_opened_again() {
+    let import = import_control();
+    let mut page = import_running(&import_taken([77, 0, 0], Vec::new()));
+    let why = page.help(&import).unwrap_or_default();
+    assert!(!why.is_empty(), "it says why");
+
+    close_settings(&mut page);
+    open_tab(&mut page, "files");
+    assert_eq!(page.disabled(&import), Some(true), "opened again");
+    assert_eq!(page.help(&import).as_deref(), Some(why.as_str()));
+
+    release(&mut page);
+    assert_eq!(page.disabled(&import), Some(false), "the import ended");
+    assert_ne!(page.help(&import).as_deref(), Some(why.as_str()));
+}
+
+/// The link stays down: no POST of the import from now on has an answer. The page may reserve an
+/// upload again with its id ('CL-003-13'); how often is its own choice, far below this number.
+fn import_link_stays_down(page: &mut Page) {
+    const POSTS: usize = 50;
+    for _ in 0..POSTS {
+        page.no_answer("log_import");
+    }
+}
+
+/// CL-073-01: it shows where a refusal in the answer would, and the import runs no more.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_without_an_answer_says_so_at_the_import() {
+    let mut page = opened("files", shack_base());
+    import_link_stays_down(&mut page);
+    import_a_file(&mut page);
+    assert_eq!(
+        page.shown_text(&refusal("log_import")),
+        "No answer from the shack"
+    );
+    assert_eq!(result(&mut page), "", "at the import alone");
+    assert_eq!(page.disabled(&import_control()), Some(false));
+}
+
+/// The link fails while the import waits and its tab is not open.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused, course=closed
+#[test]
+fn an_import_without_an_answer_says_so_in_the_result_line_where_files_is_not_open() {
+    let leavings: [(&str, Change); 2] = [
+        ("another tab", |page| page.click(&tab("display"))),
+        ("closed", close_settings),
+    ];
+    for (way, leave) in leavings {
+        let mut page = import_running(&import_taken([77, 0, 0], Vec::new()));
+        leave(&mut page);
+        assert_eq!(result(&mut page), "", "{way}: the answer is open");
+        import_link_stays_down(&mut page);
+        page.eval("__wsjtRust.failHeld()");
+        page.settle();
+        assert_eq!(result(&mut page), "No answer from the shack", "{way}");
+    }
+}
+
+/// An import is a file chosen, which holds back no tab.
+// Proves: TC-039-021-P
+// Factor: section=files, logFile=importTaken, course=openedWhenAnswered
+#[test]
+fn a_tab_waits_for_no_import() {
+    let mut page = import_running(&import_taken([77, 0, 0], Vec::new()));
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display", "the answer is open");
+    assert_eq!(page.one_post().name, "log_import");
 }
 
 /// The names of the files the browser was given.

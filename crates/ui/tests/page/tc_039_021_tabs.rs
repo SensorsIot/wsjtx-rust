@@ -48,7 +48,7 @@ fn reason_of(answer: &AnswerItem) -> String {
 }
 
 /// The text of the ShackUI's result line.
-fn result(page: &mut Page) -> String {
+pub fn result(page: &mut Page) -> String {
     page.text(&shack_at(&line("result"))).unwrap_or_default()
 }
 
@@ -444,7 +444,7 @@ fn a_tab_opens_only_when_every_change_has_its_answer() {
 }
 
 /// Does one change in the page of a tab.
-type Change = fn(&mut Page);
+pub type Change = fn(&mut Page);
 
 /// The changes other than a text: a choice, a switch, a member created and deleted, and in the
 /// editor Save and Factory reset; each with its tab, the name of its request, and how it is done.
