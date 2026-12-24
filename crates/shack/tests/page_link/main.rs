@@ -12,9 +12,9 @@ mod common;
 #[allow(dead_code)]
 mod browser;
 
-/// The free port of the UI's own tests, from which a browser loads a page.
-#[path = "../../../ui/tests/page/loadable_port.rs"]
-mod loadable_port;
+/// The choice of a port the browser accepts, of the UI's own tests.
+#[path = "../../../ui/tests/page/port.rs"]
+mod port;
 
 mod running_clock;
 mod self_tests;
@@ -52,7 +52,7 @@ impl LinkedPage {
     /// shows the shack time and these meters.
     pub fn open() -> Self {
         let folder = TestFolder::new();
-        let (listener, _) = loadable_port::listener();
+        let (listener, _) = port::accepted(port::listen);
         let (relay, address) = Relay::to(listener, "127.0.0.1:9");
         let origin = format!("http://{address}");
         let clock = TestClock::at(T0);
