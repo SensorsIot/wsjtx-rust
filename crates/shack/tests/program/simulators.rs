@@ -21,8 +21,8 @@ use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
 use wsjt_rust_ui::{
-    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, StationAct, StationItem,
-    StationValue, StationValueName,
+    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, SourcedItem, StationAct,
+    StationItem, StationValue, StationValueName,
 };
 
 use crate::common::program::{
@@ -61,71 +61,98 @@ fn utc(ms: i64) -> String {
     format!("{:02}:{:02}:{:02}.{ms:03}", s / 3600, s / 60 % 60, s % 60)
 }
 
-/// The test's output of what station A receives and sends, as it comes: the starts of the periods
-/// whose decoding has its line.
+/// The test's output of what station A receives and sends, as it comes.
 #[derive(Default)]
-struct Printed(HashSet<i64>);
+struct Printed {
+    /// The source and the message number of each decoded message printed.
+    messages: HashSet<(Option<u64>, u32)>,
+    /// The start of each period whose decoding is printed as done.
+    periods: HashSet<i64>,
+}
 
-impl Printed {
-    /// Prints the change, where it has a line, after the PC's time of day. The test program holds
-    /// the output back until the test ends, so the line itself says when it came.
-    fn print(&mut self, change: &UiChange) {
-        if let Some(line) = self.line(change) {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH);
-            let now_ms = now.expect("after 1970").as_millis() as i64;
-            println!("{} {line}", utc(now_ms));
-        }
-    }
+/// Prints the line after the PC's time of day. The test program holds the output back until the
+/// test ends, so the line itself says when it came.
+fn print_now(line: &str) {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now_ms = now.expect("after 1970").as_millis() as i64;
+    println!("{} {line}", utc(now_ms));
+}
 
-    fn line(&mut self, change: &UiChange) -> Option<String> {
-        let item = match change {
-            UiChange::StationItem(A, sourced) => &sourced.item,
-            UiChange::StationValue(A, value) => {
-                return match value {
-                    StationValue::AudioCondition(condition) => {
-                        Some(format!("slice audio: {condition:?}"))
-                    }
-                    StationValue::ReceiveReady(true) => Some("receive ready".into()),
-                    // ReceiveReady(false) comes with its reason, which has the line.
-                    StationValue::NotReadyReason(Some(reason)) => {
-                        Some(format!("receive not ready: {reason:?}"))
-                    }
-                    _ => None,
-                };
-            }
-            _ => return None,
-        };
-        match item {
-            StationItem::DecodedMessage(m) => Some(format!(
+/// Prints a decoded message. The band picture and ranking have a type each for it, with the same
+/// fields.
+macro_rules! print_decoded {
+    ($printed:expr, $source:expr, $message:expr) => {
+        let m = $message;
+        if $printed.messages.insert(($source, m.message_number)) {
+            print_now(&format!(
                 "decoded: period {}, SNR {} dB, dt {:.1} s, {:.0} Hz, {}",
                 utc(m.period_start_ms),
                 m.snr_db,
                 m.dt_s,
                 m.frequency_hz,
                 m.content,
-            )),
-            // Ranking gives the latest list again when a worked set changes.
+            ));
+        }
+    };
+}
+
+impl Printed {
+    /// Prints the change where it has a line.
+    fn print(&mut self, change: &UiChange) {
+        match change {
+            UiChange::StationValue(A, value) => match value {
+                StationValue::AudioCondition(condition) => {
+                    print_now(&format!("slice audio: {condition:?}"));
+                }
+                StationValue::ReceiveReady(true) => print_now("receive ready"),
+                // ReceiveReady(false) comes with its reason, which has the line.
+                StationValue::NotReadyReason(Some(reason)) => {
+                    print_now(&format!("receive not ready: {reason:?}"));
+                }
+                _ => {}
+            },
+            UiChange::StationItem(A, sourced) => self.print_item(sourced),
+            _ => {}
+        }
+    }
+
+    /// No item alone has every decoded message: DecodedMessage only those for the Rx frequency,
+    /// RankedMessage only those that name another station, and RankedList all, but only once the
+    /// period's decoding is done. Each is printed where it comes first.
+    fn print_item(&mut self, sourced: &SourcedItem) {
+        let source = sourced.source;
+        match &sourced.item {
+            StationItem::DecodedMessage(message) => {
+                print_decoded!(self, source, message);
+            }
+            StationItem::RankedMessage(ranked) => {
+                print_decoded!(self, source, &ranked.decoded_message);
+            }
             StationItem::RankedList(list) => {
+                for ranked in &list.ranked_messages {
+                    print_decoded!(self, source, &ranked.decoded_message);
+                }
+                // Ranking gives the latest list again when a worked set changes.
                 let period = &list.period_decoded;
-                let mark = |holds: bool, mark: &'static str| if holds { mark } else { "" };
-                self.0.insert(period.period_start_ms).then(|| {
-                    format!(
+                if self.periods.insert(period.period_start_ms) {
+                    let mark = |holds: bool, mark: &'static str| if holds { mark } else { "" };
+                    print_now(&format!(
                         "decoding done: period {}, {} messages, {}complete{}{}",
                         utc(period.period_start_ms),
                         period.next_number.wrapping_sub(period.first_number),
                         mark(!period.complete, "in"),
                         mark(period.transmit_period, ", transmit period"),
                         mark(period.decoded_late, ", decoded late"),
-                    )
-                })
+                    ));
+                }
             }
-            StationItem::SentMessage(m) => Some(format!(
+            StationItem::SentMessage(m) => print_now(&format!(
                 "sent: period {}, {:.0} Hz, {}",
                 utc(m.period_start_ms),
                 m.frequency_hz,
                 m.content,
             )),
-            _ => None,
+            _ => {}
         }
     }
 }
