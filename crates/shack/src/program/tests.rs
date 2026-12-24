@@ -12,11 +12,11 @@ use super::shared::{
     letter_named, take_waiting, Clock, EndsAllAtPanic, Queues, Seen, Shared, StationPlace, Told,
     PAUSE,
 };
-use super::{product, program_directory, NeverHolds, ProgramSeams, ShackProgram};
+use super::{data_directory, product, program_directory, NeverHolds, ProgramSeams, ShackProgram};
 use crate::operating_system::OperatingSystemPassedTime;
 use crate::shack::{
-    OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ReadErrorSeam, ShackLife,
-    ShackStartRefusal, STATION_LETTERS,
+    OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackStartRefusal,
+    StartErrorSeam, STATION_LETTERS,
 };
 use crate::station::letter_name;
 use crate::threads::{Published, ShackEvent, StationEvent, TransmitValues};
@@ -80,11 +80,15 @@ impl PcSessionSeam for Session {
     }
 }
 
-struct NoReadError;
+struct NoStartError;
 
-impl ReadErrorSeam for NoReadError {
+impl StartErrorSeam for NoStartError {
     fn log_file_read_error(&mut self, _log_file: &std::path::Path) {
         unreachable!("the shack log is not read");
+    }
+
+    fn data_folder_not_ready(&mut self, _path: &std::path::Path) {
+        unreachable!("the dataDirectory is not made ready");
     }
 }
 
@@ -92,10 +96,15 @@ impl ReadErrorSeam for NoReadError {
 fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
     let released = Arc::new(Mutex::new(0));
     let session = Arc::clone(&released);
+    // Never the one of the PC's user, also where the shack should come to make it ready.
+    let data = std::env::temp_dir().join(format!("wsjt-rust-shack-beside-{}", std::process::id()));
     let program = ShackProgram::start(ProgramSeams {
         other_shack: Box::new(|| Box::new(Taken)),
         pc_session: Box::new(|| Box::new(Session(session))),
-        read_error: Box::new(|| Box::new(NoReadError)),
+        start_error: Box::new(|| Box::new(NoStartError)),
+        data_directory: data.clone(),
+        program_directory: data.clone(),
+        file_move: Box::new(|| unreachable!()),
         app_window: Box::new(|| unreachable!()),
         settings_timer: Box::new(|_| unreachable!()),
         settings_storage: Box::new(|_| unreachable!()),
@@ -125,6 +134,7 @@ fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
     );
     assert!(!shared.failed());
     assert_eq!(*shared.origin.read(), None);
+    assert!(!data.exists(), "the dataDirectory comes after the claim");
     assert_eq!(*released.lock().unwrap(), 1);
     assert!(uis.radio_list().is_empty());
     drop(changes);
@@ -134,6 +144,17 @@ fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
 fn the_program_directory_is_that_of_the_running_file() {
     let program = std::env::current_exe().unwrap();
     assert_eq!(Some(program_directory().as_path()), program.parent());
+}
+
+#[test]
+fn the_data_directory_is_a_folder_of_the_users_local_application_data() {
+    let data = data_directory();
+    assert!(
+        data.is_absolute() && data.ends_with("wsjt-rust"),
+        "{data:?}"
+    );
+    assert!(data.parent().unwrap().is_dir());
+    assert_eq!(product().data_directory, data);
 }
 
 /// The environment names the TLS files ('CL-003-07'); what the listener does with them, the tests

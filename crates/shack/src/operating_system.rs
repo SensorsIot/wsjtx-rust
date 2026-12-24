@@ -15,14 +15,16 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use windows_sys::core::PWSTR;
+use windows_sys::core::{GUID, PWSTR};
 use windows_sys::w;
 use windows_sys::Win32::Foundation::{ERROR_SHARING_VIOLATION, HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Shutdown::ShutdownBlockReasonCreate;
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath};
+use windows_sys::Win32::UI::Shell::{
+    FOLDERID_LocalAppData, FOLDERID_ProgramData, SHGetKnownFolderPath,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, PostMessageW,
     PostQuitMessage, RegisterClassW, MSG, WM_APP, WM_CLOSE, WM_DESTROY, WM_ENDSESSION,
@@ -31,7 +33,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::limits::link_traffic_log;
 use crate::operator_link::{AppWindowSeam, StartProgramSeam, TrafficLine, TrafficLogSeam};
-use crate::shack::{OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ReadErrorSeam};
+use crate::shack::{OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, StartErrorSeam};
 
 /// OtherShackSeam by a file every user of the PC reaches, opened so that no other process opens
 /// it: the operating system gives it back however the process ends.
@@ -44,8 +46,9 @@ pub struct OperatingSystemOtherShack {
 impl OperatingSystemOtherShack {
     /// The product's file, the same for every user of the PC. Nothing is claimed yet.
     pub fn new() -> Self {
-        let every_users = program_data().unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-        Self::at(every_users.join("wsjt-rust").join("shack.lock"))
+        let every_users =
+            known_folder(&FOLDERID_ProgramData).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+        Self::at(every_users.join(PROGRAM_FOLDER).join("shack.lock"))
     }
 
     /// Another file in its place, so that a claim meets only those on the same file. Nothing is
@@ -81,14 +84,22 @@ impl OperatingSystemOtherShack {
     }
 }
 
-/// The folder of every user's program data, as Windows knows it (FOLDERID_ProgramData).
-fn program_data() -> Option<PathBuf> {
+/// The program's folder in a folder of Windows.
+const PROGRAM_FOLDER: &str = "wsjt-rust";
+
+/// The dataDirectory ('CL-005-19'); absent where Windows names no folder of the local application
+/// data. Nothing is created.
+pub(crate) fn data_directory() -> Option<PathBuf> {
+    known_folder(&FOLDERID_LocalAppData).map(|folder| folder.join(PROGRAM_FOLDER))
+}
+
+/// A folder of the user who runs the program, or of every user, as Windows names it.
+fn known_folder(id: &GUID) -> Option<PathBuf> {
     let mut path: PWSTR = std::ptr::null_mut();
-    // SAFETY: the GUID lives as long as the program, and `path` receives a string the call
+    // SAFETY: the GUID lives through the call, and `path` receives a string the call
     // allocates, which is read up to its terminating zero and freed once, also on failure.
     unsafe {
-        let result =
-            SHGetKnownFolderPath(&FOLDERID_ProgramData, 0, std::ptr::null_mut(), &mut path);
+        let result = SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut path);
         let folder = (result >= 0 && !path.is_null()).then(|| {
             let length = (0..).take_while(|&at| *path.add(at) != 0).count();
             PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(
@@ -410,18 +421,31 @@ fn registered_path(output: &str) -> Option<PathBuf> {
     (!path.is_empty()).then(|| PathBuf::from(path))
 }
 
-/// ReadErrorSeam by a message box on the PC, which stays until the operator closes it, also after
+/// StartErrorSeam by a message box on the PC, which stays until the operator closes it, also after
 /// the shack has ended.
-pub(crate) struct OperatingSystemReadError;
+pub(crate) struct OperatingSystemStartError;
 
-/// The text 'CL-005-09' gives.
+/// The texts 'CL-005-09' gives.
 fn read_error_text(log_file: &Path) -> String {
     format!("Log file read error \u{b7} {}", log_file.display())
 }
 
-impl ReadErrorSeam for OperatingSystemReadError {
+fn not_ready_text(path: &Path) -> String {
+    format!("Data folder not ready \u{b7} {}", path.display())
+}
+
+impl StartErrorSeam for OperatingSystemStartError {
     fn log_file_read_error(&mut self, log_file: &Path) {
-        let text = read_error_text(log_file);
+        Self::tell(read_error_text(log_file));
+    }
+
+    fn data_folder_not_ready(&mut self, path: &Path) {
+        Self::tell(not_ready_text(path));
+    }
+}
+
+impl OperatingSystemStartError {
+    fn tell(text: String) {
         eprintln!("{text}");
         // The text goes by the environment, so that no character of the path is taken as a command.
         let _ = Command::new("powershell")
@@ -441,23 +465,23 @@ impl ReadErrorSeam for OperatingSystemReadError {
     }
 }
 
-/// TrafficLogSeam by the file LinkTrafficLog::fileName in the program's directory, written on a
-/// thread of its own: each TrafficLine::text with a line feed. The bytes of a file that is already
+/// TrafficLogSeam by the file LinkTrafficLog::fileName in a folder of the PC, in the product the
+/// folder Logs of the dataDirectory ('CL-005-19'), written on a thread of its own: each TrafficLine::text with a line feed. The bytes of a file that is already
 /// there count towards LinkTrafficLog::rotateBytes. Dropping the log writes the lines that still
 /// wait and returns once they are written or lost.
-pub struct ProgramDirectoryLog {
+pub struct TrafficLogFolder {
     /// None only while it is dropped.
     lines: Option<Sender<String>>,
     thread: Option<JoinHandle<()>>,
 }
 
-impl ProgramDirectoryLog {
-    /// The log in the directory.
-    pub fn new(program_directory: PathBuf) -> Self {
+impl TrafficLogFolder {
+    /// The log in the folder, which it does not create.
+    pub fn new(folder: PathBuf) -> Self {
         let (lines, waiting) = channel();
         let thread = std::thread::Builder::new()
             .name("link-traffic-log".to_owned())
-            .spawn(move || write_lines(&program_directory, &waiting))
+            .spawn(move || write_lines(&folder, &waiting))
             .ok();
         Self {
             lines: Some(lines),
@@ -472,13 +496,13 @@ impl ProgramDirectoryLog {
     }
 }
 
-impl TrafficLogSeam for ProgramDirectoryLog {
+impl TrafficLogSeam for TrafficLogFolder {
     fn line(&mut self, line: TrafficLine) {
         self.write(line.text());
     }
 }
 
-impl Drop for ProgramDirectoryLog {
+impl Drop for TrafficLogFolder {
     fn drop(&mut self) {
         self.lines = None;
         if let Some(thread) = self.thread.take() {
@@ -488,7 +512,7 @@ impl Drop for ProgramDirectoryLog {
 }
 
 /// The name of the file that link-traffic.log becomes ('CL-003-05').
-const OLDER_FILE_NAME: &str = "link-traffic.1.log";
+pub(crate) const OLDER_FILE_NAME: &str = "link-traffic.1.log";
 
 fn write_lines(folder: &Path, waiting: &Receiver<String>) {
     let mut open = None;
