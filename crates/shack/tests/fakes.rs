@@ -6,7 +6,7 @@ use std::io::{self, Cursor, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
@@ -16,7 +16,7 @@ use common::program::{
     TestFileMove, TestPace, TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
-use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
+use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket, ThinLink};
 use common::{signal, TestClock, TestFolder, T0};
 use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
@@ -352,20 +352,120 @@ fn a_stuck_socket_sees_the_end_and_no_close_message() {
     assert!(!socket.drains_to_a_close_message());
 }
 
-#[test]
-fn a_thin_link_takes_its_time() {
+/// A thin link of 80 000 bits a second, 10 bytes a ms, and 100 ms on each way, with where it leads.
+fn thin_link() -> (ThinLink, TcpListener) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
-    let thin = web::thin_link(&address, 80_000, Duration::from_millis(100));
-    let start = Instant::now();
-    let mut near = web::connect(&thin);
-    near.write_all(&[7; 5000]).unwrap();
+    (ThinLink::new(&address, 80_000, 100), listener)
+}
+
+/// Runs the link at this time until so many pieces of at most 256 bytes are on it.
+fn run_until_it_carries(thin: &mut ThinLink, now_ms: i64, pieces: usize) {
+    common::wait_until("the pieces on the link", || {
+        thin.run(now_ms);
+        thin.carries() == pieces
+    });
+}
+
+/// How many bytes come before the connection has none for a while.
+fn comes(stream: &mut std::net::TcpStream) -> usize {
+    let wait = Some(Duration::from_millis(100));
+    stream.set_read_timeout(wait).unwrap();
+    let (mut count, mut bytes) = (0, [0; 10_000]);
+    while let Ok(read @ 1..) = stream.read(&mut bytes) {
+        assert!(bytes[..read].iter().all(|b| *b == 7));
+        count += read;
+    }
+    count
+}
+
+/// By the time the test gives, however long the test takes between two runs.
+#[test]
+fn a_thin_link_takes_its_time_on_the_clock_of_the_test() {
+    let (mut thin, listener) = thin_link();
+    let mut near = web::connect(&thin.address());
+    near.write_all(&[7; 5120]).unwrap();
+    run_until_it_carries(&mut thin, 0, 20);
     let (mut far, _) = listener.accept().unwrap();
-    let mut bytes = [0; 5000];
-    far.read_exact(&mut bytes).unwrap();
-    assert_eq!(bytes, [7; 5000]);
-    // 40 000 bits at 80 000 a second, and the way.
-    assert!(start.elapsed() >= Duration::from_millis(600));
+    // 512 ms for its bytes, and the way; the last piece alone takes 25.6 ms.
+    thin.run(300);
+    assert_eq!(comes(&mut far), 7 * 256, "those sent within 200 ms");
+    thin.run(611);
+    assert_eq!(comes(&mut far), 12 * 256);
+    thin.run(612);
+    assert_eq!(comes(&mut far), 256);
+    assert_eq!(thin.carries(), 0);
+    // The time without anything to send is not made up for.
+    near.write_all(&[7; 256]).unwrap();
+    run_until_it_carries(&mut thin, 1000, 1);
+    thin.run(1125);
+    assert_eq!(comes(&mut far), 0);
+    thin.run(1126);
+    assert_eq!(comes(&mut far), 256);
+    // The end arrives like all else.
+    assert!(!thin.shack_ended_one());
+    drop(far);
+    common::wait_until("the end", || {
+        thin.run(1126);
+        thin.shack_ended_one()
+    });
+    thin.run(1225);
+    near.set_nonblocking(true).unwrap();
+    let nothing = near.read(&mut [0]).unwrap_err();
+    assert_eq!(nothing.kind(), io::ErrorKind::WouldBlock);
+    near.set_nonblocking(false).unwrap();
+    thin.run(1226);
+    assert!(matches!(near.read(&mut [0]), Ok(0) | Err(_)));
+}
+
+#[test]
+fn two_connections_take_turns_on_a_way_of_a_thin_link_and_its_other_way_is_free() {
+    let (mut thin, listener) = thin_link();
+    let mut near = [0, 1].map(|_| web::connect(&thin.address()));
+    for near in &mut near {
+        near.write_all(&[7; 1024]).unwrap();
+    }
+    run_until_it_carries(&mut thin, 0, 8);
+    let mut far = [0, 1].map(|_| listener.accept().unwrap().0);
+    far[0].write_all(&[7; 1024]).unwrap();
+    run_until_it_carries(&mut thin, 0, 12);
+    // Four pieces are sent of each way.
+    thin.run(203);
+    assert_eq!(far.each_mut().map(comes), [512, 512]);
+    assert_eq!(thin.given_to_page(0) + thin.given_to_page(1), 1024);
+    thin.run(305);
+    assert_eq!(far.each_mut().map(comes), [512, 512]);
+}
+
+#[test]
+fn a_socket_over_a_thin_link_tells_what_it_has_worked_off() {
+    let (sent, all) = std::sync::mpsc::channel();
+    let address = socket_server(move |mut stream| {
+        stream.write_all(&[0x81, 1, b'a', 0x89, 0]).unwrap();
+        let mut pong = [0; 6];
+        stream.read_exact(&mut pong).unwrap();
+        sent.send(pong[0]).unwrap();
+        let _ = stream.read(&mut pong);
+    });
+    let mut thin = ThinLink::new(&address, 80_000, 100);
+    let mut now = 0;
+    let mut run = |thin: &mut ThinLink| {
+        now += i64::from(thin.carries() > 0);
+        thin.run(now);
+    };
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let socket = Socket::open_while(&thin.address(), &opening, || run(&mut thin));
+    let answered = common::wait_for("the pong", || {
+        run(&mut thin);
+        all.try_recv().ok()
+    });
+    assert_eq!(answered, 0x8A);
+    common::wait_until("all worked off", || {
+        socket.worked_off() == thin.given_to_page(0)
+    });
+    assert_eq!(socket.arrived(), [Arrived::Text("a".into()), Arrived::Ping]);
+    assert_eq!(socket.arrived(), []);
+    assert!(now >= 300, "three ways of the link: {now}");
 }
 
 #[test]
