@@ -143,7 +143,7 @@ package WsjtRustQSORequirements {
              starts. The shack's own callsign as the other station, and a callsign the shack log's
              record does not allow ('CL-010-04'), start nothing.
              A start whose messages cannot be made (CL-010-12) starts nothing. A QSO that does not
-             start stays in starting and gives the reason (CL-111-02).
+             start stays in starting and answers with the reason (CL-111-02).
              A CallStation that comes while the QSO calls CQ starts the QSO with its station in
              place of the CQ, as in starting (cqCall and the five beside it); one that comes while
              a QSO with a station is active changes nothing (CL-111-02).
@@ -926,7 +926,7 @@ package WsjtRustQSORequirements {
     requirement <'CL-111-02'> 'Transmission on by a start only' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST begin sending only at its start, a StartCQ or a CallStation in
-             starting, and give the controls why a start began nothing.
+             starting, and answer a start that begins nothing with its reason.
              StartCQ starts calling CQ (cqStarted); a CallStation starts a QSO with the station of
              its received message (CL-010-01). From the start messageToSend is present
              (CL-010-03). Nothing else makes the QSO send: no decoded message, no setting, no
@@ -942,8 +942,9 @@ package WsjtRustQSORequirements {
              Under the Hound StartCQ starts nothing: the Hound transmits no CQ. StartCQ also
              starts nothing without the shack's callsign or grid locator, and when the activity's
              messages to a station that answers could not be made (CL-010-12).
-             startRefusal (haltQSOPort) gives why the last StartCQ or CallStation began nothing:
-             the first of these that applies, in this order, and the order counts: sliceNotLive;
+             The QSO answers a StartCQ or a CallStation that begins nothing at once with one
+             StartRefused (startPort), with Auto on or off. Its reason is the first of these that
+             applies, in this order, and the order counts: sliceNotLive;
              callsignOrGridUnusable without the shack's callsign or a grid locator of at least 4
              characters, under euVHF also with a grid locator not of 6 characters or a shack's
              callsign of more than 11; houndCallsNoCQ at a StartCQ under the Hound;
@@ -955,13 +956,9 @@ package WsjtRustQSORequirements {
              (CL-010-12); callsignsNotSendable at every other start whose messages cannot be made,
              as with both callsigns nonstandard. houndCallsNoCQ and stationNotCallable cannot both
              apply, nor can noQSOExchange and contestSerialTooHigh.
-             startRefusal stands from the start that began nothing to the next start. It is absent
-             once a start begins a QSO or a CQ, while a QSO with a station is active and while
-             autoOn is true, since Auto's starts give the operator no reason. A CallStation that
-             begins nothing while the QSO calls CQ gives its reason, and the CQ goes on; a StartCQ
-             that comes then is no refusal and makes startRefusal absent. The end of a QSO or of a
-             CQ, a setting or a message alone does not change it: once absent it stays so until a
-             start begins nothing.
+             A CallStation that begins nothing while the QSO calls CQ is answered so too, and the
+             CQ goes on. No StartRefused answers a start that begins, a StartCQ that comes while
+             the QSO is active or a CallStation that comes while a QSO with a station is active.
              A start takes the station's life to transmit, so that transmitting is allowed;
              transmit sends the message in its next own period ('CL-009-03'). What a start does
              to the repetition count is CL-039-06's, and to the Hound's calling limit
@@ -978,9 +975,9 @@ package WsjtRustQSORequirements {
         enum def StartTrigger { enum byCallStation; enum byStartCQ; enum notAStart; }
         enum def StartBefore { enum notActive; enum inProgress; enum inCalling; }
         enum def StartBegunNothing {
-            doc /* The start that begins nothing, and startRefusal after it: a value named as a
-                   StartRefusal gives that one. */
-            enum none { doc /* No start is refused: startRefusal stays absent. */ }
+            doc /* The start that begins nothing: a value named as a StartRefusal is the reason of
+                   the one StartRefused given. */
+            enum none { doc /* No start is refused, and no StartRefused is given. */ }
             enum sliceNotLive {
                 doc /* The start does not wait: nothing transmits when the slice returns. */
             }
@@ -989,19 +986,8 @@ package WsjtRustQSORequirements {
             enum stationNotCallable; enum noQSOExchange; enum contestSerialTooHigh;
             enum callsignsNotSendable;
             enum callDuringCQ {
-                doc /* A CallStation that begins nothing while the QSO calls CQ: startRefusal gives
-                       its reason, and the CQ goes on; its run: before inCalling. */
-            }
-            enum startCQAfterCallDuringCQ {
-                doc /* As callDuringCQ, then a StartCQ during the same CQ: startRefusal is absent
-                       again, and the CQ goes on; its run: trigger byStartCQ, before inCalling. */
-            }
-            enum thenBegun {
-                doc /* A start that begins nothing, then one that begins: startRefusal is absent
-                       again. */
-            }
-            enum underAuto {
-                doc /* A start that begins nothing while Auto is on: startRefusal stays absent. */
+                doc /* A CallStation that begins nothing while the QSO calls CQ: one StartRefused
+                       is given, and the CQ goes on; its run: before inCalling. */
             }
         }
         in trigger : StartTrigger default StartTrigger::byCallStation {
@@ -1011,10 +997,10 @@ package WsjtRustQSORequirements {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
             ref :> qso.startPort.qsoEnded; }
         in begunNothing : StartBegunNothing default StartBegunNothing::none {
-            ref :> qso.haltQSOPort.startRefusal; ref :> qso.qsoReceivePort.sliceLive;
+            ref :> qso.startPort.startRefused; ref :> qso.qsoReceivePort.sliceLive;
             ref :> qso.settingsPort.callsign; ref :> qso.settingsPort.gridLocator;
             ref :> qso.activityInForce; ref :> qso.qsoExchange;
-            ref :> qso.completedQSOPort.nextContestSerial; ref :> qso.autoOn; }
+            ref :> qso.completedQSOPort.nextContestSerial; }
         objective { verify 'CL-111-02'; }
     }
 

@@ -245,9 +245,9 @@ Controls:
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
     station's settings and the contests offered, what Auto does, the message to send with its
-    repetitionCount, or that the repetitionLimit or a Hound's limit is reached, why the last
-    start began nothing, whom the other station works (busyWith), and each QSO of the station
-    logged."
+    repetitionCount, or that the repetitionLimit or a Hound's limit is reached, why the
+    operator's last choice began nothing, whom the other station works (busyWith), and each QSO
+    of the station logged."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---

@@ -25,21 +25,25 @@ package WsjtRustUIRequirements {
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
              A refusal of a request shows in words in the result line until the next request; a
-             request taken shows nothing more there. bandRefusal (bandChoicePort) and startRefusal
-             (haltQSOPort) are values, given only when they change. From the answer to a
-             ChooseBand on the result line shows bandRefusal, and from the answer to a StartCQ or
-             a StationChosen on startRefusal, in words, also when the value is the same as before
-             the request, following its changes and empty while it is absent, until the next
-             request of that page. A request refused by its answer, or without an answer
-             (CL-073-01), shows that instead, and NotForStation asks as CL-037-05 says. A
-             startRefusal that becomes present without a request of that page just before it, as
-             when a held start is given on ('CL-010-29'), shows there alike. A value given at the
-             opening of the page's socket shows nothing there.
+             request taken shows nothing more there. bandRefusal (bandChoicePort) and choiceRefusal
+             (manualCQPort) are values, given only when they change. From the answer to a
+             ChooseBand on the result line shows bandRefusal, on the page that gave it alone, and
+             from the answer to a StartCQ or a StationChosen on choiceRefusal, in words, also when
+             the value is the same as before the request, following its changes and empty while it
+             is absent, until the next request of that page. A request refused by its answer, or
+             without an answer (CL-073-01), shows that instead, and NotForStation asks as
+             CL-037-05 says. A choiceRefusal that becomes present without a request of the page
+             just before it, as when a held start is given on ('CL-010-29') or at a choice on
+             another page, shows alike on every page that shows the station, in the place of what
+             stands in its line. A value given at the opening of a page's socket shows nothing
+             there, and a line that shows bandRefusal or choiceRefusal empties when the page's new
+             socket opens ('CL-003-04').
              Every text a UI shows, the messages of the operator link's refusals ('CL-003-12')
              among them, that speaks of the program as what the page is linked to, what answers
-             it, its build or its start calls it the server. The shack stays the name of the
-             operator's station, with its log, settings, time and radio, and the software keeps
-             its name in Help and in its licence. A text of the station, a callsign or a
+             it, its build or its start calls it the server, as does the text that asks the
+             operator to allow its pop-ups. The shack stays the name of the operator's station,
+             with its log, settings, time and radio, and the software keeps its name in Help and
+             in its licence. A text of the station, a callsign or a
              message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
@@ -128,7 +132,7 @@ package WsjtRustUIRequirements {
             }
         }
         enum def StartShown {
-            doc /* The start asked for, and startRefusal in the result line. */
+            doc /* The start asked for, and choiceRefusal in the result line. */
             enum 'none'; enum refused;
             enum refusedAgain { doc /* Refused twice for the same reason, shown both times. */ }
             enum refusedThenBegun { doc /* The result line is empty. */ }
@@ -137,7 +141,7 @@ package WsjtRustUIRequirements {
                        request just before it. */
             }
             enum givenAtOpening {
-                doc /* startRefusal is present when the page's socket opens: nothing shows. */
+                doc /* choiceRefusal is present when the page's socket opens: nothing shows. */
             }
         }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
@@ -150,8 +154,8 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.bandChoicePort.bandOffers;
             ref :> ui.controls.operatingModePort.setOperatingMode; }
         in startAsked : StartShown default StartShown::'none' {
-            ref :> ui.controls.haltQSOPort.startRefusal; ref :> ui.controls.manualCQPort.startCQ;
-            ref :> ui.controls.manualCQPort.waitingStart;
+            ref :> ui.controls.manualCQPort.choiceRefusal;
+            ref :> ui.controls.manualCQPort.startCQ; ref :> ui.controls.manualCQPort.waitingStart;
             ref :> ui.bandActivity.manualChoicePort.stationChosen; }
         in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
         in erase : EraseUsed default EraseUsed::'none' {

@@ -4,6 +4,7 @@ package WsjtRustManualSelector {
     private import WstxMarks::*;
     private import WsjtRustQSO::StartPort;
     private import WsjtRustQSO::StartCQ;
+    private import WsjtRustQSO::StartRefusal;
     private import WsjtRustRanking::RankedMessage;
     private import WsjtRustRadioController::HaltCause;
 
@@ -23,6 +24,11 @@ package WsjtRustManualSelector {
                    while it holds none. The manual selector owns it. */
         }
         bind manualCQPort.waitingStart = waitingStart;
+        attribute choiceRefusal : StartRefusal[0..1] {
+            doc /* Why the operator's last choice began nothing ('CL-010-29'). The manual selector
+                   owns it. */
+        }
+        bind manualCQPort.choiceRefusal = choiceRefusal;
     }
 
     port def ManualChoicePort {
@@ -35,9 +41,11 @@ package WsjtRustManualSelector {
 
     port def ManualCQPort {
         doc /* Written from the controls' side: the operator's CQ goes out, the start the manual
-               selector holds comes in. The manual selector uses the conjugate. */
+               selector holds and why the operator's last choice began nothing come in. The manual
+               selector uses the conjugate. */
         out item startCQ : StartCQ;
         in attribute waitingStart : WaitingStart[0..1];
+        in attribute choiceRefusal : StartRefusal[0..1];
     }
 
     attribute def WaitingStart {

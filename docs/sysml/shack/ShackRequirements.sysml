@@ -631,7 +631,7 @@ package WsjtRustShackRequirements {
              each a log_import, whose body, answer and status are those of CL-003-13. Every other
              act is answered with status 200 by v and the features of the answer, its ref item
              left out, or by v alone where the owner gives none: the owner has the request, and
-             what became of it shows in the values he gives (bandRefusal, startRefusal, refusal).
+             what became of it shows in the values he gives (bandRefusal, choiceRefusal, refusal).
              By v alone are answered too a StationChosen and a StartCQ while Auto is on; they
              change nothing, since the manual selector is not there ('CL-119-09').
              A refusal or a failure carries its code, the field where it has one, and its message

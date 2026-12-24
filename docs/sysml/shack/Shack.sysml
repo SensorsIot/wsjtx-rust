@@ -1108,7 +1108,8 @@ package WsjtRustShack {
         connection manualCQ connect [1] ui.controls.manualCQPort
             to [0..1] manualSelector.manualCQPort {
             doc /* The operator's CQ in the controls asks the manual selector to call CQ; the
-                   manual selector gives the controls the start it holds. It flows both ways. */
+                   manual selector gives the controls the start it holds and why the operator's
+                   last choice began nothing. It flows both ways. */
         }
         connection rxFrequencyChoice connect [1] ui.rxFrequency.manualChoicePort
             to [0..1] manualSelector.rxFrequencyChoicePort {
@@ -1149,8 +1150,8 @@ package WsjtRustShack {
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [1] qso.haltQSOPort {
             doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
                    the controls its message to send, how often that has been transmitted and may be,
-                   whether the repetition limit has halted the sending, its other station and whom
-                   that station is busy with. It flows both ways. */
+                   whether the repetition limit or a Hound's limit has halted the sending, its
+                   other station and whom that station is busy with. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {
@@ -1188,12 +1189,12 @@ package WsjtRustShack {
             doc /* Auto gives the QSO each start, a call or CQ, and HaltQSO when it leaves a
                    station; the QSO gives Auto whether it is active and whether it is started, its
                    other station, its message to send, whom that station is busy with, his QSO
-                   exchange and its end. It flows both ways. */
+                   exchange, why a start began nothing and its end. It flows both ways. */
         }
         connection manualStart connect [0..1] manualSelector.startPort to [1] qso.startPort {
             doc /* The manual selector gives the QSO each start the operator asks for; the QSO gives
-                   it whether it is active, its other station and its end, at which a start that
-                   waited is given. It flows both ways. */
+                   it whether it is active, its other station, why a start began nothing and its
+                   end, at which a start that waited is given. It flows both ways. */
         }
 
         exhibit state life {

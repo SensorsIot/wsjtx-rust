@@ -71,7 +71,6 @@ package WsjtRustQSO {
         bind haltQSOPort.repetitionCount = repetitionCount;
         bind haltQSOPort.repetitionLimitReached = repetitionLimitReached;
         bind haltQSOPort.houndLimitReached = houndLimitReached;
-        bind haltQSOPort.startRefusal = startRefusal;
         bind messageToSendPort.messageToSend = messageToSend;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
         attribute repetitionCount : RepetitionCount[0..1] {
@@ -83,10 +82,6 @@ package WsjtRustQSO {
         }
         attribute houndLimitReached : Boolean {
             doc /* A Hound's limit has halted the sending ('CL-111-10'). The QSO owns it. */
-        }
-        attribute startRefusal : StartRefusal[0..1] {
-            doc /* Why the last StartCQ or CallStation began nothing ('CL-111-02'). The QSO owns
-                   it. */
         }
         attribute tx4Sent : Boolean {
             doc /* A Tx4 of the QSO has gone on the air: its TransmissionStarted came
@@ -446,8 +441,8 @@ package WsjtRustQSO {
     port def StartPort {
         doc /* Written from the selector's side: the start and Auto's HaltQSO go out; whether the
                QSO is active and whether it is started, its other station, its message to send, whom
-               he is busy with, his QSO exchange and the QSO's end come back. The QSO uses the
-               conjugate. */
+               he is busy with, his QSO exchange, the refusal of a start and the QSO's end come
+               back. The QSO uses the conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
@@ -459,6 +454,9 @@ package WsjtRustQSO {
         in attribute messageToSend : String[0..1];
         in attribute busyWith : String[0..1];
         in attribute qsoExchangeRcvd : QSOExchange[0..1];
+        in item startRefused : StartRefused {
+            doc /* The start just given began nothing. */
+        }
         in item qsoEnded : QSOEnded {
             doc /* The QSO ended. */
         }
@@ -471,6 +469,23 @@ package WsjtRustQSO {
 
     item def StartCQ {
         doc /* Start: call CQ. */
+    }
+
+    item def StartRefused {
+        doc /* The QSO's answer to a StartCQ or a CallStation that began nothing ('CL-111-02'). */
+        attribute reason : StartRefusal;
+    }
+
+    enum def StartRefusal {
+        doc /* Why a StartCQ or a CallStation began nothing; 'CL-111-02' says when each applies.
+               */
+        enum sliceNotLive;
+        enum callsignOrGridUnusable;
+        enum houndCallsNoCQ;
+        enum stationNotCallable;
+        enum noQSOExchange;
+        enum contestSerialTooHigh;
+        enum callsignsNotSendable;
     }
 
     item def QSOEnded {
@@ -648,8 +663,8 @@ package WsjtRustQSO {
     port def HaltQSOPort {
         doc /* Written from the controls' side: the halt goes out; the message to send, how often it
                has been transmitted and may be, whether the repetition limit or a Hound's limit has
-               halted the sending, why the last start began nothing, the other station and whom he
-               is busy with come in. The QSO uses the conjugate. */
+               halted the sending, the other station and whom he is busy with come in. The QSO uses
+               the conjugate. */
         out item haltQSO : HaltQSO;
         in attribute messageToSend : String[0..1];
         in attribute otherCallsign : String[0..1];
@@ -657,22 +672,9 @@ package WsjtRustQSO {
         in attribute repetitionCount : RepetitionCount[0..1];
         in attribute repetitionLimitReached : Boolean;
         in attribute houndLimitReached : Boolean;
-        in attribute startRefusal : StartRefusal[0..1];
     }
 
     item def HaltQSO;
-
-    enum def StartRefusal {
-        doc /* Why a StartCQ or a CallStation began nothing; 'CL-111-02' says when each applies.
-               */
-        enum sliceNotLive;
-        enum callsignOrGridUnusable;
-        enum houndCallsNoCQ;
-        enum stationNotCallable;
-        enum noQSOExchange;
-        enum contestSerialTooHigh;
-        enum callsignsNotSendable;
-    }
 
     attribute def RepetitionCount {
         doc /* The transmissions of one message that have started, and the most the repetition limit
