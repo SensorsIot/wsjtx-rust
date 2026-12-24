@@ -6,8 +6,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use wsjt_rust_qso::*;
-use wsjt_rust_receive::free_slot_limits::FT8_SIGNAL_HZ;
-use wsjt_rust_receive::{FreeSlot, FreeSlotGridOffset, FreeSlotStatus, SetRxOffset};
+use wsjt_rust_receive::{FreeSlotStatus, SetRxOffset};
 use wsjt_rust_settings::{Contest, OperatingMode};
 use wsjt_rust_transmit::Transmit;
 
@@ -26,7 +25,6 @@ struct Around {
     tx_offset_hz: Rc<Cell<f64>>,
     own_parity: Rc<Cell<PeriodParity>>,
     last_transmission: Rc<Cell<Option<i64>>>,
-    free_slots: Rc<RefCell<Option<FreeSlotStatus>>>,
     mode: OperatingMode,
 }
 
@@ -134,7 +132,7 @@ impl ReceiveSeam for Around {
         None
     }
     fn free_slot_status(&self) -> Option<FreeSlotStatus> {
-        self.free_slots.borrow().clone()
+        None
     }
     fn set_rx_offset(&mut self, _: SetRxOffset) {}
     fn a_priori_context_changed(&mut self) {}
@@ -175,7 +173,6 @@ impl RealQso {
             tx_offset_hz: Rc::new(Cell::new(bench.transmit.tx_offset_hz())),
             own_parity: Rc::new(Cell::new(PeriodParity::Even)),
             last_transmission: Rc::default(),
-            free_slots: Rc::default(),
             mode: bench.mode,
         };
         let qso = QSO::new(QSOSeams {
@@ -190,21 +187,6 @@ impl RealQso {
             random: Box::new(around.clone()),
         });
         RealQso { qso, around }
-    }
-
-    /// Receive gives the QSO one free FT8 slot, at this offset.
-    pub fn one_free_slot(&self, tx_offset_hz: i64) {
-        *self.around.free_slots.borrow_mut() = Some(FreeSlotStatus {
-            slots: vec![FreeSlot {
-                lo_hz: tx_offset_hz,
-                hi_hz: tx_offset_hz + FT8_SIGNAL_HZ,
-            }],
-            grid_offsets: vec![FreeSlotGridOffset {
-                tx_offset_hz,
-                level_db: Some(0),
-                decoded: false,
-            }],
-        });
     }
 
     /// Hands on what each has for the other, in the order given.
