@@ -70,6 +70,8 @@ package WsjtRustQSO {
         bind haltQSOPort.busyWith = busyWith;
         bind haltQSOPort.repetitionCount = repetitionCount;
         bind haltQSOPort.repetitionLimitReached = repetitionLimitReached;
+        bind haltQSOPort.houndLimitReached = houndLimitReached;
+        bind haltQSOPort.startRefusal = startRefusal;
         bind messageToSendPort.messageToSend = messageToSend;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
         attribute repetitionCount : RepetitionCount[0..1] {
@@ -78,6 +80,13 @@ package WsjtRustQSO {
         }
         attribute repetitionLimitReached : Boolean {
             doc /* The repetition limit has halted the sending ('CL-039-06'). The QSO owns it. */
+        }
+        attribute houndLimitReached : Boolean {
+            doc /* A Hound's limit has halted the sending ('CL-111-10'). The QSO owns it. */
+        }
+        attribute startRefusal : StartRefusal[0..1] {
+            doc /* Why the last StartCQ or CallStation began nothing ('CL-111-02'). The QSO owns
+                   it. */
         }
         attribute tx4Sent : Boolean {
             doc /* A Tx4 of the QSO has gone on the air: its TransmissionStarted came
@@ -638,17 +647,32 @@ package WsjtRustQSO {
 
     port def HaltQSOPort {
         doc /* Written from the controls' side: the halt goes out; the message to send, how often it
-               has been transmitted and may be, whether the repetition limit has halted the sending,
-               the other station and whom he is busy with come in. The QSO uses the conjugate. */
+               has been transmitted and may be, whether the repetition limit or a Hound's limit has
+               halted the sending, why the last start began nothing, the other station and whom he
+               is busy with come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         in attribute messageToSend : String[0..1];
         in attribute otherCallsign : String[0..1];
         in attribute busyWith : String[0..1];
         in attribute repetitionCount : RepetitionCount[0..1];
         in attribute repetitionLimitReached : Boolean;
+        in attribute houndLimitReached : Boolean;
+        in attribute startRefusal : StartRefusal[0..1];
     }
 
     item def HaltQSO;
+
+    enum def StartRefusal {
+        doc /* Why a StartCQ or a CallStation began nothing; 'CL-111-02' says when each applies.
+               */
+        enum sliceNotLive;
+        enum callsignOrGridUnusable;
+        enum houndCallsNoCQ;
+        enum stationNotCallable;
+        enum noQSOExchange;
+        enum contestSerialTooHigh;
+        enum callsignsNotSendable;
+    }
 
     attribute def RepetitionCount {
         doc /* The transmissions of one message that have started, and the most the repetition limit
