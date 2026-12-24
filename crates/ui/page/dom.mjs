@@ -213,8 +213,7 @@ export function keepRows(place, members, keyOf, build) {
 
 /** Keeps a field of text of a setting: it shows its owner's value, and gives a text typed once, with
  * Enter or, where Enter was not pressed on it, when the operator leaves it, as the browser's own
- * event change comes. Left, it shows the owner's
- * value again ('CL-227-01').
+ * event change comes. Left, it shows the owner's value again ('CL-227-01').
  * @param {HTMLInputElement} input `wsjtRustTyped` says whether a text typed in it is not given yet
  * @param {() => string} own the text of its owner's value
  * @param {(text: string) => boolean|void} give false where the field itself refuses the text, which is

@@ -792,7 +792,7 @@ export function buildShackUI(place, act, now) {
         const radioSelect = el("select", { "data-setting": "radio", "aria-label": "Radio" });
         setHelp(radioSelect, "The radio of the shack: Hamlib's rigs and the FlexRadio models.");
         const radioRefusal = refusalAt("radio");
-        const NO_LIST = "The list of radios could not be read. Open this tab again.";
+        const NO_LIST = "The list of radios could not be read. Open another tab and then this one again.";
         let radioList = null;
         let isListLost = false;
         let listsAsked = 0;
