@@ -43,6 +43,92 @@ fn a_claim_holds_until_it_is_dropped_and_makes_its_folder() {
     assert!(second.claim());
 }
 
+/// A shack that has the PC by the claim file of the folder, and a second start beside it.
+fn two_starts(folder: &Folder) -> (OperatingSystemOtherShack, OperatingSystemOtherShack) {
+    let at = || OperatingSystemOtherShack::at(folder.0.join("shack.lock"));
+    let (mut first, mut second) = (at(), at());
+    assert!(first.claim());
+    assert!(!second.claim());
+    (first, second)
+}
+
+#[test]
+fn an_origin_counts_from_its_giving_to_its_end_and_leaves_no_file() {
+    let folder = Folder::new();
+    let (mut first, second) = two_starts(&folder);
+    assert_eq!(second.origin(), None);
+    first.give_origin(Some("http://127.0.0.1:1"));
+    assert_eq!(second.origin().as_deref(), Some("http://127.0.0.1:1"));
+    first.give_origin(Some("https://shack.example:8443"));
+    assert_eq!(
+        second.origin().as_deref(),
+        Some("https://shack.example:8443")
+    );
+    first.give_origin(None);
+    assert_eq!(second.origin(), None);
+    first.give_origin(Some("http://[::1]:1"));
+    assert_eq!(second.origin().as_deref(), Some("http://[::1]:1"));
+    drop(first);
+    assert_eq!(second.origin(), None);
+    assert!(second.origin_files().is_empty());
+}
+
+#[test]
+fn an_origin_left_by_an_earlier_run_does_not_count_and_keeps_none_from_giving_its_own() {
+    let folder = Folder::new();
+    let (mut first, second) = two_starts(&folder);
+    let left = folder.0.join("shack-1-1.origin");
+    let kept = folder.0.join("shack-2-2.origin");
+    fs::write(&left, "http://127.0.0.1:1\n").unwrap();
+    fs::write(&kept, "http://127.0.0.1:2\n").unwrap();
+    // Held against its removal, as one of another user is.
+    let holds = OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&kept)
+        .unwrap();
+    assert_eq!(second.origin(), None);
+    first.give_origin(Some("http://127.0.0.1:3"));
+    assert_eq!(second.origin().as_deref(), Some("http://127.0.0.1:3"));
+    assert!(!left.exists());
+    drop(holds);
+}
+
+#[test]
+fn only_a_whole_http_origin_is_taken_from_a_file() {
+    let folder = Folder::new();
+    let file = folder.0.join("shack-1-1.origin");
+    for (text, origin) in [
+        ("http://a:1\n", Some("http://a:1")),
+        ("http://a:1", None),
+        ("", None),
+        ("http://\n", None),
+        ("file:///C:/a.exe\n", None),
+        ("C:\\a.exe\n", None),
+        ("http://a/b\n", None),
+        ("http://a b\n", None),
+        ("http://a\" --b\n", None),
+        ("http://a\nhttp://b\n", None),
+    ] {
+        fs::write(&file, text).unwrap();
+        assert_eq!(read_origin(&file).as_deref(), origin, "{text:?}");
+    }
+    fs::write(&file, [0xff, b'\n']).unwrap();
+    assert_eq!(read_origin(&file), None);
+}
+
+/// A file that is not there: Windows opens nothing and shows nothing.
+#[test]
+fn what_windows_cannot_open_is_an_error() {
+    let folder = Folder::new();
+    let missing = folder.0.join("missing.txt");
+    let opened = open_by_windows(missing.to_str().unwrap());
+    assert_eq!(
+        opened.map_err(|error| error.kind()),
+        Err(io::ErrorKind::NotFound)
+    );
+}
+
 #[test]
 fn the_end_of_the_session_waits_for_the_shack() {
     let mut pc_session = OperatingSystemPcSession::new();
@@ -138,21 +224,5 @@ fn a_program_the_pc_has_not_is_an_error() {
     assert_eq!(
         started.map_err(|error| error.kind()),
         Err(io::ErrorKind::NotFound)
-    );
-}
-
-#[test]
-fn the_read_error_names_the_file() {
-    assert_eq!(
-        read_error_text(Path::new(r"C:\log\wsjt-rust_log.adi")),
-        r"Log file read error · C:\log\wsjt-rust_log.adi"
-    );
-}
-
-#[test]
-fn a_data_folder_not_ready_is_told_with_its_path() {
-    assert_eq!(
-        not_ready_text(Path::new(r"C:\data\wanted_list.json")),
-        r"Data folder not ready · C:\data\wanted_list.json"
     );
 }

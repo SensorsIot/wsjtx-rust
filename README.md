@@ -10,8 +10,28 @@ What the product does is stated in its model, `docs/sysml/`, and only there: the
 the shack, and the words of the domain ([ontology.yaml](docs/sysml/ontology.yaml)). This README
 gives orientation and licensing.
 
-No software is built: every element of the model is `planned`. The software is built from the
-model; an earlier software stands under the tag `old-software`.
+The software in `crates/` is built from the model, whose elements say how far each is built
+(`planned`, `partlyBuilt` or `built`); an earlier software stands under the tag `old-software`.
+
+## Starting and ending the program
+
+**Start.** Start `wsjt-rust.exe`. Its page opens in a window of Microsoft Edge, or in the default
+browser where Edge cannot be started. There is no console window. What the program writes to its
+standard output and standard error, the address of the page among it, is seen by redirecting them.
+
+**Start it again** while it runs, and its page opens once more; one program runs on a PC, whichever
+Windows user started it. Closing a page or the browser ends nothing.
+
+**End** the program with "Stop server" in the page. It also ends in order when you log off or shut
+the PC down.
+
+**A message on the PC** says why the page does not open:
+
+| Message | What to do |
+| --- | --- |
+| Page not opened · an address | Neither Edge nor the default browser could be started. Open the address in a browser yourself. |
+| Page not opened · the shack that runs gives no address | The program runs already, but did not answer within 10 s, as while it is hung or of an earlier version. End it, if need be in the Task Manager, and start again. |
+| Page not served · a cause · an address | The program could not serve its page and has ended. End the other program that uses the address, or correct the address, the origin or the TLS files. |
 
 ## Where the program keeps its files
 
