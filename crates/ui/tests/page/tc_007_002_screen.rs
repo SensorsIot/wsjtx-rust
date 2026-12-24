@@ -413,7 +413,8 @@ fn a_band_taken_after_a_refusal_leaves_the_result_line_empty() {
     assert_eq!(result_of(&mut page, A), "");
 }
 
-/// Also after it was absent, until the next request; what changes then shows no more.
+/// Also a refusal that follows an absent one, until the next request; a change after that request
+/// shows nothing.
 // Proves: TC-007-002-P
 // Factor: selection=bandRefused; the changes of the refusal, from the requirement
 #[test]

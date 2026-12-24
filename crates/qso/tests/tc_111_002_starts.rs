@@ -443,6 +443,29 @@ fn a_call_that_begins_nothing_during_a_cq_is_refused_and_the_cq_goes_on() {
     }
 }
 
+/// The refusal leaves the CQ as it is: the station's HaltQSO for the slice ends it (CL-011-04), and
+/// neither the call nor the CQ begins when the slice returns.
+// Factor: begunNothing=sliceNotLive, before=inCalling; from the requirement
+// Proves: TC-111-002-N
+#[test]
+fn a_call_during_a_cq_while_the_slice_is_not_live_is_refused_and_does_not_wait() {
+    let mut b = Bench::in_state(State::Calling);
+    let cq = b.text();
+    b.values.borrow_mut().slice_live = false;
+    b.call(his_cq());
+    assert_eq!(b.refused(), [SliceNotLive]);
+    assert_eq!(b.take(), [], "nothing is given");
+    assert_eq!((b.text(), b.other()), (cq, None), "the CQ goes on");
+    assert!(b.active());
+    b.halt();
+    assert_eq!(ended(&b.take()), [false]);
+    b.assert_not_started();
+    b.values.borrow_mut().slice_live = true;
+    b.to(b.now() + MINUTE_MS);
+    b.assert_not_started();
+    assert_eq!(b.take(), [], "nothing begins when the slice returns");
+}
+
 // Factor: begunNothing=stationNotCallable; with Auto on, from the requirement
 // Proves: TC-111-002-N
 #[test]

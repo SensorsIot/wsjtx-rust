@@ -231,7 +231,7 @@ impl Bench {
         }
     }
 
-    /// The slice of the station is live from now on, or no more.
+    /// Sets whether the slice of the station is live.
     pub fn slice_live(&self, slice_live: bool) {
         self.shack.borrow().values.borrow_mut().slice_live = slice_live;
     }

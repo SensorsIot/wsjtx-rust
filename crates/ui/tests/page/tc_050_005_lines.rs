@@ -270,7 +270,7 @@ fn held_refused(other_callsign: Option<&str>, reason: StartRefusal) -> StationVa
 }
 
 /// It takes the place of the start that waited, each reason in words of its own, and goes once the
-/// manual selector no longer gives it.
+/// manual selector stops giving it.
 // Proves: TC-050-005-P
 // Factor: waiting=heldCallRefused
 #[test]
