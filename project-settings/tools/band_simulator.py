@@ -27,8 +27,8 @@ gets no variable of WITHHELD (ic7300_simulator.py), and the setting may not give
 tone: a tone of 1000 Hz at -24 dBFS plays on the `tone` device while COMMAND runs.
 pskr: the PSK Reporter simulator runs while COMMAND does, at the port of `pskreporter` in
 `simulator_answers:` of the settings, whose probe (simulator_ready.py) it has to answer before
-COMMAND starts. COMMAND's output passes through as it comes, and each of its lines `TESTER:` is done
-and answered by a line `band_simulator:`:
+COMMAND starts. Each line of COMMAND's output passes through as it comes, and each line `TESTER:` is
+done and answered by a line `band_simulator:`:
     TESTER: pskr_start    ends a repeated spot, and starts the simulator if it does not run
     TESTER: pskr_spot     publishes SPOT at once and again, until the next line `TESTER:`
     TESTER: pskr_stop     ends a repeated spot and stops the simulator
@@ -359,18 +359,15 @@ async def answered(probe, silence):
 
 
 def pass_through(stream, shown, tell):
-    """Write what comes from `stream` to `shown` as it comes, and `tell` each line `TESTER:`."""
-    out, line = getattr(shown, "buffer", None), b""
+    """Write each line of `stream` to `shown` as it comes, and `tell` each line `TESTER:`. A line goes
+    out whole: the gate reads a test's result from its line, in which no other output may stand."""
+    out = getattr(shown, "buffer", None)
     with stream:
-        while part := stream.read1(65536):
-            out.write(part) if out else shown.write(part.decode("utf-8", "replace"))
+        for raw in stream:
+            out.write(raw) if out else shown.write(raw.decode("utf-8", "replace"))
             shown.flush()
-            *lines, line = (line + part).split(b"\n")
-            for whole in lines:
-                if b"TESTER:" in whole:
-                    tell(whole.decode("utf-8", "replace"))
-    if b"TESTER:" in line:
-        tell(line.decode("utf-8", "replace"))
+            if b"TESTER:" in raw:
+                tell(raw.decode("utf-8", "replace"))
 
 
 async def followed(simulator, command, env):

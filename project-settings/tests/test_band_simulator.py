@@ -422,21 +422,26 @@ class Pskr(unittest.TestCase):
         self.assertIn("without an end", self.out.getvalue())
         self.assertIn("said on stderr", self.err.getvalue())
 
-    def test_output_comes_before_its_line_ends(self):
+    def test_an_answer_never_stands_inside_a_line_of_the_command(self):
+        # libtest writes a test's name before it runs and its result after it, on one line.
+        self.run_with(end="sys.stdout.write('test one ... '); sys.stdout.flush();"
+                          " print('TESTER: pskr_stop', file=sys.stderr, flush=True); time.sleep(0.5); print('FAILED')")
+        lines = self.out.getvalue().splitlines()
+        self.assertIn("test one ... FAILED", lines)
+        self.assertIn("band_simulator: pskr_stop: done", lines)
+
+    def test_a_line_passes_before_the_command_ends(self):
         shown, told = io.StringIO(), []
         read, write = os.pipe()
-        with open(read, "rb") as stream:
-            passing = threading.Thread(target=tool.pass_through, args=(stream, shown, told.append))
-            passing.start()
-            os.write(write, b"test one ... TESTER: pskr")
-            until = time.monotonic() + 10
-            while not shown.getvalue() and time.monotonic() < until:
-                time.sleep(0.01)
-            self.assertEqual((shown.getvalue(), told), ("test one ... TESTER: pskr", []))
-            os.write(write, b"_stop\r\n")
-            os.close(write)
-            passing.join(10)
-        self.assertEqual([line.strip() for line in told], ["test one ... TESTER: pskr_stop"])
+        passing = threading.Thread(target=tool.pass_through, args=(open(read, "rb"), shown, told.append))
+        passing.start()
+        os.write(write, b"TESTER: pskr_stop\n")
+        until = time.monotonic() + 10
+        while not told and time.monotonic() < until:
+            time.sleep(0.01)
+        self.assertEqual((shown.getvalue(), told), ("TESTER: pskr_stop\n",) + (["TESTER: pskr_stop\n"],))
+        os.close(write)
+        passing.join(10)
 
     def test_a_step_the_simulator_refuses_is_said_and_the_command_goes_on(self):
         self.refuses = {"pskr_spot": 1, "pskr_stop": 1}
