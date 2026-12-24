@@ -4,11 +4,13 @@
 //! socket.
 
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
+
+use crate::port::{accepted, listen};
 
 #[derive(Default)]
 struct Shared {
@@ -44,10 +46,10 @@ impl Shared {
 pub struct Relay(Arc<Shared>);
 
 impl Relay {
-    /// A relay on a free port of 127.0.0.1 to `target` (`host:port`).
+    /// A relay on a free port of 127.0.0.1 that the browser accepts, to `target` (`host:port`).
     pub fn to(target: &str) -> (Relay, String) {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-        let address = listener.local_addr().expect("its address").to_string();
+        let (listener, port) = accepted(listen);
+        let address = format!("127.0.0.1:{port}");
         let shared = Arc::new(Shared::default());
         *shared.target.lock().expect("the target") = target.into();
         let relay = Relay(shared.clone());
