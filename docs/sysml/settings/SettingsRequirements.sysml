@@ -244,7 +244,7 @@ package WsjtRustSettingsRequirements {
              never read again and never deleted, then keeps the change in its place, a
              UseShippedContests nothing ('CL-005-18'); a change whose keeping aside fails fails as
              one that cannot be kept ('CL-005-02'). An unusable small file is not kept aside
-             (SettingsFiles).
+             (SettingsFiles), but for what 'CL-005-02' says.
              The part shackSettings cannot be used when it cannot be read, is not of its form, or
              holds a value outside the rule of its definition or of 'CL-005-02', but for the two
              rules that hold for a change only: sliceCount at most slicesOffered and a radio of
@@ -556,15 +556,17 @@ package WsjtRustSettingsRequirements {
              byte for byte, or where the change wrote none, is not the change's: in every
              directory, and for every file of the settings, it counts as it stands, and putting
              back leaves it as it is. Where the record does not say what the change wrote, the
-             file is the change's. While it cannot be read, the change counts as not made as ever,
-             and nothing removes or overwrites it. Where a file could not be read at the start and
-             proves, once it can be read in that run, not to be the unfinished change's, the next
-             change of its part first keeps it aside, the small file too, as a part that could not
-             be used ('CL-005-01').
+             file is the change's, unless it stood there before the change and the change has not
+             moved it yet: then it counts as it stands. While the file cannot be read, the change
+             counts as not made as ever, and nothing removes or overwrites it. Where a file the
+             unfinished change names could not be read at the start and proves, once it can be read
+             in that run, not to be that change's, the next change of its part first keeps it
+             aside, the small file too, as a part that could not be used ('CL-005-01').
              Putting back deletes no content of a SavedPart's file, the small file among them:
              what it takes out of its place, and what stood there before the change where a file
-             with yet other content stays, is kept aside under the name SettingsFiles gives. Of
-             audioLastNames nothing is kept aside ('CL-044-07').
+             with yet other content stays, is kept aside under the name SettingsFiles gives. What
+             stood there before is not kept aside where its copy of an earlier form is kept
+             already ('CL-005-21'). Of audioLastNames nothing is kept aside ('CL-044-07').
              A change of an earlier version whose record is not taken over ('CL-005-20') is unknown
              to the program, and its files count as they stand. With a missing directory 'CL-005-01'
              holds unchanged. A record that can be read and is not of its form names no file.
