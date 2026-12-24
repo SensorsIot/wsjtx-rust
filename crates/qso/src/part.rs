@@ -7,13 +7,13 @@ use wsjt_rust_receive::{operating_mode_figures, APrioriContext, PeriodParity, Se
 use wsjt_rust_settings::{Activity, OperatingMode, ShackSettings};
 use wsjt_rust_shacklog::ContestSerialSent;
 
-use crate::active::{Active, Next, OtherStation, Step};
+use crate::active::{Active, Next, OtherStation, SendingLimit, Step};
 use crate::fox_code::FoxChecks;
 use crate::limits::tu_window;
 use crate::messages::{self, Basis, Own, Text, Tx4Form};
 use crate::port::{
-    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, QSOEnded, SetTxOffset, StartCQ,
-    TransmissionStarted,
+    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, QSOEnded, RepetitionCount,
+    SetTxOffset, StartCQ, TransmissionStarted,
 };
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
 use crate::record::{allows_callsign, band, completed_qso, Completion};
@@ -124,7 +124,8 @@ impl QSO {
         let (now_ms, period_ms) = (self.now_ms(), self.period_ms());
         if let Some(active) = &mut self.active {
             if self.activity == Activity::Hound && active.is_past_hound_limit(now_ms, period_ms) {
-                active.halted = true;
+                // What has halted the sending first stays its cause.
+                active.halted_by.get_or_insert(SendingLimit::Hound);
             }
         }
         self.publish();
@@ -289,6 +290,25 @@ impl QSO {
     /// QSO::messageToSend.
     pub fn message_to_send(&self) -> Option<&str> {
         self.active.as_ref()?.message_to_send()
+    }
+
+    /// QSO::repetitionCount, judged now: it changes with autoOn and the setting too ('CL-039-06').
+    pub fn repetition_count(&self) -> Option<RepetitionCount> {
+        let active = self.active.as_ref()?;
+        if self.seams.station.auto_on() || active.message_to_send().is_none() {
+            return None;
+        }
+        Some(RepetitionCount {
+            transmissions: active.count(),
+            limit: self.seams.settings.repetition_limit(),
+        })
+    }
+
+    /// QSO::repetitionLimitReached.
+    pub fn repetition_limit_reached(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|active| active.halted_by == Some(SendingLimit::Repetition))
     }
 
     /// QSO::busyWith.
@@ -631,7 +651,7 @@ impl QSO {
         }
         let next = if goes_on && activity != Activity::Hound {
             active.step = Step::of_start(activity, Some(said));
-            active.halted = false;
+            active.halted_by = None;
             active.started_by(message.period_start_ms);
             return;
         } else if activity != Activity::Hound {
@@ -650,7 +670,7 @@ impl QSO {
         match next {
             Next::Go(step) if step != active.step => {
                 active.step = step;
-                active.halted = false;
+                active.halted_by = None;
             }
             Next::Stay | Next::Go(_) => {}
             Next::Complete => self.complete(),
@@ -703,13 +723,13 @@ impl QSO {
         let Some(active) = &mut self.active else {
             return;
         };
-        if active.halted
+        if active.halted_by.is_some()
             || self.seams.station.auto_on()
             || i64::from(active.count()) < self.seams.settings.repetition_limit()
         {
             return;
         }
-        active.halted = true;
+        active.halted_by = Some(SendingLimit::Repetition);
         if self.activity == Activity::Hound && active.step == Step::RogerSignalReport {
             active.step = Step::Replying;
         }
@@ -893,7 +913,7 @@ impl QSO {
             active.hound_offset_asked = false;
         } else if self.activity == Activity::Hound
             && active.step == Step::Replying
-            && !active.halted
+            && active.halted_by.is_none()
             && !active.hound_offset_asked
         {
             // Transmit shows the offset asked for only once it has taken it.
