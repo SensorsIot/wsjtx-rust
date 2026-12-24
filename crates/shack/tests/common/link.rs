@@ -46,7 +46,7 @@ impl Setup {
                 web_origin: None,
                 tls_cert: None,
                 tls_key: None,
-                program_directory: folder.path().into(),
+                data_directory: folder.path().into(),
             },
             stations: vec![StationLetter::A, StationLetter::B],
             source_commit: COMMIT.into(),

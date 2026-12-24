@@ -37,13 +37,14 @@ use self::no_flex_radio::NoFlexRadio;
 use self::shack::Queued;
 use self::shared::{Clock, Queues, Shared, PROGRAM_VERSION};
 use self::uis::Uis;
+use crate::data_directory::{FileMoveSeam, OperatingSystemFileMove};
 use crate::operating_system::{
-    OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
-    OperatingSystemPcSession, OperatingSystemReadError, OperatingSystemStartProgram,
+    self, OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
+    OperatingSystemPcSession, OperatingSystemStartError, OperatingSystemStartProgram,
 };
 use crate::operator_link::{AppWindowSeam, UisSeam};
 use crate::shack::{
-    OtherShackSeam, PassedTimeSeam, PcSessionSeam, ReadErrorSeam, ShackLife, ShackStartRefusal,
+    OtherShackSeam, PassedTimeSeam, PcSessionSeam, ShackLife, ShackStartRefusal, StartErrorSeam,
 };
 use crate::threads::{ShackThread, ThreadPaceSeam};
 
@@ -58,10 +59,15 @@ pub type StationFiller<T> = Arc<dyn Fn() -> Box<T> + Send + Sync>;
 
 /// The OutsideThings and the PC of the assembled program. Everything else in it is the product's.
 pub struct ProgramSeams {
-    /// The program's directory: the settings with their small file, the shack log while the
-    /// settings name no directory, the link byte log, and the base of the relative paths of the TLS
-    /// files. In the product `program_directory()`.
+    /// The dataDirectory, an absolute path ('CL-005-19'): the settings with their small file, the
+    /// shack log while the settings name no directory, the link byte log, and the base of the
+    /// relative paths of the TLS files. In the product `data_directory()`.
+    pub data_directory: PathBuf,
+    /// The program's directory, from which the files of an earlier version are taken over
+    /// ('CL-005-20') and nothing else. In the product `program_directory()`.
     pub program_directory: PathBuf,
+    /// The moves of the files taken over; in the product OperatingSystemFileMove.
+    pub file_move: Filler<dyn FileMoveSeam>,
     /// WSJT_RUST_TLS_CERT; in the product as the environment gives it.
     pub tls_cert: Option<OsString>,
     /// WSJT_RUST_TLS_KEY; in the product as the environment gives it.
@@ -81,13 +87,13 @@ pub struct ProgramSeams {
     pub other_shack: Filler<dyn OtherShackSeam>,
     /// The end of the PC's session; in the product OperatingSystemPcSession.
     pub pc_session: Filler<dyn PcSessionSeam>,
-    /// Where the read error of the shack log is told.
-    pub read_error: Filler<dyn ReadErrorSeam>,
+    /// Where the operator is told why the start ended.
+    pub start_error: Filler<dyn StartErrorSeam>,
     /// The BrowserPage opened on the PC; in the product OperatingSystemAppWindow.
     pub app_window: Filler<dyn AppWindowSeam>,
     /// The settings' timer; in the product OperatingSystemTimer.
     pub settings_timer: AnsweringFiller<dyn TimerSeam, TimerId>,
-    /// The settings' files; in the product FileStorage in `program_directory`.
+    /// The settings' files; in the product FileStorage in `data_directory`.
     pub settings_storage: AnsweringFiller<dyn StorageSeam, (KeepingId, KeepOutcome)>,
     /// The PC's list of AudioEndpoints; in the product OperatingSystemPcAudio.
     pub pc_audio: AnsweringFiller<dyn PcAudioSeam, AudioEndpointsReading>,
@@ -135,7 +141,7 @@ impl ShackProgram {
             pc_time: seams.pc_time,
         });
         let shared = Arc::new(Shared::new(
-            seams.program_directory,
+            seams.data_directory,
             Clock::new(shack_time, seams.passed_time),
             seams.thread_pace,
             Queues {
@@ -148,7 +154,9 @@ impl ShackProgram {
             shack: shack::ShackFillers {
                 other_shack: seams.other_shack,
                 pc_session: seams.pc_session,
-                read_error: seams.read_error,
+                start_error: seams.start_error,
+                program_directory: seams.program_directory,
+                file_move: seams.file_move,
             },
             settings: shack::SettingsFillers {
                 timer: seams.settings_timer,
@@ -220,6 +228,12 @@ impl ShackProgram {
     }
 }
 
+/// The dataDirectory: the folder wsjt-rust in the folder Windows names as the local application data
+/// of the user who runs the program ('CL-005-19'). It is only named, not created.
+pub fn data_directory() -> PathBuf {
+    operating_system::data_directory().expect("Windows names the folder of the local app data")
+}
+
 /// The directory in which the file of the running program stands, whatever the working directory
 /// ('CL-005-19').
 pub fn program_directory() -> PathBuf {
@@ -238,10 +252,12 @@ pub fn run() -> ExitCode {
 
 /// Every filler of the product.
 fn product() -> ProgramSeams {
-    let directory = program_directory();
+    let directory = data_directory();
     let settings_directory = directory.clone();
     ProgramSeams {
-        program_directory: directory,
+        data_directory: directory,
+        program_directory: program_directory(),
+        file_move: Box::new(|| Box::new(OperatingSystemFileMove)),
         tls_cert: std::env::var_os("WSJT_RUST_TLS_CERT"),
         tls_key: std::env::var_os("WSJT_RUST_TLS_KEY"),
         standard_output: Box::new(std::io::stdout()),
@@ -251,7 +267,7 @@ fn product() -> ProgramSeams {
         thread_pace: Arc::new(NeverHolds),
         other_shack: Box::new(|| Box::new(OperatingSystemOtherShack::new())),
         pc_session: Box::new(|| Box::new(OperatingSystemPcSession::new())),
-        read_error: Box::new(|| Box::new(OperatingSystemReadError)),
+        start_error: Box::new(|| Box::new(OperatingSystemStartError)),
         app_window: Box::new(|| {
             Box::new(OperatingSystemAppWindow::new(Box::new(
                 OperatingSystemStartProgram,

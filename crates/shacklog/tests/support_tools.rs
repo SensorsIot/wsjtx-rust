@@ -244,11 +244,20 @@ fn store_fake_answers_as_told_and_leaves_the_file_alone_then() {
     assert!(matches!(store.read(), Err(StoreError::Failed(_))));
     assert!(matches!(store.create(b"two"), Err(StoreError::Failed(_))));
     assert!(matches!(store.replace(b"two"), Err(StoreError::Failed(_))));
+    for answer in [StoreAnswer::Failed, StoreAnswer::CopyNotKept] {
+        b.store.answers(answer);
+        let with_copy = store.replace_with_copy(b"two", 1);
+        assert!(matches!(with_copy, Err(StoreError::Failed(_))));
+    }
     assert_eq!(std::fs::read(b.log_file()).unwrap(), b"one");
-    b.store.answers(StoreAnswer::Product);
+    assert_eq!(b.folder.files().len(), 1);
     store.replace(b"two").unwrap();
     assert_eq!(store.read().unwrap().as_deref(), Some(b"two".as_slice()));
-    assert_eq!((b.store.calls(), b.store.writes()), (9, 6));
+    b.store.answers(StoreAnswer::Product);
+    store.replace_with_copy(b"three", 1).unwrap();
+    assert_eq!(std::fs::read(b.log_file()).unwrap(), b"three");
+    assert_eq!(b.folder.files().len(), 2);
+    assert_eq!((b.store.calls(), b.store.writes()), (12, 9));
 }
 
 #[test]

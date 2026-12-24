@@ -18,6 +18,24 @@ pub const COUNTRY_FILE: &str = "country_file.txt";
 pub const AUDIO_LAST_NAMES: &str = "audio_last_names.json";
 pub const SMALL_FILE: &str = "settings_directory.json";
 
+/// The member of every JSON file of the settings that holds its form number (SettingsFiles).
+pub const FORM_NUMBER_MEMBER: &str = "form_number";
+/// The present form number (SettingsFiles).
+pub const FORM_NUMBER: i64 = 2;
+
+/// The text of a file of form 1, which has no form number, as the present form has it.
+#[track_caller]
+pub fn in_present_form(text: &str) -> String {
+    let members = text.strip_prefix('{').expect("an object with members");
+    format!("{{\"{FORM_NUMBER_MEMBER}\":{FORM_NUMBER},{members}")
+}
+
+/// The copies of files of an earlier form this directory holds, by name with their bytes.
+pub fn copies_in(directory: &Path) -> Files {
+    let files = settings_files(directory).into_iter();
+    files.filter(|(name, _)| name.contains(".form-")).collect()
+}
+
 /// The parts the settingsDirectory holds, each with its file.
 pub const PARTS: [(SavedPart, &str); 6] = [
     (SavedPart::ShackSettings, SHACK_SETTINGS),
@@ -63,10 +81,21 @@ pub fn kept_callsign(directory: &Path) -> Json {
         .clone()
 }
 
-/// The settings' files of the program's directory without the small file.
-pub fn files_but_the_small_one(program: &Path) -> Files {
-    let files = settings_files(program).into_iter();
+/// The settings' files of the dataDirectory without the small file.
+pub fn files_but_the_small_one(data: &Path) -> Files {
+    let files = settings_files(data).into_iter();
     files.filter(|(name, _)| name != SMALL_FILE).collect()
+}
+
+/// Another program reads the file: until it is dropped everybody reads it, and nobody writes,
+/// renames or removes it.
+pub fn hold_against_renaming(path: &Path) -> File {
+    const FILE_SHARE_READ: u32 = 1;
+    OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(path)
+        .unwrap()
 }
 
 /// Another program holds the file: until it is dropped nobody reads, replaces or removes it.
