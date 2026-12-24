@@ -1054,51 +1054,82 @@ export function buildShackUI(place, act) {
     const saveLocations = (locations) => giveSetting("lotw_station_locations", locations);
     /** What a text of a member of a LoTWStationLocation gives. */
     const locationGiven = { callsign: (text) => text.trim().toUpperCase(), name: (text) => text.trim() };
-    /** The fields of the rows, by their paths. A row stays while the settings change it, so that a
-     * text being typed in it is neither lost nor given before it is finished. */
-    const locationInputs = new Map();
-    const locationPath = (at, member) => `lotw_station_locations[${at + 1}].${member}`;
-    const locationInput = (at, member, label, size) => {
-      const path = locationPath(at, member);
-      const input = el("input", { type: "text", size, "data-setting": path, "aria-label": label });
-      input.addEventListener("input", () => typed.add(path));
-      input.addEventListener("change", () => {
-        typed.delete(path);
-        input.wsjtRustShown = undefined;
-        saveLocations(stationLocations().map((one, index) => (index === at ? { ...one, [member]: locationGiven[member](input.value) } : one)));
+    /** The rows shown, in the order of the settings. A row follows its location through every change
+     * of the list, so that a text being typed in it is neither lost, nor given before it is
+     * finished, nor given to another callsign. */
+    let locationsShown = [];
+    let locationsBuilt = 0;
+    const LOCATION_MEMBERS = [
+      ["callsign", "Callsign", "12"],
+      ["name", "Station location", "24"],
+    ];
+    const newLocationRow = () => {
+      locationsBuilt += 1;
+      const row = { key: `${locationsBuilt}`, at: 0, location: null, inputs: {}, refusals: el("div") };
+      row.typedAs = (member) => `lotw_station_locations/${row.key}.${member}`;
+      const labels = LOCATION_MEMBERS.map(([member, label, size]) => {
+        const input = el("input", { type: "text", size, "aria-label": label });
+        input.addEventListener("input", () => typed.add(row.typedAs(member)));
+        input.addEventListener("change", () => {
+          typed.delete(row.typedAs(member));
+          input.wsjtRustShown = undefined;
+          const given = locationGiven[member](input.value);
+          giveLocations(row, (locations) => locations.map((one, at) => (at === row.at ? { ...one, [member]: given } : one)));
+        });
+        row.inputs[member] = input;
+        return el("label", {}, `${label} `, input);
       });
-      locationInputs.set(path, input);
-      return el("label", {}, `${label} `, input);
+      const remove = button(document, "Delete", "Deletes this station location.", { "data-act": "save_shack", "data-control": "delete", "data-choice": "lotw_station_locations" }, () =>
+        giveLocations(row, (locations) => locations.filter((_, at) => at !== row.at)),
+      );
+      row.element = el("div", { class: "table-row" }, ...labels, remove, row.refusals);
+      return row;
+    };
+    /** Brings the rows to the locations of the settings: a row goes on with the location of its
+     * callsign, and with the one at its place where only the callsign there changed. */
+    const placeLocations = () => {
+      const locations = stationLocations();
+      const left = new Set(locationsShown);
+      const found = locations.map((location) => {
+        const row = [...left].find((one) => one.location.callsign === location.callsign);
+        left.delete(row);
+        return row;
+      });
+      const before = locationsShown;
+      locationsShown = locations.map((location, at) => {
+        const inPlace = before.length === locations.length && left.has(before[at]) && before[at].location.name === location.name;
+        const row = found[at] ?? (inPlace ? before[at] : newLocationRow());
+        left.delete(row);
+        row.at = at;
+        row.location = location;
+        return row;
+      });
+      for (const gone of left) {
+        for (const [member] of LOCATION_MEMBERS) typed.delete(gone.typedAs(member));
+      }
+    };
+    /** Gives the locations with a change of one row; that of a deleted location changes nothing. */
+    const giveLocations = (row, changed) => {
+      placeLocations();
+      if (locationsShown.includes(row)) saveLocations(changed(stationLocations()));
     };
     fields.push(() => {
-      const locations = stationLocations();
+      placeLocations();
       setRows(
         locationRows,
-        locations.map((_, at) => ({
-          key: `${at}`,
-          content: null,
-          build: () =>
-            el(
-              "div",
-              { class: "table-row" },
-              locationInput(at, "callsign", "Callsign", "12"),
-              locationInput(at, "name", "Station location", "24"),
-              button(document, "Delete", "Deletes this station location.", { "data-act": "save_shack", "data-control": "delete", "data-choice": "lotw_station_locations" }, () =>
-                saveLocations(stationLocations().filter((_, index) => index !== at)),
-              ),
-              refusalAt(locationPath(at, "callsign")),
-              refusalAt(locationPath(at, "name")),
-            ),
-        })),
+        locationsShown.map((row) => ({ key: row.key, content: null, build: () => row.element })),
       );
-      locations.forEach((location, at) => {
-        for (const member of ["callsign", "name"]) {
-          const input = locationInputs.get(locationPath(at, member));
-          if (document.activeElement === input && input.value !== input.wsjtRustShown) continue;
-          input.value = location[member];
-          input.wsjtRustShown = location[member];
-        }
-      });
+      for (const row of locationsShown) {
+        const paths = LOCATION_MEMBERS.map(([member]) => `lotw_station_locations[${row.at + 1}].${member}`);
+        LOCATION_MEMBERS.forEach(([member], index) => {
+          const input = row.inputs[member];
+          input.setAttribute("data-setting", paths[index]);
+          if (document.activeElement === input && input.value !== input.wsjtRustShown) return;
+          input.value = row.location[member];
+          input.wsjtRustShown = row.location[member];
+        });
+        row.refusals.replaceChildren(...paths.map(refusalAt));
+      }
     });
     const newLocationCallsign = el("input", { type: "text", size: "12", "aria-label": "Callsign of the new station location" });
     const newLocationName = el("input", { type: "text", size: "24", "aria-label": "Name of the new station location" });

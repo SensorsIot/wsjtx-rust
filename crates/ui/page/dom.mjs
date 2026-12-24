@@ -167,6 +167,12 @@ export const NOT_KNOWN = "not known";
 export function setRows(place, rows) {
   const known = (place.wsjtRustRows ??= new Map());
   const next = new Map();
+  // The rows that go leave first: a row that stays is then not moved, and a field in it keeps the
+  // focus.
+  const keys = new Set(rows.map((row) => row.key));
+  for (const [key, entry] of known) {
+    if (!keys.has(key)) entry.element.remove();
+  }
   let at = place.firstChild;
   for (const row of rows) {
     const signature = JSON.stringify(row.content);
@@ -184,9 +190,6 @@ export function setRows(place, rows) {
     next.set(row.key, entry);
     if (entry.element === at) at = at.nextSibling;
     else place.insertBefore(entry.element, at);
-  }
-  for (const [key, entry] of known) {
-    if (!next.has(key)) entry.element.remove();
   }
   place.wsjtRustRows = next;
 }
