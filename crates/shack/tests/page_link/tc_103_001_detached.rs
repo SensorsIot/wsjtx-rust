@@ -3,21 +3,13 @@
 //! runs of the shack's PC are in tests/program; `otherPC`, `phone` and `reopened` are manual, as
 //! they need another device or a visible desktop.
 
-use wsjt_rust_settings::Json;
-
-use crate::browser::{member, object, string};
 use crate::LinkedPage;
 
-/// The windows of the browser that show a page.
+/// The windows of the page's own browser context that show a page. The tabs of the tests beside it
+/// are in the same browser.
 fn page_windows(page: &mut LinkedPage) -> usize {
-    let targets = page.browser.command("Target.getTargets", object(vec![]));
-    let Some(Json::Array(infos)) = member(&targets, "targetInfos") else {
-        panic!("the browser's targets: {}", targets.text());
-    };
-    infos
-        .iter()
-        .filter(|info| member(info, "type") == Some(&string("page")))
-        .count()
+    let own = page.browser.context().to_owned();
+    page.browser.page_windows(&own)
 }
 
 // Proves: TC-103-001-P
