@@ -3021,7 +3021,7 @@ impl TestProgram {
         self.run_until("the end of the run before", |p| p.run_ended());
         let started = Instant::now();
         loop {
-            // An ended run takes no follower any more, so a follower that is kept is the new run's.
+            // Only a run that has not ended takes a follower, so one that is taken is the new run's.
             let uis = self.program().uis();
             let (shown, stop) = Shown::follow(uis.as_ref());
             let runs = lock(&shown).take_in();

@@ -622,13 +622,32 @@ fn a_new_station_location_refused_shows_the_reason_and_is_not_added() {
     assert_locations(&mut page, &two_locations());
 }
 
-/// A text typed into the name while the change of the callsign beside it is on its way. The
-/// SysmlModel leaves open whether the page then gives the text by itself when the settings give the
-/// list. The browser's question comes exactly while it has not been given, and it is never lost.
+/// The settings give this list, by a change made elsewhere, while a text is being typed.
+fn give_while_typing(page: &mut Page, locations: &[LoTWStationLocation]) {
+    page.shack(vec![ShackValue::LotwStationLocations(locations.to_vec())]);
+    page.settle();
+}
+
+/// The drawer shows these locations, the text being typed among them. The page has given only the
+/// `before` acts from before it was typed. Finished with Enter, it is given in this list, and the
+/// question before leaving goes.
+#[track_caller]
+fn assert_stays_until_finished(page: &mut Page, before: usize, locations: &[LoTWStationLocation]) {
+    assert_locations(page, locations);
+    let posts = page.posts();
+    assert_eq!(posts.len(), before, "not finished, so not given: {posts:?}");
+    assert!(asks_before_leaving(page), "typed and not given");
+    page.key(Key::Enter, 0);
+    assert_saved_and_given(page, before + 1, locations);
+    assert!(!asks_before_leaving(page), "given");
+}
+
+/// A CoderChoice of 'CL-227-01'. The settings give the callsign beside the name, changed just
+/// before, while the name is being typed.
 // Proves: TC-039-021-E
 // Factor: section=files, change=typedNotGiven
 #[test]
-fn a_name_typed_while_the_settings_give_the_list_is_given_or_brings_the_question() {
+fn a_name_being_typed_stays_while_its_row_changes_and_is_given_once_finished() {
     let mut locations = two_locations();
     let given = ShackValue::LotwStationLocations(locations.clone());
     let mut page = opened(shack_with(vec![given]));
@@ -639,18 +658,69 @@ fn a_name_typed_while_the_settings_give_the_list_is_given_or_brings_the_question
     assert!(asks_before_leaving(&mut page), "typed and not given");
 
     locations[0].callsign = "HB9XYZ".into();
-    page.shack(vec![ShackValue::LotwStationLocations(locations.clone())]);
-    page.settle();
-    let asks = asks_before_leaving(&mut page);
-    if page.posts().len() == 1 {
-        let name = control_value(&mut page, &location_field(1, "name"));
-        assert_eq!(name.as_deref(), Some("Zürich"), "not given, so not lost");
-        assert!(asks, "typed and not given");
-    } else {
-        assert!(!asks, "given");
-        locations[0].name = "Zürich".into();
-        assert_saved_and_given(&mut page, 2, &locations);
-    }
+    give_while_typing(&mut page, &locations);
+    locations[0].name = "Zürich".into();
+    assert_stays_until_finished(&mut page, 1, &locations);
+}
+
+/// The same CoderChoice for the callsign: another page changes the name beside it, which the
+/// finished change then holds.
+// Proves: TC-039-021-E
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_callsign_being_typed_stays_while_its_row_changes_and_is_given_once_finished() {
+    let mut locations = two_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened(shack_with(vec![given]));
+    page.fill(&location_field(2, "callsign"), "HB9BLA/M");
+
+    locations[1].name = "Jura".into();
+    give_while_typing(&mut page, &locations);
+    locations[1].callsign = "HB9BLA/M".into();
+    assert_stays_until_finished(&mut page, 0, &locations);
+}
+
+/// Three station locations, so that the one in the middle has another before and after it.
+fn three_locations() -> Vec<LoTWStationLocation> {
+    let mut locations = two_locations();
+    locations.push(location("DL/HB9BLA", "Black Forest"));
+    locations
+}
+
+/// Another page deletes the location above the one whose name is being typed: another callsign
+/// comes to its place, and the name still goes to the callsign it was typed for.
+// Proves: TC-039-021-E
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_name_being_typed_goes_to_its_own_callsign_when_a_location_above_is_deleted() {
+    let mut locations = three_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened(shack_with(vec![given]));
+    page.fill(&location_field(2, "name"), "Zürich");
+
+    locations.remove(0);
+    give_while_typing(&mut page, &locations);
+    locations[0].name = "Zürich".into();
+    assert_stays_until_finished(&mut page, 0, &locations);
+}
+
+/// Another page deletes the very location whose name is being typed: the value to change is gone,
+/// and the name goes to no other callsign, neither at the deletion nor with Enter after it.
+// Proves: TC-039-021-N
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_name_being_typed_is_not_given_when_its_own_location_is_deleted() {
+    let mut locations = three_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened(shack_with(vec![given]));
+    page.fill(&location_field(2, "name"), "Zürich");
+
+    locations.remove(1);
+    give_while_typing(&mut page, &locations);
+    page.assert_no_post();
+    page.key(Key::Enter, 0);
+    page.assert_no_post();
+    assert_locations(&mut page, &locations);
 }
 
 /// It shows whether or not the settings name any station location.
