@@ -806,7 +806,7 @@ fn with_session_window(folder: &TestFolder) -> Start {
 #[track_caller]
 fn closes_at_the_pcs_end(program: &mut TestProgram) {
     let from = program.record.len();
-    let returned = program.session_window().session_ends();
+    let returned = program.session_ends();
     program.run_to_end();
     returned.recv_timeout(HANGS).expect("the PC's call returns");
     released_before_closed(program, from);
@@ -890,7 +890,7 @@ fn a_close_request_while_the_shack_ends_leaves_its_end_as_it_is() {
         Some(ShackValue::ShackClosing(true))
     );
     // The PC's session ends too: its call waits for the same end.
-    let returned = program.session_window().session_ends();
+    let returned = program.session_ends();
     program.pace.release(ShackThread::Radio);
     program.run_to_end();
     returned.recv_timeout(HANGS).expect("the PC's call returns");

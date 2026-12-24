@@ -1314,19 +1314,19 @@ impl PcSessionSeam for TestSession {
 /// The product's own OperatingSystemPcSession, its release recorded. The flag of the TestSession
 /// ends it too, so that a program whose test failed can be closed.
 struct ProductSession {
-    product: OperatingSystemPcSession,
+    product: Arc<Mutex<OperatingSystemPcSession>>,
     test: TestSession,
 }
 
 impl PcSessionSeam for ProductSession {
     fn ends(&self) -> bool {
-        self.product.ends() || self.test.ends()
+        lock(&self.product).ends() || self.test.ends()
     }
 
     fn released(&mut self) {
         // Recorded first: the PC's call of the session's end returns as soon as it is released.
         self.test.released();
-        self.product.released();
+        lock(&self.product).released();
     }
 }
 
@@ -1337,7 +1337,7 @@ pub struct SessionWindow(isize);
 
 impl SessionWindow {
     /// The product's session, and the window it made.
-    fn made_by_the_product() -> (OperatingSystemPcSession, SessionWindow) {
+    pub fn made_by_the_product() -> (OperatingSystemPcSession, SessionWindow) {
         // One at a time in this process, so that the window that is new is this session's.
         static MAKING: Mutex<()> = Mutex::new(());
         let _making = lock(&MAKING);
@@ -1390,10 +1390,11 @@ impl SessionWindow {
         self.send(WM_CLOSE, 0);
     }
 
-    /// The PC's session ends, as at a logoff: the window agrees and is told the end. The PC's call
-    /// returns only once the shack has ended; the receiver then has its sign.
+    /// The PC's session ends, as at a logoff: the window agrees and is told the end. Returns once
+    /// the end has reached the window's `session`, so that the PC's call waits from then on. That
+    /// call returns only once the shack has ended; the receiver then has its sign.
     #[track_caller]
-    pub fn session_ends(self) -> Receiver<()> {
+    pub fn session_ends(self, session: &Mutex<OperatingSystemPcSession>) -> Receiver<()> {
         let agreed = self.send(WM_QUERYENDSESSION, 0);
         assert_eq!(agreed, 1, "the session may end");
         let (returned, returns) = mpsc::channel();
@@ -1401,9 +1402,15 @@ impl SessionWindow {
             self.send(WM_ENDSESSION, 1);
             let _ = returned.send(());
         });
+        wait_until("the end of the session at its window", || {
+            lock(session).ends()
+        });
         returns
     }
 }
+
+/// The session window of a program and the product's session, which goes with the shack.
+type MadeSession = (SessionWindow, Weak<Mutex<OperatingSystemPcSession>>);
 
 struct TestStartError(Record);
 
@@ -2032,7 +2039,7 @@ pub struct TestProgram {
     pub audio: TestAudio,
     pub pace: Arc<TestPace>,
     pub session: TestSession,
-    window: Arc<Mutex<Option<SessionWindow>>>,
+    window: Arc<Mutex<Option<MadeSession>>>,
     pub tqsl: TestTqsl,
     pub storage_hold: Arc<AtomicBool>,
     /// The ends of keepings that waited for `storage_hold`, so far.
@@ -2105,7 +2112,7 @@ impl TestProgram {
             given: Arc::default(),
             record: record.clone(),
         };
-        let window: Arc<Mutex<Option<SessionWindow>>> = Arc::default();
+        let window: Arc<Mutex<Option<MadeSession>>> = Arc::default();
         let storage_hold: Arc<AtomicBool> = Arc::default();
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
         let keepings: Arc<Keepings> = Arc::default();
@@ -2154,7 +2161,8 @@ impl TestProgram {
                         return Box::new(session);
                     }
                     let (product, window) = SessionWindow::made_by_the_product();
-                    *lock(&made) = Some(window);
+                    let product = Arc::new(Mutex::new(product));
+                    *lock(&made) = Some((window, Arc::downgrade(&product)));
                     let test = session;
                     Box::new(ProductSession { product, test })
                 }),
@@ -2266,7 +2274,21 @@ impl TestProgram {
     /// The product's session window of a start with `product_session`, once it is made.
     #[track_caller]
     pub fn session_window(&self) -> SessionWindow {
-        wait_for("the session window", || *lock(&self.window))
+        self.made_session().0
+    }
+
+    #[track_caller]
+    fn made_session(&self) -> MadeSession {
+        wait_for("the session window", || lock(&self.window).clone())
+    }
+
+    /// The PC's session ends by the product's window ('SessionWindow::session_ends').
+    #[track_caller]
+    pub fn session_ends(&self) -> Receiver<()> {
+        let (window, session) = self.made_session();
+        // Kept until the end has reached it, also where the shack ends at once.
+        let session = session.upgrade().expect("the shack has its session");
+        window.session_ends(&session)
     }
 
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
