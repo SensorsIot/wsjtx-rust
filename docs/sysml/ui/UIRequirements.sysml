@@ -35,12 +35,13 @@ package WsjtRustUIRequirements {
              A refusal, by the owner or by the UI's own check, or a failure shows in words at the
              field or in the list it came from, in a tab of Settings (CL-227-01), the station's
              Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
-             (CL-039-04), while that is open; one its owner gives as a value, but for the band's,
-             shows only where the rule on that value says (CL-111-04, CL-037-02, CL-227-02); every
-             other, and one that comes once that is closed or another tab is open, shows in the
-             result line until the next request. A request taken shows nothing more there. A text
-             of the station, a callsign or a message, shows as text. Lists, frequencies and
-             messages stand in a fixed-width font.
+             (CL-039-04), while that is open and until the next request given in it; one its owner
+             gives as a value, but for the band's, shows only where the rule on that value says
+             (CL-111-04, CL-037-02, CL-227-02); every other, and one that comes with the act that
+             closes its place, after that or while another tab is open, shows in the result line
+             until the next request. A request taken shows nothing more there. A text of the
+             station, a callsign or a message, shows as text. Lists, frequencies and messages stand
+             in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
              is on: only the halts act', and a row, the waterfall and the strip give nothing;
@@ -1045,17 +1046,19 @@ package WsjtRustUIRequirements {
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
-             changed or deleted by its own request.
+             changed or deleted by its own request; a new one is created with its Add, and leaving
+             the field for it gives nothing.
              A text changed in the field of a setting is given once: with Enter or, where Enter was
              not pressed on it, when the operator leaves the field; in the editor of CL-097-12
-             neither gives anything, and the field keeps its text. A click on another tab leaves the
-             field too. Another tab asked for, the last one asked for, opens once every change of a
-             value or a member still waiting for its answer has been answered without a refusal or
-             a failure, a level or a power also where the transmitter twin did not take it
-             ('CL-044-12'); an Update, the Reset of the working frequencies, a Refresh and a file
-             chosen hold back no tab. After a refusal, the field's own among them, or a failure, or
-             without an answer (CL-073-01), the tab shown stays; a field left shows its owner's
-             value again, so the next click opens the other tab.
+             neither gives anything, and the field keeps its text. Another tab asked for, by a click
+             or by the ShackUI itself (CL-010-31, CL-010-32), leaves the field too; the last one
+             asked for opens once every change of a value or a member still waiting for its answer
+             has been answered without a refusal or a failure, a level or a power also where the
+             transmitter twin did not take it ('CL-044-12'); an Update, the Reset of the working
+             frequencies, a Refresh and a file chosen hold back no tab. After a refusal, the field's
+             own among them, or a failure, or without an answer (CL-073-01), the tab shown stays; a
+             setting's field left, not one of that editor, shows its owner's value again, so the
+             next click opens the other tab.
              A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
              or one the tab does not show (revisionConflict, storageUnavailable), at the field or
              the list its change was made in; a change refused while something that uses its value
