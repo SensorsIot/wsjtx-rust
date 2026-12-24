@@ -9,6 +9,7 @@
 
 mod agent_link;
 mod convert;
+mod data_directory;
 mod limits;
 mod log_import;
 #[allow(
@@ -24,6 +25,7 @@ mod station;
 mod threads;
 
 pub use agent_link::{AgentAnswer, AgentLink, AgentRequest};
+pub use data_directory::{FileMoveSeam, OperatingSystemFileMove};
 pub use limits::{
     answer_headers, client_build, link_limits, link_traffic_log, mcp_endpoint, protocol_versions,
     shack_end_limits, socket_protocol, thin_link_budget, tool_catalog, tool_result, upload_limits,
@@ -34,7 +36,7 @@ pub use log_import::{
 };
 pub use operating_system::{
     OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
-    OperatingSystemPcSession, OperatingSystemStartProgram, ProgramDirectoryLog,
+    OperatingSystemPcSession, OperatingSystemStartProgram, TrafficLogFolder,
 };
 pub use operator_link::{
     source_commit, Answered, AppWindowSeam, ListenRefusal, ListenRefusalCode, Listening,
@@ -42,12 +44,13 @@ pub use operator_link::{
     UiAct, UiChange, UisSeam,
 };
 pub use program::{
-    program_directory, run, AnsweringFiller, Filler, ProgramSeams, ShackProgram, StationFiller,
+    data_directory, program_directory, run, AnsweringFiller, Filler, ProgramSeams, ShackProgram,
+    StationFiller,
 };
 pub use shack::{
-    OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, RadioControllerSeam,
-    ReadErrorSeam, SettingsSeam, Shack, ShackLife, ShackLogSeam, ShackSeams, ShackStartRefusal,
-    ShackValue, StationsSeam,
+    OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, RadioControllerSeam, SettingsSeam,
+    Shack, ShackLife, ShackLogSeam, ShackSeams, ShackStartRefusal, ShackValue, StartErrorSeam,
+    StationsSeam,
 };
 pub use socket::{ClientMessage, ServerMessage, SpectrumDetail};
 pub use station::{

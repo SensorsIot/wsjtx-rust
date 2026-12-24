@@ -257,6 +257,9 @@ pub enum StoreAnswer {
     Locked,
     /// The call fails and leaves the file as it is.
     Failed,
+    /// The copy of the log file cannot be kept, which leaves the file as it is; every call that
+    /// keeps none is answered as the product's LogFolder answers.
+    CopyNotKept,
 }
 
 #[derive(Clone, Default)]
@@ -290,7 +293,7 @@ impl Store {
     fn called(&self) -> Result<(), StoreError> {
         self.control.calls.set(self.control.calls.get() + 1);
         match self.control.answer.get() {
-            StoreAnswer::Product => Ok(()),
+            StoreAnswer::Product | StoreAnswer::CopyNotKept => Ok(()),
             StoreAnswer::Locked => Err(StoreError::Locked),
             StoreAnswer::Failed => Err(StoreError::Failed(io::ErrorKind::PermissionDenied.into())),
         }
@@ -313,6 +316,13 @@ impl StoreSeam for Store {
     fn replace(&mut self, content: &[u8]) -> Result<(), StoreError> {
         self.written()?;
         self.inner.replace(content)
+    }
+    fn replace_with_copy(&mut self, content: &[u8], form: i64) -> Result<(), StoreError> {
+        self.written()?;
+        if self.control.answer.get() == StoreAnswer::CopyNotKept {
+            return Err(StoreError::Failed(io::ErrorKind::PermissionDenied.into()));
+        }
+        self.inner.replace_with_copy(content, form)
     }
 }
 

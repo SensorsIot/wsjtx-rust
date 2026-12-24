@@ -460,7 +460,8 @@ pub(crate) fn saved_part(kind: KeptPartKind) -> Option<SavedPart> {
     })
 }
 
-fn audio_names_ok(names: &[NamedAudioEndpoint]) -> bool {
+/// audioLastNames held to their rule: at most one for each direction.
+pub(crate) fn audio_names_ok(names: &[NamedAudioEndpoint]) -> bool {
     let input = names
         .iter()
         .filter(|n| n.direction == AudioDirection::Input)

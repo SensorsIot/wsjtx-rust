@@ -31,7 +31,8 @@ empty
   the SysmlModel's `Protocol.md`.
 - The principal's decisions on an issue are the comments that begin "Operator" with a date, and those
   the planner quotes as his.
-- No promise names the IC-7300 as its RealDevice: a candidate cannot run on it (wsjtx-rust#354).
+- A promise that only the radio can prove may name the IC-7300 as its RealDevice; its tests keep the
+  SafetyLimits of the section `outside-thing-testing`.
 - A browser control that writes to the radio or keys it states what it does before its scripts have
   loaded over the 32 kbit/s link, and after they fail to load.
 
@@ -80,8 +81,6 @@ The simulators of this project:
 | the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
 | PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
 
-- The product has no test bench: no equipment VerificationCase runs until the product's software
-  brings one.
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
   The tester, the TestWriter and the planner use the IC-7300 whenever their work needs it, without
@@ -200,4 +199,4 @@ empty
 
 ## triage
 
-- No ProductChangeRequest names the IC-7300 as its RealDevice: a candidate cannot run on it (wsjtx-rust#354).
+empty
