@@ -1008,7 +1008,8 @@ package WsjtRustQSORequirements {
              messageToSend is present again or the QSO ends, so also when the limit is raised and
              when the message is made anew while the sending stays halted (CL-010-03). It is false
              at the start of a QSO, and a sending a Hound's limit (CL-111-10) has halted leaves
-             it false, also when the repetition limit is reached after that. */
+             it false, also when repetitionLimit is then lowered to the count or under it, or
+             autoOn becomes false. */
         @DiffersFromSource {
             what = "WSJT-X halts transmitting after a set number of minutes without "
                 + "operator action (its Tx watchdog); the station halts after a set number of "
@@ -1278,12 +1279,12 @@ package WsjtRustQSORequirements {
              is absent once the reply limit ends without the Fox's RR73: it runs from the moment
              the Fox's signal report is counted, houndLimits::replyPeriods periods of
              operatingMode long by the shack time, and the next signal report of the Fox starts
-             it again. A signal report of the Fox counted after a limit moves the QSO all the same
-             (CL-010-02), and messageToSend is present again.
+             it again. A signal report of the Fox counted after a limit, the repetition limit among
+             them, moves the QSO all the same (CL-010-02), messageToSend is present again, and a
+             new count begins, also when its Tx3 is the one sent before.
              When the repetition limit halts the Hound's sending (CL-039-06) in rogerSignalReport,
              the QSO goes to replying at that halt (houndAtRepetitionLimit); no other limit moves
-             it there. messageToSend stays absent until a signal report of the Fox is counted,
-             which begins a new count, also when its Tx3 is the one sent before. */
+             it there. messageToSend stays absent until a signal report of the Fox is counted. */
         require 'CL-039-06' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -1293,7 +1294,10 @@ package WsjtRustQSORequirements {
         @CaseLevel { level = 1; }
         enum def HoundTrigger {
             enum callingLimit;
-            enum replyLimit { doc /* The QSO stays in rogerSignalReport. */ }
+            enum replyLimit {
+                doc /* The QSO stays in rogerSignalReport; the Fox's next signal report gives the
+                       same Tx3 again, counted from 1. */
+            }
             enum startDuringWait;
             enum repetitionLimit {
                 doc /* Reached with Tx3: the QSO goes to replying and sends nothing, no Tx1
