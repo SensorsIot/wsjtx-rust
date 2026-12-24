@@ -207,11 +207,11 @@ impl QsoSeam for Around {
         let found = heard.iter().find(same);
         let received_message = found.expect("a message of a list Auto was given").clone();
         let call = CallStation { received_message };
-        self.shack.borrow_mut().tell(|q| q.call_station(call));
+        self.shack.borrow_mut().start(|q| q.call_station(call));
     }
     fn start_cq(&mut self, start_cq: StartCQ) {
         self.ask(Asked::StartCq);
-        self.shack.borrow_mut().tell(|q| q.start_cq(start_cq));
+        self.shack.borrow_mut().start(|q| q.start_cq(start_cq));
     }
     fn halt_qso(&mut self, halt_qso: HaltQSO) {
         self.ask(Asked::Halt);

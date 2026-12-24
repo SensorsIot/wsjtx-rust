@@ -1032,9 +1032,12 @@ impl Bench {
         feed.inputs.as_ref().expect("a run").spots_wanted.clone()
     }
 
+    /// BandPicture::heardBy; heardByCount is its number, and absent while the spots are not in use.
+    #[track_caller]
     pub fn heard_by(&self) -> Vec<String> {
         let heard_by = sorted(self.bp.heard_by());
-        assert_eq!(self.bp.heard_by_count(), heard_by.len(), "heardByCount");
+        let count = self.bp.psk_spots_in_use().then_some(heard_by.len());
+        assert_eq!(self.bp.heard_by_count(), count, "heardByCount");
         heard_by
     }
 

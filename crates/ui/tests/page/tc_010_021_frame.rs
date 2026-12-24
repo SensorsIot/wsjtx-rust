@@ -188,6 +188,22 @@ fn detach_shows_the_station_ui_in_its_own_window_and_saves_its_place() {
     assert!(page.exists(&tab("A")), "the tab stays");
 }
 
+// Proves: TC-010-021-N
+// Factor: place=detached; the browser refuses the window, from the requirement
+#[test]
+fn a_window_the_browser_refuses_asks_to_allow_the_pop_ups_of_the_server() {
+    let mut page = open_base();
+    page.eval("__wsjtRust.refuseWindows = true");
+    page.click(&shack_at(&tab_control("detach", "A")));
+    let Json::String(shown) = page.eval("document.body.innerText") else {
+        panic!("the page's text");
+    };
+    let about = |line: &&str| line.contains("pop-ups");
+    let asks = shown.lines().find(about).expect("it asks for the pop-ups");
+    assert!(asks.contains("server"), "{asks}");
+    assert!(!asks.contains("shack") && !asks.contains("program"));
+}
+
 /// The page after the detach, its SaveShack given and taken.
 fn detached_and_kept() -> Page {
     let mut page = detached();
