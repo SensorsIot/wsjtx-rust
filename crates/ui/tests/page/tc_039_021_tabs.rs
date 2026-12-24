@@ -734,11 +734,7 @@ fn the_list_of_radios_is_asked_at_each_opening_of_the_tab_radio_alone() {
     assert_eq!(lists_asked(&mut page), 2);
 
     page.eval("__wsjtRust.lose()");
-    page.advance(60_000);
-    page.wait(
-        "__wsjtRust.records.sockets.at(-1).readyState === 0",
-        "the page opens a new socket",
-    );
+    page.new_socket();
     page.eval("__wsjtRust.open()");
     page.give_opening(&Opening::new(shack_base(), station_base(A)));
     assert_eq!(lists_asked(&mut page), 3, "again on a new socket");

@@ -54,16 +54,26 @@ fn socket_lost(page: &mut LinkedPage, swr_times_ten: i64) {
 const TIME_STEP_MS: i64 = 5_000;
 
 /// The shack's time goes on by a step, and the page has worked off the station.tick of it: the bar
-/// shows another time, or the page has loaded itself again. The page looks whether it loads itself
-/// again in the same piece of work in which it shows the time (page.mjs, `changed`).
+/// shows a time later by the whole step, which the seconds the page counts by itself do not reach
+/// at once, or the page has loaded itself again. The page looks whether it loads itself again in the
+/// same piece of work in which it takes the station.tick (page.mjs, `changed`).
 fn time_goes_on(page: &mut LinkedPage) {
-    const SHOWN: &str = "document.querySelector('[data-ui=\"shack\"] \
-         [data-value=\"current_time_ms\"]')?.textContent ?? ''";
+    const SHOWN: &str = "(document.querySelector('[data-ui=\"shack\"] \
+         [data-value=\"current_time_ms\"]')?.textContent ?? '').trim()";
     let Json::String(before) = page.read(SHOWN) else {
         panic!("the time's text");
     };
     page.clock.step(TIME_STEP_MS);
-    page.wait("the next shack time", &format!("({SHOWN}) !== '{before}'"));
+    // Before its first station.tick, also after it has loaded itself again, a page says that the time
+    // is not known: no number, and only a station.tick or a load changes it.
+    let went_on = format!(
+        "(() => {{ const shown = {SHOWN}; const before = '{before}';\
+         const seconds = (text) => text.split(':').reduce((sum, part) => 60 * sum + Number(part), 0);\
+         const passed = (seconds(shown) - seconds(before) + 86400) % 86400;\
+         return Number.isNaN(passed) ? shown !== before : passed >= {}; }})()",
+        TIME_STEP_MS / 1000
+    );
+    page.wait("the next shack time", &went_on);
 }
 
 /// Not reloaded, and no reload begun, as the shack's time goes on.

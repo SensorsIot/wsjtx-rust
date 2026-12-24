@@ -74,11 +74,11 @@ fn the_bar_shows_the_shack_time_and_the_meters_and_no_problem() {
     assert_eq!(page.shown_text(&closing), "Stop server");
 }
 
-/// The shack time given `at` ms, `ms` later on the page's clock.
+/// The shack time given `at` ms, `ms` later on the page's clock; only the heartbeat comes meanwhile.
 fn shack_time_after(page: &mut Page, at: i64, ms: u64) -> String {
     page.shack(vec![ShackValue::CurrentTimeMs(CurrentTimeMs(at))]);
     page.settle();
-    page.advance(ms);
+    page.advance_with_heartbeats(ms);
     page.shown_text(&shack_at(&value("current_time_ms")))
 }
 

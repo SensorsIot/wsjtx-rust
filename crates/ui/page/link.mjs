@@ -78,13 +78,9 @@ export function messageKey(source, number) {
 /** Opens the socket and keeps it open ('CL-003-04').
  * @param {object} with_
  * @param {() => WebSocket} with_.openSocket
-<<<<<<< HEAD
- * @param {(call: () => void, ms: number) => unknown} with_.after
- * @param {() => number} with_.now the time that passes, in ms
-=======
  * @param {(call: () => void, ms: number) => () => void} with_.after calls once after the time; what
  *   it returns cancels the call
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
+ * @param {() => number} with_.now the time that passes, in ms
  * @param {(change: {station: string|null, names: string[], item?: object}) => void} with_.changed
  * @param {(connected: boolean) => void} with_.connected true once the whole opening has come, before
  *   its values are given to `changed`; false when the socket is lost
@@ -100,7 +96,7 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
   let uis = new Map();
   /** What the new socket has given before its values.whole; null once they are shown. */
   let opening = null;
-  /** The station.status of the new socket. */
+  /** The station.status of `socket`; null until it has come. */
   let status = null;
   /** The whole opening of the open socket has come. */
   let isConnected = false;
@@ -203,14 +199,9 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     switch (message.type) {
       case "station.status":
         attempts = 0;
-<<<<<<< HEAD
-=======
-        isConnected = true;
-        awaitMessage();
-        saidLost = false;
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
         opening = new Map();
         status = { version: String(message.version), build: String(message.build) };
+        awaitMessage();
         break;
       case "values": {
         const names = takeValues(uiOf(into, station), message.values);
@@ -261,6 +252,7 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     if (of !== socket || closed) return;
     cancelTimer();
     socket = null;
+    status = null;
     isConnected = false;
     opening = null;
     if (!saidLost) {
@@ -283,26 +275,16 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
       lost(undefined);
       return;
     }
-<<<<<<< HEAD
     socket = next;
     listen(next, "message", (event) => {
       if (next !== socket) return;
+      // Until station.status the time runs from the beginning of the attempt.
+      if (status !== null) awaitMessage();
       const message = objectOf(event.data);
       if (message && message.v === VERSION) take(message);
     });
     listen(next, "close", () => lost(next));
-=======
-    socket = opened;
-    listen(opened, "message", (event) => {
-      if (opened !== socket) return;
-      // Until station.status the time runs from the beginning of the attempt.
-      if (isConnected) awaitMessage();
-      const message = objectOf(event.data);
-      if (message && message.v === VERSION) take(message);
-    });
-    listen(opened, "close", () => lost(opened));
     awaitMessage();
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
   }
 
   attempt();

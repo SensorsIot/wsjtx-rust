@@ -12,15 +12,12 @@ mod common;
 #[allow(dead_code)]
 mod browser;
 
-<<<<<<< HEAD
 /// The free port of the UI's own tests, from which a browser loads a page.
 #[path = "../../../ui/tests/page/loadable_port.rs"]
 mod loadable_port;
 
-=======
 mod running_clock;
 mod self_tests;
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
 mod tc_021_007_lost_socket;
 mod tc_051_006_other_build;
 mod tc_103_001_detached;
@@ -47,7 +44,7 @@ pub struct LinkedPage {
     /// The link's clock. It runs on with real time, so that the shack sends its heartbeat and the
     /// page keeps its socket however long a test lasts; a test may step it on top.
     pub clock: TestClock,
-    runs: Option<RunningClock>,
+    _runs: RunningClock,
 }
 
 impl LinkedPage {
@@ -59,7 +56,7 @@ impl LinkedPage {
         let (relay, address) = Relay::to(listener, "127.0.0.1:9");
         let origin = format!("http://{address}");
         let clock = TestClock::at(T0);
-        let runs = Some(run_on(&clock));
+        let runs = run_on(&clock);
         let link = listen(&folder, &origin, &clock);
         relay.retarget(&link.address());
         link.uis.shack_value(meters(FIRST_SWR));
@@ -77,14 +74,8 @@ impl LinkedPage {
             browser,
             folder,
             clock,
-            runs,
+            _runs: runs,
         }
-    }
-
-    /// The clock stands from now on, and with it the heartbeat: the page keeps its socket for less
-    /// than silentMs after the last step.
-    pub fn stop_clock(&mut self) {
-        self.runs = None;
     }
 
     pub fn eval(&mut self, script: &str) -> Json {
@@ -112,7 +103,8 @@ impl LinkedPage {
     }
 
     /// Waits until the relay holds back a socket opened after `keep_messages`, and the page has
-    /// worked off all it was given before that, or has gone.
+    /// worked off all it was given before that, or has gone. The heartbeat is held back too: the page
+    /// gives the socket up silentMs after the last message before.
     #[track_caller]
     pub fn opening_held(&mut self) {
         let start = Instant::now();

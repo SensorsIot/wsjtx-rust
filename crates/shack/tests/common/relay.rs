@@ -1,12 +1,7 @@
 //! A relay between a browser and the operator link, as a network between them: it can cut every
-<<<<<<< HEAD
-//! connection, refuse the next ones, keep what the BrowserPage sends on its sockets, hold back what
-//! the shack sends from a message on, and give the page another build in the station.status of a
-=======
-//! connection, refuse the next ones, hold every byte back with nothing closed, keep what the
-//! BrowserPage sends on its sockets, and give the page another build in the station.status of a
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
-//! socket.
+//! connection, refuse the next ones, go silent with nothing closed, keep what the BrowserPage sends
+//! on its sockets, hold back what the shack sends from a message on, and give the page another build
+//! in the station.status of a socket.
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
@@ -30,28 +25,25 @@ struct Shared {
     sent: Mutex<Vec<String>>,
     /// On a socket, every `from` the shack sends is given as `to`, of the same length.
     swap: Mutex<Option<(Vec<u8>, Vec<u8>)>>,
-<<<<<<< HEAD
     /// The type of the message from which on a socket gives the page nothing.
     hold: Mutex<Option<String>>,
     /// How many messages the page was given on the socket held back now.
     held: Mutex<Option<usize>>,
-=======
     /// While true nothing goes on: no byte and no end of a connection, either way.
-    held: Mutex<bool>,
-    released: Condvar,
+    silent: Mutex<bool>,
+    silence_ended: Condvar,
 }
 
 impl Shared {
-    /// Does `go_on` once nothing is held; a hold begins only before or after it.
+    /// Does `go_on` once the relay is not silent; a silence begins only before or after it.
     fn pass<T>(&self, go_on: impl FnOnce() -> T) -> T {
-        let held = self.held.lock().expect("the hold");
+        let silent = self.silent.lock().expect("the silence");
         let _passes = self
-            .released
-            .wait_while(held, |held| *held)
-            .expect("the hold");
+            .silence_ended
+            .wait_while(silent, |silent| *silent)
+            .expect("the silence");
         go_on()
     }
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
 }
 
 /// The relay; it ends with the test's process.
@@ -121,17 +113,17 @@ impl Relay {
     /// From now on every byte is held back in both directions, on the connections open now and on
     /// those taken later, and nothing closes: an end that one side closes, the other does not
     /// learn. Only `cut_all` still closes.
-    pub fn hold(&self) {
-        *self.0.held.lock().expect("the hold") = true;
+    pub fn go_silent(&self) {
+        *self.0.silent.lock().expect("the silence") = true;
     }
 
-    /// What was held goes on, in its order, and all after it.
-    pub fn release(&self) {
-        *self.0.held.lock().expect("the hold") = false;
-        self.0.released.notify_all();
+    /// What the silence held back goes on, in its order, and all after it.
+    pub fn end_silence(&self) {
+        *self.0.silent.lock().expect("the silence") = false;
+        self.0.silence_ended.notify_all();
     }
 
-    /// How many sockets the pages asked for through the relay, a held one too.
+    /// How many sockets the pages asked for through the relay, one asked for in a silence too.
     pub fn socket_openings(&self) -> usize {
         self.0.openings.load(Ordering::SeqCst)
     }
@@ -154,8 +146,8 @@ impl Relay {
     }
 }
 
-/// Writes what the sender gives, and after it the end, each once nothing is held. What comes in is
-/// read meanwhile, so that the relay sees it while it is held.
+/// Writes what the sender gives, and after it the end, each once the relay is not silent. What comes
+/// in is read meanwhile, so that the relay sees it in a silence too.
 fn way_into(shared: Arc<Shared>, mut into: TcpStream) -> Sender<Vec<u8>> {
     let (give, take) = mpsc::channel::<Vec<u8>>();
     thread::spawn(move || {
@@ -273,22 +265,19 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
             } else {
                 waiting.len()
             };
-<<<<<<< HEAD
-            let mut from_here = 0;
+            let mut out: Vec<u8> = waiting.drain(..out).collect();
             if let Some((at, before)) = held_at {
-                if into.write_all(&waiting[..at]).is_err() {
+                let held_back = out.split_off(at);
+                if into.send(out).is_err() {
                     break;
                 }
                 *shared.held.lock().expect("the held") = Some(before);
                 while shared.hold.lock().expect("the hold").is_some() {
                     thread::sleep(Duration::from_millis(5));
                 }
-                from_here = at;
+                out = held_back;
             }
-            if into.write_all(&waiting[from_here..out]).is_err() {
-=======
-            if into.send(waiting.drain(..out).collect()).is_err() {
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
+            if into.send(out).is_err() {
                 break;
             }
         }

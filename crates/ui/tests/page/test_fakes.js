@@ -254,8 +254,12 @@
       s.fire("open", new Event("open"));
     },
     push(message) {
-<<<<<<< HEAD
-      const s = socket();
+      fakes.pushTo(records.sockets.indexOf(socket()), message);
+    },
+    // A message that comes on the socket of this number, given up or not. The opening whole, an open
+    // socket answers the tab asked for before.
+    pushTo(n, message) {
+      const s = records.sockets[n];
       s.give(message);
       if (message.type !== "values.whole") return;
       s.isWhole = true;
@@ -270,13 +274,6 @@
     // The answer to the last `settings.` message comes now, where it was held.
     answerTab() {
       socket().answerTab();
-=======
-      fakes.pushTo(records.sockets.indexOf(socket()), message);
-    },
-    // A message that comes on the socket of this number, given up or not.
-    pushTo(n, message) {
-      const data = JSON.stringify(message);
-      records.sockets[n].fire("message", new MessageEvent("message", { data }));
     },
     // The end of the socket of this number that the page has closed, as the browser tells it.
     closed(n) {
@@ -294,7 +291,6 @@
         if (!(next <= end)) throw new Error("the page begins no new socket");
         clock.advance(Math.max(0, next - clock.now));
       }
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
     },
     lose() {
       const s = socket();

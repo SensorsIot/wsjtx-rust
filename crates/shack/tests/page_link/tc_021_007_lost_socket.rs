@@ -8,13 +8,9 @@
 use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::StationLetter::{A, B};
-<<<<<<< HEAD
 use wsjt_rust_settings::{Json, WantedEntry};
+use wsjt_rust_shack::socket_protocol::{HEARTBEAT_MS, SILENT_MS};
 use wsjt_rust_ui::{MostWantedListDate, ShackValue, StationValue};
-=======
-use wsjt_rust_shack::socket_protocol::{HEARTBEAT_MS, SILENT_MS, TICK_THIN_MS};
-use wsjt_rust_ui::StationValue;
->>>>>>> 3a0b918b79965d0c26ada7d0045ba116df3b58a6
 
 use crate::browser::Browser;
 use crate::common::{wait_until, HANGS};
@@ -89,10 +85,10 @@ fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
     let mut page = LinkedPage::open();
     page.mark();
     let openings = page.relay.socket_openings();
-    page.relay.hold();
+    page.relay.go_silent();
     page.link.uis.shack_value(meters(CHANGED_SWR));
     assert_lost(&mut page);
-    page.relay.release();
+    page.relay.end_silence();
     assert_back(&mut page, CHANGED_SWR);
     assert!(page.relay.socket_openings() > openings, "a new socket");
     assert!(page.marked(), "no reload");
@@ -107,7 +103,7 @@ fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
     let mut page = LinkedPage::open();
     page.mark();
     let openings = page.relay.socket_openings();
-    page.relay.hold();
+    page.relay.go_silent();
     page.relay.cut_all();
     assert_lost(&mut page);
     page.link.uis.shack_value(meters(CHANGED_SWR));
@@ -119,7 +115,7 @@ fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
         relay.socket_openings() == openings + 2
     });
     assert_lost(&mut page);
-    page.relay.release();
+    page.relay.end_silence();
     assert_back(&mut page, CHANGED_SWR);
     assert_eq!(
         page.relay.socket_openings(),
@@ -198,22 +194,21 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
         "the fresh page's meters",
         &shows("meters", &swr_text(CHANGED_SWR)),
     );
-    // Both at one shack time: the clock stands, and each has the station.tick of its last step.
-    page.stop_clock();
-    page.clock.step(TICK_THIN_MS);
-    let time = shows("current_time_ms", &time_text(page.clock.now()));
-    page.wait("the last shack time", &time);
-    wait(&mut fresh, "the fresh page's last shack time", &time);
     let all = "document.body.innerText + '|' + [...document.querySelectorAll('[data-value]')]\
          .map(e => e.dataset.value + '=' + e.textContent).join('|')";
-    assert_eq!(page.eval(all), fresh.eval(all));
-}
-
-/// The time of day in UTC as the bar shows it, in whole seconds.
-fn time_text(time_of_day_ms: i64) -> String {
-    let seconds = time_of_day_ms / 1000 % 86_400;
-    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
-    format!("{hours:02}:{minutes:02}:{:02}", seconds % 60)
+    // Each page counts the seconds by itself: read one after the other, a second can lie between.
+    let start = Instant::now();
+    loop {
+        let (kept, loaded) = (page.eval(all), fresh.eval(all));
+        if kept == loaded {
+            break;
+        }
+        assert!(
+            start.elapsed() < HANGS,
+            "never equal: {kept:?}, freshly loaded {loaded:?}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// The first new socket is lost before its opening is whole, the opening of the next one comes
