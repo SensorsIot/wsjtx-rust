@@ -382,7 +382,7 @@ impl Page {
         self.advance(ms % every);
     }
 
-    /// The page's timers have run until it begins its next socket, and no longer.
+    /// The page's timers have run exactly until it begins its next socket.
     pub fn new_socket(&mut self) {
         self.eval("__wsjtRust.newSocket()");
         self.settle();

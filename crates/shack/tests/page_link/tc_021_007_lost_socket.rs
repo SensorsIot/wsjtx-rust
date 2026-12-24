@@ -14,6 +14,7 @@ use wsjt_rust_ui::StationValue;
 
 use crate::browser::Browser;
 use crate::common::{wait_until, TestClock};
+use crate::running_clock::run_on;
 use crate::{
     attached, listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR,
     SHACK_TIME_SHOWN,
@@ -83,7 +84,7 @@ fn a_lost_socket_is_stale_with_link_lost_and_the_new_one_shows_its_own() {
 #[test]
 fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
     let mut page = LinkedPage::open();
-    let _runs = page.clock.run_on();
+    let _runs = run_on(&page.clock);
     page.mark();
     let openings = page.relay.socket_openings();
     page.relay.hold();
@@ -102,7 +103,7 @@ fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
 #[test]
 fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
     let mut page = LinkedPage::open();
-    let _runs = page.clock.run_on();
+    let _runs = run_on(&page.clock);
     page.mark();
     let openings = page.relay.socket_openings();
     page.relay.hold();
@@ -134,7 +135,7 @@ fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
 #[test]
 fn a_quiet_shack_loses_no_socket() {
     let mut page = LinkedPage::open();
-    let _runs = page.clock.run_on();
+    let _runs = run_on(&page.clock);
     let openings = page.relay.socket_openings();
     let quiet = Duration::from_millis((SILENT_MS + HEARTBEAT_MS) as u64);
     let start = Instant::now();

@@ -12,6 +12,8 @@ mod common;
 #[allow(dead_code)]
 mod browser;
 
+mod running_clock;
+mod self_tests;
 mod tc_021_007_lost_socket;
 mod tc_051_006_other_build;
 mod tc_103_001_detached;
