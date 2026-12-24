@@ -453,6 +453,7 @@ fn a_form_number_is_an_integer_from_1_to_the_present_one() {
     let written = |number: &str| read(&format!(r#""form_number":{number},"#));
     assert_eq!(read(""), Some(Some(FIRST_FORM_NUMBER)));
     assert_eq!(written("1"), Some(Some(1)));
+    assert_eq!(written("2"), Some(Some(2)));
     assert_eq!(written(&FORM_NUMBER.to_string()), Some(None));
     let newer = (FORM_NUMBER + 1).to_string();
     for number in [

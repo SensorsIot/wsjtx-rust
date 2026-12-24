@@ -27,7 +27,7 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 2;
+const FORM_NUMBER: i64 = 3;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The member that holds the form number.
@@ -46,8 +46,9 @@ pub(crate) struct InForm<T> {
 /// was once named or how it was once written.
 fn converted(form: i64, members: Vec<(String, Json)>) -> Option<Vec<(String, Json)>> {
     match form {
-        // Form 1 is the present form without the form number.
-        FIRST_FORM_NUMBER | FORM_NUMBER => Some(members),
+        // Form 2 is the present form without highlights, which reading fills in (`FromJson`), and
+        // form 1 is form 2 without the form number.
+        FIRST_FORM_NUMBER | 2 | FORM_NUMBER => Some(members),
         _ => None,
     }
 }
