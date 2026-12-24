@@ -20,6 +20,14 @@ pub(crate) struct Standing {
     pub confirmed: bool,
 }
 
+impl Standing {
+    /// Counts a record.
+    fn count(&mut self, confirmed: bool) {
+        self.worked = true;
+        self.confirmed |= confirmed;
+    }
+}
+
 /// A key of a WorkedBeforeThing.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Key {
@@ -32,21 +40,27 @@ pub(crate) enum Key {
     Prefix(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Scope {
-    Ever,
-    Band(String),
-    BandMode(String, String),
-}
-
-/// The worked set of a window.
+/// The worked set of a window. A text that many records share stands once, under its number, so that
+/// a log of tens of thousands of records is taken without holding the station up ('FR-034').
 #[derive(Debug, Default)]
 pub(crate) struct WorkedSet {
-    standings: HashMap<(Key, Scope), Standing>,
-    /// Of each callsign, the bands and modes of its records of the window.
-    worked_on: HashMap<String, HashSet<(Option<String>, String)>>,
+    keys: HashMap<Key, usize>,
+    /// The number of each band that a record has, and of each of its ADIF modes there.
+    bands: HashMap<String, BandNumbers>,
+    /// The numbers given to bands and to modes on a band.
+    scopes: usize,
+    /// Of each key, by its number.
+    ever: Vec<Standing>,
+    /// Of a key and a band, or a mode on a band, by their numbers.
+    scoped: HashMap<(usize, usize), Standing>,
     gridless: HashSet<String>,
     states: HashMap<String, String>,
+}
+
+#[derive(Debug)]
+struct BandNumbers {
+    band: usize,
+    modes: HashMap<String, usize>,
 }
 
 impl WorkedSet {
@@ -84,10 +98,6 @@ impl WorkedSet {
                 .as_deref()
                 .map(|b| b.trim().to_ascii_lowercase());
             let mode = record_mode(record);
-            set.worked_on
-                .entry(call.clone())
-                .or_default()
-                .insert((band.clone(), mode.clone()));
             let grid = record
                 .gridsquare
                 .as_deref()
@@ -97,32 +107,79 @@ impl WorkedSet {
             if grid.is_none() {
                 set.gridless.insert(call.clone());
             }
-            let mut keys = vec![Key::Callsign(call.clone())];
-            keys.extend(grid.map(Key::Grid));
+            let scopes = band.map(|band| set.scope_numbers(&band, &mode));
+            set.count(Key::Callsign(call.clone()), scopes, confirmed);
+            if let Some(grid) = grid {
+                set.count(Key::Grid(grid), scopes, confirmed);
+            }
             if let Some(entity) = country.entity_of(&call) {
-                keys.push(Key::Dxcc(entity.name.clone()));
-                keys.push(Key::Continent(entity.continent));
-                keys.push(Key::CqZone(entity.cq_zone));
-                keys.push(Key::ItuZone(entity.itu_zone));
+                set.count(Key::Dxcc(entity.name), scopes, confirmed);
+                set.count(Key::Continent(entity.continent), scopes, confirmed);
+                set.count(Key::CqZone(entity.cq_zone), scopes, confirmed);
+                set.count(Key::ItuZone(entity.itu_zone), scopes, confirmed);
             }
-            keys.extend(prefix_key(&call).map(Key::Prefix));
-            let mut scopes = vec![Scope::Ever];
-            if let Some(band) = band {
-                scopes.push(Scope::Band(band.clone()));
-                scopes.push(Scope::BandMode(band, mode));
-            }
-            for key in keys {
-                for scope in &scopes {
-                    let standing = set
-                        .standings
-                        .entry((key.clone(), scope.clone()))
-                        .or_default();
-                    standing.worked = true;
-                    standing.confirmed |= confirmed;
-                }
+            if let Some(prefix) = prefix_key(&call) {
+                set.count(Key::Prefix(prefix), scopes, confirmed);
             }
         }
         set
+    }
+
+    /// The numbers of a band and of a mode on it.
+    fn scope_numbers(&mut self, band: &str, mode: &str) -> [usize; 2] {
+        let next = &mut self.scopes;
+        let mut number = || {
+            *next += 1;
+            *next
+        };
+        if !self.bands.contains_key(band) {
+            let numbers = BandNumbers {
+                band: number(),
+                modes: HashMap::new(),
+            };
+            self.bands.insert(band.to_string(), numbers);
+        }
+        let numbers = self.bands.get_mut(band).expect("the band is there");
+        let of_mode = match numbers.modes.get(mode) {
+            Some(of_mode) => *of_mode,
+            None => {
+                let of_mode = number();
+                numbers.modes.insert(mode.to_string(), of_mode);
+                of_mode
+            }
+        };
+        [numbers.band, of_mode]
+    }
+
+    /// Counts a record for one of its keys: ever, and in its scopes where it has a band.
+    fn count(&mut self, key: Key, scopes: Option<[usize; 2]>, confirmed: bool) {
+        let next = self.ever.len();
+        let key = *self.keys.entry(key).or_insert(next);
+        if key == next {
+            self.ever.push(Standing::default());
+        }
+        self.ever[key].count(confirmed);
+        for scope in scopes.into_iter().flatten() {
+            self.scoped
+                .entry((key, scope))
+                .or_default()
+                .count(confirmed);
+        }
+    }
+
+    /// The standing of a key in the scope with this number; none worked for no number.
+    fn scoped(&self, key: &Key, scope: Option<usize>) -> Standing {
+        self.keys
+            .get(key)
+            .zip(scope)
+            .and_then(|(key, scope)| self.scoped.get(&(*key, scope)))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// The number of a mode on a band.
+    fn mode_number(&self, band: &str, mode: OperatingMode) -> Option<usize> {
+        self.bands.get(band)?.modes.get(mode_name(mode)).copied()
     }
 
     /// Whether not WorkedBefore is true for a key in a scope by a basis ('CL-042-01'); false
@@ -135,19 +192,19 @@ impl WorkedSet {
         band: Option<&str>,
         mode: OperatingMode,
     ) -> bool {
-        let scope = match (scope, band) {
-            (WorkedBeforeScope::Ever, _) => Scope::Ever,
-            (WorkedBeforeScope::ThisBand, Some(b)) => Scope::Band(b.to_string()),
+        let standing = match (scope, band) {
+            (WorkedBeforeScope::Ever, _) => {
+                let ever = self.keys.get(&key).map(|key| self.ever[*key]);
+                ever.unwrap_or_default()
+            }
+            (WorkedBeforeScope::ThisBand, Some(b)) => {
+                self.scoped(&key, self.bands.get(b).map(|numbers| numbers.band))
+            }
             (WorkedBeforeScope::BandOperatingMode, Some(b)) => {
-                Scope::BandMode(b.to_string(), mode_name(mode).to_string())
+                self.scoped(&key, self.mode_number(b, mode))
             }
             (_, None) => return false,
         };
-        let standing = self
-            .standings
-            .get(&(key, scope))
-            .copied()
-            .unwrap_or_default();
         match basis {
             WorkedBeforeBasis::NotWorked => !standing.worked,
             WorkedBeforeBasis::NotConfirmed => !standing.worked || !standing.confirmed,
@@ -161,13 +218,12 @@ impl WorkedSet {
         band: Option<&str>,
         mode: OperatingMode,
     ) -> WorkedBeforeResult {
-        let Some(bands_and_modes) = self.worked_on.get(&callsign.to_ascii_uppercase()) else {
+        let key = Key::Callsign(callsign.to_ascii_uppercase());
+        if !self.keys.contains_key(&key) {
             return WorkedBeforeResult::NotWorked;
-        };
-        let here = bands_and_modes
-            .iter()
-            .any(|(b, m)| band.is_some() && b.as_deref() == band && m == mode_name(mode));
-        if here {
+        }
+        let here = band.and_then(|band| self.mode_number(band, mode));
+        if self.scoped(&key, here).worked {
             WorkedBeforeResult::WorkedThisBandAndOperatingMode
         } else {
             WorkedBeforeResult::WorkedOtherBandOrOperatingMode

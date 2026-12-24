@@ -24,7 +24,9 @@ use crate::port::{
 use wsjt_rust_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
 use wsjt_rust_manualselector::{NotForStation, WaitingStart};
-use wsjt_rust_qso::{FoxVerificationResult, HaltQSO, Message, SetTxOffset, StartCQ, TxChoice};
+use wsjt_rust_qso::{
+    FoxVerificationResult, HaltQSO, Message, RepetitionCount, SetTxOffset, StartCQ, TxChoice,
+};
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
     LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel, SetTxPower,
@@ -283,6 +285,10 @@ flows! {
         hound_verified => HoundVerified(bool),
         fox_verification_result => FoxVerificationResult(Vec<FoxVerificationResult>),
         message_to_send => MessageToSend(Option<String>),
+        other_callsign => OtherCallsign(Option<String>),
+        busy_with => BusyWith(Option<String>),
+        repetition_count => RepetitionCount(Option<RepetitionCount>),
+        repetition_limit_reached => RepetitionLimitReached(bool),
         waiting_start => WaitingStart(Option<WaitingStart>),
         selected_strategy => SelectedStrategy(Box<OperatingStrategy>),
         special_activity => SpecialActivity(Activity),

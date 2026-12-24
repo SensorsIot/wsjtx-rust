@@ -30,7 +30,7 @@ empty
   them is read in its source and is not asked of the principal. The description a coder works from is
   the SysmlModel's `Protocol.md`.
 - The principal's decisions on an issue are the comments that begin "Operator" with a date, and those
-  the coordinator quotes as his.
+  the planner quotes as his.
 - No promise names the IC-7300 as its RealDevice: a candidate cannot run on it (wsjtx-rust#354).
 - A browser control that writes to the radio or keys it states what it does before its scripts have
   loaded over the 32 kbit/s link, and after they fail to load.
@@ -84,12 +84,11 @@ The simulators of this project:
   brings one.
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
-  The tester, the TestWriter and the coordinator use the IC-7300 whenever their work needs it, without
+  The tester, the TestWriter and the planner use the IC-7300 whenever their work needs it, without
   asking, within the limits below and under its reservation; `capacity.py device` says whether it is
   there. While the principal is away it transmits at 5 % RF power at
   most, in short transmissions on a free spot, with no QSO, no CQ and no call to a station; a QSO
-  needs him at the radio. No role but the tester and the TestWriter needs to know a transceiver
-  exists.
+  needs him at the radio.
 - The FLEX-6600 stands at a remote site with little power. Everything is prepared first; the principal
   switches it on, a run takes minutes, and he is told when to switch it off. It transmits only on his word.
 - The IC-7300 is on the port `machine:radio-port` with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
