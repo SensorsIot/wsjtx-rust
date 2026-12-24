@@ -13,6 +13,7 @@ harness_paths:
   - .github/ISSUE_TEMPLATE/
 machines:
   HB9BLA: {}
+  Radio: {}
 outside_names: [Log4OM, WireGuard, SmartSDR, FlexLib]
 reservations: [simulator, IC-7300, live-service]
 # The identity of each simulator, for the reuse of a TestRun on it.
