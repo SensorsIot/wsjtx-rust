@@ -1,11 +1,13 @@
 //! TC-039-033 'Every cause of Auto off, with what the QSO gets' ('CL-081-01'), on the assembled
 //! program with the radio over CAT.
 
+use wsjt_rust_qso::RepetitionCount;
 use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{OperatingMode, SettingChange, ShackSettings};
 use wsjt_rust_ui::{OffReason, StationValue, StationValueName};
 
 use crate::common::program::{taken, RadioSetup, Start, TestProgram, CALLSIGN, OTHER, PERIOD_MS};
-use crate::common::TestFolder;
+use crate::common::{signal, TestFolder};
 
 fn active(folder: &TestFolder) -> TestProgram {
     TestProgram::start_active(&Start::in_folder(folder, RadioSetup::Cat))
@@ -99,6 +101,56 @@ fn a_started_qso_runs_on_after_the_off() {
         message.as_deref().is_some_and(|m| m.starts_with(&ours)),
         "the QSO runs on: {message:?}"
     );
+}
+
+/// The connection qsoHalt in the assembled program: the station passes otherCallsign, busyWith,
+/// repetitionCount and repetitionLimitReached from its QSO to its controls as they change. What
+/// each of them says is proven at the QSO (TC-008-001, TC-010-014), so this test has no TestTag.
+#[test]
+fn the_controls_are_given_the_count_the_limit_and_whom_he_works() {
+    let folder = TestFolder::new();
+    let program = active(&folder);
+    let count = |transmissions| {
+        Some(RepetitionCount {
+            transmissions,
+            limit: ShackSettings::REPETITION_LIMIT,
+        })
+    };
+    let assert_no_qso = |when: &str| {
+        assert_eq!(program.other_callsign(A), None, "{when}");
+        assert_eq!(program.busy_with(A), None, "{when}");
+        assert_eq!(program.repetition_count(A), None, "{when}");
+        assert!(!program.repetition_limit_reached(A), "{when}");
+    };
+    assert_no_qso("before a QSO");
+    program.qso_started(A);
+    program.run_until("his callsign", |p| {
+        p.other_callsign(A).as_deref() == Some(OTHER)
+    });
+    assert_eq!(program.repetition_count(A), count(0));
+    assert_eq!(program.busy_with(A), None);
+    program.run_until("our report counted", |p| p.repetition_count(A) == count(1));
+    // In his next period he sends a report to another station.
+    let his_period = program.period_start() + PERIOD_MS;
+    let report = signal::signal(&format!("DL1XYZ {OTHER} -10"), 1200.0);
+    program
+        .band
+        .put(his_period, OperatingMode::Ft8, &[report.snr(-5.0)]);
+    program.run_until("whom he works", |p| {
+        p.busy_with(A).as_deref() == Some("DL1XYZ")
+    });
+    assert_eq!(program.other_callsign(A).as_deref(), Some(OTHER));
+    assert!(!program.repetition_limit_reached(A));
+    let lowered = program.save(vec![SettingChange::RepetitionLimit(1)]);
+    assert!(taken(&lowered), "the limit lowered: {lowered:?}");
+    program.run_until("the limit reached", |p| p.repetition_limit_reached(A));
+    program.run_until("the message gone", |p| {
+        p.message_to_send(A).is_none() && p.repetition_count(A).is_none()
+    });
+    assert!(taken(&program.halt_qso(A)));
+    program.run_until("the QSO ended", |p| p.other_callsign(A).is_none());
+    program.run(PERIOD_MS);
+    assert_no_qso("after the QSO");
 }
 
 // Proves: TC-039-033-P
