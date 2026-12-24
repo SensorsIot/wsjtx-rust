@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use wsjt_rust_settings::*;
 
-/// The ContestFile the program's directory holds.
+/// The ContestFile the dataDirectory holds.
 fn kept_file(bench: &Bench) -> KeptRead {
     bench.storage.borrow().get(None, KeptPartKind::ContestFile)
 }

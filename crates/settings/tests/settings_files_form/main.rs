@@ -3,13 +3,16 @@
 //!
 //! The files are written here from the SysmlModel: each member and each literal by the rule of
 //! SettingsFiles for names. The product's own FileStorage reads and keeps them, in a folder of
-//! the test's own.
+//! the test's own. `other_forms`: files of an earlier and of a newer form, TC-022-014.
 
+#[path = "../common/mod.rs"]
 mod common;
+mod other_forms;
 
 use std::fs;
 use std::path::Path;
 
+use common::files::{in_present_form, FORM_NUMBER_MEMBER};
 use common::json::{quoted, Json};
 use common::*;
 use wsjt_rust_settings::*;
@@ -558,7 +561,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         .collect();
     let its = |name: &str| Some(format!("its {name}"));
     let text = format!(
-        r#"{{"callsign":"HB9BLA","grid_locator":"JN47","operator_callsign":"DL1ABC",
+        r#"{{"callsign":"Q1ABC","grid_locator":"JN47","operator_callsign":"Q2ABC",
         "qso_comment":"tnx \"73\"","retain_qso_comment":true,"retain_tx_power":true,
         "retain_propagation_mode":true,
         "station_records":[
@@ -608,9 +611,9 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
     );
     let some = |text: &str| Some(text.to_string());
     let value = KeptShackSettings {
-        callsign: "HB9BLA".into(),
+        callsign: "Q1ABC".into(),
         grid_locator: "JN47".into(),
-        operator_callsign: some("DL1ABC"),
+        operator_callsign: some("Q2ABC"),
         qso_comment: some("tnx \"73\""),
         retain_qso_comment: true,
         retain_tx_power: true,
@@ -772,14 +775,39 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
     (text, value)
 }
 
-const WANTED: &str = r#"{"wanted_list":[{"pattern":"K1ABC","added_utc_ms":1797249600000},
-    {"pattern":"HB9*","added_utc_ms":5}],"wanted_list_revision":4}"#;
+const WANTED: &str = r#"{"wanted_list":[{"pattern":"Q3ABC","added_utc_ms":1797249600000},
+    {"pattern":"Q4*","added_utc_ms":5}],"wanted_list_revision":4}"#;
 const MOST_WANTED: &str = r#"{"date":"2026-01-02",
     "rows":[{"most_wanted_rank":"1","adif_number":"344"},
         {"most_wanted_rank":"3","adif_number":"246"}]}"#;
 const LAST_NAMES: &str = r#"{"audio_last_names":[
     {"direction":"input","id":"in-1","name":"Mic \"A\""},
     {"direction":"output","id":"out-1","name":"Lautsprecher für CW"}]}"#;
+
+/// What WANTED, MOST_WANTED and LAST_NAMES say.
+fn wanted_entries() -> Vec<WantedEntry> {
+    let entry = |pattern: &str, added_utc_ms| WantedEntry {
+        pattern: pattern.into(),
+        added_utc_ms,
+    };
+    vec![entry("Q3ABC", 1_797_249_600_000), entry("Q4*", 5)]
+}
+
+fn most_wanted_list() -> MostWantedList {
+    let row = |most_wanted_rank, adif_number| MostWantedRow {
+        most_wanted_rank,
+        adif_number,
+    };
+    MostWantedList {
+        date: "2026-01-02".into(),
+        rows: vec![row(1, 344), row(3, 246)],
+    }
+}
+
+const LABELS: [&str; 2] = [
+    "Mic \"A\" · not present",
+    "Lautsprecher für CW · not present",
+];
 
 const SHACK_SETTINGS: &str = "shack_settings.json";
 const OPERATING_STRATEGIES: &str = "operating_strategies.json";
@@ -799,6 +827,7 @@ fn json_files(i: usize) -> [(&'static str, String); 6] {
         (CONTEST_FILE, contests().0),
         (AUDIO_LAST_NAMES, LAST_NAMES.into()),
     ]
+    .map(|(name, text)| (name, in_present_form(&text)))
 }
 
 /// Writes every file of the settings, shackSettings with its i-th literals.
@@ -825,51 +854,35 @@ fn files_of_the_form_are_taken_whole_with_every_literal() {
     for i in 0..3 {
         let folder = TestFolder::new();
         write_files(folder.path(), i);
-        let v = start(folder.path()).values();
-        assert_eq!(v.unusable_saved, vec![]);
-        let (_, mut shack) = shack_settings(i);
-        // contestKeys is no value of settingsPort; the next test reads it from its file.
-        shack.contest_keys = Vec::new();
-        assert_eq!(kept_from(&v), shack);
-
-        let (_, saved) = strategies();
-        let mut expected = builtin_operating_strategies();
-        expected[4] = saved[0].clone();
-        expected.extend_from_slice(&saved[1..]);
-        assert_eq!(v.operating_strategies, expected);
-        assert_eq!(v.strategies_revision, 6);
-
-        let wanted = [("K1ABC", 1_797_249_600_000), ("HB9*", 5)];
-        let wanted = wanted.map(|(pattern, added_utc_ms)| WantedEntry {
-            pattern: pattern.into(),
-            added_utc_ms,
-        });
-        assert_eq!(v.wanted_list, wanted);
-        assert_eq!(v.wanted_list_revision, 4);
-
-        let list = v.most_wanted_list_in_use.expect("the kept list");
-        let rows: Vec<(i64, i64)> = list
-            .rows
-            .iter()
-            .map(|row| (row.most_wanted_rank, row.adif_number))
-            .collect();
-        assert_eq!(
-            (list.date.as_str(), rows),
-            ("2026-01-02", vec![(1, 344), (3, 246)])
-        );
-
-        assert_eq!(v.contests, contests().1);
-        assert_eq!(v.country_file_status.source, CountryFileSource::Fetched);
-        assert_eq!(v.country_file_status.version.as_deref(), Some(CTY_VERSION));
-        let labels: Vec<&str> = v.audio_endpoints.iter().map(|e| e.label.as_str()).collect();
-        assert_eq!(
-            labels,
-            [
-                "Mic \"A\" · not present",
-                "Lautsprecher für CW · not present"
-            ]
-        );
+        assert_files_taken(&start(folder.path()).values(), i);
     }
+}
+
+/// Every value of the files of `write_files(directory, i)` is taken.
+#[track_caller]
+fn assert_files_taken(v: &SettingsValues, i: usize) {
+    assert_eq!(v.unusable_saved, vec![]);
+    let (_, mut shack) = shack_settings(i);
+    // contestKeys is no value of settingsPort; `change_every_part` reads it from its file.
+    shack.contest_keys = Vec::new();
+    assert_eq!(kept_from(v), shack);
+
+    let (_, saved) = strategies();
+    let mut expected = builtin_operating_strategies();
+    expected[4] = saved[0].clone();
+    expected.extend_from_slice(&saved[1..]);
+    assert_eq!(v.operating_strategies, expected);
+    assert_eq!(v.strategies_revision, 6);
+
+    assert_eq!(v.wanted_list, wanted_entries());
+    assert_eq!(v.wanted_list_revision, 4);
+    assert_eq!(v.most_wanted_list_in_use, Some(most_wanted_list()));
+
+    assert_eq!(v.contests, contests().1);
+    assert_eq!(v.country_file_status.source, CountryFileSource::Fetched);
+    assert_eq!(v.country_file_status.version.as_deref(), Some(CTY_VERSION));
+    let labels: Vec<&str> = v.audio_endpoints.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels, LABELS);
 }
 
 /// The members of the contest selected, present together ('contestMoment').
@@ -934,7 +947,8 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize) {
         "byte for byte"
     );
 
-    let names = Json::read(&LAST_NAMES.replace("Lautsprecher für CW", "Boxen"));
+    let names = LAST_NAMES.replace("Lautsprecher für CW", "Boxen");
+    let names = Json::read(&in_present_form(&names));
     assert_taken(&bench.list(vec![output("out-1", "Boxen")]));
     assert_eq!(read_json(directory, AUDIO_LAST_NAMES), names);
 
@@ -1023,13 +1037,15 @@ fn first_start_json() -> Json {
 #[test]
 fn setting_the_file_lacks_has_its_first_value_and_the_others_stay() {
     let mut first = first_start_json();
-    let mut full = Json::read(&shack_settings(0).0);
+    let mut full = Json::read(&in_present_form(&shack_settings(0).0));
     let display = "display_settings";
     // The object, and the members of it the file lacks.
     let mut rows: Vec<(&[&str], Vec<String>)> = Vec::new();
     for member in full.members().keys() {
         let member = member.as_str();
-        if !["shack_id", "revision"].contains(&member) && !CONTEST_MEMBERS.contains(&member) {
+        // Without its form number the file is of form 1: `other_forms`.
+        let no_setting = ["shack_id", "revision", FORM_NUMBER_MEMBER];
+        if !no_setting.contains(&member) && !CONTEST_MEMBERS.contains(&member) {
             rows.push((&[], vec![member.into()]));
         }
     }
@@ -1080,7 +1096,7 @@ fn station_record_without_its_strategy_has_default_and_stays_otherwise() {
     let folder = TestFolder::new();
     write_files(folder.path(), 0);
     let (text, mut shack) = shack_settings(0);
-    let mut json = Json::read(&text);
+    let mut json = Json::read(&in_present_form(&text));
     let Json::Array(records) = json.at(&["station_records"]) else {
         panic!("an array")
     };
@@ -1472,7 +1488,7 @@ fn file_not_of_its_form_cannot_be_used_and_is_named() {
         (
             Part::ShackSettings,
             SHACK_SETTINGS,
-            Text("{\"callsign\"", "{\"callsign\":\"HB9BLA\",\"callsign\""),
+            Text("\"callsign\"", "\"callsign\":\"Q1ABC\",\"callsign\""),
         ),
         (
             Part::ShackSettings,
@@ -1555,7 +1571,7 @@ fn file_not_of_its_form_cannot_be_used_and_is_named() {
             Part::MostWantedList,
             MOST_WANTED_LIST,
             // Also a name the form does not name.
-            Text("{\"date\"", "{\"unmapped\":0,\"unmapped\":0,\"date\""),
+            Text("\"date\"", "\"unmapped\":0,\"unmapped\":0,\"date\""),
         ),
         (Part::ContestFile, CONTEST_FILE, Bytes(b"")),
         (Part::ContestFile, CONTEST_FILE, Bytes(b"[]")),

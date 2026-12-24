@@ -3,9 +3,17 @@ use crate::contest::contest_table;
 use crate::store::Store;
 use crate::strategy::builtin_operating_strategies;
 
+/// The part the bytes hold in the present form.
+fn present(kind: KeptPartKind, bytes: Vec<u8>) -> Option<KeptPart> {
+    part_of(kind, bytes).map(|read| {
+        assert_eq!(read.earlier_form, None);
+        read.value
+    })
+}
+
 fn there_and_back(kind: KeptPartKind, part: KeptPart) -> String {
     let text = text_of(&part);
-    assert_eq!(part_of(kind, text.clone().into_bytes()), Some(part));
+    assert_eq!(present(kind, text.clone().into_bytes()), Some(part));
     text
 }
 
@@ -184,10 +192,11 @@ fn a_text_not_of_its_form_is_no_part() {
 
 #[test]
 fn a_setting_without_a_member_has_its_first_value_but_not_the_shack_id_or_the_revision() {
-    let read = |text: &str| match part_of(KeptPartKind::ShackSettings, text.as_bytes().to_vec()) {
-        Some(KeptPart::ShackSettings(kept)) => Some(*kept),
-        _ => None,
-    };
+    let read =
+        |text: &str| match part_of(KeptPartKind::ShackSettings, text.as_bytes().to_vec())?.value {
+            KeptPart::ShackSettings(kept) => Some(*kept),
+            _ => None,
+        };
     let first = Store::first_shack_settings();
     let kept = read(
         r#"{"shack_id":"0abcdef","revision":4,"hold_tx":true,"display_settings":{"gain_db":70}}"#,
@@ -302,10 +311,10 @@ fn a_member_the_form_does_not_name_is_passed_over_in_every_object() {
     ] {
         let text = text_of(&part);
         assert_eq!(part_of(kind, with(&text, twice)), None, "{kind:?}");
-        assert_eq!(part_of(kind, with(&text, known)), Some(part));
+        assert_eq!(present(kind, with(&text, known)), Some(part));
     }
     let small = directory_text("D:/shack");
-    assert_eq!(directory_of(with(&small, known)), Some("D:/shack".into()));
+    assert_eq!(directory_of(with(&small, known)).unwrap().value, "D:/shack");
     assert_eq!(directory_of(with(&small, twice)), None);
 }
 
@@ -433,4 +442,40 @@ fn a_name_in_snake_case_begins_a_word_as_the_sysml_names_do() {
     ] {
         assert_eq!(snake_case(name), snake);
     }
+}
+
+#[test]
+fn a_form_number_is_an_integer_from_1_to_the_present_one() {
+    let read = |number: &str| {
+        let text = format!(r#"{{{number}"wanted_list":[],"wanted_list_revision":3}}"#);
+        part_of(KeptPartKind::WantedList, text.into_bytes()).map(|read| read.earlier_form)
+    };
+    let written = |number: &str| read(&format!(r#""form_number":{number},"#));
+    assert_eq!(read(""), Some(Some(FIRST_FORM_NUMBER)));
+    assert_eq!(written("1"), Some(Some(1)));
+    assert_eq!(written(&FORM_NUMBER.to_string()), Some(None));
+    let newer = (FORM_NUMBER + 1).to_string();
+    for number in [
+        &newer,
+        "0",
+        "-1",
+        "1.5",
+        "2.0",
+        "\"2\"",
+        "null",
+        "99999999999999999999",
+    ] {
+        assert_eq!(written(number), None, "{number}");
+    }
+}
+
+#[test]
+fn a_file_of_the_last_audio_endpoints_with_two_of_one_direction_cannot_be_used() {
+    let names = ["a", "b"].map(|id| NamedAudioEndpoint {
+        direction: AudioDirection::Input,
+        id: id.into(),
+        name: "Line".into(),
+    });
+    let text = text_of(&KeptPart::AudioLastNames(names.to_vec()));
+    assert_eq!(part_of(KeptPartKind::AudioLastNames, text.into()), None);
 }

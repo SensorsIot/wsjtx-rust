@@ -38,14 +38,15 @@ use super::uis::{ShackUiEnds, UiEnds, Uis};
 use super::{log, radio, station, AnsweringFiller, Filler, StationFiller};
 use crate::agent_link::AgentLink;
 use crate::convert::Convert;
+use crate::data_directory::{self, FileMoveSeam};
 use crate::log_import::LogUpload;
-use crate::operating_system::ProgramDirectoryLog;
+use crate::operating_system::TrafficLogFolder;
 use crate::operator_link::{
     source_commit, Answered, AppWindowSeam, ListenRefusalCode, Listening, OperatorLink,
     OperatorLinkSeams, UisSeam,
 };
 use crate::shack::{
-    OtherShackSeam, PcSessionSeam, ReadErrorSeam, Shack, ShackLife, ShackSeams, ShackValue,
+    OtherShackSeam, PcSessionSeam, Shack, ShackLife, ShackSeams, ShackValue, StartErrorSeam,
 };
 use crate::station::{letter_name, FIRST_OFFSET_HZ};
 use crate::threads::{LogEvent, RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitValues};
@@ -69,16 +70,27 @@ pub(super) fn run(shared: Arc<Shared>, queued: Queued, fillers: Fillers) {
         log: log_events,
     } = queued;
     let ctx = Rc::new(Context::new(Arc::clone(&shared), fillers.station));
-    let shack = Shack::new(ShackSeams {
+    let mut shack = Shack::new(ShackSeams {
         radio_controller: Ends::of(&ctx),
         stations: Ends::of(&ctx),
         settings: Ends::of(&ctx),
         shack_log: Ends::of(&ctx),
         other_shack: (fillers.shack.other_shack)(),
         pc_session: (fillers.shack.pc_session)(),
-        read_error: (fillers.shack.read_error)(),
+        start_error: (fillers.shack.start_error)(),
         passed_time: Box::new(shared.clock.clone()),
     });
+    // Nothing reads the dataDirectory before it is ready, and no other shack works on it.
+    if shack.life() != ShackLife::Ended {
+        let ready = data_directory::make_ready(
+            &shared.data_directory,
+            &fillers.shack.program_directory,
+            (fillers.shack.file_move)().as_mut(),
+        );
+        if let Err(failure) = ready {
+            shack.data_directory_not_ready(&failure.path);
+        }
+    }
     if shack.life() == ShackLife::Ended {
         publish_life(&shared, &shack);
         shared.end();
@@ -88,7 +100,7 @@ pub(super) fn run(shared: Arc<Shared>, queued: Queued, fillers: Fillers) {
     let (settings, answers) = make_settings(&ctx, fillers.settings);
     let folder = match &settings.values().run_directory.path {
         Some(path) => PathBuf::from(path),
-        None => shared.program_directory.clone(),
+        None => shared.data_directory.clone(),
     };
     ctx.log_file
         .replace(LogFolder::new(folder.clone()).log_file());
@@ -160,7 +172,9 @@ pub(super) struct Fillers {
 pub(super) struct ShackFillers {
     pub other_shack: Filler<dyn OtherShackSeam>,
     pub pc_session: Filler<dyn PcSessionSeam>,
-    pub read_error: Filler<dyn ReadErrorSeam>,
+    pub start_error: Filler<dyn StartErrorSeam>,
+    pub program_directory: PathBuf,
+    pub file_move: Filler<dyn FileMoveSeam>,
 }
 
 pub(super) struct SettingsFillers {
@@ -203,14 +217,16 @@ fn listen(
             web_origin: settings.web_origin.clone(),
             tls_cert,
             tls_key,
-            program_directory: shared.program_directory.clone(),
+            data_directory: shared.data_directory.clone(),
         },
         OperatorLinkSeams {
             agent_link: AgentLink::new(Arc::clone(&uis), Arc::clone(&log_upload)),
             uis,
             log_upload,
             shack_time: Box::new(shared.clock.clone()),
-            traffic_log: Box::new(ProgramDirectoryLog::new(shared.program_directory.clone())),
+            traffic_log: Box::new(TrafficLogFolder::new(data_directory::logs(
+                &shared.data_directory,
+            ))),
             passed_time: shared.clock.passed_time(),
             source_commit: source_commit(option_env!("WSJT_RUST_SOURCE_COMMIT")),
         },

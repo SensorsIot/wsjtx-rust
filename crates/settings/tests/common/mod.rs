@@ -147,8 +147,8 @@ impl CountryFileSeam for FakeCountryFiles {
     }
 }
 
-/// The files of the settings: the small file in the program's directory and the parts each
-/// directory holds (None: the program's directory). A keeping is applied when it ends Kept;
+/// The files of the settings: the small file in the dataDirectory and the parts each
+/// directory holds (None: the dataDirectory). A keeping is applied when it ends Kept;
 /// until then a read finds the parts as they were.
 #[derive(Default)]
 pub struct StorageState {
@@ -333,7 +333,7 @@ pub struct Bench {
     pub storage: Rc<RefCell<StorageState>>,
     pub timers: Rc<RefCell<Vec<(TimerId, i64)>>>,
     pub random: Rc<RefCell<Vec<u32>>>,
-    /// Over real files: the program's directory and the ends of the product's own keepings.
+    /// Over real files: the dataDirectory and the ends of the product's own keepings.
     files: Option<(PathBuf, Receiver<(KeepingId, KeepOutcome)>)>,
 }
 
@@ -368,11 +368,11 @@ impl Bench {
         Self::start_seams(setup, storage, fill, None)
     }
 
-    /// A start of the shack over the real files of this program's directory, kept by the
+    /// A start of the shack over the real files of this dataDirectory, kept by the
     /// product's own FileStorage, with the PC's random source.
-    pub fn start_on_files(setup: Setup, program_directory: &Path) -> Self {
+    pub fn start_on_files(setup: Setup, data_directory: &Path) -> Self {
         let (ends, ended) = channel();
-        let directory = program_directory.to_path_buf();
+        let directory = data_directory.to_path_buf();
         let storage = FileStorage::new(directory.clone(), ends);
         Self::start_seams(
             setup,
@@ -1578,8 +1578,9 @@ impl Drop for TestFolder {
 /// Files by name with their bytes.
 pub type Files = Vec<(String, Vec<u8>)>;
 
-/// The settings' files a directory holds, by name with their bytes: those SettingsFiles names
-/// and the parts kept aside; another file there is none of them. Empty without the directory.
+/// The settings' files a directory holds, by name with their bytes: those SettingsFiles names,
+/// the parts kept aside and the copies of files of an earlier form; another file there is none of
+/// them. Empty without the directory.
 pub fn settings_files(directory: &Path) -> Files {
     let stems = [
         "shack_settings",
@@ -1604,10 +1605,10 @@ pub fn settings_files(directory: &Path) -> Files {
             } else {
                 "json"
             };
-            let aside = rest
-                .strip_prefix("aside-")
-                .and_then(|rest| rest.strip_suffix(ending));
-            let ours = stems.contains(&stem) && (rest == ending || aside.is_some());
+            let aside_or_copy = ["aside-", "form-"]
+                .iter()
+                .any(|word| rest.starts_with(word) && rest.ends_with(ending));
+            let ours = stems.contains(&stem) && (rest == ending || aside_or_copy);
             ours.then(|| (name.clone(), fs::read(entry.path()).expect("its bytes")))
         })
         .collect();

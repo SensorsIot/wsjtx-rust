@@ -425,7 +425,9 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-119-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-19' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         require WsjtRustSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-005-21' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-063-10' { in :>> settings = shack.settings; }
         require WsjtRustUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
@@ -521,7 +523,9 @@ package WsjtRustNeeds {
              only the shack log's records and kept selections and the settings, and changes
              nothing. */
         require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-39' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
