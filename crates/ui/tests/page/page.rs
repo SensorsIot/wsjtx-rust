@@ -51,8 +51,8 @@ pub fn model_integer(file: &str, definition: &str, name: &str) -> i64 {
     value.trim().parse().expect("an Integer")
 }
 
-/// The tabs of the shack's Settings in the order of WsjtRustUI::ShackSettingsSection, each by its
-/// name on the socket, with the values its doc names as given with it.
+/// The tabs of the shack's Settings in the order of WsjtRustUIRequirements::ShackSettingsSection,
+/// each by its name on the socket, with the values its doc names as given with it.
 pub fn tabs() -> &'static [(String, Vec<ShackValueName>)] {
     static TABS: OnceLock<Vec<(String, Vec<ShackValueName>)>> = OnceLock::new();
     TABS.get_or_init(read_tabs)

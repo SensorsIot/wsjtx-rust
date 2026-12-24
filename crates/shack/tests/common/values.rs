@@ -1,5 +1,5 @@
-//! A value for every name the ShackUI is given, by WsjtRustUI::ShackSettingsSection: those of each
-//! tab of Settings, and those given at the opening of a socket.
+//! A value for every name the ShackUI is given, by WsjtRustUIRequirements::ShackSettingsSection:
+//! those of each tab of Settings, and those given at the opening of a socket.
 
 use wsjt_rust_radiocontroller::{LevelMode, LevelResult};
 use wsjt_rust_settings::{

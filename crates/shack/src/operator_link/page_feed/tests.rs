@@ -25,9 +25,7 @@ fn item(station: StationLetter, name: &'static str, given: i64) -> Shown {
 /// A feed whose opening went out at 0.
 fn opened(shown: Vec<Shown>) -> PageFeed {
     let mut feed = PageFeed::new("1", "b", shown);
-    while feed.is_opening() {
-        feed.next(0, || SEAM_TIME).unwrap();
-    }
+    while feed.next(0, || SEAM_TIME).unwrap() != Next::Message(ServerMessage::Whole) {}
     feed
 }
 

@@ -207,12 +207,6 @@ impl PageFeed {
         feed
     }
 
-    /// Whether the opening is not whole yet.
-    #[cfg(test)]
-    pub(crate) fn is_opening(&self) -> bool {
-        self.opened.is_none()
-    }
-
     /// Whether the change is a row this socket does not get, which need not be written as JSON.
     pub(crate) fn passes_over(&self, change: &Arc<UiChange>) -> bool {
         match &**change {
