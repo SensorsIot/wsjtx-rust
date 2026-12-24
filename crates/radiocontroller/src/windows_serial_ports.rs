@@ -68,12 +68,16 @@ $out.Flush()
 
 /// The PC's serial ports. It waits for them.
 pub(crate) fn read() -> Result<Vec<PcSerialPort>, SerialPortsUnreadable> {
-    let text = output_of(READ_SCRIPT).ok_or(SerialPortsUnreadable)?;
+    read_within(READ_MAX)
+}
+
+fn read_within(limit: Duration) -> Result<Vec<PcSerialPort>, SerialPortsUnreadable> {
+    let text = output_of(READ_SCRIPT, limit).ok_or(SerialPortsUnreadable)?;
     ports_of(&text).ok_or(SerialPortsUnreadable)
 }
 
-/// What the script prints; none where it does not start, fails or does not end in time.
-fn output_of(script: &str) -> Option<String> {
+/// What the script prints; none where it does not start, fails or does not end within `limit`.
+fn output_of(script: &str, limit: Duration) -> Option<String> {
     let mut child = Command::new("powershell.exe")
         .args(["-NoLogo", "-NoProfile", "-NonInteractive"])
         .args(["-ExecutionPolicy", "Bypass", "-Command", script])
@@ -95,7 +99,7 @@ fn output_of(script: &str) -> Option<String> {
     let exit = loop {
         match child.try_wait() {
             Ok(Some(exit)) => break exit,
-            Ok(None) if begun.elapsed() < READ_MAX => thread::sleep(Duration::from_millis(20)),
+            Ok(None) if begun.elapsed() < limit => thread::sleep(Duration::from_millis(20)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
