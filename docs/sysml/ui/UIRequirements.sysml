@@ -284,15 +284,16 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show every decoded message of the periods it shows, from each
-             period's RankedList on (CL-055-04), unranked ones too, each as the RankedMessage
-             ranking gives it, as one row of the columns of RowColumn, on its highlight as the
-             row's ground, with the facts and the tip (why) ranking gives it; a message ranking
-             does not rank (rank absent) shows without a rank.
+             period's RankedList on (CL-055-04), unranked ones too, each as one row of the columns
+             of RowColumn, on its highlight as the row's ground, with the facts and the tip (why)
+             ranking gives it; a message ranking does not rank (rank absent) shows without a rank.
+             A row has its place, its rank, its tip and its grey from the latest RankedList of its
+             period, and its highlight and the other facts from the RankedMessage given last. So a
+             RankedMessage given again without a RankedList changes neither the place, the rank,
+             the tip nor the grey, also where it has another grey or no why, and gives no other
+             row.
              The text on a highlight is that of CL-010-16. A row without a highlight has the ground
-             and the text colour of the theme, a grey one among them the grey text. A RankedMessage
-             given
-             again gives the row already shown its highlight anew, without another row and without
-             moving it.
+             and the text colour of the theme, a grey one among them the grey text.
              A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
              the place and with the highlight of the first of them ('CL-039-02').
              A decoded message that carries a Fox's code ('CL-024-07') shows only while the
@@ -367,12 +368,19 @@ package WsjtRustUIRequirements {
                 doc /* The ground of the theme and the grey text. */
             }
             enum givenAgain {
-                doc /* The RankedMessage given again with another highlight once the period shows:
-                       the same row in its place, on the other highlight. */
+                doc /* The RankedMessage given again with another highlight and no why once the
+                       period shows: the same row in its place and with its tip, on the other
+                       highlight. */
+            }
+            enum greyGivenAgain {
+                doc /* A row that is not grey in its RankedList and has no highlight, its
+                       RankedMessage given again grey, with a why and without a highlight: the row
+                       keeps the text colour of the theme and its tip. */
             }
         }
         in rowGround : RowGround default RowGround::highlightWithBlackText {
-            ref :> bandActivity.rankingPort.rankedMessage; }
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.rankingPort.rankedList; }
         objective { verify 'CL-010-09'; }
     }
 
@@ -701,12 +709,12 @@ package WsjtRustUIRequirements {
              A BrowserPage opened later begins with the latest of these rows, at most
              rxFrequencyRows::atOpening ('CL-003-08').
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
-             (RowColumn), on the highlight of the message's RankedMessage (rankingPort), without one
-             while ranking gives none; its ground, its text and a RankedMessage given again are as
-             CL-010-09 says of a row of Band Activity. While the setting txMessagesToRxFrequency is
-             on, each message transmit gives as it goes on the air (sentMessagePort) shows as one row at
-             its period: its UTC, 'Tx', its Tx offset and its message, in the colour of own
-             transmissions.
+             (RowColumn). It takes its highlight and its grey from the message's RankedMessage given
+             last (rankingPort), in its place and without another row, and has neither while
+             ranking gives none; its ground and its text are as CL-010-09 says of a row of Band
+             Activity. While the setting txMessagesToRxFrequency is on, each message transmit gives
+             as it goes on the air (sentMessagePort) shows as one row at its period: its UTC, 'Tx',
+             its Tx offset and its message, in the colour of own transmissions.
              A double-click or a double tap on a received row gives the manual selector a
              StationChosen of its RankedMessage (manualChoicePort) and takes NotForStation as
              Band Activity does (CL-037-05); a row without a RankedMessage, an own transmission
@@ -755,6 +763,10 @@ package WsjtRustUIRequirements {
             enum givenAgain {
                 doc /* The RankedMessage of a row already shown given again with another highlight:
                        the same row in its place, on the other highlight. */
+            }
+            enum greyGivenAgain {
+                doc /* A row without a highlight and not grey, its RankedMessage given again grey,
+                       without a highlight: the same row in its place, with the grey text. */
             }
         }
         in highlightShown : HighlightShown default HighlightShown::firstGiven {

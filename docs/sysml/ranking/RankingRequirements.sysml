@@ -705,15 +705,18 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-055-07'> 'The highlight of a decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* While the station is active, ranking MUST give each RankedMessage as its highlight
-             the background of the first entry of the selection's highlights that is on and whose
-             HighlightClass applies to the decoded message, and no highlight where there is no such
-             entry.
+        doc /* While the station is active, ranking MUST give each RankedMessage whose decoded
+             message names an other station (CL-039-02) as its highlight the background of the
+             first entry of the selection's highlights that is on and whose HighlightClass applies
+             to the decoded message, and no highlight where there is no such entry.
+             A RankedMessage whose decoded message names no other station has no highlight, also
+             when the message goes to the shack's callsign or names it: no HighlightClass applies
+             to it.
              The selection is that of CL-039-02, and its highlights are those the settings hold
              (settingsPort.contests, settingsPort.operatingStrategies) when ranking gives the
              RankedMessage; when they change, the RankedMessages CL-055-02 names are given again
              with the highlight they then have.
-             When each HighlightClass applies:
+             When each HighlightClass applies to a message that names an other station:
              toOwnCallsign: the message's first callsign is the shack's; of a DXpedition message,
              for both its RankedMessages, when either of its two callsigns is the shack's;
              namesOwnCallsign: the message names the shack's callsign, and toOwnCallsign does not
@@ -746,6 +749,11 @@ package WsjtRustRankingRequirements {
             what = "WSJT-X has no highlight for a new Multiplier; a contest has one, for a CQ "
                 + "that brings a new Multiplier ('CL-055-07').";
         }
+        @DiffersFromSource {
+            what = "WSJT-X colours a line whose sender it cannot name too, such as a message to "
+                + "the operator's callsign from a hash not filled in; a RankedMessage whose "
+                + "decoded message names no other station has no highlight ('CL-055-07').";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -762,10 +770,14 @@ package WsjtRustRankingRequirements {
                 doc /* A DXpedition message with the shack's callsign as its second callsign: both
                        RankedMessages have the highlight of toOwnCallsign. */
             }
+            enum toOwnCallsignFromUnresolvedHash {
+                doc /* A message to the shack's callsign whose sender is a hashed callsign not
+                       filled in: its RankedMessage in the RankedList has no highlight. */
+            }
             enum namesOwnCallsign;
             enum newItuZone {
-                doc /* A CQ of an ITU zone not WorkedBefore, a class that ships off, with no other
-                       flag; its run: highlightsList shippedOffSwitchedOn. */
+                doc /* A CQ of an ITU zone not WorkedBefore, a class that ships off, with no flag of
+                       another class that is on; its run: highlightsList shippedOffSwitchedOn. */
             }
             enum cqWithoutFlag {
                 doc /* A CQ with no NotWorkedBeforeFlag. */
@@ -843,7 +855,8 @@ package WsjtRustRankingRequirements {
             ref :> ranking.bandPicturePort.periodDecoded;
             ref :> ranking.bandPicturePort.decodedMessage; }
         assert constraint contestFactsOnlyUnderContest {
-            (whatApplies != WhatApplies::newMultiplier and whatApplies != WhatApplies::duplicateQSO)
+            (whatApplies != WhatApplies::newMultiplier and whatApplies != WhatApplies::duplicateQSO
+                and whatApplies != WhatApplies::greyCQ)
                 or selectionKind == SelectionKind::contestSelected }
         objective { verify 'CL-055-07'; }
     }
