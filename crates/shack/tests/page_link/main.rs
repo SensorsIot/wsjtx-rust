@@ -74,6 +74,44 @@ impl LinkedPage {
         wait(&mut self.browser, what, script);
     }
 
+    /// Keeps the messages the page is given on its newest socket, from the next one it opens on. The
+    /// page has worked off a message in the piece of work in which it is kept.
+    pub fn keep_messages(&mut self) {
+        self.eval(
+            "(() => { const Socket = window.WebSocket; window.wsjtRustTestCame = [];\
+             window.WebSocket = class extends Socket { constructor(...given) { super(...given);\
+             const came = window.wsjtRustTestCame = [];\
+             this.addEventListener('message', (event) => came.push(event.data)); } }; return 1; })()",
+        );
+    }
+
+    /// Waits until the relay holds back a socket opened after `keep_messages`, and the page has
+    /// worked off all it was given before that, or has gone.
+    #[track_caller]
+    pub fn opening_held(&mut self) {
+        let start = Instant::now();
+        let given = loop {
+            if let Some(given) = self.relay.held() {
+                break given;
+            }
+            assert!(start.elapsed() < HANGS, "a socket is held back");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(given > 1, "more than its station.status went before");
+        self.wait(
+            "the messages before those held back",
+            &format!("(window.wsjtRustTestCame?.length ?? Infinity) >= {given}"),
+        );
+    }
+
+    /// Loses the socket and does this while it is lost: only a new socket can bring it.
+    pub fn lose_while(&mut self, then: impl FnOnce(&mut Self)) {
+        self.relay.refuse_next(usize::MAX);
+        self.relay.cut_all();
+        then(self);
+        self.relay.refuse_next(0);
+    }
+
     /// The names of the entries of every list of problems, in the order they stand.
     pub fn entries(&mut self) -> String {
         let script =

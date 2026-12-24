@@ -19,8 +19,19 @@ use crate::browser::{
     HANGS, HELPER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
-use crate::page::{layout, model_integer, page_constant, values_message, Opening, Page};
+use crate::loadable_port::{is_loadable, listener};
+use crate::page::{
+    layout, model_integer, page_constant, tab_of, tabs, values_message, Opening, Page,
+};
 use crate::server::test_index;
+
+#[test]
+fn a_page_is_served_from_no_port_the_browser_refuses() {
+    assert!(!is_loadable(6566));
+    assert!(is_loadable(6567));
+    let port = |listener: std::net::TcpListener| listener.local_addr().unwrap().port();
+    assert!(is_loadable(port(listener().unwrap())));
+}
 
 #[test]
 fn utc_writes_hours_minutes_and_seconds() {
@@ -142,7 +153,7 @@ fn the_browser_and_the_fakes_work() {
     let socket = browser.eval(
         "(() => { const s = new __wsjtRust.window.WebSocket('ws://x/ws', 'wsjt-rust.v1'); const got = []; \
          s.onmessage = (e) => got.push(e.data); s.addEventListener('message', (e) => got.push('l')); \
-         __wsjtRust.open(); __wsjtRust.push({v: 1}); s.send('out'); __wsjtRust.lose(); \
+         __wsjtRust.open(); __wsjtRust.push({v: 1}); s.send('{}'); __wsjtRust.lose(); \
          return [got.length, s.readyState, __wsjtRust.records.sent.length]; })()",
     );
     assert_eq!(socket.text(), "[2,3,1]");
@@ -151,6 +162,93 @@ fn the_browser_and_the_fakes_work() {
          w.close(); return [ok, __wsjtRust.records.windows[0].closed]; })()",
     );
     assert_eq!(window.text(), "[true,true]");
+}
+
+/// The time that passes moves with the timers, and only when the clock is stepped.
+#[test]
+fn the_time_that_passes_moves_with_the_timers() {
+    let server = crate::server::Server::start();
+    let mut browser = Browser::start(&server.url(), 800, 600);
+    let read = browser.eval(
+        "(() => { const w = __wsjtRust.window; const at = []; const look = () => at.push(w.performance.now()); \
+         look(); w.setTimeout(look, 40); __wsjtRust.clock.advance(100); look(); return at; })()",
+    );
+    assert_eq!(read.text(), "[0,40,100]");
+}
+
+/// The answers to `settings.` messages: none before the opening is whole, then the last one asked
+/// for with the values the shack has then, at once or once let go; the changes of a tab only while
+/// it is open, and none after `settings.off` or on a new socket.
+#[test]
+fn the_fake_of_the_link_gives_the_values_of_the_open_tab() {
+    let server = crate::server::Server::start();
+    let mut browser = Browser::start(&server.url(), 800, 600);
+    let got = browser.eval(
+        "(async () => { const f = __wsjtRust; const got = []; \
+         const next = () => { const s = new f.window.WebSocket('ws://x/ws', 'p'); \
+           s.onmessage = (e) => { const m = JSON.parse(e.data); \
+             got.push([m.type, m.id, m.section, m.values && m.values.a].join('/')); }; f.open(); return s; }; \
+         const ask = async (s, type, id) => { s.send(JSON.stringify({v: 1, type, id})); await null; await null; }; \
+         const mark = (text) => got.push(text); \
+         f.pushTab('one', {a: 1}); \
+         let s = next(); await ask(s, 'settings.one', 4); mark('before'); f.push({type: 'values.whole'}); \
+         f.pushTab('one', {a: 2}); f.pushTab('two', {a: 3}); mark('other'); \
+         f.holdTabs = true; await ask(s, 'settings.one', 5); await ask(s, 'settings.two', 6); \
+         mark('held'); f.answerTab(); f.answerTab(); f.holdTabs = false; \
+         await ask(s, 'settings.off', 7); f.pushTab('two', {a: 4}); mark('off'); \
+         await ask(s, 'settings.two', 8); f.lose(); s = next(); f.push({type: 'values.whole'}); \
+         f.pushTab('two', {a: 5}); mark('new'); return got; })()",
+    );
+    let expected = [
+        "before",
+        "values.whole///",
+        "settings.subscription/4/one/1",
+        "values///2",
+        "other",
+        "held",
+        "settings.subscription/6/two/3",
+        "settings.subscription/7/off/",
+        "off",
+        "settings.subscription/8/two/4",
+        "values.whole///",
+        "new",
+    ];
+    assert_eq!(
+        got,
+        Json::Array(expected.iter().map(|t| string(t)).collect())
+    );
+}
+
+/// The list of radios is answered as scripted, and after that as it is.
+#[test]
+fn the_fake_of_the_link_answers_the_list_of_radios_as_scripted() {
+    let server = crate::server::Server::start();
+    let mut browser = Browser::start(&server.url(), 800, 600);
+    let got = browser.eval(
+        "(async () => { const f = __wsjtRust; const get = () => f.window.fetch('/shack/radio_list'); \
+         f.answer('radio_list', {fail: true}); f.answer('radio_list', {hold: true, then: {status: 200, body: 7}}); \
+         const got = []; await get().catch(() => got.push('failed')); \
+         const held = get().then(async (r) => got.push(await r.json())); await null; got.push('held'); \
+         f.release(); await held; got.push((await (await get()).json()).radio_list.length); return got; })()",
+    );
+    assert_eq!(got.text(), "[\"failed\",\"held\",7,0]");
+}
+
+/// The tabs and their values are read from ShackSettingsSection; every other value is given at the
+/// opening.
+#[test]
+fn the_tabs_and_their_values_are_read_from_the_sysml_model() {
+    use wsjt_rust_ui::ShackValueName as Name;
+    let names: Vec<&str> = tabs().iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names[0], "shack");
+    assert_eq!(names[3], "wanted_and_contests");
+    assert_eq!(tab_of(Name::RetainQsoComment), Some("shack"));
+    assert_eq!(tab_of(Name::Finding), Some("radio"));
+    assert_eq!(tab_of(Name::EnableAp), Some("operating"));
+    assert_eq!(tab_of(Name::StrategiesRevision), Some("strategies"));
+    assert_eq!(tab_of(Name::DisplaySettings), None);
+    assert_eq!(tab_of(Name::WantedList), None);
+    assert_eq!(tab_of(Name::Radio), None);
 }
 
 /// The message of the failure of a test that does this.

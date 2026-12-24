@@ -14,6 +14,7 @@ use common::program::{
     self, Band, CatRadio, FlexStandIn, Happened, Keepings, OnlyPort, Record, TestAudio, TestPace,
     TestStorage, WrittenDown,
 };
+use common::relay::Relay;
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::values::{opening_values, tab_values};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -412,6 +413,53 @@ fn a_stuck_socket_sees_the_end_and_no_close_message() {
     let mut socket = StuckSocket::open(&address, &opening);
     common::wait_until("the end", || socket.ended());
     assert!(!socket.drains_to_a_close_message());
+}
+
+/// A socket through a relay that holds back from the message `b` on; the far end gives `a`, `b` and
+/// `c` in one piece.
+fn held_socket() -> (Relay, Socket) {
+    let address = socket_server(|mut stream| {
+        let frames = ["a", "b", "c"].map(|kind| {
+            let text = format!(r#"{{"type":"{kind}"}}"#);
+            [&[0x81, text.len() as u8], text.as_bytes()].concat()
+        });
+        stream.write_all(&frames.concat()).unwrap();
+        // Open until the page's end goes.
+        let _ = stream.read(&mut [0]);
+    });
+    let (relay, address) = Relay::to(&address);
+    relay.hold_from("b");
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let socket = Socket::open(&address, &opening).unwrap_or_else(|a| panic!("{a:?}"));
+    common::wait_until("the socket is held back", || relay.held().is_some());
+    assert_eq!(relay.held(), Some(1), "one message went before");
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"a"}"#.into()));
+    (relay, socket)
+}
+
+#[test]
+fn a_relay_holds_back_from_a_message_on_until_released() {
+    let (relay, socket) = held_socket();
+    let is_released = Arc::new(Mutex::new(false));
+    let (releases, set) = (relay.clone(), is_released.clone());
+    let releaser = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(200));
+        *set.lock().unwrap() = true;
+        releases.release();
+    });
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"b"}"#.into()));
+    assert!(*is_released.lock().unwrap(), "nothing before the release");
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"c"}"#.into()));
+    releaser.join().unwrap();
+    assert_eq!(relay.held(), None);
+}
+
+#[test]
+fn a_relay_cuts_a_socket_it_holds_back() {
+    let (relay, socket) = held_socket();
+    relay.cut_all();
+    assert_eq!(socket.next(), Arrived::Ended, "what was held back is gone");
+    assert_eq!(relay.held(), None);
 }
 
 #[test]

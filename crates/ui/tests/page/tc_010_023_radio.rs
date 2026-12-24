@@ -8,7 +8,7 @@ use wsjt_rust_settings::{RadioChoice, RadioKind, SaveShack, SettingChange};
 use wsjt_rust_ui::ShackAct;
 
 /// The IC-705, a radio of the list other than the one named.
-fn ic705() -> RadioChoice {
+pub fn ic705() -> RadioChoice {
     RadioChoice {
         model: "IC-705".into(),
         kind: RadioKind::Cat,
@@ -17,7 +17,7 @@ fn ic705() -> RadioChoice {
 }
 
 /// The answer of `GET /shack/radio_list`: `v` and `radio_list`, each radio as the link writes it.
-fn give_radio_list(page: &mut Page, radios: &[RadioChoice]) {
+pub fn give_radio_list(page: &mut Page, radios: &[RadioChoice]) {
     let list = radios
         .iter()
         .map(|r| ShackValue::Radio(Some(r.clone())).json())
@@ -32,10 +32,6 @@ fn give_radio_list(page: &mut Page, radios: &[RadioChoice]) {
 /// The page of a shack with these values anew.
 fn shack_page(values: Vec<ShackValue>) -> Page {
     open_shack(values.into_iter().fold(shack_base(), with_shack))
-}
-
-fn drawer() -> String {
-    shack_at(&overlay("settings"))
 }
 
 /// The base run: the radio named is the one found; nothing asks, no entry.
@@ -64,7 +60,8 @@ fn no_radio() -> Page {
 fn without_a_radio_settings_opens_at_radio_asking_to_choose_it() {
     let mut page = no_radio();
     assert!(page.visible(&drawer()));
-    let text = page.shown_text(&format!("{} [data-section=\"radio\"]", drawer()));
+    assert!(page.visible(&format!("{} [data-section=\"radio\"]", drawer())));
+    let text = page.shown_text(&drawer());
     assert!(text.contains("Choose the radio"), "{text}");
     let gets = page.records("gets");
     assert!(

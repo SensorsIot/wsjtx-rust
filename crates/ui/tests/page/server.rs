@@ -5,13 +5,14 @@
 //! It serves files only: the socket and the acts of the page go to the TestFake inside the page.
 
 use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 
 use wsjt_rust_ui::{BUILD_PLACE, INDEX, PAGE_FILES};
 
 use crate::browser::{HANGS, HELPER};
+use crate::loadable_port;
 
 /// The build the BrowserPage of the tests carries in data-build.
 pub const PAGE_BUILD: &str = "0123456789abcdef";
@@ -80,7 +81,7 @@ impl Server {
     }
 
     fn with(hold: Hold) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0")
+        let listener = loadable_port::listener()
             .unwrap_or_else(|error| panic!("{HELPER} a free port for its server: {error}"));
         let port = listener
             .local_addr()

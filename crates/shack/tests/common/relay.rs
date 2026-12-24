@@ -1,12 +1,17 @@
 //! A relay between a browser and the operator link, as a network between them: it can cut every
-//! connection, refuse the next ones, keep what the BrowserPage sends on its sockets, and give the
-//! page another build in the station.status of a socket.
+//! connection, refuse the next ones, keep what the BrowserPage sends on its sockets, hold back what
+//! the shack sends from a message on, and give the page another build in the station.status of a
+//! socket.
 
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
+
+use super::json::Json;
+use super::loadable_port;
 
 #[derive(Default)]
 struct Shared {
@@ -20,6 +25,10 @@ struct Shared {
     sent: Mutex<Vec<String>>,
     /// On a socket, every `from` the shack sends is given as `to`, of the same length.
     swap: Mutex<Option<(Vec<u8>, Vec<u8>)>>,
+    /// The type of the message from which on a socket gives the page nothing.
+    hold: Mutex<Option<String>>,
+    /// How many messages the page was given on the socket held back now.
+    held: Mutex<Option<usize>>,
 }
 
 /// The relay; it ends with the test's process.
@@ -29,7 +38,7 @@ pub struct Relay(Arc<Shared>);
 impl Relay {
     /// A relay on a free port of 127.0.0.1 to `target` (`host:port`).
     pub fn to(target: &str) -> (Relay, String) {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let listener = loadable_port::listener().expect("a free port");
         let address = listener.local_addr().expect("its address").to_string();
         let shared = Arc::new(Shared::default());
         *shared.target.lock().expect("the target") = target.into();
@@ -62,6 +71,24 @@ impl Relay {
         for stream in self.0.open.lock().expect("the open").drain(..) {
             let _ = stream.shutdown(Shutdown::Both);
         }
+        *self.0.held.lock().expect("the held") = None;
+    }
+
+    /// From now on a socket gives the page nothing from the next message of this type on, until
+    /// `release`. A socket held back can still be cut.
+    pub fn hold_from(&self, kind: &str) {
+        *self.0.hold.lock().expect("the hold") = Some(kind.into());
+    }
+
+    /// How many messages the page was given on the socket held back now; None while none is.
+    pub fn held(&self) -> Option<usize> {
+        *self.0.held.lock().expect("the held")
+    }
+
+    /// Gives what is held back, and holds nothing more.
+    pub fn release(&self) {
+        *self.0.hold.lock().expect("the hold") = None;
+        *self.0.held.lock().expect("the held") = None;
     }
 
     /// The next `count` connections are closed as they come.
@@ -155,9 +182,12 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
         let (mut from, mut into) = (far, near);
         let mut waiting: Vec<u8> = Vec::new();
         let mut head_left = true;
+        let mut given = 0;
         let mut bytes = [0; 16_384];
         while let Ok(count @ 1..) = from.read(&mut bytes) {
             waiting.extend_from_slice(&bytes[..count]);
+            // Where the first message to hold back begins, and how many went before it.
+            let mut held_at = None;
             let socket = *is_socket.lock().expect("the kind") == Some(true);
             let out = if socket {
                 let mut whole = 0;
@@ -168,7 +198,15 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
                     }
                 }
                 if !head_left {
-                    while let Some((_, used)) = client_text(&waiting[whole..]) {
+                    let hold = shared.hold.lock().expect("the hold").clone();
+                    while let Some((text, used)) = client_text(&waiting[whole..]) {
+                        if let Some(text) = text {
+                            let is_held = hold.as_ref().is_some_and(|kind| is_of(&text, kind));
+                            if is_held && held_at.is_none() {
+                                held_at = Some((whole, given));
+                            }
+                            given += 1;
+                        }
                         whole += used;
                     }
                 }
@@ -185,7 +223,18 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
             } else {
                 waiting.len()
             };
-            if into.write_all(&waiting[..out]).is_err() {
+            let mut from_here = 0;
+            if let Some((at, before)) = held_at {
+                if into.write_all(&waiting[..at]).is_err() {
+                    break;
+                }
+                *shared.held.lock().expect("the held") = Some(before);
+                while shared.hold.lock().expect("the hold").is_some() {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                from_here = at;
+            }
+            if into.write_all(&waiting[from_here..out]).is_err() {
                 break;
             }
             waiting.drain(..out);
@@ -193,6 +242,11 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
         let _ = into.write_all(&waiting);
         let _ = into.shutdown(Shutdown::Both);
     });
+}
+
+/// Whether a message of the link is of this type.
+fn is_of(text: &str, kind: &str) -> bool {
+    *Json::read(text).at(&["type"]) == Json::text(kind)
 }
 
 /// Takes one from the count where it is above 0.

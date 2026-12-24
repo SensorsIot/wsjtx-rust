@@ -18,6 +18,9 @@ pub mod gzip;
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
 pub mod link;
+/// The free port of the page's own tests, from which a browser loads a page.
+#[path = "../../../ui/tests/page/loadable_port.rs"]
+pub mod loadable_port;
 pub mod mcp;
 pub mod program;
 pub mod relay;

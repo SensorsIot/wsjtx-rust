@@ -3,10 +3,11 @@
 //! in the envelope of WsjtRustShack's socket; the pointer, the keys and the touches are real input
 //! events of the DevTools protocol.
 
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::{Json, StationLetter};
-use wsjt_rust_ui::{ShackValue, SourcedItem, StationValue};
+use wsjt_rust_ui::{ShackValue, ShackValueName, SourcedItem, StationValue};
 
 use crate::browser::{member, object, string, Browser, HANGS};
 use crate::server::{Server, PAGE_BUILD};
@@ -48,6 +49,93 @@ pub fn model_integer(file: &str, definition: &str, name: &str) -> i64 {
         .unwrap_or_else(|| panic!("{name} in {definition}"));
     let (value, _) = value.split_once(';').expect("the end of the value");
     value.trim().parse().expect("an Integer")
+}
+
+/// The tabs of the shack's Settings in the order of WsjtRustUI::ShackSettingsSection, each by its
+/// name on the socket, with the values its doc names as given with it.
+pub fn tabs() -> &'static [(String, Vec<ShackValueName>)] {
+    static TABS: OnceLock<Vec<(String, Vec<ShackValueName>)>> = OnceLock::new();
+    TABS.get_or_init(read_tabs)
+}
+
+fn read_tabs() -> Vec<(String, Vec<ShackValueName>)> {
+    let path = format!(
+        "{}/../../docs/sysml/ui/UIRequirements.sysml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let (_, sections) = text
+        .split_once("enum def ShackSettingsSection {")
+        .expect("ShackSettingsSection");
+    let (sections, _) = sections.split_once("\n    }").expect("its end");
+    let plain = |name: &str| name.replace('_', "").to_lowercase();
+    sections
+        .split("enum ")
+        .skip(1)
+        .map(|section| {
+            let (name, doc) = section.split_once('{').expect("a section with a doc");
+            let (_, given) = doc.split_once("Given with it:").expect("its values");
+            let words: Vec<String> = given
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .map(plain)
+                .collect();
+            let names = ShackValueName::ALL.iter().copied();
+            let given: Vec<_> = if given.trim_start().starts_with("none") {
+                Vec::new()
+            } else {
+                names
+                    .filter(|value| words.contains(&plain(value.as_str())))
+                    .collect()
+            };
+            (snake_case(name.trim()), given)
+        })
+        .collect()
+}
+
+/// A name of the SysmlModel as the link writes it.
+fn snake_case(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
+}
+
+/// The tab of Settings a value is given with; none where it is given at the opening.
+pub fn tab_of(name: ShackValueName) -> Option<&'static str> {
+    tabs()
+        .iter()
+        .find(|(_, values)| values.contains(&name))
+        .map(|(section, _)| section.as_str())
+}
+
+/// The names of the strategies and of the contests, as `values` carry them ('CL-003-08'), where
+/// these values are among those given.
+fn list_names(values: &[ShackValue]) -> Vec<(&'static str, Json)> {
+    let mut names = Vec::new();
+    for value in values {
+        match value {
+            ShackValue::OperatingStrategies(all) => names.push((
+                "strategy_names",
+                Json::Array(all.iter().map(|one| string(&one.name)).collect()),
+            )),
+            ShackValue::Contests(all) => names.push((
+                "contest_names",
+                Json::Array(
+                    all.iter()
+                        .map(|one| {
+                            object(vec![("id", string(&one.id)), ("name", string(&one.name))])
+                        })
+                        .collect(),
+                ),
+            )),
+            _ => {}
+        }
+    }
+    names
 }
 
 /// WsjtRustUI::ScreenLayout, in CSS pixels: the page's constant, which must be the SysmlModel's.
@@ -289,8 +377,9 @@ impl Page {
         page
     }
 
-    /// Gives the opening on the socket that is open: station.status, every value, the items and
-    /// values.whole.
+    /// Gives the opening on the socket that is open: station.status, every value but those of a tab
+    /// of Settings, which the fake keeps for the answer to `settings.<section>`, the names of the
+    /// strategies and the contests, the items and values.whole.
     pub fn give_opening(&mut self, opening: &Opening) {
         self.push(&object(vec![
             ("v", Json::Number("1".into())),
@@ -317,13 +406,61 @@ impl Page {
         self.eval(&format!("__wsjtRust.push({})", message.text()));
     }
 
-    /// The shack sends values of the ShackUI.
+    /// The shack has these values of the ShackUI now. It sends each, but one of a tab of Settings
+    /// only while that tab is open, and with the strategies and the contests their names.
     pub fn shack(&mut self, values: Vec<ShackValue>) {
-        let named: Vec<(&str, Json)> = values
+        for (section, _) in tabs() {
+            let of_tab: Vec<(&str, Json)> = values
+                .iter()
+                .filter(|v| tab_of(v.name()) == Some(section))
+                .map(|v| (v.name().as_str(), v.json()))
+                .collect();
+            if !of_tab.is_empty() {
+                self.eval(&format!(
+                    "__wsjtRust.pushTab({}, {})",
+                    quoted(section),
+                    object(of_tab).text()
+                ));
+            }
+        }
+        let mut named: Vec<(&str, Json)> = values
             .iter()
+            .filter(|v| tab_of(v.name()).is_none())
             .map(|v| (v.name().as_str(), v.json()))
             .collect();
-        self.push(&values_message(None, named));
+        named.extend(list_names(&values));
+        if !named.is_empty() {
+            self.push(&values_message(None, named));
+        }
+    }
+
+    /// The types of the `settings.` messages the page sent, in order, on any socket.
+    pub fn tabs_asked(&mut self) -> Vec<String> {
+        let sent = self.eval(
+            "__wsjtRust.records.sent.map(s => JSON.parse(s.text)) \
+             .filter(m => m.type.startsWith('settings.')).map(m => m.type)",
+        );
+        match sent {
+            Json::Array(types) => types
+                .into_iter()
+                .map(|t| match t {
+                    Json::String(t) => t,
+                    other => other.text(),
+                })
+                .collect(),
+            other => panic!("the messages: {}", other.text()),
+        }
+    }
+
+    /// From now on the answers to `settings.` messages wait for `answer_tab`, or come at once.
+    pub fn hold_tabs(&mut self, hold: bool) {
+        self.eval(&format!("__wsjtRust.holdTabs = {hold}"));
+    }
+
+    /// The answer to the last `settings.` message comes.
+    pub fn answer_tab(&mut self) {
+        self.eval("__wsjtRust.answerTab()");
+        self.settle();
     }
 
     /// The shack sends values of a StationUI.
@@ -752,13 +889,34 @@ impl Page {
         self.settle();
     }
 
-    /// The element is given the focus and its value is replaced by typing this text.
+    /// The element is given the focus and its value is replaced by typing this text; an empty one
+    /// is the value deleted.
     pub fn fill(&mut self, selector: &str, text: &str) {
         self.eval(&format!(
-            "(() => {{ const e = __wsjtRust.one({}); e.focus(); if ('select' in e) e.select(); }})()",
-            quoted(selector)
+            "(() => {{ const e = __wsjtRust.one({}); e.focus(); if ('select' in e) e.select(); \
+             if ({}) document.execCommand('delete'); }})()",
+            quoted(selector),
+            text.is_empty()
         ));
         self.type_text(text);
+    }
+
+    /// A click on an open overlay outside its panel.
+    pub fn click_outside(&mut self, overlay: &str) {
+        let found = self.eval(&format!(
+            "(() => {{ const o = __wsjtRust.one({}); \
+             for (let y = 2; y < innerHeight; y += 20) for (let x = 2; x < innerWidth; x += 20) \
+             if (document.elementFromPoint(x, y) === o) return [x, y]; return null; }})()",
+            quoted(overlay)
+        ));
+        let Json::Array(at) = found else {
+            panic!("a place of {overlay} outside its panel");
+        };
+        let number = |json: &Json| match json {
+            Json::Number(n) => n.parse::<f64>().expect("a coordinate"),
+            other => panic!("a coordinate: {}", other.text()),
+        };
+        self.click_at(number(&at[0]), number(&at[1]), "left", 0);
     }
 
     /// The element's control is set to this choice, as the operator chooses it, and the browser

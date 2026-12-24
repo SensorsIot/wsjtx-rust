@@ -252,6 +252,110 @@ fn a_typed_setting_not_given_holds_the_reload() {
     );
 }
 
+/// The socket is lost, the station's message to send changes meanwhile, and the new opening, which
+/// names the other build, is held back before it is whole. Nothing has loaded by then, and the page
+/// shows linkLost alone.
+fn opening_of_another_build_held(page: &mut LinkedPage, message: Option<&str>) {
+    let (own, other) = builds(page);
+    page.relay.swap_on_sockets(&own, &other);
+    page.mark();
+    page.keep_messages();
+    page.relay.hold_from("values.whole");
+    let message = message.map(String::from);
+    page.lose_while(|page| {
+        page.link.uis.value(A, StationValue::MessageToSend(message));
+        page.link.uis.shack_value(meters(CHANGED_SWR));
+    });
+    page.opening_held();
+    assert!(page.marked(), "no reload before the opening is whole");
+    let entries = page.entries();
+    assert!(entries.split(',').all(|e| e == "link_lost"), "{entries}");
+}
+
+/// The page with station A shown and this message to send.
+fn page_with_message(message: Option<&str>) -> LinkedPage {
+    const LINE: &str = "document.querySelector('[data-ui=\"station\"][data-station=\"A\"] \
+         [data-text=\"message_to_send\"]')";
+    let mut page = LinkedPage::open();
+    page.wait("station A", &format!("{LINE} !== null"));
+    if let Some(message) = message {
+        let shown = StationValue::MessageToSend(Some(message.into()));
+        page.link.uis.value(A, shown);
+        page.wait(
+            "the message to send",
+            &format!("{LINE}.textContent.includes('{message}')"),
+        );
+    }
+    page
+}
+
+const MESSAGE: &str = "W9XYZ K1ABC FN42";
+
+/// A QSO began while the socket was lost: the page knows of it only by the new opening.
+// Proves: TC-051-006-P
+// Factor: build=other, changeOverLoss=qsoBegan
+#[test]
+fn a_qso_begun_while_the_socket_was_lost_holds_the_reload() {
+    let mut page = page_with_message(None);
+    opening_of_another_build_held(&mut page, Some(MESSAGE));
+    page.relay.release();
+    connected(&mut page, CHANGED_SWR);
+    page.wait("the entry shackUpdated", UPDATED);
+    stays(&mut page);
+    assert_eq!(page.eval(UPDATED), Json::Bool(true));
+}
+
+/// A QSO ended while the socket was lost: it holds the reload no more once the opening is whole.
+// Proves: TC-051-006-P
+// Factor: build=other, changeOverLoss=qsoEnded
+#[test]
+fn a_qso_ended_while_the_socket_was_lost_lets_the_page_load_once_the_opening_is_whole() {
+    let mut page = page_with_message(Some(MESSAGE));
+    opening_of_another_build_held(&mut page, None);
+    page.relay.release();
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
+    connected(&mut page, CHANGED_SWR);
+}
+
+/// The act that held the reload ends while the socket is lost: nothing loads until the whole opening
+/// of the next one.
+// Proves: TC-051-006-N
+// Factor: build=other, hold=confirmationOpen
+#[test]
+fn nothing_loads_while_the_socket_is_lost() {
+    let mut page = LinkedPage::open();
+    page.eval("document.querySelector('[data-control=\"close\"]').click()");
+    page.wait(
+        "the question",
+        "document.querySelector('[data-overlay=\"shack_close\"]') !== null",
+    );
+    page.mark();
+    other_build_seen(&mut page);
+    connected(&mut page, CHANGED_SWR);
+    page.wait("the entry shackUpdated", UPDATED);
+    page.keep_messages();
+    page.relay.hold_from("values.whole");
+    page.lose_while(|page| {
+        page.link.uis.shack_value(meters(FIRST_SWR));
+        page.wait(
+            "lost",
+            "document.querySelectorAll('[data-ui][data-stale]').length > 0",
+        );
+        page.eval(
+            "document.querySelector('[data-overlay=\"shack_close\"] [data-control=\"no\"]').click()",
+        );
+        page.wait(
+            "the question answered",
+            "document.querySelector('[data-overlay=\"shack_close\"]') === null",
+        );
+        assert!(page.marked(), "no reload while the socket is lost");
+    });
+    page.opening_held();
+    assert!(page.marked(), "no reload before the opening is whole");
+    page.relay.release();
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
+}
+
 /// A click on the entry loads the page again at once.
 // Proves: TC-051-006-P
 // Factor: hold=onAir
