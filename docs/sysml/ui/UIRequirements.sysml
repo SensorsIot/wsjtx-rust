@@ -1444,9 +1444,7 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-40'> 'The question for new settings' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* While settingsPort::settingsQuestion is not none ('CL-005-24'), the ShackUI MUST show
-             the question for new settings over the screen on every open page, from when the shack
-             log's read has ended without a readError (logFilePort::logFileRead), so that a start
-             refused for it asks nothing ('CL-005-09').
+             the question for new settings over the screen on every open page.
              While it is open the question reads 'No settings found in <directory>. Create new
              settings?', with two answers, 'Create new settings' and 'Use another directory'.
              'Create new settings' gives the settings one CreateSettings. When it is taken,
