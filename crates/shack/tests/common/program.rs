@@ -144,6 +144,8 @@ pub enum Happened {
     PcReleased,
     ReadError(PathBuf),
     DataFolderNotReady(PathBuf),
+    /// The program ended in the middle of a taking over ('FileMoves::ProgramEnds').
+    ProgramEndsInMiddle,
     AppWindow(String),
     /// A program of the PC started, with its arguments.
     ProgramStarted(String, Vec<String>),
@@ -1353,14 +1355,16 @@ pub enum FileMoves {
 /// thread: nothing of it runs, and its files stand as it left them.
 pub struct TestFileMove {
     moves: FileMoves,
+    record: Record,
     asked: usize,
     failed: bool,
 }
 
 impl TestFileMove {
-    pub fn new(moves: FileMoves) -> Self {
+    pub fn new(moves: FileMoves, record: Record) -> Self {
         TestFileMove {
             moves,
+            record,
             asked: 0,
             failed: false,
         }
@@ -1386,6 +1390,7 @@ impl FileMoveSeam for TestFileMove {
             }
             FileMoves::AllFail { after } if asked >= after => failed,
             FileMoves::ProgramEnds { after } if asked >= after => {
+                self.record.push(Happened::ProgramEndsInMiddle);
                 panic!("the program of the test ends in the middle of the taking over")
             }
             _ => OperatingSystemFileMove.move_file(from, to),
@@ -2006,6 +2011,7 @@ impl TestProgram {
             let ends_held = storage_ends_held.clone();
             let counted = keepings.clone();
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
+            let moves_record = record.clone();
             let storage_directory = directory.clone();
             let web_bind = start.web_bind.clone();
             let (tls_cert, tls_key) = match start.tls.clone() {
@@ -2017,7 +2023,7 @@ impl TestProgram {
             ProgramSeams {
                 data_directory: directory.clone(),
                 program_directory,
-                file_move: Box::new(move || Box::new(TestFileMove::new(file_moves))),
+                file_move: Box::new(move || Box::new(TestFileMove::new(file_moves, moves_record))),
                 tls_cert,
                 tls_key,
                 standard_output: Box::new(standard_output.clone()),

@@ -781,11 +781,11 @@ fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
 
 /// Moves the files a, link-traffic.log, b and c in this order into a folder of their own, and gives
 /// which of the moves were made.
-fn moved(moves: FileMoves) -> Vec<bool> {
+fn moved(moves: FileMoves, record: &Record) -> Vec<bool> {
     let folder = TestFolder::new();
     let into = folder.join("into");
     std::fs::create_dir(&into).expect("a folder of the test");
-    let mut seam = TestFileMove::new(moves);
+    let mut seam = TestFileMove::new(moves, record.clone());
     let names = ["a", "link-traffic.log", "b", "c"];
     names
         .map(|name| {
@@ -800,6 +800,8 @@ fn moved(moves: FileMoves) -> Vec<bool> {
 
 #[test]
 fn the_moves_of_files_are_made_fail_or_end_the_program_where_the_test_says() {
+    let record = Record::default();
+    let moved = |moves| moved(moves, &record);
     assert_eq!(moved(FileMoves::Made), [true; 4]);
     let one = FileMoves::OneFails { after: 0 };
     assert_eq!(moved(one), [false, true, true, true]);
@@ -808,8 +810,11 @@ fn the_moves_of_files_are_made_fail_or_end_the_program_where_the_test_says() {
     assert_eq!(moved(one), [true, true, false, true]);
     let all = FileMoves::AllFail { after: 1 };
     assert_eq!(moved(all), [true, false, false, false]);
+    assert_eq!(record.len(), 0, "no end of the program yet");
     let ends = || moved(FileMoves::ProgramEnds { after: 2 });
-    assert!(std::panic::catch_unwind(ends).is_err());
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(ends));
+    assert!(ended.is_err());
+    assert_eq!(record.all(), [Happened::ProgramEndsInMiddle]);
 }
 
 #[test]

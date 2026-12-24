@@ -264,6 +264,14 @@ pub(super) fn not_ready(start: &Start) -> PathBuf {
 fn ends_in_the_middle(start: &mut Start, after: usize) {
     start.file_moves = FileMoves::ProgramEnds { after };
     let mut program = TestProgram::start(start);
+    // A program that does not end there runs on, so its end is waited for only once it has come.
+    wait_for("the end in the middle of the taking over", || {
+        let origin = program.program().origin();
+        assert_eq!(origin, None, "the shack is ready without that end");
+        program
+            .record
+            .first(|h| *h == Happened::ProgramEndsInMiddle)
+    });
     let ended = program.program.take().expect("the program").wait();
     assert_eq!(ended, ExitCode::FAILURE, "it ended by the test's panic");
     start.file_moves = FileMoves::Made;
