@@ -10,6 +10,11 @@ fn the_frames_of_the_tests_own_ci_v_are_right() {
 }
 
 #[test]
+fn the_higher_rf_power_is_for_the_tests_of_windows_output_alone() {
+    civ::the_higher_power_is_for_its_own_tests_alone();
+}
+
+#[test]
 fn the_measures_of_a_tone_are_right() {
     cables::a_tone_in_silence_is_measured();
 }

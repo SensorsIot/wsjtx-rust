@@ -67,7 +67,14 @@ STARTED_BY = {
          "fixtures/transmit/ft8code-vectors.json", "project-settings/tools/ic7300_simulator.py", "Cargo.lock"),
         ("crates/hamlib/tests/tc_009_003_rigs.rs", "crates/transmit/tests/tc_111_010_tune_tone.rs",
          "crates/radiocontroller/tests/tc_009_003_link.rs", "crates/shack/src/main.rs", "crates/ui/page/main.mjs",
-         "docs/sysml/radio/Radio.sysml", "fixtures/decoder/protocol-data/parity.dat")),
+         "docs/sysml/radio/Radio.sysml", "fixtures/decoder/protocol-data/parity.dat",
+         "crates/hamlib/tests/windows_input.rs", "project-settings/tools/band_simulator.py")),
+    "hamlib-ic7300": (
+        ("crates/radiocontroller/src/windows_audio.rs", "crates/hamlib/tests/windows_input.rs",
+         "crates/hamlib/tests/windows_output.rs"),
+        ("crates/radiocontroller/src/audio.rs", "crates/radiocontroller/src/output.rs", "crates/hamlib/src/caps_shim.c",
+         "crates/hamlib/tests/common/mod.rs", "crates/hamlib/tests/tc_009_019_exchanges.rs",
+         "crates/transmit/tests/with_radio/bench.rs", "project-settings/tools/ic7300_radio.py", "Cargo.lock")),
 }
 # The browser of the page tests, those tests, and a test of the page's link: no slow suite runs any of it.
 PAGE_TESTS = ("crates/shack/tests/page_link/tc_021_007_lost_socket.rs", "crates/ui/tests/page/browser.rs",
