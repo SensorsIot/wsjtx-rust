@@ -17,7 +17,7 @@ Close it on its page. If you close only the browser, the program goes on.
 | Start menu, **wsjt-rust** | The start of the program. |
 | Windows settings, **Installed apps**, **wsjt-rust** | The version and the uninstall. |
 | `%LOCALAPPDATA%\wsjt-rust` | Your settings, your log, the folder `Logs` and the TLS files. |
-| `%LOCALAPPDATA%\wsjt-rust\Install` | What the install keeps: its report, copies of your files, and files it set aside. |
+| `%LOCALAPPDATA%\wsjt-rust\Install` | What the install keeps: `report.txt` of the last install, copies of your files, and files it set aside. |
 
 The program needs no administrator rights and is installed for one user.
 
@@ -54,7 +54,8 @@ install or brings the version before it back.
 
 If the station "WSTX Rust" is on the PC, the first install closes it, switches its scheduled task off and
 takes over its settings, its TLS files and its log. Its own files are only read and stay where they are.
-The report `%LOCALAPPDATA%\wsjt-rust\Install\report.txt` lists what came over and what has no counterpart.
+The report `%LOCALAPPDATA%\wsjt-rust\Install\take-over.txt` lists what came over and what has no counterpart.
+Later installs leave it as it is.
 Choose your strategy once on the page of the program: which one was active is not known.
 
 Nothing is taken over where your data folder already holds a file of the program.

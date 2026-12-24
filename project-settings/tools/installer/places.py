@@ -68,6 +68,16 @@ class Places:
         """The operator's files as they were before the last install."""
         return self.own / "before"
 
+    @property
+    def report(self):
+        """What the last install said."""
+        return self.own / "report.txt"
+
+    @property
+    def take_over(self):
+        """What came over from the former station. Only the install that takes it over writes this."""
+        return self.own / "take-over.txt"
+
     def set_aside(self, stamp):
         return self.own / "set-aside" / stamp
 

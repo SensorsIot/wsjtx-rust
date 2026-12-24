@@ -14,8 +14,6 @@ from .program_link import IMPORTED, NotGiven, ProgramLink, site_of
 from .record import BEGUN, COPIED, REPLACING, RESTORED, STARTED, Record, write_whole
 from .windows import is_installed
 
-# Refusals of a log import that end by themselves; every other one stays.
-PASSING = ("shackClosing", "autoOn")
 START_MENU = "it does not start by itself after a restart of the PC: start it by the Start menu entry wsjt-rust"
 
 
@@ -25,6 +23,7 @@ class Installer:
         self.places, self.windows, self.builder, self.clock, self._print = places, windows, builder, clock, say
         self.former = FormerStation(places.former, windows, clock)
         self.record, self.report = Record(places.record), []
+        self.left = []          # the former values without a counterpart, in words
         self.began = clock.now()
 
     # The two commands
@@ -235,10 +234,6 @@ class Installer:
                     self._back(e, None)
                 raise
         self._replace(built)
-        self.say(f"wsjt-rust is installed; {START_MENU}")
-        self.say("that other devices reach it is not proven, only that this PC does. Where the firewall holds them off,"
-                 ' run this once as administrator: New-NetFirewallRule -DisplayName "wsjt-rust" -Direction Inbound'
-                 f' -Action Allow -Profile Private -Program "{self.places.shown(self.places.program)}"')
 
     def _list_found(self, there, kept):
         if not there:
@@ -295,8 +290,25 @@ class Installer:
                 self._take_over(going_forward=False)
             except Exception as e:
                 self._back(e, Failed)
-        self.record.finish(self.clock.stamp())
-        self.say(f"version {built.version} is installed and answers, receiving only")
+        self._finish(f"version {built.version} is installed and answers, receiving only")
+
+    def _finish(self, said, log_left=None):
+        """Record the install as finished. `log_left`: why the former log is not fully taken over. The report of a
+        take-over is written before, so that a cut leaves none without it."""
+        install = self.record.install
+        self.say(said)
+        if not install["previous"]:
+            self.say(f"wsjt-rust is installed; {START_MENU}")
+            self.say("that other devices reach it is not proven, only that this PC does. Where the firewall holds them"
+                     ' off, run this once as administrator: New-NetFirewallRule -DisplayName "wsjt-rust" -Direction'
+                     f' Inbound -Action Allow -Profile Private -Program "{self.places.shown(self.places.program)}"')
+        if install["takes_over"]:
+            self.say(f"{len(self.left)} former values have no counterpart: see"
+                     f" {self.places.shown(self.places.take_over)}")
+            self.report += ["", "Without a counterpart in the program:", *(f"- {left}" for left in self.left)]
+            self.report += ["", log_left] if log_left else []
+            write_whole(self.places.take_over, self._lines())
+        self.record.finish(self.clock.stamp(), former_log_left=log_left is not None)
 
     # The take-over
 
@@ -305,6 +317,7 @@ class Installer:
         log counts, as the operator may have changed a setting since."""
         until, link = self.clock.now() + limits.TAKE_OVER, self._link()
         taken = former_files.read(self.former.profile, former_files.has_tls(self.places.data))
+        self.left = taken.left
         while True:
             try:
                 differing = former_files.differing(taken, link)
@@ -326,8 +339,6 @@ class Installer:
             place = None
         self.say(f"the program shows the radio at {place.get('serial_port')}, {place.get('serial_rate')} baud" if place
                  else "the program has not found the radio's place yet")
-        self.say(f"{len(taken.left)} former values have no counterpart: see the report on this PC")
-        self.report += ["", "Without a counterpart in the program:", *(f"- {left}" for left in taken.left)]
 
     def _import(self, log, link, until):
         data = log.read_bytes()
@@ -339,9 +350,7 @@ class Installer:
         if status != IMPORTED:
             code, fault = answer.get("code"), answer.get("fault") or {}
             at = f", at record {fault.get('record_index')}, field {fault.get('field')}" if fault else ""
-            error = NotProven(f"log_import is refused: {code}{at}")
-            error.passes = code in PASSING
-            raise error
+            raise NotProven(f"log_import is refused: {code}{at}")
         if answer["added"] + answer["present"] != count:
             raise NotProven(f"of the {count} QSOs of the former log {answer['added']} are added and"
                             f" {answer['present']} were there")
@@ -483,17 +492,14 @@ class Installer:
             try:
                 self._take_over(going_forward=True)
             except NotProven as e:
-                if getattr(e, "passes", False):
-                    raise NotNow(f"not now: {e}; the take-over stays unfinished") from e
-                left = e
+                left = (f"{e}. The new version goes on with your files as they are; the former log is not fully"
+                        f" taken over: take {self.places.shown(self.former.profile / 'contacts.adi')} in with"
+                        " log_import")
             except (Unreachable, Unreadable) as e:
                 raise Failed(f"the take-over stays unfinished: {e}") from e
-        self.record.finish(self.clock.stamp(), former_log_left=left is not None)
+        self._finish("an install that was cut off is finished", left)
         if left:
-            raise Failed(f"{left}. The new version goes on with your files as they are; the former log is not fully"
-                         f" taken over: take {self.places.shown(self.former.profile / 'contacts.adi')} in with"
-                         " log_import")
-        self.say("an install that was cut off is finished")
+            raise Failed(left)
 
     # The report
 
@@ -504,7 +510,10 @@ class Installer:
 
     def write_report(self):
         if self.report:
-            write_whole(self.places.own / "report.txt", ("\n".join(self.report) + "\n").encode("utf-8"))
+            write_whole(self.places.report, self._lines())
+
+    def _lines(self):
+        return ("\n".join(self.report) + "\n").encode("utf-8")
 
 
 def _said(error):

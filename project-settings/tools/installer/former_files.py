@@ -12,6 +12,7 @@ import secrets
 from dataclasses import dataclass, field
 
 from . import kept_files, rules
+from .former_station import text_of
 from .former_strategies import convert
 from .outcome import Unreadable
 from .places import CERTIFICATE, KEY
@@ -56,7 +57,7 @@ def read(folder, tls):
 def _members(path):
     """The members of a former file, None where the file is not there."""
     try:
-        said = json.loads(path.read_text(encoding="utf-8"))
+        said = json.loads(text_of(path))
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as e:
@@ -205,12 +206,9 @@ def copy_tls(former_secrets, data):
     return has_tls(data)
 
 
-def has_tls(data, former_secrets=None):
-    """Whether the program will have both files, those of `former_secrets` copied where none stands there."""
-    def both(folder):
-        return all((folder / name).is_file() for name in (CERTIFICATE, KEY))
-    none = not any((data / name).exists() for name in (CERTIFICATE, KEY))
-    return both(data) or bool(former_secrets) and none and both(former_secrets)
+def has_tls(data):
+    """Whether the program has both of its TLS files."""
+    return all((data / name).is_file() for name in (CERTIFICATE, KEY))
 
 
 def _present(value):

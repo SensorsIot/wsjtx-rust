@@ -136,8 +136,8 @@ factory:
   trailer: "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   # How the ShipBay installs a shipped version on this PC (rule 2.4 of docs/2-factory.project.md).
   install:
-    command: python project-settings/tools/install.py install {commit}
-    startup: python project-settings/tools/install.py startup {commit}
+    command: [python, project-settings/tools/install.py, install, "{commit}"]
+    startup: [python, project-settings/tools/install.py, startup, "{commit}"]
     # The station is busy or the time does not suffice: the ShipBay tries again later.
     wait_exits: [3]
     # The tool's own limits (project-settings/tools/installer/limits.py) end every run before this.

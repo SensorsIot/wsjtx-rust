@@ -295,10 +295,17 @@ class Build(Folder):
             (self.builder.source / ".git" / "index.lock").touch()       # a checkout that was cut off
 
     def test_a_build_past_its_limit_is_stopped_and_goes_on_later(self):
-        self.cargo("60")
+        part, clock = self.builder.target / "release" / "part.txt", self.builder.clock
+
+        def limit_when_under_way():
+            wait_for(part.is_file)
+            return 1000
+        self.builder.clock = mock.Mock(now=limit_when_under_way)
+        self.cargo("600")
         with self.assertRaises(NotNow):
-            self.build(self.first, seconds=5)
-        self.assertTrue((self.builder.target / "release" / "part.txt").is_file())
+            self.builder.build(self.first, 1000)
+        self.assertTrue(part.is_file())
+        self.builder.clock = clock
         self.cargo("0")
         self.build(self.first)
 

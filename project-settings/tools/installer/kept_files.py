@@ -4,7 +4,7 @@ Task: keep the operator's files through an install
 Used by: module
 
 The names are those of the program's crates (`files.rs` of wsjt-rust-settings, `limits.rs` of
-wsjt-rust-shacklog); test_install_form.py compares them. In the dataDirectory every file counts but those
+wsjt-rust-shacklog); test_install_windows.py compares them. In the dataDirectory every file counts but those
 in `Logs` and in the tool's folder. A settingsDirectory is the operator's own folder and may hold other
 things, so there only the files with a name of the program count.
 """

@@ -414,7 +414,7 @@ class PC:
         counted(record.Record, "save")
         for owner, name in ((kept_files, "copy"), (kept_files, "put_back"), (program_files, "keep_previous"),
                             (program_files, "_remove"), (program_files, "_copy"), (procedure.former_files, "write"),
-                            (procedure.former_files, "copy_tls")):
+                            (procedure.former_files, "copy_tls"), (procedure, "write_whole")):
             counted(owner, name)
 
     # What the tests ask
@@ -432,7 +432,12 @@ class PC:
 
     @property
     def report(self):
-        return (self.places.own / "report.txt").read_text(encoding="utf-8")
+        return self.places.report.read_text(encoding="utf-8")
+
+    @property
+    def take_over(self):
+        """The report of the take-over."""
+        return self.places.take_over.read_text(encoding="utf-8")
 
     @property
     def settings_folder(self):

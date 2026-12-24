@@ -29,6 +29,11 @@ def _bytes(text):
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
+def text_of(path):
+    """The text of a former file. Windows PowerShell puts a byte order mark before what it writes."""
+    return path.read_text(encoding="utf-8-sig")
+
+
 def signed_bytes(url, challenge):
     """What the station has signed as the proof of the key."""
     scope = challenge["scope"]
@@ -80,7 +85,7 @@ class FormerStation:
 
     def _login(self):
         """A function that reads one path as JSON."""
-        running = json.loads((self.base / "station-running.json").read_text(encoding="utf-8"))
+        running = json.loads(text_of(self.base / "station-running.json"))
         process = self.process()
         if process is None or running["process_id"] != process.pid:
             raise Unreadable("the former station's running program is not the one it recorded")
@@ -101,8 +106,8 @@ class FormerStation:
                 raise Unreadable(f"the former station refuses {path} (status {answer.status})")
             return answer.body
 
-        ask("POST", "/session", (self.secrets / "access-token.txt").read_bytes().strip(), "text/plain")
-        grant = json.loads((self.folder / "agent" / "grant.json").read_text(encoding="utf-8"))["grant_id"]
+        ask("POST", "/session", text_of(self.secrets / "access-token.txt").strip().encode("utf-8"), "text/plain")
+        grant = json.loads(text_of(self.folder / "agent" / "grant.json"))["grant_id"]
         challenge = json.loads(ask("POST", "/authorization/v1/challenge",
                                    json.dumps({"version": 1, "grant_id": grant}).encode("utf-8")))
         signature = self.windows.sign(KEY, signed_bytes(url, challenge))

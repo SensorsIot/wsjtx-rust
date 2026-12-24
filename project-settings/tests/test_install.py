@@ -3,13 +3,21 @@
 The PC of the tests is that of install_stand_ins.py; the first install is tested in test_first_install.py.
 """
 import json
+import os
+import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import yaml
 from install_stand_ins import NEW, NEXT, OLD, PC, Behaviour, Cut, calls_in
 
 from installer import limits, outcome, places
+
+sys.path.append(os.environ["HARNESS_PATH"] + "/core/tools")
+import quiet    # noqa: E402
+import ship     # noqa: E402
 
 SETTINGS = Path(__file__).resolve().parents[1]
 REPOSITORY = SETTINGS.parent
@@ -338,9 +346,10 @@ class Startup(Case):
 
 class Settings(unittest.TestCase):
     def test_the_settings_name_the_commands_and_exits_of_the_tool(self):
-        said = yaml.safe_load((SETTINGS / "config.yaml").read_text(encoding="utf-8"))["factory"]["install"]
+        config = yaml.safe_load((SETTINGS / "config.yaml").read_text(encoding="utf-8"))
+        said = config["factory"]["install"]
         for act, key in (("install", "command"), ("startup", "startup")):
-            self.assertEqual(said[key], f"python project-settings/tools/install.py {act} {{commit}}")
+            self.assertEqual(said[key], ["python", "project-settings/tools/install.py", act, "{commit}"])
         self.assertEqual((said["wait_exits"], said["reservations"]), ([3], ["IC-7300"]))
         self.assertLess(limits.TOTAL, said["timeout_minutes"] * 60)
         for path in said["paths"] + said["installation"]:
@@ -350,6 +359,17 @@ class Settings(unittest.TestCase):
         self.assertEqual(said["paths"], [path for path in simulator["paths"]
                                          if not path.startswith("project-settings/") and "/tests/" not in path])
 
+    def test_the_ship_bay_can_start_both_commands(self):
+        """With a word that is no commit the tool refuses its call before it looks at the PC."""
+        config = yaml.safe_load((SETTINGS / "config.yaml").read_text(encoding="utf-8"))
+        project = SimpleNamespace(root=REPOSITORY, get=config.get)
+        settings = ship.settings(project)
+        for key in ("command", "startup"):
+            with self.subTest(key), mock.patch.dict(os.environ, {quiet.INSIDE: "1"}):
+                code, said = ship.run(project, settings[key], settings["timeout_minutes"], commit="no-commit")
+                self.assertEqual(code, 2, said)
+                self.assertIn("a commit is given by its 40 hex digits", said)
+
     def test_the_steps_after_a_closing_fit_into_the_time_kept_for_them(self):
         self.assertGreater(limits.TOTAL - limits.AFTER_CLOSING - limits.QUESTIONS, 15 * 60)
 
@@ -357,9 +377,9 @@ class Settings(unittest.TestCase):
         guide = (REPOSITORY / "docs" / "user" / "installing.md").read_text(encoding="utf-8")
         local = Path("C:/invented/Local")
         there = places.Places.of_user({"LOCALAPPDATA": str(local), "APPDATA": "C:/invented", "USERPROFILE": "C:/invented"})
-        for path in (there.program_folder, there.data, there.own, there.own / "report.txt"):
+        for path in (there.program_folder, there.data, there.own, there.take_over):
             self.assertIn(f"`{there.shown(path)}`", guide)
-        for words in (f"| {outcome.DONE} |", f"| {outcome.NOT_NOW} |", places.CERTIFICATE, places.KEY,
+        for words in (f"| {outcome.DONE} |", f"| {outcome.NOT_NOW} |", places.CERTIFICATE, places.KEY, there.report.name,
                       "After a restart of the PC the program does not start by itself. Start it from the Start menu."):
             self.assertIn(words, guide)
 

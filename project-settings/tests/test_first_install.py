@@ -53,9 +53,20 @@ class FirstInstall(Case):
         self.assertEqual(self.log(), QSOS)
         self.assertEqual((self.pc.places.data / "server.pem").read_text(), CERTIFICATE)
         self.assertEqual((self.pc.places.data / "server.key.pem").read_text(), PRIVATE_KEY)
-        for words in (self.pc.said, self.pc.report, self.pc.places.record.read_text()):
+        for words in (self.pc.said, self.pc.report, self.pc.take_over, self.pc.places.record.read_text()):
             self.assertNotIn(TOKEN, words)
             self.assertNotIn(PRIVATE_KEY, words)
+
+    def test_former_files_with_a_byte_order_mark_are_read(self):
+        self.pc.install_former()
+        marked = [path for path in self.pc.places.former.rglob("*") if path.suffix in (".json", ".txt")]
+        self.assertLessEqual({"grant.json", "station-running.json", "access-token.txt", "profile.json"},
+                             {path.name for path in marked})
+        for path in marked:
+            path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        self.assertEqual(self.pc.install(), 0, self.pc.said)
+        self.assertEqual((self.kept()["callsign"], self.kept()["psk_spots_used"], self.log()), ("N0CALL", False, QSOS))
+        self.assertNotIn("cannot be read", self.pc.report)
 
     def test_the_report_names_what_has_no_counterpart_and_how_it_starts(self):
         self.pc.install_former()
@@ -63,16 +74,19 @@ class FirstInstall(Case):
         for named in ("display_name", "agc", "power_limit_pct", "auto_seq", "ignore_calls", "session_ignore_minutes",
                       "busy_pause", "accept_commands", "the access token", "My contest", "choose it once",
                       "callsign", "the former log has 3 QSOs", "Start menu entry", "New-NetFirewallRule"):
-            self.assertIn(named, self.pc.report)
+            self.assertIn(named, self.pc.take_over)
+        self.assertIn(r"%LOCALAPPDATA%\wsjt-rust\Install\take-over.txt", self.pc.said)
         self.assertNotIn("N0CALL", self.pc.said)
 
     def test_a_second_install_takes_nothing_over(self):
         self.pc.install_former()
         self.pc.install()
-        former_reads = len(self.pc.windows.pc.output)
+        former_reads, report = len(self.pc.windows.pc.output), self.pc.take_over
+        self.assertIn("display_name", report)
         self.assertEqual(self.pc.install(NEXT), 0, self.pc.said)
         self.assertNotIn("taken over", "\n".join(self.pc.output[former_reads:]))
         self.assertEqual((self.pc.runs(), self.log()), ([NEXT], QSOS))
+        self.assertEqual(self.pc.take_over, report)
 
     def test_a_radio_found_elsewhere_is_named(self):
         self.pc.install_former()
@@ -213,6 +227,8 @@ class FirstInstall(Case):
             self.assertEqual(pc.install(), 0, pc.said)
             self.assertEqual((pc.runs(), pc.record["install"], pc.windows.task_on), ([NEW], None, False))
             self.assertEqual((sorted(self.log(pc)), bool(pc.record["taken_over"])), (QSOS, True))
+            for named in ("display_name", "Start menu entry", "New-NetFirewallRule"):
+                self.assertIn(named, pc.take_over)
             self.assertEqual(pc.do("startup", NEW), 0, pc.said)
 
     def test_a_failing_first_install_cut_off_anywhere_ends_whole_with_the_next_command(self):
@@ -252,13 +268,16 @@ class FirstInstall(Case):
             self.assertIn("changed since the install began: callsign", pc.said)
 
     def test_a_mismatch_of_the_log_after_a_cut_off_keeps_the_new_version(self):
-        for changes in ({"refuses_import": REFUSED}, {"miscounts": 1}):
+        for changes in ({"refuses_import": REFUSED}, {"refuses_import": {"code": "autoOn"}},
+                        {"refuses_import": {"code": "shackClosing"}}, {"miscounts": 1}):
             for pc in self.in_use_since():
                 pc.programs[0].behaviour = Behaviour(**changes)
                 self.assertEqual(pc.install(), 1)
                 self.assert_goes_on(pc)
                 self.assertIn(r"%LOCALAPPDATA%\WstxRust\station\profiles\ic7300\contacts.adi", pc.output[-1])
                 self.assertIn("log_import", pc.output[-1])
+                for named in ("the former log is not fully taken over", "display_name"):
+                    self.assertIn(named, pc.take_over)
                 self.assertTrue(pc.record["taken_over"]["former_log_left"])
                 self.assertEqual(pc.do("startup", NEW), 0, pc.said)
                 self.assertEqual(pc.install(NEXT), 0, pc.said)
