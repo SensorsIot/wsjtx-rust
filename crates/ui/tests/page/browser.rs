@@ -660,7 +660,12 @@ struct Failure {
     /// Edge may hang: `Edge::gone` cannot be asked, since the port of one that hangs refuses too once
     /// its queue is full.
     timed_out: bool,
+    /// The page the command was for went before its answer, as at a load.
+    page_left: bool,
 }
+
+/// Edge's error to a command whose page goes before the answer.
+const PAGE_LEFT: &str = "Inspected target navigated or closed";
 
 /// A page the tab was sent to: its address and the browser's name of this one load.
 pub struct Load {
@@ -720,6 +725,7 @@ impl Browser {
             Failure {
                 message: format!("{HELPER} the browser's DevTools socket: {error}"),
                 timed_out,
+                page_left: false,
             }
         })?;
         let mut browser = Browser {
@@ -907,6 +913,7 @@ impl Browser {
             return Err(Failure {
                 message: gave_up(what, started.elapsed(), &self.told(&error)),
                 timed_out: error.kind() == io::ErrorKind::TimedOut,
+                page_left: false,
             });
         }
         loop {
@@ -916,6 +923,7 @@ impl Browser {
                     return Err(Failure {
                         message: gave_up(what, started.elapsed(), &error.text()),
                         timed_out: false,
+                        page_left: member(error, "message") == Some(&string(PAGE_LEFT)),
                     });
                 }
                 return Ok(member(&message, "result").cloned().unwrap_or(Json::Null));
@@ -941,6 +949,7 @@ impl Browser {
         Err(Failure {
             message: gave_up(what, started.elapsed(), &last),
             timed_out,
+            page_left: false,
         })
     }
 
@@ -982,8 +991,25 @@ impl Browser {
             .unwrap_or_else(|message| panic!("{message}"))
     }
 
-    /// The same, but a failure is given as its message, for a caller that must not panic.
+    /// The value of a script that only reads. Where the page loads itself again before the answer, the
+    /// new page is asked.
+    pub fn read(&mut self, script: &str) -> Json {
+        let started = Instant::now();
+        loop {
+            match self.evaluate(script) {
+                Ok(value) => return value,
+                Err(failure) if failure.page_left && started.elapsed() < self.limit => {}
+                Err(failure) => panic!("{}", failure.message),
+            }
+        }
+    }
+
+    /// As `eval`, but a failure is given as its message, for a caller that must not panic.
     pub fn try_eval(&mut self, script: &str) -> Result<Json, String> {
+        self.evaluate(script).map_err(|failure| failure.message)
+    }
+
+    fn evaluate(&mut self, script: &str) -> Result<Json, Failure> {
         let session = self.session.clone();
         let what = format!("the answer to the script `{script}`");
         let params = object(vec![
@@ -992,11 +1018,13 @@ impl Browser {
             ("returnByValue", Json::Bool(true)),
             ("userGesture", Json::Bool(true)),
         ]);
-        let result = self
-            .send(&what, "Runtime.evaluate", params, Some(&session))
-            .map_err(|failure| failure.message)?;
+        let result = self.send(&what, "Runtime.evaluate", params, Some(&session))?;
         if let Some(thrown) = member(&result, "exceptionDetails") {
-            return Err(format!("the script throws: {}\n{script}", thrown.text()));
+            return Err(Failure {
+                message: format!("the script throws: {}\n{script}", thrown.text()),
+                timed_out: false,
+                page_left: false,
+            });
         }
         Ok(member(&result, "result")
             .and_then(|value| member(value, "value"))
