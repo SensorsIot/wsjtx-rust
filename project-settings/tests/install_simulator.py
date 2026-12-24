@@ -90,6 +90,7 @@ class TestBuilder(builder.Builder):
         finally:
             ends.set()
             following.join()
+            print(f"periods decoded during the build: {sorted(self.decoded)}", flush=True)
 
     def _built(self, commit):
         lines = (self.work / "build.log").read_text(encoding="utf-8", errors="replace").splitlines()
