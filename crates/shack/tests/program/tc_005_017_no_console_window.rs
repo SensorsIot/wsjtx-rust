@@ -54,6 +54,22 @@ fn the_built_program_is_a_windows_program_without_a_console() {
 
 // --- The programs it starts.
 
+/// Runs the reading, which starts one PowerShell, until a further PowerShell has reported. The
+/// product ends a PowerShell by force at the limit of its reading, on a busy PC also before the
+/// stand-in reports; such a reading is run again. The reports are counted only after the reading's
+/// end, when its PowerShell has ended, so none comes later. Every report stays and is judged.
+fn read_until_reported(folder: &Path, mut read: impl FnMut()) {
+    let reported = || {
+        let reports = stand_in::reports(folder);
+        reports.iter().filter(|r| r.program == "powershell").count()
+    };
+    let before = reported();
+    wait_until("the report of the reading's PowerShell", || {
+        read();
+        reported() > before
+    });
+}
+
 /// The download of both lists, the reads of the AudioEndpoints and of the serial ports, TQSL by its
 /// path and by its name, a program as Edge is started, and the look for one that is not found.
 fn starts_every_program(folder: &Path) {
@@ -74,11 +90,16 @@ fn starts_every_program(folder: &Path) {
     });
     download.recv_timeout(HANGS).expect("the download's end");
     let (given, reading) = channel();
-    OperatingSystemPcAudio::new(given).read_audio_endpoints(ReadAudioEndpoints { read: ReadId(1) });
-    reading.recv_timeout(HANGS).expect("the reading's end");
+    let mut audio = OperatingSystemPcAudio::new(given);
+    read_until_reported(folder, || {
+        audio.read_audio_endpoints(ReadAudioEndpoints { read: ReadId(1) });
+        reading.recv_timeout(HANGS).expect("the reading's end");
+    });
     let mut ports = WindowsSerialPorts::new();
-    ports.begin_reading();
-    let _ = wait_for("the ports' reading", || ports.reading());
+    read_until_reported(folder, || {
+        ports.begin_reading();
+        let _ = wait_for("the ports' reading", || ports.reading());
+    });
     for program in [
         TqslProgram::SearchPath,
         TqslProgram::Path(folder.join("tqsl.exe")),
