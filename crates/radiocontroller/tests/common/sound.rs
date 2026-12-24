@@ -205,7 +205,7 @@ impl OutputStream {
     fn whole_frames(&self, bytes: usize) -> bool {
         match self.frame_bytes() {
             0 => bytes == 0,
-            frame => bytes % frame == 0,
+            frame => bytes.is_multiple_of(frame),
         }
     }
 

@@ -1,6 +1,7 @@
 //! WsjtRustBandPicture::BandPicture.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod broker_connection;
 mod dial;

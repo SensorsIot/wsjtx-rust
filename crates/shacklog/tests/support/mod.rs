@@ -7,7 +7,10 @@
 //! as for a locked file or with a failure where the test asks. No TestFake reaches the network,
 //! TQSL or a file outside the test's folder.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod adif;
 pub mod folder;

@@ -90,7 +90,6 @@ pub struct ContestTally {
 
 /// WsjtRustRanking::NotWorkedBeforeFlag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 pub enum NotWorkedBeforeFlag {
     /// notWorkedBeforeCallsign.
     NotWorkedBeforeCallsign,

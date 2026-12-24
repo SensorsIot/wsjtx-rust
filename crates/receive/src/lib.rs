@@ -1,6 +1,7 @@
 //! WsjtRustReceive::Receive.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod a_priori;
 mod callsign_table;

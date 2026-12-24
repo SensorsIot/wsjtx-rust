@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # Windows' audio (WASAPI) behind a safe interface, with each buffer's position, time and marks: std
 # has no audio, and this crate forbids `unsafe`.

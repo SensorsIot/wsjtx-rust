@@ -29,8 +29,10 @@
 //! mode, the data mode, split, VOX and RF POWER it found, also when it fails (`civ::kept` and
 //! `civ::keying`). A setting that could not be set back is named in a line `SAFETY:`.
 
-// The tests of Transmit on a radio use a part of it.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "the tests of Transmit on a radio use a part of it"
+)]
 
 use std::io::{stderr, Write};
 use std::sync::OnceLock;

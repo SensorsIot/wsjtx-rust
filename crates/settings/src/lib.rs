@@ -1,6 +1,7 @@
 //! WsjtRustSettings::ShackSettings.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod audio;
 mod contest;

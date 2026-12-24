@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # HamlibSeam, which this crate fills, and the types that cross it.
 wsjt-rust-radiocontroller = { path = "../radiocontroller" }

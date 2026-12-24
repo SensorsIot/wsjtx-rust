@@ -9,8 +9,6 @@
 //! All audio is rounded to steps of 1/32768 of full scale, so that a WAV file of it holds exactly
 //! the samples the product gets.
 
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::f32::consts::PI as PI32;
 use std::f64::consts::PI;
@@ -765,7 +763,9 @@ pub fn read_wav(path: &Path) -> Vec<i16> {
         if name == b"data" {
             let end = (body + size).min(bytes.len());
             return bytes[body..end]
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|b| i16::from_le_bytes([b[0], b[1]]))
                 .collect();
         }

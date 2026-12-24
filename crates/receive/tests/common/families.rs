@@ -1,8 +1,6 @@
 //! One FT8 period for each message family, with messages of that family only (CL-007-09). Every
 //! text stands in fixtures/transmit/ft8code-vectors.json.
 
-#![allow(dead_code)]
-
 use wsjt_rust_receive::MessageFamily::{self, *};
 use wsjt_rust_receive::OperatingMode::Ft8;
 

@@ -105,20 +105,28 @@ fn decoded(encoding: SampleEncoding, data: &[u8]) -> Vec<f32> {
     let pcm = |value: i32, scale: f64| (f64::from(value) / scale) as f32;
     match encoding {
         SampleEncoding::Float32 => data
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
             .collect(),
         SampleEncoding::Pcm16 => data
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| pcm(i32::from(i16::from_le_bytes([b[0], b[1]])), PCM16_SCALE))
             .collect(),
         // The three bytes stand at the top of 32 bits, so that the sign comes along.
         SampleEncoding::Pcm24 => data
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|b| pcm(i32::from_le_bytes([0, b[0], b[1], b[2]]), PCM32_SCALE))
             .collect(),
         SampleEncoding::Pcm32 => data
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|b| pcm(i32::from_le_bytes([b[0], b[1], b[2], b[3]]), PCM32_SCALE))
             .collect(),
         SampleEncoding::Other => Vec::new(),

@@ -222,7 +222,7 @@ pub(crate) fn is_json<'a>(mut content_types: impl Iterator<Item = &'a [u8]>) -> 
     let media_type = parts.next().unwrap_or_default();
     let charset = parts.next();
     media_type.eq_ignore_ascii_case(b"application/json")
-        && charset.map_or(true, |part| part.eq_ignore_ascii_case(b"charset=utf-8"))
+        && charset.is_none_or(|part| part.eq_ignore_ascii_case(b"charset=utf-8"))
         && parts.next().is_none()
 }
 

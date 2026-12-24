@@ -137,7 +137,7 @@ impl QSO {
         let is_free = self
             .active
             .as_ref()
-            .map_or(true, |active| active.other.is_none());
+            .is_none_or(|active| active.other.is_none());
         if is_free && self.seams.receive.slice_live() {
             // A start that is not possible leaves everything as it is.
             let _ = self.start_with(&call_station.received_message);

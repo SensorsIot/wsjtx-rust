@@ -5,7 +5,10 @@
 //! binds, RankedListPort, RankingPort and RankedMessagePort. A fake holds its values in a shared
 //! cell, so that a test sets them while ranking runs and reads what ranking sent.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};

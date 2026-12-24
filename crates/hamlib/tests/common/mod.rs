@@ -5,7 +5,10 @@
 //! `real::port` alone, and `Watched` lets no other port through to Hamlib. How a TestRun on the
 //! real IC-7300 is started stands in `real`.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod cables;
 pub mod civ;

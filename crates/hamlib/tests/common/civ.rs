@@ -51,6 +51,7 @@ extern "system" {
 }
 
 /// The test's own end of the port, open for nobody else. A reading ends after WAIT_MS with nothing.
+#[allow(unsafe_code, reason = "std sets no timeouts of a serial port")]
 pub fn open_port() -> File {
     let name = port();
     let port = try_open_port().unwrap_or_else(|e| panic!("{name} is there and free: {e}"));

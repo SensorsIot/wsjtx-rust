@@ -1,8 +1,6 @@
 //! A band over several periods, and what the shack time is told of it: the stations heard, their
 //! votes and the clock correction asked for (CL-007-13, CL-043-02).
 
-#![allow(dead_code)]
-
 use std::collections::BTreeMap;
 
 use wsjt_rust_receive::OperatingMode;

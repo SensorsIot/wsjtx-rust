@@ -19,7 +19,6 @@ pub struct RequestTransmitter {
 }
 
 /// WsjtRustTransmit::TransmitterUse.
-#[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmitterUse {
     /// forMessage.

@@ -214,7 +214,7 @@ fn port_ok(text: &str) -> bool {
 /// A host, optionally followed by ":" and a port from 1 to 65535.
 pub(crate) fn host_port_ok(text: &str) -> bool {
     let (host, port) = split_port(text);
-    host_ok(host) && port.map_or(true, port_ok)
+    host_ok(host) && port.is_none_or(port_ok)
 }
 
 fn split_port(text: &str) -> (&str, Option<&str>) {
@@ -263,7 +263,7 @@ pub(crate) fn url_ok(text: &str) -> bool {
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
     let authority = authority.rsplit('@').next().unwrap_or("");
     let (host, port) = split_port(authority);
-    !host.is_empty() && host_ok(host) && port.map_or(true, port_ok)
+    !host.is_empty() && host_ok(host) && port.is_none_or(port_ok)
 }
 
 /// A day from 1930 to 2099, written YYYY-MM-DD.
@@ -289,7 +289,9 @@ pub(crate) fn date_like(text: &str) -> bool {
 
 fn month_days(year: u32, month: u32) -> u32 {
     match month {
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
+        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
+            29
+        }
         2 => 28,
         4 | 6 | 9 | 11 => 30,
         _ => 31,
@@ -361,7 +363,7 @@ pub(crate) fn gain_db_ok(db: i64) -> bool {
 }
 
 pub(crate) fn signal_height_ok(px: Option<i64>) -> bool {
-    px.map_or(true, |h| h >= 1)
+    px.is_none_or(|h| h >= 1)
 }
 
 pub(crate) fn repetition_limit_ok(limit: i64) -> bool {
@@ -373,7 +375,7 @@ pub(crate) fn super_fox_tolerance_ok(tolerance: i64) -> bool {
 }
 
 pub(crate) fn flex_register_port_ok(port: Option<i64>) -> bool {
-    port.map_or(true, |p| (1..=65535).contains(&p))
+    port.is_none_or(|p| (1..=65535).contains(&p))
 }
 
 /// speed: from 0.5 to 8.0, a multiple of speedStep.
@@ -438,7 +440,7 @@ pub(crate) fn cabrillo_header(header: &CabrilloHeader, prefix: &str) -> Check {
     for (name, value) in values {
         let ok = value
             .as_deref()
-            .map_or(true, |v| !v.is_empty() && !v.contains(['\n', '\r']));
+            .is_none_or(|v| !v.is_empty() && !v.contains(['\n', '\r']));
         rule(ok, || join(prefix, name))?;
     }
     Ok(())
@@ -492,7 +494,7 @@ pub(crate) fn udp_targets(targets: &[UDPTarget], name: &str) -> Check {
         rule((0..=255).contains(&target.multicast_ttl), || {
             format!("{at}.multicastTtl")
         })?;
-        let interface_ok = target.multicast_interface.as_deref().map_or(true, |i| {
+        let interface_ok = target.multicast_interface.as_deref().is_none_or(|i| {
             ipv4_ok(i)
                 || (all_of(i, |c| c.is_ascii_digit()) && i.parse::<u64>().is_ok_and(|n| n >= 1))
         });
@@ -783,7 +785,7 @@ pub(crate) fn contest(
     let adif_ok = contest
         .adif_contest_id
         .as_deref()
-        .map_or(true, is_adif_contest_id);
+        .is_none_or(is_adif_contest_id);
     rule(adif_ok, || join(prefix, "adifContestId"))?;
     let name_ok = strategy_name_ok(&contest.name)
         && builtin_name_of(&contest.name).is_none()
@@ -836,21 +838,21 @@ pub(crate) fn kept_contest_keys(kept: &[KeptContestKeys], name: &str) -> Check {
 
 /// A StationRecord held to its rules, its letter `key` where one is given.
 pub(crate) fn station_record(record: &StationRecord, prefix: &str, key: Option<&str>) -> Check {
-    let letter_matches = key.map_or(true, |k| record.station_letter == k);
+    let letter_matches = key.is_none_or(|k| record.station_letter == k);
     rule(letter_ok(&record.station_letter) && letter_matches, || {
         join(prefix, "stationLetter")
     })?;
-    let band_ok = record.band.as_deref().map_or(true, is_adif_band);
+    let band_ok = record.band.as_deref().is_none_or(is_adif_band);
     rule(band_ok, || join(prefix, "band"))?;
     operating_strategy(
         &record.selected_strategy,
         &join(prefix, "selectedStrategy"),
         strategy_name_ok,
     )?;
-    rule(record.rx_offset_hz.map_or(true, |o| o >= 0), || {
+    rule(record.rx_offset_hz.is_none_or(|o| o >= 0), || {
         join(prefix, "rxOffset")
     })?;
-    rule(record.tx_offset_hz.map_or(true, |o| o >= 0), || {
+    rule(record.tx_offset_hz.is_none_or(|o| o >= 0), || {
         join(prefix, "txOffset")
     })
 }

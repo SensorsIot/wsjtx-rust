@@ -9,7 +9,6 @@ mod common;
 
 /// The browser of the UI's own tests, worked over its DevTools protocol.
 #[path = "../../../ui/tests/page/browser.rs"]
-#[allow(dead_code)]
 mod browser;
 
 mod tc_021_007_lost_socket;

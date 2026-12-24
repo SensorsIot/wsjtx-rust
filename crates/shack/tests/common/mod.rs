@@ -10,7 +10,10 @@
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
 //! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod gzip;
 /// The JSON reader of the settings' tests, so that the product's JSON is judged by another.

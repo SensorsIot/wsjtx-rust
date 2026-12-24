@@ -196,7 +196,6 @@ pub struct CallsignField {
 
 /// WsjtRustBandPicture::CallsignFieldKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 pub enum CallsignFieldKind {
     /// isCallsign.
     IsCallsign,

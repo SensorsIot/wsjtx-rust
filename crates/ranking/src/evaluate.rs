@@ -658,7 +658,7 @@ impl<'a> Evaluation<'a> {
     fn dxcc_list_fails(&self, keys: &RankingKeys, st: &Station<'_>) -> bool {
         let list = &keys.dxcc_entities;
         let matches = |e: &DXCCEntityEntry| {
-            let on_band = e.bands.as_ref().map_or(true, |b| {
+            let on_band = e.bands.as_ref().is_none_or(|b| {
                 self.band
                     .as_deref()
                     .is_some_and(|band| has_band(&b.bands, band))
@@ -696,7 +696,7 @@ impl<'a> Evaluation<'a> {
             || (!filter.included.is_empty()
                 && state
                     .as_deref()
-                    .map_or(true, |s| !listed(&filter.included, s)))
+                    .is_none_or(|s| !listed(&filter.included, s)))
     }
 
     /// The US state of a station ('CL-097-02').

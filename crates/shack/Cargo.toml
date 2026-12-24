@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 # The program is called wsjt-rust, not as its crate.
 [[bin]]
 name = "wsjt-rust"

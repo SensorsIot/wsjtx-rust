@@ -17,6 +17,7 @@
 //! a control file it can read and understand, it ends with exit code 255.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 use std::ffi::OsString;
 use std::fs;

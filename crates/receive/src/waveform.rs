@@ -42,7 +42,7 @@ pub fn ft8_tones(codeword: &Codeword) -> [usize; FT8_SYMBOLS] {
     for start in FT8_SYNC_STARTS {
         tones[start..start + FT8_SYNC.len()].copy_from_slice(&FT8_SYNC);
     }
-    for (symbol, bits) in codeword.chunks_exact(3).enumerate() {
+    for (symbol, bits) in codeword.as_chunks::<3>().0.iter().enumerate() {
         let part = symbol / FT8_DATA_SYMBOLS;
         let place = FT8_DATA_STARTS[part] + symbol % FT8_DATA_SYMBOLS;
         tones[place] = FT8_GRAY[value_of(bits)];
@@ -57,7 +57,7 @@ pub fn ft4_tones(codeword: &Codeword) -> [usize; FT4_SYMBOLS] {
     for (start, pattern) in FT4_SYNC_STARTS.into_iter().zip(FT4_SYNC) {
         tones[start..start + pattern.len()].copy_from_slice(&pattern);
     }
-    for (symbol, bits) in codeword.chunks_exact(2).enumerate() {
+    for (symbol, bits) in codeword.as_chunks::<2>().0.iter().enumerate() {
         let start = FT4_SYNC_STARTS[symbol / DATA_SYMBOLS] + FT4_SYNC[0].len();
         tones[start + symbol % DATA_SYMBOLS] = FT4_GRAY[value_of(bits)];
     }

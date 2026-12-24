@@ -135,6 +135,7 @@ extern "system" {
 
 /// The test's own end of COM4, open for nobody else; a reading ends after 50 ms with nothing.
 /// It opens only where no other holds the port.
+#[allow(unsafe_code, reason = "std sets no timeouts of a serial port")]
 fn open_com4() -> File {
     let options = &mut OpenOptions::new();
     let port = options

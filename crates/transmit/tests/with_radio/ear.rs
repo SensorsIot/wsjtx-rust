@@ -51,7 +51,7 @@ impl Ear {
                 }
                 AudioInputEvent::Buffer(buffer) => {
                     let format = self.format.expect("an open stream");
-                    let follows = self.next_frame.map_or(true, |n| n == buffer.first_frame);
+                    let follows = self.next_frame.is_none_or(|n| n == buffer.first_frame);
                     if buffer.discontinuity || !follows {
                         self.breaks.push(self.samples.len());
                     }
@@ -191,7 +191,7 @@ pub fn first_chunk_off(
 ) -> Option<ChunkOff> {
     let judged = samples.get(first + CHUNK..last.saturating_sub(CHUNK))?;
     let tone_power = mean_power(judged);
-    let chunks: Vec<&[f32]> = judged.chunks_exact(CHUNK).collect();
+    let (chunks, _) = judged.as_chunks::<CHUNK>();
     let shares: Vec<f64> = chunks
         .iter()
         .map(|c| tone_share(c, hz, tone_power))
@@ -205,8 +205,8 @@ pub fn first_chunk_off(
         start,
         share: shares[index],
         below: shares.iter().filter(off).count(),
-        strongest_hz: strongest_hz(chunks[index]),
-        level_db: level_db(chunks[index], &samples[first..last]),
+        strongest_hz: strongest_hz(&chunks[index]),
+        level_db: level_db(&chunks[index], &samples[first..last]),
         capture_broke: breaks.iter().any(|b| (start..=start + CHUNK).contains(b)),
     })
 }
@@ -284,9 +284,9 @@ pub fn symbols_heard(samples: &[f32], tones: &[u8], tone_zero_hz: f64, missed: u
     let starts = (-reach..=reach).filter_map(|n| usize::try_from(first as i64 + n * step).ok());
     let heard = starts.map(|start| {
         let symbols = samples.get(start..).unwrap_or_default();
-        let symbols = symbols.chunks_exact(SYMBOL).zip(tones);
+        let symbols = symbols.as_chunks::<SYMBOL>().0.iter().zip(tones);
         symbols
-            .filter(|(symbol, tone)| strongest(symbol, tone_zero_hz) == i32::from(**tone))
+            .filter(|(symbol, tone)| strongest(*symbol, tone_zero_hz) == i32::from(**tone))
             .count()
     });
     heard.max().expect("a start")

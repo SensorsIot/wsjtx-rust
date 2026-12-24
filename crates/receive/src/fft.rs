@@ -157,13 +157,13 @@ impl Fft {
 fn factors_of(length: usize) -> Vec<usize> {
     let mut rest = length;
     let mut factors = Vec::new();
-    while rest % 4 == 0 {
+    while rest.is_multiple_of(4) {
         factors.push(4);
         rest /= 4;
     }
     let mut factor = 2;
     while rest > 1 {
-        while rest % factor == 0 {
+        while rest.is_multiple_of(factor) {
             factors.push(factor);
             rest /= factor;
         }
