@@ -65,10 +65,11 @@ pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64) {
         }
 
         loop {
+            // Read before the flush: time that passes once a message is out is silence of the page.
+            let now = link.now();
             let Ok(flushed) = wire.flush() else {
                 return;
             };
-            let now = link.now();
             slow = !flushed.all;
             if !flushed.all {
                 // A message can be more than a thin link takes in outputMs; it goes on as long as
