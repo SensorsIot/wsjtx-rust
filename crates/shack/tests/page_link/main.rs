@@ -11,6 +11,11 @@ mod common;
 #[path = "../../../ui/tests/page/browser.rs"]
 mod browser;
 
+/// The choice of a port the browser accepts, of the UI's own tests.
+#[path = "../../../ui/tests/page/port.rs"]
+mod port;
+
+mod relay;
 mod running_clock;
 mod self_tests;
 mod tc_021_007_lost_socket;
@@ -21,8 +26,8 @@ use std::time::{Duration, Instant};
 
 use browser::Browser;
 use common::link::{Setup, TestLink};
-use common::relay::Relay;
 use common::{TestClock, TestFolder, HANGS, T0};
+use relay::Relay;
 use running_clock::{run_on, RunningClock};
 use wsjt_rust_radiocontroller::MeterReadings;
 use wsjt_rust_settings::{DisplaySettings, Json};
