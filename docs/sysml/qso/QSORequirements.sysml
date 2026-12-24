@@ -1188,9 +1188,13 @@ package WsjtRustQSORequirements {
              candidate outside the free slots, whether a decoded station or its level keeps it out,
              and is never made by nearness.
              While the QSO has an other station, the choice is clear of each of his signals, by the
-             clearance of 'CL-039-09'. His signals are here the offsets of every decoded message of
-             his, to whatever callsign, in the newest period in which the QSO has a decoded message
-             of his, first the period of the message he was called on. A later period without a
+             clearance of 'CL-039-09'. His signals are here the offsets of every decoded message
+             with his callsign as its sender, to whatever callsign, in his newest period. That is
+             the newest period with such a message among the received message of the start
+             ('CL-010-11') and all those decoded by the time of the request, before or after the
+             start. So one decoded before the start counts when its period is that of the received
+             message or a later one, however many messages of other stations came since. A free
+             text does not count, also where 'CL-010-28' takes it as his. A later period without a
              message of his changes nothing, and an older period of his does not count. During a CQ
              and without a QSO no clearance is kept.
              The QSO reads the free slots receive gives it (qsoReceivePort.freeSlotStatus) and
