@@ -1,8 +1,9 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
 //! Simulator, in the PC's own time: the program started on COM4, the radio named, station A on
 //! 20 m in the OperatingMode asked for, one QSO from StartCQ until it is kept, then the close with
-//! the release before it and COM4 free.
+//! the release before it and COM4 free. Its output shows what station A receives and sends.
 
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -12,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use wsjt_rust_qso::StartCQ;
 use wsjt_rust_radiocontroller::{ChooseBand, HamlibAnswer, HamlibExchange};
@@ -54,16 +55,95 @@ const STEP_MAX: Duration = Duration::from_secs(180);
 /// of FT4 is shorter.
 const QSO_MAX: Duration = Duration::from_secs(8 * 60);
 
+/// HH:MM:SS.mmm in UTC of a time in ms since the Unix epoch.
+fn utc(ms: i64) -> String {
+    let (s, ms) = (ms.div_euclid(1000).rem_euclid(86_400), ms.rem_euclid(1000));
+    format!("{:02}:{:02}:{:02}.{ms:03}", s / 3600, s / 60 % 60, s % 60)
+}
+
+/// The test's output of what station A receives and sends, as it comes: the starts of the periods
+/// whose decoding has its line.
+#[derive(Default)]
+struct Printed(HashSet<i64>);
+
+impl Printed {
+    /// Prints the change, where it has a line, after the PC's time of day. The test program holds
+    /// the output back until the test ends, so the line itself says when it came.
+    fn print(&mut self, change: &UiChange) {
+        if let Some(line) = self.line(change) {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH);
+            let now_ms = now.expect("after 1970").as_millis() as i64;
+            println!("{} {line}", utc(now_ms));
+        }
+    }
+
+    fn line(&mut self, change: &UiChange) -> Option<String> {
+        let item = match change {
+            UiChange::StationItem(A, sourced) => &sourced.item,
+            UiChange::StationValue(A, value) => {
+                return match value {
+                    StationValue::AudioCondition(condition) => {
+                        Some(format!("slice audio: {condition:?}"))
+                    }
+                    StationValue::ReceiveReady(true) => Some("receive ready".into()),
+                    // ReceiveReady(false) comes with its reason, which has the line.
+                    StationValue::NotReadyReason(Some(reason)) => {
+                        Some(format!("receive not ready: {reason:?}"))
+                    }
+                    _ => None,
+                };
+            }
+            _ => return None,
+        };
+        match item {
+            StationItem::DecodedMessage(m) => Some(format!(
+                "decoded: period {}, SNR {} dB, dt {:.1} s, {:.0} Hz, {}",
+                utc(m.period_start_ms),
+                m.snr_db,
+                m.dt_s,
+                m.frequency_hz,
+                m.content,
+            )),
+            // Ranking gives the latest list again when a worked set changes.
+            StationItem::RankedList(list) => {
+                let period = &list.period_decoded;
+                let mark = |holds: bool, mark: &'static str| if holds { mark } else { "" };
+                self.0.insert(period.period_start_ms).then(|| {
+                    format!(
+                        "decoding done: period {}, {} messages, {}complete{}{}",
+                        utc(period.period_start_ms),
+                        period.next_number.wrapping_sub(period.first_number),
+                        mark(!period.complete, "in"),
+                        mark(period.transmit_period, ", transmit period"),
+                        mark(period.decoded_late, ", decoded late"),
+                    )
+                })
+            }
+            StationItem::SentMessage(m) => Some(format!(
+                "sent: period {}, {:.0} Hz, {}",
+                utc(m.period_start_ms),
+                m.frequency_hz,
+                m.content,
+            )),
+            _ => None,
+        }
+    }
+}
+
 struct Shown(Arc<Mutex<Vec<Arc<UiChange>>>>);
 
 impl Shown {
     fn follow(uis: &Arc<dyn UisSeam>) -> Shown {
         let shown = Arc::new(Mutex::new(Vec::new()));
         let (changes, coming) = mpsc::channel();
-        shown.lock().expect("shown").extend(uis.follow(changes));
+        let mut printed = Printed::default();
+        let first = uis.follow(changes);
+        first.iter().for_each(|change| printed.print(change));
+        shown.lock().expect("shown").extend(first);
         let kept = Arc::clone(&shown);
         thread::spawn(move || {
             for change in coming {
+                printed.print(&change);
                 kept.lock().expect("shown").push(change);
             }
         });
