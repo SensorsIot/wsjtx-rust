@@ -82,15 +82,15 @@ pub trait CountryFileSeam {
     fn country_file_query(&mut self, query: CountryFileQuery);
 }
 
-/// The files of the settings: the small file in the program's directory that names
+/// The files of the settings: the small file in the dataDirectory that names
 /// settingsDirectory, and the parts kept in a directory ('CL-005-01').
 pub trait StorageSeam {
-    /// What the small file in the program's directory names.
+    /// What the small file in the dataDirectory names.
     fn named_directory(&self) -> NamedDirectory;
-    /// Whether a directory holds settings; absent: the program's directory. Where that cannot
+    /// Whether a directory holds settings; absent: the dataDirectory. Where that cannot
     /// be told, the keeping that names the directory fails.
     fn holds_settings(&self, directory: Option<&str>) -> bool;
-    /// A kept part as a directory holds it; absent: the program's directory.
+    /// A kept part as a directory holds it; absent: the dataDirectory.
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead;
     /// Begins a keeping; its end comes to ShackSettings::kept with the same identity. Until
     /// then a read finds the parts as they were.

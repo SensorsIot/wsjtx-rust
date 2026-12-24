@@ -27,8 +27,8 @@ pub struct ShackSeams {
     pub other_shack: Box<dyn OtherShackSeam>,
     /// The end of the PC's session; in the product OperatingSystemPcSession.
     pub pc_session: Box<dyn PcSessionSeam>,
-    /// Where the read error of the shack log is told.
-    pub read_error: Box<dyn ReadErrorSeam>,
+    /// Where the operator is told why the start ended.
+    pub start_error: Box<dyn StartErrorSeam>,
     /// The time that has passed; in the product OperatingSystemPassedTime.
     pub passed_time: Box<dyn PassedTimeSeam>,
 }
@@ -76,7 +76,7 @@ pub trait SettingsSeam {
 pub trait ShackLogSeam {
     /// ShackLog::logFileRead.
     fn log_file_read(&self) -> Option<LogFileRead>;
-    /// The path of the log file, for ReadErrorSeam; in the product LogFolder::log_file.
+    /// The path of the log file, for StartErrorSeam; in the product LogFolder::log_file.
     fn log_file(&self) -> PathBuf;
     /// ShackLog::lotwUploadDone.
     fn lotw_upload_done(&self) -> bool;
@@ -99,11 +99,13 @@ pub trait PcSessionSeam {
     fn released(&mut self);
 }
 
-/// Where the operator at the PC is told that the shack log could not be read: the shack ends then,
-/// and no BrowserPage is there to show it.
-pub trait ReadErrorSeam {
-    /// Tells 'Log file read error · <path of the log file>' ('CL-005-09').
+/// Where the operator at the PC is told why the start ends with it: no BrowserPage is there to show
+/// it ('CL-005-09').
+pub trait StartErrorSeam {
+    /// Tells 'Log file read error · <path of the log file>'.
     fn log_file_read_error(&mut self, log_file: &Path);
+    /// Tells 'Data folder not ready · <path>', the directory or file that caused it.
+    fn data_folder_not_ready(&mut self, path: &Path);
 }
 
 /// The time that has passed, in ms from an origin of its own. It never goes back.
@@ -136,6 +138,8 @@ pub enum ShackLife {
 pub enum ShackStartRefusal {
     /// otherShack.
     OtherShack,
+    /// dataDirectoryNotReady.
+    DataDirectoryNotReady,
     /// shackLogUnusable.
     ShackLogUnusable,
     /// listenerRefused.
@@ -216,6 +220,15 @@ impl Shack {
         std::mem::take(&mut self.changed)
     }
 
+    /// The dataDirectory cannot be made ready ('CL-005-20'), because of the directory or file
+    /// `path`: the operator is told, and the start ends.
+    pub fn data_directory_not_ready(&mut self, path: &Path) {
+        if self.life == ShackLife::Startup {
+            self.seams.start_error.data_folder_not_ready(path);
+            self.refuse_start(ShackStartRefusal::DataDirectoryNotReady);
+        }
+    }
+
     /// The operator link cannot listen ('CL-003-07').
     pub fn listener_refused(&mut self) {
         if self.life == ShackLife::Startup {
@@ -268,7 +281,7 @@ impl Shack {
             }
             Some(LogFileRead::ReadError) => {
                 let log_file = self.seams.shack_log.log_file();
-                self.seams.read_error.log_file_read_error(&log_file);
+                self.seams.start_error.log_file_read_error(&log_file);
                 self.refuse_start(ShackStartRefusal::ShackLogUnusable);
             }
         }

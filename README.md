@@ -13,6 +13,32 @@ gives orientation and licensing.
 No software is built: every element of the model is `planned`. The software is built from the
 model; an earlier software stands under the tag `old-software`.
 
+## Where the program keeps its files
+
+The settings and the shack log stand in the data folder, `%LOCALAPPDATA%\wsjt-rust`, and the link
+byte log in the folder `Logs` in it. Every version of the program uses this folder, wherever its
+own file stands. A settings directory named in the settings holds the settings and the shack log
+instead. Add or replace files in the data folder only while the program is ended.
+
+**Files of a version that kept them beside the program.** Put the new program into the folder of the
+old one before you start it for the first time. While the data folder holds no settings and no
+shack log, a start copies those that stand beside the program there and leaves the originals as
+they are. A first start from an empty folder begins with an empty data folder, and once that holds
+a file, nothing is copied. A TLS file that `WSJT_RUST_TLS_CERT` or `WSJT_RUST_TLS_KEY` names
+by a relative path is not copied: move it to the data folder yourself, or the program does not
+start.
+
+**"Data folder not ready".** The start ended because of the file or folder the message names. Close
+the program that holds it, or make it readable, and start again.
+
+**Going back to an earlier version.** Before a new version first changes a file in an older form, it
+keeps that file as a copy beside it, named by the number of the form and a running number:
+`wanted_list.json` as `wanted_list.form-1-1.json`, the shack log `wsjt-rust-shacklog.adi` as
+`wsjt-rust-shacklog.form-1-1.adi`. To go back, end the program, move the present file to another
+folder and give the copy the name without `.form-1-1`. For a version that kept its files beside the
+program, put them there. Every change made after the copy, new QSOs too, stands only in the file
+you moved away; the QSOs can be brought back by exporting the log before and importing it after.
+
 ## Repository layout
 
 | Path | Contents |

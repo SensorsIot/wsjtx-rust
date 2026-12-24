@@ -37,7 +37,10 @@ pub use country::{
     CountryFileEntry, CountryFileQuery, CountryFileQueryId, CountryFileSource, CountryFileStatus,
     DXCCEntity,
 };
-pub use files::FileStorage;
+pub use files::{
+    is_settings_file, settings_to_take_over, ContentToTakeOver, FileFailure, FileStorage,
+    FileToTakeOver,
+};
 pub use http::{HttpCountryFile, HttpMostWantedList};
 pub use json::Json;
 pub use kept_form::{FaultyField, FromJson, ToJson};

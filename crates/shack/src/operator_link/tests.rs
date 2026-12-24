@@ -79,7 +79,7 @@ fn plain() -> Listening {
         web_origin: None,
         tls_cert: None,
         tls_key: None,
-        program_directory: std::env::temp_dir(),
+        data_directory: std::env::temp_dir(),
     }
 }
 
@@ -442,7 +442,7 @@ impl Files {
         Listening {
             tls_cert: Some(cert.into()),
             tls_key: Some(key.into()),
-            program_directory: self.0.clone(),
+            data_directory: self.0.clone(),
             ..plain()
         }
     }

@@ -269,10 +269,7 @@ fn directory_and_another_value_are_kept_whole_in_one_step() {
         panic!("one step with the small file: {step:?}")
     };
     assert_eq!(directory.as_deref(), Some("D:/shack"));
-    assert_eq!(
-        current_directory, None,
-        "kept now in the program's directory"
-    );
+    assert_eq!(current_directory, None, "kept now in the dataDirectory");
     assert_eq!(
         shack_part(&current_parts).map(|k| k.callsign.as_str()),
         Some("HB9BLA"),
