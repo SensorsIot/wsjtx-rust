@@ -178,6 +178,9 @@ pub struct ShackLog {
     selections: Vec<ContestSelection>,
     /// LogFileRead::NoLogFile, and no write has succeeded since.
     to_create: bool,
+    /// The form number of the log file read, where it is an earlier one than the present and no
+    /// write has succeeded since: the write that does keeps its copy ('CL-010-39').
+    earlier_form: Option<i64>,
     changes: VecDeque<Change>,
     writing: Option<Writing>,
     /// The first StoreError::Locked of the read or the change that waits.
@@ -213,6 +216,7 @@ impl ShackLog {
             records_revision: 0,
             selections: Vec::new(),
             to_create: false,
+            earlier_form: None,
             changes: VecDeque::new(),
             writing: None,
             locked_since: None,
@@ -531,7 +535,10 @@ impl ShackLog {
     fn read_log_file(&mut self, now: PassedTimeMs) {
         match self.seams.store.read() {
             Ok(Some(bytes)) => match kept::parse(&bytes) {
-                Some(kept) => self.read_ended(LogFileRead::RecordsRead, kept),
+                Some(read) => {
+                    self.earlier_form = read.earlier_form;
+                    self.read_ended(LogFileRead::RecordsRead, read.kept);
+                }
                 None => self.log_file_read = Some(LogFileRead::ReadError),
             },
             Ok(None) => self.read_ended(LogFileRead::NoLogFile, Kept::default()),
@@ -578,6 +585,8 @@ impl ShackLog {
             let store = &mut self.seams.store;
             let written = if self.to_create {
                 store.create(&writing.content)
+            } else if let Some(form) = self.earlier_form {
+                store.replace_with_copy(&writing.content, form)
             } else {
                 store.replace(&writing.content)
             };
@@ -639,6 +648,7 @@ impl ShackLog {
     fn settle(&mut self, writing: Writing, written: bool) {
         if written {
             self.to_create = false;
+            self.earlier_form = None;
             if writing.kept.records != self.kept.records {
                 self.records_revision += 1;
             }

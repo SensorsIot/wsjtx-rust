@@ -42,7 +42,7 @@ fn a_period_shows_whole_at_its_ranked_list() {
         "{}",
         shown(&mut page)
     );
-    page.advance(15_000);
+    page.advance_with_heartbeats(15_000);
     assert_eq!(
         messages(&mut page).len(),
         3,
@@ -69,7 +69,7 @@ fn before_its_ranked_list_nothing_of_the_period_shows() {
         Vec::<String>::new(),
         "before the RankedList"
     );
-    page.advance(15_000);
+    page.advance_with_heartbeats(15_000);
     assert_eq!(
         messages(&mut page),
         Vec::<String>::new(),
