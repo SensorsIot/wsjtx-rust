@@ -1186,8 +1186,9 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-35'> 'The Tx offset moved to the quietest free slot' {
         subject qso : WsjtRustQSO::QSO;
         doc /* When the operator asks for it at the waterfall (MoveToFreeSlot via
-             freeSlotMovePort), the QSO MUST move the Tx offset to the quietest free slot, or
-             answer that there is none and move nothing (NoFreeSlot).
+             freeSlotMovePort), the QSO MUST move the Tx offset to the quietest free place that the
+             signal of the current Tx offset does not overlap, or answer that there is none and
+             move nothing (NoFreeSlot).
              The offset is the one TxOffsetChoice takes for it (forFreeSlot): the choice for a move
              ('CL-039-09'), in which a candidate counts only when its whole signal lies within one
              free slot (FreeSlotStatus::slots, 'CL-065-01'). So this choice never falls back to a
