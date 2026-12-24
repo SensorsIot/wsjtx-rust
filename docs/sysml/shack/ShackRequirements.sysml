@@ -647,7 +647,7 @@ package WsjtRustShackRequirements {
              tab. These it is given whole each time it opens their tab, and from then on each
              change of them while that tab is open; it has at most one tab open, and is given no
              change of a value of another. A change of a value of a tab goes with the revision that
-             counts it, where one counts it, never after it.
+             counts it, where one counts it.
              At the opening it is given these events too, in this order: for each station the
              periods Band Activity shows (CL-057-03) and the one whose RankedList has not come yet,
              of each its RankedMessages as ranking last gave them and after them its RankedList;

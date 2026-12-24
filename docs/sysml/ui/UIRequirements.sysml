@@ -1037,12 +1037,14 @@ package WsjtRustUIRequirements {
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request.
-             A text changed in the field of a setting is given once: with Enter or, where it was
-             not, when the operator leaves the field. A click on another tab leaves it too. Another
-             tab asked for, the last one asked for, opens once every change given has been taken.
-             After a refusal, by the settings or by the field itself, or without an answer
-             (CL-073-01), the tab shown stays, with the reason at the field; a field left shows its
-             owner's value again, so the next click opens the other tab.
+             A text changed in the field of a setting is given once: with Enter or, where Enter was
+             not pressed on it, when the operator leaves the field. A click on another tab leaves
+             it too. Another tab asked for, the last one asked for, opens once every change of a
+             value or a member still waiting for its answer has been answered without a refusal,
+             whether or not its owner took it ('CL-044-12'); an Update, a Reset, a Refresh and a
+             file chosen hold back no tab. After a refusal, the field's own among them, or without
+             an answer (CL-073-01), the tab shown stays, with the reason at the field; a field left
+             shows its owner's value again, so the next click opens the other tab.
              A refusal shows its reason at the field it names; a change refused while something that
              uses its value runs ('CL-119-09') says what runs. A value shows as changed once the
              settings give it.
@@ -1184,14 +1186,15 @@ package WsjtRustUIRequirements {
             enum changedElsewhere {
                 doc /* Another BrowserPage changes a value of the open tab, and it shows. */
             }
-            enum openedWhenTaken {
+            enum openedWhenAnswered {
                 doc /* A text is changed and another tab clicked: the text is given, the tab shown
-                       stays until the answer, and the other opens once it is taken. */
+                       stays until the answer, and the other opens once it is answered without a
+                       refusal. */
             }
             enum keptByRefusal {
-                doc /* As openedWhenTaken, but refused: the tab stays, with the reason at the field,
-                       which shows the settings' value again; the next click opens the other tab
-                       and gives nothing. Its run: change refused. */
+                doc /* As openedWhenAnswered, but refused: the tab stays, with the reason at the
+                       field, which shows the settings' value again; the next click opens the other
+                       tab and gives nothing. Its run: change refused. */
             }
             enum closed {
                 doc /* Settings is closed, and the page closes the tab at its socket. */
