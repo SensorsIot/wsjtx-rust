@@ -520,7 +520,7 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-39' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-010'> 'The shack log given out as a file' {

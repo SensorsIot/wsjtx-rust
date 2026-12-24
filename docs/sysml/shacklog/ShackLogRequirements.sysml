@@ -176,7 +176,7 @@ package WsjtRustShackLogRequirements {
                 + "before the first change is written";
         }
         @CoderChoice { what = "when the file counts as locked"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -230,7 +230,7 @@ package WsjtRustShackLogRequirements {
              A log file that cannot be converted, one with a form number above the present form
              number and one whose form number is no Integer from 1 on is a readError, and the file
              is left as it is ('CL-010-23'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-033'> 'A kept log file of another version read and changed' {

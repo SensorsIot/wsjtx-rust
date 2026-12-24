@@ -247,7 +247,12 @@ package WsjtRustShackRequirements {
             what = "by which means, one for both, the PC shows the log file read error and the "
                 + "data folder not ready, as long as the operator sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice {
+            what = "the path told for a file 'CL-005-20' takes over: that of its place in the "
+                + "dataDirectory where it cannot be written there, as on a full disk, and that of "
+                + "the file in the program's directory where it cannot be read there";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -346,7 +351,7 @@ package WsjtRustShackRequirements {
         @FollowsSource {
             reference = "Windows Known Folders: FOLDERID_LocalAppData";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-014'> 'The files of a run in the dataDirectory' {
@@ -397,7 +402,13 @@ package WsjtRustShackRequirements {
              these two is never a cause, held or missing: the shack does not look at it here. The
              next start takes the steps anew; a shack that started empty instead would fill the
              dataDirectory and leave the QSOs behind for good. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @CoderChoice {
+            what = "each file taken over stands in the folder taking_over of the dataDirectory "
+                + "until it is put into its place; the folder goes when the taking over is done or "
+                + "undone, but a file in it with a name no taking over uses stays, and the folder "
+                + "with it";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
@@ -674,7 +685,7 @@ package WsjtRustShackRequirements {
             what = "the largest request target and header section the listener takes, as the "
                 + "HTTP library gives them";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
@@ -970,7 +981,7 @@ package WsjtRustShackRequirements {
              link-traffic.1.log in the place of the older one.
              Nothing of it goes on a socket or into an answer; writing it never makes a message
              wait; a line that cannot be written is lost and nothing else changes. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-080-001'> 'The bytes of the link logged' {

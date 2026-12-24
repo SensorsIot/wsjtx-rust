@@ -81,8 +81,8 @@ package WsjtRustShack {
             module = "crates/shack/src/lib.rs; crates/shack/src/main.rs; "
                 + "crates/shack/src/shack.rs; crates/shack/src/limits.rs; "
                 + "crates/shack/src/convert.rs; crates/shack/src/operating_system.rs; "
-                + "crates/shack/src/threads.rs; "
-                + "crates/shack/src/program.rs; crates/shack/src/program/shared.rs; "
+                + "crates/shack/src/data_directory.rs; crates/shack/src/threads.rs; "
+                + "crates/shack/src/program.rs;crates/shack/src/program/shared.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/program/radio.rs; "
                 + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
                 + "crates/shack/src/program/uis.rs";

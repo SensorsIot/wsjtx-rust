@@ -291,7 +291,7 @@ package WsjtRustSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -434,7 +434,11 @@ package WsjtRustSettingsRequirements {
              where it could be read by the time of its next change, and that change needs none to
              succeed: what 'CL-005-01', SettingsFiles and, for audioLastNames, 'CL-044-07' say of
              such a file holds for it. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @CoderChoice {
+            what = "a file that is owed a copy but is not there at its first change gets none, and "
+                + "the change is kept";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-014'> 'Kept settings of another version read and changed' {
@@ -592,7 +596,7 @@ package WsjtRustSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
