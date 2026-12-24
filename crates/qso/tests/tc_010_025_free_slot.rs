@@ -218,6 +218,75 @@ fn free_keeps_clear_of_every_signal_of_his_newest_period_and_of_no_older_one() {
     moves_to(&mut b, 1400);
 }
 
+/// A press in the QSO with HIS takes the first of these offsets, and one after its halt the second,
+/// the quietest of all.
+#[track_caller]
+fn moves_with_him_and_without(b: &mut Bench, free: FreeSlotStatus, with_him: i64, without: i64) {
+    assert_eq!(b.other().as_deref(), Some(HIS), "the run's condition");
+    given(b, free.clone(), TX_HZ);
+    moves_to(b, with_him);
+    b.halt();
+    given(b, free, TX_HZ);
+    moves_to(b, without);
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; later periods without a message of his, from 'CL-039-09'
+// Proves: TC-010-025-P
+#[test]
+fn after_periods_without_him_free_keeps_clear_of_the_message_he_was_called_on_alone() {
+    // 1360 Hz is within the clearance of his 1300 Hz, 2000 Hz within that of OTHER's 2060 Hz, on
+    // which it does not lie.
+    let levels = [(1360, -9), (2000, -6), (900, -3)];
+    for others in [false, true] {
+        let mut b = Bench::new();
+        b.call(his_cq().hz(1300.0));
+        for _ in 0..2 {
+            match others {
+                true => b.hear(standard("CQ", OTHER, "EM48").hz(2060.0)),
+                false => b.to(b.now() + 2 * b.period_ms()),
+            }
+        }
+        let stations: &[i64] = if others { &[2060] } else { &[] };
+        moves_with_him_and_without(&mut b, slots(Ft8, &levels, stations), 2000, 1360);
+    }
+}
+
+/// With him called at 1300 Hz and in his newest period at 2000 Hz: 2060 Hz is within the clearance
+/// of the newest signal, 1360 Hz within that of the older one, and 900 Hz is clear of both.
+fn older_and_newest() -> FreeSlotStatus {
+    slots(Ft8, &[(2060, -9), (1360, -6), (900, -3)], &[])
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; heard again, then a period without him, from 'CL-039-09'
+// Proves: TC-010-025-P
+#[test]
+fn after_a_period_without_him_free_keeps_clear_of_where_he_was_heard_last_alone() {
+    for others in [false, true] {
+        let mut b = Bench::new();
+        b.call(his_cq().hz(1300.0));
+        b.hear(to_me("-12").hz(2000.0));
+        match others {
+            true => b.hear(standard("CQ", OTHER, "EM48").hz(600.0)),
+            false => b.to(b.now() + 2 * b.period_ms()),
+        }
+        moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+    }
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; his newest message to another callsign, one that makes him busy and one that does not, from 'CL-039-09'
+// Proves: TC-010-025-P
+#[test]
+fn free_keeps_clear_of_his_newest_signal_also_when_it_is_to_another_callsign() {
+    for (tail, busy_with) in [("-12", Some(OTHER)), ("73", None)] {
+        let mut b = Bench::new();
+        b.call(his_cq().hz(1300.0));
+        // Receive gives no free slots yet, so no busy move comes before the press.
+        b.hear(standard(OTHER, HIS, tail).hz(2000.0));
+        assert_eq!(b.qso.busy_with(), busy_with, "the run's condition");
+        moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+    }
+}
+
 // Factor: holdTxOn=true
 // Proves: TC-010-025-P
 #[test]
