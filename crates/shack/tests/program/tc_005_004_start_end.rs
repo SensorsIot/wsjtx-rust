@@ -639,13 +639,10 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     // closing: the log thread waits while the closing is given and the record changes.
     // OTHER answers in the period after our report, which is OTHER's.
     let mode = program.operating_mode(A).unwrap_or(OperatingMode::Ft8);
-    program.run_until("our report on the air", |p| p.on_air(A));
-    let at = program.period_start() + PERIOD_MS;
+    program.report_on_air(A);
     let report = format!("{CALLSIGN} {OTHER} RR73");
-    program
-        .band
-        .put(at, mode, &[signal(&report, 1200.0).snr(-5.0)]);
-    program.run_until("the QSO at its end", |p| {
+    let report = [signal(&report, 1200.0).snr(-5.0)];
+    program.called_until("the QSO at its end", mode, &report, |p, _| {
         p.message_to_send(A).is_some_and(|m| m.ends_with("73"))
     });
     // The QSO completes, and hands its CompletedQSO over, when its Tx5 starts ('CL-010-02'); the

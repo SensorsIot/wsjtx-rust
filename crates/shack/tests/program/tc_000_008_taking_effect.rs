@@ -52,16 +52,19 @@ fn ranked_list(
     })
 }
 
-/// OTHER and FAR call CQ in the next period; what stations A and B rank then.
+/// OTHER and FAR call CQ from the next period on; what stations A and B rank then, each in the
+/// first of these periods in which it ranks both CQs.
 #[track_caller]
 fn both_cqs_ranked(program: &TestProgram) -> [Vec<RankedMessage>; 2] {
-    let at = program.period_start() + PERIOD_MS;
     let near = signal::signal(&format!("CQ {OTHER} {OTHER_GRID}"), 1200.0).snr(0.0);
     let far = signal::signal(&format!("CQ {FAR} {FAR_GRID}"), 1800.0).snr(-10.0);
-    program.band.put(at, Ft8, &[near, far]);
     let mut lists = [Vec::new(), Vec::new()];
-    program.run_until("both CQs ranked at both stations", |p| {
-        lists = [A, B].map(|letter| ranked_list(p, letter, at).unwrap_or_default());
+    let what = "both CQs ranked at both stations";
+    program.called_until(what, Ft8, &[near, far], |p, periods| {
+        lists = [A, B].map(|letter| {
+            let mut of_periods = periods.iter().filter_map(|&at| ranked_list(p, letter, at));
+            of_periods.find(|list| list.len() == 2).unwrap_or_default()
+        });
         lists.iter().all(|list| list.len() == 2)
     });
     lists

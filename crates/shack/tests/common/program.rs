@@ -480,9 +480,23 @@ impl SerialPortsSeam for OnlyPort {
 /// What each period brings on the band, at the 12000 Hz of the signals; a period without audio is
 /// still. The stations' audio is made from it at the rate of the AudioEndpoint.
 #[derive(Clone, Default)]
-pub struct Band(Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>);
+pub struct Band {
+    periods: Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>,
+    /// The first of each `Calls` is not on the band, as one the decoder has lost.
+    pub first_calls_lost: Arc<AtomicBool>,
+}
 
 impl Band {
+    /// The starts of the periods that bring audio, in order.
+    pub fn periods(&self) -> Vec<i64> {
+        lock(&self.periods).keys().copied().collect()
+    }
+
+    /// The period is still again.
+    fn take_off(&self, period_start_ms: i64) {
+        lock(&self.periods).remove(&period_start_ms);
+    }
+
     /// The signals in the period that begins at this time of day.
     pub fn put(&self, period_start_ms: i64, mode: OperatingMode, signals: &[Signal]) {
         assert_eq!(period_start_ms % PERIOD_MS, 0, "a period's start");
@@ -491,14 +505,14 @@ impl Band {
             OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
         };
         let audio = signal::period(mode, signals, period_start_ms as u64);
-        lock(&self.0).insert(period_start_ms, Arc::new(audio));
+        lock(&self.periods).insert(period_start_ms, Arc::new(audio));
     }
 
     /// The sample at this time of day, in µs.
     fn sample_at(&self, us: i64) -> f32 {
         let period = us.div_euclid(PERIOD_MS * 1000) * PERIOD_MS;
         let at = ((us - period * 1000) * RATE as i64 / 1_000_000) as usize;
-        let band = lock(&self.0);
+        let band = lock(&self.periods);
         band.get(&period)
             .and_then(|audio| audio.get(at).copied())
             .unwrap_or(0.0)
@@ -515,6 +529,66 @@ impl Band {
             samples.push(sample);
         }
         samples
+    }
+}
+
+/// Another station's calls, as on the air: the same signals again in every second period, which
+/// keeps their parity, until it is answered. The clock of a test does not wait for the decoder's
+/// own thread, so on a busy PC the decoder runs of a period may be cut short or not made
+/// ('CL-007-05'), and what was on the band in that period alone is lost.
+pub struct Calls<'a> {
+    band: &'a Band,
+    mode: OperatingMode,
+    signals: &'a [Signal],
+    periods: Vec<i64>,
+}
+
+impl<'a> Calls<'a> {
+    /// How long after the end of its period a call is taken as not heard: late enough that a call
+    /// whose decoder runs keep up with the clock is never repeated.
+    pub const UNHEARD_AFTER_MS: i64 = 10_000;
+
+    /// The first call, in the period that begins then.
+    pub fn begin(
+        band: &'a Band,
+        period_start_ms: i64,
+        mode: OperatingMode,
+        signals: &'a [Signal],
+    ) -> Self {
+        if !band.first_calls_lost.load(Ordering::SeqCst) {
+            band.put(period_start_ms, mode, signals);
+        }
+        Calls {
+            band,
+            mode,
+            signals,
+            periods: vec![period_start_ms],
+        }
+    }
+
+    /// The starts of the periods called in so far, in order.
+    pub fn periods(&self) -> &[i64] {
+        &self.periods
+    }
+
+    fn last(&self) -> i64 {
+        *self.periods.last().expect("the first call")
+    }
+
+    /// Not answered yet at this time of day: calls again, once the last call is not heard.
+    pub fn unanswered(&mut self, now_ms: i64) {
+        if now_ms >= self.last() + PERIOD_MS + Self::UNHEARD_AFTER_MS {
+            let again = self.last() + 2 * PERIOD_MS;
+            self.band.put(again, self.mode, self.signals);
+            self.periods.push(again);
+        }
+    }
+
+    /// Answered at this time of day: a repetition that has not begun is not made.
+    pub fn answered(self, now_ms: i64) {
+        if self.periods.len() > 1 && now_ms < self.last() {
+            self.band.take_off(self.last());
+        }
     }
 }
 
@@ -2223,6 +2297,28 @@ impl TestProgram {
         }
     }
 
+    /// Another station gives these signals from the next period on ('Calls'), and the clock goes on
+    /// until `holds`, which is given the starts of the periods called in so far.
+    #[track_caller]
+    pub fn called_until(
+        &self,
+        what: &str,
+        mode: OperatingMode,
+        signals: &[Signal],
+        mut holds: impl FnMut(&Self, &[i64]) -> bool,
+    ) {
+        let next = self.period_start() + PERIOD_MS;
+        let mut calls = Calls::begin(&self.band, next, mode, signals);
+        self.run_until(what, |p| {
+            let answered = holds(p, calls.periods());
+            if !answered {
+                calls.unanswered(p.clock.now());
+            }
+            answered
+        });
+        calls.answered(self.clock.now());
+    }
+
     /// The start of the period the clock stands in.
     pub fn period_start(&self) -> i64 {
         self.clock.now().div_euclid(PERIOD_MS) * PERIOD_MS
@@ -2685,19 +2781,30 @@ impl TestProgram {
     /// send.
     pub fn qso_started(&self, letter: StationLetter) {
         self.calls_cq_on_air(letter);
-        let reply_period = self.period_start() + PERIOD_MS;
         let reply = format!("{CALLSIGN} {OTHER} {OTHER_GRID}");
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        self.band.put(
-            reply_period,
-            mode,
-            &[signal::signal(&reply, 1200.0).snr(-5.0)],
-        );
+        let reply = [signal::signal(&reply, 1200.0).snr(-5.0)];
         let ours = format!("{OTHER} {CALLSIGN}");
-        self.run_until("the QSO started", |p| {
+        self.called_until("the QSO started", mode, &reply, |p, _| {
             p.message_to_send(letter)
                 .is_some_and(|m| m.starts_with(&ours))
         });
+    }
+
+    /// The clock goes on until a message that `is_it` is on the air. A reply decoded late finds
+    /// the station's message before it on the air again: that one is not awaited.
+    #[track_caller]
+    pub fn on_air_with(&self, letter: StationLetter, what: &str, is_it: impl Fn(&str) -> bool) {
+        self.run_until(what, |p| {
+            p.on_air(letter) && p.sent(letter).last().is_some_and(|m| is_it(m))
+        });
+    }
+
+    /// The clock goes on until our report to OTHER is on the air, in a QSO of `qso_started`.
+    #[track_caller]
+    pub fn report_on_air(&self, letter: StationLetter) {
+        let ours = format!("{OTHER} {CALLSIGN}");
+        self.on_air_with(letter, "our report on the air", |m| m.starts_with(&ours));
     }
 
     /// A QSO with OTHER from our CQ to its end.
@@ -2710,22 +2817,18 @@ impl TestProgram {
     /// OTHER gives its 73, and the QSO is logged.
     pub fn qso_goes_to_its_end(&self, letter: StationLetter) {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        self.run_until("our report on the air", |p| p.on_air(letter));
-        let at = self.period_start() + PERIOD_MS;
+        self.report_on_air(letter);
         let report = format!("{CALLSIGN} {OTHER} R-10");
-        self.band
-            .put(at, mode, &[signal::signal(&report, 1200.0).snr(-5.0)]);
+        let report = [signal::signal(&report, 1200.0).snr(-5.0)];
         // Tx4: RRR in a new FT8 QSO, RR73 in FT4 ('CL-010-12').
-        self.run_until("our Tx4", |p| {
-            p.message_to_send(letter)
-                .is_some_and(|m| m.ends_with(" RRR") || m.ends_with(" RR73"))
+        let is_tx4 = |m: &str| m.ends_with(" RRR") || m.ends_with(" RR73");
+        self.called_until("our Tx4", mode, &report, |p, _| {
+            p.message_to_send(letter).is_some_and(|m| is_tx4(&m))
         });
-        self.run_until("our Tx4 on the air", |p| p.on_air(letter));
-        let at = self.period_start() + PERIOD_MS;
+        self.on_air_with(letter, "our Tx4 on the air", is_tx4);
         let end = format!("{CALLSIGN} {OTHER} 73");
-        self.band
-            .put(at, mode, &[signal::signal(&end, 1200.0).snr(-5.0)]);
-        self.run_until("the QSO ended", |p| {
+        let end = [signal::signal(&end, 1200.0).snr(-5.0)];
+        self.called_until("the QSO ended", mode, &end, |p, _| {
             p.message_to_send(letter).is_none() && !p.on_air(letter)
         });
     }
@@ -2734,16 +2837,14 @@ impl TestProgram {
         self.station_act(letter, StationAct::HaltQso(HaltQSO))
     }
 
-    /// OTHER calls CQ in the next period, and the clock goes on until the station ranks it; the
-    /// RankedMessage as an act names it.
+    /// OTHER calls CQ from the next period on, and the clock goes on until the station ranks it;
+    /// the RankedMessage as an act names it.
     pub fn hears_cq(&self, letter: StationLetter) -> RankedMessageRef {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        let at = self.period_start() + PERIOD_MS;
         let cq = format!("CQ {OTHER} {OTHER_GRID}");
-        self.band
-            .put(at, mode, &[signal::signal(&cq, 1200.0).snr(-5.0)]);
+        let signals = [signal::signal(&cq, 1200.0).snr(-5.0)];
         let mut found = None;
-        self.run_until("OTHER's CQ ranked", |p| {
+        self.called_until("OTHER's CQ ranked", mode, &signals, |p, _| {
             found = p.ranked(letter, &cq);
             found.is_some()
         });

@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FileMoves, FileToFetch, FlexStandIn, Happened, Keepings, OnlyPort,
-    Record, TestAudio, TestDownload, TestFileMove, TestPace, TestStorage, WrittenDown,
+    self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Happened, Keepings, OnlyPort,
+    RadioSetup, Record, Start, TestAudio, TestDownload, TestFileMove, TestPace, TestProgram,
+    TestStorage, WrittenDown, PERIOD_MS,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -593,6 +594,61 @@ fn the_band_gives_its_period_at_the_rate_of_the_audio_endpoint() {
     );
     let mut other = AudioInputSeam::open(&mut audio, "{another}");
     assert_eq!(other.events(), vec![AudioInputEvent::Missing]);
+}
+
+#[test]
+fn a_call_not_answered_comes_again_in_every_second_period() {
+    const AGAIN: i64 = PERIOD_MS + Calls::UNHEARD_AFTER_MS;
+    let band = Band::default();
+    let cq = [signal::signal("CQ W9XYZ EN37", 1200.0)];
+    let mut calls = Calls::begin(&band, T0, OperatingMode::Ft8, &cq);
+    calls.unanswered(T0 + AGAIN - 1);
+    assert_eq!(band.periods(), [T0], "the first may still be heard");
+    calls.unanswered(T0 + AGAIN);
+    let second = T0 + 2 * PERIOD_MS;
+    assert_eq!(band.periods(), [T0, second]);
+    calls.unanswered(second + AGAIN - 1);
+    assert_eq!(calls.periods(), [T0, second], "once for each call unheard");
+    calls.unanswered(second + AGAIN);
+    let third = second + 2 * PERIOD_MS;
+    assert_eq!(calls.periods(), [T0, second, third]);
+    calls.answered(third - 1);
+    assert_eq!(band.periods(), [T0, second], "the third had not begun");
+}
+
+#[test]
+fn an_answered_call_stays_on_the_band_once_it_has_begun_and_the_first_always() {
+    let band = Band::default();
+    let cq = [signal::signal("CQ W9XYZ EN37", 1200.0)];
+    Calls::begin(&band, T0, OperatingMode::Ft8, &cq).answered(T0 - 1);
+    assert_eq!(band.periods(), [T0]);
+    let mut calls = Calls::begin(&band, T0, OperatingMode::Ft8, &cq);
+    let second = T0 + 2 * PERIOD_MS;
+    calls.unanswered(second);
+    calls.answered(second);
+    assert_eq!(band.periods(), [T0, second]);
+}
+
+/// The first of OTHER's calls at each step of the QSO is lost, and the next one is decoded: our
+/// station repeats its message meanwhile, and the QSO goes to its end.
+#[test]
+fn a_qso_whose_first_calls_are_lost_goes_to_its_end_by_the_next_ones() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let program = TestProgram::start_active(&start);
+    program
+        .band
+        .first_calls_lost
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    program.qso_completed(A);
+    program.run_until("the QSO logged", |p| p.logged(A));
+    let sent = program.sent(A);
+    let times = |is_it: &dyn Fn(&str) -> bool| sent.iter().filter(|m| is_it(m)).count();
+    assert!(times(&|m| m.starts_with("CQ ")) >= 2, "{sent:?}");
+    assert!(times(&|m| m.ends_with(" RRR")) >= 2, "{sent:?}");
+    let to_other = format!("{} {}", program::OTHER, program::CALLSIGN);
+    let is_report = |m: &str| m.starts_with(&to_other) && !m.ends_with(" RRR");
+    assert!(times(&is_report) >= 2, "{sent:?}");
 }
 
 #[test]
