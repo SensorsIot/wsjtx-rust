@@ -336,7 +336,7 @@ fn file_of_form_1_that_cannot_be_converted_cannot_be_used_and_its_next_change_le
     }
 }
 
-// Factor: keptForm=earlier, another program holds the file at the start and no longer at its change
+// Factor: keptForm=earlier, another program holds the file at the start but not at its change
 // Proves: TC-022-014-E
 #[test]
 fn file_of_form_1_that_could_not_be_read_at_the_start_gets_no_copy_once_it_can() {

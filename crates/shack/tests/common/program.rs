@@ -1350,7 +1350,7 @@ pub enum FileMoves {
 }
 
 /// The moves of the PC, with the end the test gives them. The program that ends is a panic of its
-/// thread: nothing of it runs any more, and its files stand as it left them.
+/// thread: nothing of it runs, and its files stand as it left them.
 pub struct TestFileMove {
     moves: FileMoves,
     asked: usize,
