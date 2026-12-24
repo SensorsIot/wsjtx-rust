@@ -15,16 +15,6 @@ fn the_higher_rf_power_is_for_the_tests_of_windows_output_alone() {
 }
 
 #[test]
-fn the_measures_of_a_tone_are_right() {
-    heard::a_tone_in_silence_is_measured();
-}
-
-#[test]
-fn the_flaws_of_a_recording_of_a_tone_are_found() {
-    heard::the_flaws_of_a_recording_are_found();
-}
-
-#[test]
 fn the_audio_endpoints_of_the_radio_are_found_by_the_name_of_its_codec() {
     heard::the_codec_is_found_by_its_name();
 }

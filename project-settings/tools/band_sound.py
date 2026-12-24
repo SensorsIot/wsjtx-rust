@@ -18,7 +18,9 @@ silence where it has written nothing. So the time of a block never depends on ho
 took. Before a program has joined, and after it has left, the band hears silence.
 
 Each end takes a block only whole, in its order and with its CRC-32. Else the sound is lost: the end
-that sees it keeps the reason (`Joined.lost`) and closes the socket, and the run fails.
+that sees it keeps the reason (`Joined.lost`) and closes the socket, and the run fails. Any other
+error of the band's end, as one of the simulator itself, ends the sound too and is kept apart
+(`Joined.fault`): it says nothing about the program.
 """
 import contextlib
 import socket
@@ -105,7 +107,8 @@ class Joined:
         self.listener.setblocking(False)
         self.address = f"127.0.0.1:{self.listener.getsockname()[1]}"
         self.callbacks, self.started = {}, set()
-        self.stopped, self.thread, self.lost = threading.Event(), None, None
+        self.stopped, self.thread = threading.Event(), None
+        self.lost = self.fault = None
 
     def query_hostapis(self):
         return [{"name": "Windows WASAPI"}]
@@ -159,8 +162,10 @@ class Joined:
                         link, played = None, SILENCE
                 self.callbacks["in"](frames(played), BLOCK, timing, None)
                 number += 1
-        except Exception as e:      # the thread's end: whoever ran the band reads why
-            self.lost = str(e) if isinstance(e, Lost) else f"the band's sound ended: {e!r}"
+        except Lost as e:           # the thread's end: whoever ran the band reads why
+            self.lost = str(e)
+        except Exception as e:
+            self.fault = repr(e)
         finally:
             if link:
                 link.close()

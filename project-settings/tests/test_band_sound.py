@@ -1,12 +1,13 @@
 """project-settings/tools/band_sound.py, the band's end of the TestConnector: the samples arrive the
-same and in their order both ways, silence is there where no program is, and a block that is lost
-on the way ends the sound.
+same and in their order both ways, silence is there where no program is, a block that is lost on the
+way ends the sound, and so does an error of the simulator, which is no loss.
 
 Each end finds a loss in what it receives. Here a stand-in of the program on 127.0.0.1 gives the
 band wrong blocks; that the program finds wrong blocks of the band is proven in
 crates/shack/tests/fakes.rs. The band is two callbacks. No simulator, sound device or numpy.
 """
 import array
+import contextlib
 import importlib.util
 import socket
 import struct
@@ -232,7 +233,24 @@ class BandSound(unittest.TestCase):
             _, number, _ = program.takes()
             self.until("the loss", lambda: joined.lost is not None)
         self.assertIn(f"gave no block {number}", joined.lost)
+        self.assertIsNone(joined.fault)
         self.assertEqual(len(self.heard), number)
+
+    def test_an_error_of_the_simulators_callback_is_a_fault_and_no_loss(self):
+        for way in ("in", "out"):
+            with self.subTest(way=way):
+                self.played, self.heard, self.due = [], [], []
+                joined = self.starts()
+                program = self.joins(joined)
+                program.answers()
+                joined.callbacks[way] = mock.Mock(side_effect=RuntimeError("no band"))
+                with contextlib.suppress(EOFError, ConnectionError):
+                    while True:
+                        program.answers()
+                joined.thread.join(HANGS)
+                self.assertFalse(joined.thread.is_alive())
+                self.assertIn("no band", joined.fault)
+                self.assertIsNone(joined.lost)
 
 
 if __name__ == "__main__":

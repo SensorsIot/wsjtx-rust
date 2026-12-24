@@ -1,7 +1,8 @@
 """project-settings/tools/band_simulator.py, the FT-8 Band Simulator around a suite's tests: each
 test runs with the band in its mode, the band is stopped after each run, also after an error, a
 band that cannot be prepared makes the run INCONCLUSIVE (77), a test that fails stays a FAIL, and
-a loss in the band's sound fails a run whose tests passed.
+a loss in the band's sound fails a run whose tests passed, and an error of the simulator in its
+sound makes the run INCONCLUSIVE.
 
 The test programs are Python scripts that list and run nothing; a stand-in of the band simulator's
 module records the calls, and settings files stand in a temporary folder. The run through cargo's
@@ -65,10 +66,12 @@ def python(code):
 class Band:
     """A stand-in of the simulator's module band_runtime and of its one band: records each call.
     `stations` is the frequency of each station by its call; `takes` is what becomes of the
-    stations given back to it; `lost` is why its sound is lost."""
+    stations given back to it; `lost` is why its sound is lost, `fault` its own error in it."""
 
-    def __init__(self, events=(), stations=None, takes=lambda stations: stations, lost=None, starts=True):
-        self.calls, self.records, self.takes, self.lost, self.starts = [], list(events), takes, lost, starts
+    def __init__(self, events=(), stations=None, takes=lambda stations: stations, lost=None, fault=None,
+                 starts=True):
+        self.calls, self.records, self.takes, self.starts = [], list(events), takes, starts
+        self.lost, self.fault = lost, fault
         self.stations = [{"call": c, "frequency_hz": f} for c, f in (stations or {}).items()]
 
     def BandRuntime(self, root, audio):     # noqa: N802 (the simulator's name)
@@ -93,7 +96,7 @@ class Band:
 
     def stop(self):
         self.calls.append(("stop", None))
-        self.audio.lost = self.lost
+        self.audio.lost, self.audio.fault = self.lost, self.fault
 
     def close(self):
         self.calls.append(("close", None))
@@ -198,6 +201,17 @@ class Runner(unittest.TestCase):
             self.assertEqual(self.run_with(Band(lost="block 7 came changed"), self.argv([FT8])), 1)
         self.assertEqual(said.read_text().splitlines(), [f"failed: {sys.executable} exit 1"])
         self.assertIn("block 7 came changed", err.getvalue())
+
+    # The program loses the band's sound with it, so its tests may fail for no fault of their own.
+    def test_an_error_of_the_simulator_in_its_sound_makes_passed_and_failed_tests_inconclusive(self):
+        said = Path(self.dir.name) / "report.txt"
+        for name in (FT8, FT8 + "_fails"):
+            with self.subTest(name=name), mock.patch.dict(os.environ, {tool.REPORT: str(said)}):
+                band = Band(fault="RuntimeError('no band')")
+                with self.assertRaisesRegex(tool.Unprepared, "the sound of the band in FT8.*no band"):
+                    self.run_with(band, self.argv([name]))
+                self.assertEqual(band.names(), RUN)
+        self.assertFalse(said.exists(), "no test program is reported as failed")
 
     def test_a_band_that_does_not_start_leaves_the_tests_unrun_and_is_closed(self):
         band = Band(starts=False)

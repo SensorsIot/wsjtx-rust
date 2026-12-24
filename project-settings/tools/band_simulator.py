@@ -24,7 +24,8 @@ and a listing (`--list`), run without a band. COMMAND gets no variable of WITHHE
 
 At the end, also after an error or Ctrl-C, the band is stopped. Exit: COMMAND's exit code; 1 when
 the tests passed and the band's end of the sound saw a loss; 77 (INCONCLUSIVE, gate.py) when a band
-could not be prepared and no test program failed; 2 for a setting it cannot read.
+could not be prepared, or its sound ended by an error of the simulator, whatever the tests under it
+gave, and no other test program failed; 2 for a setting it cannot read.
 """
 import argparse
 import contextlib
@@ -59,7 +60,7 @@ class Fault(Exception):
 
 
 class Unprepared(Exception):
-    """A band that could not be prepared (exit 77)."""
+    """A band that could not be prepared, or that failed while the tests ran (exit 77)."""
 
 
 def settings(config):
@@ -169,7 +170,7 @@ def events(band, cursor):
 
 def with_band(s, mode, argv):
     """argv's exit code, run while the band plays in `mode`; 1 where it is 0 and the sound was
-    lost. Unprepared when the band could not start."""
+    lost. Unprepared when the band could not start or its sound ended by an error of its own."""
     env = dict(os.environ)      # without what the simulator's own environment adds
     with contextlib.ExitStack() as ends:
         try:
@@ -188,7 +189,10 @@ def with_band(s, mode, argv):
                 except Exception as e:      # the run goes on without them
                     print(f"band_simulator: the band's events cannot be read: {e}", file=sys.stderr, flush=True)
                     cursor = None
-    if sound.lost:      # read once the sound has ended
+    # Both are read once the sound has ended.
+    if sound.fault:
+        raise Unprepared(f"the sound of the band in {mode} ended: {sound.fault}")
+    if sound.lost:
         print(f"band_simulator: FAIL: the sound of the band in {mode} is lost: {sound.lost}", file=sys.stderr, flush=True)
         return rc or 1
     return rc

@@ -23,8 +23,8 @@ use common::shack::sound::{Opens, FLOAT_STEREO};
 use common::shack::{working_frequency, Event, Setup, World, A, DIAL_20M_FT4, DIAL_20M_FT8};
 use common::{civ, ends, on_the_radio, until_linked, Log};
 use wsjt_rust_radiocontroller::{
-    AudioCondition, AudioOutputState, HamlibAnswer, HamlibExchange, Meter, RadioControllerSeams,
-    RadioNotReady, WindowsAudio,
+    AudioCondition, AudioInputEvent, AudioOutputState, HamlibAnswer, HamlibExchange, Meter,
+    RadioControllerSeams, RadioNotReady, WindowsAudio,
 };
 use wsjt_rust_settings::AudioDirection::{Input, Output};
 use wsjt_rust_settings::OperatingMode::Ft8;
@@ -253,8 +253,8 @@ fn a_tone_to_the_output_named_by_its_id_gives_output_power_and_ends_on_time() {
     }
 }
 
-/// The shack of the test with TestFakes, its radio on the first dial, its output opened and no
-/// receive audio.
+/// The shack of the test with TestFakes, its radio on the first dial, its input and its output
+/// opened, and no receive audio.
 fn without_a_radio() -> World {
     let codec = Codec {
         input: "the codec's input".into(),
@@ -267,6 +267,7 @@ fn without_a_radio() -> World {
     w.in_service();
     until_it_opens(&mut w);
     assert_eq!(w.output.held(), [codec.output.as_str()], "it opens");
+    w.input.gives(AudioInputEvent::Opened(FLOAT_STEREO));
     w.output
         .last(|s| s.state = AudioOutputState::Open(FLOAT_STEREO));
     w.until_ready();

@@ -109,7 +109,8 @@ The simulators of this project:
   block lost on the way fails the run; no test with a simulator opens a sound device. The
   tools' paths and ports stand in `simulator_runs:` of
   `project-settings/config.yaml`. The tests open COM4 alone: no variable of the real IC-7300
-  reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
+  reaches them. A simulator a tool cannot prepare, or an error of the band simulator in its sound,
+  makes the run INCONCLUSIVE.
 - Windows' sound is tested on the USB Audio CODEC of the real IC-7300, by the TestSuite
   `hamlib-ic7300`: `gate.py --suite hamlib-ic7300 --device IC-7300`. Its tests carry no TestTag.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
