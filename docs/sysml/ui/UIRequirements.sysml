@@ -32,7 +32,8 @@ package WsjtRustUIRequirements {
              bandRefusal (bandChoicePort) in words as the slice twin gives it, also when it is the
              same as before, following its changes, and is empty while it is absent. bandRefusal
              comes on the socket: until the new value is there the line can still show the one
-             before.
+             before. Once the page's new socket opens, the line is empty of bandRefusal until the
+             next such answer to a ChooseBand given there, also while bandRefusal still stands.
              Every text a UI shows, the messages of the operator link's refusals ('CL-003-12')
              among them, that speaks of the program as what the page is linked to, what answers
              it, its build or its start calls it the server, as does the text that asks the

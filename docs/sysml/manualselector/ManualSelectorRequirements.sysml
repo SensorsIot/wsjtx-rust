@@ -20,9 +20,8 @@ package WsjtRustManualSelectorRequirements {
              of several that come meanwhile it holds the last. A StationChosen whose message names
              no station ('CL-010-01') is not held then, since the QSO would start nothing with
              it, and a start already held stays. An emergency halt of the station
-             (emergencyHaltCause becomes present, 'CL-008-20') drops the start held. One given on
-             while the station's slice is not live is gone ('CL-111-02'). The manual selector
-             gives no HaltQSO.
+             (emergencyHaltCause becomes present, 'CL-008-20') drops the start held. The manual
+             selector gives no HaltQSO.
              waitingStart is the start held, with the callsign of the station to call and without
              one for a CQ, and is absent while none is held; the controls show it (manualCQPort).
              A StationChosen or a StartCQ that begins nothing is answered at once with one
@@ -32,11 +31,12 @@ package WsjtRustManualSelectorRequirements {
              a choice that begins a QSO or a CQ, one that is held, one answered with NotForStation
              or a StartCQ while the QSO calls CQ.
              heldStartRefused (manualCQPort) is the held start the QSO refused when it was given
-             on, with the callsign of the station to call, absent for a CQ, and the reason. It is
-             present from that refusal until the next StationChosen or StartCQ the manual selector
-             gets, whatever becomes of that one, and so never together with waitingStart. An
-             emergency halt that drops a held start gives none, and a new manual selector has
-             none.
+             on, with the callsign of the station to call, absent for a CQ, and the reason. So a
+             held start given on while the station's slice is not live is gone ('CL-111-02') and
+             shown here with sliceNotLive. heldStartRefused is present from that refusal until the
+             next StationChosen or StartCQ the manual selector gets, whatever becomes of that one,
+             and so never together with waitingStart. An emergency halt that drops a held start
+             gives none, and a new manual selector has none.
              A CQ that is not for the station: a StationChosen whose RankedMessage is grey
              ('CL-039-03') is given on only with cqDirectiveConfirmed true. Without it the manual
              selector starts nothing and answers NotForStation with that StationChosen over the

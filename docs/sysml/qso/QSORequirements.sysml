@@ -952,9 +952,14 @@ package WsjtRustQSORequirements {
              the shack's own callsign or one the shack log's record does not allow (CL-010-01),
              or that the Hound does not take (CL-024-04); noQSOExchange under fieldDay or rtty
              without a qsoExchange or with one that is none of the activity's forms;
-             contestSerialTooHigh with a contest serial above what the activity's message carries
-             (CL-010-12); callsignsNotSendable at every other start whose messages cannot be made,
-             as with both callsigns nonstandard. houndCallsNoCQ and stationNotCallable cannot both
+             contestSerialTooHigh only where a message of the QSO carries the contest serial, under
+             euVHF and under rtty with the qsoExchange DX or #, and the serial is above what that
+             message can carry (CL-010-12), also when the start's first message is one without it;
+             callsignsNotSendable at every other CallStation whose messages cannot be made, as
+             with both callsigns nonstandard, and at every other StartCQ when the activity's
+             messages could be made to no station that could answer: under euVHF a shack's
+             callsign of 11 characters starts the CQ, since a short callsign can answer it.
+             houndCallsNoCQ and stationNotCallable cannot both
              apply, nor can noQSOExchange and contestSerialTooHigh.
              A CallStation that begins nothing while the QSO calls CQ is answered so too, and the
              CQ goes on. No StartRefused answers a start that begins, a StartCQ that comes while
