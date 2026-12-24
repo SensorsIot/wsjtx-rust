@@ -1,6 +1,7 @@
 //! TC-010-014 "The OtherStation's other QSO". Base run: the other station sends a signal report to
 //! another callsign, which stands in the message, and stays busy; no Hound. busyWith is read after
-//! the PeriodDecoded of the period of his messages, which the Bench gives after them.
+//! the PeriodDecoded of the period of his messages, which the Bench gives after them. The controls
+//! are given busyWith, whom he works, and otherCallsign, his own callsign.
 
 mod common;
 
@@ -8,11 +9,22 @@ use common::*;
 use wsjt_rust_bandpicture::DecodedMessage;
 use wsjt_rust_qso::busy_other_station_limits::FREE_TEXT_HZ;
 
+/// The controls are given his own callsign, HIS, and this one as whom he works.
+#[track_caller]
+fn assert_busy_with(b: &Bench, with: Option<&str>, what: &str) {
+    let own = b.other();
+    assert_eq!(
+        (own.as_deref(), b.qso.busy_with()),
+        (Some(HIS), with),
+        "{what}"
+    );
+}
+
 /// A QSO whose other station is busy with OTHER.
 fn busy() -> Bench {
     let mut b = Bench::in_state(State::Replying);
     b.hear(standard(OTHER, HIS, "-12"));
-    assert_eq!(b.qso.busy_with(), Some(OTHER));
+    assert_busy_with(&b, Some(OTHER), "the QSO of the test");
     b
 }
 
@@ -21,17 +33,18 @@ fn busy() -> Bench {
 fn he_is_busy_with_the_callsign_he_sends_a_report_to_and_the_qso_goes_on() {
     let mut b = Bench::in_state(State::Replying);
     let text = b.text();
-    assert_eq!(b.qso.busy_with(), None, "at the start");
+    assert_busy_with(&b, None, "at the start");
     b.hear(standard(OTHER, HIS, "-12"));
-    assert_eq!(b.qso.busy_with(), Some(OTHER));
+    assert_busy_with(&b, Some(OTHER), "after his report to OTHER");
     assert!(b.active());
     assert_eq!((b.text(), b.step()), (text, 1));
     b.to(b.now() + 5 * MINUTE_MS);
-    assert_eq!(b.qso.busy_with(), Some(OTHER), "however long he is silent");
+    assert_busy_with(&b, Some(OTHER), "however long he is silent");
     b.hear(standard("G4ABC", HIS, "R-10"));
-    assert_eq!(b.qso.busy_with(), Some("G4ABC"), "a further station");
+    assert_busy_with(&b, Some("G4ABC"), "a further station");
     b.halt();
     assert_eq!(b.qso.busy_with(), None, "it ends with the QSO");
+    assert_eq!(b.other(), None, "it ends with the QSO");
 }
 
 // Factor: ender=stillBusy; each message that shows him busy, from the requirement
@@ -48,7 +61,7 @@ fn each_exchange_with_another_callsign_shows_him_busy() {
         let text = message.content.clone();
         let mut b = Bench::in_state(State::Replying);
         b.hear(message);
-        assert_eq!(b.qso.busy_with(), Some(OTHER), "{text}");
+        assert_busy_with(&b, Some(OTHER), &text);
     }
     // A hashed callsign that is not the shack's is another; it stands as decoded.
     let mut b = Bench::in_state(State::Replying);
@@ -94,7 +107,7 @@ fn his_last_message_to_another_his_cq_his_free_text_or_a_message_to_the_shack_en
         let text = message.content.clone();
         let mut b = busy();
         b.hear(message);
-        assert_eq!(b.qso.busy_with(), None, "{text}");
+        assert_busy_with(&b, None, &text);
         assert!(b.active());
     }
 }
@@ -107,6 +120,7 @@ fn one_period(messages: [DecodedMessage; 2]) -> [Option<String>; 2] {
         let period = b.next_period(Even);
         b.hear_all(period, messages.to_vec());
         assert!(b.active());
+        assert_eq!(b.other().as_deref(), Some(HIS));
         b.qso.busy_with().map(String::from)
     })
 }
@@ -168,7 +182,7 @@ fn a_free_text_ends_it_only_near_his_last_message_and_in_his_parity() {
 fn an_unresolved_hash_is_another_callsign_shown_as_such() {
     let mut b = Bench::in_state(State::Replying);
     b.hear(standard("<...>", HIS, "-12"));
-    assert_eq!(b.qso.busy_with(), Some("<...>"));
+    assert_busy_with(&b, Some("<...>"), "an unresolved hash");
 }
 
 // Factor: activity=hound
@@ -179,7 +193,7 @@ fn a_fox_is_never_busy_under_the_hound() {
     b.call(his_cq());
     b.hear(standard(OTHER, HIS, "-12"));
     assert!(b.active());
-    assert_eq!(b.qso.busy_with(), None);
+    assert_busy_with(&b, None, "the Fox");
 }
 
 // Factor: ender=stillBusy; no QSO with an other station, from the requirement
@@ -189,5 +203,6 @@ fn nobody_is_busy_without_an_other_station() {
     for mut b in [Bench::new(), Bench::in_state(State::Calling)] {
         b.hear(standard(OTHER, HIS, "-12"));
         assert_eq!(b.qso.busy_with(), None);
+        assert_eq!(b.other(), None);
     }
 }
