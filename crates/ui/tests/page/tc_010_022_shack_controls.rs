@@ -314,6 +314,8 @@ fn a_missing_audio_input_shows_in_words_and_not_as_its_name() {
     let name = "audio_input_missing";
     let reason = in_words(&mut page, "radio_not_ready", name);
     assert!(!reason.trim().is_empty());
+    // A literal without words of its own shows as its name with spaces for the underscores.
+    assert_ne!(reason.trim().replace(' ', "_"), name, "no words of its own");
     assert_shack_entry(&mut page, "radio_not_ready", &[&reason]);
     let text = page.shown_text(&shack_entry("radio_not_ready"));
     assert!(!text.contains(name), "{text}");
