@@ -212,15 +212,15 @@ export function keepRows(place, members, keyOf, build) {
 }
 
 /** Keeps a field of text of a setting: it shows its owner's value, and gives a text typed once, with
- * Enter or, where Enter was not pressed on it, when the operator leaves it. Left, it shows the owner's
+ * Enter or, where Enter was not pressed on it, when the operator leaves it, as the browser's own
+ * event change comes. Left, it shows the owner's
  * value again ('CL-227-01').
  * @param {HTMLInputElement} input `wsjtRustTyped` says whether a text typed in it is not given yet
  * @param {() => string} own the text of its owner's value
- * @param {(text: string, isEntered: boolean) => void} give
+ * @param {(text: string) => void} give
  * @returns {() => void} shows the owner's value as it is now */
 export function keepField(input, own, give) {
   let last;
-  let isEntered = false;
   const show = () => {
     const text = own();
     // A text given with Enter stays until its owner gives another value or the field is left.
@@ -233,16 +233,12 @@ export function keepField(input, own, give) {
   input.addEventListener("input", () => {
     input.wsjtRustTyped = true;
   });
-  input.addEventListener("keydown", (event) => {
-    isEntered = event.key === "Enter";
-  });
   input.addEventListener("change", () => {
     input.wsjtRustTyped = false;
-    give(input.value.trim(), isEntered);
+    give(input.value.trim());
   });
   input.addEventListener("blur", () => {
     input.wsjtRustTyped = false;
-    isEntered = false;
     last = undefined;
     show();
   });
@@ -277,8 +273,8 @@ export function countPresses(document) {
  * @param {string} [with_.station]
  * @param {string} [with_.title] the heading of one with a close control; none for a question
  * @param {boolean} [with_.question] it asks the operator something
- * @param {() => void} [with_.closing] called before it closes, once its field has been left; it is
- *   not open any more then
+ * @param {() => void} [with_.closing] called as it closes, once its field has been left; isOpen is
+ *   false from the leaving on
  * @param {HTMLElement} [with_.halt] an Emergency halt of its own ('CL-037-03')
  * @param {Node[]} content
  * @returns {{element: HTMLElement, close(): void, isOpen(): boolean}} */
