@@ -525,7 +525,7 @@ package WsjtRustShackRequirements {
              At every change, not only at the end, the owner of a kept value gives it to the
              settings, which keep it whole and durably before they answer ('CL-005-02',
              'CL-039-01'). A change the settings fail ('CL-005-02', 'CL-005-01', 'CL-005-24') is
-             not kept, and the state kept is the one before it.
+             not kept, and the state kept is the one before it, but for what 'CL-005-02' excepts.
              Each kept value is given as 'CL-005-07' names its sender: a station's
              StationRecord, the slice count the radio controller lowers and the levels and output
              powers of the transmitter twin are a part's own request, which passes 'CL-119-09';

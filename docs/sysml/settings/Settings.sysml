@@ -1041,7 +1041,8 @@ package WsjtRustSettings {
     }
 
     item def SettingsFailed {
-        doc /* A request the settings could not carry out; it changed nothing. */
+        doc /* A request the settings could not carry out; it changed nothing, but for what
+               'CL-005-02' excepts. */
         ref item request : SettingsRequest;
         attribute reason : SettingsFailure;
         attribute detail : String[0..1] {
