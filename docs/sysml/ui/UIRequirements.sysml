@@ -388,8 +388,10 @@ package WsjtRustUIRequirements {
                 + "Show OTP messages and the verification line (MainWindow, ShowOTP)";
         }
         @DiffersFromSource {
-            what = "WSJT-X keeps a running list in Band Activity; Band Activity shows the latest "
-                + "period of each parity, each in ranking's order, the rule of 'CL-057-03'.";
+            what = "WSJT-X keeps a running list in Band Activity, also at a change of the band "
+                + "unless its setting to erase the decode windows then is on; Band Activity shows "
+                + "the latest period of each parity, each in ranking's order, and begins empty at "
+                + "each change of the band or OperatingMode, the rule of 'CL-057-03'.";
         }
         @BuildStatus { build = BuildProgress::built; }
     }

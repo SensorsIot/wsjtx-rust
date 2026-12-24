@@ -87,9 +87,11 @@ package WsjtRustRadioControllerRequirements {
              done (CL-013-02), and on a radio through CAT when the first poll of the link has
              ended: every value kept has been read, and each that differs has been set back
              (CL-044-10). A value the radio does not take does not hold it back; its fault
-             refuses the transmitter (valueNotSetBack, CL-009-09). sliceLive becomes false at a
-             change of the radio settings, at the shack's end, when the radio controller closes
-             the slice, when the slice is lost and when a close does not end.
+             refuses the transmitter (valueNotSetBack, CL-009-09). sliceLive becomes false
+             when the radio controller closes the slice, when the slice is lost, when a close does
+             not end and, only while the link is there, at a change of the radio settings and at
+             the shack's end; while the link is missing then, it stays as it was, also on the new
+             link before its first poll.
              A slice of the shack that the radio has lost and the radio controller did not
              close is lost from outside (closed in SmartSDR, a restart of the radio): its slice
              twin has none attached, and slicesLost holds its letter until the operator has
@@ -2042,7 +2044,10 @@ package WsjtRustRadioControllerRequirements {
              On a FlexRadio each slice of the shack is opened and brought to that dial frequency
              in the session's setup, before it is live (CL-013-02, steps 7, 11 and 12). On a radio
              over CAT the first poll of the new link sets the dial to it (CL-044-10), and the
-             slice is live only after that poll (CL-008-04). A dial the
+             slice is live only after that poll (CL-008-04). The one exception is a slice that
+             stayed live while the link was missing (CL-008-04): it stays live on the new link,
+             and the first poll, on a FlexRadio the setup, gives the radio the dial all the same.
+             A dial the
              radio had before is set back as any difference. Giving the dial keys nothing
              ('CL-005-09'). */
         require 'CL-008-11' { in :>> sliceTwin = sliceTwin; }
