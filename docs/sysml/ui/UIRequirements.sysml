@@ -1050,7 +1050,7 @@ package WsjtRustUIRequirements {
              While a typed change has not been given, a close or a reload of the window brings
              the browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
-             transmitter twin gives them; a level or a power changed gives it SetTxLevel or
+             transmitter twin gives them; a level or a power changed gives it SetAudioDrive or
              SetTxPower. The display settings count for every StationUI; the operating
              strategies and the contests' keys are edited in the editor of CL-097-12. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }

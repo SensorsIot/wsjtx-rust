@@ -292,7 +292,7 @@ package WsjtRustSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -499,7 +499,7 @@ package WsjtRustSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
@@ -603,8 +603,8 @@ package WsjtRustSettingsRequirements {
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
              is named, 'CL-044-15'), of catPlace (where the radio through CAT answered,
              'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'), and of
-             keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the transmitter
-             twin's); over stationSettings a station's UpdateEntry of stationRecords,
+             keptAudioDrives, keptTuneLevels, keptTxPowers and keptCommonAudioDrive (the
+             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords,
              its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
              qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
              shackLogSettings none, since they flow one way. A part's own request carries no
