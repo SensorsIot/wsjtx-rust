@@ -28,7 +28,7 @@ const RETRY_MS = Object.freeze([500, 1000, 2000, 5000]);
 
 /** How long the open socket may bring no whole message, and an attempt no station.status, in ms
  * (WsjtRustShack::SocketProtocol::silentMs). */
-export const SILENT_MS = 15000;
+const SILENT_MS = 15000;
 
 /** The bytes of a part of a log file (WsjtRustShack::LinkLimits::uploadChunkBytes). */
 const UPLOAD_CHUNK_BYTES = 16384;

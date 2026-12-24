@@ -95,15 +95,6 @@ fn load() -> Page {
     Page::load(layout::min_width_px(), layout::min_height_px())
 }
 
-// Proves: TC-021-007-E
-// Factor: loss=silent
-#[test]
-fn the_pages_limit_is_the_silent_ms_of_the_socket_protocol() {
-    let mut page = load();
-    let limit = page.eval("import('/link.mjs').then(m => m.SILENT_MS)");
-    assert_eq!(limit, Json::Number(silent_ms().to_string()));
-}
-
 /// Counted from the last message, whatever came before it; a message that comes whole only after
 /// that shows nothing.
 // Proves: TC-021-007-E

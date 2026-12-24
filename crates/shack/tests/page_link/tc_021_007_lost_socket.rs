@@ -9,12 +9,11 @@ use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::Json;
 use wsjt_rust_settings::StationLetter::{A, B};
-use wsjt_rust_shack::socket_protocol::{HEARTBEAT_MS, SILENT_MS};
+use wsjt_rust_shack::socket_protocol::{HEARTBEAT_MS, SILENT_MS, TICK_THIN_MS};
 use wsjt_rust_ui::StationValue;
 
 use crate::browser::Browser;
-use crate::common::{wait_until, TestClock, HANGS};
-use crate::running_clock::run_on;
+use crate::common::{wait_until, HANGS};
 use crate::{
     attached, listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR,
     SHACK_TIME_SHOWN,
@@ -84,7 +83,6 @@ fn a_lost_socket_is_stale_with_link_lost_and_the_new_one_shows_its_own() {
 #[test]
 fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
     let mut page = LinkedPage::open();
-    let _runs = run_on(&page.clock);
     page.mark();
     let openings = page.relay.socket_openings();
     page.relay.hold();
@@ -103,7 +101,6 @@ fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
 #[test]
 fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
     let mut page = LinkedPage::open();
-    let _runs = run_on(&page.clock);
     page.mark();
     let openings = page.relay.socket_openings();
     page.relay.hold();
@@ -135,7 +132,6 @@ fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
 #[test]
 fn a_quiet_shack_loses_no_socket() {
     let mut page = LinkedPage::open();
-    let _runs = run_on(&page.clock);
     let openings = page.relay.socket_openings();
     let quiet = Duration::from_millis((SILENT_MS + HEARTBEAT_MS) as u64);
     let start = Instant::now();
@@ -182,11 +178,7 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
     page.relay.cut_all();
     let mut old = std::mem::replace(
         &mut page.link,
-        listen(
-            &page.folder,
-            &page.origin,
-            &TestClock::at(crate::common::T0),
-        ),
+        listen(&page.folder, &page.origin, &page.clock),
     );
     old.end();
     page.relay.retarget(&page.link.address());
@@ -202,12 +194,22 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
         "the fresh page's meters",
         &shows("meters", &swr_text(CHANGED_SWR)),
     );
-    // The shack's clock stands: a page that heard nothing for long while the other loaded is back.
-    assert_back(&mut page, CHANGED_SWR);
-    let body = "document.body.innerText";
-    assert_eq!(page.eval(body), fresh.eval(body));
-    let values = "[...document.querySelectorAll('[data-value]')].map(e => e.dataset.value + '=' + e.textContent).join('|')";
-    assert_eq!(page.eval(values), fresh.eval(values));
+    // Both at one shack time: the clock stands, and each has the station.tick of its last step.
+    page.stop_clock();
+    page.clock.step(TICK_THIN_MS);
+    let time = shows("current_time_ms", &time_text(page.clock.now()));
+    page.wait("the last shack time", &time);
+    wait(&mut fresh, "the fresh page's last shack time", &time);
+    let all = "document.body.innerText + '|' + [...document.querySelectorAll('[data-value]')]\
+         .map(e => e.dataset.value + '=' + e.textContent).join('|')";
+    assert_eq!(page.eval(all), fresh.eval(all));
+}
+
+/// The time of day in UTC as the bar shows it, in whole seconds.
+fn time_text(time_of_day_ms: i64) -> String {
+    let seconds = time_of_day_ms / 1000 % 86_400;
+    let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+    format!("{hours:02}:{minutes:02}:{:02}", seconds % 60)
 }
 
 /// The stations of the `spectrum.` requests among these messages, each once, as JSON texts.

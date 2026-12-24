@@ -77,6 +77,9 @@ fn a_clock_that_runs_on_goes_with_real_time_until_it_is_dropped() {
         start.elapsed() >= Duration::from_millis(500),
         "not faster than real time"
     );
+    clock.step(60_000);
+    wait_until("a step on top", || clock.now() >= T0 + 61_000);
+    assert!(start.elapsed() >= Duration::from_millis(1_000));
     drop(runs);
     let stands = clock.now();
     thread::sleep(Duration::from_millis(100));

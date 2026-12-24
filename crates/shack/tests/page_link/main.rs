@@ -24,6 +24,7 @@ use browser::Browser;
 use common::link::{Setup, TestLink};
 use common::relay::Relay;
 use common::{TestClock, TestFolder, HANGS, T0};
+use running_clock::{run_on, RunningClock};
 use wsjt_rust_radiocontroller::MeterReadings;
 use wsjt_rust_settings::{DisplaySettings, Json};
 use wsjt_rust_ui::ShackValue;
@@ -35,9 +36,10 @@ pub struct LinkedPage {
     pub link: TestLink,
     pub browser: Browser,
     pub folder: TestFolder,
-    /// The link's clock: it stands still until a test steps it or has it run on, and while it
-    /// stands the shack sends no heartbeat. A test that lasts silentMs has it run on.
+    /// The link's clock. It runs on with real time, so that the shack sends its heartbeat and the
+    /// page keeps its socket however long a test lasts; a test may step it on top.
     pub clock: TestClock,
+    runs: Option<RunningClock>,
 }
 
 impl LinkedPage {
@@ -48,6 +50,7 @@ impl LinkedPage {
         let (relay, address) = Relay::to("127.0.0.1:9");
         let origin = format!("http://{address}");
         let clock = TestClock::at(T0);
+        let runs = Some(run_on(&clock));
         let link = listen(&folder, &origin, &clock);
         relay.retarget(&link.address());
         link.uis.shack_value(meters(FIRST_SWR));
@@ -65,7 +68,14 @@ impl LinkedPage {
             browser,
             folder,
             clock,
+            runs,
         }
+    }
+
+    /// The clock stands from now on, and with it the heartbeat: the page keeps its socket for less
+    /// than silentMs after the last step.
+    pub fn stop_clock(&mut self) {
+        self.runs = None;
     }
 
     pub fn eval(&mut self, script: &str) -> Json {
