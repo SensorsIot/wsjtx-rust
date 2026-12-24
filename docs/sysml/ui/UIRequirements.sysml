@@ -149,7 +149,7 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.bandChoicePort.bandRefusal;
             ref :> ui.controls.bandChoicePort.bandOffers;
             ref :> ui.controls.operatingModePort.setOperatingMode; }
-        in start : StartShown default StartShown::'none' {
+        in startAsked : StartShown default StartShown::'none' {
             ref :> ui.controls.haltQSOPort.startRefusal; ref :> ui.controls.manualCQPort.startCQ;
             ref :> ui.controls.manualCQPort.waitingStart;
             ref :> ui.bandActivity.manualChoicePort.stationChosen; }
