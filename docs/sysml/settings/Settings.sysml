@@ -1066,9 +1066,9 @@ package WsjtRustSettings {
                after a small letter or a digit, and before the last capital of a run of capitals
                that a small letter follows (retain_qso_comment, treat73_as_cq,
                one_plus_per3000_km, ft8_ft4).
-               These are the rules of the present form, and the present form number is 2. Form 1 is
-               the present form without the form number. A file of an earlier form is read as
-               'CL-005-21' says.
+               These are the rules of the present form, and the present form number is 3. Form 2 is
+               the present form without the member highlights. Form 1 is form 2 without the form
+               number. A file of an earlier form is read as 'CL-005-21' says.
                A member these rules do not name is passed over, in every object of every JSON file
                of the settings, and is gone from the file once that file is next written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member

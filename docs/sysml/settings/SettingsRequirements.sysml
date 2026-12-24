@@ -475,7 +475,10 @@ package WsjtRustSettingsRequirements {
         @CaseLevel { level = 1; }
         enum def KeptForm {
             enum present;
-            enum earlier { doc /* The file of every part, with a value for each it can hold. */ }
+            enum earlier {
+                doc /* The file of every part, with a value for each it can hold. This run and that
+                       of firstChange are made for each earlier form (SettingsFiles). */
+            }
             enum newer {
                 doc /* Every file of the settingsDirectory but that of countryFile is of a newer
                        form; the small file is of the present form. */
