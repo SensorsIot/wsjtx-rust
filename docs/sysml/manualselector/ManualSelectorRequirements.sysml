@@ -48,7 +48,7 @@ package WsjtRustManualSelectorRequirements {
                 + "clicked station at once, and its CQ button calls CQ at once; the start "
                 + "waits for the end of the QSO in progress, the rule of 'CL-010-29'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-020'> 'The operator\'s start given on, held or asked back' {

@@ -87,7 +87,7 @@ package WsjtRustUIRequirements {
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -720,7 +720,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {
@@ -770,7 +770,7 @@ package WsjtRustUIRequirements {
              radioError; nothing for operatorAsked.
              Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
              */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def EntrySeverity {
@@ -963,7 +963,7 @@ package WsjtRustUIRequirements {
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-005'> 'The lines of the controls' {
@@ -1133,7 +1133,7 @@ package WsjtRustUIRequirements {
             what = "how the list of the values a log import corrected or left out is laid out, as "
                 + "long as the operator can reach every entry";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {
@@ -1519,7 +1519,7 @@ package WsjtRustUIRequirements {
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
              answer from the server' where its refusal would show; whether it was taken shows in
              the values its owner gives. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-073-001'> 'A request taken or refused' {

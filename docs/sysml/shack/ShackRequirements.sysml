@@ -680,7 +680,7 @@ package WsjtRustShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
@@ -778,7 +778,7 @@ package WsjtRustShackRequirements {
         @LeftOpen {
             what = "the wording of each message that no rule of the UI gives, within this rule";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-003-02'> 'One socket for each BrowserPage' {

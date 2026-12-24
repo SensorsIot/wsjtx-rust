@@ -971,7 +971,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-002'> 'Starts' {
@@ -1333,7 +1333,7 @@ package WsjtRustQSORequirements {
              never both true: the limit that halted first stays the cause, so a sending the
              repetition limit has halted leaves it false when a limit of the Hound ends later. */
         require 'CL-039-06' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-016'> 'The Hound halted at a limit' {
