@@ -64,7 +64,7 @@ package WsjtRustShackLogRequirements {
                 + "the rule of 'CL-010-21': every station of the shack logs to that one shack "
                 + "log.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
@@ -198,7 +198,7 @@ package WsjtRustShackLogRequirements {
                 + "before the first change is written";
         }
         @CoderChoice { what = "when the file counts as locked"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-37'> 'A log for each callsign of the shack' {
@@ -237,7 +237,7 @@ package WsjtRustShackLogRequirements {
                 + "log keeps one for each, since LoTW takes a QSO only signed for the callsign it "
                 + "was worked under ('CL-010-37').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-38'> 'The log file without a callsign taken over' {
@@ -275,7 +275,7 @@ package WsjtRustShackLogRequirements {
              failed, and the file without a callsign stays. The next start begins again, and no
              record comes twice.
              While the settings hold no callsign the file is left as it is and is not read. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -390,7 +390,7 @@ package WsjtRustShackLogRequirements {
              it. It is left as it is; what follows for the start says 'CL-010-23' for the file of
              the present callsign log and for that of another, and 'CL-010-38' for the file without
              a callsign. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-033'> 'A kept log file of another version read and changed' {
@@ -685,7 +685,7 @@ package WsjtRustShackLogRequirements {
             what = "several tabs or line ends one after the other: each becomes one blank, a "
                 + "carriage return with its line feed being one line end";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -792,7 +792,7 @@ package WsjtRustShackLogRequirements {
         @FollowsSource {
             reference = "ADIF 3.1.8: LOTW_QSL_SENT and LOTW_QSLSDATE, values of QSL Sent";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
@@ -858,7 +858,7 @@ package WsjtRustShackLogRequirements {
              contest selected counts as a selection in the present callsign log ('CL-010-37').
              Each selection of a contest for the shack ('CL-063-10') sets it to 1; the end of a
              selection leaves it as it is. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-085-007'> 'The contest serial counted' {

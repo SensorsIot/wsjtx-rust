@@ -17,7 +17,8 @@ package WsjtRustShackLog {
     part def ShackLog {
         @ImplementedIn {
             module = "crates/shacklog/src/lib.rs; crates/shacklog/src/adif_read.rs; "
-                + "crates/shacklog/src/cabrillo.rs; crates/shacklog/src/dates.rs; "
+                + "crates/shacklog/src/cabrillo.rs; crates/shacklog/src/callsign_logs.rs; "
+                + "crates/shacklog/src/dates.rs; "
                 + "crates/shacklog/src/external_log.rs; crates/shacklog/src/figures.rs; "
                 + "crates/shacklog/src/import.rs; crates/shacklog/src/import_read.rs; "
                 + "crates/shacklog/src/import_text.rs; crates/shacklog/src/import_value.rs; "
@@ -174,7 +175,7 @@ package WsjtRustShackLog {
                    callsign logs, or of the records that wait for a callsign log that cannot be
                    read ('CL-010-38'). */
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     port def WorkedBeforePort {

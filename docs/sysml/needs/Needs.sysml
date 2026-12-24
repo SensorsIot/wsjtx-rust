@@ -493,7 +493,7 @@ package WsjtRustNeeds {
              of it. */
         attribute undisturbedRecords : Integer = 50000;
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
@@ -523,7 +523,7 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-39' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-010'> 'The shack log given out as a file' {
@@ -591,7 +591,7 @@ package WsjtRustNeeds {
              the ShackUI shows them. */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
@@ -661,7 +661,7 @@ package WsjtRustNeeds {
             in :>> ranking = shack.stations.ranking;
         }
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-015'> 'A station worked under one callsign of the shack' {

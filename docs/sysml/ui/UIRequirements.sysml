@@ -1079,11 +1079,16 @@ package WsjtRustUIRequirements {
                 + "of a log is disabled and says why, so that a second import cannot take the "
                 + "place of the first one's result";
         }
+        @CoderChoice {
+            what = "the callsign or the name of a station location that is being typed stays in "
+                + "its field when the settings change that row meanwhile, and is given only once "
+                + "the operator has finished it";
+        }
         @LeftOpen {
             what = "how the list of the values a log import corrected or left out is laid out, as "
                 + "long as the operator can reach every entry";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {
@@ -1354,7 +1359,7 @@ package WsjtRustUIRequirements {
             what = "the wording of the texts about the end of the shack that are not quoted, as "
                 + "long as each says that the server stops, and the help of No that it goes on";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {

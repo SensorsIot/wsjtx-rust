@@ -270,7 +270,7 @@ package WsjtRustShackRequirements {
             what = "whether the new start after a change of the callsign is a new process, as long "
                 + "as every part starts as at any start of the program";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -442,7 +442,7 @@ package WsjtRustShackRequirements {
                 + "undone, but a file in it with a name no taking over uses stays, and the folder "
                 + "with it";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
@@ -1230,7 +1230,7 @@ package WsjtRustShackRequirements {
                 + "crates/ui/page/icon_512.png";
         }
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
