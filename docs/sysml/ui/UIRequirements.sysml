@@ -27,12 +27,14 @@ package WsjtRustUIRequirements {
              A refusal of a request shows in words in the result line until the next request; a
              request taken shows nothing more there. bandRefusal (bandChoicePort) and choiceRefusal
              (manualCQPort) are values, given only when they change. From the answer to a
-             ChooseBand on the result line shows bandRefusal, on the page that gave it alone, and
-             from the answer to a StartCQ or a StationChosen on choiceRefusal, in words, also when
-             the value is the same as before the request, following its changes and empty while it
-             is absent, until the next request of that page. A request refused by its answer, or
-             without an answer (CL-073-01), shows that instead, and NotForStation asks as
-             CL-037-05 says. A choiceRefusal that becomes present without a request of the page
+             ChooseBand on the result line shows bandRefusal, and from the answer to a StartCQ or
+             a StationChosen on choiceRefusal, in words, also when the value is the same as before
+             the request, following its changes and empty while it is absent, until the next
+             request of that page. A request refused by its answer, or without an answer
+             (CL-073-01), shows that instead, and NotForStation asks as CL-037-05 says.
+             bandRefusal shows only on a page whose latest request is a ChooseBand; there it
+             follows also the change a ChooseBand of another page makes, since it names the
+             refusal of the last ChooseBand at the station ('CL-008-11'). A choiceRefusal that becomes present without a request of the page
              just before it, as when a held start is given on ('CL-010-29') or at a choice on
              another page, shows alike on every page that shows the station, in the place of what
              stands in its line. A value given at the opening of a page's socket shows nothing

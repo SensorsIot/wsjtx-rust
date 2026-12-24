@@ -126,7 +126,7 @@ package WsjtRustBandPictureRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-039-020'>'Who hears the station, from PSK Reporter' {
+    verification <'TC-039-020'> 'Who hears the station, from PSK Reporter' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
         @CaseLevel { level = 1; }
         enum def SpotSource {

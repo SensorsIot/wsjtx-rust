@@ -44,7 +44,6 @@ package WsjtRustManualSelectorRequirements {
                 + "clicked station at once, and its CQ button calls CQ at once; the start "
                 + "waits for the end of the QSO in progress, the rule of 'CL-010-29'.";
         }
-        @CoderChoice { what = "a StationChosen that names no station during a QSO"; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
