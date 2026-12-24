@@ -217,7 +217,8 @@ export function keepRows(place, members, keyOf, build) {
  * value again ('CL-227-01').
  * @param {HTMLInputElement} input `wsjtRustTyped` says whether a text typed in it is not given yet
  * @param {() => string} own the text of its owner's value
- * @param {(text: string) => void} give
+ * @param {(text: string) => boolean|void} give false where the field itself refuses the text, which is
+ *   then not given
  * @returns {() => void} shows the owner's value as it is now */
 export function keepField(input, own, give) {
   let last;
@@ -235,7 +236,7 @@ export function keepField(input, own, give) {
   });
   input.addEventListener("change", () => {
     input.wsjtRustTyped = false;
-    give(input.value.trim());
+    if (give(input.value.trim()) === false) input.wsjtRustTyped = true;
   });
   input.addEventListener("blur", () => {
     input.wsjtRustTyped = false;

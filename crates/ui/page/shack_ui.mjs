@@ -617,7 +617,9 @@ export function buildShackUI(place, act, now) {
             if (kind === "list") given = text.split(/[\s,]+/).filter(Boolean).map((one) => one.toUpperCase());
             else if (text === "" && options.nullable) given = null;
             else if (kind === "number") given = numberOf(text, label, path);
-            if (given !== undefined) saveSetting(path, given);
+            if (given === undefined) return false;
+            saveSetting(path, given);
+            return true;
           });
           show = () => {
             showText();
@@ -771,7 +773,9 @@ export function buildShackUI(place, act, now) {
           const own = () => String((value(list) ?? []).find((one) => one.band === band)?.[member] ?? "");
           const show = keepField(input, own, (text) => {
             const number = numberOf(text, label, path);
-            if (number !== undefined) change(act, { band, [member]: number }, path);
+            if (number === undefined) return false;
+            change(act, { band, [member]: number }, path);
+            return true;
           });
           return {
             label: el("label", {}, `${label} `, input),
@@ -823,8 +827,9 @@ export function buildShackUI(place, act, now) {
           const refusal = refusalAt("");
           const showDial = keepField(dialInput, () => (row ? megahertz(row.dial_frequency) : ""), (typed) => {
             const dialFrequency = hzOf(typed, path);
-            if (dialFrequency === undefined) return;
+            if (dialFrequency === undefined) return false;
             change("update_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row), frequency: { ...row, dial_frequency: dialFrequency } }, path);
+            return true;
           });
           const remove = button(document, "Delete", "Deletes this working frequency.", { "data-act": "delete_entry", "data-choice": "working_frequencies" }, () =>
             change("delete_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row) }, "working_frequencies"),
@@ -1043,7 +1048,9 @@ export function buildShackUI(place, act, now) {
             shows.push(
               keepField(input, () => String(target[member] ?? ""), (typed) => {
                 const given = isNumber ? numberOf(typed, label, path(member)) : typed === "" ? null : typed;
-                if (given !== undefined) giveMember(member, given);
+                if (given === undefined) return false;
+                giveMember(member, given);
+                return true;
               }),
             );
             return el("label", {}, `${label} `, input);
