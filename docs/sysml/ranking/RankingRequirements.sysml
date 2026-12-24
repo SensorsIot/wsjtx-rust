@@ -594,8 +594,8 @@ package WsjtRustRankingRequirements {
              receive is not ready, which ranking does not keep (CL-039-02).
              A decoded message that names no other station (CL-039-02) gets none. This
              RankedMessage carries no rank, no kind and no contest facts. It is grey when
-             CL-039-03 leaves its CQ to others,
-             judged as in the evaluation of that message alone (CL-042-04), and then has the why
+             CL-039-03 leaves its CQ to others, judged as in the evaluation of that message alone
+             (CL-042-04) unless it keeps its grey by the last rule below, and then has the why
              CL-039-03 gives a grey RankedMessage; every other such RankedMessage is not grey and
              has no why. The RankedMessages of a RankedList carry these facts as well, with the
              rank, the kind, grey, the why and the contest facts of the evaluation (CL-039-02).
@@ -625,7 +625,12 @@ package WsjtRustRankingRequirements {
              (CL-039-02) change: by an edit or a Factory reset of them ('CL-216-01'), by another
              operating strategy selected, or by a contest selected or ended. A change after which
              the selection's highlights are the same is none of them. A change of the highlights
-             gives no RankedList. The facts of an older period, and those of a decoded message
+             gives no RankedList. A RankedMessage given again because the highlights changed, and
+             no worked set and no band with them, has its highlight anew and is otherwise as
+             ranking gave it last: it keeps its facts, and the grey, with the why of a grey one,
+             of the latest evaluation of its message, alone or in a RankedList. So another
+             operating strategy with other CQ words changes the grey from the next evaluation on
+             (CL-039-02). The facts of an older period, and those of a decoded message
              ranking has dropped, stay as they were given. A change of the shack's grid locator, of
              distanceInMiles or of the shack's callsign gives no RankedMessage again: the next
              decoded message uses it. */
@@ -725,9 +730,10 @@ package WsjtRustRankingRequirements {
              RankedMessage has the NotWorkedBeforeFlag of that name (CL-055-02);
              cq: the message is a CQ;
              newMultiplier: a contest is the selection, the message is a CQ, and in the evaluation
-             of that message alone (CL-042-04) it has a ContestRankingResult whose newMultiplier is
-             true (CL-063-04). So it applies neither to a CQ without a ContestRankingResult, a grey
-             one among them, nor to a duplicate QSO, nor under MultiplierRule::noMultiplier.
+             of that message alone (CL-042-04), made when ranking gives the RankedMessage, it has a
+             ContestRankingResult whose newMultiplier is true (CL-063-04). So it applies neither to
+             a CQ without a ContestRankingResult, one grey in that evaluation among them, nor to a
+             duplicate QSO, nor under MultiplierRule::noMultiplier.
              Several classes can apply to one message, and the order of the entries alone decides.
              A grey RankedMessage has its highlight by the same rule. A RankedMessage outside a
              RankedList has the highlight that follows from its ContestRankingResult and carries no
@@ -832,6 +838,12 @@ package WsjtRustRankingRequirements {
             enum otherStrategySelected {
                 doc /* Another operating strategy that differs in its highlights alone selected
                        after a PeriodDecoded: as highlightsEdited. */
+            }
+            enum otherStrategyWithOtherCQWords {
+                doc /* Another operating strategy that differs in its highlights and its CQ words
+                       selected after a PeriodDecoded, the CQ having a CQ directive that is for the
+                       station by the CQ words of the first alone: as highlightsEdited, and the
+                       RankedMessage given again is not grey and has no why. */
             }
             enum editedBeforePeriodDecoded {
                 doc /* The highlights edited after a message that no PeriodDecoded covers yet: it is

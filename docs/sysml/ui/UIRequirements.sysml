@@ -288,10 +288,10 @@ package WsjtRustUIRequirements {
              of RowColumn, on its highlight as the row's ground, with the facts and the tip (why)
              ranking gives it; a message ranking does not rank (rank absent) shows without a rank.
              A row has its place, its rank, its tip and its grey from the latest RankedList of its
-             period, and its highlight and the other facts from the RankedMessage given last. So a
-             RankedMessage given again without a RankedList changes neither the place, the rank,
-             the tip nor the grey, also where it has another grey or no why, and gives no other
-             row.
+             period, and its highlight and the other facts from its RankedMessage given last by
+             itself, not inside a RankedList; a message that names no other station has none given
+             by itself, and so no highlight. A RankedMessage given again by itself changes neither
+             the place, the rank, the tip nor the grey, and gives no other row.
              The text on a highlight is that of CL-010-16. A row without a highlight has the ground
              and the text colour of the theme, a grey one among them the grey text.
              A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
@@ -371,11 +371,6 @@ package WsjtRustUIRequirements {
                 doc /* The RankedMessage given again with another highlight and no why once the
                        period shows: the same row in its place and with its tip, on the other
                        highlight. */
-            }
-            enum greyGivenAgain {
-                doc /* A row that is not grey in its RankedList and has no highlight, its
-                       RankedMessage given again grey, with a why and without a highlight: the row
-                       keeps the text colour of the theme and its tip. */
             }
         }
         in rowGround : RowGround default RowGround::highlightWithBlackText {
