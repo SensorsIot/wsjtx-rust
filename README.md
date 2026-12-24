@@ -24,7 +24,7 @@ instead. Add or replace files in the data folder only while the program is ended
 old one before you start it for the first time. While the data folder holds no settings and no
 shack log, a start copies those that stand beside the program there and leaves the originals as
 they are. A first start from an empty folder begins with an empty data folder, and once that holds
-a file, nothing is copied any more. A TLS file that `WSJT_RUST_TLS_CERT` or `WSJT_RUST_TLS_KEY` names
+a file, nothing is copied. A TLS file that `WSJT_RUST_TLS_CERT` or `WSJT_RUST_TLS_KEY` names
 by a relative path is not copied: move it to the data folder yourself, or the program does not
 start.
 
@@ -36,7 +36,7 @@ keeps that file as a copy beside it, named by the number of the form and a runni
 `wanted_list.json` as `wanted_list.form-1-1.json`, the shack log `wsjt-rust-shacklog.adi` as
 `wsjt-rust-shacklog.form-1-1.adi`. To go back, end the program, move the present file to another
 folder and give the copy the name without `.form-1-1`. For a version that kept its files beside the
-program, put them there. What was changed since the copy, QSOs among it, stands only in the file
+program, put them there. Every change made after the copy, new QSOs too, stands only in the file
 you moved away; the QSOs can be brought back by exporting the log before and importing it after.
 
 ## Repository layout

@@ -3,8 +3,8 @@
 //!
 //! The files taken over are first written whole into a folder of their own in the dataDirectory.
 //! Then a record names them, and each is moved to its place; the renaming of the record is the one
-//! moment at which they are taken over. While the record stands, a file it names that is no longer
-//! in that folder is one the taking over has put into its place: to undo it, the file is moved back.
+//! moment at which they are taken over. While the record stands, a file it names that is not in
+//! that folder is one the taking over has put into its place: to undo it, the file is moved back.
 //! So a file somebody else has put there meanwhile is never taken for one of them.
 
 use std::fs::{self, OpenOptions};
@@ -199,15 +199,22 @@ impl TakingOver<'_> {
             there(self.file_move.move_file(&place, &self.staging.join(name)))
                 .map_err(FileFailure::at(&place))?;
         }
-        self.clear()
+        let holds = |name: &str| staged.iter().any(|staged| staged == name);
+        let is_finished = holds(ENDED_RECORD) && !holds(RECORD);
+        match self.clear() {
+            // What a finished one left keeps no start from working.
+            Err(_) if is_finished => Ok(()),
+            cleared => cleared,
+        }
     }
 
-    /// Removes the record, then the other files of a taking over from the folder, and the folder
-    /// where it then holds nothing.
+    /// Removes the record, then the other files of a taking over from the folder, the record of
+    /// files that are taken over as the last, and the folder where it then holds nothing.
     fn clear(&self) -> Result<(), FileFailure> {
         let record = self.staging.join(RECORD);
         there(fs::remove_file(&record)).map_err(FileFailure::at(&record))?;
-        let names = names_in(&self.staging).map_err(FileFailure::at(&self.staging))?;
+        let mut names = names_in(&self.staging).map_err(FileFailure::at(&self.staging))?;
+        names.sort_by_key(|name| name == ENDED_RECORD);
         let is_ours = |name: &String| {
             can_be_taken_over(name) || [WAITING_RECORD, ENDED_RECORD].contains(&name.as_str())
         };

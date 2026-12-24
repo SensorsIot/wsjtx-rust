@@ -175,6 +175,23 @@ fn files_written_before_the_record_are_cleared_and_others_in_the_folder_stay() {
 }
 
 #[test]
+fn what_a_finished_taking_over_left_keeps_no_start_from_working() {
+    let folder = Folder::new();
+    folder.make_ready().unwrap();
+    // A directory of that name cannot be removed as a file, like one another program holds.
+    let left = folder.staging().join(LIST);
+    fs::create_dir_all(&left).unwrap();
+    fs::write(folder.staging().join(ENDED_RECORD), LIST).unwrap();
+    for _ in 0..2 {
+        folder.make_ready().unwrap();
+        assert_eq!(listed(&folder.staging()), [ENDED_RECORD, LIST]);
+    }
+    fs::remove_dir(&left).unwrap();
+    folder.make_ready().unwrap();
+    folder.assert_taken_over();
+}
+
+#[test]
 fn a_record_that_names_another_file_tells_nothing_and_no_file_is_touched() {
     let folder = Folder::new();
     unfinished(
