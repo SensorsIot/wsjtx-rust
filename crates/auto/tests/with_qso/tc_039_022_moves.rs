@@ -216,13 +216,12 @@ fn his_signal_moves_it_also_while_he_is_busy() {
     let busy = || heard(standard(OTHER, HIS, "-10")).unranked();
     let mut b = calling(still());
     assert_eq!(rounds(&mut b, 1, &[busy()]), [none()]);
-    // The QSO's busy move may have moved the Tx offset at that list.
-    let before = b.tx_offset();
-    let asked = rounds(&mut b, 1, &[busy().at(before as f64)]).remove(0);
-    let [Asked::TxOffset(to)] = asked[..] else {
-        panic!("one move, not {asked:?}");
-    };
-    assert_eq!(to as i64, before - 100, "the nearest clear of him");
+    assert_eq!(b.shack.borrow().qso.busy_with(), Some(OTHER));
+    assert_eq!(b.tx_offset(), TX, "his becoming busy moves nothing");
+    let on_tx = busy().at(TX as f64);
+    let asked = rounds(&mut b, 1, &[on_tx]);
+    assert_eq!(asked, [moved(1600.0)], "the nearest clear of him");
+    assert_eq!(b.shack.borrow().qso.busy_with(), Some(OTHER));
 }
 
 // Factor: otherStationNear=withinClearance; the count of the moves, from the requirement
