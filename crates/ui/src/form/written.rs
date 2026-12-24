@@ -6,7 +6,9 @@ use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
 use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
 use wsjt_rust_manualselector::{NotForStation, WaitingStart};
-use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult, Message, RepetitionCount, TxChoice};
+use wsjt_rust_qso::{
+    FoxCheckResult, FoxVerificationResult, Message, NoFreeSlot, RepetitionCount, TxChoice,
+};
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
     MeterReadings, RadioAbility, RadioNotReady,
@@ -883,6 +885,7 @@ choice!(RankingRefusalReason {
     IgnoreListFull
 });
 item!(NotForStation {});
+item!(NoFreeSlot {});
 item!(OperatingModeRefused { what_runs });
 item!(StrategySelectionRefused { what_runs });
 item!(LogAgainAnswer { given });

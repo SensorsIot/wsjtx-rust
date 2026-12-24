@@ -12,8 +12,8 @@ use crate::fox_code::FoxChecks;
 use crate::limits::tu_window;
 use crate::messages::{self, Basis, Own, Text, Tx4Form};
 use crate::port::{
-    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, QSOEnded, RepetitionCount,
-    SetTxOffset, StartCQ, TransmissionStarted,
+    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, MoveToFreeSlot, NoFreeSlot,
+    QSOEnded, RepetitionCount, SetTxOffset, StartCQ, TransmissionStarted,
 };
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
 use crate::record::{allows_callsign, band, completed_qso, Completion};
@@ -21,7 +21,7 @@ use crate::seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,
     ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
-use crate::tx_offset_choice::{tx_offset_choice, ChoicePurpose};
+use crate::tx_offset_choice::{tx_offset_choice, ChoicePurpose, TxChoice};
 use crate::unlogged::{Alike, UnloggedQSOs};
 
 #[cfg(test)]
@@ -168,6 +168,27 @@ impl QSO {
         if self.active.is_some() {
             self.end(false);
         }
+    }
+
+    /// FreeSlotMovePort::moveToFreeSlot. Ok: transmit is asked, or Auto is on and nothing is done.
+    pub fn move_to_free_slot(
+        &mut self,
+        move_to_free_slot: MoveToFreeSlot,
+    ) -> Result<(), NoFreeSlot> {
+        self.take_activity();
+        if self.seams.station.auto_on() {
+            return Ok(());
+        }
+        let choice = self
+            .choose_move(ChoicePurpose::ForFreeSlot)
+            .ok_or(NoFreeSlot { move_to_free_slot })?;
+        let offset_hz = choice.tx_offset_hz as f64;
+        if let Some(active) = &mut self.active {
+            // It replaces an offset the Hound has asked for and transmit has not shown yet.
+            active.hound_offset_asked = offset_hz >= HOUND_LOWEST_HZ;
+        }
+        self.ask_tx_offset(offset_hz);
+        Ok(())
     }
 
     /// DecodedMessagePort::decodedMessage, in the band picture's order.
@@ -701,20 +722,24 @@ impl QSO {
         if active.busy_with.is_none() || active.busy_with.as_deref() == busy_before {
             return;
         }
-        let his_signals_hz = active
-            .other
+        if let Some(choice) = self.choose_move(ChoicePurpose::ForMove) {
+            self.ask_tx_offset(choice.tx_offset_hz as f64);
+        }
+    }
+
+    /// The offset a move takes, clear of the other station's signals while there is one.
+    fn choose_move(&self, purpose: ChoicePurpose) -> Option<TxChoice> {
+        let other = self
+            .active
             .as_ref()
-            .map_or(&[][..], |other| &other.signals_hz[..]);
-        let choice = tx_offset_choice(
+            .and_then(|active| active.other.as_ref());
+        tx_offset_choice(
             self.seams.receive.free_slot_status().as_ref(),
             self.seams.station.operating_mode(),
             self.seams.transmit.tx_offset_hz(),
-            his_signals_hz,
-            ChoicePurpose::ForMove,
-        );
-        if let Some(choice) = choice {
-            self.ask_tx_offset(choice.tx_offset_hz as f64);
-        }
+            other.map_or(&[], |other| &other.signals_hz),
+            purpose,
+        )
     }
 
     /// Halts the sending whose message has been transmitted as often as the limit allows

@@ -265,6 +265,7 @@ impl AnswerItem {
                 ImportRefused,
                 RankingRefused,
                 NotForStation,
+                NoFreeSlot,
                 OperatingModeRefused,
                 StrategySelectionRefused,
                 LogAgainAnswer,
