@@ -1,13 +1,13 @@
 //! The Bench of the tests of the manual selector: the part over the real QSO, which the Bench of
 //! the QSO's own tests runs with the real settings, ShackTime, Receive and ShackLog. TestFakes
-//! stand at Band Activity and Rx Frequency, which are above: a recorder.
+//! stand at Band Activity, Rx Frequency and the controls, which are above: a recorder.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_manualselector::*;
-use wsjt_rust_qso::{CallStation, QSOEnded, StartCQ};
+use wsjt_rust_qso::{CallStation, QSOEnded, StartCQ, StartRefused};
 use wsjt_rust_radiocontroller::HaltCause;
 use wsjt_rust_ranking as rk;
 
@@ -15,7 +15,7 @@ use wsjt_rust_ranking as rk;
 pub mod shack;
 
 use crate::of_ranking::of_ranking;
-pub use shack::{standard, HIS, OTHER, OWN, T0};
+pub use shack::{free_text, standard, Activity, StartRefusal, HIS, OTHER, OWN, T0};
 pub use List::*;
 
 /// A station beside HIS and OTHER.
@@ -35,6 +35,10 @@ pub enum Asked {
     Call(String),
     StartCq,
     NotForStation(List, Box<StationChosen>),
+    /// StartRefused over the port of this list.
+    Refused(List, StartRefusal),
+    /// StartRefused over manualCQPort.
+    CqRefused(StartRefusal),
 }
 
 /// The CallStation on the CQ `cq(callsign)`.
@@ -56,18 +60,18 @@ struct Around {
 }
 
 impl QsoSeam for Around {
-    fn call_station(&mut self, received: rk::band_picture::DecodedMessage) {
+    fn call_station(&mut self, received: rk::band_picture::DecodedMessage) -> Option<StartRefused> {
         let asked = Asked::Call(received.content.clone());
         self.asked.borrow_mut().push(asked);
         let chosen = self.chosen.borrow();
         let found = chosen.iter().find(|m| of_ranking(m) == received);
         let received_message = found.expect("the decoded message of a choice").clone();
         let call = CallStation { received_message };
-        self.shack.borrow_mut().tell(|q| q.call_station(call));
+        self.shack.borrow_mut().start(|q| q.call_station(call))
     }
-    fn start_cq(&mut self, start_cq: StartCQ) {
+    fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
         self.asked.borrow_mut().push(Asked::StartCq);
-        self.shack.borrow_mut().tell(|q| q.start_cq(start_cq));
+        self.shack.borrow_mut().start(|q| q.start_cq(start_cq))
     }
     fn qso_active(&self) -> bool {
         self.shack.borrow().active()
@@ -85,6 +89,20 @@ impl ManualChoiceSeam for Port {
         let asked = Asked::NotForStation(self.0, chosen);
         self.1.asked.borrow_mut().push(asked);
     }
+    fn start_refused(&mut self, start_refused: StartRefused) {
+        let asked = Asked::Refused(self.0, start_refused.reason);
+        self.1.asked.borrow_mut().push(asked);
+    }
+}
+
+/// The controls.
+struct CqPort(Around);
+
+impl ManualCQSeam for CqPort {
+    fn start_refused(&mut self, start_refused: StartRefused) {
+        let asked = Asked::CqRefused(start_refused.reason);
+        self.0.asked.borrow_mut().push(asked);
+    }
 }
 
 pub struct Bench {
@@ -96,8 +114,13 @@ pub struct Bench {
 impl Bench {
     /// The manual selector of a station whose QSO is not active.
     pub fn new() -> Bench {
+        Bench::with(|_| {})
+    }
+
+    /// The same in the shack as `change` makes it.
+    pub fn with(change: impl FnOnce(&mut shack::Start)) -> Bench {
         let around = Around {
-            shack: Rc::new(RefCell::new(shack::Bench::new())),
+            shack: Rc::new(RefCell::new(shack::Bench::with(change))),
             asked: Rc::default(),
             chosen: Rc::default(),
         };
@@ -105,6 +128,7 @@ impl Bench {
             qso: Box::new(around.clone()),
             manual_choice: Box::new(Port(BandActivity, around.clone())),
             rx_frequency_choice: Box::new(Port(RxFrequency, around.clone())),
+            manual_cq: Box::new(CqPort(around.clone())),
         });
         Bench {
             selector,
@@ -207,6 +231,19 @@ impl Bench {
         }
     }
 
+    /// Sets whether the slice of the station is live.
+    pub fn slice_live(&self, slice_live: bool) {
+        self.shack.borrow().values.borrow_mut().slice_live = slice_live;
+    }
+
+    /// The held start refused, never beside a start held.
+    #[track_caller]
+    pub fn held_refused(&self) -> Option<HeldStartRefused> {
+        let refused = self.selector.held_start_refused().cloned();
+        assert!(refused.is_none() || self.waiting().is_none(), "never both");
+        refused
+    }
+
     /// What the manual selector asked since the last time.
     pub fn asked(&mut self) -> Vec<Asked> {
         std::mem::take(&mut *self.around.asked.borrow_mut())
@@ -224,6 +261,14 @@ impl Bench {
     pub fn active(&self) -> bool {
         self.shack.borrow().active()
     }
+}
+
+/// The held start refused was a call of this station, or a CQ.
+pub fn refused(other_callsign: Option<&str>, reason: StartRefusal) -> Option<HeldStartRefused> {
+    Some(HeldStartRefused {
+        other_callsign: other_callsign.map(String::from),
+        reason,
+    })
 }
 
 /// The start held is a call of this station, or a CQ.

@@ -8,6 +8,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod operators_start;
 mod simulators;
 /// This test program as another one: a program without a console window, or one that such a program
 /// starts.

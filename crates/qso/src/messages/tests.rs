@@ -113,6 +113,60 @@ fn eu_vhf_has_its_limits() {
 }
 
 #[test]
+fn why_messages_are_not_made_names_the_first_cause() {
+    use StartRefusal::{CallsignsNotSendable, ContestSerialTooHigh, NoQsoExchange};
+    for (activity, qso_exchange, contest_serial, why) in [
+        (Activity::Rtty, None, RTTY_HIGHEST_SERIAL + 1, NoQsoExchange),
+        (Activity::Rtty, Some("8000"), 7, NoQsoExchange),
+        (
+            Activity::Rtty,
+            Some(" dx "),
+            RTTY_HIGHEST_SERIAL,
+            CallsignsNotSendable,
+        ),
+        (
+            Activity::Rtty,
+            Some(" dx "),
+            RTTY_HIGHEST_SERIAL + 1,
+            ContestSerialTooHigh,
+        ),
+        // The message carries no contest serial.
+        (
+            Activity::Rtty,
+            Some("MA"),
+            RTTY_HIGHEST_SERIAL + 1,
+            CallsignsNotSendable,
+        ),
+        (Activity::FieldDay, Some("1A XXX"), 7, NoQsoExchange),
+        (
+            Activity::EuVhf,
+            None,
+            EU_VHF_HIGHEST_SERIAL,
+            CallsignsNotSendable,
+        ),
+        (
+            Activity::EuVhf,
+            None,
+            EU_VHF_HIGHEST_SERIAL + 1,
+            ContestSerialTooHigh,
+        ),
+        (
+            Activity::None,
+            None,
+            RTTY_HIGHEST_SERIAL + 1,
+            CallsignsNotSendable,
+        ),
+    ] {
+        let basis = Basis {
+            qso_exchange: qso_exchange.map(str::to_string),
+            contest_serial,
+            ..basis(activity)
+        };
+        assert_eq!(why_not_made(&basis), why, "{basis:?}");
+    }
+}
+
+#[test]
 fn the_cq_names_the_activity_unless_the_callsign_is_nonstandard() {
     let mut basis = basis(Activity::WwDigi);
     let sent = |own: &Own, basis: &Basis| cq(own, basis).map(|text| text.to_send);
