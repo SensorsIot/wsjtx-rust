@@ -957,6 +957,10 @@ package WsjtRustRadioControllerRequirements {
              is audioMissing, audioOpening or noAudioEndpoint ('CL-008-08'), since the station
              then hears nothing; and while a fault of the transmitter or of the link
              lasts: keyNotConfirmed, linkError and valueNotSetBack of the transmitter twin.
+             For cannotKey and audioInputMissing the link is there from the dial frequency the
+             radio has reported on it until the control link goes missing or the radio controller
+             is closing. So each of them that applies is given together with linkMissing while the
+             audio of the transmitter is missing or the radio does not yet count as released.
              valueNotSetBack of a slice twin refuses the transmitter to that slice's station only.
              For a station the radio so cannot transmit for, the twin refuses each request for a
              message with radioNotReady, leaves a request for a Tune or a level finding to its
@@ -1005,7 +1009,8 @@ package WsjtRustRadioControllerRequirements {
                 + "on transmitting; the transmitter twin starts no transmission until the input "
                 + "AudioEndpoint is open again ('CL-009-09').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice { what = "cannotKey and audioInputMissing given together with linkMissing"; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-010'> 'The radio ready to transmit or not' {
@@ -1143,7 +1148,7 @@ package WsjtRustRadioControllerRequirements {
         require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-011'> 'The Tune check on request' {
