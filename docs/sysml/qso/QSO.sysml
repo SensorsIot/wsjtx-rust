@@ -472,7 +472,9 @@ package WsjtRustQSO {
     }
 
     item def StartRefused {
-        doc /* The QSO's answer to a StartCQ or a CallStation that began nothing ('CL-111-02'). */
+        doc /* The answer to a start that began nothing: the QSO's to a StartCQ or a CallStation
+               ('CL-111-02'), the manual selector's to a StartCQ or a StationChosen
+               ('CL-010-29'). */
         attribute reason : StartRefusal;
     }
 

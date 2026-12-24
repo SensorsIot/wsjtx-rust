@@ -8,16 +8,16 @@ package WsjtRustManualSelectorRequirements {
              chooses, a CallStation for the RankedMessage he double-clicks in Band Activity or in
              Rx Frequency (StationChosen via manualChoicePort or rxFrequencyChoicePort) and a
              StartCQ for the CQ of the controls (manualCQPort), as soon as the QSO can take it,
-             end no QSO for it, and give the controls why his last choice began nothing.
+             end no QSO for it, and give the reason of a choice that begins nothing.
              The manual selector exists while autoOn is false ('CL-081-01'); it gives its starts
              over startPort. The CallStation carries the RankedMessage's decodedMessage as its
              receivedMessage.
              While no QSO is active it gives each start on at once. While the QSO calls CQ
              (startPort.qsoActive true without an otherCallsign) it gives a CallStation on at
              once, and the QSO takes that station in place of its CQ ('CL-111-02'); a StartCQ
-             then changes nothing. While a QSO with an other station is in progress it holds the
-             start and gives it on at that QSO's QSOEnded, logged or halted by HaltQSO; of
-             several that come meanwhile it holds the last. A StationChosen whose message names
+             then leaves the CQ as it is. While a QSO with an other station is in progress it
+             holds the start and gives it on at that QSO's QSOEnded, logged or halted by HaltQSO;
+             of several that come meanwhile it holds the last. A StationChosen whose message names
              no station ('CL-010-01') is not held then, since the QSO would start nothing with
              it, and a start already held stays. An emergency halt of the station
              (emergencyHaltCause becomes present, 'CL-008-20') drops the start held. One given on
@@ -25,14 +25,18 @@ package WsjtRustManualSelectorRequirements {
              gives no HaltQSO.
              waitingStart is the start held, with the callsign of the station to call and without
              one for a CQ, and is absent while none is held; the controls show it (manualCQPort).
-             choiceRefusal (manualCQPort) is why the operator's last choice began nothing. Each
-             StationChosen and each StartCQ the manual selector gets makes it absent, also one it
-             holds, one it answers with NotForStation and a StartCQ while the QSO calls CQ; so
-             does a held start as it is given on. It becomes present with the reason of each
-             StartRefused of the QSO ('CL-111-02'), and with stationNotCallable at a StationChosen
-             that names no station while a QSO with an other station is in progress. Nothing else
-             changes it: a held start that an emergency halt drops gives no reason. A new manual
-             selector has none.
+             A StationChosen or a StartCQ that begins nothing is answered at once with one
+             StartRefused over the port it came by: with the reason of the StartRefused the QSO
+             gives for it ('CL-111-02'), and with stationNotCallable at a StationChosen that names
+             no station while a QSO with an other station is in progress. No StartRefused answers
+             a choice that begins a QSO or a CQ, one that is held, one answered with NotForStation
+             or a StartCQ while the QSO calls CQ.
+             heldStartRefused (manualCQPort) is the held start the QSO refused when it was given
+             on, with the callsign of the station to call, absent for a CQ, and the reason. It is
+             present from that refusal until the next StationChosen or StartCQ the manual selector
+             gets, whatever becomes of that one, and so never together with waitingStart. An
+             emergency halt that drops a held start gives none, and a new manual selector has
+             none.
              A CQ that is not for the station: a StationChosen whose RankedMessage is grey
              ('CL-039-03') is given on only with cqDirectiveConfirmed true. Without it the manual
              selector starts nothing and answers NotForStation with that StationChosen over the
@@ -57,26 +61,26 @@ package WsjtRustManualSelectorRequirements {
         }
         enum def DirectedCQ { enum forStation; enum notForStation; enum notForStationConfirmed; }
         enum def ChoiceOutcome {
-            doc /* What becomes of the choice, and choiceRefusal after it. */
-            enum begun { doc /* choiceRefusal stays absent. */ }
+            doc /* What becomes of the choice. */
+            enum begun { doc /* No StartRefused is given, and heldStartRefused is absent. */ }
             enum refused {
-                doc /* The QSO answers with a StartRefused: choiceRefusal is its reason. */
-            }
-            enum refusedThenBegun {
-                doc /* A choice is refused, then one begins: choiceRefusal is absent again. */
-            }
-            enum refusedThenStartCQDuringCQ {
-                doc /* A call is refused while the QSO calls CQ, then a StartCQ comes during that
-                       CQ: choiceRefusal is absent again; its run: qsoAtChoice callingCQ. */
+                doc /* The QSO refuses the start: one StartRefused with its reason answers the
+                       choice over the port it came by; its runs: operatorChoice doubleClick, and
+                       operatorChoice cqButton. */
             }
             enum heldRefused {
-                doc /* The start held is refused when it is given on: choiceRefusal is its reason;
+                doc /* The start held is refused when it is given on: heldStartRefused has its
+                       callsign and the reason, and waitingStart is absent; its run: qsoAtChoice
+                       withStation. */
+            }
+            enum heldRefusedThenChoice {
+                doc /* As heldRefused, then another choice comes: heldStartRefused is absent again;
                        its run: qsoAtChoice withStation. */
             }
             enum namesNoStation {
-                doc /* With a start held, a StationChosen that names no station: choiceRefusal is
-                       stationNotCallable, and the start held stays; its run: qsoAtChoice
-                       withStation. */
+                doc /* With a start held, a StationChosen that names no station: a StartRefused with
+                       stationNotCallable answers it, and the start held stays; its run:
+                       qsoAtChoice withStation. */
             }
         }
         in operatorChoice : OperatorChoice default OperatorChoice::doubleClick {
@@ -96,7 +100,9 @@ package WsjtRustManualSelectorRequirements {
             ref :> manualSelector.manualChoicePort.notForStation; }
         in outcome : ChoiceOutcome default ChoiceOutcome::begun {
             ref :> manualSelector.startPort.startRefused;
-            ref :> manualSelector.manualCQPort.choiceRefusal;
+            ref :> manualSelector.manualChoicePort.startRefused;
+            ref :> manualSelector.manualCQPort.startRefused;
+            ref :> manualSelector.manualCQPort.heldStartRefused;
             ref :> manualSelector.waitingStart; }
         objective { verify 'CL-010-29'; }
     }

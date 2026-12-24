@@ -25,22 +25,13 @@ package WsjtRustUIRequirements {
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
              A refusal of a request shows in words in the result line until the next request; a
-             request taken shows nothing more there. bandRefusal (bandChoicePort) and choiceRefusal
-             (manualCQPort) are values, given only when they change. From the answer to a
-             ChooseBand on the result line shows bandRefusal, and from the answer to a StartCQ or
-             a StationChosen on choiceRefusal, in words, also when the value is the same as before
-             the request, following its changes and empty while it is absent, until the next
-             request of that page. A request refused by its answer, or without an answer
-             (CL-073-01), shows that instead, and NotForStation asks as CL-037-05 says.
-             bandRefusal shows only on a page whose latest request is a ChooseBand; there it
-             follows also the change a ChooseBand of another page makes, since it names the
-             refusal of the last ChooseBand at the station ('CL-008-11').
-             A choiceRefusal that becomes present without a request of the page just before it,
-             as when a held start is given on ('CL-010-29') or at a choice on another page, shows
-             alike on every page that shows the station, in the place of what stands in its line.
-             A value given at the opening of a page's socket shows nothing
-             there, and a line that shows bandRefusal or choiceRefusal empties when the page's new
-             socket opens ('CL-003-04').
+             request taken shows nothing more there. Each StationUI on a page has its own result
+             line, and only a request given in that StationUI counts for it.
+             From the answer to a ChooseBand until the next request of that StationUI, or until the
+             page's new socket opens ('CL-003-04'), its line shows bandRefusal (bandChoicePort) in
+             words as the slice twin gives it, also when it is the same as before, following its
+             changes, and is empty while it is absent. bandRefusal comes on the socket: until the
+             new value is there the line can still show the one before.
              Every text a UI shows, the messages of the operator link's refusals ('CL-003-12')
              among them, that speaks of the program as what the page is linked to, what answers
              it, its build or its start calls it the server, as does the text that asks the
@@ -135,17 +126,10 @@ package WsjtRustUIRequirements {
             }
         }
         enum def StartShown {
-            doc /* The start asked for, and choiceRefusal in the result line. */
-            enum 'none'; enum refused;
+            doc /* The start asked for, and the result line after its answer. */
+            enum 'none';
+            enum refused { doc /* A StartRefused answers it: its reason shows in words. */ }
             enum refusedAgain { doc /* Refused twice for the same reason, shown both times. */ }
-            enum refusedThenBegun { doc /* The result line is empty. */ }
-            enum heldBeginsNothing {
-                doc /* A held start is given on and begins nothing: its reason shows without a
-                       request just before it. */
-            }
-            enum givenAtOpening {
-                doc /* choiceRefusal is present when the page's socket opens: nothing shows. */
-            }
         }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
         in window : WindowSize default WindowSize::wide { ref :> ui.controls; }
@@ -157,9 +141,9 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.bandChoicePort.bandOffers;
             ref :> ui.controls.operatingModePort.setOperatingMode; }
         in startAsked : StartShown default StartShown::'none' {
-            ref :> ui.controls.manualCQPort.choiceRefusal;
-            ref :> ui.controls.manualCQPort.startCQ; ref :> ui.controls.manualCQPort.waitingStart;
-            ref :> ui.bandActivity.manualChoicePort.stationChosen; }
+            ref :> ui.controls.manualCQPort.startCQ; ref :> ui.controls.manualCQPort.startRefused;
+            ref :> ui.bandActivity.manualChoicePort.stationChosen;
+            ref :> ui.bandActivity.manualChoicePort.startRefused; }
         in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
         in erase : EraseUsed default EraseUsed::'none' {
             ref :> ui.bandActivity; ref :> ui.rxFrequency; }
@@ -955,8 +939,8 @@ package WsjtRustUIRequirements {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show in one fixed area the QSO's message to send with how often it
              has been transmitted and may be, or that the repetition limit or a Hound's limit has
-             halted the sending, whom the other station works instead, the start that waits and
-             each QSO of their station logged.
+             halted the sending, whom the other station works instead, the start that waits or why
+             it began nothing, and each QSO of their station logged.
              The message to send (haltQSOPort.messageToSend) shows while it is present, with Auto
              on or off. While repetitionCount is present, ' · ' and '<transmissions> of <limit>'
              follow it, as in 'K1ABC HB9BLA -12 · 3 of 6'; without it, as with Auto on, the
@@ -970,7 +954,10 @@ package WsjtRustUIRequirements {
              with Auto on or off and whatever stands in the message's place; the callsign he works
              shows as given, also '<...>' ('CL-010-28').
              While the manual selector holds a start (waitingStart): 'After this QSO: call
-             <callsign>' where that start has an otherCallsign, else 'After this QSO: CQ'.
+             <callsign>' where that start has an otherCallsign, else 'After this QSO: CQ'. While
+             heldStartRefused is present, never together with waitingStart ('CL-010-29'), the same
+             line reads 'Not started: call <callsign> · <reason in words>' where it has an
+             otherCallsign, else 'Not started: CQ · <reason in words>'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
@@ -980,7 +967,16 @@ package WsjtRustUIRequirements {
     verification <'TC-050-005'> 'The lines of the controls' {
         subject stationControls : WsjtRustUI::Controls;
         @CaseLevel { level = 3; }
-        enum def StartWaiting { enum 'none'; enum cq; enum call; }
+        enum def StartWaiting {
+            enum 'none'; enum cq; enum call;
+            enum heldCallRefused {
+                doc /* heldStartRefused has a callsign: 'Not started: call' with the callsign and
+                       the reason. */
+            }
+            enum heldCQRefused {
+                doc /* heldStartRefused has no callsign: 'Not started: CQ' with the reason. */
+            }
+        }
         enum def LogShown {
             enum 'none'; enum kept;
             enum otherStation { doc /* A QSOKept of another station shows no line. */ }
@@ -1019,7 +1015,8 @@ package WsjtRustUIRequirements {
             ref :> stationControls.haltQSOPort.busyWith;
             ref :> stationControls.haltQSOPort.otherCallsign; }
         in waiting : StartWaiting default StartWaiting::'none' {
-            ref :> stationControls.manualCQPort.waitingStart; }
+            ref :> stationControls.manualCQPort.waitingStart;
+            ref :> stationControls.manualCQPort.heldStartRefused; }
         in log : LogShown default LogShown::'none' {
             ref :> stationControls.logAgainPort.qsoKept; }
         objective { verify 'CL-050-05'; }
@@ -1108,11 +1105,12 @@ package WsjtRustUIRequirements {
              transmitter twin gives them; a level or a power changed gives it SetTxLevel or
              SetTxPower. The field of a band's output power offers 1 to 100. While levelMode is
              automatic the field of each band's audio drive is disabled and shows the level in
-             use, and its help says that the shack sets the drive itself. After a change of either
-             field that the transmitter twin did not take ('CL-044-12') - out of range, no whole
-             number, emptied, or levelMode became automatic meanwhile - the field shows again the
-             value the twin gives, never the typed one; a refusal of the request itself shows at
-             the field.
+             use, and its help says that the shack sets the drive itself. Either field emptied, or
+             without a whole number, gives no request and shows again the value the transmitter
+             twin gives. A value out of range is given as typed; the twin does not take it
+             ('CL-044-12'), nor a level once levelMode has become automatic, and the field shows
+             again the value the twin gives, never the typed one. A refusal of the request itself
+             shows at the field.
              The display settings count for every StationUI; the operating
              strategies and the contests' keys are edited in the editor of CL-097-12. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }

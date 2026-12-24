@@ -631,13 +631,13 @@ package WsjtRustShackRequirements {
              each a log_import, whose body, answer and status are those of CL-003-13. Every other
              act is answered with status 200 by v and the features of the answer, its ref item
              left out, or by v alone where the owner gives none: the owner has the request, and
-             what became of it shows in the values he gives (bandRefusal, choiceRefusal, refusal).
-             By v alone are answered too a StationChosen and a StartCQ while Auto is on; they
-             change nothing, since the manual selector is not there ('CL-119-09').
-             A refusal or a failure carries its code, the field where it has one, and its message
-             (CL-003-12). One whose item has neither a code nor a reason has as its code the
-             item's name with a small first letter (operatingModeRefused), and carries the item's
-             features as an answer does.
+             what became of it shows in the values he gives (bandRefusal, refusal). By v alone are
+             answered too a StationChosen and a StartCQ while Auto is on; they change nothing,
+             since the manual selector is not there ('CL-119-09').
+             A refusal or a failure carries its code, that of a StartRefused its reason, the field
+             where it has one, and its message (CL-003-12). One whose item has neither a code nor
+             a reason has as its code the item's name with a small first letter
+             (operatingModeRefused), and carries the item's features as an answer does.
              At the opening of its socket a BrowserPage is given every value whole, and so these
              events, in this order: for each station the periods Band Activity shows (CL-057-03)
              and the one whose RankedList has not come yet, of each its RankedMessages as ranking
@@ -778,7 +778,7 @@ package WsjtRustShackRequirements {
         @LeftOpen {
             what = "the wording of each message that no rule of the UI gives, within this rule";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-003-02'> 'One socket for each BrowserPage' {

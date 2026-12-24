@@ -1103,19 +1103,22 @@ package WsjtRustShack {
             to [0..1] manualSelector.manualChoicePort {
             doc /* The operator's double-click on a RankedMessage in Band Activity asks the manual
                    selector to call its station; the manual selector answers a CQ that is not for
-                   the station with NotForStation. It flows both ways. */
+                   the station with NotForStation, and a choice that begins nothing with
+                   StartRefused. It flows both ways. */
         }
         connection manualCQ connect [1] ui.controls.manualCQPort
             to [0..1] manualSelector.manualCQPort {
             doc /* The operator's CQ in the controls asks the manual selector to call CQ; the
-                   manual selector gives the controls the start it holds and why the operator's
-                   last choice began nothing. It flows both ways. */
+                   manual selector answers a CQ that begins nothing with StartRefused, and gives the
+                   controls the start it holds and the held start that began nothing. It flows both
+                   ways. */
         }
         connection rxFrequencyChoice connect [1] ui.rxFrequency.manualChoicePort
             to [0..1] manualSelector.rxFrequencyChoicePort {
             doc /* The operator's double-click on a message in Rx Frequency asks the manual
                    selector to call its station; the manual selector answers a CQ that is not for
-                   the station with NotForStation. It flows both ways. */
+                   the station with NotForStation, and a choice that begins nothing with
+                   StartRefused. It flows both ways. */
         }
         connection rxFrequencyRanking connect [1] ranking.rxFrequencyRankingPort
             to [1] ui.rxFrequency.rankingPort {
