@@ -1054,40 +1054,52 @@ export function buildShackUI(place, act) {
     const saveLocations = (locations) => giveSetting("lotw_station_locations", locations);
     /** What a text of a member of a LoTWStationLocation gives. */
     const locationGiven = { callsign: (text) => text.trim().toUpperCase(), name: (text) => text.trim() };
-    fields.push(() =>
+    /** The fields of the rows, by their paths. A row stays while the settings change it, so that a
+     * text being typed in it is neither lost nor given before it is finished. */
+    const locationInputs = new Map();
+    const locationPath = (at, member) => `lotw_station_locations[${at + 1}].${member}`;
+    const locationInput = (at, member, label, size) => {
+      const path = locationPath(at, member);
+      const input = el("input", { type: "text", size, "data-setting": path, "aria-label": label });
+      input.addEventListener("input", () => typed.add(path));
+      input.addEventListener("change", () => {
+        typed.delete(path);
+        input.wsjtRustShown = undefined;
+        saveLocations(stationLocations().map((one, index) => (index === at ? { ...one, [member]: locationGiven[member](input.value) } : one)));
+      });
+      locationInputs.set(path, input);
+      return el("label", {}, `${label} `, input);
+    };
+    fields.push(() => {
+      const locations = stationLocations();
       setRows(
         locationRows,
-        stationLocations().map((location, at) => ({
+        locations.map((_, at) => ({
           key: `${at}`,
-          content: location,
-          build: () => {
-            const path = (member) => `lotw_station_locations[${at + 1}].${member}`;
-            const text = (member, label, size) => {
-              const input = el("input", { type: "text", size, "data-setting": path(member), "aria-label": label });
-              input.value = location[member];
-              input.addEventListener("input", () => typed.add(path(member)));
-              input.addEventListener("change", () => {
-                typed.delete(path(member));
-                saveLocations(stationLocations().map((one, index) => (index === at ? { ...one, [member]: locationGiven[member](input.value) } : one)));
-              });
-              return el("label", {}, `${label} `, input);
-            };
-            const remove = button(document, "Delete", `Deletes the station location of ${location.callsign}.`, { "data-act": "save_shack", "data-control": "delete", "data-choice": "lotw_station_locations" }, () =>
-              saveLocations(stationLocations().filter((_, index) => index !== at)),
-            );
-            return el(
+          content: null,
+          build: () =>
+            el(
               "div",
               { class: "table-row" },
-              text("callsign", "Callsign", "12"),
-              text("name", "Station location", "24"),
-              remove,
-              refusalAt(path("callsign")),
-              refusalAt(path("name")),
-            );
-          },
+              locationInput(at, "callsign", "Callsign", "12"),
+              locationInput(at, "name", "Station location", "24"),
+              button(document, "Delete", "Deletes this station location.", { "data-act": "save_shack", "data-control": "delete", "data-choice": "lotw_station_locations" }, () =>
+                saveLocations(stationLocations().filter((_, index) => index !== at)),
+              ),
+              refusalAt(locationPath(at, "callsign")),
+              refusalAt(locationPath(at, "name")),
+            ),
         })),
-      ),
-    );
+      );
+      locations.forEach((location, at) => {
+        for (const member of ["callsign", "name"]) {
+          const input = locationInputs.get(locationPath(at, member));
+          if (document.activeElement === input && input.value !== input.wsjtRustShown) continue;
+          input.value = location[member];
+          input.wsjtRustShown = location[member];
+        }
+      });
+    });
     const newLocationCallsign = el("input", { type: "text", size: "12", "aria-label": "Callsign of the new station location" });
     const newLocationName = el("input", { type: "text", size: "24", "aria-label": "Name of the new station location" });
     setHelp(newLocationName, "The name of the station location as TQSL lists it.");
