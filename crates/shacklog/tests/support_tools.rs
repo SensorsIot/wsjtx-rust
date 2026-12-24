@@ -84,6 +84,36 @@ fn record_line_writes_the_fields_without_a_value_only_where_the_rule_names_them(
 }
 
 #[test]
+fn a_field_set_by_its_name_is_the_one_read_by_it() {
+    for (name, value) in import::OTHER_FIELDS {
+        let mut r = bare_record("DL1XYZ", "20261214", "121000", "");
+        set_field(&mut r, name, value);
+        let set: Vec<_> = fields_of(&r)
+            .into_iter()
+            .filter(|(n, v)| *n == name && v.as_deref() == Some(value))
+            .collect();
+        assert_eq!(set.len(), 1, "{name}");
+    }
+}
+
+#[test]
+fn files_of_the_tests_are_written_as_adif_writes_them() {
+    assert_eq!(
+        import::record(1, "<name:3>Bob"),
+        "<call:6>DL1XYZ <qso_date:8>20261214 <time_on:6>121000 <mode:3>FT8 <name:3>Bob <eor>\n"
+    );
+    assert_eq!(
+        import::four_where(1, "mode", "<mode 3>FT8"),
+        "<call:6>DL1XYZ <qso_date:8>20261214 <time_on:6>121000 <mode 3>FT8"
+    );
+    assert_eq!(
+        import::file_by("LoTW", &["x".into()]),
+        "A log\n<adif_ver:5>3.1.4\n<programid:4>LoTW\n<eoh>\nx"
+    );
+    assert_eq!(import::windows_1252("aü€\u{81}"), [b'a', 0xFC, 0x80, 0x81]);
+}
+
+#[test]
 fn cabrillo_line_pads_and_writes_long_values_whole() {
     let line = cabrillo_line(
         "14074", "20261214", "120000", "HB9BLA", "1 JN47", "DL1ABC", "2",
@@ -214,11 +244,20 @@ fn store_fake_answers_as_told_and_leaves_the_file_alone_then() {
     assert!(matches!(store.read(), Err(StoreError::Failed(_))));
     assert!(matches!(store.create(b"two"), Err(StoreError::Failed(_))));
     assert!(matches!(store.replace(b"two"), Err(StoreError::Failed(_))));
+    for answer in [StoreAnswer::Failed, StoreAnswer::CopyNotKept] {
+        b.store.answers(answer);
+        let with_copy = store.replace_with_copy(b"two", 1);
+        assert!(matches!(with_copy, Err(StoreError::Failed(_))));
+    }
     assert_eq!(std::fs::read(b.log_file()).unwrap(), b"one");
-    b.store.answers(StoreAnswer::Product);
+    assert_eq!(b.folder.files().len(), 1);
     store.replace(b"two").unwrap();
     assert_eq!(store.read().unwrap().as_deref(), Some(b"two".as_slice()));
-    assert_eq!((b.store.calls(), b.store.writes()), (9, 6));
+    b.store.answers(StoreAnswer::Product);
+    store.replace_with_copy(b"three", 1).unwrap();
+    assert_eq!(std::fs::read(b.log_file()).unwrap(), b"three");
+    assert_eq!(b.folder.files().len(), 2);
+    assert_eq!((b.store.calls(), b.store.writes()), (12, 9));
 }
 
 #[test]

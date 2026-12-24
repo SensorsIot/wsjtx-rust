@@ -20,6 +20,10 @@ export const TX_LINE = Object.freeze({
 /** WsjtRustUI::MessageLines. */
 export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
 
+/** What stands in the place of the message to send once the repetition limit has halted the sending
+ * ('CL-050-05'). */
+export const REPETITION_LIMIT_TEXT = "Repetition limit reached · not sending";
+
 /** WsjtRustUI::FreeSlotMarks, in CSS pixels. */
 export const FREE_SLOT_MARKS = Object.freeze({ BAR_HEIGHT_PX: 8 });
 
@@ -186,6 +190,16 @@ const WORDS = {
     tqsl_skipped_qs_os: "TQSL skipped some or all of them",
     tqsl_failed: "TQSL failed",
     time_limit: "TQSL did not end in time",
+  },
+  /** The faults of a file of a log import ('CL-010-18'). */
+  import_fault: {
+    malformed: "its tag is not written as ADIF writes it",
+    length_mismatch: "its length does not fit its value",
+    unsupported_character: "it has a control character",
+    field_too_long: "it is too long",
+    missing_required_field: "it is missing",
+    invalid_value: "its value is not allowed",
+    repeated_field: "it stands more than once in the record",
   },
   unusable_saved: {
     shack_settings: "shack settings",

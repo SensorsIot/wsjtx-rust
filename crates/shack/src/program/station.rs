@@ -1203,6 +1203,10 @@ impl StationThread {
         Context::call(&ctx.qso, |qso| {
             values.extend([
                 UiValue::MessageToSend(qso.message_to_send().map(str::to_owned)),
+                UiValue::OtherCallsign(qso.a_priori_context().other_callsign),
+                UiValue::BusyWith(qso.busy_with().map(str::to_owned)),
+                UiValue::RepetitionCount(qso.repetition_count()),
+                UiValue::RepetitionLimitReached(qso.repetition_limit_reached()),
                 UiValue::HoundVerified(qso.hound_verified()),
                 UiValue::FoxVerificationResult(qso.fox_verification_result().to_vec()),
             ]);

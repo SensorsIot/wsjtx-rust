@@ -81,8 +81,8 @@ package WsjtRustShack {
             module = "crates/shack/src/lib.rs; crates/shack/src/main.rs; "
                 + "crates/shack/src/shack.rs; crates/shack/src/limits.rs; "
                 + "crates/shack/src/convert.rs; crates/shack/src/operating_system.rs; "
-                + "crates/shack/src/threads.rs; "
-                + "crates/shack/src/program.rs; crates/shack/src/program/shared.rs; "
+                + "crates/shack/src/data_directory.rs; crates/shack/src/threads.rs; "
+                + "crates/shack/src/program.rs;crates/shack/src/program/shared.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/program/radio.rs; "
                 + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
                 + "crates/shack/src/program/uis.rs";
@@ -382,8 +382,9 @@ package WsjtRustShack {
                 doc /* The starting shack finds whether another shack holds the PC. While one does,
                        the starting shack waits, and ends once it has opened that shack's page for
                        the operator or told him why not ('CL-005-22'). Once it holds the PC itself,
-                       it waits for the shack log's read at its start ('CL-005-09'), and it and its
-                       stations take up the state they kept ('CL-045-04'). */
+                       it makes the dataDirectory ready ('CL-005-19', 'CL-005-20'), then waits for
+                       the shack log's read at its start ('CL-005-09'), and it and its stations take
+                       up the state they kept ('CL-045-04'). */
             }
             state inService {
                 doc /* The shack works with its stations: the radio controller finds the radio and
@@ -488,6 +489,10 @@ package WsjtRustShack {
         enum otherShack {
             doc /* Another shack holds the PC: the program started second ends once it has opened
                    the page of that other shack, or has told the operator why not ('CL-005-22'). */
+        }
+        enum dataDirectoryNotReady {
+            doc /* The dataDirectory could not be created ('CL-005-19') or is not ready for one of
+                   the reasons of 'CL-005-20'. */
         }
         enum shackLogUnusable {
             doc /* The shack log's read of its file at the start ended with readError
@@ -1151,7 +1156,9 @@ package WsjtRustShack {
         }
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [1] qso.haltQSOPort {
             doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
-                   the controls its message to send. It flows both ways. */
+                   the controls its message to send, how often that has been transmitted and may be,
+                   whether the repetition limit has halted the sending, its other station and whom
+                   that station is busy with. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {

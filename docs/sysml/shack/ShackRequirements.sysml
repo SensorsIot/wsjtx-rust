@@ -158,21 +158,29 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         doc /* When the program starts, the shack MUST start its parts and its stations, as many
              as the radio offers slices, at most six, each named by its letter, A to F, unless
-             another shack holds the PC, the shack log cannot read its file or the operator link
-             cannot listen; and when the operator confirms the closing it MUST shut every station
-             down, halt the transmitter, and end only after the radio controller has closed the
-             radio link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the
-             shack log has carried out all that was handed to them, and the shack log's upload to
-             LoTW has ended (life).
-             One shack runs on a PC: a start while another shack holds it starts nothing. It ends
-             for that shack (startRefusal otherShack), or goes on as an ordinary start once that
-             one has gone ('CL-005-22'). The start waits until the shack log has read its file
-             (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
+             another shack holds the PC, the dataDirectory is not ready, the shack log cannot
+             read its file or the operator link cannot listen; and when the operator confirms the
+             closing it MUST shut every station down, halt the transmitter, and end only after the
+             radio controller has closed the radio link, or shackEndLimits::closeWaitMs has passed,
+             the settings have kept and the shack log has carried out all that was handed to them,
+             and the shack log's upload to LoTW has ended (life).
+             One shack runs on a PC, whichever of its users starts it: a start while another shack
+             holds the PC starts nothing. It ends for that shack (startRefusal otherShack), or goes
+             on as an ordinary start once that one has gone ('CL-005-22').
+             Once the start holds the PC, the shack makes the dataDirectory ready ('CL-005-19',
+             'CL-005-20'); where it cannot, the start ends (dataDirectoryNotReady), and before it
+             ends the program tells the operator, on the PC it runs on:
+             'Data folder not ready · <path>', the path of the directory or file that caused it. The
+             listener and the shack log come after it, so of these refusals the first that applies
+             decides.
+             The start waits until the shack log has read its file (logFileRead of the shack log,
+             'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
              on the PC it runs on, before it ends: 'Log file read error · <path of the log file>'.
              The program does not wait for the operator to close a text it tells him on the PC.
              An operator link that cannot listen ends the start (listenerRefused, 'CL-003-07').
-             A start ended by shackLogUnusable or listenerRefused ends the program with an error.
+             A start ended by dataDirectoryNotReady, shackLogUnusable or listenerRefused ends the
+             program with an error.
              A start that ends for another shack or a refused listener does not wait for the
              read. A start so ended starts no station and keys nothing. The shack gives whether it
              is in service (shackInService). A write error of the shack log ends nothing.
@@ -240,9 +248,15 @@ package WsjtRustShackRequirements {
                 + "letter is attached ('CL-005-09').";
         }
         @LeftOpen {
-            what = "by which means the PC shows the log file read error and every other text the "
-                + "program tells the operator on the PC ('CL-003-07', 'CL-005-22', 'CL-103-01'), "
-                + "as long as the operator sees it without opening a file";
+            what = "by which means, one for all of them, the PC shows every text the program tells "
+                + "the operator on the PC: the log file read error, the data folder not ready and "
+                + "those of 'CL-003-07', 'CL-005-22' and 'CL-103-01', as long as the operator sees "
+                + "it without opening a file";
+        }
+        @CoderChoice {
+            what = "the path told for a file 'CL-005-20' takes over: that of its place in the "
+                + "dataDirectory where it cannot be written there, as on a full disk, and that of "
+                + "the file in the program's directory where it cannot be read there";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -250,7 +264,11 @@ package WsjtRustShackRequirements {
     verification <'TC-005-004'> 'The start and the end of the shack' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
-        enum def ShackStart { enum alone; enum otherShack; enum shackLogUnusable; }
+        enum def ShackStart {
+            enum alone;
+            enum otherShack { doc /* The other shack holds the PC until the start has ended. */ }
+            enum dataDirectoryNotReady; enum shackLogUnusable;
+        }
         enum def RadioAt {
             enum found; enum noRadio;
             enum otherAddress {
@@ -315,20 +333,43 @@ package WsjtRustShackRequirements {
         objective { verify 'CL-005-09'; }
     }
 
-    requirement <'CL-005-19'> 'The program\'s directory' {
+    requirement <'CL-005-19'> 'Where the program\'s files stand' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the program starts, the shack MUST take as the program's directory the one in
-             which the file of the running program stands, whatever the working directory of the
-             process, and give it to all that uses it: the settings ('CL-005-01'), the link
-             byte log ('CL-003-05') and the listener for the relative paths of its TLS files
-             ('CL-003-07').
-             They take nothing from another working directory and write nothing there, unless
-             settingsDirectory or an absolute path of a TLS file names it. */
+        doc /* When the program starts, the shack MUST take as the place of its files the
+             dataDirectory, whatever the version, the directory of the program's file and the
+             working directory of the process, and give it to all that uses it: the settings
+             ('CL-005-01'), the shack log ('CL-010-23') by the settings' runDirectory, so that a
+             settingsDirectory the operator names counts for it too, the link byte log
+             ('CL-003-05') and the listener for the relative paths of its TLS files ('CL-003-07').
+             The dataDirectory is the folder wsjt-rust in the folder Windows names as the local
+             application data of the user who runs the program; the link byte log stands in its
+             folder Logs. The shack asks Windows for the folder of the local application data and
+             builds no path from a drive or a user name.
+             Once the start holds the PC ('CL-005-22'), and before the settings and the shack log
+             read anything, the shack creates the dataDirectory and its folder Logs where they do
+             not exist. A dataDirectory that cannot be created ends the start ('CL-005-09');
+             without its folder Logs only lines of the link byte log are lost ('CL-003-05').
+             The program writes, changes and removes nothing in the program's directory, the one in
+             which the file of the running program stands, nor in the working directory, and
+             takes nothing from them but what 'CL-005-20' takes over; excepted are the dataDirectory
+             itself, from which nothing is taken over where the program's file stands in it, and a
+             directory the operator names, as the settingsDirectory or by the absolute path of a TLS
+             file. The files by which a change is made in one step stand beside the file they
+             replace, the record of a change of the settings in the dataDirectory, also when the
+             settings stand elsewhere. The claim that one shack runs on the PC, and the origin by
+             which a second start reaches the shack that holds the PC ('CL-005-22'), stand outside
+             the dataDirectory, since they are for all users of the PC. */
+        @FollowsSource {
+            reference = "Windows Known Folders: FOLDERID_LocalAppData";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-005-014'> 'The program started from another working directory' {
+    verification <'TC-005-014'> 'The files of a run in the dataDirectory' {
         subject shack : WsjtRustShack::Shack;
+        doc /* The program's file stands in one folder, the dataDirectory is another, and the
+               program starts from a third as its working directory, with a relative path of its TLS
+               files and no settingsDirectory named. */
         @CaseLevel { level = 3; }
         objective { verify 'CL-005-19'; }
     }
@@ -367,8 +408,9 @@ package WsjtRustShackRequirements {
              Where the page of the shack that holds the PC cannot be opened, the second start
              tells him the text of 'CL-103-01', with the origin of that shack, and ends with an
              error. A second start ends in no other way, or goes on.
-             A second start starts no station, keys nothing, does not listen, and neither reads
-             nor changes a file of the settings or of the shack log. */
+             A second start starts no station, keys nothing, does not listen, neither reads nor
+             changes a file of the settings or of the shack log, and makes no dataDirectory ready:
+             it creates, takes over and removes nothing there ('CL-005-19', 'CL-005-20'). */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -429,6 +471,111 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 4; }
         objective { verify 'CL-005-23'; }
+    }
+
+    requirement <'CL-005-20'> 'The files of an earlier version taken over' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* When the program starts and the dataDirectory holds nothing that counts in step 2
+             below, the shack MUST take over the files an earlier version kept in the program's
+             directory, all of them or none, so that the shack works on with every setting and
+             every QSO.
+             The files are the small file, that of each SavedPart and of audioLastNames, every part
+             kept aside and every copy of an earlier form (SettingsFiles), the log file and every
+             copy of it (LogFile), and the two files of the link byte log (LinkTrafficLog), these
+             into the folder Logs ('CL-005-19'). Each goes byte for byte, whether or not it can be
+             used. A TLS file is not taken over.
+             Once the dataDirectory is there ('CL-005-19'), and before the settings and the shack
+             log read anything, the shack takes these steps in this order, and waits in none for a
+             file another program holds:
+             1. A taking over is unfinished when the program ended in the middle of it or could not
+             remove the files of one that failed. It counts as not made: the shack removes the
+             files it had put into the dataDirectory, and no other.
+             2. Where the dataDirectory holds one of these files, usable or not, or a record of an
+             unfinished change ('CL-005-02'), whether it can be read and is of its form or not,
+             nothing is taken over; the folder Logs and what stands in it do not count.
+             3. Else the shack takes over the files the program's directory holds, if any. It
+             overwrites nothing in the dataDirectory and changes nothing in the program's directory,
+             which it looks at in this step only. A file of the link byte log that stands in the
+             folder Logs already or cannot be taken over is left out, which is no failure. Where
+             the program's directory holds the record of an unfinished change, its files there are
+             taken over as they were before that change; for its files in a settingsDirectory
+             elsewhere, or in the program's directory where the small file, as it was before that
+             change, names it, the shack takes over what the record says of them, so that
+             'CL-005-02' holds for them at this and every later start. But what the record says of
+             files in the dataDirectory is not taken over, since the files taken over stand there.
+             The dataDirectory is not ready and the start ends (dataDirectoryNotReady, 'CL-005-09')
+             where the shack cannot read the dataDirectory, cannot tell whether a taking over is
+             unfinished, cannot remove a file in step 1, or fails to take over in step 3: there
+             every other file it cannot take over, a record of an unfinished change that cannot be
+             read, and a program's directory that cannot be read are a failure, after which the
+             shack removes the files it had put into the dataDirectory. A file or directory outside
+             these two is never a cause, held or missing: the shack does not look at it here. The
+             next start takes the steps anew; a shack that started empty instead would fill the
+             dataDirectory and leave the QSOs behind for good. */
+        @CoderChoice {
+            what = "each file taken over stands in the folder taking_over of the dataDirectory "
+                + "until it is put into its place; the folder goes when the taking over is done or "
+                + "undone, but a file in it with a name no taking over uses stays, and the folder "
+                + "with it";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def ProgramDirectoryHolds {
+            enum nothingKept;
+            enum everyFile {
+                doc /* The small file names the dataDirectory, so that the files taken over are
+                       those in use. */
+            }
+            enum unfinishedChangeThere {
+                doc /* The files of an earlier version that ended in the middle of a change of the
+                       settings, with the settings in the program's directory, which no small file
+                       names: the settings are those before the change. */
+            }
+            enum unfinishedChangeElsewhere {
+                doc /* As unfinishedChangeThere, but with the settings in a settingsDirectory
+                       elsewhere, which the small file in the program's directory names: the
+                       settings there are those before the change, at this start and at the next
+                       one. */
+            }
+        }
+        enum def DataDirectoryHolds {
+            enum nothingKept;
+            enum fileOfItsOwn {
+                doc /* Nothing is taken over and nothing overwritten; its run: programDirectory
+                       everyFile. */
+            }
+            enum cannotBeRead {
+                doc /* The start ends with its text on the PC and no station started. */
+            }
+        }
+        enum def TakingOver {
+            enum succeeds;
+            enum fails {
+                doc /* The start ends with its text on the PC, no station started and none of the
+                       files in the dataDirectory, and the next start takes them over; its run:
+                       programDirectory everyFile. */
+            }
+            enum programEndsInMiddle {
+                doc /* The next start removes the files put there, leaves every other file in the
+                       dataDirectory, none of them one 'CL-005-20' names, and takes over again; its
+                       run: programDirectory everyFile. */
+            }
+        }
+        in programDirectory : ProgramDirectoryHolds default ProgramDirectoryHolds::nothingKept {
+            ref :> shack.settings.settingsPort; ref :> shack.shackLog.records; }
+        in dataDirectory : DataDirectoryHolds default DataDirectoryHolds::nothingKept {
+            ref :> shack.settings.settingsPort; ref :> shack.shackLog.records;
+            ref :> shack.startRefusal; }
+        in takingOver : TakingOver default TakingOver::succeeds { ref :> shack.startRefusal; }
+        assert constraint failureNeedsFiles {
+            takingOver == TakingOver::succeeds
+                or (programDirectory != ProgramDirectoryHolds::nothingKept
+                    and dataDirectory == DataDirectoryHolds::nothingKept) }
+        objective { verify 'CL-005-20'; }
     }
 
     requirement <'CL-045-04'> 'The state kept and taken up' {
@@ -621,9 +768,9 @@ package WsjtRustShackRequirements {
              connection then.
              TLS is used only when WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY both name files; an
              empty variable names a file that cannot be read; a relative path counts from the
-             program's directory. A listener beyond loopback (127.0.0.0/8, ::1) needs TLS and
-             webOrigin. No credential is asked: whoever reaches the listener is taken by the
-             rules of the operator link.
+             dataDirectory ('CL-005-19'), in every run. A listener beyond loopback (127.0.0.0/8,
+             ::1) needs TLS and webOrigin. No credential is asked: whoever reaches the listener is
+             taken by the rules of the operator link.
              The origin is webOrigin, whose scheme is the listener's, else the listener's scheme,
              address and port.
              The checks, in this order; the first that applies refuses the listener, and the
@@ -945,8 +1092,8 @@ package WsjtRustShackRequirements {
         doc /* Until the shack has ended, the operator link MUST write to the link byte log
              (LinkTrafficLog) one line for each message it pushes, as the message goes out: its
              time on the shack time, its BrowserPage and its bytes; written to fileName in the
-             program's directory; at rotateBytes the file moves to link-traffic.1.log in the place
-             of the older one.
+             dataDirectory's folder for it ('CL-005-19'); at rotateBytes the file moves to
+             link-traffic.1.log in the place of the older one.
              Nothing of it goes on a socket or into an answer; writing it never makes a message
              wait; a line that cannot be written is lost and nothing else changes. */
         @BuildStatus { build = BuildProgress::built; }

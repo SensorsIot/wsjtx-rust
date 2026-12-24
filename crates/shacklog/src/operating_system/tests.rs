@@ -58,6 +58,53 @@ fn a_new_file_another_program_holds_is_locked() {
     store.replace(b"two").unwrap();
 }
 
+#[test]
+fn a_copy_takes_the_next_free_name_and_none_is_kept_without_a_log_file() {
+    let folder = Folder::new("copy");
+    let mut store = LogFolder::new(folder.0.clone());
+    store.replace_with_copy(b"one", 1).unwrap();
+    assert_eq!(folder.files(), 1);
+    let copy = |n| folder.0.join(format!("wsjt-rust-shacklog.form-1-{n}.adi"));
+    fs::write(copy(1), "earlier").unwrap();
+    store.replace_with_copy(b"two", 1).unwrap();
+    assert_eq!(fs::read(copy(1)).unwrap(), b"earlier");
+    assert_eq!(fs::read(copy(2)).unwrap(), b"one");
+    assert_eq!(store.read().unwrap().as_deref(), Some(&b"two"[..]));
+    assert_eq!(folder.files(), 3);
+}
+
+#[test]
+fn a_write_that_fails_leaves_no_copy() {
+    let folder = Folder::new("no-copy");
+    let mut store = LogFolder::new(folder.0.clone());
+    store.create(b"one").unwrap();
+    // A folder in the place of the new content.
+    fs::create_dir(folder.0.join(LogFolder::NEW_FILE)).unwrap();
+    assert!(store.replace_with_copy(b"two", 1).is_err());
+    assert_eq!(store.read().unwrap().as_deref(), Some(&b"one"[..]));
+    assert_eq!(folder.files(), 2);
+}
+
+#[test]
+fn the_log_file_and_its_copies_are_known_by_name() {
+    for name in [
+        "wsjt-rust-shacklog.adi",
+        "WSJT-Rust-ShackLog.ADI",
+        "wsjt-rust-shacklog.form-1-12.adi",
+    ] {
+        assert!(is_log_file(name), "{name}");
+    }
+    for name in [
+        LogFolder::NEW_FILE,
+        "wsjt-rust-shacklog.form-1.adi",
+        "wsjt-rust-shacklog.form--1.adi",
+        "wsjt-rust-shacklog.form-1-1-1.adi",
+        "wsjt-rust-shacklog.adi.bak",
+    ] {
+        assert!(!is_log_file(name), "{name}");
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn only_the_systems_answer_that_it_does_not_exist_is_no_log_file() {

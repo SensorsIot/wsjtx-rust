@@ -182,11 +182,11 @@ fn simulator_transmits(port: &mut File) -> Option<bool> {
     None
 }
 
-/// What a run on the simulators leaves for its test: the program's directory, in a folder kept
+/// What a run on the simulators leaves for its test: the dataDirectory, in a folder kept
 /// as long as this, and the call of the QSO kept.
 pub struct RunOnSimulators {
     _folder: TestFolder,
-    pub program_directory: PathBuf,
+    pub data_directory: PathBuf,
     pub call: String,
     pub prepare: String,
 }
@@ -201,8 +201,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     let record_from = prepared("WSJT_RUST_TEST_BAND_RECORD", &prepare);
     let play_to = prepared("WSJT_RUST_TEST_BAND_PLAY", &prepare);
     let folder = TestFolder::new();
-    let directory = folder.join("program");
-    std::fs::create_dir_all(&directory).expect("the program's directory");
+    let directory = folder.join("data");
     // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW station location.
     let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
     settings.input_audio_endpoint = Some(record_from);
@@ -310,7 +309,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     );
     RunOnSimulators {
         _folder: folder,
-        program_directory: directory,
+        data_directory: directory,
         call,
         prepare,
     }
