@@ -621,7 +621,10 @@ package WsjtRustRankingRequirements {
              names the shack's callsign elsewhere; for a CQ the first of continent, continentBand,
              cqZone, cqZoneBand, dxcc and dxccBand whose flag it has, else cq; absent for every
              other message. Both RankedMessages of a DXpedition message have myCall when either of
-             its two callsigns is the shack's.
+             its two callsigns is the shack's. The RankedMessage of a message that names no other
+             station, which stands only in the RankedList, has its highlight by the same rule, from
+             the callsigns the message's fields name: cq for every CQ, since it has no flag. It has
+             no dxccEntity, no flags and no callsignStanding.
              Ranking gives a decoded message's RankedMessage once, when the band picture gives the
              message; and again for every decoded message of the latest PeriodDecoded when a worked
              set changes (CL-010-13) and when the station's band changes. The facts
@@ -663,6 +666,12 @@ package WsjtRustRankingRequirements {
                        (rowColour otherMessage). */
             }
             enum filledHash; enum noOtherStation;
+            enum unresolvedHash {
+                doc /* A message to the shack's callsign whose sender is a hashed callsign not
+                       filled in: its RankedMessage comes only in the RankedList, with the
+                       highlight myCall and without dxccEntity, flags and callsignStanding; its
+                       run: rowColour toShack. */
+            }
         }
         enum def FactsTrigger {
             enum decodedMessageGiven; enum setsChanged; enum bandChanged;
@@ -685,7 +694,7 @@ package WsjtRustRankingRequirements {
             enum otherMessage;
         }
         in otherStationForm : OtherStationForm default OtherStationForm::standardCallsign {
-            ref :> ranking.bandPicturePort.decodedMessage; }
+            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.rankingPort.rankedList; }
         in bandKnown : Boolean default true { ref :> ranking.band; }
         in gridInMessage : Boolean default true { ref :> ranking.bandPicturePort.decodedMessage; }
         in dxccEntityKnown : Boolean default true {
@@ -716,6 +725,11 @@ package WsjtRustRankingRequirements {
         assert constraint noOtherStationNoFacts {
             otherStationForm != OtherStationForm::noOtherStation
                 or (rowColour == RowColour::otherMessage and not gridInMessage
+                    and not dxccEntityKnown)
+        }
+        assert constraint unresolvedHashToShackNoFacts {
+            otherStationForm != OtherStationForm::unresolvedHash
+                or (rowColour == RowColour::toShack and not gridInMessage
                     and not dxccEntityKnown)
         }
         assert constraint noDXCCEntityNoNewFlag {

@@ -324,6 +324,11 @@ package WsjtRustUIRequirements {
         enum def MessageKind {
             enum standardWithGrid; enum hashedCallsign; enum aPriori; enum lowConfidence;
             enum noGrid; enum dxpedition; enum unranked; enum foxCodeShown; enum foxCodeHidden;
+            enum unresolvedHash {
+                doc /* A message to the shack's callsign from a hashed callsign not filled in, whose
+                       RankedMessage comes only in the RankedList: its row is in the colour of
+                       myCall. */
+            }
         }
         enum def EmptyStatus {
             enum withDecodedMessages; enum noPeriodYet; enum completeEmpty; enum partialEmpty;
@@ -332,7 +337,8 @@ package WsjtRustUIRequirements {
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> bandActivity.operatingMode; }
         in 'message' : MessageKind default MessageKind::standardWithGrid {
-            ref :> bandActivity.rankingPort.rankedMessage; ref :> bandActivity.activityInForce;
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.rankingPort.rankedList; ref :> bandActivity.activityInForce;
             ref :> bandActivity.displaySettings; }
         in empty : EmptyStatus default EmptyStatus::withDecodedMessages {
             ref :> bandActivity.rankingPort.rankedList; }

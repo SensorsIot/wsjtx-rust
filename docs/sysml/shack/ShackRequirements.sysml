@@ -657,10 +657,10 @@ package WsjtRustShackRequirements {
              RankedMessage and RankedList. A RankedMessage carries its decoded message whole, a
              RankedList its PeriodDecoded. A RankedMessage inside a RankedList carries only
              messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult,
-             and its decoded message whole where that names no other station, since ranking gives
-             no other RankedMessage of it ('CL-055-02'). In a StationChosen the RankedMessage is
-             written as source, messageNumber and dxpeditionAddressee. A count or an id of the
-             link is from 0 to maxCount. */
+             and, where its decoded message names no other station, that message whole and its
+             highlight, since ranking gives no other RankedMessage of it ('CL-055-02'). In a
+             StationChosen the RankedMessage is written as source, messageNumber and
+             dxpeditionAddressee. A count or an id of the link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
         require 'CL-003-13' { in :>> link = link; }
         require 'CL-003-07' { in :>> link = link; }
@@ -680,7 +680,7 @@ package WsjtRustShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
