@@ -1210,7 +1210,7 @@ package WsjtRustQSORequirements {
              The Tx offset stays there until it is moved again; the starts and the Hound move it by
              their rules. */
         @CoderChoice { what = "his newest period by periodStartMs, not by the order of decoding"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-025'> 'The quietest free slot, or none' {
