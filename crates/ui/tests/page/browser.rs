@@ -10,8 +10,9 @@
 //!
 //! A test's context, with its storage and every window its page opens, goes with the test. At most
 //! AT_ONCE contexts are open in the test process at once: a test waits for its turn before it makes
-//! its own, and gives the turn back once that is removed. Where Edge ends unexpectedly, the tests that
-//! use it fail and the next one starts a new Edge.
+//! its own, and gives the turn back once that is removed. Where Edge ends unexpectedly, or leaves a
+//! command or the opening of its socket without an answer until the time limit, the tests that use it
+//! fail and the next one starts a new Edge.
 //!
 //! Each wait ends on the condition it waits for; its limit is a last resort. A failure that is not
 //! the page's begins with HELPER.
@@ -44,8 +45,8 @@ use windows_sys::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, OpenThread, ResumeThread, TerminateProcess, WaitForSingleObject,
-    CREATE_SUSPENDED, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    GetProcessTimes, OpenProcess, OpenThread, ResumeThread, SuspendThread, TerminateProcess,
+    WaitForSingleObject, CREATE_SUSPENDED, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
     THREAD_SUSPEND_RESUME,
 };
 use wsjt_rust_settings::Json;
@@ -573,6 +574,15 @@ impl Edge {
             os_failure("the kill of the browser");
         }
     }
+
+    /// Stops its first process, which runs on without an answer. For the self-tests.
+    pub fn hang(&self) {
+        let started = self.job.started.as_ref().expect("an Edge has started");
+        // SAFETY: the handle is one of a thread, open for the call.
+        each_thread(started.child.id(), |thread| unsafe {
+            SuspendThread(thread)
+        });
+    }
 }
 
 /// Ends the shared Edge and removes its folder at the end of the test process. The other threads
@@ -619,6 +629,8 @@ pub struct Browser {
     pub limit: Duration,
     /// The events of the tab that no wait has taken, oldest first.
     pub events: Vec<Json>,
+    /// Whether the last command got no answer within its limit.
+    unanswered: bool,
     edge: Arc<Edge>,
     /// Dropped last: the turn is given back once the context is removed.
     _turn: Turn,
@@ -630,15 +642,26 @@ impl Drop for Browser {
         if self.context.is_empty() {
             return;
         }
-        self.limit = HANGS;
+        // Where Edge gives no answer the context goes with the socket, so its removal is only tried.
+        let tried = self.unanswered;
+        self.limit = if tried { ENDS } else { HANGS };
         let context = object(vec![("browserContextId", string(&self.context))]);
         let what = "the removal of the test's context";
-        let removed = self.send(what, "Target.disposeBrowserContext", context, None);
-        // An Edge that is gone has no context left.
-        if removed.is_err() && !self.edge.gone() {
-            report(removed.map(|_| ()));
+        if let Err(failure) = self.send(what, "Target.disposeBrowserContext", context, None) {
+            // An Edge that is gone has no context left.
+            if !tried && (failure.timed_out || !self.edge.gone()) {
+                report(Err(failure.message));
+            }
         }
     }
+}
+
+/// Why the browser gave no result.
+struct Failure {
+    message: String,
+    /// Edge may hang: `Edge::gone` cannot be asked, since the port of one that hangs refuses too once
+    /// its queue is full.
+    timed_out: bool,
 }
 
 /// A page the tab was sent to: its address and the browser's name of this one load.
@@ -669,29 +692,38 @@ impl Browser {
         let edge = Edge::shared();
         let failure = match Browser::set_up(&edge, turn, width, height, &mut during) {
             Ok(browser) => return browser,
-            Err(message) => message,
+            Err(failure) => failure,
         };
-        if !edge.gone() {
-            panic!("{failure}");
+        if failure.timed_out || !edge.gone() {
+            panic!("{}", failure.message);
         }
         edge.retire();
         // Its folder goes before the new one starts, where no other test uses it.
         drop(edge);
         let turn = Turn::take();
         Browser::set_up(&Edge::shared(), turn, width, height, &mut during)
-            .unwrap_or_else(|message| panic!("{message}"))
+            .unwrap_or_else(|failure| panic!("{}", failure.message))
     }
 
-    /// Makes the context and its tab in this Edge, else gives the message of the failure.
+    /// Makes the context and its tab in this Edge.
     fn set_up(
         edge: &Arc<Edge>,
         turn: Turn,
         width: u32,
         height: u32,
         during: &mut impl FnMut(&Edge),
-    ) -> Result<Self, String> {
-        let socket = Socket::connect(edge.port, &edge.path)
-            .map_err(|error| format!("{HELPER} the browser's DevTools socket: {error}"))?;
+    ) -> Result<Self, Failure> {
+        let socket = Socket::connect(edge.port, &edge.path).map_err(|error| {
+            let timed_out = error.kind() == io::ErrorKind::TimedOut;
+            if timed_out {
+                // While this test holds its turn: the one that waits for it asks for an Edge at once.
+                edge.retire();
+            }
+            Failure {
+                message: format!("{HELPER} the browser's DevTools socket: {error}"),
+                timed_out,
+            }
+        })?;
         let mut browser = Browser {
             socket,
             session: String::new(),
@@ -699,6 +731,7 @@ impl Browser {
             next_id: 1,
             limit: HANGS,
             events: Vec::new(),
+            unanswered: false,
             edge: edge.clone(),
             _turn: turn,
         };
@@ -752,7 +785,7 @@ impl Browser {
         let params = object(vec![("url", string(url))]);
         let answer = self
             .send(&what, "Page.navigate", params, Some(&session))
-            .unwrap_or_else(|message| panic!("{message}"));
+            .unwrap_or_else(|failure| panic!("{}", failure.message));
         if let Some(Json::String(reason)) = member(&answer, "errorText") {
             panic!("{}", gave_up(&what, started.elapsed(), reason));
         }
@@ -821,31 +854,46 @@ impl Browser {
     /// A command to the browser itself; its result.
     pub fn command(&mut self, method: &str, params: Json) -> Json {
         self.ask(method, params, None)
-            .unwrap_or_else(|message| panic!("{message}"))
+            .unwrap_or_else(|failure| panic!("{}", failure.message))
     }
 
     /// A command to the tab; its result.
     pub fn page(&mut self, method: &str, params: Json) -> Json {
         let session = self.session.clone();
         self.ask(method, params, Some(&session))
-            .unwrap_or_else(|message| panic!("{message}"))
+            .unwrap_or_else(|failure| panic!("{}", failure.message))
     }
 
-    /// A command to the browser, or to the tab of the session; its result, else the message of the
-    /// failure.
-    fn ask(&mut self, method: &str, params: Json, session: Option<&str>) -> Result<Json, String> {
+    /// A command to the browser, or to the tab of the session; its result.
+    fn ask(&mut self, method: &str, params: Json, session: Option<&str>) -> Result<Json, Failure> {
         self.send(&format!("the answer to {method}"), method, params, session)
     }
 
-    /// Sends a command and gives its result, else the message of the failure; `what` names what the
-    /// test waits for by it.
+    /// Sends a command and gives its result; `what` names what the test waits for by it. An Edge that
+    /// does not answer within the limit is given to no further test.
     fn send(
         &mut self,
         what: &str,
         method: &str,
         params: Json,
         session: Option<&str>,
-    ) -> Result<Json, String> {
+    ) -> Result<Json, Failure> {
+        let result = self.exchange(what, method, params, session);
+        self.unanswered = result.as_ref().is_err_and(|failure| failure.timed_out);
+        if self.unanswered {
+            self.edge.retire();
+        }
+        result
+    }
+
+    /// Sends a command and waits for its answer.
+    fn exchange(
+        &mut self,
+        what: &str,
+        method: &str,
+        params: Json,
+        session: Option<&str>,
+    ) -> Result<Json, Failure> {
         let started = Instant::now();
         let id = Json::Number(self.next_id.to_string());
         self.next_id += 1;
@@ -858,13 +906,19 @@ impl Browser {
             members.push(("sessionId", string(session)));
         }
         if let Err(error) = self.socket.send(&object(members).text()) {
-            return Err(gave_up(what, started.elapsed(), &self.told(&error)));
+            return Err(Failure {
+                message: gave_up(what, started.elapsed(), &self.told(&error)),
+                timed_out: error.kind() == io::ErrorKind::TimedOut,
+            });
         }
         loop {
             let message = self.receive(what, started)?;
             if member(&message, "id") == Some(&id) {
                 if let Some(error) = member(&message, "error") {
-                    return Err(gave_up(what, started.elapsed(), &error.text()));
+                    return Err(Failure {
+                        message: gave_up(what, started.elapsed(), &error.text()),
+                        timed_out: false,
+                    });
                 }
                 return Ok(member(&message, "result").cloned().unwrap_or(Json::Null));
             }
@@ -873,20 +927,23 @@ impl Browser {
     }
 
     /// The next message of the browser, for a wait that began at `started`.
-    fn receive(&mut self, what: &str, started: Instant) -> Result<Json, String> {
-        let error = match self.socket.receive(started + self.limit) {
+    fn receive(&mut self, what: &str, started: Instant) -> Result<Json, Failure> {
+        let (error, timed_out) = match self.socket.receive(started + self.limit) {
             Ok(text) => match Json::parse(&text) {
                 Some(message) => return Ok(message),
-                None => format!("no JSON: {text}"),
+                None => (format!("no JSON: {text}"), false),
             },
-            Err(error) => self.told(&error),
+            Err(error) => (self.told(&error), error.kind() == io::ErrorKind::TimedOut),
         };
         let event = match self.events.last() {
             Some(event) => event.text(),
             None => "none".into(),
         };
         let last = format!("{error}; the last event of the tab: {event}");
-        Err(gave_up(what, started.elapsed(), &last))
+        Err(Failure {
+            message: gave_up(what, started.elapsed(), &last),
+            timed_out,
+        })
     }
 
     /// The error of the socket, and whether Edge is gone where that broke it.
@@ -914,7 +971,7 @@ impl Browser {
             }
             let message = self
                 .receive(what, started)
-                .unwrap_or_else(|message| panic!("{message}"));
+                .unwrap_or_else(|failure| panic!("{}", failure.message));
             self.keep(message);
         }
     }
@@ -937,7 +994,9 @@ impl Browser {
             ("returnByValue", Json::Bool(true)),
             ("userGesture", Json::Bool(true)),
         ]);
-        let result = self.send(&what, "Runtime.evaluate", params, Some(&session))?;
+        let result = self
+            .send(&what, "Runtime.evaluate", params, Some(&session))
+            .map_err(|failure| failure.message)?;
         if let Some(thrown) = member(&result, "exceptionDetails") {
             return Err(format!("the script throws: {}\n{script}", thrown.text()));
         }
@@ -1134,7 +1193,13 @@ fn processes() -> io::Result<Vec<Process>> {
 
 /// Lets the threads of a process started suspended run.
 fn resume(process: u32) {
-    let mut resumed = 0;
+    // SAFETY: the handle is one of a thread, open for the call.
+    each_thread(process, |thread| unsafe { ResumeThread(thread) });
+}
+
+/// Calls `change` with each thread of the process; it gives u32::MAX where Windows refuses it.
+fn each_thread(process: u32, change: impl Fn(HANDLE) -> u32) {
+    let mut changed = 0;
     // SAFETY: plain calls of the Win32 API; each handle opened here is closed here.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
@@ -1148,8 +1213,8 @@ fn resume(process: u32) {
             if entry.th32OwnerProcessID == process {
                 let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
                 if !thread.is_null() {
-                    if ResumeThread(thread) != u32::MAX {
-                        resumed += 1;
+                    if change(thread) != u32::MAX {
+                        changed += 1;
                     }
                     CloseHandle(thread);
                 }
@@ -1158,7 +1223,7 @@ fn resume(process: u32) {
         }
         CloseHandle(snapshot);
     }
-    assert!(resumed > 0, "{HELPER} no thread of the browser runs");
+    assert!(changed > 0, "{HELPER} no thread of the browser is found");
 }
 
 /// The port and the path of the browser's DevTools socket, once it has written them.
