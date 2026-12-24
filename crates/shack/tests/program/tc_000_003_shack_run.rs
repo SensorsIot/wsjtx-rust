@@ -6,6 +6,7 @@
 //! IC-7300 stand-in over CAT.
 
 use std::fs;
+use std::sync::atomic::Ordering;
 
 use wsjt_rust_radiocontroller::SliceLostAnswer;
 use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
@@ -259,13 +260,37 @@ fn a_confirmed_closing_shuts_every_station_down_and_ends_the_shack() {
     // Each station calls CQ, so that its shutdown shows: it ends the QSO in progress.
     program.calls_cq(A);
     program.calls_cq(B);
-    assert!(program.message_to_send(A).is_some(), "A's CQ goes on");
+    a_keeping_is_held(&program);
+    for letter in [A, B] {
+        let to_send = program.message_to_send(letter);
+        assert!(to_send.is_some(), "{letter:?}'s CQ goes on");
+    }
     let _answer = program.confirm_closing();
-    program.run_until("the shack ended", |p| p.life() == ShackLife::Ended);
+    program.run_until("every QSO halted", |p| {
+        [A, B].iter().all(|&l| p.message_to_send(l).is_none())
+    });
+    program.run(PERIOD_MS);
     no_qso(&program, A);
     no_qso(&program, B);
+    assert_ne!(program.life(), ShackLife::Ended, "the keeping runs");
+    program.storage_hold.store(false, Ordering::SeqCst);
+    program.run_until("the shack ended", |p| p.life() == ShackLife::Ended);
     assert_eq!(program.flex.slices(), [], "their slices closed");
     program.run_to_end();
+}
+
+/// The settings keep a change, and the test holds the end of that keeping. The shack waits for it
+/// without a bound ('CL-005-09'), so that the stations are seen in shutdown before the shack ends:
+/// what a UI still shows after the end is not promised.
+#[track_caller]
+fn a_keeping_is_held(program: &TestProgram) {
+    let held = program.storage_ends_held.load(Ordering::SeqCst);
+    program.storage_hold.store(true, Ordering::SeqCst);
+    // A view change is saved without a revision, so no other save can make it a revisionConflict.
+    let _saved = program.save_later(vec![SettingChange::StationUIShown(Some("B".into()))]);
+    program.run_until("a change being kept", |p| {
+        p.storage_ends_held.load(Ordering::SeqCst) > held
+    });
 }
 
 // Proves: TC-000-003-P
