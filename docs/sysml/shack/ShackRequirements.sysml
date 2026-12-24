@@ -427,7 +427,8 @@ package WsjtRustShackRequirements {
              the radio settings ('CL-005-02') are
              refused while at any station Auto is on, a QSO is active, a transmission is on the air
              or a Tune, a level finding among them, runs, since each of them ends when the radio
-             controller closes a radio link that is there and connects anew ('CL-008-04'); the callsign is refused while any station has
+             controller closes a radio link that is there and connects anew ('CL-008-04');
+             the callsign is refused while any station has
              Auto on or a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
              The settings directory is never refused: a change of it takes effect at the next
