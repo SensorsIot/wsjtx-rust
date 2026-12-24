@@ -20,6 +20,10 @@ export const TX_LINE = Object.freeze({
 /** WsjtRustUI::MessageLines. */
 export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
 
+/** What stands in the place of the message to send once the repetition limit has halted the sending
+ * ('CL-050-05'). */
+export const REPETITION_LIMIT_TEXT = "Repetition limit reached · not sending";
+
 /** WsjtRustUI::FreeSlotMarks, in CSS pixels. */
 export const FREE_SLOT_MARKS = Object.freeze({ BAR_HEIGHT_PX: 8 });
 

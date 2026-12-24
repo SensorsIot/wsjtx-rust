@@ -6,7 +6,7 @@ use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
 use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
 use wsjt_rust_manualselector::{NotForStation, WaitingStart};
-use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult, Message, TxChoice};
+use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult, Message, RepetitionCount, TxChoice};
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
     MeterReadings, RadioAbility, RadioNotReady,
@@ -358,6 +358,10 @@ item!(FoxVerificationResult {
     fox_callsign,
     period_start_ms,
     offset_hz
+});
+item!(RepetitionCount {
+    transmissions,
+    limit
 });
 item!(WaitingStart { other_callsign });
 item!(OperatorAlertEntry {
