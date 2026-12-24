@@ -1,9 +1,5 @@
-<<<<<<< HEAD
-//! WsjtRustQSO::TxOffsetChoice ('CL-039-09'), which Auto, the QSO's start without Auto, its busy
-//! move and the operator's request for a free slot ('CL-010-35') take.
-=======
-//! WsjtRustQSO::TxOffsetChoice ('CL-039-09'), which Auto and the QSO's start without Auto take.
->>>>>>> 1f3eac7f9d73ea2d3e0343dad9d4311e4adf54a0
+//! WsjtRustQSO::TxOffsetChoice ('CL-039-09'), which Auto, the QSO's start without Auto and the
+//! operator's request for a free slot ('CL-010-35') take.
 
 use wsjt_rust_receive::{free_slot_limits, free_slot_range, FreeSlotGridOffset, FreeSlotStatus};
 use wsjt_rust_settings::OperatingMode;
