@@ -91,7 +91,7 @@ fn a_float_output_named_by_its_id_gets_every_frame_once_and_in_order() {
     assert_eq!(w.output.openings(), [OUT]);
 }
 
-/// No output is named any more: the AudioEndpoint is released, and what was written and not
+/// The settings name no output: the AudioEndpoint is released, and what was written and not
 /// played is dropped. Nothing is written after, not even where it opens or goes on only then.
 #[track_caller]
 fn closed(w: &mut World) {

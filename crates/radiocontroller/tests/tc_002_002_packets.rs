@@ -206,7 +206,7 @@ fn sound_comes(w: &mut World) {
     }
 }
 
-/// No input is named any more: the AudioEndpoint is released, and what it still gives counts for
+/// The settings name no input: the AudioEndpoint is released, and what it still gives counts for
 /// nothing. Named again, the same one is opened again by its id and heard from a new start.
 #[track_caller]
 fn closed_and_heard_again(w: &mut World, late: Vec<AudioInputEvent>) {
