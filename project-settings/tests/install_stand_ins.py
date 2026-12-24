@@ -31,6 +31,7 @@ OLD, NEW, NEXT = "a" * 40, "b" * 40, "c" * 40
 TOKEN, PRIVATE_KEY, CERTIFICATE = "token-invented-5317", "key-invented-9921", "certificate-invented"
 TASK = "WSTX Rust Station HB9BLA"
 FORMER_URL = "https://192.0.2.7:8443"
+HIGHLIGHTS = [{"highlight_class": "to_own_callsign", "on": True, "background": "#123456"}]
 CONTESTS = ("ww_digi", "arrl_digi", "arrl_field_day", "arrl_vhf_jan", "arrl_vhf_jun", "arrl_vhf_sep", "iaru_50_mgm",
             "iaru_70_mgm", "ft8_activity")
 
@@ -95,18 +96,18 @@ class Program:
         self.pc, self.commit, self.process, self.behaviour = pc, commit, process, pc.behaviours[commit]
         settings = self.file("shack_settings.json") or {}
         kept = {c["contest_id"]: c["keys"] for c in settings.pop("contest_keys", [])}
-        shipped = {"ranking_keys": {"order": []}, "auto_keys": {"leave_mode": "contest"}}
+        shipped = {"ranking_keys": {"order": []}, "auto_keys": {"leave_mode": "contest"}, "highlights": HIGHLIGHTS}
         self.values = {
             "shack_closing": False, "log_file_read": self.behaviour.log_read,
             "unusable_saved": list(self.behaviour.unusable), "cat_place": None, **settings,
-            "operating_strategies": [{"name": "Default"}, {"name": "Casual"}],
+            "operating_strategies": [{"name": name, "highlights": HIGHLIGHTS} for name in ("Default", "Casual")],
             "contests": [{"id": contest, **shipped, **kept.get(contest, {})} for contest in CONTESTS]}
         for strategy in (self.file("operating_strategies.json") or {}).get("operating_strategies", []):
             same = [s for s in self.values["operating_strategies"] if s["name"] == strategy["name"]]
             if same:
                 same[0].update(strategy)
             else:
-                self.values["operating_strategies"].append(strategy)
+                self.values["operating_strategies"].append({"highlights": HIGHLIGHTS, **strategy})
         self.values.update(self.behaviour.changes)
         self.upload = b""
         (pc.settings_folder / "audio_last_names.json").write_text(f'{{"by": "{commit[:4]}"}}', encoding="utf-8")

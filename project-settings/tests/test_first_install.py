@@ -11,6 +11,7 @@ from install_stand_ins import (CERTIFICATE, NEW, NEXT, PC, PRIVATE_KEY, TOKEN, B
 from test_install import Case
 
 from installer import limits
+from installer.former_strategies import convert
 
 QSOS = ["DL1AAA", "F1BBB", "I1CCC"]
 REFUSED = {"code": "qsoUnreadable", "fault": {"record_index": 2, "field": "TIME_ON", "call": "F1BBB"}}
@@ -195,8 +196,15 @@ class FirstInstall(Case):
         def late(pc):
             pc.at_question["callsign"] = [lambda: pc.clock.sleep(limits.TAKE_OVER)]
             pc.unreadable.add("cat_place")
+
+        def has(*strategies):
+            return lambda pc: pc.behaviours[NEW].changes.update(operating_strategies=list(strategies))
+        (written,), _, _ = convert([former_strategy()])
         faults = {
             "a value": lambda pc: pc.behaviours[NEW].changes.update(callsign="N0WRONG"),
+            "other ranking keys": has({**written, "ranking_keys": {}}),
+            "other Auto keys": has({**written, "auto_keys": {}}),
+            "no strategy": has(),
             "the count": lambda pc: setattr(pc.behaviours[NEW], "miscounts", 1),
             "a refusal": lambda pc: setattr(pc.behaviours[NEW], "refuses_import", REFUSED),
             "no start": lambda pc: setattr(pc.behaviours[NEW], "starts", False),
