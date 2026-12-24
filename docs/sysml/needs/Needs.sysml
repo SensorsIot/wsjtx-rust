@@ -487,11 +487,7 @@ package WsjtRustNeeds {
              The shack log merges no other log: a foreign log comes in only by this log import
              ('CL-010-18'). The file reaches the shack in parts over the operator link or the
              agent link ('CL-003-13', 'CL-012-02'). Each QSO goes into the log of the callsign it
-             names, so it counts as WorkedBefore while that callsign is the shack's ('FR-039').
-             While the shack takes a log of undisturbedRecords records, every station receives as
-             without it: no period is left undecoded, or decoded too late ('CL-007-14'), because
-             of it. */
-        attribute undisturbedRecords : Integer = 50000;
+             names, so it counts as WorkedBefore while that callsign is the shack's ('FR-039'). */
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -499,16 +495,8 @@ package WsjtRustNeeds {
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
-        enum def LogSize {
-            enum fewRecords;
-            enum undisturbedRecords {
-                doc /* 'FR-034'::undisturbedRecords records are taken while a station receives. */
-            }
-        }
         in qsoHeldAlready : Boolean default false {
             ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.records; }
-        in logSize : LogSize default LogSize::fewRecords {
-            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.stations.receive; }
         objective { verify 'FR-034'; }
     }
 
