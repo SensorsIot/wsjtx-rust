@@ -1041,8 +1041,7 @@ package WsjtRustSettings {
     }
 
     item def SettingsFailed {
-        doc /* A request the settings could not carry out; it changed nothing, but for what
-               'CL-005-02' excepts. */
+        doc /* A request the settings could not carry out; it changed nothing. */
         ref item request : SettingsRequest;
         attribute reason : SettingsFailure;
         attribute detail : String[0..1] {
@@ -1149,14 +1148,15 @@ package WsjtRustSettings {
                ('CL-005-01').
                The small file cannot be used when it cannot be read for any other reason than that
                it is not there, is not of its form or names no settingsDirectory within its rule.
-               It is not kept aside: the next change of settingsDirectory takes its place, and a
-               change to absent takes it away.
-               A part kept aside ('CL-005-01') stays in its directory under its file's name with
-               ".aside-" and the first free number from 1 before the ending
-               (shack_settings.aside-1.json). A copy of a file of an earlier form ('CL-005-21')
-               stands in the file's directory under its name with ".form-", its form number, "-" and
-               the first free number from 1 before the ending (shack_settings.form-1-1.json). A
-               file of another name that a keeping leaves there is none of the settings' files. */
+               It is not kept aside for that: the next change of settingsDirectory takes its place,
+               and a change to absent takes it away.
+               A part kept aside ('CL-005-01'), and each file 'CL-005-02' keeps aside, stays in its
+               directory under its file's name with ".aside-" and the first free number from 1
+               before the ending (shack_settings.aside-1.json).
+               A copy of a file of an earlier form ('CL-005-21') stands in the file's directory
+               under its name with ".form-", its form number, "-" and the first free number from 1
+               before the ending (shack_settings.form-1-1.json). A file of another name that a
+               keeping leaves there is none of the settings' files. */
         @CoderChoice { what = "the files, their names and their form"; }
         @CoderChoice { what = "when a directory holds settings"; }
         @CoderChoice { what = "a change of settingsDirectory to absent takes the small file away"; }
