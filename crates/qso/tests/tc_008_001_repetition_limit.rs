@@ -12,15 +12,26 @@ fn limited(s: &mut Start) {
     s.settings.push(SettingChange::RepetitionLimit(LIMIT));
 }
 
-/// The message goes on the air up to the limit; it is present until the last of these starts.
+/// The message, not sent yet, goes on the air up to the limit; it is present with its count until
+/// the last of these starts, at which the limit is reached.
 #[track_caller]
 fn reaches_the_limit(b: &mut Bench) {
     let text = b.text();
-    for count in 1..=LIMIT {
-        assert_eq!(b.text(), text, "before transmission {count}");
+    for sent in 0..LIMIT {
+        assert_eq!(b.text(), text, "after {sent} transmissions");
+        assert_eq!(b.count(), Some((sent as u32, LIMIT)));
+        assert!(!b.limit_reached(), "after {sent} transmissions");
         b.transmit();
     }
-    assert_eq!(b.text(), None, "from the start of transmission {LIMIT}");
+    assert_limit_reached(b);
+}
+
+/// The repetition limit has halted the sending: no message, no count.
+#[track_caller]
+fn assert_limit_reached(b: &Bench) {
+    assert_eq!(b.text(), None);
+    assert_eq!(b.count(), None);
+    assert!(b.limit_reached());
 }
 
 // Proves: TC-008-001-P
@@ -31,7 +42,7 @@ fn the_transmission_after_the_limit_is_never_sent_and_the_qso_stays_active() {
     let dialogue = b.qso.dialogue().to_vec();
     assert_eq!(dialogue.last().expect("Tx1").count, LIMIT as u32);
     b.to(b.now() + 5 * MINUTE_MS);
-    assert_eq!(b.text(), None);
+    assert_limit_reached(&b);
     assert!(b.active());
     assert_eq!((b.step(), b.other().as_deref()), (1, Some(HIS)));
     assert_eq!(b.qso.dialogue(), dialogue);
@@ -49,28 +60,87 @@ fn a_limit_lowered_to_or_under_the_count_halts_at_once() {
         let mut b = Bench::in_state_with(State::Replying, limited);
         b.transmit();
         b.transmit();
-        assert!(b.text().is_some());
+        assert_eq!(b.count(), Some((2, LIMIT)));
+        assert!(!b.limit_reached());
         b.save(SettingChange::RepetitionLimit(lowered));
         assert_eq!(b.text(), None, "a limit of {lowered} at a count of 2");
+        assert_limit_reached(&b);
         assert!(b.active());
     }
 }
 
-// Factor: trigger=limitLoweredWhileWaiting; a limit above the count, and one raised after the halt; from the requirement
+// Factor: trigger=limitLoweredWhileWaiting; a limit changed above the count, from the requirement
+// Proves: TC-008-001-E
+#[test]
+fn a_limit_changed_above_the_count_shows_at_once_and_halts_nothing() {
+    let mut b = Bench::in_state_with(State::Replying, limited);
+    b.transmit();
+    b.transmit();
+    let text = b.text();
+    for changed in [9, LIMIT] {
+        b.save(SettingChange::RepetitionLimit(changed));
+        assert_eq!(b.count(), Some((2, changed)), "without a transmission");
+        assert_eq!(b.text(), text, "a limit of {changed} at a count of 2");
+        assert!(!b.limit_reached());
+    }
+    b.transmit();
+    assert_limit_reached(&b);
+}
+
+// Factor: trigger=limitRaisedAfterHalt
 // Proves: TC-008-001-N
 #[test]
-fn a_limit_above_the_count_halts_nothing_and_a_raised_one_begins_nothing() {
-    let mut b = Bench::in_state_with(State::Replying, |s| {
-        s.settings.push(SettingChange::RepetitionLimit(4));
-    });
-    b.transmit();
-    b.transmit();
-    b.save(SettingChange::RepetitionLimit(3));
-    assert!(b.text().is_some(), "a limit of 3 at a count of 2");
-    b.transmit();
-    assert_eq!(b.text(), None);
+fn a_limit_raised_after_the_halt_begins_nothing_and_stays_reached() {
+    let mut b = Bench::in_state_with(State::Replying, limited);
+    reaches_the_limit(&mut b);
     b.save(SettingChange::RepetitionLimit(9));
-    assert_eq!(b.text(), None, "no setting begins a new count");
+    assert_limit_reached(&b);
+    b.to(b.now() + MINUTE_MS);
+    assert_limit_reached(&b);
+    assert!(b.active());
+}
+
+/// A QSO under Auto whose message has gone on the air this often, more often than the limit
+/// allows without Auto where the count is above it.
+fn sent_under_auto(transmissions: i64) -> Bench {
+    let mut b = Bench::in_state_with(State::Replying, |s| {
+        limited(s);
+        s.values.auto_on = true;
+    });
+    for _ in 0..transmissions {
+        b.transmit();
+    }
+    assert!(b.text().is_some(), "Auto has no limit");
+    b
+}
+
+// Factor: trigger=limitReached; Auto goes off with the count at the limit and above it, from the requirement
+// Proves: TC-008-001-E
+#[test]
+fn auto_off_with_the_count_at_or_above_the_limit_reaches_it_at_once() {
+    for transmissions in [LIMIT, LIMIT + 1] {
+        let mut b = sent_under_auto(transmissions);
+        assert!(!b.limit_reached(), "under Auto");
+        b.set_auto(false);
+        assert_limit_reached(&b);
+        assert!(b.active(), "a count of {transmissions}");
+    }
+}
+
+// Factor: trigger=limitReached; Auto goes on and off with the count under the limit, from the requirement
+// Proves: TC-008-001-E
+#[test]
+fn the_count_under_the_limit_goes_with_auto_on_and_comes_back_with_auto_off() {
+    let mut b = Bench::in_state_with(State::Replying, limited);
+    b.transmit();
+    let text = b.text();
+    assert_eq!(b.count(), Some((1, LIMIT)));
+    b.set_auto(true);
+    assert_eq!((b.text(), b.count()), (text.clone(), None), "Auto on");
+    b.transmit();
+    b.set_auto(false);
+    assert_eq!((b.text(), b.count()), (text, Some((2, LIMIT))), "Auto off");
+    assert!(!b.limit_reached(), "one under the limit");
 }
 
 // Factor: trigger=newCount
@@ -94,11 +164,15 @@ fn a_message_sent_again_after_another_one_counts_from_one() {
     let mut b = Bench::in_state_with(State::RogerSignalReport, limited);
     b.transmit();
     b.transmit();
+    assert_eq!(b.count(), Some((2, LIMIT)));
     // His RR73 gives Tx5, which is not sent; his report gives the same Tx3 again.
     b.hear(to_me("RR73"));
+    assert_eq!(b.count(), Some((0, LIMIT)), "Tx5");
     b.hear(to_me("-12"));
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    assert_eq!(b.count(), Some((0, LIMIT)), "Tx3 again");
     b.transmit();
+    assert_eq!(b.count(), Some((1, LIMIT)));
     let last = b.qso.dialogue().last().expect("Tx3").clone();
     assert!(last.transmitted);
     assert_eq!(last.count, 1);
@@ -115,10 +189,12 @@ fn a_message_of_his_that_changes_nothing_begins_no_new_count() {
     b.transmit();
     b.hear(to_me("-12"));
     assert!(b.text().is_some());
+    assert_eq!(b.count(), Some((2, LIMIT)), "the count goes on");
     b.transmit();
     assert_eq!(b.text(), None);
     b.hear(to_me("-12"));
     assert_eq!(b.text(), None, "the same message stays halted");
+    assert_limit_reached(&b);
 }
 
 // Factor: trigger=startFindingOff
@@ -132,6 +208,7 @@ fn a_start_after_the_limit_sends_with_a_count_of_its_own() {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA JN47"));
     reaches_the_limit(&mut b);
     b.halt();
+    assert!(!b.limit_reached(), "it ends with the QSO");
     b.call(his_cq());
     reaches_the_limit(&mut b);
 }
@@ -183,6 +260,8 @@ fn after_the_limit_the_qso_goes_on_with_call_1st_off_too() {
     let mut b = heard_after_the_limit(State::Replying, false, "-12");
     assert_eq!(b.step(), State::RogerSignalReport.step());
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    assert_eq!(b.count(), Some((0, LIMIT)));
+    assert!(!b.limit_reached());
     assert_eq!(ended(&b.take()), [false; 0]);
 }
 
@@ -199,6 +278,8 @@ fn signs_off_after_the_limit(tail: &str) {
     let mut b = heard_after_the_limit(State::RogerSignalReport, true, tail);
     assert_eq!(b.step(), State::Signoff.step(), "{tail}");
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{tail}");
+    assert_eq!(b.count(), Some((0, LIMIT)), "{tail}");
+    assert!(!b.limit_reached(), "{tail}");
     assert_eq!(completed(&b.take()), [], "{tail}: before Tx5");
     b.transmit();
     let calls = b.take();
@@ -234,6 +315,7 @@ fn after_the_limit_with_tx4_his_73_completes_the_qso_and_nothing_is_sent() {
     let mut b = heard_after_the_limit(State::Rogers, true, "73");
     assert_eq!(b.text(), None);
     assert!(!b.active());
+    assert!(!b.limit_reached(), "it ends with the QSO");
     let calls = b.take();
     assert_eq!(completed(&calls).len(), 1, "{calls:?}");
     assert_eq!(ended(&calls), [true]);
@@ -252,6 +334,7 @@ fn a_cq_halts_at_the_limit_and_stays_active() {
     b.hear(to_me("FN42"));
     assert_eq!(b.text(), None, "Call 1st answers only from a CQ that sends");
     assert_eq!(b.other(), None);
+    assert_limit_reached(&b);
 }
 
 // Factor: underAuto=true
@@ -267,6 +350,8 @@ fn no_limit_halts_a_qso_or_a_cq_under_auto() {
         for _ in 0..2 * LIMIT {
             b.transmit();
             assert_eq!(b.text(), text, "{state:?}");
+            assert_eq!(b.count(), None, "{state:?}");
+            assert!(!b.limit_reached(), "{state:?}");
         }
     }
 }

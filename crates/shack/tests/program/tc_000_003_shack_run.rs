@@ -209,7 +209,7 @@ fn b_has_its_values(program: &TestProgram) {
 #[track_caller]
 fn b_has_no_qso(program: &TestProgram) {
     no_qso(program, B);
-    let log = fs::read_to_string(log_file(&program.program_directory)).unwrap_or_default();
+    let log = fs::read_to_string(log_file(&program.data_directory)).unwrap_or_default();
     assert!(!log.contains(OTHER), "nothing of the QSO in the shack log");
 }
 

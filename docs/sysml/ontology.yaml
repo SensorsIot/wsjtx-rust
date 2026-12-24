@@ -244,8 +244,9 @@ Controls:
     a detached StationUI has one."
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
-    station's settings and the contests offered, what Auto does, the message to send, and each
-    QSO of the station logged."
+    station's settings and the contests offered, what Auto does, the message to send with its
+    repetitionCount, or that the repetitionLimit is reached, whom the other station works
+    (busyWith), and each QSO of the station logged."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---
@@ -448,17 +449,46 @@ StationRecord:
   not: [OwnStation]
   source: "WSJT-X (each instance's settings file)"
 
+dataDirectory:
+  group: value
+  is: "The directory in which the program keeps its files for one Windows user, in the folder
+    Windows names for the data of that user's programs on this PC."
+  for: "Every version of the program finds what the operator has, wherever its own file stands, and
+    removing or replacing the program takes nothing of it away."
+  limits: "Windows names the folder; no path is built from a drive or a user name. The shack
+    creates it at its start and takes over the files an earlier version kept in the program's
+    directory, where the running file stands; the program writes nothing there, unless that is
+    the dataDirectory or the operator names it. In the dataDirectory stand the small file that
+    names the settingsDirectory, the settings and the shack log while none is named, the record
+    of a change of the settings, and the logs. Without it no shack starts."
+  not: [settingsDirectory, runDirectory]
+  source: "ours, as Windows wants it; WSJT-X keeps its files in the same folder of the user"
+
+form number:
+  group: value
+  is: "The number a kept file of the settings or of the shack log carries, which says in which
+    form the file is written."
+  for: "A version of the program reads the files of every version before it, and the operator loses
+    no setting and no QSO by an update."
+  limits: "It rises by one with every change of the names, the form or the rules of what is kept, a
+    value added or dropped among them. The settings and the shack log each count for their own
+    files. A file without it has the first form; one above the program's own is of a newer
+    version and cannot be used. The CountryFile has none, since its form is not ours, and an export
+    of the shack log carries none."
+  source: "ours"
+
 settingsDirectory:
   group: value
-  is: "The directory of the settings' files, named by a small file in the program's directory;
-    without it the program's directory."
+  is: "The directory of the settings' files, named by a small file in the dataDirectory; without it
+    the dataDirectory."
   for: "The operator keeps his settings where he wants and can switch between setups."
   limits: "A change takes effect at the next start of the program. Settings found there are taken
     then; where it holds none, the change itself writes the settings there. In a run whose
     runDirectory is missing a change of the directory itself is still kept, and naming that same
     directory again writes no settings there."
-  not: [runDirectory]
-  source: "ours: WSJT-X keeps its settings in the user's application data"
+  not: [runDirectory, dataDirectory]
+  source: "ours: WSJT-X keeps its settings in the user's application data, where ours stand while
+    the operator names no directory"
 
 runDirectory:
   group: value
@@ -469,7 +499,7 @@ runDirectory:
   limits: "No change moves it during the run. It is missing when the small file named it at the
     start and it did not exist or could not be read then. The settings keep nothing in a missing
     directory for the whole run, also once it is there again."
-  not: [settingsDirectory]
+  not: [settingsDirectory, dataDirectory]
   source: "ours"
 
 ShackLog:
@@ -1369,8 +1399,28 @@ repetitionLimit:
     Auto it does not apply: the leave rule of the contest or strategy in force ends an
     unanswered QSO, and Auto ends its CQ by its own count. Reaching it halts the sending, not
     the QSO: the other station's next message that changes the message to send starts the
-    sending again, without the operator."
+    sending again, without the operator; for a Hound the Fox's next signal report does too, also
+    with the same Tx3."
   source: "ours: WSJT-X halts after a time without the operator (its Tx watchdog)"
+
+repetitionCount:
+  group: value
+  is: "How many transmissions of the QSO's present message have started, and how many the
+    repetitionLimit allows."
+  for: "The operator sees how near the QSO is to halting the sending, before it does."
+  limits: "The QSO owns it and the controls show it. It is there only while there is a message to
+    send and Auto is off, also while the QSO calls CQ."
+  not: [repetitionLimit]
+  source: "ours"
+
+busyWith:
+  group: value
+  is: "The callsign the other station of a QSO works while he is in another QSO."
+  for: "The operator and Auto see that he does not answer because he works someone else."
+  limits: "The QSO owns it and judges it by his decoded messages alone. It is absent while he is in
+    no other QSO, and always under the Hound. The QSO goes on while it is there."
+  not: [OtherStation]
+  source: "ours"
 
 SplitOperation:
   group: value

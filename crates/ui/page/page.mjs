@@ -17,7 +17,7 @@
 //                                       late, header and divider (of a period) in Band Activity;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
 //                                       data-value receive_ready) in the waterfall; tx_line (WsjtRustUI::TxLine), auto, message_to_send,
-//                                       after_this_qso, logged in the controls; result, the result
+//                                       busy_with, after_this_qso, logged in the controls; result, the result
 //                                       line of each UI
 // Rows
 //   data-row="received | sent | tx_period | fox_result"   a row and its kind

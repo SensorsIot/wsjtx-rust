@@ -224,7 +224,7 @@ pub struct OnSimulators {
     uis: Arc<dyn UisSeam>,
     ends: Arc<Mutex<Vec<HamlibEnd>>>,
     pub shown: Shown,
-    pub program_directory: PathBuf,
+    pub data_directory: PathBuf,
     pub prepare: String,
     folder: Option<TestFolder>,
 }
@@ -237,8 +237,7 @@ impl OnSimulators {
         let record_from = prepared("WSJT_RUST_TEST_BAND_RECORD", &prepare);
         let play_to = prepared("WSJT_RUST_TEST_BAND_PLAY", &prepare);
         let folder = TestFolder::new();
-        let directory = folder.join("program");
-        std::fs::create_dir_all(&directory).expect("the program's directory");
+        let directory = folder.join("data");
         // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW station location.
         let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
         settings.input_audio_endpoint = Some(record_from);
@@ -259,7 +258,7 @@ impl OnSimulators {
             uis,
             ends,
             shown,
-            program_directory: directory,
+            data_directory: directory,
             prepare,
             folder: Some(folder),
         };
@@ -368,11 +367,11 @@ impl Drop for OnSimulators {
     }
 }
 
-/// What a run on the simulators leaves for its test: the program's directory, in a folder kept
+/// What a run on the simulators leaves for its test: the dataDirectory, in a folder kept
 /// as long as this, and the call of the QSO kept.
 pub struct RunOnSimulators {
     _folder: TestFolder,
-    pub program_directory: PathBuf,
+    pub data_directory: PathBuf,
     pub call: String,
     pub prepare: String,
 }
@@ -430,7 +429,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     assert!(keyed < released && released < closed, "{ends:?}");
     RunOnSimulators {
         _folder: run.folder.take().expect("the folder"),
-        program_directory: run.program_directory.clone(),
+        data_directory: run.data_directory.clone(),
         call,
         prepare: run.prepare.clone(),
     }

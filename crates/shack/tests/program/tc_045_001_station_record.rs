@@ -78,11 +78,11 @@ fn started_on(
         .expect("Mine held");
     let later = first.clock.now() + 60_000;
     first.close();
-    let mut kept = kept_settings(&start.program_directory).expect("the settings kept");
+    let mut kept = kept_settings(&start.data_directory).expect("the settings kept");
     kept.station_records = records(mine);
     kept.retain_tx_power = retain_on;
     kept.retain_propagation_mode = retain_on;
-    put_settings(&start.program_directory, kept);
+    put_settings(&start.data_directory, kept);
     let program = TestProgram::start_at(&start, TestClock::at(later));
     program.wait_in_service();
     program.wait_stations_active();
@@ -163,7 +163,7 @@ fn changed(act: impl FnOnce(&TestProgram), kept: impl Fn(&StationRecord) -> bool
     let program = TestProgram::start_active(&Start::in_folder(&folder, RadioSetup::Cat));
     act(&program);
     program.run_until("the record kept", |p| {
-        kept_record(&p.program_directory, "A").is_some_and(|r| kept(&r))
+        kept_record(&p.data_directory, "A").is_some_and(|r| kept(&r))
     });
 }
 

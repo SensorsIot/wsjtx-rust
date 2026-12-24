@@ -25,6 +25,7 @@ use wsjt_rust_shack::{
 };
 use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
+use super::tc_005_015_taking_over::{hold, not_ready, TAKING_OVER};
 use crate::common::program::{
     is_key, is_link_close, is_release, kept_record, kept_settings, log_file, page,
     revision_conflict, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER,
@@ -156,6 +157,69 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     let mut start = Start::in_folder(&folder, RadioSetup::Cat);
     // The read of the shack log never comes: the refusal must not wait for it.
     start.hold_at_start = vec![ShackThread::Log];
+    another_shack_ends(&start);
+    assert!(
+        !start.data_directory.exists(),
+        "the dataDirectory is another shack's"
+    );
+}
+
+/// The dataDirectory comes after another shack: that one decides, and the operator is told nothing
+/// of the folder.
+// Proves: TC-005-004-N
+// Factor: shackStart=otherShack
+#[test]
+fn another_shack_decides_before_a_data_directory_that_is_not_ready() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    fs::write(&start.data_directory, "a file, no folder").expect("a file in its place");
+    let happened = another_shack_ends(&start);
+    let told = |h: &Happened| matches!(h, Happened::DataFolderNotReady(_));
+    assert!(!happened.iter().any(told), "{happened:?}");
+}
+
+/// A dataDirectory that cannot be created: a file stands in its place. The text names the folder.
+// Proves: TC-005-004-N
+// Factor: shackStart=dataDirectoryNotReady
+#[test]
+fn a_data_directory_that_cannot_be_created_ends_the_start_and_names_its_path() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    fs::write(&start.data_directory, "a file, no folder").expect("a file in its place");
+    assert_eq!(not_ready(&start), start.data_directory);
+}
+
+/// The listener's port is taken and the log file cannot be read too: the dataDirectory decides. Its
+/// cause is a file, which the text names.
+// Proves: TC-005-004-N
+// Factor: shackStart=dataDirectoryNotReady
+#[test]
+fn a_data_directory_that_is_not_ready_decides_before_the_listener_and_the_log() {
+    let folder = TestFolder::new();
+    let taken_port = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.web_bind = Some(taken_port.local_addr().expect("its address").to_string());
+    fs::create_dir_all(log_file(&start.data_directory)).expect("the unreadable log file");
+    let unfinished = start.data_directory.join(TAKING_OVER);
+    fs::create_dir(&unfinished).expect("a taking over");
+    let files = unfinished.join("files.txt");
+    fs::write(&files, "").expect("its record");
+    let held = hold(&files);
+    assert_eq!(not_ready(&start), files);
+    // Without that cause the next one decides, so that both were there.
+    drop(held);
+    let program = TestProgram::start(&start);
+    program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
+    assert_eq!(
+        program.start_refusal(),
+        Some(ShackStartRefusal::ListenerRefused)
+    );
+}
+
+/// A start while another process runs a shack: it ends as otherShack, without a station. What
+/// happened.
+#[track_caller]
+fn another_shack_ends(start: &Start) -> Vec<Happened> {
     let me = std::env::current_exe().expect("this test program");
     let mut other = OtherProcess(
         Command::new(me)
@@ -168,13 +232,14 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     );
     let claimed = start.lock_file.with_extension("claimed");
     wait_until("the other process's claim", || claimed.exists());
-    let program = TestProgram::start(&start);
+    let program = TestProgram::start(start);
     program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
     assert_eq!(program.start_refusal(), Some(ShackStartRefusal::OtherShack));
     assert!(program.stations().is_empty(), "no station started");
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
     fs::write(start.lock_file.with_extension("done"), b"").expect("the end of the other");
     let _ = other.0.wait();
+    program.record.all()
 }
 
 /// A start with a log file that cannot be read, `held` held from its first moment. `before_the_end`
@@ -186,7 +251,7 @@ fn unreadable_log_ends_the_start(held: ShackThread, before_the_end: impl FnOnce(
     let folder = TestFolder::new();
     let mut start = Start::in_folder(&folder, RadioSetup::Cat);
     start.hold_at_start = vec![held];
-    let log = log_file(&start.program_directory);
+    let log = log_file(&start.data_directory);
     // A directory where the file should stand: it is there and cannot be read.
     fs::create_dir_all(&log).expect("the unreadable log file");
     let mut program = TestProgram::start(&start);
@@ -263,7 +328,7 @@ fn a_listener_that_cannot_listen_ends_the_start_at_once() {
 fn a_start_without_a_log_file_is_in_service() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
-    assert!(!log_file(&start.program_directory).exists());
+    assert!(!log_file(&start.data_directory).exists());
     let program = TestProgram::start(&start);
     program.wait_in_service();
     assert_eq!(program.start_refusal(), None);
@@ -325,7 +390,7 @@ fn another_radio_starts_and_ends_stations_and_their_records_stay() {
     for letter in [B, C, D] {
         assert!(taken(&program.set_mode(letter, OperatingMode::Ft4)));
     }
-    let directory = program.program_directory.clone();
+    let directory = program.data_directory.clone();
     for letter in ["B", "C", "D"] {
         program.run_until("the record kept", |_| {
             kept_record(&directory, letter).is_some_and(|r| r.operating_mode == OperatingMode::Ft4)
@@ -555,7 +620,7 @@ fn the_end_waits_until_the_settings_have_kept() {
     program.run_to_end();
     let answer = answer.or_else(|| saved.recv_timeout(HANGS).ok());
     assert!(answer.as_ref().is_some_and(taken), "the save: {answer:?}");
-    let kept = kept_settings(&program.program_directory).expect("the settings kept");
+    let kept = kept_settings(&program.data_directory).expect("the settings kept");
     assert!(!kept.call_first, "the change kept before the end");
 }
 
@@ -603,12 +668,12 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     program.pace.release(ShackThread::Log);
     program.tqsl.ends.store(true, Ordering::SeqCst);
     program.run_to_end();
-    let log = fs::read_to_string(log_file(&program.program_directory)).expect("the log file");
+    let log = fs::read_to_string(log_file(&program.data_directory)).expect("the log file");
     assert!(
         log.contains(OTHER),
         "the QSO handed over last is logged before the end"
     );
-    let record = kept_record(&program.program_directory, "A").expect("A's record");
+    let record = kept_record(&program.data_directory, "A").expect("A's record");
     assert_eq!(record.tx_power.as_deref(), Some("100"), "the record kept");
 }
 
