@@ -424,6 +424,9 @@ package WsjtRustSettingsRequirements {
              cannot be kept, the change fails and changes nothing, as one that cannot be kept
              ('CL-005-02'). A change that fails, for whatever reason, leaves no copy; of an
              unfinished one the copy goes when its files are put back ('CL-005-02').
+             The copy is owed only for a file the settings read at this start: a file of
+             audioLastNames that stands in a new settingsDirectory without settings, and whose place
+             the change of settingsDirectory takes ('CL-005-02'), gets none.
              A file of an earlier version that cannot be converted, a file with a form number above
              the present form number, which is one of a newer version, and a file whose form
              number is no Integer from 1 on cannot be used, as one that is damaged or cannot be
@@ -536,8 +539,10 @@ package WsjtRustSettingsRequirements {
              An unfinished change whose record stands in the dataDirectory ('CL-005-19') counts as
              not made, in its run and at every later start, in each directory in which its files
              stand, also while a file there is held by another program and cannot be put back yet;
-             the files are put back as they were before it once a change, or a renewal of
-             audioLastNames ('CL-044-07'), can be kept there. It ends no start. A change of an
+             each file is put back as it was before it once a change, or a renewal of
+             audioLastNames ('CL-044-07'), can be kept in its place. It ends no start. A file that
+             cannot be put back yet fails only a change, or a renewal, that writes or takes away
+             that same file; every other one is kept. A change of an
              earlier version whose record is not taken over ('CL-005-20') is unknown to the
              program, and its files count as they stand. With a missing directory 'CL-005-01'
              holds unchanged. A record that can be read and is not of its form names no file.

@@ -169,7 +169,7 @@ package WsjtRustShackRequirements {
              dataDirectory ready ('CL-005-19', 'CL-005-20'); where it cannot, the start ends
              (dataDirectoryNotReady), and before it ends the program tells the operator, on the PC
              it runs on: 'Data folder not ready · <path>', the path of the directory or file that
-             caused it, wherever it stands. The listener and the shack log come after it, so of
+             caused it. The listener and the shack log come after it, so of
              these refusals the first that applies decides.
              The start waits until the shack log has read its file (logFileRead of the shack log,
              'CL-010-23'). A readError ends the start
@@ -386,7 +386,8 @@ package WsjtRustShackRequirements {
              taken over as they were before that change; for its files in a settingsDirectory
              elsewhere, or in the program's directory where the small file, as it was before that
              change, names it, the shack takes over what the record says of them, so that
-             'CL-005-02' holds for them at this and every later start.
+             'CL-005-02' holds for them at this and every later start. But what the record says of
+             files in the dataDirectory is not taken over, since the files taken over stand there.
              The dataDirectory is not ready and the start ends (dataDirectoryNotReady, 'CL-005-09')
              where the shack cannot read the dataDirectory, cannot tell whether a taking over is
              unfinished, cannot remove a file in step 1, or fails to take over in step 3: there
