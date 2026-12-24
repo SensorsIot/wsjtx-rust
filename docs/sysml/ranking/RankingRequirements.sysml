@@ -70,7 +70,7 @@ package WsjtRustRankingRequirements {
         require 'CL-055-02' { in :>> ranking = ranking; }
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     metadata noOtherStationWhy : CoderChoice about 'CL-039-02',
@@ -649,7 +649,7 @@ package WsjtRustRankingRequirements {
                 + "Frequency show them: another station of the shack can log a QSO into the "
                 + "one shack log during a period ('CL-010-23').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
@@ -770,7 +770,7 @@ package WsjtRustRankingRequirements {
                 + "the operator's callsign from a hash not filled in; a RankedMessage whose "
                 + "decoded message names no other station has no highlight ('CL-055-07').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-011'> 'The highlight by its list, its selection and its occasion' {

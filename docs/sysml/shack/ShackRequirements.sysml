@@ -681,7 +681,7 @@ package WsjtRustShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {

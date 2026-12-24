@@ -35,7 +35,7 @@ package WsjtRustSettingsRequirements {
              ('CL-063-10') selected; ranking and Auto read the new values over settingsPort at
              once.
              A strategy the operator created has no shipped values and no Factory reset. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-216-001'> 'A built-in changed, and set back by its Factory reset' {
@@ -304,7 +304,7 @@ package WsjtRustSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -802,7 +802,7 @@ package WsjtRustSettingsRequirements {
             reference = "WSJT-X at the behaviour baseline: the default working frequencies of "
                 + "Configuration.cpp (Reset of the Frequencies tab)";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-001'> 'A member of a collection created, changed and deleted' {
@@ -912,7 +912,7 @@ package WsjtRustSettingsRequirements {
              is kept, there is nothing to take away, and the request is taken, but in a run with a
              missing directory ('CL-005-01').
              The later of two requests stands: the ContestFile has no revision. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-013'>
