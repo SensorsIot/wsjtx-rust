@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
-use crate::adif_read::{self, AdifFile, Checks};
+use crate::adif_read;
 use crate::port::{LoTWUploadCause, LoTWUploadFailure};
 use crate::record::{self, field, ADIF_VERSION, PROGRAM_ID};
 
@@ -89,11 +89,11 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<Kept> {
     if !bytes.starts_with(FIRST_LINE.as_bytes()) {
         return None;
     }
-    let file = adif_read::read(bytes, Checks::FormOnly).ok()?;
+    let file = adif_read::read(bytes)?;
     let mut records: Vec<ShackLogRecord> = Vec::with_capacity(file.records.len());
     let mut ids = HashSet::new();
     for fields in &file.records {
-        let record = record::from_values(|name| AdifFile::value(fields, name).map(str::to_owned))?;
+        let record = record::from_values(|name| adif_read::value(fields, name).map(str::to_owned))?;
         if !ids.insert(record.app_wsjtrust_contact_id.clone()) {
             // A file with an 'app_wsjtrust_contact_id' twice is not as it is kept.
             return None;

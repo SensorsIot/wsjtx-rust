@@ -1148,7 +1148,9 @@ package WsjtRustShack {
         }
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [1] qso.haltQSOPort {
             doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
-                   the controls its message to send. It flows both ways. */
+                   the controls its message to send, how often that has been transmitted and may be,
+                   whether the repetition limit has halted the sending, its other station and whom
+                   that station is busy with. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {

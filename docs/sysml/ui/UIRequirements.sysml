@@ -957,12 +957,23 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-050-05'> 'What the station transmits next' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show in one fixed area the QSO's message to send, the start that
-             waits and each QSO of their station logged.
+        doc /* The controls MUST show in one fixed area the QSO's message to send with how often it
+             has been transmitted and may be, or that the repetition limit has halted the sending,
+             whom the other station works instead, the start that waits and each QSO of their
+             station logged.
              The message to send (haltQSOPort.messageToSend) shows while it is present, with Auto
-             on or off.
+             on or off. While repetitionCount is present, ' · ' and '<transmissions> of <limit>'
+             follow it, as in 'K1ABC HB9BLA -12 · 3 of 6'; without it, as with Auto on, the
+             message stands alone.
+             While repetitionLimitReached is true, 'Repetition limit reached · not sending' stands
+             in the place of the message to send, so also while the last transmission allowed still
+             runs to its end ('CL-039-06'). While messageToSend is absent for another reason, a
+             Hound's limit ('CL-111-10') among them, its place is empty.
+             While busyWith is present, a line of its own reads '<otherCallsign> works <busyWith>',
+             with Auto on or off and whatever stands in the message's place; the callsign he works
+             shows as given, also '<...>' ('CL-010-28').
              While the manual selector holds a start (waitingStart): 'After this QSO: call
-             <callsign>' with an otherCallsign, else 'After this QSO: CQ'.
+             <callsign>' where that start has an otherCallsign, else 'After this QSO: CQ'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
@@ -977,8 +988,35 @@ package WsjtRustUIRequirements {
             enum 'none'; enum kept;
             enum otherStation { doc /* A QSOKept of another station shows no line. */ }
         }
-        in messagePresent : Boolean default true {
-            ref :> stationControls.haltQSOPort.messageToSend; }
+        enum def MessagePlace {
+            enum present;
+            enum absent {
+                doc /* Absent for another reason than the repetition limit: the place is empty. */
+            }
+            enum limitReached {
+                doc /* The repetition limit has halted the sending: its line stands in the place. */
+            }
+            enum nextAfterLimit {
+                doc /* After the repetition limit has halted the sending a message to send is
+                       present again: it stands in the place, and the line of the limit is gone. */
+            }
+        }
+        enum def CountGiven {
+            enum whileAutoOff { doc /* A message to send has its repetitionCount. */ }
+            enum whileAutoOn { doc /* It has none and stands alone. */ }
+        }
+        enum def OtherStationBusy {
+            enum notBusy; enum busy;
+            enum busyEnded { doc /* busyWith was present and is absent: its line is gone. */ }
+        }
+        in messagePlace : MessagePlace default MessagePlace::present {
+            ref :> stationControls.haltQSOPort.messageToSend;
+            ref :> stationControls.haltQSOPort.repetitionLimitReached; }
+        in countGiven : CountGiven default CountGiven::whileAutoOff {
+            ref :> stationControls.haltQSOPort.repetitionCount; }
+        in otherStationBusy : OtherStationBusy default OtherStationBusy::notBusy {
+            ref :> stationControls.haltQSOPort.busyWith;
+            ref :> stationControls.haltQSOPort.otherCallsign; }
         in waiting : StartWaiting default StartWaiting::'none' {
             ref :> stationControls.manualCQPort.waitingStart; }
         in log : LogShown default LogShown::'none' {
@@ -1078,6 +1116,15 @@ package WsjtRustUIRequirements {
             what = "the name of the file an export gives the browser: wsjt-rust_log.adi for the "
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
+        @CoderChoice {
+            what = "while a log import of a BrowserPage runs, that page's control for the import "
+                + "of a log is disabled and says why, so that a second import cannot take the "
+                + "place of the first one's result";
+        }
+        @LeftOpen {
+            what = "how the list of the values a log import corrected or left out is laid out, as "
+                + "long as the operator can reach every entry";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1108,15 +1155,21 @@ package WsjtRustUIRequirements {
                  file. */
         }
         enum files {
-            doc /* The import of a log, with its result: the records added, present and confirmed,
-                 or why it was refused, with the record and the field of a fault (ImportResult,
-                 ImportRefused); Export ADIF, of every record (ExportLog); Export Cabrillo, of the
-                 contest the operator chooses among those of the file in use, with its header, or
-                 why it was refused (CabrilloRefused); either export gives the file to the browser
-                 as a download; the country file with Update; the UDPTargets of the external logs,
-                 each with its address, enabled, its UDPMessages, its multicastTtl and its
-                 multicastInterface; the operator link's
-                 webBind and webOrigin, shown and not changed, since no SaveShack changes them;
+            doc /* The import of a log, with its result (ImportResult): the records added, present
+                 and confirmed, the values corrected and left out, and for each entry of faults its
+                 record number, callsign, date, field and fault in words, and 'corrected to' with
+                 takenValue, or 'left out' without one; the result, the answer to an act and no
+                 value or event ('CL-003-04'), stands until the next import or until the page is
+                 loaded anew, also over a new socket and a new start of the program. An import
+                 refused shows its message alone (ImportRefused), for qsoUnreadable with the record
+                 number, the callsign and the date where given, the field and the fault in words.
+                 Export ADIF, of every record (ExportLog); Export Cabrillo, of the contest the
+                 operator chooses among those of the file in use, with its header, or why it was
+                 refused (CabrilloRefused); either export gives the file to the browser as a
+                 download; the country file with Update; the UDPTargets of the external logs, each
+                 with its address, enabled, its UDPMessages, its multicastTtl and its
+                 multicastInterface; the operator link's webBind and webOrigin, shown and not
+                 changed, since no SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the program';
                  the upload to LoTW: the TQSL path and the station location, with 'Without a
                  station location nothing is uploaded'. */
@@ -1157,7 +1210,11 @@ package WsjtRustUIRequirements {
         enum def LogFileUse {
             enum 'none';
             enum importTaken { doc /* its run: section files */ }
-            enum importRefused { doc /* its run: section files */ }
+            enum importWithFaults {
+                doc /* An import taken with values corrected and left out; its run: section files.
+                       */
+            }
+            enum importRefused { doc /* Refused as qsoUnreadable; its run: section files. */ }
             enum adifExported { doc /* its run: section files */ }
             enum cabrilloExported { doc /* its run: section files */ }
         }

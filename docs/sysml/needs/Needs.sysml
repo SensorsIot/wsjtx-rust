@@ -481,12 +481,18 @@ package WsjtRustNeeds {
     requirement <'FR-034'> 'The shack log updated from a file' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator gives the shack another log program's ADIF file in the ShackUI
-             (logFiles), the shack MUST take each of its QSOs into the shack log
-             once, checked against the QSOs the shack log holds, so that the ranking of every
-             station counts them as WorkedBefore.
+             (logFiles), the shack MUST take every QSO of it into the shack log once, with each
+             field of the file that ShackLogRecord names, checked against the QSOs the shack log
+             holds, so that the ranking of every station counts them as WorkedBefore, and tell him
+             which values it corrected or left out; a file of which it cannot take every QSO it
+             refuses whole.
              The shack log merges no other log: a foreign log comes in only by this log import
              ('CL-010-18'). The file reaches the shack in parts over the operator link or the
-             agent link ('CL-003-13', 'CL-012-02'). */
+             agent link ('CL-003-13', 'CL-012-02').
+             While the shack takes a log of undisturbedRecords records, every station receives as
+             without it: no period is left undecoded, or decoded too late ('CL-007-14'), because
+             of it. */
+        attribute undisturbedRecords : Integer = 50000;
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -494,8 +500,16 @@ package WsjtRustNeeds {
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
+        enum def LogSize {
+            enum fewRecords;
+            enum undisturbedRecords {
+                doc /* 'FR-034'::undisturbedRecords records are taken while a station receives. */
+            }
+        }
         in qsoHeldAlready : Boolean default false {
             ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.records; }
+        in logSize : LogSize default LogSize::fewRecords {
+            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.stations.receive; }
         objective { verify 'FR-034'; }
     }
 

@@ -30,17 +30,10 @@
   - rust-toolchain.toml
   select:
   - docs/sysml/
-  - tools/comment-exceptions.json
   - tools/sysml/architecture-oracle.json
   - docs/WSTX Rust FSD.md
-  - crates/
-  - server/
-  - client/
-  - tests/
-  - fixtures/
-  - project-settings/
-  - .github/workflows/
-  - README.md
-  - Cargo.toml
-  - rust-toolchain.toml
-  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; `check` (the authority, catalog and trace checks, one full semantic validation, the architecture oracle, the identity history and the model rules), project-settings/model-tests/test_real_model_*.py (this checkout's catalog, status and `check`). The tool's own tests run in the harness. This suite is selected by its own tests and by every file the tool reads on the checkout. No radio or live service."
+  - project-settings/config.yaml
+  - project-settings/product-knows-no-test.txt
+  - project-settings/model-tests/checkout.py
+  - project-settings/model-tests/test_real_model_
+  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; `check` (the authority, catalog and trace checks, one full semantic validation, the architecture oracle, the identity history and the model rules), project-settings/model-tests/test_real_model_*.py (this checkout's catalog, status and `check`). The tool's own tests run in the harness. `paths` declares every file the tool reads on the checkout. Selected only by the SysmlModel, the oracle, the retired document, the settings the tool reads and its own tests: what a change of the code alone can break is judged by source-model-traces. No radio or live service."

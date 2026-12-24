@@ -50,6 +50,10 @@ const ENTRY_SECTIONS = Object.freeze({
   swr_fault: "radio",
 });
 
+/** The entries of a log import that are laid out together, and about how high one of them is. */
+const FAULTS_IN_A_BLOCK = 500;
+const FAULT_LINE_PX = 18;
+
 const CONTINENTS = Object.freeze(["af", "an", "as", "eu", "na", "oc", "sa"]);
 const SOUNDS = Object.freeze(["old_phone", "bell", "chime", "beep"]);
 const UDP_MESSAGES = Object.freeze(["heartbeat", "status", "decode", "clear", "qso_logged", "logged_adif", "close"]);
@@ -457,6 +461,60 @@ export function buildShackUI(place, act) {
     const features = { ...(isOperators ? revisionOf("revision") : {}), changes: [{ [path]: given }] };
     return give("save_shack", features, refused);
   }
+
+  // --- The import of a log ----------------------------------------------------------------------
+  // They stand in the drawer and outlive it: the result stays until the next import ('CL-227-01').
+  const importFile = el("input", { type: "file", accept: ".adi,.adif,.txt", "data-control": "import_log", "aria-label": "Import a log" });
+  setHelp(importFile, "Imports an ADIF log file into the shack log.");
+  const importResult = el("p", { class: "value-line", "data-text": "import_result" });
+  const importFaults = el("div", { class: "import-faults mono", "data-text": "import_faults", role: "group", "aria-label": "Values corrected or left out", tabindex: "0", hidden: true });
+
+  /** Where a fault of the file is, and what it is. */
+  const faultText = ({ record_index: record, call, qso_date: date, field, code }) =>
+    [`Record ${record}`, call, date, `${field}: ${words("import_fault", code)}`].filter(Boolean).join(" · ");
+
+  importFile.addEventListener("change", async () => {
+    const file = importFile.files?.[0];
+    importFile.value = "";
+    if (!file) return;
+    setDisabled(importFile, "A log is being imported.");
+    setText(importResult, "Importing…");
+    importFaults.replaceChildren();
+    importFaults.hidden = true;
+    let answer;
+    try {
+      answer = await ask(ui, "upload_log", {
+        file,
+        progress: (taken) => setText(importResult, `Importing… ${Math.round((100 * taken) / Math.max(1, file.size))} %`),
+      });
+    } catch {
+      answer = { taken: false, message: "No answer from the shack" };
+    }
+    setDisabled(importFile, null);
+    if (!answer.taken) {
+      const fault = answer.features?.fault;
+      setText(importResult, [answer.message, fault && faultText(fault)].filter(Boolean).join(" "));
+      return;
+    }
+    const { added, present, confirmed, values_corrected: corrected, values_left_out: leftOut, faults } = answer.features;
+    setText(
+      importResult,
+      `Imported: ${added} added · ${present} present · ${confirmed} confirmed · ${corrected} values corrected · ${leftOut} values left out`,
+    );
+    // In blocks: the number of entries has no limit, and only the blocks in sight are laid out.
+    const entries = faults ?? [];
+    for (let start = 0; start < entries.length; start += FAULTS_IN_A_BLOCK) {
+      const block = entries.slice(start, start + FAULTS_IN_A_BLOCK).map((fault) => {
+        const taken = fault.taken_value;
+        const end = taken === undefined || taken === null ? "left out" : `corrected to ${taken}`;
+        return el("li", { text: `${faultText(fault)} · ${end}` });
+      });
+      const list = el("ul", {}, ...block);
+      list.style.containIntrinsicSize = `auto ${block.length * FAULT_LINE_PX}px`;
+      importFaults.append(list);
+    }
+    importFaults.hidden = entries.length === 0;
+  });
 
   // --- The settings drawer ----------------------------------------------------------------------
   let drawer = null;
@@ -869,32 +927,6 @@ export function buildShackUI(place, act) {
     );
 
     // files
-    const importFile = el("input", { type: "file", accept: ".adi,.adif,.txt", "data-control": "import_log", "aria-label": "Import a log" });
-    setHelp(importFile, "Imports an ADIF log file into the shack log.");
-    const importResult = el("p", { class: "value-line", "data-text": "import_result" });
-    importFile.addEventListener("change", async () => {
-      const file = importFile.files?.[0];
-      importFile.value = "";
-      if (!file) return;
-      setText(importResult, "Importing…");
-      let answer;
-      try {
-        answer = await ask(ui, "upload_log", {
-          file,
-          progress: (taken) => setText(importResult, `Importing… ${Math.round((100 * taken) / Math.max(1, file.size))} %`),
-        });
-      } catch {
-        answer = { taken: false, message: "No answer from the shack" };
-      }
-      if (answer.taken) {
-        const { added, present, confirmed } = answer.features;
-        setText(importResult, `Imported: ${added} added · ${present} present · ${confirmed} confirmed`);
-        return;
-      }
-      const fault = answer.features?.fault;
-      const where = fault ? ` (record ${fault.record_index}${fault.field ? `, field ${fault.field}` : ""})` : "";
-      setText(importResult, `${answer.message}${where}`);
-    });
     const exportAdif = button(document, "Export ADIF", "Gives every record of the shack log as an ADIF file.", { "data-control": "export_adif", "data-act": "export_log" }, async () => {
       const answer = await give("export_log", {});
       if (answer.taken) ask(ui, "save_file", { name: EXPORT_FILES.ADIF, text: answer.features.text });
@@ -1000,6 +1032,7 @@ export function buildShackUI(place, act) {
       el("h4", { text: "Log" }),
       el("label", { class: "field" }, "Import a log ", importFile),
       importResult,
+      importFaults,
       exportAdif,
       el("div", { class: "row" }, cabrilloContest, exportCabrillo),
       el("h4", { text: "Cabrillo header" }),
