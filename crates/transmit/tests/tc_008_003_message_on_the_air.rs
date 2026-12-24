@@ -6,7 +6,7 @@ mod common;
 
 use common::real_qso::RealQso;
 use common::*;
-use wsjt_rust_qso::{SetTxOffset, StartCQ};
+use wsjt_rust_qso::{MoveToFreeSlot, SetTxOffset, StartCQ};
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_transmit::*;
 
@@ -263,6 +263,47 @@ fn the_cq_of_the_real_qso_goes_out_and_the_qso_learns_of_it() {
     assert_eq!(dialogue.len(), 1);
     assert_eq!(dialogue[0].text, message.content);
     assert_eq!(dialogue[0].period_start_ms, message.period_start_ms);
+}
+
+// Factor: callingCQ=true; a Tx offset changed during the transmission, from the requirement
+// Proves: TC-008-003-P
+#[test]
+fn free_pressed_during_a_transmission_leaves_it_and_counts_from_the_next_one() {
+    const FREE: i64 = 1800;
+    const CQ: &str = "CQ HB9BLA JN47";
+    let mut b = Bench::new(Ft8);
+    let mut station = RealQso::new(&b);
+    station.qso.start_cq(StartCQ);
+    station.hand_on(&mut b);
+    b.to(0);
+    b.approve(0);
+    b.to(audio_delay_ms(Ft8));
+    b.tell(|t| t.audio_started(AudioStarted));
+    station.hand_on(&mut b);
+    b.to(4000);
+    b.take();
+
+    station.one_free_slot(FREE);
+    assert_eq!(station.qso.move_to_free_slot(MoveToFreeSlot), Ok(()));
+    station.hand_on(&mut b);
+    assert_eq!(b.transmit.tx_offset_hz(), FREE as f64, "asked for at once");
+    b.to(audio_delay_ms(Ft8) + waveform_ms(Ft8));
+    assert_eq!(b.take_course(), [], "neither a halt nor another waveform");
+    assert!(b.transmit.on_air());
+    let waveforms = b.waveforms();
+    assert_eq!(waveforms.len(), 1);
+    let on_the_air = expected_audio(CQ, OFFSET);
+    audio::assert_same_audio(&waveforms[0].samples, &on_the_air, "the CQ on the air");
+    b.end_audio();
+    assert_eq!(b.take_course(), [RELEASE]);
+
+    let next = 2 * period_ms(Ft8);
+    b.to(next);
+    assert_eq!(b.take_course(), [request(FREE as f64)]);
+    b.approve(0);
+    b.to(next + audio_delay_ms(Ft8));
+    b.tell(|t| t.audio_started(AudioStarted));
+    assert!(b.take().contains(&Call::Sent(sent(CQ, FREE as f64, next))));
 }
 
 /// The transmitter twin refuses the request: nothing is sent, and the next own period asks anew.

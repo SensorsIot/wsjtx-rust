@@ -572,6 +572,13 @@ impl Bench {
         self.tell(|q| q.halt_qso(HaltQSO));
     }
 
+    /// The operator presses Free; the QSO's answer.
+    pub fn press_free(&mut self) -> Result<(), NoFreeSlot> {
+        let mut answer = None;
+        self.tell(|q| answer = Some(q.move_to_free_slot(MoveToFreeSlot)));
+        answer.expect("the QSO's answer")
+    }
+
     /// A CallStation with this message, which the station decoded in the next even period.
     pub fn call(&mut self, message: DecodedMessage) {
         let period = self.next_period(Even);
@@ -864,6 +871,47 @@ pub fn uncounted_slots() -> rx::FreeSlotStatus {
         offset.level_db = None;
     }
     free
+}
+
+/// The free slot status of a build in this mode, judged by the rule of 'CL-065-01' from the level
+/// of each grid offset and the frequencies of the decoded stations: an offset is free with a level
+/// of at most highestFreeLevelDb and its signal on no station's, and the slots are the union of the
+/// free signals, overlapping ones joined and touching ones apart.
+pub fn judged_slots(
+    mode: OperatingMode,
+    level_db: impl Fn(i64) -> i32,
+    stations_hz: &[i64],
+) -> rx::FreeSlotStatus {
+    use rx::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ, HIGHEST_FREE_LEVEL_DB, STEP_HZ};
+    use rx::free_slot_range::{FT4_HIGH_HZ, FT4_LOW_HZ, FT8_HIGH_HZ, FT8_LOW_HZ};
+    let (low, high, width) = match mode {
+        Ft8 => (FT8_LOW_HZ, FT8_HIGH_HZ, FT8_SIGNAL_HZ),
+        Ft4 => (FT4_LOW_HZ, FT4_HIGH_HZ, FT4_SIGNAL_HZ),
+    };
+    let mut status = rx::FreeSlotStatus {
+        slots: Vec::new(),
+        grid_offsets: Vec::new(),
+    };
+    for hz in (low..=high).step_by(STEP_HZ as usize) {
+        let decoded = stations_hz.iter().any(|at| (at - hz).abs() < width);
+        let level = level_db(hz);
+        status.grid_offsets.push(rx::FreeSlotGridOffset {
+            tx_offset_hz: hz,
+            level_db: Some(level),
+            decoded,
+        });
+        if decoded || level > HIGHEST_FREE_LEVEL_DB {
+            continue;
+        }
+        match status.slots.last_mut() {
+            Some(slot) if hz < slot.hi_hz => slot.hi_hz = hz + width,
+            _ => status.slots.push(rx::FreeSlot {
+                lo_hz: hz,
+                hi_hz: hz + width,
+            }),
+        }
+    }
+    status
 }
 
 /// The level of every offset of `free_slots` that the test does not name.
