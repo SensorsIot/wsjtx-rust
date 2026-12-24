@@ -37,12 +37,20 @@ fn press_free(program: &TestProgram) -> ActAnswer {
     program.station_act(A, StationAct::MoveToFreeSlot(MoveToFreeSlot))
 }
 
-/// The station with free slots of a counted period, before a press.
+fn slots_there(program: &TestProgram) -> bool {
+    free_slots(program).is_some_and(|status| !status.slots.is_empty())
+}
+
+/// The station with a counted period of each parity, before a press. Without a QSO the judged
+/// parity changes at each period start ('CL-065-01'), so the first free slots alone may be gone
+/// at the next one. Two period starts later the period after the first counted one has ended too,
+/// and a period that has ended counts however late its decoding is complete.
 fn with_free_slots(folder: &TestFolder) -> TestProgram {
     let program = TestProgram::start_active(&Start::in_folder(folder, RadioSetup::Cat));
-    program.run_until("free slots", |p| {
-        free_slots(p).is_some_and(|status| !status.slots.is_empty())
-    });
+    program.run_until("the first free slots", slots_there);
+    program.to_next_period();
+    program.to_next_period();
+    program.run_until("free slots", slots_there);
     program
 }
 
@@ -96,13 +104,21 @@ fn a_press_with_no_free_slot_brings_no_free_slot_back_and_the_tx_offset_stays() 
 }
 
 // Proves: TC-010-026-P
-// Factor: freeSlotThere=true; during a Tune, from the requirement
+// Factor: freeSlotThere=true; during a Tune, from the requirement, on either side of a period
+// start, where the judged parity changes ('CL-065-01')
 #[test]
 fn a_press_of_free_during_a_tune_moves_the_tx_offset_and_the_tune_runs_on() {
     let folder = TestFolder::new();
     let program = with_free_slots(&folder);
     assert!(taken(&program.tune(A, true)));
     program.run_until("the Tune on the air", |p| p.tune_on(A) && p.on_air(A));
+
+    let next_start = program.period_start() + PERIOD_MS;
+    program.run(next_start - STEP_MS - program.clock.now());
+    free_moves(&program);
+    assert!(program.tune_on(A) && program.on_air(A), "the Tune runs on");
+
+    program.run_until("the period start", |p| p.clock.now() >= next_start);
     free_moves(&program);
     assert!(program.tune_on(A) && program.on_air(A), "the Tune runs on");
 }
