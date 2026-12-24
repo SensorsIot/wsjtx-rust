@@ -1042,18 +1042,19 @@ package WsjtRustShackRequirements {
             module = "crates/ui/page/page.mjs; crates/shack/src/operator_link/page_files.rs; "
                 + "crates/shack/src/socket.rs";
         }
-        doc /* When the station.status of a socket's opening names a build other than the
-             BrowserPage's own (ClientBuild, 'CL-003-16'), the operator link MUST have the
-             BrowserPage load itself again, once for each build in its window, and never while
-             the operator is in the middle of an act.
-             It waits while a station it shows has its QSO active, is on the air or has its Tune
-             on, while a confirmation is open, and while a typed change of the settings has not
-             been given ('CL-227-01'); every list of problems then shows the entry shackUpdated,
-             whose click loads the BrowserPage again. A station.status of a build it has loaded
-             itself for already shows the entry and loads nothing by itself.
+        doc /* When the whole opening of a socket has come ('CL-003-04') and its station.status
+             names a build other than the BrowserPage's own (ClientBuild, 'CL-003-16'), the
+             operator link MUST have the BrowserPage load itself again, once for each build in its
+             window, and never while the operator is in the middle of an act.
+             It waits while, by the values of that opening and their changes since, a station it
+             shows has its QSO active, is on the air or has its Tune on, while a confirmation is
+             open, and while a typed change of the settings has not been given ('CL-227-01'); every
+             list of problems then shows the entry shackUpdated, whose click loads the BrowserPage
+             again. An opening that names a build it has loaded itself for already shows the entry
+             and loads nothing by itself.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-051-006'> 'Another build seen, with and without an act in work' {
@@ -1068,9 +1069,26 @@ package WsjtRustShackRequirements {
             enum confirmationOpen { doc /* its run: build other */ }
             enum settingsTyped { doc /* its run: build other */ }
         }
+        enum def ChangeOverLoss {
+            enum 'none';
+            enum qsoBegan {
+                doc /* A QSO began meanwhile: nothing loads, neither at the station.status nor once
+                       the opening is whole, and shackUpdated shows from then on; its run: build
+                       other. */
+            }
+            enum qsoEnded {
+                doc /* A QSO ended meanwhile: nothing loads at the station.status, and the
+                       BrowserPage loads itself again once the opening is whole; its run: build
+                       other. */
+            }
+        }
         in build : BuildSeen default BuildSeen::own {
             ref :> link.clientBuild; ref :> link.socketProtocol; }
         in hold : ActInWork default ActInWork::noAct { ref :> link.ui; }
+        in changeOverLoss : ChangeOverLoss default ChangeOverLoss::'none' {
+            doc /* The build is seen on a new socket after a loss, whose opening comes slowly and
+                   whose values differ from the old ones. */
+            ref :> link.socketProtocol; ref :> link.ui; }
         objective { verify 'CL-051-02'; }
     }
 

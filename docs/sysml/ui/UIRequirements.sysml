@@ -17,21 +17,28 @@ package WsjtRustUIRequirements {
              not known, never as a default or a guess. A UI keeps no value of its own and judges
              nothing: an order, a colour, a mark, a free slot, a warning and a refusal show as
              their owner gives them; an order is shown as given or, where a rule names it, read
-             from its last entry to its first (CL-042-07). There are two exceptions, the same in
+             from its last entry to its first (CL-042-07). There are three exceptions, the same in
              every UI. One is this fixed mapping of an owner's state to a colour or a severity: the
              period bar red while onAir, else green (CL-010-14); Tune red while the station's
              emergencyHaltCause is swrFault or tunePort::transmitterRefusal is swrFaultLasts
              (CL-037-04); the SWR in the error colour while the transmitter twin gives swrHigh or
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
-             The other is the seconds a UI counts by itself between two values of their owner, by
+             The second is the seconds a UI counts by itself between two values of their owner, by
              the time passed since the last one came, in two places: the shack time, which runs on
              (CL-010-31), and the rest of the Tune (CL-037-04). The next value stands in its place
              at once. A value that is stale ('CL-003-04') or not given does not run, and the
              period bar stays as given (CL-010-14).
-             A refusal of a request shows in words in the result line until the next request; a
-             request taken shows nothing more there. A text of the station, a callsign or a
-             message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
+             The third is the UI's own check whether a typed text or a chosen file has the form its
+             request needs, such as a number (CL-227-01, CL-050-01); where it has not, the UI gives
+             nothing.
+             A refusal, by the owner or by the UI's own check, or a failure shows in words at the
+             field or in the list it came from, in a tab of Settings (CL-227-01), the station's
+             Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
+             (CL-039-04), while that is open; every other, and one that comes once that is closed
+             or another tab is open, shows in the result line until the next request. A request
+             taken shows nothing more there. A text of the station, a callsign or a message, shows
+             as text. Lists, frequencies and messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
              is on: only the halts act', and a row, the waterfall and the strip give nothing;
@@ -1038,16 +1045,19 @@ package WsjtRustUIRequirements {
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request.
              A text changed in the field of a setting is given once: with Enter or, where Enter was
-             not pressed on it, when the operator leaves the field. A click on another tab leaves
-             it too. Another tab asked for, the last one asked for, opens once every change of a
-             value or a member still waiting for its answer has been answered without a refusal,
-             whether or not its owner took it ('CL-044-12'); an Update, a Reset, a Refresh and a
-             file chosen hold back no tab. After a refusal, the field's own among them, or without
-             an answer (CL-073-01), the tab shown stays, with the reason at the field; a field left
-             shows its owner's value again, so the next click opens the other tab.
-             A refusal shows its reason at the field it names; a change refused while something that
-             uses its value runs ('CL-119-09') says what runs. A value shows as changed once the
-             settings give it.
+             not pressed on it, when the operator leaves the field; in the editor of CL-097-12 a
+             field left gives nothing and keeps its text. A click on another tab leaves the field
+             too. Another tab asked for, the last one asked for, opens once every change of a
+             value or a member still waiting for its answer has been answered without a refusal or
+             a failure, a level or a power also where the transmitter twin did not take it
+             ('CL-044-12'); an Update, the Reset of the working frequencies, a Refresh and a file
+             chosen hold back no tab. After a refusal, the field's own among them, or a failure, or
+             without an answer (CL-073-01), the tab shown stays; a field left shows its owner's
+             value again, so the next click opens the other tab.
+             A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
+             or one the tab does not show (revisionConflict, storageUnavailable), at the field or
+             the list its change was made in; a change refused while something that uses its value
+             runs ('CL-119-09') says what runs. A value shows as changed once the settings give it.
              A field that takes a number gives nothing for a text that is no number, nor for an
              empty text where the value cannot be absent, and its refusal says '<label> must be a
              number', <label> the field's; every other check is its owner's.
@@ -1189,7 +1199,7 @@ package WsjtRustUIRequirements {
             enum openedWhenAnswered {
                 doc /* A text is changed and another tab clicked: the text is given, the tab shown
                        stays until the answer, and the other opens once it is answered without a
-                       refusal. */
+                       refusal or a failure. */
             }
             enum keptByRefusal {
                 doc /* As openedWhenAnswered, but refused: the tab stays, with the reason at the

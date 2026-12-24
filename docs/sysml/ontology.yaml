@@ -163,9 +163,10 @@ UI:
     reaches the owner as a request; so no rule and no value lives where its owner does not
     control it."
   limits: "A view: it computes nothing but the seconds it counts between two values of their
-    owner, owns no rule and no value and keeps no copy; it shows what each owner gives it and
-    turns the operator's actions into requests to that owner, which takes or refuses them. The
-    owner of anything the operator must see has a connection to a UI."
+    owner, and checks nothing but the form of a typed text or a chosen file; it owns no rule and
+    no value and keeps no copy; it shows what each owner gives it and turns the operator's actions
+    into requests to that owner, which takes or refuses them. The owner of anything the operator
+    must see has a connection to a UI."
   not: [Operator]
   replaces: [frontend, screen (as a part), view (as a part)]
   source: "ours: WSJT-X's main window, which computes much itself"
