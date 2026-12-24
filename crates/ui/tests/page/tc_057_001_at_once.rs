@@ -13,6 +13,19 @@ fn messages(page: &mut Page) -> Vec<String> {
     )))
 }
 
+/// All that Band Activity shows, for the message of a failure: its messages, its header and each of
+/// its rows, whatever their kind.
+fn shown(page: &mut Page) -> String {
+    let band = part("band_activity");
+    let messages = messages(page);
+    let header = page.text(&a(&format!("{band} {}", line("header"))));
+    let kinds = ["[data-row]", "[data-empty]", "[data-text=\"divider\"]"];
+    let rows = page.texts(&kinds.map(|kind| a(&format!("{band} {kind}"))).join(", "));
+    format!(
+        "Band Activity shows the messages {messages:?}, the header {header:?}, the rows {rows:?}"
+    )
+}
+
 /// The base run: a whole period shows at its RankedList, before any time has passed; time alone
 /// changes nothing.
 // Proves: TC-057-001-P
@@ -25,10 +38,17 @@ fn a_period_shows_whole_at_its_ranked_list() {
     page.settle();
     assert_eq!(
         messages(&mut page),
-        vec!["CQ K1ABC FN42", "CQ DL1XYZ JO62", "CQ JA1AAA PM95"]
+        vec!["CQ K1ABC FN42", "CQ DL1XYZ JO62", "CQ JA1AAA PM95"],
+        "{}",
+        shown(&mut page)
     );
     page.advance_with_heartbeats(15_000);
-    assert_eq!(messages(&mut page).len(), 3, "nothing on a timer");
+    assert_eq!(
+        messages(&mut page).len(),
+        3,
+        "nothing on a timer: {}",
+        shown(&mut page)
+    );
 }
 
 /// The period's RankedMessages have come and its RankedList has not: nothing of the period shows,
