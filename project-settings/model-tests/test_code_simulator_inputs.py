@@ -21,7 +21,9 @@ import yaml
 import checkout
 
 ROOT = checkout.ROOT
-SUITES = {"shack-simulator": "wsjt-rust-shack", "hamlib-simulator": "wsjt-rust-hamlib", "hamlib-ic7300": "wsjt-rust-hamlib"}
+# {suite: (the crate, the test targets its run builds beside those it names)}.
+SUITES = {"shack-simulator": ("wsjt-rust-shack", ()), "install-simulator": ("wsjt-rust-shack", ("installed_program",)),
+          "hamlib-simulator": ("wsjt-rust-hamlib", ()), "hamlib-ic7300": ("wsjt-rust-hamlib", ())}
 # Suites that select less than they are built from: a run of theirs keys a real radio.
 SELECTS_LESS = {"hamlib-ic7300"}
 # The prefixes of an entry this test can judge; the others name tools and what the tests read.
@@ -142,7 +144,7 @@ def judged_whole(row):
 
 def left_to(suite, rows, ignored):
     """The targets with an ignored test that no other suite of the same crate runs."""
-    others = [rows[s] for s, crate in SUITES.items() if s != suite and crate == SUITES[suite]]
+    others = [rows[s] for s, (crate, _) in SUITES.items() if s != suite and crate == SUITES[suite][0]]
     return ignored - {name for row in others for name in named_targets(row["run"])}
 
 
@@ -166,8 +168,9 @@ class SimulatorInputs(unittest.TestCase):
         known = packages()
         rows = {suite: yaml.safe_load((ROOT / "project-settings/suites" / f"{suite}.yaml").read_text(encoding="utf-8"))[0]
                 for suite in SUITES}
-        cls.judged = {suite: (rows[suite], inputs(crate, named_targets(rows[suite]["run"]), known),
-                              left_to(suite, rows, with_ignored(known[crate]))) for suite, crate in SUITES.items()}
+        cls.judged = {suite: (rows[suite], inputs(crate, named_targets(rows[suite]["run"]) | set(built_too), known),
+                              left_to(suite, rows, with_ignored(known[crate])))
+                      for suite, (crate, built_too) in SUITES.items()}
 
     def each(self):
         for row, built, ignored in self.judged.values():
@@ -200,11 +203,13 @@ class SimulatorInputs(unittest.TestCase):
                 self.assertEqual(findings(less, built, ignored), [f"run leaves out {name}"])
 
     def test_a_target_another_suite_of_its_crate_runs_is_left_to_that_suite(self):
-        rows = {"shack-simulator": {"run": "--test a"}, "hamlib-simulator": {"run": "--test b"}, "hamlib-ic7300": {"run": "--test c"}}
-        ignored = {"a", "b", "c", "d"}
-        self.assertEqual(left_to("hamlib-simulator", rows, ignored), {"a", "b", "d"})
-        self.assertEqual(left_to("hamlib-ic7300", rows, ignored), {"a", "c", "d"})
-        self.assertEqual(left_to("shack-simulator", rows, ignored), ignored)
+        rows = {"shack-simulator": {"run": "--test a"}, "install-simulator": {"run": "--test e"},
+                "hamlib-simulator": {"run": "--test b"}, "hamlib-ic7300": {"run": "--test c"}}
+        ignored = {"a", "b", "c", "d", "e"}
+        self.assertEqual(left_to("hamlib-simulator", rows, ignored), {"a", "b", "d", "e"})
+        self.assertEqual(left_to("hamlib-ic7300", rows, ignored), {"a", "c", "d", "e"})
+        self.assertEqual(left_to("shack-simulator", rows, ignored), {"a", "b", "c", "d"})
+        self.assertEqual(left_to("install-simulator", rows, ignored), {"b", "c", "d", "e"})
 
     def test_a_dependency_is_followed_without_its_unit_tests(self):
         for _, built, _ in self.each():
