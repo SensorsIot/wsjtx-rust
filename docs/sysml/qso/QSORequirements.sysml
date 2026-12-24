@@ -1190,13 +1190,14 @@ package WsjtRustQSORequirements {
              While the QSO has an other station, the choice is clear of each of his signals, by the
              clearance of 'CL-039-09'. His signals are here the offsets of every decoded message
              with his callsign as its sender, to whatever callsign, in his newest period. That is
-             the newest period with such a message among the received message of the start
-             ('CL-010-11') and all those decoded by the time of the request, before or after the
-             start. So one decoded before the start counts when its period is that of the received
-             message or a later one, however many messages of other stations came since. A free
-             text does not count, also where 'CL-010-28' takes it as his. A later period without a
-             message of his changes nothing, and an older period of his does not count. During a CQ
-             and without a QSO no clearance is kept.
+             the period with the latest periodStartMs, not the one decoded last, among those of the
+             received message of the start ('CL-010-11') and of all such messages decoded by the
+             time of the request, before or after the start. So the period of the received message
+             does not count once a message of his of a later period is decoded, also before the
+             start, however many messages of other stations came since. A free text does not count,
+             also where 'CL-010-28' takes it as his. A later period without a message of his
+             changes nothing, and an older period of his does not count. During a CQ and without a
+             QSO no clearance is kept.
              The QSO reads the free slots receive gives it (qsoReceivePort.freeSlotStatus) and
              txOffset at the moment it takes the request. With a choice it asks transmit once
              (SetTxOffset) and answers nothing. With none, also while receive gives no free slot
@@ -1208,6 +1209,7 @@ package WsjtRustQSORequirements {
              are. From which transmission on the new Tx offset counts, 'CL-009-03' says.
              The Tx offset stays there until it is moved again; the starts and the Hound move it by
              their rules. */
+        @CoderChoice { what = "his newest period by periodStartMs, not by the order of decoding"; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
