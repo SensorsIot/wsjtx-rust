@@ -11,5 +11,5 @@ mod port;
 mod seams;
 
 pub use part::{ManualSelector, ManualSelectorSeams};
-pub use port::{NotForStation, StationChosen, WaitingStart};
-pub use seams::{ManualChoiceSeam, QsoSeam};
+pub use port::{HeldStartRefused, NotForStation, StationChosen, WaitingStart};
+pub use seams::{ManualCQSeam, ManualChoiceSeam, QsoSeam};

@@ -4,7 +4,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use wsjt_rust_bandpicture as band_picture;
-use wsjt_rust_qso::{HaltQSO, QSOEnded, QSOExchange, SetTxOffset, StartCQ};
+use wsjt_rust_manualselector::NotForStation;
+use wsjt_rust_qso::{HaltQSO, QSOEnded, QSOExchange, SetTxOffset, StartCQ, StartRefused};
 use wsjt_rust_receive as receive;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{
@@ -13,9 +14,9 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};
 use wsjt_rust_transmit::transmit::LATEST_START_PCT;
-use wsjt_rust_ui::StationItem;
+use wsjt_rust_ui::{AnswerItem, StationItem};
 
-use super::{BandPicture, CallStation, Context, NotForStation, SetByQso, StationThread, QSO};
+use super::{BandPicture, CallStation, Context, SetByQso, StationThread, QSO};
 use crate::convert::Convert;
 use crate::station::{letter_name, StationValue, FIRST_OFFSET_HZ};
 use crate::threads::{LogEvent, ShackEvent, TransmitEvent};
@@ -82,11 +83,20 @@ impl Ends {
         Context::read(&self.0.qso, QSO::kept_callsigns).unwrap_or_default()
     }
 
-    fn call_station(&self, received_message: ranking::DecodedMessage) {
+    fn call_station(&self, received_message: ranking::DecodedMessage) -> Option<StartRefused> {
         let call_station = CallStation {
             received_message: received_message.convert(),
         };
-        Context::call(&self.0.qso, |qso| qso.call_station(call_station));
+        Context::call(&self.0.qso, |qso| qso.call_station(call_station))
+    }
+
+    fn start_cq(&self, start_cq: StartCQ) -> Option<StartRefused> {
+        Context::call(&self.0.qso, |qso| qso.start_cq(start_cq))
+    }
+
+    /// Keeps the manual selector's answer for the act it answers.
+    fn answer_choice(&self, answer: AnswerItem) {
+        self.0.choice_answer.replace(Some(answer));
     }
 }
 
@@ -884,12 +894,13 @@ impl wsjt_rust_qso::ShackLogSeam for Ends {
 // Auto and the manual selector.
 
 impl wsjt_rust_auto::QsoSeam for Ends {
+    // A StartRefused changes nothing at Auto ('CL-039-05').
     fn call_station(&mut self, received_message: ranking::DecodedMessage) {
-        Ends::call_station(self, received_message);
+        let _ = Ends::call_station(self, received_message);
     }
 
     fn start_cq(&mut self, start_cq: StartCQ) {
-        Context::call(&self.0.qso, |qso| qso.start_cq(start_cq));
+        let _ = Ends::start_cq(self, start_cq);
     }
 
     fn halt_qso(&mut self, halt_qso: HaltQSO) {
@@ -1014,12 +1025,12 @@ impl wsjt_rust_auto::StationSeam for Ends {
 }
 
 impl wsjt_rust_manualselector::QsoSeam for Ends {
-    fn call_station(&mut self, received_message: ranking::DecodedMessage) {
-        Ends::call_station(self, received_message);
+    fn call_station(&mut self, received_message: ranking::DecodedMessage) -> Option<StartRefused> {
+        Ends::call_station(self, received_message)
     }
 
-    fn start_cq(&mut self, start_cq: StartCQ) {
-        Context::call(&self.0.qso, |qso| qso.start_cq(start_cq));
+    fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
+        Ends::start_cq(self, start_cq)
     }
 
     fn qso_active(&self) -> bool {
@@ -1033,6 +1044,16 @@ impl wsjt_rust_manualselector::QsoSeam for Ends {
 
 impl wsjt_rust_manualselector::ManualChoiceSeam for Ends {
     fn not_for_station(&mut self, not_for_station: NotForStation) {
-        self.0.not_for_station.replace(Some(not_for_station));
+        self.answer_choice(AnswerItem::NotForStation(Box::new(not_for_station)));
+    }
+
+    fn start_refused(&mut self, start_refused: StartRefused) {
+        self.answer_choice(AnswerItem::StartRefused(start_refused));
+    }
+}
+
+impl wsjt_rust_manualselector::ManualCQSeam for Ends {
+    fn start_refused(&mut self, start_refused: StartRefused) {
+        self.answer_choice(AnswerItem::StartRefused(start_refused));
     }
 }

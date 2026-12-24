@@ -1,13 +1,13 @@
-//! WsjtRustManualSelector::ManualSelector: the part, its CodeSeams filled, its value and the items
+//! WsjtRustManualSelector::ManualSelector: the part, its CodeSeams filled, its values and the items
 //! it takes.
 
-use wsjt_rust_qso::{QSOEnded, StartCQ};
+use wsjt_rust_qso::{QSOEnded, StartCQ, StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::HaltCause;
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 
 use crate::message::called_callsign;
-use crate::port::{NotForStation, StationChosen, WaitingStart};
-use crate::seams::{ManualChoiceSeam, QsoSeam};
+use crate::port::{HeldStartRefused, NotForStation, StationChosen, WaitingStart};
+use crate::seams::{ManualCQSeam, ManualChoiceSeam, QsoSeam};
 
 #[cfg(test)]
 mod tests;
@@ -20,6 +20,8 @@ pub struct ManualSelectorSeams {
     pub manual_choice: Box<dyn ManualChoiceSeam>,
     /// ManualSelector::rxFrequencyChoicePort, of Rx Frequency.
     pub rx_frequency_choice: Box<dyn ManualChoiceSeam>,
+    /// ManualSelector::manualCQPort, of the controls.
+    pub manual_cq: Box<dyn ManualCQSeam>,
 }
 
 /// WsjtRustManualSelector::ManualSelector of one station, while Auto is off: the station makes a
@@ -27,6 +29,7 @@ pub struct ManualSelectorSeams {
 pub struct ManualSelector {
     seams: ManualSelectorSeams,
     held: Option<HeldStart>,
+    held_refused: Option<HeldStartRefused>,
 }
 
 /// A start the operator chose.
@@ -40,6 +43,21 @@ struct HeldStart {
     shown: WaitingStart,
 }
 
+/// What answers a StationChosen that is not simply taken.
+enum ChoiceAnswer {
+    NotForStation(NotForStation),
+    StartRefused(StartRefused),
+}
+
+impl ChoiceAnswer {
+    fn give(self, list: &mut dyn ManualChoiceSeam) {
+        match self {
+            Self::NotForStation(not_for_station) => list.not_for_station(not_for_station),
+            Self::StartRefused(start_refused) => list.start_refused(start_refused),
+        }
+    }
+}
+
 /// What the QSO is doing when a start comes.
 enum QsoNow {
     NotActive,
@@ -50,32 +68,42 @@ enum QsoNow {
 impl ManualSelector {
     /// WsjtRustManualSelector::ManualSelector, holding no start.
     pub fn new(seams: ManualSelectorSeams) -> Self {
-        Self { seams, held: None }
+        Self {
+            seams,
+            held: None,
+            held_refused: None,
+        }
     }
 
     /// manualChoicePort, ManualChoicePort::stationChosen.
     pub fn station_chosen(&mut self, station_chosen: StationChosen) {
-        if let Some(asked_back) = self.choose(station_chosen) {
-            self.seams.manual_choice.not_for_station(asked_back);
+        if let Some(answer) = self.choose(station_chosen) {
+            answer.give(&mut *self.seams.manual_choice);
         }
     }
 
     /// rxFrequencyChoicePort, ManualChoicePort::stationChosen.
     pub fn station_chosen_in_rx_frequency(&mut self, station_chosen: StationChosen) {
-        if let Some(asked_back) = self.choose(station_chosen) {
-            self.seams.rx_frequency_choice.not_for_station(asked_back);
+        if let Some(answer) = self.choose(station_chosen) {
+            answer.give(&mut *self.seams.rx_frequency_choice);
         }
     }
 
     /// ManualCQPort::startCQ.
     pub fn start_cq(&mut self, start_cq: StartCQ) {
-        self.take(Start::Cq(start_cq));
+        self.held_refused = None;
+        if let Some(refused) = self.take(Start::Cq(start_cq)) {
+            self.seams.manual_cq.start_refused(refused);
+        }
     }
 
     /// StartPort::qsoEnded.
     pub fn qso_ended(&mut self, _qso_ended: QSOEnded) {
-        if let Some(held) = self.held.take() {
-            self.give(held.start);
+        if let Some(HeldStart { start, shown }) = self.held.take() {
+            self.held_refused = self.give(start).map(|refused| HeldStartRefused {
+                other_callsign: shown.other_callsign,
+                reason: refused.reason,
+            });
         }
     }
 
@@ -91,35 +119,48 @@ impl ManualSelector {
         self.held.as_ref().map(|held| &held.shown)
     }
 
-    /// Takes the choice of a station, or gives it back for the list it came from to ask.
-    fn choose(&mut self, station_chosen: StationChosen) -> Option<NotForStation> {
-        if station_chosen.ranked_message.grey && !station_chosen.cq_directive_confirmed {
-            return Some(NotForStation { station_chosen });
-        }
-        let message = station_chosen.ranked_message.decoded_message;
-        self.take(Start::Call(Box::new(message)));
-        None
+    /// ManualSelector::heldStartRefused.
+    pub fn held_start_refused(&self) -> Option<&HeldStartRefused> {
+        self.held_refused.as_ref()
     }
 
-    fn take(&mut self, start: Start) {
+    /// Takes the choice of a station; gives what answers it to the list it came from.
+    fn choose(&mut self, station_chosen: StationChosen) -> Option<ChoiceAnswer> {
+        self.held_refused = None;
+        if station_chosen.ranked_message.grey && !station_chosen.cq_directive_confirmed {
+            return Some(ChoiceAnswer::NotForStation(NotForStation {
+                station_chosen,
+            }));
+        }
+        let message = station_chosen.ranked_message.decoded_message;
+        self.take(Start::Call(Box::new(message)))
+            .map(ChoiceAnswer::StartRefused)
+    }
+
+    /// Gives a start on or holds it; gives the refusal of one that begins nothing.
+    fn take(&mut self, start: Start) -> Option<StartRefused> {
         match (self.qso_now(), &start) {
             (QsoNow::WithStation, _) => self.hold(start),
-            (QsoNow::CallingCq, Start::Cq(_)) => {}
+            (QsoNow::CallingCq, Start::Cq(_)) => None,
             (QsoNow::CallingCq, Start::Call(_)) | (QsoNow::NotActive, _) => {
                 // The operator's latest choice replaces a start still held for a QSOEnded on its
                 // way.
                 self.held = None;
-                self.give(start);
+                self.give(start)
             }
         }
     }
 
-    fn hold(&mut self, start: Start) {
+    fn hold(&mut self, start: Start) -> Option<StartRefused> {
         let other_callsign = match &start {
             Start::Cq(_) => None,
             Start::Call(message) => match called_callsign(message) {
                 // The QSO would start nothing with it, and held it would show as a CQ.
-                None => return,
+                None => {
+                    return Some(StartRefused {
+                        reason: StartRefusal::StationNotCallable,
+                    })
+                }
                 callsign => callsign,
             },
         };
@@ -127,9 +168,10 @@ impl ManualSelector {
             start,
             shown: WaitingStart { other_callsign },
         });
+        None
     }
 
-    fn give(&mut self, start: Start) {
+    fn give(&mut self, start: Start) -> Option<StartRefused> {
         match start {
             Start::Call(message) => self.seams.qso.call_station(*message),
             Start::Cq(start_cq) => self.seams.qso.start_cq(start_cq),
