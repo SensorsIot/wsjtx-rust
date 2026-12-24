@@ -1079,9 +1079,10 @@ package WsjtRustSettings {
                itself ('CL-005-01'), so that an update of the program that adds, drops or renames
                a setting leaves every other setting as kept, and a setting renamed with a former
                name above keeps its value; a StationRecord without its selectedStrategy has
-               Default; an AutoKeys object without leave_for_calling_stations has leaveForCallingStations true, in every file
-               (an operating strategy, a StationRecord's selectedStrategy, contestKeys, the
-               ContestFile), so that what was kept before reads as the shipped value; the
+               Default; an AutoKeys object without leave_for_calling_stations has
+               leaveForCallingStations true, in every file (an operating strategy, a
+               StationRecord's selectedStrategy, contestKeys, the ContestFile), so that what was
+               kept before reads as the shipped value; the
                RankingKeys object of an operating strategy or of a StationRecord's
                selectedStrategy without minimum_snr_db, or without skip_worked, has the
                minimumSnrDb, or the skipWorked, BuiltinOperatingStrategies::base ships, and that of
