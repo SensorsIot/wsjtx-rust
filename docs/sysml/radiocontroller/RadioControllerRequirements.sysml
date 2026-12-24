@@ -45,7 +45,8 @@ package WsjtRustRadioControllerRequirements {
              of an emergency halt and halts nothing; a release not confirmed before its close is
              one (CL-008-09). Each slice twin keeps its sliceLive as it was, a slice twin without
              its audio gives none (audioReady false), the transmitter twin refuses the
-             transmitter (radioNotReady, CL-009-09), and every twin keeps its desired values and
+             transmitter (radioNotReady, CL-009-09), at a missing slice audio of a radio through
+             CAT to new requests only, and every twin keeps its desired values and
              sets them when the link is back (CL-044-10). An error of the link that trying again
              cannot cure is a fault (linkError, CL-009-09).
              The close of a link is asked for when the exchange in work has ended, whether or not
@@ -945,17 +946,30 @@ package WsjtRustRadioControllerRequirements {
              radio cannot transmit for a station, show why, and keep each fault until it ends as
              said below (radioNotReady).
              The radio cannot transmit for any station while one of these applies, each named by
-             RadioNotReady: linkMissing while the link is missing or not yet there, or the radio
-             does not yet count as released on it, by a reading of whether it transmits or by the
-             confirmed release that stands for that reading or follows it (CL-008-04,
-             CL-008-09); cannotKey while the link is there and the abilities reported lack
-             keyOverLink, by these alone and never by the kind of the radio, so that without a
-             link linkMissing alone names it; and while a fault of the transmitter or of the link
+             RadioNotReady: linkMissing while the link is missing or not yet there, but for a
+             missing slice audio of a radio through CAT, which audioInputMissing names, or the
+             radio does not yet count as released on it, by a reading of whether it transmits or
+             by the confirmed release that stands for that reading or follows it (CL-008-04,
+             CL-008-09); cannotKey and audioInputMissing only while the link is there (CL-008-04),
+             so that without a link linkMissing alone names it: cannotKey while the abilities
+             reported lack keyOverLink, by these alone and never by the kind of the radio;
+             audioInputMissing on a radio through CAT while the audioCondition of its slice twin
+             is audioMissing, audioOpening or noAudioEndpoint ('CL-008-08'), since the station
+             then hears nothing; and while a fault of the transmitter or of the link
              lasts: keyNotConfirmed, linkError and valueNotSetBack of the transmitter twin.
+             For cannotKey and audioInputMissing the link is there from the dial frequency the
+             radio has reported on it until the control link goes missing or the radio controller
+             is closing. So each of them that applies is given together with linkMissing while the
+             audio of the transmitter is missing or the radio does not yet count as released.
              valueNotSetBack of a slice twin refuses the transmitter to that slice's station only.
              For a station the radio so cannot transmit for, the twin refuses each request for a
              message with radioNotReady, leaves a request for a Tune or a level finding to its
-             Tune check (CL-009-11), and takes back an approval that holds.
+             Tune check (CL-009-11), and takes back an approval that holds. By audioInputMissing
+             alone it takes none back: a transmission, a Tune tone or a level finding approved
+             before runs on and ends as it always does. Any other reason that applies takes the
+             approval back also when audioInputMissing applies with it.
+             audioInputMissing is no fault: it halts nothing, the radio controller reports no
+             cause for it, and it ends by itself once the input AudioEndpoint is open.
              The faults: keyNotConfirmed, a key or a release not confirmed (CL-008-09,
              'CL-008-13'); valueNotSetBack, a value a twin cannot set back (CL-044-10); linkError,
              an error of the link that trying again cannot cure, as its connection names it, as
@@ -989,6 +1003,13 @@ package WsjtRustRadioControllerRequirements {
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-009-11' { in :>> transmitterTwin = transmitterTwin; }
+        @DiffersFromSource {
+            what = "At an error of its audio input WSJT-X shows a message "
+                + "(MainWindow::showSoundInError, widgets/mainwindow_show_messages.cpp) and goes "
+                + "on transmitting; the transmitter twin starts no transmission until the input "
+                + "AudioEndpoint is open again ('CL-009-09').";
+        }
+        @CoderChoice { what = "cannotKey and audioInputMissing given together with linkMissing"; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1041,6 +1062,44 @@ package WsjtRustRadioControllerRequirements {
             ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
         assert constraint slicesFaultIsValueNotSetBack {
             faultOf == FaultOf::transmitterOrLink or fault == Fault::valueNotSetBack }
+        enum def InputAudioCondition {
+            enum open;
+            enum missing {
+                doc /* audioInputMissing is given, a request for a message is refused, and no cause
+                       of a halt is reported; once the AudioEndpoint has opened again by itself the
+                       reason is gone, and the next request is approved without an act of the
+                       operator. */
+            }
+            enum beingOpened { doc /* As missing, until the opening has ended. */ }
+            enum noneNamed {
+                doc /* The settings name no input AudioEndpoint: audioInputMissing is given, and a
+                       request for a message is refused. */
+            }
+            enum missingDuringTransmission {
+                doc /* The approval holds, and the waveform plays to its last sample; the next
+                       request is refused. */
+            }
+            enum missingDuringTuneTone {
+                doc /* The tone plays on until it is switched off; the next Tune is refused. */
+            }
+        }
+        in inputAudioEndpoint : InputAudioCondition default InputAudioCondition::open {
+            ref :> transmitterTwin.radioNotReady;
+            ref :> transmitterTwin.transmitterSlicePort.approved;
+            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused;
+            ref :> transmitterTwin.currentSlice.audioCondition;
+            ref :> transmitterTwin.currentSlice.inputAudioEndpoint; }
+        assert constraint approvalNeedsNoFault {
+            (inputAudioEndpoint != InputAudioCondition::missingDuringTransmission
+                and inputAudioEndpoint != InputAudioCondition::missingDuringTuneTone)
+                or fault == Fault::noFault }
+        assert constraint tuneCheckNeedsInput {
+            clearedBy != ClearedBy::tuneCheck
+                or (inputAudioEndpoint != InputAudioCondition::missing
+                    and inputAudioEndpoint != InputAudioCondition::noneNamed) }
+        assert constraint oneStationThroughCAT {
+            faultOf != FaultOf::otherStation
+                or inputAudioEndpoint == InputAudioCondition::open }
         objective { verify 'CL-009-09'; }
     }
 
@@ -1057,7 +1116,12 @@ package WsjtRustRadioControllerRequirements {
              the radio transmits or the release in its place (CL-008-09).
              The step fails too while the radio cannot be keyed over its link
              (cannotKey, CL-009-09), and while on a radio through CAT the output AudioEndpoint is
-             not open after one attempt to open it at once ('CL-009-14');
+             not open after one attempt to open it at once ('CL-009-14') or the input
+             AudioEndpoint is not open. An opening of the input AudioEndpoint in work, also the
+             one the check begins after a refused format ('CL-008-08'), is waited for until it
+             ends, at most OutputLimits::openMaxMs from when the check begins to wait for it. With
+             a missing one between two openings, and with none named, the step fails at once: the
+             check begins no opening there, since a missing one is opened again by itself;
              2. one release, confirmed (CL-008-09);
              3. one reading of every value the slice twin of the asking station and the
              transmitter twin keep (CL-044-10), whether the radio transmits among them; a reading
@@ -1069,12 +1133,15 @@ package WsjtRustRadioControllerRequirements {
              A fault ends when the step that checks it passes: linkError with step 1,
              keyNotConfirmed with step 2, valueNotSetBack with step 4. Every other fault stays,
              and a step that fails adds the fault its failure makes (CL-009-09).
+             A check whose steps have all passed fails all the same when on a radio through CAT the
+             input AudioEndpoint, lost since step 1, is not open at the moment it would approve.
              A check that passes approves the request (CL-009-17), also while an SWR fault lasts
              ('CL-044-21'); the key of the tone follows the approval (CL-008-09). A check that
              fails refuses it with radioNotReady. The check keys nothing, and judges neither
              the SWR nor the audio drive ('CL-044-14').
              A check ends within the bounds of its attempt (CL-008-04), of the opening of the
-             output AudioEndpoint (OutputLimits::openMaxMs) and of its readings and settings. A
+             output AudioEndpoint and of the wait for the input AudioEndpoint
+             (OutputLimits::openMaxMs each) and of its readings and settings. A
              ReleaseTransmitter of the asking station and a halt (CL-008-09) end it, and
              nothing is approved. Checks are made one at a time, in the order the requests come. A
              release a check confirms confirms every release that waits (CL-008-09). */
@@ -1096,12 +1163,26 @@ package WsjtRustRadioControllerRequirements {
                        request for a message too. */
             }
             enum outputAudioEndpointNotOpen;
+            enum inputAudioEndpointNotOpen {
+                doc /* The input AudioEndpoint is missing between two openings: the check fails at
+                       its first step, nothing is released or keyed, and the check begins no opening
+                       of it. */
+            }
+            enum inputAudioEndpointBeingOpened {
+                doc /* The input AudioEndpoint opens within OutputLimits::openMaxMs, and the check
+                       passes. */
+            }
+            enum inputAudioEndpointLost {
+                doc /* The input AudioEndpoint is lost after the first step of the check: the
+                       request is refused with radioNotReady, and nothing is keyed. */
+            }
         }
         enum def CheckFinding { enum clean; enum faultFound; }
         enum def CheckUse { enum forTune; enum forLevelFinding; }
         in atCheck : CheckMoment default CheckMoment::whileLinked {
             ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.life;
-            ref :> transmitterTwin.outputAudioEndpoint; }
+            ref :> transmitterTwin.outputAudioEndpoint;
+            ref :> transmitterTwin.currentSlice.audioCondition; }
         in finding : CheckFinding default CheckFinding::clean {
             ref :> transmitterTwin.transmitting; ref :> transmitterTwin.actualVox; }
         in useAsked : CheckUse default CheckUse::forTune {
@@ -1613,9 +1694,9 @@ package WsjtRustRadioControllerRequirements {
              decides; the seventh applies only where none of them applies.
              A reading of the meters that fails ends the finding with metersNotRead.
              An end of its tone that the finding did not make ends it with interrupted: a check
-             that does not pass; the radio link missing; a halt of transmission
-             ('CL-009-16'); a SetTune that switches off; the tone's limit; the station's or the
-             shack's end.
+             that does not pass; the control link or the audio of the transmitter missing
+             (CL-008-04); a halt of transmission ('CL-009-16'); a SetTune that switches off; the
+             tone's limit; the station's or the shack's end.
              A finding that ends with metersNotRead or interrupted finds no level.
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
@@ -2111,7 +2192,8 @@ package WsjtRustRadioControllerRequirements {
              (SliceAudioPort::audioReady, sliceLive).
              An input AudioEndpoint that is missing, at its opening or while it runs, is opened
              again by itself after the wait of reopenWait, without end (audioMissing); it halts
-             nothing.
+             nothing: meanwhile no transmission, Tune or level finding starts (audioInputMissing,
+             CL-009-09), and one that runs goes on to its end.
              A format refused (CL-008-14) is an error that trying again cannot cure
              (audioRefused): the radio controller has the fault linkError and reports a cause of
              the emergency halt (HaltCause::radioError, CL-009-09), and the AudioEndpoint is

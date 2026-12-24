@@ -263,6 +263,7 @@ choice!(LevelWarning {
 choice!(RadioNotReady {
     LinkMissing,
     CannotKey,
+    AudioInputMissing,
     KeyNotConfirmed,
     ValueNotSetBack,
     LinkError,

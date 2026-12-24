@@ -130,6 +130,7 @@ const WORDS = {
   radio_not_ready: {
     link_missing: "no link to the radio",
     cannot_key: "the radio cannot be keyed over its link",
+    audio_input_missing: "the soundcard input is not open",
     key_not_confirmed: "the radio did not confirm a key or a release",
     value_not_set_back: "a value of the radio could not be set back",
     link_error: "error of the radio link",
