@@ -1,5 +1,8 @@
 use super::*;
 
+/// A guard against a hang, long enough for a busy PC.
+const LAST_RESORT: Duration = Duration::from_secs(120);
+
 #[test]
 fn a_line_gives_every_value_of_its_port() {
     let text = "P\tCOM3\tCP210x (COM3)\t{1A2B3C4D-0000-0000-0000-00000000000F}\t\
@@ -50,6 +53,15 @@ fn an_output_without_its_end_or_with_another_line_is_no_reading() {
 #[test]
 fn the_ports_of_this_pc_are_read() {
     // It names the ports of the registry and opens none.
-    let ports = read().expect("a reading");
+    let ports = read_within(LAST_RESORT).expect("a reading");
     assert!(ports.iter().all(|p| !p.name.is_empty()));
+}
+
+#[test]
+fn a_script_that_runs_beyond_its_limit_gives_no_reading() {
+    // It ends well before READ_MAX, so that only the limit given can cut it off.
+    let script = "Start-Sleep -Seconds 5; 'END'";
+    assert_eq!(output_of(script, Duration::from_millis(100)), None);
+    let whole = output_of(script, LAST_RESORT).expect("its output");
+    assert_eq!(whole.trim(), "END");
 }

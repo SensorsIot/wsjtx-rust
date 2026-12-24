@@ -86,6 +86,11 @@ impl LinkedPage {
         self.browser.eval(script)
     }
 
+    /// The value of a script that only reads, of the new page where this one loads itself again.
+    pub fn read(&mut self, script: &str) -> Json {
+        self.browser.read(script)
+    }
+
     pub fn wait(&mut self, what: &str, script: &str) {
         wait(&mut self.browser, what, script);
     }
@@ -110,7 +115,7 @@ impl LinkedPage {
     }
 
     pub fn marked(&mut self) -> bool {
-        self.eval("window.wsjtRustTestMark === 1 && window.wsjtRustTestLeaves === false")
+        self.read("window.wsjtRustTestMark === 1 && window.wsjtRustTestLeaves === false")
             == Json::Bool(true)
     }
 }
@@ -182,11 +187,11 @@ pub fn shows(value: &str, text: &str) -> String {
     )
 }
 
-/// Waits until the script is true.
+/// Waits until the script, which only reads, is true.
 #[track_caller]
 pub fn wait(browser: &mut Browser, what: &str, script: &str) {
     let start = Instant::now();
-    while browser.eval(script) != Json::Bool(true) {
+    while browser.read(script) != Json::Bool(true) {
         assert!(start.elapsed() < HANGS, "{what}");
         std::thread::sleep(Duration::from_millis(50));
     }

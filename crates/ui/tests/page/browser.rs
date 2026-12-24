@@ -35,8 +35,7 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, Thread32First, Thread32Next,
-    PROCESSENTRY32W, TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD, THREADENTRY32,
+    CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
@@ -224,7 +223,7 @@ fn maker_of(name: &OsStr) -> Option<u32> {
 /// process, which started after the folder was made. In doubt it runs.
 #[allow(
     unsafe_code,
-    reason = "std has nothing for the job, the threads and the list of processes"
+    reason = "std has nothing for the job, the threads and other processes"
 )]
 fn maker_runs(maker: u32, folder: &fs::Metadata) -> bool {
     // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
@@ -474,7 +473,8 @@ pub fn object(members: Vec<(&str, Json)>) -> Json {
 pub struct Edge {
     port: u16,
     path: String,
-    /// Dropped before the profile: every process of the browser has ended before its folder goes.
+    /// Dropped before the profile: the end of every process of the browser has begun before its
+    /// folder goes.
     job: Job,
     profile: OwnDirectory,
 }
@@ -534,8 +534,8 @@ impl Edge {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        let started = job.spawn(&mut command);
-        let (port, path) = active_port(&profile.0, &mut started.child);
+        let first = job.spawn(&mut command);
+        let (port, path) = active_port(&profile.0, first);
         Edge {
             port,
             path,
@@ -547,12 +547,12 @@ impl Edge {
     /// Whether Windows tells that its first process has ended.
     #[allow(
         unsafe_code,
-        reason = "std has nothing for the job, the threads and the list of processes"
+        reason = "std has nothing for the job, the threads and other processes"
     )]
     fn ended(&self) -> bool {
-        self.job.started.as_ref().is_some_and(|started| {
+        self.job.first.as_ref().is_some_and(|first| {
             // SAFETY: the handle is open as long as the child is.
-            unsafe { WaitForSingleObject(started.child.as_raw_handle(), 0) == WAIT_OBJECT_0 }
+            unsafe { WaitForSingleObject(first.as_raw_handle(), 0) == WAIT_OBJECT_0 }
         })
     }
 
@@ -581,12 +581,12 @@ impl Edge {
     /// Ends its first process alone, as a crash does. For the self-tests.
     #[allow(
         unsafe_code,
-        reason = "std has nothing for the job, the threads and the list of processes"
+        reason = "std has nothing for the job, the threads and other processes"
     )]
     pub fn crash(&self) {
-        let started = self.job.started.as_ref().expect("an Edge has started");
+        let first = self.job.first.as_ref().expect("an Edge has started");
         // SAFETY: the handle is open as long as the child is.
-        if unsafe { TerminateProcess(started.child.as_raw_handle(), 1) } == 0 {
+        if unsafe { TerminateProcess(first.as_raw_handle(), 1) } == 0 {
             os_failure("the kill of the browser");
         }
     }
@@ -594,14 +594,12 @@ impl Edge {
     /// Stops its first process, which runs on without an answer. For the self-tests.
     #[allow(
         unsafe_code,
-        reason = "std has nothing for the job, the threads and the list of processes"
+        reason = "std has nothing for the job, the threads and other processes"
     )]
     pub fn hang(&self) {
-        let started = self.job.started.as_ref().expect("an Edge has started");
+        let first = self.job.first.as_ref().expect("an Edge has started");
         // SAFETY: the handle is one of a thread, open for the call.
-        each_thread(started.child.id(), |thread| unsafe {
-            SuspendThread(thread)
-        });
+        each_thread(first.id(), |thread| unsafe { SuspendThread(thread) });
     }
 }
 
@@ -690,7 +688,12 @@ struct Failure {
     /// Edge may hang: `Edge::gone` cannot be asked, since the port of one that hangs refuses too once
     /// its queue is full.
     timed_out: bool,
+    /// The page the command was for went before its answer, as at a load.
+    page_left: bool,
 }
+
+/// Edge's error to a command whose page goes before the answer.
+const PAGE_LEFT: &str = "Inspected target navigated or closed";
 
 /// A page the tab was sent to: its address and the browser's name of this one load.
 pub struct Load {
@@ -750,6 +753,7 @@ impl Browser {
             Failure {
                 message: format!("{HELPER} the browser's DevTools socket: {error}"),
                 timed_out,
+                page_left: false,
             }
         })?;
         let mut browser = Browser {
@@ -937,6 +941,7 @@ impl Browser {
             return Err(Failure {
                 message: gave_up(what, started.elapsed(), &self.told(&error)),
                 timed_out: error.kind() == io::ErrorKind::TimedOut,
+                page_left: false,
             });
         }
         loop {
@@ -946,6 +951,7 @@ impl Browser {
                     return Err(Failure {
                         message: gave_up(what, started.elapsed(), &error.text()),
                         timed_out: false,
+                        page_left: member(error, "message") == Some(&string(PAGE_LEFT)),
                     });
                 }
                 return Ok(member(&message, "result").cloned().unwrap_or(Json::Null));
@@ -971,6 +977,7 @@ impl Browser {
         Err(Failure {
             message: gave_up(what, started.elapsed(), &last),
             timed_out,
+            page_left: false,
         })
     }
 
@@ -1012,8 +1019,25 @@ impl Browser {
             .unwrap_or_else(|message| panic!("{message}"))
     }
 
-    /// The same, but a failure is given as its message, for a caller that must not panic.
+    /// The value of a script that only reads. Where the page loads itself again before the answer, the
+    /// new page is asked.
+    pub fn read(&mut self, script: &str) -> Json {
+        let started = Instant::now();
+        loop {
+            match self.evaluate(script) {
+                Ok(value) => return value,
+                Err(failure) if failure.page_left && started.elapsed() < self.limit => {}
+                Err(failure) => panic!("{}", failure.message),
+            }
+        }
+    }
+
+    /// As `eval`, but a failure is given as its message, for a caller that must not panic.
     pub fn try_eval(&mut self, script: &str) -> Result<Json, String> {
+        self.evaluate(script).map_err(|failure| failure.message)
+    }
+
+    fn evaluate(&mut self, script: &str) -> Result<Json, Failure> {
         let session = self.session.clone();
         let what = format!("the answer to the script `{script}`");
         let params = object(vec![
@@ -1022,11 +1046,13 @@ impl Browser {
             ("returnByValue", Json::Bool(true)),
             ("userGesture", Json::Bool(true)),
         ]);
-        let result = self
-            .send(&what, "Runtime.evaluate", params, Some(&session))
-            .map_err(|failure| failure.message)?;
+        let result = self.send(&what, "Runtime.evaluate", params, Some(&session))?;
         if let Some(thrown) = member(&result, "exceptionDetails") {
-            return Err(format!("the script throws: {}\n{script}", thrown.text()));
+            return Err(Failure {
+                message: format!("the script throws: {}\n{script}", thrown.text()),
+                timed_out: false,
+                page_left: false,
+            });
         }
         Ok(member(&result, "result")
             .and_then(|value| member(value, "value"))
@@ -1047,30 +1073,8 @@ fn text_of(answer: &Json, name: &str) -> String {
 /// when the test process ends, however it ends.
 struct Job {
     handle: HANDLE,
-    started: Option<Started>,
-}
-
-/// The browser's first process, which starts all the others.
-struct Started {
-    /// Kept until all have ended: so long Windows gives its number to no other process.
-    child: Child,
-    /// The processes that name this number as their parent's from an earlier process that had it.
-    strangers: Vec<u32>,
-}
-
-impl Started {
-    /// How many processes of the browser still have a thread.
-    fn running(&self) -> io::Result<usize> {
-        let first = self.child.id();
-        let is_ours =
-            |p: &&Process| p.id == first || (p.parent == first && !self.strangers.contains(&p.id));
-        let listed = processes()?;
-        Ok(listed
-            .iter()
-            .filter(is_ours)
-            .filter(|p| p.threads > 0)
-            .count())
-    }
+    /// The browser's first process, which starts all the others.
+    first: Option<Child>,
 }
 
 #[allow(
@@ -1089,7 +1093,7 @@ unsafe impl Sync for Job {}
 impl Job {
     #[allow(
         unsafe_code,
-        reason = "std has nothing for the job, the threads and the list of processes"
+        reason = "std has nothing for the job, the threads and other processes"
     )]
     fn new() -> Self {
         // SAFETY: plain calls of the Win32 API with valid arguments; the handle is owned here.
@@ -1100,7 +1104,7 @@ impl Job {
             }
             let job = Job {
                 handle,
-                started: None,
+                first: None,
             };
             let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = mem::zeroed();
             limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -1121,9 +1125,9 @@ impl Job {
     /// is in the job from its start.
     #[allow(
         unsafe_code,
-        reason = "std has nothing for the job, the threads and the list of processes"
+        reason = "std has nothing for the job, the threads and other processes"
     )]
-    fn spawn(&mut self, command: &mut Command) -> &mut Started {
+    fn spawn(&mut self, command: &mut Command) -> &mut Child {
         let mut child = command
             .creation_flags(CREATE_SUSPENDED)
             .spawn()
@@ -1135,24 +1139,17 @@ impl Job {
             let _ = child.kill();
             panic!("{HELPER} the browser is not put in its Job Object: {error}");
         }
-        // It is suspended and has started none yet.
-        let strangers = processes()
-            .unwrap_or_else(|error| panic!("{HELPER} the processes of the PC: {error}"))
-            .iter()
-            .filter(|p| p.parent == child.id())
-            .map(|p| p.id)
-            .collect();
-        let started = self.started.insert(Started { child, strangers });
-        resume(started.child.id());
-        started
+        let first = self.first.insert(child);
+        resume(first.id());
+        first
     }
 
-    /// Ends every process in the job and waits until none is left. The job counts a process no
-    /// more as soon as its end begins, on a busy PC many seconds before it has ended, so the list
-    /// of the PC's processes decides.
+    /// Ends every process in the job and waits until the job counts none. It counts a process no
+    /// more as soon as its end begins, on a busy PC many seconds before it has ended and let go its
+    /// files: who removes its folder tries again until then.
     #[allow(
         unsafe_code,
-        reason = "std has nothing for the job, the threads and the list of processes"
+        reason = "std has nothing for the job, the threads and other processes"
     )]
     fn end(&self, limit: Duration) -> Result<(), String> {
         let what = "the end of the browser's processes";
@@ -1178,17 +1175,9 @@ impl Job {
                 let error = io::Error::last_os_error();
                 return Err(Missing::Ever(format!("the job's count: {error}")));
             }
-            let running = match self.started.as_ref().map_or(Ok(0), Started::running) {
-                Ok(running) => running,
-                Err(error) => {
-                    return Err(Missing::Yet(format!("the processes of the PC: {error}")))
-                }
-            };
             match information.ActiveProcesses {
-                0 if running == 0 => Ok(()),
-                counted => Err(Missing::Yet(format!(
-                    "the job counts {counted}, the PC lists {running}"
-                ))),
+                0 => Ok(()),
+                counted => Err(Missing::Yet(format!("the job counts {counted}"))),
             }
         })
     }
@@ -1198,7 +1187,7 @@ impl Job {
 impl Drop for Job {
     #[allow(
         unsafe_code,
-        reason = "std has nothing for the job, the threads and the list of processes"
+        reason = "std has nothing for the job, the threads and other processes"
     )]
     fn drop(&mut self) {
         report(self.end(HANGS));
@@ -1207,51 +1196,10 @@ impl Drop for Job {
     }
 }
 
-/// A process of the PC.
-struct Process {
-    id: u32,
-    parent: u32,
-    threads: u32,
-}
-
-/// The processes of the PC now.
-#[allow(
-    unsafe_code,
-    reason = "std has nothing for the job, the threads and the list of processes"
-)]
-fn processes() -> io::Result<Vec<Process>> {
-    let mut listed = Vec::new();
-    // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot == INVALID_HANDLE_VALUE {
-            return Err(io::Error::last_os_error());
-        }
-        let mut entry: PROCESSENTRY32W = mem::zeroed();
-        entry.dwSize = mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
-        if !more {
-            let error = io::Error::last_os_error();
-            CloseHandle(snapshot);
-            return Err(error);
-        }
-        while more {
-            listed.push(Process {
-                id: entry.th32ProcessID,
-                parent: entry.th32ParentProcessID,
-                threads: entry.cntThreads,
-            });
-            more = Process32NextW(snapshot, &mut entry) != 0;
-        }
-        CloseHandle(snapshot);
-    }
-    Ok(listed)
-}
-
 /// Lets the threads of a process started suspended run.
 #[allow(
     unsafe_code,
-    reason = "std has nothing for the job, the threads and the list of processes"
+    reason = "std has nothing for the job, the threads and other processes"
 )]
 fn resume(process: u32) {
     // SAFETY: the handle is one of a thread, open for the call.
@@ -1261,7 +1209,7 @@ fn resume(process: u32) {
 /// Calls `change` with each thread of the process; it gives u32::MAX where Windows refuses it.
 #[allow(
     unsafe_code,
-    reason = "std has nothing for the job, the threads and the list of processes"
+    reason = "std has nothing for the job, the threads and other processes"
 )]
 fn each_thread(process: u32, change: impl Fn(HANDLE) -> u32) {
     let mut changed = 0;
