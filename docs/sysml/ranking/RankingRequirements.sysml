@@ -664,6 +664,13 @@ package WsjtRustRankingRequirements {
         }
         enum def FactsTrigger {
             enum decodedMessageGiven; enum setsChanged; enum bandChanged;
+            enum otherStrategyWithOtherCQWords {
+                doc /* Another operating strategy that differs in its highlights and its CQ words
+                       selected after a PeriodDecoded, the CQ having a CQ directive that is for the
+                       station by the CQ words of the first alone: the RankedMessage is given again
+                       with its highlight anew and its facts kept, not grey and without a why, and
+                       no RankedList is given. */
+            }
             enum decodedMessageWhileReceiveNotReady {
                 doc /* The band picture gives the decoded message while receive is not ready. */
             }
@@ -686,7 +693,10 @@ package WsjtRustRankingRequirements {
         in milesOn : Boolean default false { ref :> ranking.settingsPort.displaySettings; }
         in trigger : FactsTrigger default FactsTrigger::decodedMessageGiven {
             ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.band; ref :> ranking.bandPicturePort.receiveReady; }
+            ref :> ranking.band; ref :> ranking.bandPicturePort.receiveReady;
+            ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.operatingStrategies;
+            ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.bandPicturePort.periodDecoded; }
         in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
             doc /* A worked callsign is worked by one record, on the station's band, with the
                    grid locator of the message: workedThisBandAndOperatingMode in the
@@ -838,12 +848,6 @@ package WsjtRustRankingRequirements {
             enum otherStrategySelected {
                 doc /* Another operating strategy that differs in its highlights alone selected
                        after a PeriodDecoded: as highlightsEdited. */
-            }
-            enum otherStrategyWithOtherCQWords {
-                doc /* Another operating strategy that differs in its highlights and its CQ words
-                       selected after a PeriodDecoded, the CQ having a CQ directive that is for the
-                       station by the CQ words of the first alone: as highlightsEdited, and the
-                       RankedMessage given again is not grey and has no why. */
             }
             enum editedBeforePeriodDecoded {
                 doc /* The highlights edited after a message that no PeriodDecoded covers yet: it is
