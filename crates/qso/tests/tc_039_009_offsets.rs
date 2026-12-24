@@ -6,6 +6,7 @@ mod common;
 
 use common::*;
 use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
+use wsjt_rust_qso::{tx_offset_choice, ChoicePurpose};
 use wsjt_rust_receive::free_slot_limits::FT8_SIGNAL_HZ;
 use wsjt_rust_receive::free_slot_range::{FT8_HIGH_HZ, FT8_LOW_HZ};
 use wsjt_rust_receive::FreeSlotStatus;
@@ -138,59 +139,71 @@ fn call_first_keeps_a_tx_offset_clear_of_him_and_the_rx_offset() {
     assert_eq!(b.values.borrow().own_parity, Odd);
 }
 
-/// Free slots whose quietest offset is 2000 Hz once those on the Tx offset of 1234 Hz and near a
-/// signal at 1500 Hz are left out.
-fn slots() -> FreeSlotStatus {
-    let quieter = [(1230, -2), (1550, -1), (2000, 3), (900, 4)];
-    free_slots(FT8_LOW_HZ, FT8_HIGH_HZ, &quieter)
-}
+/// A signal of his clear of the Tx offset TX_HZ.
+const CLEAR_HZ: f64 = 1500.0;
 
-/// A QSO called on his CQ at HZ, with these free slots, whose Tx offset the operator has then put
-/// at HZ.
-fn called(free: FreeSlotStatus, change: impl FnOnce(&mut Start)) -> Bench {
+/// He is called on his CQ, the Tx offset is then at TX_HZ, and he answers one callsign and then a
+/// further one at `his_hz`: no offset is asked for, although a move had a free slot to take, and
+/// the QSO goes on.
+#[track_caller]
+fn no_offset_moves_while_he_becomes_busy(his_hz: f64, change: impl FnOnce(&mut Start)) {
+    let free = near_slots();
     let mut b = Bench::with(|s| {
-        s.values.free_slots = Some(free);
+        shack(free.clone(), TX_HZ, false)(s);
         change(s);
     });
     b.call(his_cq());
-    b.values.borrow_mut().tx_offset_hz = HZ;
+    b.values.borrow_mut().tx_offset_hz = TX_HZ;
+    let to_send = b.text();
     b.take();
-    b
-}
-
-// Factor: trigger=busyMove
-// Proves: TC-039-009-P
-#[test]
-fn a_busy_other_station_moves_the_tx_offset_to_the_quietest_place_clear_of_him() {
-    let mut b = called(slots(), |_| {});
-    b.hear(standard(OTHER, HIS, "-12").hz(1500.0));
-    assert_eq!(asked(&mut b), (vec![], vec![2000.0]));
-    assert!(b.active());
-    // The same callsign again asks nothing; another one moves again, off the present offset.
-    b.hear(standard(OTHER, HIS, "-12").hz(1500.0));
-    assert_eq!(asked(&mut b), (vec![], vec![]));
-    b.hear(standard("G4ABC", HIS, "-12").hz(1500.0));
-    let (_, again) = asked(&mut b);
-    assert_eq!(again, [1230.0], "1230 Hz is free again and the quietest");
-}
-
-// Factor: trigger=busyAndToShack
-// Proves: TC-039-009-N
-#[test]
-fn a_period_of_his_with_a_message_to_another_and_one_to_the_shack_moves_no_offset() {
-    let to_other = standard(OTHER, HIS, "-12").hz(1500.0);
-    let to_shack = to_me("-12").hz(1500.0);
-    for messages in [
-        vec![to_other.clone(), to_shack.clone()],
-        vec![to_shack, to_other],
-    ] {
-        let mut b = called(slots(), |_| {});
-        let period = b.next_period(Even);
-        b.hear_all(period, messages);
-        assert_eq!(b.qso.busy_with(), None);
-        assert_eq!(asked(&mut b), (vec![], vec![]));
+    let his_signals = [his_hz as i64];
+    let a_move = tx_offset_choice(
+        Some(&free),
+        Ft8,
+        TX_HZ,
+        &his_signals,
+        ChoicePurpose::ForMove,
+    );
+    assert!(a_move.is_some(), "inconclusive: no free slot for a move");
+    for with in [OTHER, "G4ABC"] {
+        b.hear(standard(with, HIS, "-12").hz(his_hz));
+        assert_eq!(b.qso.busy_with(), Some(with));
+        b.transmit();
+        assert_eq!(asked(&mut b), (vec![], vec![]), "busy with {with}");
+        assert_eq!(b.other().as_deref(), Some(HIS));
+        assert_eq!(b.text(), to_send, "the QSO goes on");
         assert!(b.active());
     }
+}
+
+// Factor: trigger=otherStationBusy
+// Proves: TC-039-009-N
+#[test]
+fn an_other_station_that_becomes_busy_moves_no_offset() {
+    no_offset_moves_while_he_becomes_busy(CLEAR_HZ, |_| {});
+}
+
+// Factor: trigger=otherStationBusy, holdTxOn=true
+// Proves: TC-039-009-N
+#[test]
+fn an_other_station_that_becomes_busy_moves_no_offset_with_hold_tx() {
+    no_offset_moves_while_he_becomes_busy(CLEAR_HZ, |s| {
+        s.settings[3] = SettingChange::HoldTx(true);
+    });
+}
+
+// Factor: trigger=otherStationBusy, underAuto=true
+// Proves: TC-039-009-N
+#[test]
+fn an_other_station_that_becomes_busy_moves_no_offset_under_auto() {
+    no_offset_moves_while_he_becomes_busy(CLEAR_HZ, |s| s.values.auto_on = true);
+}
+
+// Factor: trigger=otherStationBusy, hisSignal=withinClearanceOfTx
+// Proves: TC-039-009-N
+#[test]
+fn an_other_station_that_becomes_busy_within_the_clearance_moves_no_offset() {
+    no_offset_moves_while_he_becomes_busy(TX_HZ - clearance() + 10.0, |_| {});
 }
 
 // Factor: hisSignal=twoSignals, holdTxOn=true
@@ -209,37 +222,6 @@ fn hold_tx_moves_the_tx_offset_clear_of_both_his_signals_of_the_called_period() 
     let (rx, tx) = asked(&mut b);
     assert_eq!(rx, [1180.0]);
     assert_eq!(tx, [1450.0], "the nearest clear of both");
-}
-
-// Factor: hisSignal=twoSignals, trigger=busyMove
-// Proves: TC-039-009-P
-#[test]
-fn a_busy_move_keeps_clear_of_every_signal_of_his_newest_period() {
-    // The Tx offset is at HZ. His report to OTHER at 1280 Hz is within its clearance, his report
-    // to G4ABC at 1960 Hz clear of it. The quietest clear of both and off the Tx offset is
-    // 1550 Hz; clear of 1280 Hz alone it would be 1960 Hz, clear of 1960 Hz alone 1300 Hz.
-    let quieter = [(1230, -2), (1300, 0), (1550, 1), (1960, -5), (900, 4)];
-    let mut b = called(free_slots(FT8_LOW_HZ, FT8_HIGH_HZ, &quieter), |_| {});
-    let period = b.next_period(Even);
-    let messages = vec![
-        standard("G4ABC", HIS, "-12").hz(1960.0),
-        standard(OTHER, HIS, "-12").hz(1280.0),
-    ];
-    b.hear_all(period, messages);
-    assert_eq!(b.qso.busy_with(), Some(OTHER));
-    assert_eq!(asked(&mut b), (vec![], vec![1550.0]));
-}
-
-// Factor: trigger=busyMoveNoneFree
-// Proves: TC-039-009-N
-#[test]
-fn a_busy_other_station_moves_nothing_when_no_place_is_left() {
-    // The condition the real receive cannot be made to show: no grid offset but those on the Tx
-    // offset.
-    let mut b = called(free_slots(1200, 1270, &[]), |_| {});
-    b.hear(standard(OTHER, HIS, "-12").hz(1500.0));
-    assert_eq!(b.qso.busy_with(), Some(OTHER));
-    assert_eq!(asked(&mut b), (vec![], vec![]));
 }
 
 // Factor: holdTxOn=true
@@ -335,17 +317,4 @@ fn a_hound_s_call_moves_no_tx_offset_by_the_start() {
     });
     b.call(his_cq());
     assert_eq!(asked(&mut b), (vec![HZ], vec![]));
-}
-
-// Factor: trigger=busyMove, holdTxOn=true; from the requirement
-// Factor: trigger=busyMove, underAuto=true; from the requirement
-// Proves: TC-039-009-P
-#[test]
-fn a_busy_other_station_moves_the_tx_offset_with_hold_tx_and_under_auto_too() {
-    let held = |s: &mut Start| s.settings[3] = SettingChange::HoldTx(true);
-    let auto = |s: &mut Start| s.values.auto_on = true;
-    for mut b in [called(slots(), held), called(slots(), auto)] {
-        b.hear(standard(OTHER, HIS, "-12").hz(1500.0));
-        assert_eq!(asked(&mut b), (vec![], vec![2000.0]));
-    }
 }

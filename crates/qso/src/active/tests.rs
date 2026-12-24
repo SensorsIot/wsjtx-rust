@@ -83,8 +83,6 @@ fn a_message_to_the_shack_in_a_period_leaves_him_not_busy() {
         callsign: "K1ABC".into(),
         grid: None,
         signal_hz: 1000,
-        signals_hz: vec![1000],
-        newest_period_ms: 0,
     });
     let to = |to: &str| Reading {
         from: Party::Station {
@@ -121,17 +119,11 @@ fn a_message_to_the_shack_in_a_period_leaves_him_not_busy() {
     active.follow_busy(&message(15, 750.0), &to("HB9BLA"));
     active.settle_busy(15);
     assert_eq!(active.busy_with, None);
-    assert_eq!(
-        active.other.as_ref().map(|o| o.signals_hz.clone()),
-        Some(vec![1000, 750])
-    );
+    assert_eq!(active.other.as_ref().map(|o| o.signal_hz), Some(750));
     active.follow_busy(&message(45, 1000.0), &to("DA1HF"));
     active.settle_busy(45);
     assert_eq!(active.busy_with.as_deref(), Some("DA1HF"));
-    assert_eq!(
-        active.other.as_ref().map(|o| o.signals_hz.clone()),
-        Some(vec![1000])
-    );
+    assert_eq!(active.other.as_ref().map(|o| o.signal_hz), Some(1000));
 }
 
 #[test]
