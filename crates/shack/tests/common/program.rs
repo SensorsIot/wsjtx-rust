@@ -39,7 +39,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use wsjt_rust_bandpicture::NameResolutionSeam;
 use wsjt_rust_qso::{
-    FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
+    FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, RepetitionCount,
+    StartCQ,
 };
 use wsjt_rust_radiocontroller::ChooseBand;
 use wsjt_rust_radiocontroller::{
@@ -2276,6 +2277,36 @@ impl TestProgram {
         match self.station_value(letter, StationValueName::MessageToSend) {
             Some(StationValue::MessageToSend(message)) => message,
             _ => None,
+        }
+    }
+
+    /// The other station's own callsign, as the QSO gives it the controls.
+    pub fn other_callsign(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::OtherCallsign) {
+            Some(StationValue::OtherCallsign(callsign)) => callsign,
+            other => panic!("otherCallsign given: {other:?}"),
+        }
+    }
+
+    /// Whom the other station works.
+    pub fn busy_with(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::BusyWith) {
+            Some(StationValue::BusyWith(callsign)) => callsign,
+            other => panic!("busyWith given: {other:?}"),
+        }
+    }
+
+    pub fn repetition_count(&self, letter: StationLetter) -> Option<RepetitionCount> {
+        match self.station_value(letter, StationValueName::RepetitionCount) {
+            Some(StationValue::RepetitionCount(count)) => count,
+            other => panic!("repetitionCount given: {other:?}"),
+        }
+    }
+
+    pub fn repetition_limit_reached(&self, letter: StationLetter) -> bool {
+        match self.station_value(letter, StationValueName::RepetitionLimitReached) {
+            Some(StationValue::RepetitionLimitReached(reached)) => reached,
+            other => panic!("repetitionLimitReached given: {other:?}"),
         }
     }
 
