@@ -8,6 +8,7 @@
 mod common;
 
 use common::*;
+use wsjt_rust_qso::busy_other_station_limits::FREE_TEXT_HZ;
 use wsjt_rust_qso::free_slot_choice_limits::{CANDIDATE_LOW_HZ, CLEARANCE_HZ, UPPER_EDGE_HZ};
 use wsjt_rust_qso::{DialogueEntry, MoveToFreeSlot, NoFreeSlot, PeriodParity};
 use wsjt_rust_receive::free_slot_limits::{
@@ -280,11 +281,129 @@ fn free_keeps_clear_of_his_newest_signal_also_when_it_is_to_another_callsign() {
     for (tail, busy_with) in [("-12", Some(OTHER)), ("73", None)] {
         let mut b = Bench::new();
         b.call(his_cq().hz(1300.0));
-        // Receive gives no free slots yet, so no busy move comes before the press.
         b.hear(standard(OTHER, HIS, tail).hz(2000.0));
         assert_eq!(b.qso.busy_with(), busy_with, "the run's condition");
         moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
     }
+}
+
+/// 300 other stations, each decoded once, in the next six periods of his parity.
+fn many_others_heard(b: &mut Bench) {
+    let mut callsigns = (b'A'..=b'Z')
+        .flat_map(|x| (b'A'..=b'Z').map(move |y| format!("W9{}{}", char::from(x), char::from(y))));
+    for _ in 0..6 {
+        let period = b.next_period(Even);
+        let some = callsigns.by_ref().take(50);
+        let messages = some.map(|c| standard("CQ", &c, "EM48").hz(600.0));
+        b.hear_all(period, messages.collect());
+    }
+}
+
+/// HIS is decoded at 1300 Hz and in his next period at 2000 Hz; the starts of the two periods.
+fn heard_twice(b: &mut Bench) -> [i64; 2] {
+    [1300.0, 2000.0].map(|hz| {
+        let period = b.next_period(Even);
+        b.hear_of(his_cq().hz(hz), period);
+        period
+    })
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; called on his older or his newest message, both decoded before the start, from the requirement
+// Proves: TC-010-025-P
+#[test]
+fn free_keeps_clear_of_his_newest_signal_decoded_before_the_start_and_not_of_an_older_one() {
+    for many_others in [false, true] {
+        for (called_on, hz) in [(0, 1300.0), (1, 2000.0)] {
+            let mut b = Bench::new();
+            let periods = heard_twice(&mut b);
+            if many_others {
+                many_others_heard(&mut b);
+            }
+            b.call_of(his_cq().hz(hz), periods[called_on]);
+            moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+        }
+    }
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; both decoded during a QSO with another station, whose end starts the call held ('CL-010-29'), from the requirement
+// Proves: TC-010-025-P
+#[test]
+fn free_keeps_clear_of_his_newest_signal_decoded_during_the_qso_before() {
+    let mut b = Bench::new();
+    b.call(standard("CQ", OTHER, "EM48").hz(600.0));
+    let [older, _] = heard_twice(&mut b);
+    assert_eq!(b.other().as_deref(), Some(OTHER), "the run's condition");
+    b.halt();
+    b.call_of(his_cq().hz(1300.0), older);
+    moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; his newest message after the start, then many of others, from the requirement
+// Proves: TC-010-025-P
+#[test]
+fn free_keeps_clear_of_his_newest_signal_after_the_start_however_many_others_came_since() {
+    let mut b = Bench::new();
+    b.call(his_cq().hz(1300.0));
+    b.hear(to_me("-12").hz(2000.0));
+    many_others_heard(&mut b);
+    moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; the start by Call 1st, from the requirement
+// Proves: TC-010-025-P
+#[test]
+fn after_call_first_free_keeps_clear_of_his_answer_and_not_of_his_older_signal() {
+    let mut b = Bench::new();
+    b.hear(his_cq().hz(1300.0));
+    b.start_cq();
+    b.hear(to_me("FN42").hz(2000.0));
+    moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; his callsign as a filled hash, and as the DXpedition of a Fox's message under the Hound, from 'CL-039-02'
+// Proves: TC-010-025-P
+#[test]
+fn free_keeps_clear_of_his_newest_signal_also_when_a_hash_names_him_as_the_sender() {
+    for (activity, message) in [
+        (Activity::Hound, fox(OTHER, "G4ABC", HIS, -8)),
+        (Activity::None, standard(OTHER, "<K1ABC>", "73")),
+        (Activity::None, nonstandard("PJ4/W9XYZ <K1ABC>")),
+    ] {
+        let mut b = Bench::under(activity);
+        b.call(his_cq().hz(1300.0));
+        b.hear(message.hz(2000.0));
+        moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+    }
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; a message of another station to him, from the requirement
+// Proves: TC-010-025-N
+#[test]
+fn a_message_to_him_is_no_signal_of_his() {
+    let mut b = Bench::new();
+    b.call(his_cq().hz(2000.0));
+    b.hear(standard(HIS, OTHER, "-12").hz(1300.0));
+    // 2060 Hz is within the clearance of his signal, 1360 Hz only within that of OTHER's.
+    moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; a free text that ends his other QSO by 'CL-010-28', from the requirement
+// Proves: TC-010-025-N
+#[test]
+fn a_free_text_taken_as_his_changes_nothing_in_what_free_keeps_clear_of() {
+    // One offset is just clear of his signal and within the clearance of the text; the other,
+    // quieter, is just clear of the text and within the clearance of his signal.
+    let clear = CLEARANCE_HZ + FT8_SIGNAL_HZ;
+    let text_hz = 1300 + FREE_TEXT_HZ;
+    let (of_his, of_text) = (1300 + clear, text_hz - clear);
+    let free = slots(Ft8, &[(of_text, -9), (of_his, -6), (600, -3)], &[]);
+    let mut b = Bench::new();
+    b.call(his_cq().hz(1300.0));
+    b.hear(standard(OTHER, HIS, "-12").hz(1300.0));
+    assert_eq!(b.qso.busy_with(), Some(OTHER), "the run's condition");
+    b.hear(free_text("TNX BOB 73").hz(text_hz as f64));
+    assert_eq!(b.qso.busy_with(), None, "the text is taken as his");
+    moves_with_him_and_without(&mut b, free, of_his, of_text);
 }
 
 // Factor: holdTxOn=true
