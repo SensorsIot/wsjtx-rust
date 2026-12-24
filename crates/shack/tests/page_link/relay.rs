@@ -1,11 +1,13 @@
 //! A relay between a browser and the operator link, as a network between them: it can cut every
-//! connection, refuse the next ones, keep what the BrowserPage sends on its sockets, and give the
-//! page another build in the station.status of a socket.
+//! connection, refuse the next ones, hold every byte back with nothing closed, keep what the
+//! BrowserPage sends on its sockets, and give the page another build in the station.status of a
+//! socket.
 
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 
 use crate::port::{accepted, listen};
@@ -22,6 +24,21 @@ struct Shared {
     sent: Mutex<Vec<String>>,
     /// On a socket, every `from` the shack sends is given as `to`, of the same length.
     swap: Mutex<Option<(Vec<u8>, Vec<u8>)>>,
+    /// While true nothing goes on: no byte and no end of a connection, either way.
+    held: Mutex<bool>,
+    released: Condvar,
+}
+
+impl Shared {
+    /// Does `go_on` once nothing is held; a hold begins only before or after it.
+    fn pass<T>(&self, go_on: impl FnOnce() -> T) -> T {
+        let held = self.held.lock().expect("the hold");
+        let _passes = self
+            .released
+            .wait_while(held, |held| *held)
+            .expect("the hold");
+        go_on()
+    }
 }
 
 /// The relay; it ends with the test's process.
@@ -71,7 +88,20 @@ impl Relay {
         self.0.refuse.store(count, Ordering::SeqCst);
     }
 
-    /// How many sockets were opened through the relay.
+    /// From now on every byte is held back in both directions, on the connections open now and on
+    /// those taken later, and nothing closes: an end that one side closes, the other does not
+    /// learn. Only `cut_all` still closes.
+    pub fn hold(&self) {
+        *self.0.held.lock().expect("the hold") = true;
+    }
+
+    /// What was held goes on, in its order, and all after it.
+    pub fn release(&self) {
+        *self.0.held.lock().expect("the hold") = false;
+        self.0.released.notify_all();
+    }
+
+    /// How many sockets the pages asked for through the relay, a held one too.
     pub fn socket_openings(&self) -> usize {
         self.0.openings.load(Ordering::SeqCst)
     }
@@ -94,6 +124,23 @@ impl Relay {
     }
 }
 
+/// Writes what the sender gives, and after it the end, each once nothing is held. What comes in is
+/// read meanwhile, so that the relay sees it while it is held.
+fn way_into(shared: Arc<Shared>, mut into: TcpStream) -> Sender<Vec<u8>> {
+    let (give, take) = mpsc::channel::<Vec<u8>>();
+    thread::spawn(move || {
+        for bytes in take {
+            if shared.pass(|| into.write_all(&bytes)).is_err() {
+                break;
+            }
+        }
+        shared.pass(|| {
+            let _ = into.shutdown(Shutdown::Both);
+        });
+    });
+    give
+}
+
 fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
     {
         let mut open = shared.open.lock().expect("the open");
@@ -103,10 +150,8 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
     let is_socket = Arc::new(Mutex::new(None::<bool>));
     // The page's way: whether it opens a socket, and its messages.
     {
-        let (mut from, mut into) = (
-            near.try_clone().expect("near"),
-            far.try_clone().expect("far"),
-        );
+        let mut from = near.try_clone().expect("near");
+        let into = way_into(shared.clone(), far.try_clone().expect("far"));
         let (shared, is_socket) = (shared.clone(), is_socket.clone());
         thread::spawn(move || {
             let mut seen = Vec::new();
@@ -131,7 +176,7 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
                         seen.drain(..end + 4);
                     }
                 }
-                if into.write_all(&bytes[..count]).is_err() {
+                if into.send(bytes[..count].to_vec()).is_err() {
                     break;
                 }
                 if !head_done {
@@ -148,13 +193,13 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
                     seen.clear();
                 }
             }
-            let _ = into.shutdown(Shutdown::Both);
         });
     }
     // The shack's way. On a socket it goes in whole frames, so that a swap sees each frame whole
     // and holds back no frame that is whole.
     thread::spawn(move || {
-        let (mut from, mut into) = (far, near);
+        let mut from = far;
+        let into = way_into(shared.clone(), near);
         let mut waiting: Vec<u8> = Vec::new();
         let mut head_left = true;
         let mut bytes = [0; 16_384];
@@ -187,13 +232,11 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
             } else {
                 waiting.len()
             };
-            if into.write_all(&waiting[..out]).is_err() {
+            if into.send(waiting.drain(..out).collect()).is_err() {
                 break;
             }
-            waiting.drain(..out);
         }
-        let _ = into.write_all(&waiting);
-        let _ = into.shutdown(Shutdown::Both);
+        let _ = into.send(waiting);
     });
 }
 
