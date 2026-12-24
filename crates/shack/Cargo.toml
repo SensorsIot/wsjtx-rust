@@ -10,6 +10,11 @@ publish = false
 name = "wsjt-rust"
 path = "src/main.rs"
 
+# The program that the test target `install` has installed; without that test it ends at once.
+[[test]]
+name = "installed_program"
+harness = false
+
 [dependencies]
 # The parts the shack is made of; from the settings also the JSON of the links.
 wsjt-rust-auto = { path = "../auto" }
