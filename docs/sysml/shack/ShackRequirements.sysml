@@ -258,7 +258,7 @@ package WsjtRustShackRequirements {
                 + "dataDirectory where it cannot be written there, as on a full disk, and that of "
                 + "the file in the program's directory where it cannot be read there";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -411,7 +411,7 @@ package WsjtRustShackRequirements {
              A second start starts no station, keys nothing, does not listen, neither reads nor
              changes a file of the settings or of the shack log, and makes no dataDirectory ready:
              it creates, takes over and removes nothing there ('CL-005-19', 'CL-005-20'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-016'> 'A start while the shack runs' {
@@ -464,7 +464,7 @@ package WsjtRustShackRequirements {
             reference = "WSJT-X at the behaviour baseline: WIN32_EXECUTABLE ON for the target "
                 + "wsjtx in CMakeLists.txt, a program without a console window";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-017'> 'No console window' {
@@ -760,7 +760,7 @@ package WsjtRustShackRequirements {
                 + "crates/shack/src/operator_link/accept.rs; "
                 + "crates/shack/src/operator_link/http.rs; "
                 + "crates/shack/src/operator_link/wire.rs; crates/shack/src/program.rs; "
-                + "crates/shack/src/program/shack.rs";
+                + "crates/shack/src/program/shack.rs; crates/shack/src/shack.rs";
         }
         doc /* From the shack's start, the operator link MUST listen on webBind, with TLS where
              the environment names both its files, under the shack's origin, take a request until
@@ -800,7 +800,7 @@ package WsjtRustShackRequirements {
             what = "the largest request target and header section the listener takes, as the "
                 + "HTTP library gives them";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
@@ -1303,11 +1303,12 @@ package WsjtRustShackRequirements {
              full-screen control: it fills its app window. */
         @ImplementedIn {
             module = "crates/shack/src/operating_system.rs; crates/shack/src/program/shack.rs; "
+                + "crates/shack/src/shack.rs; "
                 + "crates/ui/page/manifest.webmanifest; crates/ui/page/icon_192.png; "
                 + "crates/ui/page/icon_512.png";
         }
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
