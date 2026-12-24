@@ -1,11 +1,15 @@
 // WsjtRustUI::ShackUI on the page: the bar, the tabs and the shack's overlays.
 
-import { buildAsking, buildProblems, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
+import { buildAsking, buildProblems, buildRefusals, haltButton, NO_ANSWER, openQuestion, withLinkEntries } from "./asking.mjs";
 import {
   answerTo,
   ask,
   button,
+  countPresses,
+  hasTyped,
   hear,
+  keepField,
+  keepRows,
   make,
   NOT_KNOWN,
   openOverlay,
@@ -16,6 +20,7 @@ import {
   setText,
   showChoice,
 } from "./dom.mjs";
+import { passedSince } from "./link.mjs";
 import { ERROR_ENTRIES, EXPORT_FILES, filled, megahertz, utc, words } from "./words.mjs";
 
 /** The letters of the stations, in the order of their tabs. */
@@ -24,7 +29,7 @@ const LETTERS = Object.freeze(["A", "B", "C", "D", "E", "F"]);
 /** WsjtRustSettings::BuiltinOperatingStrategies, Default first. */
 const BUILT_INS = Object.freeze(["Default", "DXCC all", "New DXCC on band", "New DXCC", "Casual", "POTA/SOTA"]);
 
-/** The sections of the ShackUI's drawer, in their order (ShackSettingsSection). */
+/** The tabs of the ShackUI's Settings, in their order (ShackSettingsSection). */
 const SECTIONS = Object.freeze([
   ["shack", "Shack"],
   ["radio", "Radio"],
@@ -114,9 +119,11 @@ const AUTO_KEYS = Object.freeze([
 /** Builds the ShackUI.
  * @param {HTMLElement} place
  * @param {(name: string, features: object) => Promise<object>} act
- * @returns {{show(shown: import("./link.mjs").Shown, names: string[]): void,
- *   stale(stale: boolean): void, stationPlace(letter: string): HTMLElement}} */
-export function buildShackUI(place, act) {
+ * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
+ * @returns {{show(shown: import("./link.mjs").Shown, names: string[]): void, tick(): void,
+ *   stale(stale: boolean): void, stationPlace(letter: string): HTMLElement}} tick shows the seconds
+ *   that have passed since the last value ('CL-010-16') */
+export function buildShackUI(place, act, now) {
   const document = place.ownerDocument;
   const view = document.defaultView;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
@@ -129,8 +136,7 @@ export function buildShackUI(place, act) {
   let shown = null;
   const link = { isStale: false, isUpdated: false };
   const value = (name) => shown?.values.get(name);
-  /** The paths of the typed changes not given yet ('CL-227-01'). */
-  const typed = new Set();
+  const presses = countPresses(document);
 
   // --- The bar ----------------------------------------------------------------------------------
   const sliceCount = el("select", { "aria-label": "Slices", "data-act": "save_shack", "data-choice": "slice_count", "data-setting": "slice_count" });
@@ -322,6 +328,12 @@ export function buildShackUI(place, act) {
   }
 
   // --- The values -------------------------------------------------------------------------------
+  function showTime() {
+    const ms = value("current_time_ms");
+    // The shack time runs on between two values.
+    setText(time, Number.isFinite(ms) ? utc(ms + passedSince(shown, "current_time_ms", now())) : `Shack time ${NOT_KNOWN}`);
+  }
+
   function showBar() {
     const offered = value("slices_offered");
     sliceLabel.hidden = !(Number.isInteger(offered) && offered > 1);
@@ -330,8 +342,7 @@ export function buildShackUI(place, act) {
       : [];
     const count = value("slice_count");
     showChoice(sliceCount, choices, count === undefined ? undefined : String(count));
-    const ms = value("current_time_ms");
-    setText(time, Number.isFinite(ms) ? utc(ms) : `Shack time ${NOT_KNOWN}`);
+    showTime();
     const condition = value("time_condition");
     setText(timeCondition, condition ? words("time_condition", condition) : NOT_KNOWN);
     setMark(timeCondition, "data-state", condition === "unsynchronized" ? "error" : null);
@@ -445,7 +456,7 @@ export function buildShackUI(place, act) {
   let wasNoRadio = false;
   function showNoRadio() {
     const noRadio = value("no_radio") === true;
-    if (noRadio && !wasNoRadio) openSettings("radio", "Choose the radio");
+    if (noRadio && !wasNoRadio) openSettings("radio");
     wasNoRadio = noRadio;
   }
 
@@ -453,526 +464,615 @@ export function buildShackUI(place, act) {
   const revisionOf = (name) => (Number.isInteger(value(name)) ? { expected_revision: value(name) } : {});
 
   /** Gives a SaveShack of one value; a view change has no revision ('CL-005-07'). */
-  function save(path, given, isOperators, refused) {
+  function save(path, given, isOperators) {
     const features = { ...(isOperators ? revisionOf("revision") : {}), changes: [{ [path]: given }] };
-    return give("save_shack", features, refused);
+    return give("save_shack", features);
   }
 
-  // --- The settings drawer ----------------------------------------------------------------------
+  // --- Settings ('CL-227-01') -------------------------------------------------------------------
   let drawer = null;
+  /** How many changes of a value or a member given in Settings wait for their answer. */
+  let waiting = 0;
 
-  /** Opens Settings at a section, with a line above it where one is given. */
-  function openSettings(section, line = "") {
-    if (!drawer?.isOpen()) drawer = buildDrawer();
-    drawer.setLine(line);
-    const at = drawer.element.querySelector(`[data-section="${section}"]`);
-    at?.scrollIntoView?.({ block: "start" });
-    at?.querySelector("input, select, button")?.focus();
+  /** Opens Settings at a section, or asks for its tab where Settings is open. */
+  function openSettings(section) {
+    if (drawer?.isOpen()) drawer.open(section);
+    else drawer = buildDrawer(section);
   }
 
-  function buildDrawer() {
-    const fields = [];
+  function buildDrawer(first) {
     const lineText = el("p", { class: "drawer-line", "data-text": "settings_line" });
-    const refusals = new Map();
-    const refusalAt = (path) => {
-      let at = refusals.get(path);
-      if (!at) {
-        at = el("div", { class: "refusal", "data-refusal": path });
-        refusals.set(path, at);
-      }
-      return at;
-    };
-    const clearRefusals = () => {
-      for (const at of refusals.values()) setText(at, "");
-    };
-    const showRefusal = (field, path) => (text) => {
-      const at = (field && refusals.get(field)) || refusals.get(path);
-      if (at) setText(at, text);
-      else asking.say(text);
-    };
-    const giveSetting = async (path, given) => {
-      clearRefusals();
-      typed.delete(path);
-      let refusedText = null;
-      await save(path, given, true, (text, answer) => {
-        refusedText = text;
-        showRefusal(answer.field, path.split(".")[0] === "display_settings" ? path : path.split(/[.[]/)[0])(text);
-      });
-      showAll();
-      return refusedText === null;
-    };
-    const giveRequest = async (name, features, path) => {
-      clearRefusals();
-      return give(name, features, (text, answer) => showRefusal(answer.field, path)(text));
-    };
+    const nav = el("nav", { class: "sections", role: "tablist" });
+    const place = el("div", { class: "section-place" });
+    const buttons = new Map();
+    /** The tabs opened since Settings opened, each with what stands in it. */
+    const built = new Map();
+    let shownTab = null;
+    /** The tab asked for last, while it waits for the answers of the changes. */
+    let asked = null;
+    /** Whether a field has refused its text itself since it was left. */
+    let isOwnRefused = false;
+    for (const [name, title] of SECTIONS) {
+      const control = button(document, title, `Shows ${title}.`, { role: "tab", "data-control": "section", "data-choice": name }, () => open(name, true));
+      buttons.set(name, control);
+      nav.append(control);
+    }
 
-    /** A control of one value. */
-    const setting = (path, label, kind, options = {}) => {
-      const read = () => {
-        const [head, tail] = path.split(".");
-        const whole = value(head);
-        return tail === undefined ? whole : whole === undefined ? undefined : whole?.[tail];
-      };
-      let control;
-      if (kind === "check") {
-        control = el("input", { type: "checkbox", "data-setting": path });
-        control.addEventListener("change", () => giveSetting(path, control.checked));
-      } else if (kind === "select") {
-        control = el("select", { "data-setting": path });
-        control.addEventListener("change", () => {
-          const chosenValue = control.value === "" ? null : control.value;
-          giveSetting(path, chosenValue);
-        });
-      } else {
-        control = el("input", { type: kind === "number" ? "number" : "text", "data-setting": path, size: options.size ?? "20" });
-        control.addEventListener("input", () => typed.add(path));
-        control.addEventListener("change", () => {
-          const text = control.value.trim();
-          control.wsjtRustShown = undefined;
-          let given = text;
-          if (kind === "number") given = text === "" ? null : Number(text);
-          else if (kind === "list") given = text === "" ? [] : text.split(/[\s,]+/).filter(Boolean).map((one) => one.toUpperCase());
-          else if (text === "" && options.nullable) given = null;
-          giveSetting(path, given);
-        });
+    /** Leaves the field the operator is in, which gives its text; whether the field refused it. */
+    const leaveField = () => {
+      isOwnRefused = false;
+      const active = document.activeElement;
+      if (shownTab.element.contains(active)) active.blur();
+      return isOwnRefused;
+    };
+    const proceed = () => {
+      if (asked !== null && leaveField()) asked = null;
+      if (asked !== null && waiting === 0) showTab(asked);
+      for (const [name, control] of buttons) {
+        setMark(control, "aria-selected", name === shownTab.name ? "true" : "false");
+        setMark(control, "data-waiting", name === asked);
       }
-      control.setAttribute("aria-label", label);
-      setHelp(control, options.help ?? label);
-      if (options.readOnly) control.disabled = true;
-      const show = () => {
-        const given = read();
-        if (kind === "check") control.checked = given === true;
-        else if (kind === "select") showChoice(control, options.choices(), given, options.none ?? "none");
-        else {
-          const text = given === undefined || given === null ? "" : Array.isArray(given) ? given.join(" ") : String(given);
-          const isTyping = document.activeElement === control && control.value !== control.wsjtRustShown;
-          if (!isTyping) {
-            control.value = text;
-            control.wsjtRustShown = text;
-          }
-          control.placeholder = given === undefined ? NOT_KNOWN : given === null ? "none" : "";
+    };
+    const open = (name, isPress = false) => {
+      // A press on a tab leaves the field before it clicks: a refusal of that press keeps the tab.
+      const isRefused = leaveField() || (isPress && shownTab.refusals.isOfPress());
+      asked = isRefused || name === shownTab.name ? null : name;
+      proceed();
+    };
+    function showTab(name) {
+      asked = null;
+      shownTab?.refusals.clear();
+      if (!built.has(name)) built.set(name, buildTab(name));
+      shownTab = built.get(name);
+      place.replaceChildren(shownTab.element);
+      ask(ui, "settings_tab", { section: name });
+      shownTab.opened();
+      handle.element.firstChild.scrollTop = 0;
+      showValues();
+      if (!handle.element.contains(document.activeElement)) buttons.get(name).focus();
+    }
+    function showValues() {
+      const isAsking = shownTab.name === "radio" && value("no_radio") === true;
+      setText(lineText, isAsking ? "Choose the radio" : "");
+      shownTab.show();
+      if (value("shack_closing") !== true) return;
+      for (const control of shownTab.element.querySelectorAll("button[data-act], input, select")) setDisabled(control, "The server is stopping");
+    }
+
+    /** What stands in a tab. Kept until Settings closes, so that what is typed for a new member, an
+     * edit in the editor and the result of an import stay. */
+    function buildTab(tabName) {
+      const fields = [];
+      const element = el("section", { "data-section": tabName, role: "tabpanel" });
+      const tab = { name: tabName, element, opened() {} };
+      tab.refusals = buildRefusals(asking.say, presses, element, () => handle.isOpen() && shownTab === tab);
+      tab.show = () => {
+        for (const show of fields) show();
+      };
+
+      const refusalAt = (path) => el("div", { class: "refusal", "data-refusal": path });
+      /** Gives a request of this tab; its refusal shows at the field it names, else at `path`. A
+       * change of a value or a member holds back the next tab until its answer. */
+      const request = async (name, features, path, isChange = false) => {
+        tab.refusals.clear();
+        const press = presses();
+        if (isChange) waiting += 1;
+        const answer = await give(name, features, (text, refused) => tab.refusals.refuse(text, press, refused.field, path));
+        if (isChange) {
+          waiting -= 1;
+          drawer?.answered(answer.taken);
         }
-        if (kind === "check") setMark(control, "data-unknown", given === undefined);
+        showAll();
+        return answer;
       };
-      fields.push(show);
-      return el("div", { class: "setting" }, el("label", { class: "field" }, `${label} `, control), refusalAt(path));
-    };
-    const textOf = (name, text) => {
-      const line = el("p", { class: "value-line", "data-value": name });
-      fields.push(() => setText(line, text()));
-      return line;
-    };
-    const section = (name, title, ...children) => el("section", { "data-section": name }, el("h3", { text: title }), ...children);
-    const choices = (list, kindName) => () => list.map((one) => ({ value: one, text: kindName ? words(kindName, one) : one }));
+      const change = (name, features, path) => request(name, features, path, true);
+      const saveSetting = (name, given, path = name) =>
+        change("save_shack", { ...revisionOf("revision"), changes: [{ [name]: given }] }, path);
+      /** The refusal of a field's own check. */
+      const refuseOwn = (text, path) => {
+        isOwnRefused = true;
+        tab.refusals.refuse(text, presses(), path);
+      };
+      /** The number a text is; undefined, and refused, where it is none. */
+      const numberOf = (text, label, path) => {
+        const number = text === "" ? NaN : Number(text);
+        if (Number.isFinite(number)) return number;
+        refuseOwn(`${label} must be a number`, path);
+        return undefined;
+      };
 
-    // shack
-    const shackSection = section(
-      "shack",
-      "Shack",
-      setting("callsign", "Callsign", "text", { size: "12" }),
-      setting("grid_locator", "Grid locator", "text", { size: "8" }),
-      setting("shack_continent", "Continent", "select", { choices: () => CONTINENTS.map((one) => ({ value: one, text: one.toUpperCase() })) }),
-      setting("cq_words", "CQ words", "list", { help: "The shack's own CQ words, separated by spaces: a CQ with one of them is for the station." }),
-      setting("operator_callsign", "Operator", "text", { nullable: true, size: "12" }),
-      setting("qso_comment", "Comments", "text", { nullable: true, size: "40" }),
-      setting("retain_qso_comment", "Retain the comments", "check"),
-      setting("retain_tx_power", "Retain Tx Power", "check"),
-      setting("retain_propagation_mode", "Retain Propagation Mode", "check"),
-    );
+      const isStale = (...names) => names.some((name) => shown?.stale.has(name));
+      /** Marks what shows the values of these names; a control whose value is not known takes no
+       * change. */
+      const markControl = (control, name, isKnown = value(name) !== undefined) => {
+        setMark(control, "data-stale", isStale(name));
+        setMark(control, "data-unknown", !isKnown);
+        setDisabled(control, isKnown ? null : "Its value is not known yet");
+      };
 
-    // radio
-    const radioSelect = el("select", { "data-setting": "radio", "aria-label": "Radio" });
-    setHelp(radioSelect, "The radio of the shack: Hamlib's rigs and the FlexRadio models.");
-    let radioList = null;
-    let isLoading = false;
-    const loadRadios = async () => {
-      if (isLoading) return;
-      isLoading = true;
-      try {
-        radioList = await ask(ui, "radio_list");
-      } catch {
-        radioList = [];
-        asking.say("The list of radios could not be read. Open Settings again.");
-      }
-      showAll();
-    };
-    radioSelect.addEventListener("change", () => {
-      const entry = (radioList ?? []).find((one) => `${one.kind}/${one.model}` === radioSelect.value);
-      if (entry) giveSetting("radio", { model: entry.model, kind: entry.kind, slices_offered: entry.slices_offered });
-    });
-    fields.push(() => {
-      const named = value("radio");
-      const list = radioList ?? (named ? [named] : []);
-      const options = list.map((one) => ({
-        value: `${one.kind}/${one.model}`,
-        text: `${one.model} · ${one.slices_offered} slice${one.slices_offered === 1 ? "" : "s"}`,
-        group: one.kind === "flex_radio" ? "FlexRadio" : "Hamlib",
-      }));
-      showChoice(radioSelect, options, named === undefined ? undefined : named ? `${named.kind}/${named.model}` : null, "Choose the radio");
-    });
-    loadRadios();
-    const levelRows = el("div", { class: "table" });
-    fields.push(() => {
-      const levels = value("tx_levels") ?? [];
-      const powers = value("tx_powers") ?? [];
-      const tunes = value("tune_levels") ?? [];
-      const bands = [...new Set([...powers.map((one) => one.band), ...levels.map((one) => one.band), ...tunes.map((one) => one.band)])];
-      setRows(
-        levelRows,
-        bands.map((band) => {
-          const drive = levels.find((one) => one.band === band)?.drive_db;
-          const power = powers.find((one) => one.band === band)?.power_pct;
-          const tuneLevel = tunes.find((one) => one.band === band)?.drive_db;
+      /** A control of one value. */
+      const setting = (path, label, kind, options = {}) => {
+        const [head, tail] = path.split(".");
+        const read = () => (tail === undefined ? value(head) : value(head)?.[tail]);
+        let control;
+        let show;
+        if (kind === "check") {
+          control = el("input", { type: "checkbox", "data-setting": path });
+          show = () => {
+            control.checked = read() === true;
+          };
+        } else if (kind === "select") {
+          control = el("select", { "data-setting": path });
+          show = () => showChoice(control, options.choices(), read(), options.none ?? "none");
+        } else {
+          control = el("input", { type: "text", inputmode: kind === "number" ? "numeric" : undefined, "data-setting": path, size: options.size ?? "20" });
+          const textOf = () => {
+            const given = read();
+            return given === undefined || given === null ? "" : Array.isArray(given) ? given.join(" ") : String(given);
+          };
+          const showText = keepField(control, textOf, (text) => {
+            let given = text;
+            if (kind === "list") given = text.split(/[\s,]+/).filter(Boolean).map((one) => one.toUpperCase());
+            else if (text === "" && options.nullable) given = null;
+            else if (kind === "number") given = numberOf(text, label, path);
+            if (given !== undefined) saveSetting(path, given);
+          });
+          show = () => {
+            showText();
+            control.placeholder = read() === undefined ? NOT_KNOWN : read() === null ? "none" : "";
+          };
+        }
+        if (kind === "check" || kind === "select") {
+          control.addEventListener("change", () => {
+            const given = kind === "check" ? control.checked : control.value === "" ? null : control.value;
+            // It shows as changed once the settings give it.
+            show();
+            saveSetting(path, given);
+          });
+        }
+        control.setAttribute("aria-label", label);
+        setHelp(control, options.help ?? label);
+        fields.push(() => {
+          show();
+          markControl(control, head, read() !== undefined);
+        });
+        return el("div", { class: "setting" }, el("label", { class: "field" }, `${label} `, control), refusalAt(path));
+      };
+      /** A line of text made of a value; of the value of `name` alone it says `label` not known. */
+      const textOf = (name, label, text, ...others) => {
+        const line = el("p", { class: "value-line", "data-value": name });
+        fields.push(() => {
+          const isKnown = value(name) !== undefined;
+          setText(line, isKnown ? text(value(name)) : `${label} ${NOT_KNOWN}`);
+          setMark(line, "data-stale", isStale(name, ...others));
+          setMark(line, "data-unknown", !isKnown);
+        });
+        return line;
+      };
+      /** The rows of a list, or that it is not known; `controls` make a new member of it. */
+      const listOf = (rows, name, label, keyOf, build, ...controls) => {
+        const unknown = el("p", { class: "value-line", text: `${label} ${NOT_KNOWN}` });
+        fields.push(() => {
+          const list = value(name);
+          unknown.hidden = list !== undefined;
+          setMark(rows, "data-stale", isStale(name));
+          keepRows(rows, list ?? [], keyOf, build);
+          for (const control of controls) markControl(control, name);
+        });
+        return el("div", {}, unknown, rows);
+      };
+
+      const contents = {
+        shack: () => [
+          setting("callsign", "Callsign", "text", { size: "12" }),
+          setting("grid_locator", "Grid locator", "text", { size: "8" }),
+          setting("shack_continent", "Continent", "select", { choices: () => CONTINENTS.map((one) => ({ value: one, text: one.toUpperCase() })) }),
+          setting("cq_words", "CQ words", "list", { help: "The shack's own CQ words, separated by spaces: a CQ with one of them is for the station." }),
+          setting("operator_callsign", "Operator", "text", { nullable: true, size: "12" }),
+          setting("qso_comment", "Comments", "text", { nullable: true, size: "40" }),
+          setting("retain_qso_comment", "Retain the comments", "check"),
+          setting("retain_tx_power", "Retain Tx Power", "check"),
+          setting("retain_propagation_mode", "Retain Propagation Mode", "check"),
+        ],
+        radio: radioContent,
+        operating: () => [
+          setting("call_first", "Call 1st", "check"),
+          setting("hold_tx", "Hold Tx Freq", "check"),
+          setting("repetition_limit", "Repetition limit", "number"),
+          setting("enable_ap", "Enable AP", "check"),
+          setting("decode_depth", "Decode", "select", { choices: () => [{ value: "fast", text: "Fast" }, { value: "normal", text: "Normal" }, { value: "deep", text: "Deep" }] }),
+          setting("super_fox_tolerance", "F Tol", "number"),
+          setting("fox_verification_url", "OTP URL", "text", { size: "40" }),
+          setting("display_settings.show_fox_codes", "Show OTP messages", "check"),
+        ],
+        wanted_and_contests: wantedContent,
+        files: filesContent,
+        psk_reporter: () => [
+          setting("psk_spots_read", "Listen to PSK Reporter spots", "check"),
+          setting("psk_spots_used", "Use PSK Reporter", "check"),
+          setting("psk_spots_broker", "Broker", "text", { nullable: true }),
+          setting("reception_reports_sent", "Enable PSK Reporter Spotting", "check"),
+        ],
+        strategies: () => {
+          const editor = buildEditor(change);
+          fields.push(() => editor.show(isStale("operating_strategies", "contests")));
+          return [el("p", { text: "The operating strategies and the contests' keys; saving one selects nothing." }), editor.element];
+        },
+        display: () => [
+          setting("display_settings.theme", "Theme", "select", { choices: () => ["dark", "day", "night"].map((one) => ({ value: one, text: one })) }),
+          setting("display_settings.waterfall_rows", "Waterfall rows", "select", { choices: () => [{ value: "detailed", text: "Detailed" }, { value: "thin", text: "Thin" }, { value: "off", text: "Off" }] }),
+          setting("display_settings.flatten", "Flatten", "check"),
+          setting("display_settings.spectrum_line", "Spectrum line", "check"),
+          setting("display_settings.distance_in_miles", "Distances in miles", "check"),
+          setting("display_settings.tx_messages_to_rx_frequency", "Tx messages to Rx Frequency", "check"),
+          setting("display_settings.alert_sound", "Alerts: sound", "check"),
+          setting("display_settings.alert_notification", "Alerts: browser notification", "check"),
+        ],
+      };
+
+      function radioContent() {
+        const radioSelect = el("select", { "data-setting": "radio", "aria-label": "Radio" });
+        setHelp(radioSelect, "The radio of the shack: Hamlib's rigs and the FlexRadio models.");
+        const radioRefusal = refusalAt("radio");
+        const NO_LIST = "The list of radios could not be read. Open this tab again.";
+        let radioList = null;
+        let isListLost = false;
+        let listsAsked = 0;
+        // Each opening of the tab reads the list anew ('CL-003-08').
+        tab.opened = async () => {
+          listsAsked += 1;
+          const mine = listsAsked;
+          radioList = null;
+          isListLost = false;
+          setText(radioRefusal, "");
+          let list = null;
+          try {
+            list = await ask(ui, "radio_list");
+          } catch {
+            // The field says so below.
+          }
+          if (mine !== listsAsked) return;
+          radioList = list;
+          isListLost = !list;
+          if (isListLost) tab.refusals.refuse(NO_LIST, null, "radio");
+          showAll();
+        };
+        const showRadio = () => {
+          const named = value("radio");
+          const list = radioList ?? (named ? [named] : []);
+          const options = list.map((one) => ({
+            value: `${one.kind}/${one.model}`,
+            text: `${one.model} · ${one.slices_offered} slice${one.slices_offered === 1 ? "" : "s"}`,
+            group: one.kind === "flex_radio" ? "FlexRadio" : "Hamlib",
+          }));
+          showChoice(radioSelect, options, named === undefined ? undefined : named ? `${named.kind}/${named.model}` : null, "Choose the radio");
+          markControl(radioSelect, "radio");
+          if (radioList === null) setDisabled(radioSelect, "The list of radios has not come");
+          // It stays said while there is no list, also after the next request has cleared a refusal.
+          if (isListLost && radioRefusal.textContent === "") setText(radioRefusal, NO_LIST);
+        };
+        fields.push(showRadio);
+        radioSelect.addEventListener("change", () => {
+          const entry = (radioList ?? []).find((one) => `${one.kind}/${one.model}` === radioSelect.value);
+          showRadio();
+          if (entry) saveSetting("radio", { model: entry.model, kind: entry.kind, slices_offered: entry.slices_offered });
+        });
+
+        const levelRows = el("div", { class: "table" });
+        const levelsUnknown = el("p", { class: "value-line", text: `Levels ${NOT_KNOWN}` });
+        const LEVEL_LISTS = ["tx_levels", "tx_powers", "tune_levels"];
+        /** The field of a level or a power of a band. */
+        const levelField = (list, member, label, act, band, name, help) => {
+          const path = `${list}.${band}`;
+          const input = el("input", { type: "text", inputmode: "numeric", size: "5", "data-setting": path, "aria-label": `${name} on ${band}` });
+          setHelp(input, `${name} on ${band}, ${help}.`);
+          const own = () => String((value(list) ?? []).find((one) => one.band === band)?.[member] ?? "");
+          const show = keepField(input, own, (text) => {
+            const number = numberOf(text, label, path);
+            if (number !== undefined) change(act, { band, [member]: number }, path);
+          });
           return {
-            key: band,
-            content: [drive, power, tuneLevel],
-            build: () => {
-              const number = (name, given, min, max, give_) => {
-                const input = el("input", { type: "number", min: String(min), max: String(max), size: "5", "data-setting": `${name}.${band}` });
-                input.value = given ?? "";
-                input.setAttribute("aria-label", `${name === "tx_powers" ? "Output power (%)" : "Audio drive (dB)"} on ${band}`);
-                input.addEventListener("change", () => {
-                  if (input.value !== "") give_(Number(input.value));
-                });
-                return input;
-              };
-              const drive_ = number("tx_levels", drive, -40, 0, (driveDb) =>
-                giveRequest("set_tx_level", { band, drive_db: driveDb }, `tx_levels.${band}`),
-              );
-              const power_ = number("tx_powers", power, 0, 100, (powerPct) =>
-                giveRequest("set_tx_power", { band, power_pct: powerPct }, `tx_powers.${band}`),
-              );
-              setHelp(drive_, `The audio drive on ${band}, in dB below full scale.`);
-              setHelp(power_, `The output power on ${band}, in % of the radio's highest.`);
-              return el(
-                "div",
-                { class: "table-row", "data-band": band },
-                el("span", { class: "mono", text: band }),
-                el("label", {}, "Drive ", drive_),
-                el("label", {}, "Power ", power_),
-                el("span", { text: Number.isFinite(tuneLevel) ? `Tune ${tuneLevel} dB` : "" }),
-                refusalAt(`tx_levels.${band}`),
-                refusalAt(`tx_powers.${band}`),
-              );
+            label: el("label", {}, `${label} `, input),
+            refusal: refusalAt(path),
+            show() {
+              show();
+              markControl(input, list);
             },
           };
-        }),
-      );
-    });
-    const frequencyRows = el("div", { class: "table" });
-    const keyOf = (row) => `${row.operating_mode.toUpperCase()} ${row.band} ${row.dial_frequency}`;
-    const newMode = el("select", { "aria-label": "Mode of the new working frequency" });
-    showChoice(newMode, [{ value: "ft8", text: "FT8" }, { value: "ft4", text: "FT4" }], "ft8");
-    const newBand = el("input", { type: "text", size: "6", "aria-label": "Band of the new working frequency" });
-    const newDial = el("input", { type: "text", size: "11", "aria-label": "Dial frequency in MHz" });
-    /** The whole Hz of a text in MHz, rounded to the nearest; null where the text is no number. */
-    const hzOf = (text) => {
-      const trimmed = text.trim();
-      const mhz = trimmed === "" ? NaN : Number(trimmed);
-      return Number.isFinite(mhz) ? Math.round(mhz * 1e6) : null;
-    };
-    const NOT_A_FREQUENCY = "Frequency must be a number in MHz";
-    const addFrequency = button(document, "Add", "Adds the working frequency.", { "data-act": "create_entry", "data-choice": "working_frequencies" }, async () => {
-      const dialFrequency = hzOf(newDial.value);
-      if (dialFrequency === null) {
-        clearRefusals();
-        setText(refusalAt("working_frequencies"), NOT_A_FREQUENCY);
-        return;
-      }
-      const frequency = { operating_mode: newMode.value, band: newBand.value.trim().toLowerCase(), dial_frequency: dialFrequency };
-      const answer = await giveRequest("create_entry", { collection: "working_frequencies", ...revisionOf("revision"), frequency }, "working_frequencies");
-      if (answer.taken) {
-        newBand.value = "";
-        newDial.value = "";
-      }
-    });
-    fields.push(() => {
-      const rows = value("working_frequencies") ?? [];
-      setRows(
-        frequencyRows,
-        rows.map((row, index) => ({
-          key: keyOf(row),
-          // The place counts too: it names the field.
-          content: { row, index },
-          build: () => {
-            const path = `working_frequencies[${index + 1}].dial_frequency`;
-            const dialInput = el("input", { type: "text", size: "11", "data-setting": path, "aria-label": `Dial frequency of ${keyOf(row)} in MHz` });
-            dialInput.value = megahertz(row.dial_frequency);
-            dialInput.addEventListener("change", () => {
-              const dialFrequency = hzOf(dialInput.value);
-              if (dialFrequency === null) {
-                clearRefusals();
-                setText(refusalAt(path), NOT_A_FREQUENCY);
-                return;
-              }
-              giveRequest(
-                "update_entry",
-                { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row), frequency: { ...row, dial_frequency: dialFrequency } },
-                "working_frequencies",
-              );
-            });
-            const remove = button(document, "Delete", `Deletes the working frequency ${keyOf(row)}.`, { "data-act": "delete_entry", "data-choice": "working_frequencies" }, () =>
-              giveRequest("delete_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row) }, "working_frequencies"),
-            );
-            return el(
-              "div",
-              { class: "table-row mono" },
-              el("span", { text: `${words("operating_mode", row.operating_mode)} ${row.band}` }),
-              dialInput,
-              remove,
-              refusalAt(path),
-            );
-          },
-        })),
-      );
-    });
-    const resetFrequencies = button(document, "Reset", "Puts WSJT-X's working frequencies in the place of these.", { "data-act": "reset_frequencies" }, () =>
-      giveRequest("reset_frequencies", revisionOf("revision"), "working_frequencies"),
-    );
-    const endpointChoices = (direction) => () =>
-      (value("audio_endpoints") ?? [])
-        .filter((one) => one.direction === direction)
-        .map((one) => ({ value: one.id, text: `${one.label ?? one.name}${one.present ? "" : " · not present"}${one.radio_model ? ` · ${one.radio_model}` : ""}` }));
-    const radioSection = section(
-      "radio",
-      "Radio",
-      el("div", { class: "setting" }, el("label", { class: "field" }, "Radio ", radioSelect), refusalAt("radio")),
-      setting("gui_client", "GUIClient", "text", { nullable: true }),
-      setting("flex_radio_address", "FlexRadio address", "text", { nullable: true }),
-      setting("flex_discovery_address", "Address of its announcements", "text", { nullable: true }),
-      setting("flex_register_port", "Registration port", "number"),
-      setting("split", "Split operation", "select", { choices: () => [{ value: "no_split", text: "None" }, { value: "rig", text: "Rig" }, { value: "fake_it", text: "Fake It" }] }),
-      el("h4", { text: "Levels" }),
-      textOf("level_mode", () => {
-        const mode = value("level_mode");
-        return `Levels set ${mode ? words("level_mode", mode) : NOT_KNOWN}`;
-      }),
-      textOf("tone_level", () => {
-        const tone = value("tone_level");
-        return Number.isFinite(tone) ? `Tune tone ${tone} dB` : "";
-      }),
-      textOf("result", () => {
-        const parts = [];
-        if (value("finding") === true) parts.push("Finding the level");
-        const result = value("result");
-        if (result) parts.push(`Last level finding: ${words("result", result)}`);
-        const warnings = value("warnings") ?? [];
-        if (warnings.length > 0) parts.push(`Warnings: ${warnings.map((one) => words("warnings", one)).join(", ")}`);
-        return parts.join(" · ");
-      }),
-      levelRows,
-      setting("remember_tune_level", "Remember the Tune levels", "check"),
-      el("h4", { text: "Working frequencies" }),
-      frequencyRows,
-      el("div", { class: "row" }, newMode, newBand, newDial, addFrequency, resetFrequencies),
-      refusalAt("working_frequencies"),
-      el("h4", { text: "Audio" }),
-      setting("input_audio_endpoint", "Soundcard input", "select", { choices: endpointChoices("input") }),
-      setting("output_audio_endpoint", "Soundcard output", "select", { choices: endpointChoices("output") }),
-      textOf("audio_endpoint_failure", () => {
-        const failure = value("audio_endpoint_failure");
-        return failure ? `The list failed: ${words("audio_endpoint_failure", failure)}` : "";
-      }),
-      button(document, "Refresh", "Reads the audio inputs and outputs of the PC anew.", { "data-control": "refresh_audio", "data-act": "list_audio_endpoints" }, () =>
-        giveRequest("list_audio_endpoints", {}, "audio_endpoints"),
-      ),
-    );
-
-    // operating
-    const operatingSection = section(
-      "operating",
-      "Operating",
-      setting("call_first", "Call 1st", "check"),
-      setting("hold_tx", "Hold Tx Freq", "check"),
-      setting("repetition_limit", "Repetition limit", "number"),
-      setting("enable_ap", "Enable AP", "check"),
-      setting("decode_depth", "Decode", "select", { choices: () => [{ value: "fast", text: "Fast" }, { value: "normal", text: "Normal" }, { value: "deep", text: "Deep" }] }),
-      setting("super_fox_tolerance", "F Tol", "number"),
-      setting("fox_verification_url", "OTP URL", "text", { size: "40" }),
-      setting("display_settings.show_fox_codes", "Show OTP messages", "check"),
-    );
-
-    // wanted and contests
-    const wantedRows = el("ul", { class: "entries mono" });
-    const newWanted = el("input", { type: "text", size: "14", "aria-label": "Wanted callsign or pattern", "data-act": "create_entry", "data-choice": "wanted_list" });
-    const addWanted = button(document, "Add", "Adds the entry to the wanted list.", { "data-act": "create_entry", "data-choice": "wanted_list" }, async () => {
-      const pattern = newWanted.value.trim().toUpperCase();
-      if (!pattern) return;
-      const answer = await giveRequest("create_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), wanted: { pattern, added_utc_ms: 0 } }, "wanted_list");
-      if (answer.taken) newWanted.value = "";
-    });
-    newWanted.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.repeat) addWanted.click();
-    });
-    fields.push(() => {
-      const list = value("wanted_list") ?? [];
-      setRows(
-        wantedRows,
-        list.map((entry) => ({
-          key: entry.pattern,
-          content: entry,
-          build: () =>
-            el(
-              "li",
-              {},
-              el("span", { text: entry.pattern }),
-              button(document, "Delete", `Deletes ${entry.pattern} from the wanted list.`, { "data-act": "delete_entry", "data-choice": "wanted_list" }, () =>
-                giveRequest("delete_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), key: entry.pattern }, "wanted_list"),
-              ),
-            ),
-        })),
-      );
-    });
-    const contestFile = el("input", { type: "file", accept: ".json,application/json", "aria-label": "Contest file" });
-    contestFile.addEventListener("change", async () => {
-      const file = contestFile.files?.[0];
-      contestFile.value = "";
-      if (!file) return;
-      let contests;
-      try {
-        const read = JSON.parse(await file.text());
-        contests = Array.isArray(read) ? read : read.contests;
-      } catch {
-        asking.say("The file is no contest file: JSON of its contests.");
-        return;
-      }
-      giveRequest("replace_contest_file", { contests }, "contests");
-    });
-    const wantedSection = section(
-      "wanted_and_contests",
-      "Wanted and contests",
-      el("h4", { text: "Wanted list" }),
-      wantedRows,
-      el("div", { class: "row" }, newWanted, addWanted),
-      refusalAt("wanted_list"),
-      el("h4", { text: "Most-wanted list" }),
-      textOf("most_wanted_list_in_use", () => {
-        const list = value("most_wanted_list_in_use");
-        const attribution = value("most_wanted_attribution");
-        const date = list === undefined ? NOT_KNOWN : list ? `of ${list.date}` : "none";
-        return [`Most-wanted list ${date}`, attribution].filter(Boolean).join(" · ");
-      }),
-      button(document, "Update", "Fetches Club Log's most-wanted list anew.", { "data-act": "update_most_wanted" }, () =>
-        giveRequest("update_most_wanted", {}, "most_wanted_list_in_use"),
-      ),
-      refusalAt("most_wanted_list_in_use"),
-      el("h4", { text: "Contest file" }),
-      textOf("contests", () => {
-        const contests = value("contests");
-        return contests === undefined ? `Contests ${NOT_KNOWN}` : contests.map((one) => one.name).join(" · ") || "No contests";
-      }),
-      el("label", { class: "field" }, "Replace ", contestFile),
-      button(document, "Use the shipped file", "Puts the contest file the program ships with in use.", { "data-act": "use_shipped_contests" }, () =>
-        giveRequest("use_shipped_contests", {}, "contests"),
-      ),
-      refusalAt("contests"),
-    );
-
-    // files
-    const importFile = el("input", { type: "file", accept: ".adi,.adif,.txt", "data-control": "import_log", "aria-label": "Import a log" });
-    setHelp(importFile, "Imports an ADIF log file into the shack log.");
-    const importResult = el("p", { class: "value-line", "data-text": "import_result" });
-    importFile.addEventListener("change", async () => {
-      const file = importFile.files?.[0];
-      importFile.value = "";
-      if (!file) return;
-      setText(importResult, "Importing…");
-      let answer;
-      try {
-        answer = await ask(ui, "upload_log", {
-          file,
-          progress: (taken) => setText(importResult, `Importing… ${Math.round((100 * taken) / Math.max(1, file.size))} %`),
+        };
+        const levelRow = (band) => {
+          const drive = levelField("tx_levels", "drive_db", "Drive", "set_tx_level", band, "Audio drive (dB)", "below full scale");
+          const power = levelField("tx_powers", "power_pct", "Power", "set_tx_power", band, "Output power (%)", "of the radio's highest");
+          const tuneLevel = el("span");
+          const element = el("div", { class: "table-row", "data-band": band }, el("span", { class: "mono", text: band }), drive.label, power.label, tuneLevel, drive.refusal, power.refusal);
+          return {
+            element,
+            show() {
+              drive.show();
+              power.show();
+              const level = (value("tune_levels") ?? []).find((one) => one.band === band)?.drive_db;
+              setText(tuneLevel, Number.isFinite(level) ? `Tune ${level} dB` : "");
+            },
+          };
+        };
+        fields.push(() => {
+          const bandsOf = (name) => (value(name) ?? []).map((one) => one.band);
+          const bands = [...new Set([...bandsOf("tx_powers"), ...bandsOf("tx_levels"), ...bandsOf("tune_levels")])];
+          levelsUnknown.hidden = LEVEL_LISTS.every((name) => value(name) !== undefined);
+          setMark(levelRows, "data-stale", isStale(...LEVEL_LISTS));
+          keepRows(levelRows, bands, (band) => band, levelRow);
         });
-      } catch {
-        answer = { taken: false, message: "No answer from the shack" };
+
+        const keyOf = (row) => `${row.operating_mode.toUpperCase()} ${row.band} ${row.dial_frequency}`;
+        const NOT_A_FREQUENCY = "Frequency must be a number in MHz";
+        /** The whole Hz of a text in MHz, rounded to the nearest; undefined, and refused, where the
+         * text is no number. */
+        const hzOf = (text, path) => {
+          const mhz = text === "" ? NaN : Number(text);
+          if (Number.isFinite(mhz)) return Math.round(mhz * 1e6);
+          refuseOwn(NOT_A_FREQUENCY, path);
+          return undefined;
+        };
+        const frequencyRow = () => {
+          let row = null;
+          let path = "";
+          const text = el("span");
+          const dialInput = el("input", { type: "text", size: "11" });
+          const refusal = refusalAt("");
+          const showDial = keepField(dialInput, () => (row ? megahertz(row.dial_frequency) : ""), (typed) => {
+            const dialFrequency = hzOf(typed, path);
+            if (dialFrequency === undefined) return;
+            change("update_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row), frequency: { ...row, dial_frequency: dialFrequency } }, path);
+          });
+          const remove = button(document, "Delete", "Deletes this working frequency.", { "data-act": "delete_entry", "data-choice": "working_frequencies" }, () =>
+            change("delete_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row) }, "working_frequencies"),
+          );
+          return {
+            element: el("div", { class: "table-row mono" }, text, dialInput, remove, refusal),
+            show(next, at) {
+              row = next;
+              // The place counts too: it names the field.
+              path = `working_frequencies[${at + 1}].dial_frequency`;
+              setText(text, `${words("operating_mode", row.operating_mode)} ${row.band}`);
+              setMark(dialInput, "data-setting", path);
+              setMark(dialInput, "aria-label", `Dial frequency of ${keyOf(row)} in MHz`);
+              setMark(refusal, "data-refusal", path);
+              showDial();
+            },
+          };
+        };
+        const newMode = el("select", { "aria-label": "Mode of the new working frequency" });
+        showChoice(newMode, [{ value: "ft8", text: "FT8" }, { value: "ft4", text: "FT4" }], "ft8");
+        const newBand = el("input", { type: "text", size: "6", "aria-label": "Band of the new working frequency" });
+        const newDial = el("input", { type: "text", size: "11", "aria-label": "Dial frequency in MHz" });
+        const addFrequency = button(document, "Add", "Adds the working frequency.", { "data-act": "create_entry", "data-choice": "working_frequencies" }, async () => {
+          const dialFrequency = hzOf(newDial.value.trim(), "working_frequencies");
+          if (dialFrequency === undefined) return;
+          const frequency = { operating_mode: newMode.value, band: newBand.value.trim().toLowerCase(), dial_frequency: dialFrequency };
+          const answer = await change("create_entry", { collection: "working_frequencies", ...revisionOf("revision"), frequency }, "working_frequencies");
+          if (!answer.taken) return;
+          newBand.value = "";
+          newDial.value = "";
+        });
+        const resetFrequencies = button(document, "Reset", "Puts WSJT-X's working frequencies in the place of these.", { "data-act": "reset_frequencies" }, () =>
+          request("reset_frequencies", revisionOf("revision"), "working_frequencies"),
+        );
+        const frequencyRows = listOf(el("div", { class: "table" }), "working_frequencies", "Working frequencies", keyOf, frequencyRow, addFrequency, resetFrequencies);
+        const endpointChoices = (direction) => () =>
+          (value("audio_endpoints") ?? [])
+            .filter((one) => one.direction === direction)
+            .map((one) => ({ value: one.id, text: `${one.label ?? one.name}${one.present ? "" : " · not present"}${one.radio_model ? ` · ${one.radio_model}` : ""}` }));
+        return [
+          el("div", { class: "setting" }, el("label", { class: "field" }, "Radio ", radioSelect), radioRefusal),
+          setting("gui_client", "GUIClient", "text", { nullable: true }),
+          setting("flex_radio_address", "FlexRadio address", "text", { nullable: true }),
+          setting("flex_discovery_address", "Address of its announcements", "text", { nullable: true }),
+          setting("flex_register_port", "Registration port", "number", { nullable: true }),
+          setting("split", "Split operation", "select", { choices: () => [{ value: "no_split", text: "None" }, { value: "rig", text: "Rig" }, { value: "fake_it", text: "Fake It" }] }),
+          el("h4", { text: "Levels" }),
+          textOf("level_mode", "Level mode", (mode) => (mode ? `Levels set ${words("level_mode", mode)}` : "")),
+          textOf("tone_level", "Tune tone", (tone) => (Number.isFinite(tone) ? `Tune tone ${tone} dB` : "")),
+          textOf("result", "Last level finding", (result) => {
+            const parts = [];
+            if (value("finding") === true) parts.push("Finding the level");
+            if (result) parts.push(`Last level finding: ${words("result", result)}`);
+            const warnings = value("warnings") ?? [];
+            if (warnings.length > 0) parts.push(`Warnings: ${warnings.map((one) => words("warnings", one)).join(", ")}`);
+            return parts.join(" · ");
+          }, "finding"),
+          levelsUnknown,
+          levelRows,
+          setting("remember_tune_level", "Remember the Tune levels", "check"),
+          el("h4", { text: "Working frequencies" }),
+          frequencyRows,
+          el("div", { class: "row" }, newMode, newBand, newDial, addFrequency, resetFrequencies),
+          refusalAt("working_frequencies"),
+          el("h4", { text: "Audio" }),
+          setting("input_audio_endpoint", "Soundcard input", "select", { choices: endpointChoices("input") }),
+          setting("output_audio_endpoint", "Soundcard output", "select", { choices: endpointChoices("output") }),
+          textOf("audio_endpoint_failure", "Audio inputs and outputs", (failure) => (failure ? `The list failed: ${words("audio_endpoint_failure", failure)}` : "")),
+          button(document, "Refresh", "Reads the audio inputs and outputs of the PC anew.", { "data-control": "refresh_audio", "data-act": "list_audio_endpoints" }, () =>
+            request("list_audio_endpoints", {}, "audio_endpoints"),
+          ),
+          refusalAt("audio_endpoints"),
+        ];
       }
-      if (answer.taken) {
-        const { added, present, confirmed } = answer.features;
-        setText(importResult, `Imported: ${added} added · ${present} present · ${confirmed} confirmed`);
-        return;
+
+      function wantedContent() {
+        const newWanted = el("input", { type: "text", size: "14", "aria-label": "Wanted callsign or pattern", "data-act": "create_entry", "data-choice": "wanted_list" });
+        const addWanted = button(document, "Add", "Adds the entry to the wanted list.", { "data-act": "create_entry", "data-choice": "wanted_list" }, async () => {
+          const pattern = newWanted.value.trim().toUpperCase();
+          if (!pattern) return;
+          const answer = await change("create_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), wanted: { pattern, added_utc_ms: 0 } }, "wanted_list");
+          if (answer.taken) newWanted.value = "";
+        });
+        newWanted.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" && !event.repeat) addWanted.click();
+        });
+        const wantedRow = (pattern) => ({
+          element: el(
+            "li",
+            {},
+            el("span", { text: pattern }),
+            button(document, "Delete", `Deletes ${pattern} from the wanted list.`, { "data-act": "delete_entry", "data-choice": "wanted_list" }, () =>
+              change("delete_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), key: pattern }, "wanted_list"),
+            ),
+          ),
+          show() {},
+        });
+        const wantedRows = listOf(el("ul", { class: "entries mono" }), "wanted_list", "Wanted list", (entry) => entry.pattern, wantedRow, newWanted, addWanted);
+        const contestFile = el("input", { type: "file", accept: ".json,application/json", "aria-label": "Contest file" });
+        contestFile.addEventListener("change", async () => {
+          const file = contestFile.files?.[0];
+          contestFile.value = "";
+          if (!file) return;
+          const press = presses();
+          let contests = null;
+          try {
+            const read = JSON.parse(await file.text());
+            contests = Array.isArray(read) ? read : read.contests;
+          } catch {
+            // Refused below.
+          }
+          if (Array.isArray(contests)) request("replace_contest_file", { contests }, "contests");
+          else tab.refusals.refuse("The file is no contest file: JSON of its contests.", press, "contests");
+        });
+        return [
+          el("h4", { text: "Wanted list" }),
+          wantedRows,
+          el("div", { class: "row" }, newWanted, addWanted),
+          refusalAt("wanted_list"),
+          el("h4", { text: "Most-wanted list" }),
+          textOf("most_wanted_list_in_use", "Most-wanted list", (list) =>
+            [`Most-wanted list ${list ? `of ${list.date}` : "none"}`, value("most_wanted_attribution")].filter(Boolean).join(" · "),
+            "most_wanted_attribution",
+          ),
+          button(document, "Update", "Fetches Club Log's most-wanted list anew.", { "data-act": "update_most_wanted" }, () =>
+            request("update_most_wanted", {}, "most_wanted_list_in_use"),
+          ),
+          refusalAt("most_wanted_list_in_use"),
+          el("h4", { text: "Contest file" }),
+          textOf("contest_names", "Contests", (contests) => contests.map((one) => one.name).join(" · ") || "No contests"),
+          el("label", { class: "field" }, "Replace ", contestFile),
+          button(document, "Use the shipped file", "Puts the contest file the program ships with in use.", { "data-act": "use_shipped_contests" }, () =>
+            request("use_shipped_contests", {}, "contests"),
+          ),
+          refusalAt("contests"),
+        ];
       }
-      const fault = answer.features?.fault;
-      const where = fault ? ` (record ${fault.record_index}${fault.field ? `, field ${fault.field}` : ""})` : "";
-      setText(importResult, `${answer.message}${where}`);
-    });
-    const exportAdif = button(document, "Export ADIF", "Gives every record of the shack log as an ADIF file.", { "data-control": "export_adif", "data-act": "export_log" }, async () => {
-      const answer = await give("export_log", {});
-      if (answer.taken) ask(ui, "save_file", { name: EXPORT_FILES.ADIF, text: answer.features.text });
-    });
-    const cabrilloContest = el("select", { "aria-label": "Contest of the Cabrillo file" });
-    fields.push(() =>
-      showChoice(
-        cabrilloContest,
-        (value("contests") ?? []).map((one) => ({ value: one.id, text: one.name })),
-        cabrilloContest.value || (value("contests") ?? [])[0]?.id,
-      ),
-    );
-    const exportCabrillo = button(document, "Export Cabrillo", "Gives the Cabrillo file of the contest chosen.", { "data-control": "export_cabrillo", "data-act": "export_cabrillo" }, async () => {
-      if (!cabrilloContest.value) return;
-      const answer = await give("export_cabrillo", { contest_id: cabrilloContest.value });
-      if (answer.taken) ask(ui, "save_file", { name: EXPORT_FILES.CABRILLO, text: answer.features.text });
-    });
-    const header = el("div", { class: "grid" });
-    for (const [name, label] of CABRILLO_FIELDS) {
-      const input = el("input", { type: "text", size: "18", "data-setting": `cabrillo_header.${name}`, "aria-label": label });
-      input.addEventListener("input", () => typed.add(`cabrillo_header.${name}`));
-      input.addEventListener("change", () => {
-        typed.delete(`cabrillo_header.${name}`);
-        const whole = { ...(value("cabrillo_header") ?? {}) };
-        const text = input.value.trim();
-        if (text === "") delete whole[name];
-        else whole[name] = text;
-        input.wsjtRustShown = undefined;
-        giveSetting("cabrillo_header", whole);
-      });
-      fields.push(() => {
-        const given = value("cabrillo_header")?.[name] ?? "";
-        if (!(document.activeElement === input && input.value !== input.wsjtRustShown)) {
-          input.value = given;
-          input.wsjtRustShown = given;
+
+      function filesContent() {
+        const importFile = el("input", { type: "file", accept: ".adi,.adif,.txt", "data-control": "import_log", "aria-label": "Import a log" });
+        setHelp(importFile, "Imports an ADIF log file into the shack log.");
+        const importResult = el("p", { class: "value-line", "data-text": "import_result" });
+        importFile.addEventListener("change", async () => {
+          const file = importFile.files?.[0];
+          importFile.value = "";
+          if (!file) return;
+          tab.refusals.clear();
+          asking.say("");
+          const press = presses();
+          setText(importResult, "Importing…");
+          let answer;
+          try {
+            answer = await ask(ui, "upload_log", {
+              file,
+              progress: (taken) => setText(importResult, `Importing… ${Math.round((100 * taken) / Math.max(1, file.size))} %`),
+            });
+          } catch {
+            answer = { taken: false, message: NO_ANSWER };
+          }
+          if (answer.taken) {
+            const { added, present, confirmed } = answer.features;
+            setText(importResult, `Imported: ${added} added · ${present} present · ${confirmed} confirmed`);
+            return;
+          }
+          const fault = answer.features?.fault;
+          const where = fault ? ` (record ${fault.record_index}${fault.field ? `, field ${fault.field}` : ""})` : "";
+          setText(importResult, "");
+          tab.refusals.refuse(`${answer.message}${where}`, press, "log_import");
+        });
+        /** Gives an export and its file; its refusal shows in the result line. */
+        const exportFile = async (name, features, fileName) => {
+          tab.refusals.clear();
+          const answer = await give(name, features);
+          if (answer.taken) ask(ui, "save_file", { name: fileName, text: answer.features.text });
+        };
+        const exportAdif = button(document, "Export ADIF", "Gives every record of the shack log as an ADIF file.", { "data-control": "export_adif", "data-act": "export_log" }, () =>
+          exportFile("export_log", {}, EXPORT_FILES.ADIF),
+        );
+        const cabrilloContest = el("select", { "aria-label": "Contest of the Cabrillo file" });
+        fields.push(() => {
+          const contests = value("contest_names") ?? [];
+          const kept = contests.find((one) => one.id === cabrilloContest.value) ?? contests[0];
+          const options = contests.map((one) => ({ value: one.id, text: one.name }));
+          showChoice(cabrilloContest, options, value("contest_names") === undefined ? undefined : (kept?.id ?? null));
+          markControl(cabrilloContest, "contest_names");
+        });
+        const exportCabrillo = button(document, "Export Cabrillo", "Gives the Cabrillo file of the contest chosen.", { "data-control": "export_cabrillo", "data-act": "export_cabrillo" }, () => {
+          if (cabrilloContest.value) exportFile("export_cabrillo", { contest_id: cabrilloContest.value }, EXPORT_FILES.CABRILLO);
+        });
+        const header = el("div", { class: "grid" });
+        for (const [name, label] of CABRILLO_FIELDS) {
+          const path = `cabrillo_header.${name}`;
+          const input = el("input", { type: "text", size: "18", "data-setting": path, "aria-label": label });
+          const show = keepField(input, () => value("cabrillo_header")?.[name] ?? "", (text) => {
+            const whole = { ...value("cabrillo_header") };
+            if (text === "") delete whole[name];
+            else whole[name] = text;
+            saveSetting("cabrillo_header", whole, path);
+          });
+          fields.push(() => {
+            show();
+            markControl(input, "cabrillo_header");
+          });
+          header.append(el("div", {}, el("label", { class: "field" }, `${label} `, input), refusalAt(path)));
         }
-      });
-      header.append(el("label", { class: "field" }, `${label} `, input), refusalAt(`cabrillo_header.${name}`));
-    }
-    const udpRows = el("div", { class: "table" });
-    const saveTargets = (targets) => giveSetting("udp_targets", targets);
-    fields.push(() => {
-      const targets = value("udp_targets") ?? [];
-      setRows(
-        udpRows,
-        targets.map((target, at) => ({
-          key: `${at}`,
-          content: target,
-          build: () => {
-            const change = (member, given) => saveTargets(targets.map((one, index) => (index === at ? { ...one, [member]: given } : one)));
-            // A place in a list is counted from 1, as a refusal names it.
-            const path = (member) => `udp_targets[${at + 1}].${member}`;
-            const text = (member, label, size, isNumber) => {
-              const input = el("input", { type: isNumber ? "number" : "text", size, "data-setting": path(member), "aria-label": label });
-              input.value = target[member] ?? "";
-              input.addEventListener("change", () => {
-                const given = input.value.trim();
-                change(member, isNumber ? Number(given) : given === "" ? null : given);
-              });
-              return el("label", {}, `${label} `, input);
-            };
-            const enabled = el("input", { type: "checkbox", "data-setting": path("enabled"), "aria-label": "Enabled" });
-            enabled.checked = target.enabled === true;
-            enabled.addEventListener("change", () => change("enabled", enabled.checked));
-            const messages = el("span", { class: "messages" });
-            for (const message of UDP_MESSAGES) {
-              const box = el("input", { type: "checkbox", "aria-label": message });
-              box.checked = (target.messages ?? []).includes(message);
-              box.addEventListener("change", () => {
-                const next = UDP_MESSAGES.filter((one) => (one === message ? box.checked : (target.messages ?? []).includes(one)));
-                change("messages", next);
-              });
-              messages.append(el("label", {}, box, ` ${message.replaceAll("_", " ")}`));
-            }
-            const remove = button(document, "Delete", "Deletes this external log.", { "data-control": "delete" }, () =>
-              saveTargets(targets.filter((_, index) => index !== at)),
+        const targets = () => value("udp_targets") ?? [];
+        const targetRow = (key) => {
+          const at = Number(key);
+          let target = {};
+          const giveMember = (member, given) => saveSetting("udp_targets", targets().map((one, index) => (index === at ? { ...one, [member]: given } : one)), path(member));
+          // A place in a list is counted from 1, as a refusal names it.
+          const path = (member) => `udp_targets[${at + 1}].${member}`;
+          const shows = [];
+          const text = (member, label, size, isNumber) => {
+            const input = el("input", { type: "text", inputmode: isNumber ? "numeric" : undefined, size, "data-setting": path(member), "aria-label": label });
+            shows.push(
+              keepField(input, () => String(target[member] ?? ""), (typed) => {
+                const given = isNumber ? numberOf(typed, label, path(member)) : typed === "" ? null : typed;
+                if (given !== undefined) giveMember(member, given);
+              }),
             );
-            return el(
+            return el("label", {}, `${label} `, input);
+          };
+          const box = (attributes, isChecked, giveChecked) => {
+            const control = el("input", { type: "checkbox", ...attributes });
+            const show = () => {
+              control.checked = isChecked();
+            };
+            control.addEventListener("change", () => {
+              const checked = control.checked;
+              show();
+              giveChecked(checked);
+            });
+            shows.push(show);
+            return control;
+          };
+          const enabled = box({ "data-setting": path("enabled"), "aria-label": "Enabled" }, () => target.enabled === true, (checked) => giveMember("enabled", checked));
+          const messages = el("span", { class: "messages" });
+          for (const message of UDP_MESSAGES) {
+            const isSent = (one) => (target.messages ?? []).includes(one);
+            const control = box({ "aria-label": message }, () => isSent(message), (checked) =>
+              giveMember("messages", UDP_MESSAGES.filter((one) => (one === message ? checked : isSent(one)))),
+            );
+            messages.append(el("label", {}, control, ` ${message.replaceAll("_", " ")}`));
+          }
+          const remove = button(document, "Delete", "Deletes this external log.", { "data-control": "delete" }, () =>
+            saveSetting("udp_targets", targets().filter((_, index) => index !== at)),
+          );
+          return {
+            element: el(
               "div",
               { class: "table-row" },
               text("address", "Address", "16"),
@@ -982,129 +1082,97 @@ export function buildShackUI(place, act) {
               text("multicast_ttl", "TTL", "4", true),
               text("multicast_interface", "Interface", "12"),
               remove,
-              ...["address", "port", "multicast_ttl", "multicast_interface", "messages"].map((member) => refusalAt(path(member))),
-            );
-          },
-        })),
-      );
-    });
-    const addTarget = button(document, "Add an external log", "Adds an external log at 127.0.0.1:2237.", { "data-control": "save" }, () =>
-      saveTargets([
-        ...(value("udp_targets") ?? []),
-        { address: "127.0.0.1", port: 2237, enabled: true, messages: ["heartbeat", "status", "decode", "qso_logged", "logged_adif", "close"], multicast_ttl: 1 },
-      ]),
-    );
-    const filesSection = section(
-      "files",
-      "Files",
-      el("h4", { text: "Log" }),
-      el("label", { class: "field" }, "Import a log ", importFile),
-      importResult,
-      exportAdif,
-      el("div", { class: "row" }, cabrilloContest, exportCabrillo),
-      el("h4", { text: "Cabrillo header" }),
-      header,
-      el("h4", { text: "Country file" }),
-      textOf("country_file_status", () => {
-        const status = value("country_file_status");
-        if (!status) return `Country file ${NOT_KNOWN}`;
-        return `Country file ${status.version ?? ""} · ${words("country_file_status", status.source)} · ${status.dxcc_entity_count} DXCC entities`;
-      }),
-      button(document, "Update", "Fetches AD1C's country file anew.", { "data-act": "update_country_file" }, () =>
-        giveRequest("update_country_file", {}, "country_file_status"),
-      ),
-      refusalAt("country_file_status"),
-      el("h4", { text: "External logs" }),
-      udpRows,
-      addTarget,
-      refusalAt("udp_targets"),
-      el("h4", { text: "Operator link" }),
-      textOf("web_bind", () => `Listens at ${value("web_bind") ?? NOT_KNOWN}`),
-      textOf("web_origin", () => `Origin ${value("web_origin") ?? "that of the listener"}`),
-      el("h4", { text: "Settings directory" }),
-      setting("settings_directory", "Settings directory", "text", { nullable: true, size: "40" }),
-      el("p", { class: "note", text: "Takes effect at the next start of the program." }),
-      el("h4", { text: "Upload to LoTW" }),
-      setting("tqsl_path", "TQSL path", "text", { nullable: true, size: "40" }),
-      setting("lotw_station_location", "Station location", "text", { nullable: true }),
-      el("p", { class: "note", text: "Without a station location nothing is uploaded." }),
-    );
-
-    // PSK Reporter
-    const pskSection = section(
-      "psk_reporter",
-      "PSK Reporter",
-      setting("psk_spots_read", "Listen to PSK Reporter spots", "check"),
-      setting("psk_spots_used", "Use PSK Reporter", "check"),
-      setting("psk_spots_broker", "Broker", "text", { nullable: true }),
-      setting("reception_reports_sent", "Enable PSK Reporter Spotting", "check"),
-    );
-
-    // strategies
-    const editorPlace = el("div", { class: "editor-place" });
-    const strategiesSection = section(
-      "strategies",
-      "Operating strategies",
-      el("p", { text: "The operating strategies and the contests' keys; saving one selects nothing." }),
-      editorPlace,
-    );
-    openEditor(editorPlace);
-    fields.push(() => editor.show());
-
-    // display
-    const displaySection = section(
-      "display",
-      "Display",
-      setting("display_settings.theme", "Theme", "select", { choices: choices(["dark", "day", "night"]) }),
-      setting("display_settings.waterfall_rows", "Waterfall rows", "select", { choices: () => [{ value: "detailed", text: "Detailed" }, { value: "thin", text: "Thin" }, { value: "off", text: "Off" }] }),
-      setting("display_settings.flatten", "Flatten", "check"),
-      setting("display_settings.spectrum_line", "Spectrum line", "check"),
-      setting("display_settings.distance_in_miles", "Distances in miles", "check"),
-      setting("display_settings.tx_messages_to_rx_frequency", "Tx messages to Rx Frequency", "check"),
-      setting("display_settings.alert_sound", "Alerts: sound", "check"),
-      setting("display_settings.alert_notification", "Alerts: browser notification", "check"),
-    );
-
-    const nav = el("nav", { class: "sections" });
-    for (const [name, title] of SECTIONS) {
-      nav.append(button(document, title, `Goes to ${title}.`, { "data-control": "section", "data-choice": name }, () => openSettings(name)));
-    }
-    // A close drops what is typed and not given: its fields go with the drawer ('CL-227-01').
-    const closing = () => typed.clear();
-    const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [
-      lineText,
-      nav,
-      shackSection,
-      radioSection,
-      operatingSection,
-      wantedSection,
-      filesSection,
-      pskSection,
-      strategiesSection,
-      displaySection,
-    ]);
-    handle.setLine = (text) => setText(lineText, text);
-    handle.show = () => {
-      for (const show of fields) show();
-      for (const control of handle.element.querySelectorAll("button[data-act], input, select")) {
-        if (control.matches("[data-act=emergency_halt_request]")) continue;
-        if (value("shack_closing") === true) setDisabled(control, "The server is stopping");
+              ...["address", "port", "enabled", "messages", "multicast_ttl", "multicast_interface"].map((member) => refusalAt(path(member))),
+            ),
+            show(next) {
+              target = next;
+              for (const show of shows) show();
+            },
+          };
+        };
+        const addTarget = button(document, "Add an external log", "Adds an external log at 127.0.0.1:2237.", { "data-control": "save" }, () =>
+          saveSetting("udp_targets", [
+            ...targets(),
+            { address: "127.0.0.1", port: 2237, enabled: true, messages: ["heartbeat", "status", "decode", "qso_logged", "logged_adif", "close"], multicast_ttl: 1 },
+          ]),
+        );
+        const udpRows = listOf(el("div", { class: "table" }), "udp_targets", "External logs", (_, at) => String(at), targetRow, addTarget);
+        return [
+          el("h4", { text: "Log" }),
+          el("label", { class: "field" }, "Import a log ", importFile),
+          importResult,
+          refusalAt("log_import"),
+          exportAdif,
+          el("div", { class: "row" }, cabrilloContest, exportCabrillo),
+          el("h4", { text: "Cabrillo header" }),
+          header,
+          el("h4", { text: "Country file" }),
+          textOf("country_file_status", "Country file", (status) =>
+            status ? `Country file ${status.version ?? ""} · ${words("country_file_status", status.source)} · ${status.dxcc_entity_count} DXCC entities` : `Country file ${NOT_KNOWN}`,
+          ),
+          button(document, "Update", "Fetches AD1C's country file anew.", { "data-act": "update_country_file" }, () =>
+            request("update_country_file", {}, "country_file_status"),
+          ),
+          refusalAt("country_file_status"),
+          el("h4", { text: "External logs" }),
+          udpRows,
+          addTarget,
+          refusalAt("udp_targets"),
+          el("h4", { text: "Operator link" }),
+          textOf("web_bind", "Listener", (bind) => `Listens at ${bind ?? NOT_KNOWN}`),
+          textOf("web_origin", "Origin", (origin) => `Origin ${origin ?? "that of the listener"}`),
+          el("h4", { text: "Settings directory" }),
+          setting("settings_directory", "Settings directory", "text", { nullable: true, size: "40" }),
+          el("p", { class: "note", text: "Takes effect at the next start of the program." }),
+          el("h4", { text: "Upload to LoTW" }),
+          setting("tqsl_path", "TQSL path", "text", { nullable: true, size: "40" }),
+          setting("lotw_station_location", "Station location", "text", { nullable: true }),
+          el("p", { class: "note", text: "Without a station location nothing is uploaded." }),
+        ];
       }
+
+      const [, title] = SECTIONS.find(([name]) => name === tabName);
+      element.append(el("h3", { text: title }), ...contents[tabName]());
+      return tab;
+    }
+
+    const closing = () => {
+      asked = null;
+      shownTab.refusals.leave();
+      ask(ui, "settings_tab", { section: null });
     };
-    handle.show();
+    const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [lineText, nav, place]);
+    handle.open = open;
+    handle.show = showValues;
+    /** The answer to a change has come. */
+    handle.answered = (isTaken) => {
+      if (!handle.isOpen()) return;
+      if (!isTaken) asked = null;
+      proceed();
+    };
+    handle.connected = () => shownTab.opened();
+    showTab(first);
+    proceed();
+    buttons.get(first).focus();
     return handle;
   }
 
-  // --- The editor of the operating strategies, in Settings' section strategies -------------------
-  let editor = null;
-  function openEditor(place) {
+  // --- The editor of the operating strategies ('CL-097-12'), in Settings' tab strategies ---------
+  /** Builds the editor.
+   * @param {(name: string, features: object, path: string) => Promise<object>} change gives a request
+   *   whose refusal shows at the field it names, else at `path` */
+  function buildEditor(change) {
     const list = el("div", { class: "strategy-list", role: "list" });
     const form = el("div", { class: "strategy-form" });
     const reason = el("div", { class: "refusal", "data-refusal": "operating_strategies" });
     /** What the form edits: { kind: "strategy"|"contest"|"copy", key, draft }. */
     let editing = null;
     let isEdited = false;
+    /** What the form was drawn of. */
+    let drawn = "";
+    const REASON = "operating_strategies";
 
+    const isKnown = () => value("operating_strategies") !== undefined && value("contests") !== undefined;
     const strategies = () => value("operating_strategies") ?? [];
     const contests = () => value("contests") ?? [];
     const isBuiltIn = (name) => BUILT_INS.includes(name);
@@ -1143,9 +1211,11 @@ export function buildShackUI(place, act) {
         if (entry.key === "Default") return 0;
         return isBuiltIn(entry.key) ? 1 : 2;
       }
+      const unknown = { key: "-", content: "", build: () => el("p", { text: `Operating strategies ${NOT_KNOWN}` }) };
+      const rows = isKnown() ? [] : [unknown];
       setRows(
         list,
-        entries.map((entry) => ({
+        rows.concat(entries.map((entry) => ({
           key: `${entry.kind}/${entry.key}`,
           content: [entry, editing?.kind === entry.kind && editing?.key === entry.key],
           build: () => {
@@ -1157,7 +1227,7 @@ export function buildShackUI(place, act) {
             if (entry.note) pick.append(el("span", { class: "note", text: ` · ${entry.note}` }));
             return pick;
           },
-        })),
+        }))),
       );
     }
 
@@ -1171,11 +1241,13 @@ export function buildShackUI(place, act) {
       return strategies().find((one) => one.name === target.key) ?? null;
     }
 
+    const signature = () => JSON.stringify([editing, currentOf(editing) ?? null, isKnown()]);
     function drawForm() {
+      drawn = signature();
       form.replaceChildren();
       const current = currentOf(editing);
       if (!current) {
-        form.append(el("p", { text: "Choose an operating strategy or a contest." }));
+        if (isKnown()) form.append(el("p", { text: "Choose an operating strategy or a contest." }));
         return;
       }
       const draft = structuredClone(current);
@@ -1196,7 +1268,7 @@ export function buildShackUI(place, act) {
       const keyRows = (keys, object, path) => {
         for (const spec of keys) {
           if (isContest && path === "ranking_keys" && !spec.contest) continue;
-          form.append(keyControl(spec, object, `${path}.${spec.key}`, mark), );
+          form.append(keyControl(spec, object, `${path}.${spec.key}`, mark));
         }
       };
       form.append(el("h4", { text: "Ranking" }));
@@ -1218,21 +1290,19 @@ export function buildShackUI(place, act) {
 
       const actions = el("div", { class: "row" });
       const saveButton = button(document, "Save", "Saves this; it selects nothing.", { "data-control": "save" }, async () => {
-        setText(reason, "");
-        const refused = (text, answer) => {
-          const at = answer.field && form.querySelector(`[data-refusal="${cssPath(answer.field)}"]`);
-          if (at) setText(at, text);
-          else setText(reason, text);
-        };
+        // A text without the form its key needs is refused here, and nothing is given.
+        const faulty = [...form.querySelectorAll("[data-setting]")].filter((control) => control.wsjtRustFault);
+        for (const control of faulty) control.wsjtRustFault();
+        if (faulty.length > 0) return;
         let answer;
         if (isContest) {
           const keys = { ranking_keys: draft.ranking_keys, auto_keys: draft.auto_keys };
           if (draft.operator_alert_sound) keys.operator_alert_sound = draft.operator_alert_sound;
-          answer = await give("update_entry", { collection: "contest_keys", ...revisionOf("revision"), key: editing.key, contest_keys: keys }, refused);
+          answer = await change("update_entry", { collection: "contest_keys", ...revisionOf("revision"), key: editing.key, contest_keys: keys }, REASON);
         } else if (editing.kind === "copy") {
-          answer = await give("create_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), operating_strategy: draft }, refused);
+          answer = await change("create_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), operating_strategy: draft }, REASON);
         } else {
-          answer = await give("update_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), key: editing.key, operating_strategy: draft }, refused);
+          answer = await change("update_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), key: editing.key, operating_strategy: draft }, REASON);
         }
         if (!answer.taken) return;
         isEdited = false;
@@ -1251,7 +1321,7 @@ export function buildShackUI(place, act) {
       if (!isContest && !builtIn && editing.kind !== "copy") {
         actions.append(
           button(document, "Delete", `Deletes ${draft.name}.`, { "data-control": "delete", "data-act": "delete_entry" }, async () => {
-            const answer = await give("delete_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), key: editing.key }, (text) => setText(reason, text));
+            const answer = await change("delete_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), key: editing.key }, REASON);
             if (answer.taken) {
               isEdited = false;
               choose({ kind: "strategy", key: "Default", draft: null });
@@ -1275,7 +1345,7 @@ export function buildShackUI(place, act) {
                   press: async () => {
                     const collection = target.kind === "contest" ? "contest_keys" : "operating_strategies";
                     const revision = revisionOf(target.kind === "contest" ? "revision" : "strategies_revision");
-                    const answer = await give("delete_entry", { collection, ...revision, key: target.key }, (text) => setText(reason, text));
+                    const answer = await change("delete_entry", { collection, ...revision, key: target.key }, REASON);
                     if (answer.taken) {
                       isEdited = false;
                       drawForm();
@@ -1291,15 +1361,16 @@ export function buildShackUI(place, act) {
       form.append(actions);
     }
 
-    place.append(reason, el("div", { class: "editor" }, list, form));
-    editor = {
-      isOpen: () => place.isConnected,
-      show() {
+    const element = el("div", { class: "editor-place" }, reason, el("div", { class: "editor" }, list, form));
+    choose({ kind: "strategy", key: "Default", draft: null });
+    return {
+      element,
+      show(isStale) {
+        setMark(list, "data-stale", isStale);
         showList();
-        if (!isEdited) drawForm();
+        if (!isEdited && drawn !== signature()) drawForm();
       },
     };
-    choose({ kind: "strategy", key: strategies()[0]?.name ?? "Default", draft: null });
   }
 
   /** The control of one key of an operating strategy. */
@@ -1308,6 +1379,11 @@ export function buildShackUI(place, act) {
     const refusal = el("div", { class: "refusal", "data-refusal": path });
     const given = object[spec.key];
     let control;
+    /** Keeps why the control's text cannot be given, or null where it can. */
+    const setFault = (text) => {
+      control.wsjtRustFault = text === null ? undefined : () => setText(refusal, text);
+      if (text === null) setText(refusal, "");
+    };
     const set = (next) => {
       if (next === null || next === undefined) delete object[spec.key];
       else object[spec.key] = next;
@@ -1322,9 +1398,17 @@ export function buildShackUI(place, act) {
         break;
       case "number":
       case "number?":
-        control = el("input", { type: "number", size: "6" });
+        control = el("input", { type: "text", inputmode: "numeric", size: "6" });
         control.value = given ?? "";
-        control.addEventListener("input", () => set(control.value === "" ? (spec.kind === "number?" ? null : 0) : Number(control.value)));
+        control.addEventListener("input", () => {
+          const text = control.value.trim();
+          const isAbsent = text === "" && spec.kind === "number?";
+          const number = text === "" ? NaN : Number(text);
+          setFault(isAbsent || Number.isFinite(number) ? null : `${spec.label} must be a number`);
+          if (isAbsent) set(null);
+          else if (Number.isFinite(number)) set(number);
+          else mark();
+        });
         break;
       case "one":
       case "one?": {
@@ -1398,14 +1482,19 @@ export function buildShackUI(place, act) {
       default: {
         control = el("textarea", { rows: "3", cols: "40" });
         control.value = JSON.stringify(given ?? { included: [], excluded: [] });
-        control.addEventListener("change", () => {
+        control.addEventListener("input", () => {
+          let next;
           try {
-            set(JSON.parse(control.value));
-            setText(refusal, "");
+            next = JSON.parse(control.value);
           } catch {
-            setText(refusal, "This is no JSON: { \"included\": [...], \"excluded\": [...] }");
+            setFault("This is no JSON: { \"included\": [...], \"excluded\": [...] }");
+            mark();
+            return;
           }
+          setFault(null);
+          set(next);
         });
+        control.addEventListener("change", () => control.wsjtRustFault?.());
       }
     }
     control.setAttribute?.("data-setting", path);
@@ -1427,10 +1516,7 @@ export function buildShackUI(place, act) {
 
   // The browser's own question while a typed change has not been given ('CL-227-01').
   view?.addEventListener("beforeunload", (event) => {
-    const isTyping = [...typed].length > 0 || [...document.querySelectorAll("[data-overlay] input")].some(
-      (input) => input === document.activeElement && input.value !== (input.wsjtRustShown ?? input.value),
-    );
-    if (!isTyping) return;
+    if (!hasTyped(document)) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -1440,10 +1526,14 @@ export function buildShackUI(place, act) {
       shown = nextShown;
       showAll(names);
     },
+    tick() {
+      if (shown) showTime();
+    },
     stale(stale) {
       link.isStale = stale;
       setMark(ui, "data-stale", stale);
       showProblems();
+      if (!stale && drawer?.isOpen()) drawer.connected();
     },
     stationPlace(letter) {
       const station = stationOf(letter);
@@ -1451,9 +1541,4 @@ export function buildShackUI(place, act) {
       return station.stationPlace;
     },
   };
-}
-
-/** A path of a refusal as a CSS attribute value. */
-function cssPath(path) {
-  return path.replaceAll('"', '\\"');
 }

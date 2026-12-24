@@ -778,8 +778,6 @@ canvas.rows {
 .drawer section {
   border-bottom: 1px solid var(--line);
   padding: 6px 0 10px;
-  /* A section scrolled to stands below the sticky head. */
-  scroll-margin-top: 48px;
 }
 
 .drawer h3 {
@@ -803,6 +801,22 @@ canvas.rows {
   flex-wrap: wrap;
   gap: 4px;
   padding: 6px 0;
+}
+
+.sections button[aria-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.sections button[data-waiting] {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.shack[data-stale] .drawer section,
+.drawer section [data-stale] {
+  opacity: 0.55;
+  filter: grayscale(0.6);
 }
 
 .setting {

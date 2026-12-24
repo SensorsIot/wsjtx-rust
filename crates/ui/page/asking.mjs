@@ -36,6 +36,44 @@ export function buildAsking(document, act) {
   };
 }
 
+/** Shows the refusals of one place, a tab of Settings or another overlay, at the fields and lists of
+ * it marked data-refusal, while it is open; every other, and one of the very press that closes it,
+ * in the result line ('CL-010-16').
+ * @param {(text: string) => void} say
+ * @param {() => number} presses of countPresses
+ * @param {HTMLElement} element
+ * @param {() => boolean} isOpen */
+export function buildRefusals(say, presses, element, isOpen) {
+  let last = null;
+  const placeOf = (path) => {
+    const wanted = path.replace(/["\\]/g, "\\$&");
+    return element.querySelector(`[data-refusal="${wanted}"]`);
+  };
+  return {
+    /** Another request is given there, or it closes. */
+    clear() {
+      last = null;
+      for (const at of element.querySelectorAll("[data-refusal]")) setText(at, "");
+    },
+    /** Shows a refusal at the first of these paths that has a place.
+     * @param {string} text
+     * @param {number|null} press that of the request; null where the operator gave none
+     * @param {...(string|undefined)} paths */
+    refuse(text, press, ...paths) {
+      last = { text, press };
+      const at = isOpen() ? paths.filter(Boolean).map(placeOf).find(Boolean) : undefined;
+      if (at) setText(at, text);
+      else say(text);
+    },
+    /** Whether the last refusal came of the operator's last press. */
+    isOfPress: () => last !== null && last.press === presses(),
+    /** It closes: what the closing press itself brought is said elsewhere. */
+    leave() {
+      if (last !== null && last.press === presses()) say(last.text);
+    },
+  };
+}
+
 /** Builds an Emergency halt ('CL-037-03'); a UI can have several. */
 export function haltButton(document, give) {
   return button(
