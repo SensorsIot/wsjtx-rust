@@ -173,7 +173,7 @@ pub struct KeptShackSettings {
     pub contest_selected_at: Option<String>,
 }
 
-/// What the small file in the program's directory says of settingsDirectory.
+/// What the small file in the dataDirectory says of settingsDirectory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NamedDirectory {
     /// There is no small file.
@@ -205,7 +205,7 @@ pub enum KeptRead {
 pub enum KeepStep {
     /// Parts kept in a directory of the settings.
     Parts {
-        /// The directory; absent: the program's directory.
+        /// The directory; absent: the dataDirectory.
         directory: Option<String>,
         /// The parts kept aside under another name first, never read again and never
         /// deleted ('CL-005-01'). A read of a part kept aside finds it KeptRead::Absent unless
@@ -220,7 +220,7 @@ pub enum KeepStep {
         parts: Vec<KeptPart>,
     },
     /// A change of settingsDirectory, kept whole in one step ('CL-005-02'): the parts of the
-    /// change in the current directory, the small file in the program's directory, and the
+    /// change in the current directory, the small file in the dataDirectory, and the
     /// settings written in the new directory; the new directory is created in the step where
     /// it does not exist and something is written there. It fails where the new directory
     /// cannot be read, and where it holds settings although `parts` has some, or none although
@@ -236,7 +236,7 @@ pub enum KeepStep {
         /// The parts written in that directory in the same step; empty where it holds
         /// settings.
         parts: Vec<KeptPart>,
-        /// The directory the settings are kept in now; absent: the program's directory.
+        /// The directory the settings are kept in now; absent: the dataDirectory.
         current_directory: Option<String>,
         /// The parts kept aside under another name in the current directory first, never
         /// read again and never deleted ('CL-005-01').

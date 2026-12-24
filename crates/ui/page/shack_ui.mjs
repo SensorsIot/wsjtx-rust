@@ -391,7 +391,7 @@ export function buildShackUI(place, act) {
       add("lotw_upload_failed", filled(ERROR_ENTRIES.lotw_upload_failed.text, lotw.not_sent, cause));
     }
     const run = value("run_directory");
-    if (run?.missing) add("settings_directory_missing", filled(ERROR_ENTRIES.settings_directory_missing.text, run.path ?? "the program's directory"));
+    if (run?.missing) add("settings_directory_missing", filled(ERROR_ENTRIES.settings_directory_missing.text, run.path ?? "the data directory"));
     const unusable = value("unusable_saved") ?? [];
     if (unusable.length > 0 && run && !run.missing) {
       add("saved_not_usable", filled(ERROR_ENTRIES.saved_not_usable.text, unusable.map((one) => words("unusable_saved", one)).join(", ")));

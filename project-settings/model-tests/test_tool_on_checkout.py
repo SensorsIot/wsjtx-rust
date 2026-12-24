@@ -1,4 +1,5 @@
-"""The model tool's rules on this checkout's own SysmlModel, code and tests: each passes on HEAD.
+"""The model tool's rules on this checkout's own SysmlModel: each passes on HEAD. The rules a change of
+the code alone can break stand in `traces` and test_code_on_checkout.py.
 
 The tool is the one of the harness in use, with this checkout's ProjectSettings; the tests read the
 checkout and write nothing to it.
@@ -20,8 +21,8 @@ tool = checkout.load("checkout_tool")
 class CodeProofTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        runs = {"tests HEAD": ("tests", "HEAD"), "traces HEAD": ("traces", "HEAD"), "tests HEAD^": ("tests", "HEAD^"),
-                "traces": ("traces",), "check HEAD": ("check", "HEAD")}
+        runs = {"traces HEAD": ("traces", "HEAD"), "tests HEAD^": ("tests", "HEAD^"), "traces": ("traces",),
+                "check HEAD": ("check", "HEAD")}
         with ThreadPoolExecutor(max_workers=3) as pool:
             futures = {name: pool.submit(checkout.run, *argv) for name, argv in runs.items()}
             cls.results = {name: future.result() for name, future in futures.items()}
@@ -32,21 +33,11 @@ class CodeProofTests(unittest.TestCase):
         return lines
 
     def test_tv189_this_repository(self):
-        """TV-189 (TR-23): `tests HEAD` lists one `rust` line per test attribute of the source roots
-        and `node` lines of every `tests/*.test.cjs`, none for a product without tests;
-        `traces HEAD` lists every FR, CL and TC of the catalog; `tests` passes at HEAD^."""
-        lines = self.passed("tests HEAD")
+        """TV-189 (TR-23): `traces HEAD` lists every FR, CL and TC of the catalog; `tests` passes at
+        HEAD^. `tests HEAD` is judged by test_code_on_checkout.py."""
         with tempfile.TemporaryDirectory(prefix="sysml-proof-test-") as folder:
             tree = Path(folder)
             tool.extract("HEAD", tree)
-            attributes = sum(len(tool.RUST_TEST_ATTRIBUTE.findall(path.read_text(encoding="utf-8")))
-                             for name in tool.SOURCE_BINDING_ROOTS for path in (tree / name).rglob("*.rs"))
-            self.assertEqual(len([line for line in lines if line.startswith("rust ")]), attributes)
-            for path in sorted((tree / "tests").glob("*.test.cjs")):
-                with self.subTest(path.name):
-                    titles = tool.node_tests(path.name, path.read_text(encoding="utf-8"))
-                    self.assertTrue(titles)
-                    self.assertTrue(all("node " + title in lines for title in titles))
             entries = tool.canonical_catalog(tree / tool.FOLDER, tree)
         listing = self.passed("traces HEAD")
         self.assertEqual([line.split(" ", 1)[0] for line in listing],
@@ -84,12 +75,6 @@ class ModelRuleTests(unittest.TestCase):
         self.assertRegex(output.getvalue().splitlines()[-1], r"^Canonical source/model trace checks passed: \d+ identities; ")
         self.assertNotIn("validator:", output.getvalue() + errors.getvalue())
         unavailable.assert_not_called()
-
-    def test_tv253_test_hooks_match_the_list(self):
-        """TV-253 (TR-24): `test-hooks` on the checkout passes."""
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            self.assertEqual(tool.main(["test-hooks"]), 0, output.getvalue())
 
     def test_tv155_writing(self):
         """TV-155 (TR-18): the checkout's own model meets the writing rules."""

@@ -66,7 +66,7 @@ pub(crate) fn open(listening: &Listening) -> Result<Opened, ListenRefusal> {
         }
     }
     let tls = files
-        .map(|(cert, key)| tls(&listening.program_directory, cert, key))
+        .map(|(cert, key)| tls(&listening.data_directory, cert, key))
         .transpose()?;
     let unopened = |error: &dyn std::fmt::Display| {
         let detail = format!("{} cannot be listened on: {error}", listening.web_bind);
