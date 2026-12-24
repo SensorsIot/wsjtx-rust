@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use wsjt_rust_radiocontroller::HaltCause;
-use wsjt_rust_settings::StationLetter;
+use wsjt_rust_settings::{SettingsQuestion, StationLetter};
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_ui::ShackCloseAnswer;
 
@@ -70,6 +70,8 @@ pub trait StationsSeam {
 pub trait SettingsSeam {
     /// ShackSettings::saving.
     fn saving(&self) -> bool;
+    /// ShackSettings::settingsQuestion.
+    fn settings_question(&self) -> SettingsQuestion;
 }
 
 /// WsjtRustShackLog::ShackLog, as the shack uses it.
@@ -123,6 +125,8 @@ pub trait PassedTimeSeam: Send + Sync {
 pub enum ShackLife {
     /// startup.
     Startup,
+    /// awaitingSettings.
+    AwaitingSettings,
     /// inService.
     InService,
     /// ending.
@@ -174,6 +178,8 @@ pub struct Shack {
     stations: usize,
     /// The passed time of its order to the radio controller to end.
     ends_since: PassedTimeMs,
+    /// shackInService.
+    in_service: bool,
     /// The values that changed since the last `run` gave them.
     changed: Vec<ShackValue>,
 }
@@ -189,6 +195,7 @@ impl Shack {
             start_refusal: None,
             stations: 0,
             ends_since: PassedTimeMs(0),
+            in_service: false,
             changed: Vec::new(),
         };
         if !claimed {
@@ -203,10 +210,13 @@ impl Shack {
         if self.life == ShackLife::Startup {
             self.run_startup();
         }
+        if self.life == ShackLife::AwaitingSettings {
+            self.await_settings();
+        }
         if matches!(self.life, ShackLife::Startup | ShackLife::InService) {
             self.follow_slices();
         }
-        if self.life == ShackLife::InService && self.seams.pc_session.ends() {
+        if self.closes_when_confirmed() && self.seams.pc_session.ends() {
             self.close();
         }
         if self.life == ShackLife::Ending && self.seams.stations.all_in_shutdown() {
@@ -214,7 +224,10 @@ impl Shack {
             self.life = ShackLife::Finishing;
         }
         if self.life == ShackLife::Finishing && self.all_finished() {
-            self.changed.push(ShackValue::ShackInService(false));
+            if self.in_service {
+                self.in_service = false;
+                self.changed.push(ShackValue::ShackInService(false));
+            }
             self.end();
         }
         std::mem::take(&mut self.changed)
@@ -253,7 +266,7 @@ impl Shack {
 
     /// ShackLifePort::shackCloseAnswer: the closing is confirmed.
     pub fn shack_close_answer(&mut self, _shack_close_answer: ShackCloseAnswer) {
-        if self.life == ShackLife::InService {
+        if self.closes_when_confirmed() {
             self.close();
         }
     }
@@ -269,21 +282,37 @@ impl Shack {
     }
 
     fn halts(&self) -> bool {
-        matches!(self.life, ShackLife::Startup | ShackLife::InService)
+        self.life == ShackLife::Startup || self.closes_when_confirmed()
+    }
+
+    fn closes_when_confirmed(&self) -> bool {
+        matches!(
+            self.life,
+            ShackLife::AwaitingSettings | ShackLife::InService
+        )
     }
 
     fn run_startup(&mut self) {
         match self.seams.shack_log.log_file_read() {
             None => {}
             Some(LogFileRead::RecordsRead | LogFileRead::NoLogFile) => {
-                self.life = ShackLife::InService;
-                self.changed.push(ShackValue::ShackInService(true));
+                self.life = ShackLife::AwaitingSettings;
             }
             Some(LogFileRead::ReadError) => {
                 let log_file = self.seams.shack_log.log_file();
                 self.seams.start_error.log_file_read_error(&log_file);
                 self.refuse_start(ShackStartRefusal::ShackLogUnusable);
             }
+        }
+    }
+
+    /// Into service once the settings ask nothing; where they never asked, in the call that leaves
+    /// startup.
+    fn await_settings(&mut self) {
+        if self.seams.settings.settings_question() == SettingsQuestion::None {
+            self.life = ShackLife::InService;
+            self.in_service = true;
+            self.changed.push(ShackValue::ShackInService(true));
         }
     }
 

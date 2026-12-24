@@ -41,12 +41,12 @@ use wsjt_rust_receive::{
 };
 use wsjt_rust_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
-    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry,
-    DisplaySettings, ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice,
-    RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart,
-    SelectContest, SelectionEnd, SettingsFailed, SettingsRefused, SettingsTaken, SplitOperation,
-    StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
-    UseShippedContests, WantedEntry, WorkingFrequency,
+    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth,
+    DeleteEntry, DisplaySettings, ListAudioEndpoints, OperatingMode, OperatingStrategy,
+    RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack,
+    SavedPart, SelectContest, SelectionEnd, SettingsFailed, SettingsQuestion, SettingsRefused,
+    SettingsTaken, SplitOperation, StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile,
+    UpdateEntry, UpdateMostWanted, UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
@@ -129,6 +129,7 @@ flows! {
         export_log => ExportLog(ExportLog),
         log_import => LogImport(LogImport),
         list_audio_endpoints => ListAudioEndpoints(ListAudioEndpoints),
+        create_settings => CreateSettings(CreateSettings),
         save_shack => SaveShack(SaveShack),
         create_entry => CreateEntry(Box<CreateEntry>),
         update_entry => UpdateEntry(Box<UpdateEntry>),
@@ -235,6 +236,8 @@ flows! {
         station_ui_shown => StationUIShown(Option<String>),
         settings_directory => SettingsDirectory(Option<String>),
         run_directory => RunDirectory(RunDirectory),
+        settings_question => SettingsQuestion(SettingsQuestion),
+        question_directory => QuestionDirectory(Option<String>),
         display_settings => DisplaySettings(DisplaySettings),
         psk_spots_read => PskSpotsRead(bool),
         psk_spots_used => PskSpotsUsed(bool),
@@ -374,6 +377,7 @@ impl ShackActName {
             Self::ReplaceContestFile => BodyLimit::Upload,
             Self::LogImport
             | Self::ListAudioEndpoints
+            | Self::CreateSettings
             | Self::SaveShack
             | Self::CreateEntry
             | Self::UpdateEntry

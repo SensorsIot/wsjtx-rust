@@ -29,7 +29,7 @@ use crate::storage::{
     KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead, NamedDirectory,
 };
 use crate::store::{self, Store};
-use crate::values::{DecodeDepth, RunDirectory, SavedPart};
+use crate::values::{DecodeDepth, RunDirectory, SavedPart, SettingsQuestion};
 
 /// The ports, the bound attributes and the PC's means of WsjtRustSettings::ShackSettings, filled
 /// by the entry point.
@@ -208,6 +208,13 @@ impl ShackSettings {
             let unusable = &mut store.values.unusable_saved;
             unusable.push(SavedPart::SettingsDirectory);
         }
+        if !missing && !seams.storage.holds_settings(directory.as_deref()) {
+            let path = seams.storage.absolute_path(directory.as_deref());
+            if path.is_some() {
+                store.values.settings_question = SettingsQuestion::Open;
+                store.values.question_directory = path;
+            }
+        }
         let mut settings = ShackSettings {
             seams,
             store,
@@ -358,6 +365,10 @@ impl ShackSettings {
         };
         match outcome {
             KeepOutcome::Failed => self.fail(origin, SettingsFailure::StorageUnavailable, None),
+            KeepOutcome::SettingsFound => self.fail(origin, SettingsFailure::SettingsFound, None),
+            KeepOutcome::DirectoryNotFound => {
+                self.fail(origin, SettingsFailure::DirectoryNotFound, None);
+            }
             KeepOutcome::Kept => {
                 let mut after = *after;
                 let live = &self.store.values;
@@ -463,6 +474,7 @@ impl ShackSettings {
                 self.answer(connection, SettingsAnswer::Refused(refused));
             }
             Ok(Action::List) => self.start_listing(Some((connection, request))),
+            Ok(Action::Create) => self.create_settings((connection, request)),
             Ok(Action::FetchMostWanted) => {
                 let query = MostWantedQueryId(self.next_id());
                 let timer = TimerId(self.next_id());
@@ -511,21 +523,77 @@ impl ShackSettings {
         }
     }
 
+    /// Writes new settings, where the question for them is open ('CL-005-24').
+    fn create_settings(&mut self, origin: Origin) {
+        match self.store.values.settings_question {
+            SettingsQuestion::None if self.missing => {
+                self.fail(origin, SettingsFailure::StorageUnavailable, None);
+            }
+            SettingsQuestion::None => {
+                let (connection, request) = origin;
+                self.answer(connection, SettingsAnswer::Taken(SettingsTaken { request }));
+            }
+            SettingsQuestion::OtherDirectoryNamed => {
+                self.fail(origin, SettingsFailure::SettingsNotCreated, None);
+            }
+            SettingsQuestion::Open => {
+                let mut after = self.store.clone();
+                after.values.settings_question = SettingsQuestion::None;
+                after.values.question_directory = None;
+                after.values.revision += 1;
+                let step = KeepStep::NewSettings {
+                    directory: self.directory.clone(),
+                    shack_settings: Box::new(after.kept_shack_settings()),
+                };
+                self.begin_step(origin, step, after, Vec::new());
+            }
+        }
+    }
+
+    /// Why a request that nothing refuses is not kept in this run: its directory is missing
+    /// ('CL-005-01') or has no settings yet ('CL-005-24'). Excepted is a change of
+    /// settingsDirectory alone.
+    fn keeps_nothing(&self, request: &SettingsRequest) -> Option<SettingsFailure> {
+        if names_directory_alone(request) {
+            None
+        } else if self.missing {
+            Some(SettingsFailure::StorageUnavailable)
+        } else if self.asks() {
+            Some(SettingsFailure::SettingsNotCreated)
+        } else {
+            None
+        }
+    }
+
+    fn asks(&self) -> bool {
+        self.store.values.settings_question != SettingsQuestion::None
+    }
+
     /// Keeps the parts of a change in one step, the parts that could not be used kept aside
     /// first, a part the change leaves without content taken away, and with `directory` the
     /// small file naming it and the settings written there where it holds none ('CL-005-02');
     /// the change is answered once all is kept, at once where there is nothing to do. With the
     /// directory missing every change fails but one of settingsDirectory alone, which keeps
-    /// nothing in the missing directory.
+    /// nothing in the missing directory; while the settings ask, that one keeps the small file
+    /// alone.
     fn begin_keeping(
         &mut self,
         origin: Origin,
-        after: Store,
+        mut after: Store,
         parts: &[KeptPartKind],
         directory: Option<Option<String>>,
     ) {
-        if self.missing && !names_directory_alone(&origin.1) {
-            self.fail(origin, SettingsFailure::StorageUnavailable, None);
+        if let Some(reason) = self.keeps_nothing(&origin.1) {
+            self.fail(origin, reason, None);
+            return;
+        }
+        if let (true, Some(directory)) = (self.asks(), &directory) {
+            let path = self.seams.storage.absolute_path(directory.as_deref());
+            after.values.settings_question = SettingsQuestion::OtherDirectoryNamed;
+            after.values.question_directory = path;
+            let directory = directory.clone();
+            let step = KeepStep::DirectoryName { directory };
+            self.begin_step(origin, step, after, Vec::new());
             return;
         }
         let parts = if self.missing { &[] } else { parts };
@@ -578,6 +646,16 @@ impl ShackSettings {
                 }
             }
         };
+        self.begin_step(origin, step, after, set_aside);
+    }
+
+    fn begin_step(
+        &mut self,
+        origin: Origin,
+        step: KeepStep,
+        after: Store,
+        set_aside: Vec<KeptPartKind>,
+    ) {
         let keeping = self.keep(step);
         self.busy = Some(Busy::Keeping {
             origin,
@@ -686,14 +764,14 @@ impl ShackSettings {
     }
 
     /// Keeps audioLastNames where they differ from the kept ones, once no keeping of them is
-    /// open; never in a missing directory.
+    /// open; never in a missing directory, nor while the settings ask.
     fn keep_audio_names(&mut self) {
         if self.audio_keeping.is_some() {
             // Which names are the kept ones is known only once that keeping has ended.
             self.audio_renewed = true;
             return;
         }
-        if self.missing || self.audio_names == self.kept_audio_names {
+        if self.missing || self.asks() || self.audio_names == self.kept_audio_names {
             return;
         }
         let names = self.audio_names.clone();

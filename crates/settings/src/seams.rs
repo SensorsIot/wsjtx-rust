@@ -90,6 +90,12 @@ pub trait StorageSeam {
     /// Whether a directory holds settings; absent: the dataDirectory. Where that cannot
     /// be told, the keeping that names the directory fails.
     fn holds_settings(&self, directory: Option<&str>) -> bool;
+    /// The absolute path of a directory, which the question for new settings names ('CL-005-24');
+    /// absent: the dataDirectory. A filler over no real directories has none, and then the
+    /// settings ask nothing.
+    fn absolute_path(&self, _directory: Option<&str>) -> Option<String> {
+        None
+    }
     /// A kept part as a directory holds it; absent: the dataDirectory.
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead;
     /// Begins a keeping; its end comes to ShackSettings::kept with the same identity. Until

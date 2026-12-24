@@ -20,11 +20,18 @@ byte log in the folder `Logs` in it. Every version of the program uses this fold
 own file stands. A settings directory named in the settings holds the settings and the shack log
 instead. Add or replace files in the data folder only while the program is ended.
 
+**"No settings found".** A start that finds no settings in its directory asks before it searches a
+radio, and nothing transmits until you answer. "Create new settings" writes them there and opens
+Settings: enter your callsign, your grid locator, your radio and the output power of your bands.
+"Use another directory" takes the path of a directory that exists; then stop the server and start it
+again. If you had settings before, stop the server, put their files back or name their directory,
+and create no new ones.
+
 **Files of a version that kept them beside the program.** Put the new program into the folder of the
 old one before you start it for the first time. While the data folder holds no settings and no
 shack log, a start copies those that stand beside the program there and leaves the originals as
-they are. A first start from an empty folder begins with an empty data folder, and once that holds
-a file, nothing is copied. A TLS file that `WSJT_RUST_TLS_CERT` or `WSJT_RUST_TLS_KEY` names
+they are. A first start from an empty folder copies nothing and asks for new settings, and once the
+data folder holds a file, nothing is copied. A TLS file that `WSJT_RUST_TLS_CERT` or `WSJT_RUST_TLS_KEY` names
 by a relative path is not copied: move it to the data folder yourself, or the program does not
 start.
 

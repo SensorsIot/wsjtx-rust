@@ -369,7 +369,7 @@ export function giveAct(fetch, station, name, features) {
 }
 
 /** The radios the operator chooses from: the GET of /shack/radio_list, when the ShackUI opens
- * Settings at radio ('CL-003-08').
+ * Settings ('CL-003-08').
  * @param {typeof fetch} fetch
  * @returns {Promise<object[]>} radio_list */
 export async function getRadioList(fetch) {

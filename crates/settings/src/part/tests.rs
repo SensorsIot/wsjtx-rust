@@ -6,7 +6,8 @@ use crate::audio::RadioPlace;
 use crate::country::AnswerBody;
 use crate::neighbours::HamlibRig;
 use crate::port::{
-    SaveShack, SelectContest, SelectionEnd, SettingChange, UpdateCountryFile, UpdateMostWanted,
+    CreateSettings, SaveShack, SelectContest, SelectionEnd, SettingChange, UpdateCountryFile,
+    UpdateMostWanted,
 };
 use crate::strategy::OperatingStrategy;
 use crate::values::{SavedPart, StationLetter};
@@ -24,6 +25,8 @@ struct World {
     radio_place: Option<RadioPlace>,
     /// Absent: NamedDirectory::NoneNamed.
     named: Option<NamedDirectory>,
+    /// The path of the directory without settings; absent: the settings ask nothing.
+    path: Option<String>,
 }
 
 #[derive(Clone)]
@@ -87,6 +90,10 @@ impl StorageSeam for Fake {
     }
     fn holds_settings(&self, _directory: Option<&str>) -> bool {
         !self.0.borrow().kept.is_empty()
+    }
+    fn absolute_path(&self, directory: Option<&str>) -> Option<String> {
+        let path = self.0.borrow().path.clone();
+        path.map(|path| directory.map_or(path, str::to_owned))
     }
     fn read(&self, _directory: Option<&str>, part: KeptPartKind) -> KeptRead {
         let world = self.0.borrow();
@@ -201,6 +208,60 @@ fn a_change_is_answered_once_it_is_kept_and_fails_when_it_cannot_be() {
     assert!(
         matches!(&answers[2].1, SettingsAnswer::Failed(f) if f.reason == SettingsFailure::StorageUnavailable && f.detail.is_none())
     );
+    assert!(!settings.saving());
+}
+
+#[test]
+fn while_the_settings_ask_the_requests_that_wait_are_taken_by_what_the_first_became() {
+    let create = || SettingsRequest::CreateSettings(CreateSettings);
+    let other = || {
+        let directory = Some("D:/other".to_owned());
+        save(vec![SettingChange::SettingsDirectory(directory)])
+    };
+    let failed = |answer: &SettingsAnswer, reason| matches!(answer, SettingsAnswer::Failed(f) if f.reason == reason);
+    let asking = || {
+        let (mut settings, world) = start(World {
+            path: Some("D:/data".into()),
+            ..World::default()
+        });
+        read_endpoints(&mut settings, &world, Vec::new());
+        assert_eq!(settings.values().settings_question, SettingsQuestion::Open);
+        (settings, world)
+    };
+
+    // The creation fails, so the next one tries again; the third finds the settings there.
+    let (mut settings, world) = asking();
+    for _ in 0..3 {
+        settings.request(UI, create());
+    }
+    settings.kept(last_keeping(&world), KeepOutcome::Failed);
+    assert_eq!(settings.values().settings_question, SettingsQuestion::Open);
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    assert_eq!(settings.values().question_directory, None);
+    assert_eq!(settings.values().revision, 1);
+    assert_eq!(world.borrow().keeps.len(), 2);
+    let answers = world.borrow().answers.clone();
+    assert!(failed(&answers[0].1, SettingsFailure::StorageUnavailable));
+    let taken = |(_, answer): &(_, SettingsAnswer)| matches!(answer, SettingsAnswer::Taken(_));
+    assert!(answers[1..].iter().all(taken) && answers.len() == 3);
+
+    // Another directory is named first, so the creation that waited writes nothing.
+    let (mut settings, world) = asking();
+    settings.request(UI, other());
+    settings.request(UI, create());
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    let values = settings.values();
+    assert_eq!(
+        values.settings_question,
+        SettingsQuestion::OtherDirectoryNamed
+    );
+    assert_eq!(values.question_directory.as_deref(), Some("D:/other"));
+    assert!(matches!(
+        &world.borrow().keeps[..],
+        [(_, KeepStep::DirectoryName { .. })]
+    ));
+    let last = world.borrow().answers.last().unwrap().1.clone();
+    assert!(failed(&last, SettingsFailure::SettingsNotCreated));
     assert!(!settings.saving());
 }
 

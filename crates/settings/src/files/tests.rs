@@ -337,6 +337,7 @@ fn with_a_journal_that_cannot_be_read_no_part_is_absent_and_nothing_is_kept() {
         before: Some(path_text(&before).unwrap()),
         aside: false,
         after: None,
+        written: None,
     }];
     let journal = Json::Object(vec![("changes".into(), changes.to_json())]);
     let open = files.data.join(OPEN_JOURNAL);
@@ -382,6 +383,7 @@ fn a_step_cut_off_anywhere_reads_as_before_it_and_is_put_back_by_the_next() {
             before: before.map(at),
             aside,
             after: after.map(at),
+            written: None,
         };
         let changes = vec![
             change(
@@ -541,12 +543,14 @@ fn a_step_cut_off_in_a_missing_directory_is_put_back_once_that_is_used_again() {
             before: Some(at("wanted_list.before-1.json")),
             aside: false,
             after: None,
+            written: None,
         },
         Change {
             file: at("country_file.txt"),
             before: None,
             aside: false,
             after: None,
+            written: None,
         },
     ];
     files.write_journal(OPEN_JOURNAL, &changes).unwrap();
@@ -605,6 +609,7 @@ fn a_file_that_cannot_be_put_back_blocks_its_own_change_alone() {
         before: Some(path_text(&before).unwrap()),
         aside: false,
         after: None,
+        written: None,
     };
     files.write_journal(OPEN_JOURNAL, &[change]).unwrap();
     fs::rename(&list, &before).unwrap();
@@ -781,6 +786,7 @@ fn an_unfinished_change_is_taken_over_as_the_files_before_it_and_the_record_of_t
         before: before.map(|name| path_text(&directory.join(name)).unwrap()),
         aside,
         after: None,
+        written: None,
     };
     let list = |directory: &Path| {
         let before = Some("wanted_list.before-1.json");
