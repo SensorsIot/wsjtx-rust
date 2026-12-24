@@ -1191,7 +1191,8 @@ package WsjtRustQSORequirements {
              The offset is the one TxOffsetChoice takes for it (forFreeSlot): the choice for a move
              ('CL-039-09'), in which a candidate counts only when its whole signal lies within one
              free slot (FreeSlotStatus::slots, 'CL-065-01'). So this choice never falls back to a
-             candidate on a decoded station and is never made by nearness.
+             candidate outside the free slots, whether a decoded station or its level keeps it out,
+             and is never made by nearness.
              While the QSO has an other station, the choice is clear of the signals of his newest
              period, as at the busy move ('CL-010-11'). During a CQ and without a QSO no clearance
              is kept.
@@ -1215,9 +1216,13 @@ package WsjtRustQSORequirements {
         enum def FreeSlotsGiven {
             enum severalFree {
                 doc /* Several free slots, the quietest not the nearest, and a quieter offset beside
-                       them that is not free. */
+                       them that is not free, since a decoded station is on it. */
             }
-            enum noneFree { doc /* A decoded station on each candidate. */ }
+            enum noneFree {
+                doc /* No free slot at all: on some candidates a decoded station, their level at
+                       most FreeSlotLimits::highestFreeLevelDb; on the others no decoded station,
+                       but a level above it. */
+            }
             enum onlyAtTxOffset {
                 doc /* A free slot only where the signal of the current Tx offset is. */
             }
@@ -1231,10 +1236,12 @@ package WsjtRustQSORequirements {
             }
         }
         in freeSlotsGiven : FreeSlotsGiven default FreeSlotsGiven::severalFree {
+            ref :> qso.freeSlotMovePort.moveToFreeSlot;
             ref :> qso.qsoReceivePort.freeSlotStatus; ref :> qso.messageToSendPort.txOffset;
             ref :> qso.messageToSendPort.setTxOffset; ref :> qso.freeSlotMovePort.noFreeSlot; }
         in qsoAtRequest : QSOAtRequest default QSOAtRequest::noQSO {
-            ref :> qso.aPrioriContext; ref :> qso.decodedMessagePort.decodedMessage; }
+            ref :> qso.startPort.callStation; ref :> qso.aPrioriContext;
+            ref :> qso.decodedMessagePort.decodedMessage; }
         in holdTxOn : Boolean default false { ref :> qso.settingsPort.holdTx; }
         in underAuto : Boolean default false { ref :> qso.autoOn; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
