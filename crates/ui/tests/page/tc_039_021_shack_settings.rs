@@ -572,13 +572,13 @@ fn each_kind_of_a_fault_shows_in_its_own_words() {
 #[test]
 fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
     const FIELDS: [&str; 3] = ["band", "mode", "gridsquare"];
-    let records = model_attribute("needs/Needs.sysml", "undisturbedRecords");
+    const RECORDS: usize = 50_000;
     let mut page = opened(shack_base());
-    let faults: Vec<ADIFault> = (1..=records)
+    let faults: Vec<ADIFault> = (1..=RECORDS)
         .flat_map(|n| FIELDS.map(|field| fault(ADIFaultKind::InvalidValue, n, field, None)))
         .collect();
     let count = faults.len();
-    let taken = import_taken([records, 0, 0], faults);
+    let taken = import_taken([RECORDS, 0, 0], faults);
     answer_with(&mut page, "log_import", &taken);
     import_a_file(&mut page);
     page.wait(
@@ -589,7 +589,7 @@ fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
         "the counts of the import",
     );
     page.settle();
-    assert_counts(&page.shown_text(&import_result()), &[records, count]);
+    assert_counts(&page.shown_text(&import_result()), &[RECORDS, count]);
     assert_eq!(page.count(&import_faults()), count, "every entry");
 
     // Compared in the page: the first entry that does not name its record and its field.
@@ -620,17 +620,6 @@ fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
             "entry {at} is covered or outside the window"
         );
     }
-}
-
-/// An Integer attribute of a file in docs/sysml/ that has one of this name.
-fn model_attribute(file: &str, name: &str) -> usize {
-    let path = format!("{}/../../docs/sysml/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let (_, value) = text
-        .split_once(&format!("attribute {name} : Integer = "))
-        .unwrap_or_else(|| panic!("{name} in {path}"));
-    let (value, _) = value.split_once(';').expect("the end of the value");
-    value.trim().parse().expect("an Integer")
 }
 
 // Proves: TC-039-021-N
