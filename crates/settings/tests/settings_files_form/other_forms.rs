@@ -1,8 +1,9 @@
 //! TC-022-014 'Kept settings of another version read and changed', verifying CL-005-21.
 //!
 //! crates/settings/tests/forms/ holds one set of files for each form number, never changed: form-1
-//! as the program wrote them before the form numbers (commit 15ba0585d), form-2 as it writes them
-//! now. Both hold the values of `json_files(0)`, a value for each a file can hold.
+//! as the program wrote them before the form numbers (commit 15ba0585d), form-2 as it wrote them
+//! before the highlights (commit b23c8f0eb), form-3 as it writes them now. Each holds the values of
+//! `json_files(0)`, a value for each a file of its form can hold: highlights in form-3 alone.
 
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
@@ -28,6 +29,20 @@ const JSON_FILES: [&str; 7] = [
     SMALL_FILE,
 ];
 
+/// The forms before the present one.
+const EARLIER_FORMS: std::ops::Range<i64> = 1..FORM_NUMBER;
+
+/// The first form whose files hold highlights (SettingsFiles).
+const FIRST_FORM_WITH_HIGHLIGHTS: i64 = 3;
+
+/// Whose highlights the settings have after reading the set of this form.
+fn highlights_of(form: i64) -> Highlights {
+    match form < FIRST_FORM_WITH_HIGHLIGHTS {
+        true => Highlights::Shipped,
+        false => Highlights::Held,
+    }
+}
+
 /// A file of the set of this form, as it stands in forms/.
 fn frozen(form: i64, file: &str) -> String {
     let path = format!(
@@ -40,16 +55,19 @@ fn frozen(form: i64, file: &str) -> String {
 /// A dataDirectory with the small file of a set, and the settingsDirectory it names with the
 /// others.
 struct Set {
+    form: i64,
     folder: TestFolder,
     data: PathBuf,
     settings: PathBuf,
 }
 
 impl Set {
-    fn empty() -> Self {
+    /// The place of a set of this form, without its files.
+    fn empty(form: i64) -> Self {
         let folder = TestFolder::new();
         let (data, settings) = (folder.join("data"), folder.join("settings"));
         Set {
+            form,
             folder,
             data,
             settings,
@@ -57,7 +75,7 @@ impl Set {
     }
 
     fn of_form(form: i64) -> Self {
-        let set = Set::empty();
+        let set = Set::empty(form);
         fs::create_dir(&set.data).unwrap();
         fs::create_dir(&set.settings).unwrap();
         for file in JSON_FILES.into_iter().chain([COUNTRY_FILE]) {
@@ -137,19 +155,19 @@ impl Set {
         v.unusable_saved.is_empty()
     }
 
-    /// Every value of the set is taken, whatever its form.
+    /// Every value of the set is taken, whatever its form, and what its form lacks as shipped.
     #[track_caller]
     fn assert_taken_whole(&self, bench: &Bench) {
         let v = bench.values();
         assert_eq!(v.settings_directory, Some(text_of(&self.settings)));
-        assert_files_taken(&v, 0);
+        assert_files_taken(&v, 0, highlights_of(self.form));
     }
-}
 
-/// The name of the copy of a file of form 1.
-fn copy_name(file: &str, n: u32) -> String {
-    let (stem, ending) = file.split_once('.').unwrap();
-    format!("{stem}.form-1-{n}.{ending}")
+    /// The name of the n-th copy of a file of the set.
+    fn copy_name(&self, file: &str, n: u32) -> String {
+        let (stem, ending) = file.split_once('.').unwrap();
+        format!("{stem}.form-{}-{n}.{ending}", self.form)
+    }
 }
 
 /// The operator's file is replaced only while no contest is selected.
@@ -171,11 +189,14 @@ fn files_of_the_present_form_are_taken_with_each_value_they_hold() {
 // Factor: keptForm=earlier
 // Proves: TC-022-014-P
 #[test]
-fn files_of_form_1_are_taken_with_each_value_they_hold_and_stay_as_they_are() {
-    let set = Set::of_form(1);
-    let files = set.files();
-    set.assert_taken_whole(&set.start());
-    assert_eq!(set.files(), files, "reading writes nothing");
+fn files_of_each_earlier_form_are_taken_with_each_value_they_hold_and_stay_as_they_are() {
+    for form in EARLIER_FORMS {
+        println!("form {form}");
+        let set = Set::of_form(form);
+        let files = set.files();
+        set.assert_taken_whole(&set.start());
+        assert_eq!(set.files(), files, "reading writes nothing");
+    }
 }
 
 // Factor: keptForm=newer
@@ -215,26 +236,30 @@ fn files_of_a_newer_form_cannot_be_used_and_are_left_as_they_are() {
 // Proves: TC-022-014-E
 #[test]
 fn first_change_of_each_file_leaves_its_copy_beside_it_and_writes_the_present_form() {
-    let set = Set::of_form(1);
-    let originals = set.files();
-    // Each file then holds the members of the present form, with the change and the other values.
-    change_every_part(set.start(), &set.settings, 0);
-    let copies_of = |files: &Files| {
-        let json = files.iter().filter(|(file, _)| file != COUNTRY_FILE);
-        let mut copies: Files = json
-            .map(|(file, bytes)| (copy_name(file, 1), bytes.clone()))
-            .collect();
-        copies.sort();
-        copies
-    };
-    assert_eq!(set.copies(), [vec![], copies_of(&originals[1])]);
+    for form in EARLIER_FORMS {
+        println!("form {form}");
+        let set = Set::of_form(form);
+        let originals = set.files();
+        // Each file then holds the members of the present form, with the change and the other
+        // values.
+        change_every_part(set.start(), &set.settings, 0, highlights_of(form));
+        let copies_of = |files: &Files| {
+            let json = files.iter().filter(|(file, _)| file != COUNTRY_FILE);
+            let mut copies: Files = json
+                .map(|(file, bytes)| (set.copy_name(file, 1), bytes.clone()))
+                .collect();
+            copies.sort();
+            copies
+        };
+        assert_eq!(set.copies(), [vec![], copies_of(&originals[1])]);
 
-    let other = set.folder.join("other");
-    assert_taken(&set.start().save(vec![to_directory(&other)]));
-    let small = format!("{{\"settings_directory\":{}}}", quoted(&text_of(&other)));
-    let small = Json::read(&in_present_form(&small));
-    assert_eq!(read_json(&set.data, SMALL_FILE), small);
-    assert_eq!(set.copies(), originals.each_ref().map(copies_of));
+        let other = set.folder.join("other");
+        assert_taken(&set.start().save(vec![to_directory(&other)]));
+        let small = format!("{{\"settings_directory\":{}}}", quoted(&text_of(&other)));
+        let small = Json::read(&in_present_form(&small));
+        assert_eq!(read_json(&set.data, SMALL_FILE), small);
+        assert_eq!(set.copies(), originals.each_ref().map(copies_of));
+    }
 }
 
 // Factor: keptForm=earlier, changeAfter=secondChange
@@ -248,7 +273,7 @@ fn second_change_of_each_file_makes_no_further_copy_in_the_run_and_after_it() {
         select_none_for(&mut bench, file);
         assert_taken(&set.change(&mut bench, file, 4));
         let copies = set.copies();
-        let copy = fs::read(set.directory_of(file).join(copy_name(file, 1))).unwrap();
+        let copy = fs::read(set.directory_of(file).join(set.copy_name(file, 1))).unwrap();
         assert_eq!(copy, original, "{file}");
 
         let changed = set.text(file);
@@ -284,7 +309,7 @@ fn change_whose_copy_cannot_be_kept_fails_and_leaves_the_file_and_no_copy() {
         drop(held);
 
         assert_taken(&set.change(&mut bench, file, 5));
-        let copy = set.directory_of(file).join(copy_name(file, 1));
+        let copy = set.directory_of(file).join(set.copy_name(file, 1));
         assert!(copy.is_file(), "{file}: the next change keeps it");
     }
 }
@@ -379,20 +404,25 @@ fn form_number_above_the_present_or_no_integer_from_1_makes_each_file_unusable()
     }
 }
 
-// Factor: keptForm=earlier by the lowest number, and present by the highest
+// Factor: keptForm=earlier by the lowest and the highest number, and present by the next
 // Proves: TC-022-014-E
 #[test]
-fn form_number_1_is_an_earlier_form_and_the_present_one_leaves_no_copy() {
+fn form_numbers_from_1_are_of_an_earlier_form_and_the_present_one_leaves_no_copy() {
     for file in JSON_FILES {
-        for (form, copies) in [(1, 1), (FORM_NUMBER, 0)] {
-            let set = Set::of_form(FORM_NUMBER);
+        for (form, copies) in [(1, 1), (FORM_NUMBER - 1, 1), (FORM_NUMBER, 0)] {
+            let set = Set::of_form(form);
             number(&set, file, &form.to_string());
             let mut bench = set.start();
             set.assert_taken_whole(&bench);
             select_none_for(&mut bench, file);
             assert_taken(&set.change(&mut bench, file, 4));
-            let found: Vec<String> = set.copies().concat().into_iter().map(|(n, _)| n).collect();
-            let expected: Vec<String> = (1..=copies).map(|n| copy_name(file, n)).collect();
+            // Some of these change shackSettings too, whose file then has a copy of its own.
+            let (stem, _) = file.split_once('.').unwrap();
+            let names = set.copies().concat().into_iter().map(|(name, _)| name);
+            let found: Vec<String> = names
+                .filter(|name| name.starts_with(&format!("{stem}.")))
+                .collect();
+            let expected: Vec<String> = (1..=copies).map(|n| set.copy_name(file, n)).collect();
             assert_eq!(found, expected, "{file} of form {form}");
         }
     }
@@ -408,12 +438,12 @@ fn taking_a_file_of_form_1_away_leaves_its_copy() {
     let mut bench = set.start();
     assert_taken(&bench.use_shipped());
     assert!(!set.path(CONTEST_FILE).exists());
-    let copy = fs::read(set.settings.join(copy_name(CONTEST_FILE, 1))).unwrap();
+    let copy = fs::read(set.settings.join(set.copy_name(CONTEST_FILE, 1))).unwrap();
     assert_eq!(copy, contests);
 
     assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(None)]));
     assert!(!set.path(SMALL_FILE).exists());
-    let copy = fs::read(set.data.join(copy_name(SMALL_FILE, 1))).unwrap();
+    let copy = fs::read(set.data.join(set.copy_name(SMALL_FILE, 1))).unwrap();
     assert_eq!(copy, small);
 }
 
@@ -424,7 +454,7 @@ fn copy_takes_the_first_free_number_and_no_others_place() {
     for (taken, free) in [(vec![1], 2), (vec![2], 1), (vec![1, 2, 4], 3)] {
         let set = Set::of_form(1);
         let original = set.text(WANTED_LIST);
-        let copy = |n: u32| set.settings.join(copy_name(WANTED_LIST, n));
+        let copy = |n: u32| set.settings.join(set.copy_name(WANTED_LIST, n));
         for n in &taken {
             fs::write(copy(*n), format!("the {n}. one")).unwrap();
         }
@@ -473,7 +503,7 @@ fn change_that_fails_after_a_copy_was_made_leaves_none() {
     drop(held);
     assert_taken(&bench.save(changes));
     let found: Vec<String> = set.copies().concat().into_iter().map(|(n, _)| n).collect();
-    let expected = [SMALL_FILE, SHACK_SETTINGS].map(|file| copy_name(file, 1));
+    let expected = [SMALL_FILE, SHACK_SETTINGS].map(|file| set.copy_name(file, 1));
     assert_eq!(found, expected, "the next change still owes them");
 }
 
@@ -485,12 +515,14 @@ fn copy_of_an_unfinished_change_goes_when_its_files_are_put_back() {
     let list = set.path(WANTED_LIST);
     let original = set.text(WANTED_LIST);
     let unfinished = Changed {
-        before: Some(set.settings.join(copy_name(WANTED_LIST, 1))),
+        before: Some(set.settings.join(set.copy_name(WANTED_LIST, 1))),
         aside: true,
         ..Changed::added(&list)
     };
     write_record(&set.data, std::slice::from_ref(&unfinished));
-    unfinished.done_with(r#"{"form_number":2,"wanted_list":[],"wanted_list_revision":5}"#);
+    unfinished.done_with(&in_present_form(
+        r#"{"wanted_list":[],"wanted_list_revision":5}"#,
+    ));
     assert_eq!(unfinished.after, Some(beside(&list, "after-1")));
 
     let mut bench = set.start();
@@ -501,10 +533,10 @@ fn copy_of_an_unfinished_change_goes_when_its_files_are_put_back() {
         let copies = set.copies().concat();
         copies.into_iter().map(|(name, _)| name).collect()
     };
-    assert_eq!(names(&set), [copy_name(SHACK_SETTINGS, 1)]);
+    assert_eq!(names(&set), [set.copy_name(SHACK_SETTINGS, 1)]);
 
     assert_taken(&set.change(&mut bench, WANTED_LIST, 4));
-    let both = [SHACK_SETTINGS, WANTED_LIST].map(|file| copy_name(file, 1));
+    let both = [SHACK_SETTINGS, WANTED_LIST].map(|file| set.copy_name(file, 1));
     assert_eq!(names(&set), both, "its own first change makes it");
     let copy = fs::read_to_string(set.settings.join(&both[1])).unwrap();
     assert_eq!(copy, original);
@@ -559,7 +591,7 @@ fn keep_the_values(set: &Set) {
 // Proves: TC-022-014-E
 #[test]
 fn newest_set_written_again_is_the_same_byte_for_byte() {
-    let set = Set::empty();
+    let set = Set::empty(FORM_NUMBER);
     keep_the_values(&set);
     for file in JSON_FILES.into_iter().chain([COUNTRY_FILE]) {
         let written = set.text(file);

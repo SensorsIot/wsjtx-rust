@@ -233,6 +233,98 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
     (format!("[{}]", texts.join(",")), values)
 }
 
+/// Whose highlights the settings have after reading the files: those the files hold, or, of files
+/// without any, the shipped ones of each object's kind (SettingsFiles).
+#[derive(Clone, Copy, PartialEq)]
+enum Highlights {
+    Held,
+    Shipped,
+}
+
+impl Highlights {
+    fn strategies(self) -> Vec<OperatingStrategy> {
+        let mut strategies = strategies().1;
+        if self == Highlights::Shipped {
+            for strategy in &mut strategies {
+                strategy.highlights = shipped_strategy_highlights();
+            }
+        }
+        strategies
+    }
+
+    fn contests(self) -> Vec<Contest> {
+        let mut contests = contests().1;
+        if self == Highlights::Shipped {
+            for contest in &mut contests {
+                contest.highlights = shipped_contest_highlights();
+            }
+        }
+        contests
+    }
+
+    fn shack_settings(self, i: usize) -> KeptShackSettings {
+        let mut shack = shack_settings(i).1;
+        if self == Highlights::Shipped {
+            for record in &mut shack.station_records {
+                record.selected_strategy.highlights = shipped_strategy_highlights();
+            }
+            for contest in &mut shack.contest_keys {
+                contest.keys.highlights = shipped_contest_highlights();
+            }
+        }
+        shack
+    }
+
+    /// The files of `json_files(i)` as the present form writes them with these highlights.
+    fn json_files(self, i: usize) -> [(&'static str, Json); 6] {
+        json_files(i).map(|(file, text)| {
+            let mut json = Json::read(&text);
+            if self == Highlights::Shipped {
+                ship_highlights(&mut json, false);
+            }
+            (file, json)
+        })
+    }
+}
+
+/// Puts the shipped highlights in the place of every list of them in this value, those of a
+/// contest below the member of the contests or of contestKeys.
+fn ship_highlights(json: &mut Json, of_contest: bool) {
+    match json {
+        Json::Object(members) => {
+            for (name, value) in members {
+                match name.as_str() {
+                    "highlights" if of_contest => *value = as_json(&shipped_contest_highlights()),
+                    "highlights" => *value = as_json(&shipped_strategy_highlights()),
+                    "contests" | "contest_keys" => ship_highlights(value, true),
+                    _ => ship_highlights(value, of_contest),
+                }
+            }
+        }
+        Json::Array(values) => {
+            for value in values {
+                ship_highlights(value, of_contest);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Highlights as a file writes them.
+fn as_json(highlights: &[HighlightEntry]) -> Json {
+    let entries = highlights.iter().map(|entry| {
+        let mut classes = HIGHLIGHT_CLASSES.iter();
+        let class = classes.find(|(_, class)| *class == entry.highlight_class);
+        let members = [
+            ("highlight_class", Json::text(class.expect("its name").0)),
+            ("on", Json::Bool(entry.on)),
+            ("background", Json::text(&entry.background)),
+        ];
+        Json::Object(members.map(|(name, v)| (name.to_string(), v)).into())
+    });
+    Json::Array(entries.collect())
+}
+
 /// An operating strategy with its i-th literals: 0 with every feature present.
 fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
     let (scope, scope_value) = nth(&SCOPES, i);
@@ -854,20 +946,20 @@ fn files_of_the_form_are_taken_whole_with_every_literal() {
     for i in 0..3 {
         let folder = TestFolder::new();
         write_files(folder.path(), i);
-        assert_files_taken(&start(folder.path()).values(), i);
+        assert_files_taken(&start(folder.path()).values(), i, Highlights::Held);
     }
 }
 
-/// Every value of the files of `write_files(directory, i)` is taken.
+/// Every value of the files of `write_files(directory, i)` is taken, with these highlights.
 #[track_caller]
-fn assert_files_taken(v: &SettingsValues, i: usize) {
+fn assert_files_taken(v: &SettingsValues, i: usize, highlights: Highlights) {
     assert_eq!(v.unusable_saved, vec![]);
-    let (_, mut shack) = shack_settings(i);
+    let mut shack = highlights.shack_settings(i);
     // contestKeys is no value of settingsPort; `change_every_part` reads it from its file.
     shack.contest_keys = Vec::new();
     assert_eq!(kept_from(v), shack);
 
-    let (_, saved) = strategies();
+    let saved = highlights.strategies();
     let mut expected = builtin_operating_strategies();
     expected[4] = saved[0].clone();
     expected.extend_from_slice(&saved[1..]);
@@ -878,7 +970,7 @@ fn assert_files_taken(v: &SettingsValues, i: usize) {
     assert_eq!(v.wanted_list_revision, 4);
     assert_eq!(v.most_wanted_list_in_use, Some(most_wanted_list()));
 
-    assert_eq!(v.contests, contests().1);
+    assert_eq!(v.contests, highlights.contests());
     assert_eq!(v.country_file_status.source, CountryFileSource::Fetched);
     assert_eq!(v.country_file_status.version.as_deref(), Some(CTY_VERSION));
     let labels: Vec<&str> = v.audio_endpoints.iter().map(|e| e.label.as_str()).collect();
@@ -888,13 +980,14 @@ fn assert_files_taken(v: &SettingsValues, i: usize) {
 /// The members of the contest selected, present together ('contestMoment').
 const CONTEST_MEMBERS: [&str; 2] = ["selected_contest", "contest_selected_at"];
 
-/// Changes every part of a start over the files of `write_files(directory, i)`: each file then
-/// holds the members of the form and no other, and the next start takes them.
-fn change_every_part(mut bench: Bench, directory: &Path, i: usize) {
-    let files = json_files(i);
+/// Changes every part of a start over the files of `write_files(directory, i)`, taken with these
+/// highlights: each file then holds the members of the form and no other, and the next start takes
+/// them.
+fn change_every_part(mut bench: Bench, directory: &Path, i: usize, highlights: Highlights) {
+    let files = highlights.json_files(i);
     let expected = |file: &str, changes: &[(&str, Json)]| {
-        let (_, text) = files.iter().find(|(name, _)| *name == file).unwrap();
-        let mut json = Json::read(text);
+        let (_, json) = files.iter().find(|(name, _)| *name == file).unwrap();
+        let mut json = json.clone();
         for (member, value) in changes {
             *json.at(&[member]) = value.clone();
         }
@@ -910,7 +1003,7 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize) {
     assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
 
     let saved = expected(OPERATING_STRATEGIES, &[("strategies_revision", number(7))]);
-    let (_, own) = strategies();
+    let own = highlights.strategies();
     assert_taken(&bench.update_strategy("Mine 1", own[1].clone()));
     assert_eq!(read_json(directory, OPERATING_STRATEGIES), saved);
 
@@ -937,7 +1030,7 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize) {
     assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
 
     let file = expected(CONTEST_FILE, &[]);
-    assert_taken(&bench.replace_contests(contests().1));
+    assert_taken(&bench.replace_contests(highlights.contests()));
     assert_eq!(read_json(directory, CONTEST_FILE), file);
 
     assert_taken(&bench.fetch_country_file(Some(200), Some(CTY_TEXT.as_bytes())));
@@ -976,7 +1069,8 @@ fn change_keeps_its_part_in_the_form_and_the_next_start_takes_it() {
     for i in 0..3 {
         let folder = TestFolder::new();
         write_files(folder.path(), i);
-        change_every_part(start(folder.path()), folder.path(), i);
+        let bench = start(folder.path());
+        change_every_part(bench, folder.path(), i, Highlights::Held);
     }
 }
 
@@ -1021,7 +1115,7 @@ fn member_the_form_does_not_name_is_passed_over_in_every_object_and_gone_when_ne
     let v = bench.values();
     assert_eq!(v.unusable_saved, vec![]);
     assert_eq!(v, start(&plain).values());
-    change_every_part(bench, &more, 0);
+    change_every_part(bench, &more, 0, Highlights::Held);
 }
 
 /// shack_settings.json as a first start keeps it with a change.

@@ -84,7 +84,7 @@ fn put_settings_of(directory: &Path, callsign: &str) {
     put_settings(directory, settings);
     let file = directory.join(SHACK_SETTINGS);
     let text = fs::read_to_string(&file).expect("the settings of the test");
-    let form_1 = text.replace(r#""form_number":2,"#, "");
+    let form_1 = text.replace(r#""form_number":3,"#, "");
     assert_ne!(form_1, text, "{text}");
     fs::write(&file, form_1).expect("a file of the test");
 }
