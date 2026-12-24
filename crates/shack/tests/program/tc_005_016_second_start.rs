@@ -50,7 +50,7 @@ fn not_listening_yet(start: &mut Start) -> TestProgram {
     program
 }
 
-/// A shack that has ended and no longer listens, and holds the PC until its radio thread is released.
+/// A shack that has ended and does not listen, and holds the PC until its radio thread is released.
 #[track_caller]
 fn ended_and_holding(start: &Start) -> TestProgram {
     let program = TestProgram::start(start);

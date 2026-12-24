@@ -95,8 +95,8 @@ pub trait OtherShackSeam {
     fn claim(&mut self) -> bool;
     /// The origin under which the shack that holds the PC listens now; none while it gives none.
     fn origin(&self) -> Option<String>;
-    /// This shack, which holds the PC, listens under `origin` from now on; none: it no longer
-    /// listens. An origin given ends with the process at the latest, however it ends.
+    /// This shack, which holds the PC, listens under `origin` from now on; none: it does not
+    /// listen. An origin given ends with the process at the latest, however it ends.
     fn give_origin(&mut self, origin: Option<&str>);
 }
 

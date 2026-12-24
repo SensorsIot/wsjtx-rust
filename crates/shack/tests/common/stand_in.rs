@@ -235,7 +235,7 @@ impl Host {
         }
     }
 
-    /// Nobody reads its standard output and error any more.
+    /// From here on nobody reads its standard output and error.
     pub fn without_reader(&mut self) {
         self.child.stdout = None;
         self.child.stderr = None;
@@ -257,7 +257,7 @@ impl Host {
     }
 
     /// `end`, and what it wrote, read to its end as by whoever redirected it: this returns only once
-    /// no program holds that output any more, a stand-in the host handed it on to among them.
+    /// no program holds that output, a stand-in the host handed it on to among them.
     #[track_caller]
     pub fn written(&mut self) -> Written {
         self.end();
