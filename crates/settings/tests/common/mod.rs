@@ -162,6 +162,9 @@ pub struct StorageState {
     pub steps: Vec<KeepStep>,
     /// The outcome of the keepings the bench ends.
     pub outcome: Option<KeepOutcome>,
+    /// The directories have absolute paths, so that a start without settings asks ('CL-005-24').
+    /// Without them it asks nothing, for the tests whose promise is not about the question.
+    pub has_paths: bool,
 }
 
 impl StorageState {
@@ -228,6 +231,14 @@ impl StorageState {
                     self.put(directory.as_deref(), part.clone());
                 }
             }
+            KeepStep::NewSettings {
+                directory,
+                shack_settings,
+            } => {
+                let part = KeptPart::ShackSettings(shack_settings.clone());
+                self.put(directory.as_deref(), part);
+            }
+            KeepStep::DirectoryName { directory } => self.named_directory = directory.clone(),
         }
     }
 }
@@ -245,6 +256,9 @@ pub fn kind_of(part: &KeptPart) -> KeptPartKind {
 }
 
 pub struct FakeStorage(pub Rc<RefCell<StorageState>>);
+
+/// The path of the dataDirectory of a FakeStorage with paths.
+pub const FAKE_DATA_DIRECTORY: &str = "C:\\test\\wsjt-rust";
 
 impl StorageSeam for FakeStorage {
     /// A small file that can be used, or none, and a directory that is there: the tests over
@@ -265,6 +279,10 @@ impl StorageSeam for FakeStorage {
             .parts
             .iter()
             .any(|((d, _), read)| *d == dir && *read != KeptRead::Absent)
+    }
+    fn absolute_path(&self, directory: Option<&str>) -> Option<String> {
+        let path = directory.unwrap_or(FAKE_DATA_DIRECTORY);
+        self.0.borrow().has_paths.then(|| path.to_string())
     }
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
         self.0.borrow().get(directory, part)
@@ -341,12 +359,23 @@ pub struct Bench {
 const KEEPING_HANGS: Duration = Duration::from_secs(60);
 
 impl Bench {
-    /// The first start of the shack: nothing kept.
+    /// The first start of the shack: nothing kept, and no question asked, since the FakeStorage
+    /// has no paths ('StorageState::has_paths').
     pub fn new() -> Self {
         Self::start(
             Setup::default(),
             Rc::new(RefCell::new(StorageState::default())),
         )
+    }
+
+    /// The first start of the shack as the operator meets it: nothing kept, and the settings ask
+    /// ('CL-005-24').
+    pub fn asking() -> Self {
+        let storage = StorageState {
+            has_paths: true,
+            ..StorageState::default()
+        };
+        Self::start(Setup::default(), Rc::new(RefCell::new(storage)))
     }
 
     pub fn with(setup: Setup) -> Self {

@@ -212,10 +212,17 @@ fn started_and_held(start: &mut Start) -> TestProgram {
     program
 }
 
-/// The held program goes on until it is in service.
+/// The held program goes on until it is in service; where the settings ask, for want of any
+/// ('CL-005-24'), the operator creates them.
 #[track_caller]
 fn goes_on(program: &TestProgram) {
     program.pace.release(ShackThread::Shack);
+    program.run_until("the start over", |p| p.life() != ShackLife::Startup);
+    if program.life() == ShackLife::AwaitingSettings {
+        program.wait_asking();
+        let answer = program.create_settings();
+        assert!(taken(&answer), "the settings created: {answer:?}");
+    }
     program.wait_in_service();
 }
 
@@ -390,8 +397,14 @@ fn takes_everything_over(start: &mut Start, more: &[(&str, &str)]) {
 fn without_a_file_anywhere_the_shack_starts_empty() {
     let folder = TestFolder::new();
     let mut start = new_start(&folder);
-    let (program, data) = in_service(&mut start);
-    assert_eq!(data, only_logs());
+    let program = started_and_held(&mut start);
+    assert_eq!(tree(&start.data_directory), only_logs());
+    program.pace.release(ShackThread::Shack);
+    let asked = program.wait_asking();
+    assert_eq!(Some(asked.as_str()), start.data_directory.to_str());
+    let answer = program.create_settings();
+    assert!(taken(&answer), "{answer:?}");
+    program.wait_in_service();
     started_empty(&program);
     assert!(tree(&start.program_directory).is_empty());
 }
@@ -448,6 +461,21 @@ fn files_of_an_unfinished_change_are_taken_over_as_before_it() {
     assert_eq!(tree(&program_directory), earlier, "unchanged");
 }
 
+/// The settings before the change are not in their place yet, and what the change wrote is lost
+/// nowhere: it stands there still or is kept aside ('CL-005-02').
+#[track_caller]
+fn assert_not_put_back(settings: &Path) {
+    let before = fs::read(beside(settings, "before-1")).expect("the settings before the change");
+    assert_ne!(fs::read(settings).ok(), Some(before), "not put back yet");
+    let there = tree(settings.parent().expect("its directory"));
+    let unfinished = settings_text(UNFINISHED);
+    assert!(
+        there.values().any(|bytes| bytes == unfinished.as_bytes()),
+        "what the change wrote is kept: {:?}",
+        there.keys()
+    );
+}
+
 /// The settings stand in a directory elsewhere, which the small file of this directory names, and
 /// a change there ended in the middle, its record in this directory. The directory elsewhere.
 fn unfinished_elsewhere(directory: &Path) -> PathBuf {
@@ -477,11 +505,7 @@ fn settings_elsewhere_count_as_before_an_unfinished_change_at_this_start_and_the
     assert_eq!(data[SMALL_FILE], earlier[SMALL_FILE]);
     assert_eq!(callsign(&program), EARLIER);
     program.close();
-    assert_eq!(
-        fs::read_to_string(&settings).expect("the settings there"),
-        settings_text(UNFINISHED),
-        "not put back yet"
-    );
+    assert_not_put_back(&settings);
     assert!(!elsewhere.join(LEFT_RECORD).exists() && !elsewhere.join(OPEN_RECORD).exists());
 
     let (program, _) = in_service(&mut start);
@@ -853,10 +877,7 @@ fn an_unfinished_change_in_a_program_directory_the_small_file_names_is_put_back_
     want_callsign(&program, "Q7ABC");
     assert!(directory.join(WANTED_LIST).is_file(), "kept there");
     assert!(!directory.join(CONTEST_FILE).exists(), "this one put back");
-    assert_eq!(
-        fs::read_to_string(&settings).unwrap(),
-        settings_text(UNFINISHED)
-    );
+    assert_not_put_back(&settings);
     drop(held);
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");

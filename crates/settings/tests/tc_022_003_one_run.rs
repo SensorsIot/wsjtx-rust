@@ -255,8 +255,10 @@ fn first_start_gives_wsjtx_default_working_frequencies() {
 // Proves: TC-022-003-E
 #[test]
 fn shack_id_drawn_at_the_first_start_is_kept_from_run_to_run() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::asking();
     let id = bench.values().shack_id;
+    assert_taken(&files::create_settings(&mut bench));
+    assert_eq!(bench.restart().values().shack_id, id, "kept with the new");
     assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
     assert_eq!(bench.restart().values().shack_id, id);
 }
@@ -582,7 +584,7 @@ fn named_directory_without_settings_counts_as_never_kept() {
 // Proves: TC-022-003-P
 #[test]
 fn kept_station_record_is_taken_with_the_shack_settings() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::start(Setup::default(), storage_with_shack(|_| ()));
     let mut r = record("C");
     r.tx_power = Some("50 W".into());
     assert_taken(&bench.ask(

@@ -362,11 +362,14 @@ fn with_a_journal_that_cannot_be_read_no_part_is_absent_and_nothing_is_kept() {
 }
 
 /// A run that ends after any number of the step's renamings: the next start finds everything
-/// as it was, and its first keeping puts the files back.
+/// as it was, and its first keeping puts the files back. What it takes out of its place is kept
+/// aside, but the last names ('CL-005-02'); so it is with the journal of an earlier version, which
+/// does not have the texts.
 #[test]
 fn a_step_cut_off_anywhere_reads_as_before_it_and_is_put_back_by_the_next() {
-    for renamings in 0..=5 {
-        let folder = Folder::new(&format!("cut-{renamings}"));
+    for (renamings, has_texts) in (0..=5).flat_map(|n| [(n, true), (n, false)]) {
+        let row = format!("{renamings}, the texts in the journal: {has_texts}");
+        let folder = Folder::new(&format!("cut-{renamings}-{has_texts}"));
         let mut files = folder.files();
         files
             .keep(KeepStep::Parts {
@@ -385,7 +388,7 @@ fn a_step_cut_off_anywhere_reads_as_before_it_and_is_put_back_by_the_next() {
             after: after.map(at),
             written: None,
         };
-        let changes = vec![
+        let mut changes = vec![
             change(
                 "wanted_list.json",
                 Some("wanted_list.before-1.json"),
@@ -406,12 +409,10 @@ fn a_step_cut_off_anywhere_reads_as_before_it_and_is_put_back_by_the_next() {
             ),
         ];
         let parts = [wanted_list("B1B"), names("b"), country("new")];
-        for (change, part) in changes.iter().zip(&parts) {
-            write_durably(
-                Path::new(change.after.as_ref().unwrap()),
-                &kept_form::text_of(part),
-            )
-            .unwrap();
+        for (change, part) in changes.iter_mut().zip(&parts) {
+            let text = kept_form::text_of(part);
+            write_durably(Path::new(change.after.as_ref().unwrap()), &text).unwrap();
+            change.written = has_texts.then_some(text);
         }
         let journal = Json::Object(vec![("changes".into(), changes.to_json())]);
         write_durably(&files.data.join(OPEN_JOURNAL), &journal.text()).unwrap();
@@ -430,7 +431,7 @@ fn a_step_cut_off_anywhere_reads_as_before_it_and_is_put_back_by_the_next() {
             assert_eq!(
                 read(KeptPartKind::WantedList),
                 read_back(wanted_list("A1A")),
-                "{renamings}"
+                "{row}"
             );
             assert_eq!(read(KeptPartKind::CountryFile), read_back(country("old")));
             assert_eq!(read(KeptPartKind::AudioLastNames), KeptRead::Absent);
@@ -440,11 +441,21 @@ fn a_step_cut_off_anywhere_reads_as_before_it_and_is_put_back_by_the_next() {
         next.keep(keep_parts(Some(&folder.path("other")), Vec::new()))
             .unwrap();
         check(&mut next);
-        assert_eq!(
-            listed(&files.data),
-            ["country_file.txt", "wanted_list.json"],
-            "{renamings}"
-        );
+        let (aside, in_place): (Vec<String>, Vec<String>) = listed(&files.data)
+            .into_iter()
+            .partition(|name| name.contains(".aside-"));
+        assert_eq!(in_place, ["country_file.txt", "wanted_list.json"], "{row}");
+        // The step's own texts that stood in their places: the wanted list's from its second
+        // renaming on, the country file's after the last.
+        let mut taken_out = Vec::new();
+        if renamings == 5 {
+            taken_out.push(kept_form::text_of(&parts[2]));
+        }
+        if renamings >= 2 {
+            taken_out.push(kept_form::text_of(&parts[0]));
+        }
+        let aside: Vec<String> = aside.iter().map(|n| text_in(&files.data, n)).collect();
+        assert_eq!(aside, taken_out, "{row}");
     }
 }
 
@@ -542,15 +553,15 @@ fn a_step_cut_off_in_a_missing_directory_is_put_back_once_that_is_used_again() {
             file: at("wanted_list.json"),
             before: Some(at("wanted_list.before-1.json")),
             aside: false,
-            after: None,
-            written: None,
+            after: Some(at("wanted_list.after-1.json")),
+            written: Some("new".into()),
         },
         Change {
             file: at("country_file.txt"),
             before: None,
             aside: false,
-            after: None,
-            written: None,
+            after: Some(at("country_file.after-1.txt")),
+            written: Some("new".into()),
         },
     ];
     files.write_journal(OPEN_JOURNAL, &changes).unwrap();
@@ -585,7 +596,12 @@ fn a_step_cut_off_in_a_missing_directory_is_put_back_once_that_is_used_again() {
     check();
     assert_eq!(
         listed(Path::new(&named)),
-        ["audio_last_names.json", "wanted_list.json"]
+        [
+            "audio_last_names.json",
+            "country_file.aside-1.txt",
+            "wanted_list.json"
+        ],
+        "what the step wrote is kept aside"
     );
     assert_eq!(listed(&files.data), [DIRECTORY_FILE, "wanted_list.json"]);
 }
@@ -785,8 +801,8 @@ fn an_unfinished_change_is_taken_over_as_the_files_before_it_and_the_record_of_t
         file: path_text(&directory.join(file)).unwrap(),
         before: before.map(|name| path_text(&directory.join(name)).unwrap()),
         aside,
-        after: None,
-        written: None,
+        after: Some(path_text(&directory.join(format!("{file}.after"))).unwrap()),
+        written: Some("x".into()),
     };
     let list = |directory: &Path| {
         let before = Some("wanted_list.before-1.json");

@@ -52,8 +52,8 @@ use wsjt_rust_radiocontroller::{
     SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_settings::{
-    Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
-    SettingsRefusal, SettingsRefused,
+    Activity, Contest, CreateEntry, CreateSettings, OperatingStrategy, SelectContest,
+    SettingsCollection, SettingsQuestion, SettingsRefusal, SettingsRefused,
 };
 use wsjt_rust_settings::{
     AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
@@ -1689,7 +1689,9 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
 
 /// The product's settings files in the dataDirectory. A read of shackSettings has the
 /// test's listener port; where the directory holds none, or none that can be used, the settings of
-/// `first_settings`, so that no test listens on the product's own port. A keeping's end waits while the test holds it, and `ends_held` counts each end that waited so.
+/// `first_settings`, so that no test listens on the product's own port. The settings ask then all
+/// the same ('CL-005-24'), and a CreateSettings keeps those. A keeping's end waits while the test
+/// holds it, and `ends_held` counts each end that waited so.
 pub struct TestStorage {
     files: FileStorage,
     web_bind: String,
@@ -1760,6 +1762,10 @@ impl StorageSeam for TestStorage {
 
     fn holds_settings(&self, directory: Option<&str>) -> bool {
         self.files.holds_settings(directory)
+    }
+
+    fn absolute_path(&self, directory: Option<&str>) -> Option<String> {
+        self.files.absolute_path(directory)
     }
 
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
@@ -1880,6 +1886,23 @@ impl Start {
             tls: None,
             edge_missing: None,
             product_session: false,
+        }
+    }
+
+    /// The dataDirectory holds the settings of `first_settings`, so that the settings ask nothing
+    /// ('CL-005-24') and the shack comes into service by itself.
+    pub fn with_settings(self) -> Start {
+        self.settings_there();
+        self
+    }
+
+    /// The same where the directory holds no settings yet.
+    fn settings_there(&self) {
+        let (ends, _) = mpsc::channel();
+        let files = FileStorage::new(self.data_directory.clone(), ends);
+        if !files.holds_settings(None) {
+            let first = first_settings("127.0.0.1:8080".into());
+            put_settings(&self.data_directory, first);
         }
     }
 }
@@ -2124,12 +2147,26 @@ impl TestProgram {
         }
     }
 
-    /// Starts the program, names the radio and waits until every station it offers is active.
+    /// Starts the program over settings, those of `first_settings` where there are none, names the
+    /// radio and waits until every station it offers is active.
     pub fn start_active(start: &Start) -> TestProgram {
+        start.settings_there();
         let program = Self::start(start);
         program.wait_in_service();
         program.name_radio();
         program.wait_stations_active();
+        program
+    }
+
+    /// Starts the program over a directory without settings, whose question the operator answers
+    /// with new ones, and waits until it is in service.
+    #[track_caller]
+    pub fn start_new(start: &Start) -> TestProgram {
+        let program = Self::start(start);
+        program.wait_asking();
+        let answer = program.create_settings();
+        assert!(taken(&answer), "the settings created: {answer:?}");
+        program.wait_in_service();
         program
     }
 
@@ -2463,12 +2500,44 @@ impl TestProgram {
         }
     }
 
-    /// Waits until the shack is in service; fails at once where its start was refused.
+    /// Waits until the shack awaits its settings, and gives the directory it asks for.
+    #[track_caller]
+    pub fn wait_asking(&self) -> String {
+        self.run_until("the shack awaiting its settings", |p| {
+            p.life() == ShackLife::AwaitingSettings
+        });
+        assert_eq!(self.settings_question(), Some(SettingsQuestion::Open));
+        match self.shack_value(ShackValueName::QuestionDirectory) {
+            Some(ShackValue::QuestionDirectory(Some(directory))) => directory,
+            other => panic!("questionDirectory given: {other:?}"),
+        }
+    }
+
+    /// What the settings ask, as the ShackUI has it.
+    pub fn settings_question(&self) -> Option<SettingsQuestion> {
+        match self.shack_value(ShackValueName::SettingsQuestion) {
+            Some(ShackValue::SettingsQuestion(question)) => Some(question),
+            _ => None,
+        }
+    }
+
+    /// The operator's word for new settings ('CL-005-24').
+    pub fn create_settings(&self) -> ActAnswer {
+        self.shack_act(ShackAct::CreateSettings(CreateSettings))
+    }
+
+    /// Waits until the shack is in service; fails at once where its start was refused or asks for
+    /// settings.
     #[track_caller]
     pub fn wait_in_service(&self) {
         let program = self.program();
-        self.run_until("the shack in service", |_| {
+        self.run_until("the shack in service", |p| {
             let life = program.life();
+            assert!(
+                life != ShackLife::AwaitingSettings
+                    || p.settings_question() == Some(SettingsQuestion::None),
+                "the shack waits for the answer to its question for settings"
+            );
             assert!(
                 life != ShackLife::Ended,
                 "the shack ended before it was in service, its start refused: {:?}",
@@ -2486,12 +2555,22 @@ impl TestProgram {
     /// Waits until the stations of this radio are there, as many as it offers slices, and those
     /// of the slice count `name_radio_as` gives are active and no other ('CL-005-09').
     pub fn wait_stations_active_of(&self, radio: RadioSetup) {
+        self.wait_stations_live_of(radio);
+        self.wait_tx_levels_kept();
+    }
+
+    /// The same in a run whose settings asked at its start: a level the transmitter twin took
+    /// meanwhile is kept only with its next change of one ('CL-005-24'), so none is waited for.
+    pub fn wait_stations_active_after_asking(&self) {
+        self.wait_stations_live_of(self.radio);
+    }
+
+    fn wait_stations_live_of(&self, radio: RadioSetup) {
         let (offered, count) = match radio {
             RadioSetup::Cat => (1, 1),
             RadioSetup::Flex(n) => (flex_model(n).1, n),
         };
         self.wait_stations_live(offered, count);
-        self.wait_tx_levels_kept();
     }
 
     /// Waits until the transmitter twin's txLevels are kept: a band without an entry takes

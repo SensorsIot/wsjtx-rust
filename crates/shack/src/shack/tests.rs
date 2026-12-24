@@ -220,6 +220,20 @@ fn the_stations_start_in_startup_while_the_read_waits() {
     assert_eq!(*parts.told.borrow(), ["add A", "add B"]);
 }
 
+/// The slices may be offered only after the read has ended ('CL-005-09', stationsAsSlices).
+#[test]
+fn the_stations_start_also_while_the_settings_ask() {
+    let parts = Rc::new(Parts::default());
+    parts.asks.set(true);
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    parts.slices_offered.set(1);
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::AwaitingSettings);
+    assert_eq!(*parts.told.borrow(), ["add A"]);
+}
+
 #[test]
 fn stations_follow_the_slices_offered_up_to_six_and_the_last_letter_ends_first() {
     let parts = Rc::new(Parts::default());

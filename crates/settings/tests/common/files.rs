@@ -5,8 +5,10 @@
 use std::fs::{self, File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::atomic::AtomicBool;
 
-use super::json::Json;
+use super::json::{quoted, Json};
 use super::*;
 
 pub const SHACK_SETTINGS: &str = "shack_settings.json";
@@ -48,6 +50,23 @@ pub const PARTS: [(SavedPart, &str); 6] = [
 
 pub fn start(directory: &Path) -> Bench {
     Bench::start_on_files(Setup::default(), directory)
+}
+
+/// The operator's word for new settings ('CL-005-24').
+pub fn create_settings(bench: &mut Bench) -> SettingsAnswer {
+    let request = SettingsRequest::CreateSettings(CreateSettings);
+    bench.ask(op(), request)
+}
+
+/// A start over a directory without settings, whose question the operator has answered with new
+/// settings, so that the changes after it are kept.
+#[track_caller]
+pub fn start_new(directory: &Path) -> Bench {
+    let mut bench = start(directory);
+    let asked = bench.values().settings_question;
+    assert_eq!(asked, SettingsQuestion::Open, "it holds no settings");
+    assert_taken(&create_settings(&mut bench));
+    bench
 }
 
 pub fn text_of(path: &Path) -> String {
@@ -121,6 +140,59 @@ pub fn hold_directory(path: &Path) -> File {
     held
 }
 
+/// Nobody creates anything in the directory from now on; reading and removing it stay allowed.
+pub fn deny_writing(directory: &Path) {
+    // S-1-1-0 is everyone; WD and AD are the rights to add a file and a directory.
+    let done = Command::new("icacls")
+        .arg(directory)
+        .args(["/deny", "*S-1-1-0:(WD,AD)"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(done.success());
+    assert!(fs::read_dir(directory).is_ok());
+    assert!(fs::write(directory.join("probe"), "x").is_err());
+}
+
+/// Another program that opens a file as soon as it stands there and then lets nobody write, rename
+/// or remove it, until what it has caught is dropped.
+pub struct Catcher {
+    go_on: Arc<AtomicBool>,
+    thread: thread::JoinHandle<Option<File>>,
+}
+
+impl Catcher {
+    pub fn of(path: PathBuf) -> Self {
+        let go_on = Arc::new(AtomicBool::new(true));
+        let goes_on = go_on.clone();
+        let thread = thread::spawn(move || {
+            const FILE_SHARE_READ: u32 = 1;
+            while goes_on.load(Ordering::SeqCst) {
+                let mut open = OpenOptions::new();
+                let open = open.read(true).share_mode(FILE_SHARE_READ);
+                if let Ok(file) = open.open(&path) {
+                    return Some(file);
+                }
+            }
+            None
+        });
+        Catcher { go_on, thread }
+    }
+
+    /// What it has caught.
+    pub fn end(self) -> Option<File> {
+        self.go_on.store(false, Ordering::SeqCst);
+        self.thread.join().unwrap()
+    }
+}
+
+/// The text the small file has that names this directory.
+pub fn small_file_text(directory: &Path) -> String {
+    let directory = quoted(&text_of(directory));
+    in_present_form(&format!("{{\"settings_directory\":{directory}}}"))
+}
+
 #[track_caller]
 pub fn assert_not_kept(answer: &SettingsAnswer) {
     assert_eq!(failed(answer).reason, SettingsFailure::StorageUnavailable);
@@ -150,7 +222,7 @@ pub fn change(bench: &mut Bench, part: SavedPart, n: i64) -> SettingsAnswer {
 
 /// A run that changes every part and has kept each.
 pub fn run_that_keeps_every_part(directory: &Path) -> Bench {
-    let mut bench = start(directory);
+    let mut bench = start_new(directory);
     for (part, file) in PARTS {
         assert_taken(&change(&mut bench, part, 1));
         assert!(directory.join(file).is_file(), "{file}");

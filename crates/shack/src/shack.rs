@@ -213,7 +213,7 @@ impl Shack {
         if self.life == ShackLife::AwaitingSettings {
             self.await_settings();
         }
-        if matches!(self.life, ShackLife::Startup | ShackLife::InService) {
+        if self.has_stations() {
             self.follow_slices();
         }
         if self.closes_when_confirmed() && self.seams.pc_session.ends() {
@@ -251,7 +251,7 @@ impl Shack {
 
     /// HaltRequestPort::emergencyHaltRequest, from the ShackUI or a StationUI.
     pub fn emergency_halt_request(&mut self) {
-        if self.halts() {
+        if self.has_stations() {
             self.seams.radio_controller.halt_transmitter();
             self.seams.stations.emergency_halt(HaltCause::OperatorAsked);
         }
@@ -259,7 +259,7 @@ impl Shack {
 
     /// RadioHaltPort::haltCauseSeen.
     pub fn halt_cause_seen(&mut self, halt_cause: HaltCause) {
-        if self.halts() {
+        if self.has_stations() {
             self.seams.stations.emergency_halt(halt_cause);
         }
     }
@@ -281,7 +281,8 @@ impl Shack {
         self.start_refusal
     }
 
-    fn halts(&self) -> bool {
+    /// Whether its stations follow the slices and are halted: until its end begins.
+    fn has_stations(&self) -> bool {
         self.life == ShackLife::Startup || self.closes_when_confirmed()
     }
 
@@ -316,7 +317,7 @@ impl Shack {
         }
     }
 
-    /// stationsAsSlices, in startup and in service: a start ended at once, before the first run,
+    /// stationsAsSlices, until the end begins: a start ended at once, before the first run,
     /// starts no station ('CL-005-09').
     fn follow_slices(&mut self) {
         let offered = usize::try_from(self.seams.radio_controller.slices_offered())

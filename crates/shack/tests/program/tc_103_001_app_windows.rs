@@ -20,7 +20,7 @@ fn started(program: &TestProgram) -> Vec<(String, Vec<String>)> {
 
 fn opens_window(edge_missing: bool) -> (String, Vec<(String, Vec<String>)>) {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     start.edge_missing = Some(edge_missing);
     let program = TestProgram::start(&start);
     program.wait_in_service();

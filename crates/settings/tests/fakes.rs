@@ -8,7 +8,8 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::rc::Rc;
 
-use common::json::Json;
+use common::files::Catcher;
+use common::json::{beside, record_text, Changed, Json};
 use common::*;
 use wsjt_rust_settings::*;
 
@@ -58,6 +59,76 @@ fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
         (None, KeptPartKind::WantedList, KeptRead::Read(part))
     );
     assert_eq!(s.get(None, KeptPartKind::WantedList), KeptRead::Absent);
+}
+
+#[test]
+fn storage_applies_new_settings_and_a_directory_name_alone() {
+    let mut s = StorageState::default();
+    let kept = Box::new(kept_from(&Bench::new().values()));
+    s.apply(&KeepStep::NewSettings {
+        directory: Some("D:/s".into()),
+        shack_settings: kept.clone(),
+    });
+    assert_eq!(
+        s.get(Some("D:/s"), KeptPartKind::ShackSettings),
+        KeptRead::Read(KeptPart::ShackSettings(kept))
+    );
+    assert_eq!(s.named_directory, None);
+    s.apply(&KeepStep::DirectoryName {
+        directory: Some("D:/other".into()),
+    });
+    assert_eq!(s.named_directory.as_deref(), Some("D:/other"));
+    assert_eq!(
+        s.get(Some("D:/other"), KeptPartKind::ShackSettings),
+        KeptRead::Absent,
+        "nothing is written there"
+    );
+}
+
+#[test]
+fn a_bench_asks_for_settings_only_where_its_directories_have_paths() {
+    let none = Bench::new().values();
+    assert_eq!(none.settings_question, SettingsQuestion::None);
+    let asked = Bench::asking().values();
+    assert_eq!(asked.settings_question, SettingsQuestion::Open);
+    assert_eq!(
+        asked.question_directory.as_deref(),
+        Some(FAKE_DATA_DIRECTORY)
+    );
+}
+
+#[test]
+fn a_change_ended_in_the_middle_leaves_the_file_before_it_and_the_text_of_its_record() {
+    let folder = TestFolder::new();
+    let file = folder.path().join("part.json");
+    fs::write(&file, "before").unwrap();
+    let change = Changed::replaced(&file).writing("after");
+    change.done();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "after");
+    let before = beside(&file, "before-1");
+    assert_eq!(fs::read_to_string(before).unwrap(), "before");
+    let record = record_text(std::slice::from_ref(&change));
+    assert!(record.contains("\"written\":\"after\""), "{record}");
+    let silent = record_text(&[Changed::replaced(&file)]);
+    assert!(!silent.contains("written"), "{silent}");
+}
+
+#[test]
+fn a_catcher_holds_the_file_that_comes_and_ends_without_one() {
+    let folder = TestFolder::new();
+    let file = folder.path().join("part.json");
+    assert!(Catcher::of(file.clone()).end().is_none(), "none came");
+    fs::write(&file, "x").unwrap();
+    let catcher = Catcher::of(file.clone());
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while fs::write(&file, "y").is_ok() {
+        assert!(std::time::Instant::now() < until, "it is caught");
+    }
+    let caught = catcher.end();
+    assert!(caught.is_some());
+    assert!(fs::remove_file(&file).is_err(), "held");
+    drop(caught);
+    fs::remove_file(&file).unwrap();
 }
 
 #[test]
