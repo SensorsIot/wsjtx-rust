@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 from install_stand_ins import NEW, NEXT, OLD, PC, Behaviour, Cut, calls_in
 
-from installer import limits
+from installer import limits, outcome, places
 
 SETTINGS = Path(__file__).resolve().parents[1]
 REPOSITORY = SETTINGS.parent
@@ -352,6 +352,16 @@ class Settings(unittest.TestCase):
 
     def test_the_steps_after_a_closing_fit_into_the_time_kept_for_them(self):
         self.assertGreater(limits.TOTAL - limits.AFTER_CLOSING - limits.QUESTIONS, 15 * 60)
+
+    def test_the_user_guide_says_what_the_tool_does(self):
+        guide = (REPOSITORY / "docs" / "user" / "installing.md").read_text(encoding="utf-8")
+        local = Path("C:/invented/Local")
+        there = places.Places.of_user({"LOCALAPPDATA": str(local), "APPDATA": "C:/invented", "USERPROFILE": "C:/invented"})
+        for path in (there.program_folder, there.data, there.own, there.own / "report.txt"):
+            self.assertIn(f"`{there.shown(path)}`", guide)
+        for words in (f"| {outcome.DONE} |", f"| {outcome.NOT_NOW} |", places.CERTIFICATE, places.KEY,
+                      "After a restart of the PC the program does not start by itself. Start it from the Start menu."):
+            self.assertIn(words, guide)
 
     def test_the_record_is_json_a_person_can_read(self):
         pc = PC(self)
