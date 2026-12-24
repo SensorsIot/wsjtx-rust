@@ -87,6 +87,12 @@ package WsjtRustUIRequirements {
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
         }
+        @CoderChoice {
+            what = "when the browser refuses the window of a detached StationUI ('CL-010-30'), "
+                + "the text that asks the operator to allow the pop-ups shows in the result line "
+                + "of that StationUI, in place of what stood there, until its next request or "
+                + "until its window opens";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
