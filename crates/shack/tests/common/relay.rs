@@ -4,14 +4,13 @@
 //! socket.
 
 use std::io::{Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 use super::json::Json;
-use super::loadable_port;
 
 #[derive(Default)]
 struct Shared {
@@ -36,9 +35,8 @@ struct Shared {
 pub struct Relay(Arc<Shared>);
 
 impl Relay {
-    /// A relay on a free port of 127.0.0.1 to `target` (`host:port`).
-    pub fn to(target: &str) -> (Relay, String) {
-        let listener = loadable_port::listener().expect("a free port");
+    /// A relay from `listener` to `target` (`host:port`), with the listener's address.
+    pub fn to(listener: TcpListener, target: &str) -> (Relay, String) {
         let address = listener.local_addr().expect("its address").to_string();
         let shared = Arc::new(Shared::default());
         *shared.target.lock().expect("the target") = target.into();

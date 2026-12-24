@@ -427,7 +427,8 @@ fn held_socket() -> (Relay, Socket) {
         // Open until the page's end goes.
         let _ = stream.read(&mut [0]);
     });
-    let (relay, address) = Relay::to(&address);
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let (relay, address) = Relay::to(listener, &address);
     relay.hold_from("b");
     let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
     let socket = Socket::open(&address, &opening).unwrap_or_else(|a| panic!("{a:?}"));
