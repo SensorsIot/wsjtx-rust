@@ -451,8 +451,7 @@ package WsjtRustAutoRequirements {
              for the LeaveMode and for the moves (CL-097-05). The count of unanswered calls stands
              meanwhile and goes on from there once he is not busy.
              A signal of his within the clearance of the Tx offset moves it also while he is busy
-             (CL-097-05); the move when he answers another callsign is the QSO's busy move
-             ('CL-010-11'). */
+             (CL-097-05). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -655,9 +654,9 @@ package WsjtRustAutoRequirements {
              txChoice names each choice and the level of its offset (TxChoice), also a choice made
              by nearness and one that keeps the current Tx offset; a move with no candidate left
              makes no choice and leaves txChoice as it was.
-             The QSO takes its offset by this choice too: at a start with a station without Auto
-             for a call or for a call from a CQ, at its busy move for a move ('CL-010-11'), and at
-             the operator's request for a free slot, among the free ones alone ('CL-010-35'). */
+             The QSO takes its offset by this choice too: at a start with a station without Auto,
+             for a call or for a call from a CQ ('CL-010-11'), and at the operator's request for a
+             free slot, among the free ones alone ('CL-010-35'). */
         @CoderChoice { what = "his signals where the list Auto took has none of his"; }
         @CoderChoice { what = "the Tx offset after a CallStation that starts nothing"; }
         @BuildStatus { build = BuildProgress::built; }
@@ -733,7 +732,7 @@ package WsjtRustAutoRequirements {
              LeaveMode::calls and untilLogged one that leaves the Tx offset where it is keeps the
              count, so the next unanswered call moves again; under contest the count goes back to
              0 at every change point (CL-097-04). No other move touches the count: not the
-             clearance move below, not a move of CL-097-13, not the QSO's busy move.
+             clearance move below, not a move of CL-097-13.
              At each list of the other station's parity, while the QSO is in progress, Auto moves
              the Tx offset by the Tx offset choice when a signal of the other station is within
              the clearance of the Tx offset (both CL-039-09), before the next transmission, in every
