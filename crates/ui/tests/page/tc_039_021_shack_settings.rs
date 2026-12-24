@@ -891,11 +891,7 @@ fn the_result_of_an_import_stands_until_the_next_import() {
     assert_eq!(page.texts(&import_faults()), entries, "opened again");
 
     page.eval("__wsjtRust.lose()");
-    page.advance(60_000);
-    page.wait(
-        "__wsjtRust.records.sockets.length >= 2",
-        "the page opens a new socket",
-    );
+    page.new_socket();
     page.eval("__wsjtRust.open()");
     page.give_opening(&Opening::new(shack_base(), station_base(A)));
     if !page.visible(&drawer()) {

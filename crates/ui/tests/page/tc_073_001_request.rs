@@ -24,7 +24,8 @@ fn a_request_taken_is_given_once_and_its_value_shows_once_given() {
     page.settle();
     assert_eq!(control_value(&mut page, &mode()).as_deref(), Some("ft4"));
     assert_eq!(page.text(&result_a()).unwrap_or_default(), "");
-    page.advance(60_000);
+    page.advance_with_heartbeats(60_000);
+    assert_eq!(page.count(&entry("link_lost")), 0, "the link is not lost");
     assert_eq!(page.posts().len(), 1, "never given again by itself");
 }
 
@@ -66,11 +67,7 @@ fn a_request_whose_link_fails_shows_no_answer_and_is_not_given_again() {
     );
     assert_eq!(page.shown_text(&result_a()), "No answer from the server");
     page.eval("__wsjtRust.lose()");
-    page.advance(60_000);
-    page.wait(
-        "__wsjtRust.records.sockets.length >= 2",
-        "the page opens a new socket",
-    );
+    page.new_socket();
     page.eval("__wsjtRust.open()");
     page.give_opening(&Opening::new(shack_base(), station_base(A)));
     page.settle();
