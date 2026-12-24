@@ -403,8 +403,8 @@ package WsjtRustNeeds {
              a change of the radio settings ('CL-005-02') the radio controller connects anew by
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
              choice of a band, change of the OperatingMode or change of the radio settings
-             ('CL-008-11'). A change of the settings directory takes effect at the next start of
-             the program.
+             ('CL-008-11', 'CL-005-15'). A change of the settings directory takes effect at the
+             next start of the program.
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): the settings with the contest selected, and
              a station with the band, OperatingMode, operating strategy, special activity and

@@ -393,8 +393,10 @@ package WsjtRustShackRequirements {
              and a contest selected, for the contest file. A refused change takes nothing half-way
              and changes nothing, so that a transmission on the air runs on, and its refusal names
              what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
-             offset is told by no item, since the StationUI gives no such request while Auto is on
-             ('CL-010-16').
+             offset is told by no item: the StationUI gives no such request while Auto is on
+             ('CL-010-16'), and one an agent gives then ('CL-012-02') is ignored. It changes
+             nothing, its answer is v alone ('CL-003-08'), and the offset among the values shows
+             it.
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
              What uses a value is decided value by value:
@@ -415,10 +417,12 @@ package WsjtRustShackRequirements {
              goes out on the band chosen.
              A value the stations share is refused while it is used at any station. What uses
              each such value: Auto uses the contest selected for the shack, so no contest is
-             selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
+             selected or ended while Auto is on at any station ('CL-063-10'), but for the selection
+             a UseShippedContests ends when the shipped file lacks that contest; a station uses its
              operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
-             selection, 'CL-039-01'); a selected contest uses the contest file, which is not
-             replaced while one is selected ('CL-005-18'); the radio settings ('CL-005-02') are
+             selection, 'CL-039-01'); a selected contest uses the contest file, so a
+             ReplaceContestFile is refused while one is selected ('CL-005-18');
+             the radio settings ('CL-005-02') are
              refused while at any station Auto is on, a QSO is active, a transmission is on the air
              or a Tune, a level finding among them, runs, since each of them ends when the radio
              controller connects anew ('CL-008-04'); the callsign is refused while any station has
@@ -432,7 +436,8 @@ package WsjtRustShackRequirements {
              edit of the values of an operating strategy, a selected one among them, or of a
              contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
              the next period uses them; a change of the working frequencies, which moves no dial
-             ('CL-008-11'); and a part's own request, which is
+             ('CL-008-11'); a UseShippedContests, also while Auto is on and while a contest is
+             selected ('CL-005-18'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {
@@ -621,6 +626,7 @@ package WsjtRustShackRequirements {
              countryFileStatus tells of it; shackId, keptTxLevels, keptTuneLevels,
              keptTxPowers, keptCommonTxLevel and stationRecords are not carried,
              since no UI shows them;
+             catPlace is carried as every other value, though no UI shows it;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
              named above. These are no acts: WantedWorked, which is ranking's; at the ShackUI
              SelectContest; and at a StationUI every request to the settings but SaveShack,

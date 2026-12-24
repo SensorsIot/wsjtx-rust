@@ -169,7 +169,8 @@ package WsjtRustUIRequirements {
              request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
-             Shift-click, a drag of the divider, the wheel) stand with the part that takes them;
+             long press, a Shift-click, a drag of the divider, the wheel) stand with the part
+             that takes them;
              every other act on a part does nothing. */
         @DiffersFromSource {
             what = "WSJT-X's main window gives keyboard shortcuts (F1 to F5, Alt+1 to Alt+6, "
@@ -280,7 +281,8 @@ package WsjtRustUIRequirements {
              station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
              and its code is other than 000000; else it stays hidden.
              An empty Band Activity shows 'Listening for <OperatingMode>' until ranking gives the
-             first RankedList; 'No stations decoded' for a RankedList without a RankedMessage whose
+             first RankedList. For a period whose RankedList held no RankedMessage from the start
+             (CL-057-03) it shows 'No stations decoded' while the RankedList's
              PeriodDecoded has complete true; 'No stations decoded in partial attempt' for one
              whose PeriodDecoded has complete false.
              Rows are as tight as the normal size of text allows; with a touch pointer a row stays
@@ -346,8 +348,14 @@ package WsjtRustUIRequirements {
         doc /* Band Activity MUST show the latest period on top with all its RankedMessages, and
              below a divider with its UTC the latest period of the other parity, as ranking's
              RankedLists give them, each naming its PeriodDecoded.
-             A period comes at its RankedList (CL-055-04). When a period of one parity comes, the
-             older shown period of that parity goes.
+             A period comes at its first RankedList (CL-055-04). When a period of one parity comes,
+             the older shown period of that parity goes.
+             A RankedList given again for a period that has come ('CL-039-02') is no new period:
+             Band Activity does not jump to the top, no other period goes, and a period erased, or
+             hidden by a change of the band or OperatingMode, stays hidden. One with
+             RankedMessages takes the place of the one before, in its order. One without a
+             RankedMessage, as after a loss of the slice audio or a new source, leaves the
+             period's rows as they are shown, and 'No stations decoded' is not shown for it.
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
              come after show, also one whose RankedMessages came before Erase. A BrowserPage
              opened later begins with the periods shown ('CL-003-08').
@@ -374,7 +382,9 @@ package WsjtRustUIRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
                 + "MainWindow::applyBandChange (widgets/mainwindow.cpp), the decode windows "
-                + "erased only when the band changes, not at another dial frequency on it; "
+                + "erased at a change of the band only while the setting to erase them then is on "
+                + "(erase_BandActivity, off by default; Configuration.cpp), and never at another "
+                + "dial frequency on it; "
                 + "Show OTP messages and the verification line (MainWindow, ShowOTP)";
         }
         @DiffersFromSource {
@@ -396,6 +406,19 @@ package WsjtRustUIRequirements {
             enum listAfterSourceChange {
                 doc /* The band changes after the period's RankedMessages and before its
                        RankedList: the period does not show; its run: source bandOrOperatingMode. */
+            }
+            enum listGivenAgain {
+                doc /* The period's RankedList comes again in another order: the rows take that
+                       order, no other period goes, and a scrolled list stays where it was; its
+                       run: scrolled true. */
+            }
+            enum listGivenAgainEmpty {
+                doc /* The period's RankedList comes again without a RankedMessage: the rows stay,
+                       without 'No stations decoded'. */
+            }
+            enum listGivenAgainAfterErase {
+                doc /* The period's RankedList comes again after Erase: Band Activity stays empty;
+                       its run: erased true. */
             }
         }
         enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
@@ -455,8 +478,8 @@ package WsjtRustUIRequirements {
              A period shows only from its RankedList on, in that list's order: a RankedMessage of
              a period whose RankedList has not come does not show. A RankedList whose
              PeriodDecoded has complete false, a partial attempt, shows in its order too, and the
-             period's next RankedList takes its place. It offers no sort by a column, nor by a
-             message's value. */
+             period's next RankedList takes its place as CL-057-03 says. It offers no sort by a
+             column, nor by a message's value. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -501,6 +524,8 @@ package WsjtRustUIRequirements {
              The other button on a row offers two choices, 'Ignore <callsign>', and 'Wanted
              <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that transmitted the
              row's message; a row offers nothing else.
+             On a touch screen a long press counts as the other button where the browser reports
+             it as such; where it does not, a touch has no way to the two choices.
              'Ignore' gives ranking an IgnoreCommand with that callsign and ignore true.
              The second choice is 'Not wanted' when an entry of wantedList has a pattern
              (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
@@ -537,6 +562,9 @@ package WsjtRustUIRequirements {
             enum click; enum enterOnRow; enum doubleClick; enum doubleTap;
             enum otherButton {
                 doc /* The other button offers both choices, and 'Ignore' is pressed. */
+            }
+            enum longPress {
+                doc /* A long press by touch offers both choices, and 'Ignore' is pressed. */
             }
             enum wantedChoice {
                 doc /* The other button offers both choices, and the second is pressed: 'Wanted' or
@@ -663,6 +691,7 @@ package WsjtRustUIRequirements {
              the band picture gives it, which receive marked for it, and each own transmission, from
              the StationUI's start or the last Erase on (CL-010-16), and select none itself; and
              show who hears the station.
+             A change of the station's band or OperatingMode leaves its rows.
              A BrowserPage opened later begins with the latest of these rows, at most
              rxFrequencyRows::atOpening ('CL-003-08').
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
@@ -684,7 +713,10 @@ package WsjtRustUIRequirements {
              receptionReportLost is true: 'Reception report lost'. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Rx Frequency pane "
-                + "(DecodeOutputPlan::decideRouting, displayTransmittedText, Tx2QSO)";
+                + "(DecodeOutputPlan::decideRouting, displayTransmittedText, Tx2QSO), erased at a "
+                + "change of the band only while the setting to erase the decode windows then is "
+                + "on (erase_BandActivity, off by default; MainWindow::applyBandChange in "
+                + "widgets/mainwindow.cpp, Configuration.cpp)";
         }
         @DiffersFromSource {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
@@ -705,6 +737,9 @@ package WsjtRustUIRequirements {
             ref :> rxFrequency.sentMessagePort.sentMessage; }
         in txMessages : TxMessages default TxMessages::on { ref :> rxFrequency.displaySettings; }
         in erased : Boolean default false { ref :> rxFrequency; }
+        in bandChanged : Boolean default false {
+            doc /* The station's band changes after the rows have come: the rows stay. */
+            ref :> rxFrequency; }
         in doubleClick : Boolean default false {
             ref :> rxFrequency.manualChoicePort.stationChosen; ref :> rxFrequency.autoOn; }
         in hearing : HearingShown default HearingShown::unknown {
@@ -1452,8 +1487,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST offer an editor of the operating strategies of the settings and of
-             the contests' keys over the screen, whose save selects nothing.
-             It opens from the shack's Settings (CL-227-01); the stations keep running. It lists
+             the contests' keys, whose save selects nothing.
+             It is the content of its section of the shack's Settings (CL-227-01,
+             ShackSettingsSection::strategies); the stations keep running. It lists
              the operating strategies, Default first, the built-ins and then the operator's own,
              and after them the contests of the file in use (settingsPort::contests).
              A new operating strategy is made only as a copy of another, '<name> copy'. A
@@ -1584,8 +1620,12 @@ package WsjtRustUIRequirements {
         require 'CL-050-01' { in :>> waterfall = waterfall; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the waterfall kept at another dial "
-                + "frequency on the band; CPlotter::setRxBand (widgets/plotter.cpp) only stores "
-                + "the band's name";
+                + "frequency on the band";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X keeps its waterfall at a change of the band (CPlotter::setRxBand, "
+                + "widgets/plotter.cpp, only stores the band's name); the waterfall begins empty "
+                + "at a change of the band or OperatingMode, the rule of 'CL-006-08'.";
         }
         @DiffersFromSource {
             what = "WSJT-X suspends its audio input while it transmits "

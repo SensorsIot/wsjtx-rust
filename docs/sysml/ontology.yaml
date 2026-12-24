@@ -1498,7 +1498,8 @@ onAir:
 
 sliceLive:
   group: value
-  is: "Whether a slice is live: the radio has it."
+  is: "Whether a slice is live: the radio has it and has been given the station's dial and the
+    other values kept for it."
   for: "A station works exactly while its slice is live, so no station works a slice that is
     gone."
   limits: "The slice twin owns it from what the radio reports; the station reads it through its
@@ -1643,8 +1644,8 @@ call:
   group: act
   is: "A station transmits a message to one other station to start a QSO with him."
   for: "A QSO with a chosen station begins."
-  limits: "A call moves the Rx offset and, unless Hold Tx is on, the Tx offset onto him, and
-    transmits in the parity opposite his."
+  limits: "A call moves the Rx offset onto him and transmits in the parity opposite his. Without
+    Auto, and not as a Hound, it takes the Tx offset clear of his signals."
   not: [CQ, callsign]
   source: "amateur radio usage"
 

@@ -569,6 +569,13 @@ package WsjtRustBandPictureRequirements {
                 + "currentDecodeOperatingContext, publishDecodeRequest, "
                 + "decodeOperatingContextMatchesCurrent)";
         }
+        @DiffersFromSource {
+            what = "WSJT-X sends its collected reports at once also when the operator picks "
+                + "another frequency on the same band (MainWindow::applyBandChange calls "
+                + "sendReport under m_bandEdited without keep_frequency); of the changes of the "
+                + "dial frequency only one that changes the band makes the band picture send "
+                + "them early ('CL-039-28').";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 

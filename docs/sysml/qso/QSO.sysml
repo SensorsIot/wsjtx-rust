@@ -361,9 +361,9 @@ package WsjtRustQSO {
             transition rogersInReplying first active.replying accept RogersReceived
                 via decodedMessagePort
                 if activityInForce != Activity::hound then active.signoff;
-            transition foxRogersInReplying first active.replying accept RogersReceived
-                via decodedMessagePort
-                if activityInForce == Activity::hound
+            transition foxRogersInReplying first active.replying
+                accept received : RogersReceived via decodedMessagePort
+                if activityInForce == Activity::hound and CarriesRR73(received)
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition signoffInReplying first active.replying
                 accept received : SignoffReceived via decodedMessagePort
@@ -389,9 +389,9 @@ package WsjtRustQSO {
             transition rogersReceived first active.rogerSignalReport accept RogersReceived
                 via decodedMessagePort
                 if activityInForce != Activity::hound then active.signoff;
-            transition foxRogersReceived first active.rogerSignalReport accept RogersReceived
-                via decodedMessagePort
-                if activityInForce == Activity::hound
+            transition foxRogersReceived first active.rogerSignalReport
+                accept received : RogersReceived via decodedMessagePort
+                if activityInForce == Activity::hound and CarriesRR73(received)
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition signoffInRogerSignalReport first active.rogerSignalReport
                 accept SignoffReceived via decodedMessagePort
@@ -522,6 +522,13 @@ package WsjtRustQSO {
     calc def EarlierQSOGoesOn {
         doc /* Whether a kept unlogged QSO with the station that sends the message goes on at it, at
                Call 1st or in a new QSO with him ('CL-010-34'). */
+        in received : Message;
+        return : Boolean;
+    }
+
+    calc def CarriesRR73 {
+        doc /* Whether the message, standard or a multi-message, carries RR73 to the station's
+               callsign; an RRR is none ('CL-024-04'). */
         in received : Message;
         return : Boolean;
     }

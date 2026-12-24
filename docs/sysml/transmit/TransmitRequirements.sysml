@@ -14,8 +14,9 @@ package WsjtRustTransmitRequirements {
              time (txBeginPort.currentTimeMs). The part of the current period gone by, in whole
              percent rounded down, is periodGonePct, which the controls show ('CL-010-14').
              The next own period is the earliest own period whose start window is open, and not
-             the period in which the last transmission started. A message to send waits for it,
-             however far ahead it is.
+             the period in which the last transmission started, nor one in which a transmission
+             was refused (CL-009-03) or its approval came too late. A message to send waits for
+             it, however far ahead it is.
              Transmit asks for the transmitter at the period start, or at once for a transmission
              that becomes due later while the window is open (CL-009-03). The audio is due at the
              audio delay after the period start (startWindow::ft8AudioDelayMs in FT8,

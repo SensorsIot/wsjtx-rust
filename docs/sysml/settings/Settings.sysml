@@ -440,7 +440,8 @@ package WsjtRustSettings {
             doc /* Where the radio through CAT that radio names last answered a search, its serial
                    port and serial rate, which the next search asks first ('CL-044-15'); absent at
                    first. Only the radio controller names it, and a change that gives radio another
-                   value makes it absent ('CL-005-02'). Kept, not shown; no radio setting. */
+                   value makes it absent ('CL-005-02'). No UI shows it, and the operator link
+                   carries it as every other value ('CL-003-08'); no radio setting. */
         }
         attribute audioEndpointNaming : AudioEndpointNaming;
         attribute flexRadioAddress : String[0..1] {
