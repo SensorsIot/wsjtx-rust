@@ -27,11 +27,12 @@ package WsjtRustUIRequirements {
              A refusal of a request shows in words in the result line until the next request; a
              request taken shows nothing more there. Each StationUI on a page has its own result
              line, and only a request given in that StationUI counts for it.
-             From the answer to a ChooseBand until the next request of that StationUI, or until the
-             page's new socket opens ('CL-003-04'), its line shows bandRefusal (bandChoicePort) in
-             words as the slice twin gives it, also when it is the same as before, following its
-             changes, and is empty while it is absent. bandRefusal comes on the socket: until the
-             new value is there the line can still show the one before.
+             From the answer to a ChooseBand that the operator link takes until the next request of
+             that StationUI, or until the page's new socket opens ('CL-003-04'), its line shows
+             bandRefusal (bandChoicePort) in words as the slice twin gives it, also when it is the
+             same as before, following its changes, and is empty while it is absent. bandRefusal
+             comes on the socket: until the new value is there the line can still show the one
+             before.
              Every text a UI shows, the messages of the operator link's refusals ('CL-003-12')
              among them, that speaks of the program as what the page is linked to, what answers
              it, its build or its start calls it the server, as does the text that asks the
