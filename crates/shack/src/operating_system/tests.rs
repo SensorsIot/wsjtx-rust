@@ -13,7 +13,7 @@ use super::*;
 
 /// This test program as another one, for the text on the PC: a stand-in takes PowerShell's place, so
 /// that no message box shows.
-#[path = "../../tests/common/stand_in.rs"]
+#[path = "../../tests/program/stand_in.rs"]
 mod stand_in;
 
 /// What the host of this test program can do.
