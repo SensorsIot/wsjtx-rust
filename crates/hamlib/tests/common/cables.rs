@@ -175,14 +175,13 @@ const LENGTH_MS: f64 = 30.0;
 const JUDGED_SECOND: std::ops::Range<usize> = 1200..13_200;
 
 /// Judges the recording of a steady tone of `hz` that was to play for `ms` at the peak `expected`.
-/// `Err` holds the message of the failure. A break judges nothing, whatever else is wrong: the
-/// cable makes one when it resyncs, and the product would make the same.
+/// `Err` holds the message of the failure. A break judges nothing, whatever else is wrong: a
+/// tone played without the product can break on the way too, and the recording looks the same.
 pub fn plays_whole(blocks: &[AudioBlock], expected: f64, hz: f64, ms: f64) -> Result<(), String> {
     let flaws = flaws_of(blocks, expected, hz);
     if !flaws.is_empty() {
         return Err(format!(
-            "inconclusive: the recording has {flaws:?}; it cannot tell whether the shack or the \
-             cable made this"
+            "inconclusive: the recording has {flaws:?}; it cannot tell whether the shack made this"
         ));
     }
     let samples = samples_of(blocks);
