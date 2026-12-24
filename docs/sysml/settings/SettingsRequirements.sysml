@@ -163,7 +163,7 @@ package WsjtRustSettingsRequirements {
              cannot keep at the start holds for the run.
              At the shack's start the settings take up the contest kept, with its moment: this is
              no new selection. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-063-014'> 'The contest of the shack selected, ended and taken up' {
@@ -294,7 +294,7 @@ package WsjtRustSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -442,7 +442,7 @@ package WsjtRustSettingsRequirements {
             what = "a file that is owed a copy but is not there at its first change gets none, and "
                 + "the change is kept";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-014'> 'Kept settings of another version read and changed' {
@@ -616,7 +616,7 @@ package WsjtRustSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
@@ -756,7 +756,7 @@ package WsjtRustSettingsRequirements {
                 + "ask first, so that lost settings are seen before anything is transmitted with "
                 + "first values ('CL-005-24').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-015'> 'A start without settings, asked and answered' {
@@ -944,7 +944,7 @@ package WsjtRustSettingsRequirements {
              counted alike, each collection by its own revision (strategiesRevision,
              wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
              count with the settings. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
@@ -1069,7 +1069,7 @@ package WsjtRustSettingsRequirements {
             reference = "WSJT-X at the behaviour baseline: the default working frequencies of "
                 + "Configuration.cpp (Reset of the Frequencies tab)";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-001'> 'A member of a collection created, changed and deleted' {
@@ -1155,7 +1155,7 @@ package WsjtRustSettingsRequirements {
              settingsQuestion is not none, each of the two requests that nothing refuses fails with
              settingsNotCreated ('CL-005-24').
              The later of two requests stands: the ContestFile has no revision. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-013'>
@@ -1306,7 +1306,7 @@ package WsjtRustSettingsRequirements {
                 + "after the other and every change of a setting waits behind the fetch "
                 + "('CL-055-06').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-009'> 'The CountryFile fetched from country-files.com' {
@@ -1357,7 +1357,7 @@ package WsjtRustSettingsRequirements {
             reference = "The Club Log service, mostwanted.php with api=1: a JSON object from rank "
                 + "to ADIF DXCC number";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-055'> 'The MostWantedList fetched from Club Log' {
@@ -1453,7 +1453,7 @@ package WsjtRustSettingsRequirements {
              when the reading fails; a failed list renews no name. The radio's place is the
              radio controller's ('CL-044-24'). */
         require 'CL-044-20' { in :>> settings = settings; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-006'> 'The names, labels and remembered names of the AudioEndpoints' {

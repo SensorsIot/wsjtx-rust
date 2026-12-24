@@ -172,12 +172,17 @@ fn confirm(page: &mut Page) {
     page.click(&inside(&control("save")));
 }
 
-/// The SaveShack of settingsDirectory the question gives.
-fn save_directory() -> SaveShack {
+/// The SaveShack of settingsDirectory the question gives for this path.
+fn save_of(path: &str) -> SaveShack {
     SaveShack {
         expected_revision: Some(REVISION),
-        changes: vec![SettingChange::SettingsDirectory(Some(OTHER.into()))],
+        changes: vec![SettingChange::SettingsDirectory(Some(path.into()))],
     }
+}
+
+/// The same for the directory the operator names.
+fn save_directory() -> SaveShack {
+    save_of(OTHER)
 }
 
 fn create_request() -> SettingsRequest {
@@ -368,6 +373,12 @@ fn another_directory_gives_one_save_shack_of_its_path_with_the_revision() {
     assert!(!page.visible(&field()), "no field before it is asked for");
     page.click(&inside(&control("other_directory")));
     assert!(page.visible(&field()));
+    let confirmation = inside(&control("save"));
+    assert!(page.visible(&confirmation));
+    assert_eq!(page.shown_text(&confirmation), "Use this directory");
+    confirm(&mut page);
+    page.assert_no_post();
+    page.fill(&field(), "   ");
     confirm(&mut page);
     page.assert_no_post();
     page.fill(&field(), OTHER);
@@ -404,7 +415,23 @@ fn a_directory_not_taken_shows_its_reason_in_the_question_which_stays() {
         confirm(&mut page);
         assert_told_in_the_question(&mut page, answer.message().expect("its words"));
         assert_eq!(page.posts().len(), at + 1, "given once");
+        assert_eq!(control_value(&mut page, &field()).as_deref(), Some(OTHER));
     }
+    assert_path_stays_and_holds_no_load(&mut page);
+}
+
+// Proves: TC-010-027-N
+// Factor: question=open, course=directoryRefused
+#[test]
+fn a_path_that_failed_stays_in_the_field_and_holds_no_load() {
+    let mut page = open_question();
+    let failure = failed(save_request(), SettingsFailure::DirectoryNotFound);
+    answer_with(&mut page, "save_shack", &failure);
+    type_path(&mut page, OTHER);
+    confirm(&mut page);
+    assert_told_in_the_question(&mut page, failure.message().expect("its words"));
+    assert_path_stays_and_holds_no_load(&mut page);
+    assert_posts(&mut page, &["save_shack"]);
 }
 
 // Proves: TC-010-027-N
@@ -417,6 +444,144 @@ fn a_directory_given_without_an_answer_shows_so_in_the_question() {
     confirm(&mut page);
     page.one_post();
     assert_told_in_the_question(&mut page, "No answer from the shack");
+    // It is awaited no longer, so the operator can give the path again.
+    page.no_answer("save_shack");
+    confirm(&mut page);
+    assert_posts(&mut page, &["save_shack", "save_shack"]);
+    assert_told_in_the_question(&mut page, "No answer from the shack");
+    assert_path_stays_and_holds_no_load(&mut page);
+    assert_posts(&mut page, &["save_shack", "save_shack"]);
+}
+
+/// Only the blanks at its ends go; one inside it is part of the path.
+// Proves: TC-010-027-E
+// Factor: question=open, course=directoryGiven
+#[test]
+fn a_path_is_given_without_the_blanks_at_its_ends() {
+    let mut page = open_question();
+    type_path(&mut page, "  D:/Wsjt Rust Settings  ");
+    confirm(&mut page);
+    assert_eq!(
+        page.one_post().shack_act(),
+        ShackAct::SaveShack(save_of("D:/Wsjt Rust Settings"))
+    );
+}
+
+/// No key gives a request of its own ('CL-010-08'): Enter presses the control that has the focus.
+// Proves: TC-010-027-E
+// Factor: question=open, course=directoryGiven
+#[test]
+fn enter_gives_nothing_in_the_path_field_and_the_path_on_its_confirmation() {
+    let mut page = open_question();
+    type_path(&mut page, OTHER);
+    page.key(Key::Enter, 0);
+    page.assert_no_post();
+    assert_open(&mut page);
+    assert_eq!(control_value(&mut page, &field()).as_deref(), Some(OTHER));
+    page.key(Key::Tab, 0);
+    let focused = page.eval(&format!(
+        "document.activeElement === __wsjtRust.one({})",
+        quoted(&inside(&control("save")))
+    ));
+    assert_eq!(focused, Json::Bool(true), "Tab leads to the confirmation");
+    page.key(Key::Enter, 0);
+    assert_eq!(
+        page.one_post().shack_act(),
+        ShackAct::SaveShack(save_directory())
+    );
+}
+
+// --- While an answer is awaited.
+
+/// 'Create new settings' and the confirmation of the path are pressed, by pointer and by keyboard.
+fn press_both(page: &mut Page) {
+    for answer in [inside(&act("create_settings")), inside(&control("save"))] {
+        page.click(&answer);
+        page.eval(&format!("__wsjtRust.one({}).focus()", quoted(&answer)));
+        page.key(Key::Enter, 0);
+    }
+}
+
+/// The page with a path typed whose operator has pressed this answer, which is awaited until
+/// `release` and is then this failure.
+#[track_caller]
+fn awaited(pressed: &str, name: &str, failure: &AnswerItem) -> Page {
+    let mut page = open_question();
+    hold_with(&mut page, name, failure);
+    type_path(&mut page, OTHER);
+    page.click(&inside(pressed));
+    assert_eq!(page.one_post().name, name);
+    page
+}
+
+/// While this answer is awaited neither answer is given; once it has failed, each can be again.
+#[track_caller]
+fn assert_awaited_alone(pressed: &str, name: &str, failure: &AnswerItem) {
+    let mut page = awaited(pressed, name, failure);
+    press_both(&mut page);
+    assert_posts(&mut page, &[name]);
+    release(&mut page);
+    assert_told_in_the_question(&mut page, failure.message().expect("its words"));
+    // What was pressed meanwhile is not given later either.
+    assert_posts(&mut page, &[name]);
+
+    let failure = failed(save_request(), SettingsFailure::DirectoryNotFound);
+    answer_with(&mut page, "save_shack", &failure);
+    confirm(&mut page);
+    assert_posts(&mut page, &[name, "save_shack"]);
+    assert_told_in_the_question(&mut page, failure.message().expect("its words"));
+    page.click(&inside(&act("create_settings")));
+    assert_posts(&mut page, &[name, "save_shack", "create_settings"]);
+}
+
+/// While this answer is awaited the Emergency halt and the closing act as ever.
+#[track_caller]
+fn assert_halt_and_closing_while_awaited(pressed: &str, name: &str, failure: &AnswerItem) {
+    let mut page = awaited(pressed, name, failure);
+    page.click(&inside(&act("emergency_halt_request")));
+    assert_posts(&mut page, &[name, "emergency_halt_request"]);
+    page.click(&inside(&control("close")));
+    page.click(&format!("{} {}", closing_question(), control("no")));
+    assert!(!page.exists(&closing_question()), "No leads back");
+    assert_open(&mut page);
+    page.click(&inside(&control("close")));
+    page.click(&format!("{} {}", closing_question(), control("yes")));
+    assert_posts(
+        &mut page,
+        &[name, "emergency_halt_request", "shack_close_answer"],
+    );
+}
+
+// Proves: TC-010-027-N
+// Factor: question=open, course=createFails
+#[test]
+fn while_create_settings_is_awaited_neither_answer_is_given_until_it_failed() {
+    let failure = failed(create_request(), SettingsFailure::StorageUnavailable);
+    assert_awaited_alone(&act("create_settings"), "create_settings", &failure);
+}
+
+// Proves: TC-010-027-N
+// Factor: question=open, course=directoryRefused
+#[test]
+fn while_the_path_given_is_awaited_neither_answer_is_given_until_it_failed() {
+    let failure = failed(save_request(), SettingsFailure::DirectoryNotFound);
+    assert_awaited_alone(&control("save"), "save_shack", &failure);
+}
+
+// Proves: TC-010-027-P
+// Factor: question=open, course=closingAsked
+#[test]
+fn the_emergency_halt_and_the_closing_act_while_create_settings_is_awaited() {
+    let failure = failed(create_request(), SettingsFailure::StorageUnavailable);
+    assert_halt_and_closing_while_awaited(&act("create_settings"), "create_settings", &failure);
+}
+
+// Proves: TC-010-027-P
+// Factor: question=open, course=closingAsked
+#[test]
+fn the_emergency_halt_and_the_closing_act_while_the_path_given_is_awaited() {
+    let failure = failed(save_request(), SettingsFailure::DirectoryNotFound);
+    assert_halt_and_closing_while_awaited(&control("save"), "save_shack", &failure);
 }
 
 // --- Answered on another page.
@@ -749,6 +914,22 @@ fn a_new_build_loads_the_page_also_once_a_directory_is_named() {
     assert_other_named(&mut page);
 }
 
+/// The program of another build comes while the settings still ask.
+fn new_build_seen(page: &mut Page) {
+    let asks = opening_of_other_build(asking(SettingsQuestion::Open, DIRECTORY));
+    new_socket(page, &asks);
+}
+
+/// The path given and not taken is still in the field, and a new build seen now loads the page at
+/// once.
+#[track_caller]
+fn assert_path_stays_and_holds_no_load(page: &mut Page) {
+    assert_eq!(control_value(page, &field()).as_deref(), Some(OTHER));
+    assert_eq!(loads(page), 0.0);
+    new_build_seen(page);
+    assert_eq!(loads(page), 1.0, "a path given holds no load");
+}
+
 /// The page with a path typed and not given, which has then seen another build and holds its load.
 #[track_caller]
 fn typed_and_new_build_seen() -> Page {
@@ -775,6 +956,75 @@ fn a_path_typed_holds_the_load_of_a_new_build_until_it_is_given() {
     );
     time_goes_on(&mut page);
     assert_eq!(loads(&mut page), 1.0);
+}
+
+/// What is in a field that holds no path.
+const NO_PATH: [&str; 2] = ["", "   "];
+
+/// The field is left with no path in it.
+#[track_caller]
+fn take_path_away(page: &mut Page, left: &str) {
+    page.fill(&field(), left);
+    assert_eq!(
+        control_value(page, &field()).as_deref(),
+        Some(left),
+        "inconclusive: the field still holds a path"
+    );
+}
+
+// Proves: TC-010-027-E
+// Factor: question=open, course=newBuildSeen
+#[test]
+fn a_field_emptied_or_of_blanks_only_holds_no_load() {
+    for left in NO_PATH {
+        let mut page = open_question();
+        type_path(&mut page, OTHER);
+        take_path_away(&mut page, left);
+        new_build_seen(&mut page);
+        assert_eq!(loads(&mut page), 1.0, "{left:?} holds no load");
+        page.assert_no_post();
+    }
+}
+
+// Proves: TC-010-027-E
+// Factor: question=open, course=newBuildWhileTyped
+#[test]
+fn a_path_typed_holds_the_load_only_until_the_field_is_emptied() {
+    for left in NO_PATH {
+        let mut page = typed_and_new_build_seen();
+        take_path_away(&mut page, left);
+        time_goes_on(&mut page);
+        assert_eq!(loads(&mut page), 1.0, "{left:?} holds no load");
+        page.assert_no_post();
+    }
+}
+
+/// After a refusal another path typed holds the load as the first did; an emptied field does not.
+// Proves: TC-010-027-E
+// Factor: question=open, course=directoryRefused
+#[test]
+fn after_a_refused_path_only_another_path_typed_holds_the_load() {
+    let refusal = refused(SettingsRefusal::InvalidSettings, Some("settingsDirectory"));
+    let refused_page = || {
+        let mut page = open_question();
+        answer_with(&mut page, "save_shack", &refusal);
+        type_path(&mut page, OTHER);
+        confirm(&mut page);
+        assert_told_in_the_question(&mut page, refusal.message().expect("its words"));
+        page
+    };
+    for left in NO_PATH {
+        let mut page = refused_page();
+        take_path_away(&mut page, left);
+        new_build_seen(&mut page);
+        assert_eq!(loads(&mut page), 1.0, "{left:?} holds no load");
+    }
+    let mut page = refused_page();
+    page.fill(&field(), "D:/Another");
+    new_build_seen(&mut page);
+    time_goes_on(&mut page);
+    assert_eq!(loads(&mut page), 0.0, "another path, not yet given");
+    assert_posts(&mut page, &["save_shack"]);
 }
 
 /// The path is dropped with the question: it holds no load any more and is never given.

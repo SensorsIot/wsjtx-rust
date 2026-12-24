@@ -259,7 +259,7 @@ package WsjtRustShackRequirements {
                 + "dataDirectory where it cannot be written there, as on a full disk, and that of "
                 + "the file in the program's directory where it cannot be read there";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {

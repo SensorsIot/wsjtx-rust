@@ -537,26 +537,23 @@ export function buildShackUI(place, act) {
     });
     const field = el("input", { type: "text", size: "40", "data-setting": "settings_directory", "aria-label": "Settings directory" });
     setHelp(field, "The path of a directory on the server's PC; it must exist.");
-    /** What is typed is given from here on: it holds no load of the page any more. */
-    const markGiven = () => {
+    /** The field holds no path still to be given: it holds no load of the page. */
+    const markNothingToGive = () => {
       field.wsjtRustShown = field.value;
       typed.delete(QUESTION_PATH);
     };
-    markGiven();
+    markNothingToGive();
     field.addEventListener("input", () => {
-      if (field.value === field.wsjtRustShown) typed.delete(QUESTION_PATH);
+      if (field.value.trim() === "" || field.value === field.wsjtRustShown) markNothingToGive();
       else typed.add(QUESTION_PATH);
     });
     const confirm = button(document, "Use this directory", "Names the directory for the next start of the server.", { "data-control": "save" }, () => {
       const path = field.value.trim();
       if (path === "") return;
       answerOnce(() => {
-        markGiven();
+        markNothingToGive();
         return giveInQuestion("save_shack", { ...revisionOf("revision"), changes: [{ settings_directory: path }] });
       });
-    });
-    field.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.repeat) confirm.click();
     });
     const row = el("div", { class: "row path", hidden: true }, field, confirm);
     const other = button(document, "Use another directory", "Asks for the directory the server uses from its next start.", { "data-control": "other_directory" }, () => {

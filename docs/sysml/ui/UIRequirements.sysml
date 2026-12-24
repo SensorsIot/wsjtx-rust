@@ -179,7 +179,7 @@ package WsjtRustUIRequirements {
                 + "used by keyboard with the keys of a browser page alone, the rule of "
                 + "'CL-010-08'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-009'> 'The keys tried' {
@@ -1332,7 +1332,7 @@ package WsjtRustUIRequirements {
             what = "the wording of the texts about the end of the shack that are not quoted, as "
                 + "long as each says that the server stops, and the help of No that it goes on";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
@@ -1414,7 +1414,7 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: Settings, Radio, Rig, the list of "
                 + "Hamlib's rigs";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-023'> 'The radio chosen, a radio that differs and a slice lost' {
@@ -1470,7 +1470,21 @@ package WsjtRustUIRequirements {
              of the settings, and the closing's question over it does, as a confirmation.
              Nothing else of the page takes an act meanwhile. While the shack closes
              (shackLifePort::shackClosing) the question does not show. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @CoderChoice { what = "the confirmation of the path reads 'Use this directory'"; }
+        @CoderChoice {
+            what = "a path given and not taken, or left without an answer, stays in the field and "
+                + "counts as given, so the load of a new build does not wait for it";
+        }
+        @CoderChoice {
+            what = "the path is given without the blanks at its ends, and one of blanks only, like "
+                + "an empty one, is not given";
+        }
+        @CoderChoice {
+            what = "while the answer to 'Create new settings' or to the confirmation of the path "
+                + "is awaited, pressing either gives nothing; the closing and the Emergency halt "
+                + "act as ever";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-027'> 'The question for new settings, shown and answered' {
