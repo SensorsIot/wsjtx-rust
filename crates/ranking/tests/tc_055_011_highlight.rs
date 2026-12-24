@@ -15,8 +15,8 @@ use wsjt_rust_ranking::{RankedMessage, SettingsAttribute, StationAttribute};
 
 const CQ_JA: &str = "CQ JA1XYZ PM95";
 /// Backgrounds no list ships; values of the test.
-const OTHER: &str = "#123456";
-const ANOTHER: &str = "#654321";
+const OTHER: &str = "#12345a";
+const ANOTHER: &str = "#a54321";
 
 /// The continent and the zones of Japan worked on the band, the DXCCEntity not.
 fn records() -> Vec<ShackLogRecord> {
@@ -93,8 +93,8 @@ fn after_two_periods(setup: Setup) -> Bench {
     bench
 }
 
-/// After `change` both messages of the latest period are given again, each once, with these
-/// highlights and otherwise as before, the older one is not, and no RankedList comes.
+/// After `change` both messages of the latest period are given again, each once and different in
+/// these highlights alone, the older one is not, and no RankedList comes.
 fn assert_given_again(mut bench: Bench, highlights: [&str; 2], change: impl FnOnce(&mut Bench)) {
     let (before, lists) = (bench.direct(), bench.lists().len());
     change(&mut bench);

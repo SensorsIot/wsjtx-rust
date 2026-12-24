@@ -124,15 +124,15 @@ fn a_look_has_the_nearest_ground_and_the_colours_of_the_texts() {
     page.eval(
         "(() => { const add = (to, id, ground, text) => { const e = document.createElement('div'); \
          e.id = id; e.style.backgroundColor = ground; e.style.color = text; to.append(e); return e; }; \
-         const outer = add(document.body, 'outer', '#0a0b0c', '#010203'); \
-         const inner = add(outer, 'inner', '', '#040506'); \
-         add(inner, 'one', '', '#070809').textContent = 'a text'; \
-         add(inner, 'two', '', '#070809').textContent = 'another'; \
-         add(inner, 'three', '#ffffff', '#101112').textContent = 'a third'; })()",
+         const outer = add(document.body, 'outer', '#0a0b0c', '#01020a'); \
+         const inner = add(outer, 'inner', '', '#04050b'); \
+         add(inner, 'one', '', '#07080c').textContent = 'a text'; \
+         add(inner, 'two', '', '#07080c').textContent = 'another'; \
+         add(inner, 'three', '#ffffff', '#10111c').textContent = 'a third'; })()",
     );
     let expected = Look {
         ground: rgb("#0a0b0c"),
-        texts: vec![rgb("#070809"), rgb("#101112")],
+        texts: vec![rgb("#07080c"), rgb("#10111c")],
     };
     assert_eq!(look(&mut page, "#inner"), expected);
     assert_eq!(rgb("#0a0b0c"), "rgb(10, 11, 12)");

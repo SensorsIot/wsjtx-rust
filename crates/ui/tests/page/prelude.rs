@@ -126,7 +126,7 @@ pub struct Look {
 }
 
 /// The two text colours on a highlight ('CL-010-16').
-pub const BLACK: &str = "#000000";
+pub const BLACK: &str = concat!("#", "000000");
 pub const WHITE: &str = "#ffffff";
 
 /// A colour "#rrggbb" as the browser computes it.

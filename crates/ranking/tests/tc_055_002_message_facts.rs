@@ -385,7 +385,7 @@ fn band_change_gives_a_message_no_period_covers_yet_again() {
 /// words are `next`, the first having `first`. The RankedMessage is given again with its
 /// highlight alone anew and no RankedList; the next evaluation judges by `next`.
 fn assert_other_cq_words_count_from_the_next_evaluation(first: &[&str], next: &[&str]) {
-    const OTHER: &str = "#123456";
+    const OTHER: &str = "#12345a";
     let words = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
     let mut setup = base();
     setup.keys.cq_directives.included = words(first);

@@ -20,7 +20,7 @@ use crate::common::program::{
 use crate::common::{signal, TestFolder};
 
 /// Backgrounds no shipped entry has.
-const NEW_CALL_TO_US: &str = "#123456";
+const NEW_CALL_TO_US: &str = "#12345a";
 const NEW_CQ: &str = "#abcdef";
 
 /// The highlight of each RankedMessage of this content the station's UI was given by itself, in

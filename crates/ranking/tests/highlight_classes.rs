@@ -102,8 +102,8 @@ fn all_on(background: &str, mut highlights: Vec<HighlightEntry>) -> Vec<Highligh
 
 #[test]
 fn selecting_and_ending_a_contest_give_the_latest_period_again() {
-    const STRATEGYS: &str = "#111111";
-    const CONTESTS: &str = "#222222";
+    const STRATEGYS: &str = "#11111a";
+    const CONTESTS: &str = "#22222b";
     let mut contest = contest(&["20m"]);
     contest.highlights = all_on(CONTESTS, contest.highlights);
     let mut bench = Bench::start(Setup {

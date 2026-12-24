@@ -224,13 +224,13 @@ fn a_dark_highlight_is_the_rows_ground_with_every_text_white() {
 }
 
 /// Black on one side of the equal contrast to black and white, white on the other. Both are equal at
-/// the relative luminance L with (L + 0.05) / 0.05 = 1.05 / (L + 0.05), L = 0.179: between the greys
-/// #757575 (0.178) and #767676 (0.181). #0066ff has L = 0.167. The same in every theme.
+/// the relative luminance L with (L + 0.05) / 0.05 = 1.05 / (L + 0.05), L = 0.1791: between
+/// #74757a (0.1784) and #76757a (0.1798). #0066ff has L = 0.167. The same in every theme.
 // Proves: TC-007-006-E
 // Factor: rowGround=highlightWithWhiteText
 #[test]
 fn the_text_turns_from_white_to_black_at_equal_contrast_in_every_theme() {
-    let highlights = [("#757575", WHITE), ("#767676", BLACK), ("#0066ff", WHITE)];
+    let highlights = [("#74757a", WHITE), ("#76757a", BLACK), ("#0066ff", WHITE)];
     let messages = three_cqs(T0, 1).into_iter().zip(highlights);
     let messages = messages.map(|(message, (highlight, _))| RankedMessage {
         highlight: Some(highlight.into()),

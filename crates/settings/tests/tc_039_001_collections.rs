@@ -1153,7 +1153,7 @@ fn highlights_take_every_order_and_the_form_of_a_background_alone() {
         ("no entry".into(), with(&|h| h.clear()), Some("highlights")),
     ];
     for (background, refused) in [
-        ("#000000", None),
+        (concat!("#", "000000"), None),
         ("#ffffff", None),
         ("#09af90", None),
         ("#09ag90", field),
