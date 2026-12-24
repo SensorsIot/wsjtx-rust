@@ -131,13 +131,14 @@ fn test_folders_are_apart_and_removed_also_when_the_test_fails() {
 }
 
 #[test]
-fn settings_files_are_those_of_their_names_and_those_kept_aside() {
+fn settings_files_are_those_of_their_names_those_kept_aside_and_the_copies() {
     let folder = TestFolder::new();
     let ours = [
         "country_file.aside-2.txt",
         "country_file.txt",
         "settings_directory.json",
         "shack_settings.aside-1.json",
+        "shack_settings.form-1-1.json",
     ];
     for name in ours
         .iter()
@@ -151,6 +152,24 @@ fn settings_files_are_those_of_their_names_and_those_kept_aside() {
         assert_eq!(file, &(name.to_string(), name.as_bytes().to_vec()));
     }
     assert!(settings_files(&folder.join("none")).is_empty());
+    let copies = files::copies_in(folder.path());
+    assert_eq!(copies, [found[4].clone()]);
+}
+
+#[test]
+fn record_names_each_file_and_leaves_out_what_a_change_lacks() {
+    use common::record::*;
+    let file = std::path::Path::new("D:\\s\\wanted_list.json");
+    let taken_away = Changed {
+        after: None,
+        ..Changed::replaced(file)
+    };
+    let text = record_text(&[Changed::added(file), taken_away]);
+    let expected = r#"{"changes":[
+        {"file":"D:\\s\\wanted_list.json","aside":false,"after":"D:\\s\\wanted_list.after-1.json"},
+        {"file":"D:\\s\\wanted_list.json","before":"D:\\s\\wanted_list.before-1.json","aside":false}
+        ]}"#;
+    assert_eq!(Json::read(&text), Json::read(expected));
 }
 
 #[test]
