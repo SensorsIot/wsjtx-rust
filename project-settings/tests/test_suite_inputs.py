@@ -7,9 +7,10 @@ history paths, the string places, the exceptions and the hook list) and the trac
 under .github/workflows/. A suite that runs it on the checkout (`sysml.py check`, `traces`,
 `test-hooks`, or the checkout's model tests) has each of those roots in its `paths`, so its
 content fingerprint changes with them. The quick ones have them in their `select` too, so a change
-of one runs them; the slow ones (NARROW) select only what the quick ones do not judge. A root is
-covered by the registry's rule: a declared prefix the root's every path starts with. Which suites a
-change selects is asked of the harness's own `registry.selection`. No suite is run.
+of one runs them; the slow ones (NARROW) select only what can alter what they alone judge: the
+model, its settings and their own tests. A root is covered by the registry's rule: a declared prefix
+the root's every path starts with. Which suites a change selects is asked of the harness's own
+`registry.selection`. No suite is run.
 """
 import copy
 import os
