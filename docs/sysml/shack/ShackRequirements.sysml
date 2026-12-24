@@ -244,9 +244,10 @@ package WsjtRustShackRequirements {
              service then closes as at a confirmed closing, without a question, and starts again
              (startsAgain): the same end and a start like any other, with the steps of 'CL-005-19'
              and 'CL-005-20' too, now with the callsign the settings hold; for one that changed
-             before the shack was in service, as soon as it is. A confirmed closing while the shack closes for it, the end of the PC's session among
-             them, takes the new start away. The run before it refuses the new start nothing: it
-             counts neither as another shack nor as another program on webBind ('CL-003-07'). */
+             before the shack was in service, as soon as it is. A confirmed closing while the shack
+             closes for it, the end of the PC's session among them, takes the new start away. The
+             run before it refuses the new start nothing: it counts neither as another shack nor
+             as another program on webBind ('CL-003-07'). */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: MainWindow::closeEvent takes the rig "
                 + "offline and writes the settings before the program ends";

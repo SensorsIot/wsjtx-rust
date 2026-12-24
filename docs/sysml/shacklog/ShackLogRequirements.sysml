@@ -520,8 +520,8 @@ package WsjtRustShackLogRequirements {
              file (LogImport via logFilePort), the shack log MUST take every QSO of the file, with
              each field of it that ShackLogRecord names, so that each QSO stands once in the
              callsign log it goes to, and say which values it corrected or left out, or refuse the
-             file whole (ImportResult, ImportRefused, LogLimits). Of a file taken, added and present together are the number
-             of its records.
+             file whole (ImportResult, ImportRefused, LogLimits). Of a file taken, added and
+             present together are the number of its records.
              A byte order mark at the start of the file is skipped. The file is read as UTF-8; when
              its bytes are not UTF-8, the whole file is read as Windows-1252, where a byte that
              encoding does not define is a control character. White space is blank, tab, carriage
