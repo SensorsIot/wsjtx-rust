@@ -202,9 +202,13 @@ impl TestLink {
 
     /// The number of the socket opened last, by the link byte log.
     pub fn last_page(&self) -> u64 {
+        self.newest_page().expect("a message to a page")
+    }
+
+    /// The same; None while no message has gone out to a page.
+    pub fn newest_page(&self) -> Option<u64> {
         let lines = self.traffic.0.lock().expect("the lines");
-        let pages = lines.iter().map(|l| l.browser_page);
-        pages.max().expect("a message to a page")
+        lines.iter().map(|l| l.browser_page).max()
     }
 
     /// Waits until the socket of this number, which `thread` of the link runs, holds output that
@@ -236,6 +240,16 @@ impl TestLink {
         assert_eq!(answer.at(&["spectrum"]).clone(), Json::text(detail));
     }
 
+    /// The socket opens this tab of Settings; the answer with the tab's values.
+    #[track_caller]
+    pub fn open_tab(&self, socket: &Socket, section: &str, id: u64) -> Json {
+        socket.send(&settings(section, id));
+        let mut answer = socket.message_of("settings.subscription");
+        assert_eq!(answer.at(&["id"]).clone(), Json::Number(id.to_string()));
+        assert_eq!(answer.at(&["section"]).clone(), Json::text(section));
+        answer
+    }
+
     /// The shack has ended.
     pub fn end(&mut self) {
         self.link.take().expect("the link has not ended").end();
@@ -258,6 +272,11 @@ impl Drop for TestLink {
 /// A message of the BrowserPage: the detail of a station's waterfall.
 pub fn spectrum(detail: &str, id: u64, station: &str) -> String {
     format!(r#"{{"v":1,"type":"spectrum.{detail}","id":{id},"station":"{station}"}}"#)
+}
+
+/// A message of the BrowserPage: a tab of Settings opened, or `off`.
+pub fn settings(section: &str, id: u64) -> String {
+    format!(r#"{{"v":1,"type":"settings.{section}","id":{id}}}"#)
 }
 
 /// Asserts that an answer carries WsjtRustShack::AnswerHeaders, each once.

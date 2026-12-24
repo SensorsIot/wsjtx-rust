@@ -582,8 +582,8 @@ impl Drop for Socket {
     }
 }
 
-/// A socket whose BrowserPage takes nothing: it is open, and nothing of it is read but by
-/// `send_taken`.
+/// A socket whose BrowserPage takes nothing by itself: it is open, and nothing of it is read but by
+/// `send_taken`, `take_some` and `message_of`.
 pub struct StuckSocket(TcpStream, Incoming);
 
 impl StuckSocket {
@@ -603,6 +603,41 @@ impl StuckSocket {
             let frame = read_frame(&mut self.0, &mut self.1).expect("the socket stays open");
             if frame == (PONG, b"taken".to_vec()) {
                 return;
+            }
+        }
+    }
+
+    /// Sends a message and reads nothing.
+    #[track_caller]
+    pub fn send(&mut self, text: &str) {
+        write_frame(&mut self.0, TEXT, text.as_bytes()).expect("the message goes out");
+    }
+
+    /// Takes this many bytes more off the connection, and leaves the rest where it is.
+    #[track_caller]
+    pub fn take_some(&mut self, count: usize) {
+        let mut bytes = vec![0; count];
+        self.0.read_exact(&mut bytes).expect("so much more comes");
+        self.1.waiting.extend(bytes);
+    }
+
+    /// Takes all that comes up to the next message of this type and answers each ping before it.
+    #[track_caller]
+    pub fn message_of(&mut self, kind: &str) -> Json {
+        loop {
+            let frame = read_frame(&mut self.0, &mut self.1).expect("the socket stays open");
+            match frame {
+                (PING, payload) => {
+                    write_frame(&mut self.0, PONG, &payload).expect("the pong goes out");
+                }
+                (TEXT, payload) => {
+                    let mut message = Json::read(&String::from_utf8(payload).expect("UTF-8"));
+                    if *message.at(&["type"]) == Json::text(kind) {
+                        return message;
+                    }
+                }
+                (PONG, _) => {}
+                (opcode, _) => panic!("no message: opcode {opcode}"),
             }
         }
     }

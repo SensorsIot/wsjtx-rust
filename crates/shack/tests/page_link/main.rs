@@ -21,9 +21,10 @@ use std::time::{Duration, Instant};
 use browser::Browser;
 use common::link::{Setup, TestLink};
 use common::relay::Relay;
+use common::values::first_display_settings;
 use common::{TestClock, TestFolder, HANGS, T0};
 use wsjt_rust_radiocontroller::MeterReadings;
-use wsjt_rust_settings::{DisplaySettings, Json};
+use wsjt_rust_settings::Json;
 use wsjt_rust_ui::ShackValue;
 
 /// A page in the browser, reached through the relay, of a link over the real UIs.
@@ -108,25 +109,6 @@ pub fn listen(folder: &TestFolder, origin: &str, clock: &TestClock) -> TestLink 
     link.uis
         .shack_value(ShackValue::DisplaySettings(first_display_settings()));
     link
-}
-
-/// WsjtRustSettings::DisplaySettings at the first start.
-pub fn first_display_settings() -> DisplaySettings {
-    DisplaySettings {
-        theme: DisplaySettings::THEME,
-        waterfall_rows: DisplaySettings::WATERFALL_ROWS,
-        zero_db: DisplaySettings::ZERO_DB,
-        gain_db: DisplaySettings::GAIN_DB,
-        speed: DisplaySettings::SPEED,
-        flatten: DisplaySettings::FLATTEN,
-        spectrum_line: DisplaySettings::SPECTRUM_LINE,
-        signal_height_px: None,
-        distance_in_miles: DisplaySettings::DISTANCE_IN_MILES,
-        alert_sound: DisplaySettings::ALERT_SOUND,
-        alert_notification: DisplaySettings::ALERT_NOTIFICATION,
-        tx_messages_to_rx_frequency: DisplaySettings::TX_MESSAGES_TO_RX_FREQUENCY,
-        show_fox_codes: DisplaySettings::SHOW_FOX_CODES,
-    }
 }
 
 /// The radio controller's attachedLetters: the active stations.

@@ -3,7 +3,8 @@
 
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
-    CreateEntry, DeleteEntry, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
+    builtin_operating_strategies, contest_table, Contest, CreateEntry, DeleteEntry,
+    OperatingStrategy, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
     SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
 };
 use wsjt_rust_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
@@ -18,6 +19,7 @@ use wsjt_rust_ui::{
 use crate::common::json::Json;
 use crate::common::link::{assert_answer_headers, assert_refused, TestLink};
 use crate::common::uis::{ranked_list, ranked_message};
+use crate::common::values::{opening_values, own_strategy, tab_values};
 use crate::common::web::{Answer, Request};
 use crate::common::T0;
 
@@ -290,12 +292,37 @@ fn a_head_has_the_fields_of_its_get_and_no_body() {
     assert_eq!(head.one("Content-Type"), get.one("Content-Type"));
 }
 
+/// Every value of the ShackUI given anew: those of the opening and those of each tab.
+fn give_every_shack_value(link: &TestLink) {
+    let of_tabs = tab_values().into_iter().flat_map(|(_, values)| values);
+    let of_tabs = of_tabs.map(|(_, value, _)| value);
+    let at_opening = opening_values().into_iter().map(|(_, value)| value);
+    let values: Vec<ShackValue> = at_opening.chain(of_tabs).collect();
+    link.uis.shack_values(values);
+}
+
+/// The names in the messages with values of the ShackUI, in the order of the letters.
+fn shack_names(messages: &mut [Json]) -> Vec<String> {
+    let mut names = Vec::new();
+    for message in messages {
+        let of_the_shack = *message.at(&["type"]) == Json::text("values")
+            && !message.members().contains_key("station");
+        if of_the_shack {
+            names.extend(message.at(&["values"]).members().keys().cloned());
+        }
+    }
+    names.sort();
+    names
+}
+
+/// Every value of the ShackUI but those of a tab, each once, and the names of the strategies and
+/// of the contests; the values of each station; and the events of the opening in their order.
 // Proves: TC-003-001-P
-// Factor: pushed=atOpening
+// Factor: uiKind=shackUI, pushed=atOpening
 #[test]
-fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
+fn at_its_opening_a_socket_is_given_every_value_but_a_tabs_and_the_events_in_order() {
     let link = TestLink::start();
-    link.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
+    give_every_shack_value(&link);
     link.uis.value(A, StationValue::AutoOn(true));
     link.uis.value(B, StationValue::Band(Some("40m".into())));
     link.uis.new_source(A);
@@ -312,6 +339,13 @@ fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
         .collect();
     assert_eq!(kinds[0], Json::text("station.status"));
     assert_eq!(kinds.last(), Some(&Json::text("values.whole")));
+    let mut expected: Vec<String> = opening_values()
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .chain(["strategy_names", "contest_names"].map(String::from))
+        .collect();
+    expected.sort();
+    assert_eq!(shack_names(&mut messages), expected);
     let mut found = |station: Option<&str>, name: &str| -> Json {
         for message in messages.iter_mut() {
             if *message.at(&["type"]) != Json::text("values") {
@@ -327,7 +361,13 @@ fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
         }
         panic!("no value {name} of {station:?}");
     };
-    assert_eq!(found(None, "callsign"), Json::text("K1ABC"));
+    assert_eq!(found(None, "revision"), number(7));
+    let strategies = builtin_operating_strategies();
+    assert_eq!(found(None, "strategy_names"), strategy_names(&strategies));
+    assert_eq!(
+        found(None, "contest_names"),
+        contest_names(&contest_table())
+    );
     assert_eq!(found(Some("A"), "auto_on"), Json::Bool(true));
     assert_eq!(found(Some("B"), "band"), Json::text("40m"));
     // The two periods of A, in the order they came, each of the first source.
@@ -347,6 +387,96 @@ fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
         .map(|l| l.at(&["period_decoded", "period_start_ms"]).clone())
         .collect();
     assert_eq!(starts, [number(T0), number(T0 + 15_000)]);
+}
+
+/// strategy_names of these strategies: the name of each, in their order.
+fn strategy_names(strategies: &[OperatingStrategy]) -> Json {
+    Json::Array(strategies.iter().map(|s| Json::text(&s.name)).collect())
+}
+
+/// contest_names of these contests: the id and the name of each, in their order.
+fn contest_names(contests: &[Contest]) -> Json {
+    let named = contests.iter().map(|c| {
+        let members = [("id", &c.id), ("name", &c.name)];
+        Json::Object(members.map(|(n, text)| (n.into(), Json::text(text))).into())
+    });
+    Json::Array(named.collect())
+}
+
+/// Each tab of Settings opened in turn: its values come whole in one answer, and no other tab's.
+// Proves: TC-003-001-P
+// Factor: uiKind=shackUI, settingsTab=opened
+#[test]
+fn each_tab_opened_is_given_its_own_values_whole() {
+    let link = TestLink::start();
+    give_every_shack_value(&link);
+    let (socket, _) = link.opened();
+    for (id, (section, values)) in tab_values().into_iter().enumerate() {
+        let mut answer = link.open_tab(&socket, section, id as u64);
+        let given = answer.at(&["values"]).members();
+        let mut expected: Vec<&str> = values.iter().map(|(name, ..)| *name).collect();
+        expected.sort();
+        assert_eq!(given.keys().collect::<Vec<_>>(), expected, "{section}");
+        for (name, _, json) in values.iter().filter(|(.., json)| !json.is_empty()) {
+            assert_eq!(given[*name], Json::read(json), "{section}: {name}");
+        }
+    }
+    // The three lists too long to write down, by what tells one of their members.
+    let mut radio = link.open_tab(&socket, "radio", 20);
+    let Json::Array(frequencies) = radio.at(&["values", "working_frequencies"]) else {
+        panic!("a list: {radio:?}");
+    };
+    assert_eq!(frequencies.len(), 1);
+    assert_eq!(frequencies[0].at(&["band"]).clone(), Json::text("20m"));
+    let mut strategies = link.open_tab(&socket, "strategies", 21);
+    let mut names_of = |name: &str| -> Vec<Json> {
+        let Json::Array(list) = strategies.at(&["values", name]) else {
+            panic!("a list");
+        };
+        list.iter_mut().map(|m| m.at(&["name"]).clone()).collect()
+    };
+    let own: Vec<Json> = builtin_operating_strategies()
+        .iter()
+        .map(|s| Json::text(&s.name))
+        .collect();
+    assert_eq!(names_of("operating_strategies"), own);
+    let own: Vec<Json> = contest_table()
+        .iter()
+        .map(|c| Json::text(&c.name))
+        .collect();
+    assert_eq!(names_of("contests"), own);
+    link.uis.assert_no_request();
+}
+
+/// A strategy or a contest with another name: the changed names reach a page with no tab open, and
+/// the list of the strategies itself does not.
+// Proves: TC-003-001-P
+// Factor: uiKind=shackUI
+#[test]
+fn changed_names_of_strategies_and_contests_reach_a_page_with_settings_closed() {
+    let link = TestLink::start();
+    give_every_shack_value(&link);
+    let (socket, _) = link.opened();
+    let mut strategies = builtin_operating_strategies();
+    strategies.push(own_strategy("Mine"));
+    link.uis.shack_values(vec![
+        ShackValue::OperatingStrategies(strategies.clone()),
+        ShackValue::StrategiesRevision(13),
+    ]);
+    link.pass(EVENT_DELAY_MS);
+    let mut change = socket.message_of("values");
+    assert!(!change.members().contains_key("station"), "{change:?}");
+    let values = change.at(&["values"]).members();
+    assert_eq!(values.len(), 1, "the names alone");
+    assert_eq!(values["strategy_names"], strategy_names(&strategies));
+
+    let contests = contest_table().split_off(1);
+    link.uis.shack_value(ShackValue::Contests(contests.clone()));
+    link.pass(EVENT_DELAY_MS);
+    let mut change = socket.message_of("values");
+    let values = change.at(&["values"]).members();
+    assert_eq!(values.len(), 1, "the names alone");
+    assert_eq!(values["contest_names"], contest_names(&contests));
 }
 
 // Proves: TC-003-001-P

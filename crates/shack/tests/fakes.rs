@@ -15,6 +15,7 @@ use common::program::{
     TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
+use common::values::{opening_values, tab_values};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
 use common::{signal, TestClock, TestFolder, T0};
 use wsjt_rust_radiocontroller::{
@@ -28,7 +29,7 @@ use wsjt_rust_shack::{
     PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
-use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
+use wsjt_rust_ui::{ActAnswer, SetAuto, ShackValue, ShackValueName, StationAct, StationValue};
 
 /// A wire whose far end has already said everything; what goes out is kept.
 struct Script(Cursor<Vec<u8>>, Arc<Mutex<Vec<u8>>>);
@@ -339,6 +340,69 @@ fn a_stuck_socket_returns_once_its_message_is_taken() {
     let mut socket = StuckSocket::open(&address, &opening);
     socket.send_taken("x");
     assert!(socket.drains_to_a_close_message(), "the rest is unread");
+}
+
+/// It takes as much as it is told and no more; then the messages come whole, and a ping before
+/// them is answered.
+#[test]
+fn a_stuck_socket_takes_some_and_then_its_messages_whole() {
+    let address = socket_server(|mut stream| {
+        let texts = [r#"{"type":"a","n":1}"#, r#"{"type":"b","n":2}"#];
+        let frame = |text: &str| [&[0x81, text.len() as u8], text.as_bytes()].concat();
+        stream.write_all(&frame(texts[0])).unwrap();
+        stream.write_all(&[0x89, 1, b'p']).unwrap();
+        let mut pong = [0; 7];
+        stream.read_exact(&mut pong).unwrap();
+        assert_eq!(pong[..2], [0x8A, 0x81], "a masked pong of one byte");
+        stream.write_all(&frame(texts[1])).unwrap();
+    });
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let mut socket = StuckSocket::open(&address, &opening);
+    socket.take_some(5);
+    let mut second = socket.message_of("b");
+    assert_eq!(second.at(&["n"]).write(), "2", "the first is passed over");
+}
+
+#[test]
+fn values_that_belong_together_reach_a_follower_together() {
+    let uis = TestUis::new(&[A]);
+    let (give, changes) = std::sync::mpsc::channel();
+    uis.follow(give);
+    let giving = uis.clone();
+    let giver = thread::spawn(move || {
+        for revision in 0..200 {
+            giving.shack_values(vec![
+                ShackValue::HoldTx(revision % 2 == 0),
+                ShackValue::Revision(revision),
+            ]);
+        }
+    });
+    let mut taken = 0;
+    while taken < 400 {
+        let mut count = 0;
+        uis.between_changes(&mut || count += changes.try_iter().count());
+        assert_eq!(count % 2, 0, "a setting without its revision");
+        taken += count;
+    }
+    giver.join().unwrap();
+}
+
+/// Each name of the ShackUI's values stands once, at a tab or at the opening, with its own value.
+#[test]
+fn the_values_of_the_tabs_and_of_the_opening_are_every_value_of_the_shack_ui() {
+    let mut names = Vec::new();
+    for (name, value) in opening_values() {
+        assert_eq!(value.name().as_str(), name);
+        names.push(name);
+    }
+    for (name, value, _) in tab_values().into_iter().flat_map(|(_, values)| values) {
+        assert_eq!(value.name().as_str(), name);
+        names.push(name);
+    }
+    names.sort();
+    let mut all: Vec<_> = ShackValueName::ALL.iter().map(|n| n.as_str()).collect();
+    all.sort();
+    assert_eq!(names, all);
 }
 
 #[test]
