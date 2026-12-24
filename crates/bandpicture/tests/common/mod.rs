@@ -1177,7 +1177,9 @@ pub fn spot(heard: &str, receiver: &str, age_s: i64) -> PSKSpot {
 /// A datagram with the address and port it came from.
 type Datagram = (SocketAddr, Vec<u8>);
 
-/// A UDP socket on a free port of 127.0.0.1 that keeps every datagram it gets, in order.
+/// A UDP socket on a free port of 127.0.0.1 that keeps every datagram it gets, in order. What waits
+/// to be read must fit the socket's buffer, 64 KiB on Windows, which drops the rest unseen: a test
+/// that sends more waits in between for what it sent.
 pub struct Collector {
     pub address: SocketAddr,
     got: Arc<Mutex<Vec<Datagram>>>,
@@ -1195,8 +1197,7 @@ impl Collector {
         let address = socket.local_addr().expect("its address");
         let got = Arc::new(Mutex::new(Vec::new()));
         let log = got.clone();
-        // It reads at once, so that the socket's buffer never fills; it ends with the test's
-        // process.
+        // It ends with the test's process.
         thread::spawn(move || {
             let mut buffer = [0u8; 65_536];
             while let Ok((length, from)) = socket.recv_from(&mut buffer) {
