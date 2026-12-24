@@ -13,6 +13,8 @@ pub struct OperatingStrategy {
     pub auto_keys: AutoKeys,
     /// operatorAlertSound.
     pub operator_alert_sound: Option<OperatorAlertSound>,
+    /// highlights.
+    pub highlights: Vec<HighlightEntry>,
 }
 
 /// WsjtRustSettings::RankingKeys.
@@ -272,6 +274,54 @@ pub enum OperatorAlertSound {
     Beep,
 }
 
+/// WsjtRustSettings::HighlightClass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HighlightClass {
+    /// toOwnCallsign.
+    ToOwnCallsign,
+    /// namesOwnCallsign.
+    NamesOwnCallsign,
+    /// notWorkedBeforeContinent.
+    NotWorkedBeforeContinent,
+    /// notWorkedBeforeContinentBand.
+    NotWorkedBeforeContinentBand,
+    /// notWorkedBeforeCQZone.
+    NotWorkedBeforeCQZone,
+    /// notWorkedBeforeCQZoneBand.
+    NotWorkedBeforeCQZoneBand,
+    /// notWorkedBeforeItuZone.
+    NotWorkedBeforeItuZone,
+    /// notWorkedBeforeItuZoneBand.
+    NotWorkedBeforeItuZoneBand,
+    /// notWorkedBeforeDXCCEntity.
+    NotWorkedBeforeDXCCEntity,
+    /// notWorkedBeforeDXCCEntityBand.
+    NotWorkedBeforeDXCCEntityBand,
+    /// notWorkedBeforeGrid.
+    NotWorkedBeforeGrid,
+    /// notWorkedBeforeGridBand.
+    NotWorkedBeforeGridBand,
+    /// notWorkedBeforeCallsign.
+    NotWorkedBeforeCallsign,
+    /// notWorkedBeforeCallsignBand.
+    NotWorkedBeforeCallsignBand,
+    /// cq.
+    Cq,
+    /// newMultiplier.
+    NewMultiplier,
+}
+
+/// WsjtRustSettings::HighlightEntry.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HighlightEntry {
+    /// highlightClass.
+    pub highlight_class: HighlightClass,
+    /// on.
+    pub on: bool,
+    /// background.
+    pub background: String,
+}
+
 /// WsjtRustSettings::StrategyLimits.
 pub mod strategy_limits {
     /// operatingStrategiesMax.
@@ -292,12 +342,51 @@ pub mod strategy_limits {
 
 /// WsjtRustSettings::BuiltinOperatingStrategies.
 pub mod builtin_operating_strategies {
+    use super::HighlightClass::{self, *};
+
     /// defaultName.
     pub const DEFAULT_NAME: &str = "Default";
     /// base: rankingKeys.minimumSnrDb, also of a kept strategy without it.
     pub const MINIMUM_SNR_DB: i64 = -15;
     /// base: rankingKeys.skipWorked, also of a kept strategy without it.
     pub const SKIP_WORKED: bool = true;
+    /// base: highlights, each as its class, on and background.
+    pub(crate) const HIGHLIGHTS: [(HighlightClass, bool, &str); 15] = [
+        (ToOwnCallsign, true, "#ff6666"),
+        (NamesOwnCallsign, true, "#ffff00"),
+        (NotWorkedBeforeContinent, true, "#ff9900"),
+        (NotWorkedBeforeContinentBand, true, "#ffcc88"),
+        (NotWorkedBeforeCQZone, true, "#00ccff"),
+        (NotWorkedBeforeCQZoneBand, true, "#99e6ff"),
+        (NotWorkedBeforeItuZone, false, "#a6ff00"),
+        (NotWorkedBeforeItuZoneBand, false, "#ddff99"),
+        (NotWorkedBeforeDXCCEntity, true, "#ff00ff"),
+        (NotWorkedBeforeDXCCEntityBand, true, "#ffaaff"),
+        (NotWorkedBeforeGrid, false, "#ff0063"),
+        (NotWorkedBeforeGridBand, false, "#ff99c2"),
+        (NotWorkedBeforeCallsign, false, "#ffbf00"),
+        (NotWorkedBeforeCallsignBand, false, "#ffe499"),
+        (Cq, true, "#66ff66"),
+    ];
+}
+
+/// The highlights of BuiltinOperatingStrategies::base, also of an operating strategy read without
+/// them.
+pub(crate) fn shipped_highlights() -> Vec<HighlightEntry> {
+    builtin_operating_strategies::HIGHLIGHTS
+        .iter()
+        .map(|&entry| highlight_entry(entry))
+        .collect()
+}
+
+pub(crate) fn highlight_entry(
+    (highlight_class, on, background): (HighlightClass, bool, &str),
+) -> HighlightEntry {
+    HighlightEntry {
+        highlight_class,
+        on,
+        background: background.to_owned(),
+    }
 }
 
 /// WsjtRustSettings::BuiltinOperatingStrategies: every built-in with its shipped values, in its
@@ -356,6 +445,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
             leave_for_calling_stations: true,
         },
         operator_alert_sound: None,
+        highlights: shipped_highlights(),
     };
     let default = base(
         builtin_operating_strategies::DEFAULT_NAME,

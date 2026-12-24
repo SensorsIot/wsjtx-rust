@@ -11,6 +11,7 @@ import {
   openOverlay,
   setDisabled,
   setHelp,
+  setHighlight,
   setMark,
   setRows,
   setText,
@@ -1137,6 +1138,8 @@ export function buildShackUI(place, act) {
     /** What the form edits: { kind: "strategy"|"contest"|"copy", key, draft }. */
     let editing = null;
     let isEdited = false;
+    /** The values the form was drawn from, as text. */
+    let drawn = null;
 
     const strategies = () => value("operating_strategies") ?? [];
     const contests = () => value("contests") ?? [];
@@ -1199,14 +1202,17 @@ export function buildShackUI(place, act) {
       if (target.draft) return target.draft;
       if (target.kind === "contest") {
         const contest = contests().find((one) => one.id === target.key);
-        return contest && { name: contest.name, ranking_keys: contest.ranking_keys, auto_keys: contest.auto_keys, operator_alert_sound: contest.operator_alert_sound };
+        return contest && { name: contest.name, ranking_keys: contest.ranking_keys, auto_keys: contest.auto_keys, operator_alert_sound: contest.operator_alert_sound, highlights: contest.highlights };
       }
       return strategies().find((one) => one.name === target.key) ?? null;
     }
 
+    const currentText = () => JSON.stringify(currentOf(editing) ?? null);
+
     function drawForm() {
       form.replaceChildren();
       const current = currentOf(editing);
+      drawn = currentText();
       if (!current) {
         form.append(el("p", { text: "Choose an operating strategy or a contest." }));
         return;
@@ -1248,6 +1254,12 @@ export function buildShackUI(place, act) {
         mark();
       });
       form.append(el("label", { class: "field" }, "OperatorAlert ", sound));
+      form.append(
+        el("h4", { text: "Highlights" }),
+        el("p", { class: "note", text: "A message has the colour of the first line that is on and applies to it." }),
+        highlightLines(draft.highlights, mark),
+        el("div", { class: "refusal", "data-refusal": "highlights" }),
+      );
 
       const actions = el("div", { class: "row" });
       const saveButton = button(document, "Save", "Saves this; it selects nothing.", { "data-control": "save" }, async () => {
@@ -1259,7 +1271,7 @@ export function buildShackUI(place, act) {
         };
         let answer;
         if (isContest) {
-          const keys = { ranking_keys: draft.ranking_keys, auto_keys: draft.auto_keys };
+          const keys = { ranking_keys: draft.ranking_keys, auto_keys: draft.auto_keys, highlights: draft.highlights };
           if (draft.operator_alert_sound) keys.operator_alert_sound = draft.operator_alert_sound;
           answer = await give("update_entry", { collection: "contest_keys", ...revisionOf("revision"), key: editing.key, contest_keys: keys }, refused);
         } else if (editing.kind === "copy") {
@@ -1329,10 +1341,57 @@ export function buildShackUI(place, act) {
       isOpen: () => place.isConnected,
       show() {
         showList();
-        if (!isEdited) drawForm();
+        // Drawn again only at another value: each tick of the clock comes here, and drawing takes an
+        // open choice of a colour away.
+        if (!isEdited && currentText() !== drawn) drawForm();
       },
     };
     choose({ kind: "strategy", key: strategies()[0]?.name ?? "Default", draft: null });
+  }
+
+  /** The lines of the highlights, one for each entry in the order of the list ('CL-097-12').
+   * @param {object[]} highlights changed in place
+   * @param {() => void} mark called at each change
+   * @returns {HTMLElement} */
+  function highlightLines(highlights, mark) {
+    const lines = el("div", { role: "list", "aria-label": "Highlights", "data-setting": "highlights" });
+    const move = (from, to, control) => {
+      highlights.splice(to, 0, ...highlights.splice(from, 1));
+      mark();
+      draw();
+      // The focus goes with the line, to its other button where it has come to an end of the list.
+      const buttons = [...lines.children[to].querySelectorAll("button")];
+      const same = buttons.find((one) => one.dataset.control === control);
+      (same.disabled ? buttons.find((one) => !one.disabled) : same)?.focus();
+    };
+    const line = (entry, at) => {
+      const text = words("highlight_class", entry.highlight_class);
+      const name = el("span", { class: "highlight-name", text });
+      setHighlight(name, entry.background);
+      const on = el("input", { type: "checkbox", "data-control": "highlight_on", "aria-label": `${text} on` });
+      setHelp(on, "Whether a message of this kind gets the colour.");
+      on.checked = entry.on;
+      on.addEventListener("change", () => {
+        entry.on = on.checked;
+        mark();
+      });
+      const background = el("input", { type: "color", "data-control": "highlight_background", "aria-label": `${text} colour` });
+      setHelp(background, "The colour of the row; its text is black or white, whichever reads better.");
+      background.value = entry.background;
+      background.addEventListener("input", () => {
+        entry.background = background.value.toLowerCase();
+        setHighlight(name, entry.background);
+        mark();
+      });
+      const up = button(document, "↑", "Moves this one place up.", { "data-control": "highlight_up", "aria-label": `${text} up` }, () => move(at, at - 1, "highlight_up"));
+      if (at === 0) setDisabled(up, "This is the first.");
+      const down = button(document, "↓", "Moves this one place down.", { "data-control": "highlight_down", "aria-label": `${text} down` }, () => move(at, at + 1, "highlight_down"));
+      if (at === highlights.length - 1) setDisabled(down, "This is the last.");
+      return el("div", { class: "highlight-line", role: "listitem", "data-highlight-class": entry.highlight_class }, on, name, background, up, down);
+    };
+    const draw = () => lines.replaceChildren(...highlights.map(line));
+    draw();
+    return lines;
   }
 
   /** The control of one key of an operating strategy. */

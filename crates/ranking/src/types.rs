@@ -40,8 +40,8 @@ pub struct RankedMessage {
     pub flags: Vec<NotWorkedBeforeFlag>,
     /// callsignStanding.
     pub callsign_standing: Option<WorkedBeforeResult>,
-    /// highlight.
-    pub highlight: Option<Highlight>,
+    /// highlight, of the form of HighlightEntry::background.
+    pub highlight: Option<String>,
 }
 
 /// WsjtRustRanking::DXpeditionAddressee.
@@ -116,29 +116,6 @@ pub enum NotWorkedBeforeFlag {
     NotWorkedBeforeItuZone,
     /// notWorkedBeforeItuZoneBand.
     NotWorkedBeforeItuZoneBand,
-}
-
-/// WsjtRustRanking::Highlight.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Highlight {
-    /// myCall.
-    MyCall,
-    /// tx.
-    Tx,
-    /// continent.
-    Continent,
-    /// continentBand.
-    ContinentBand,
-    /// cqZone.
-    CqZone,
-    /// cqZoneBand.
-    CqZoneBand,
-    /// dxcc.
-    Dxcc,
-    /// dxccBand.
-    DxccBand,
-    /// cq.
-    Cq,
 }
 
 /// WsjtRustRanking::DisplayedDXCCEntity.

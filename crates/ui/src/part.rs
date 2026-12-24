@@ -167,7 +167,8 @@ impl StationUI {
     /// What a BrowserPage is given at its socket's opening ('CL-003-08'): the values given so far,
     /// each as last given, in the order of the list; and these items, in this order:
     /// 1. the periods Band Activity shows ('CL-057-03') and the one whose RankedList has not come
-    ///    yet, of each its RankedMessages as ranking last gave them and after them its RankedList;
+    ///    yet, of each its RankedMessages as ranking last gave them by themselves and after them its
+    ///    RankedList;
     /// 2. the latest rows of Rx Frequency, decoded messages and own transmissions, at most
     ///    rx_frequency_rows::AT_OPENING, oldest first, each decoded message with its
     ///    RankedMessages.

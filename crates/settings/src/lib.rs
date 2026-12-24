@@ -67,9 +67,10 @@ pub use storage::{
 };
 pub use strategy::{
     builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,
-    DXCCEntityEntryKind, DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands,
-    OperatorAlertSound, QSOValueCriterion, RankingKeys, RegionKind, USStateFilter, WindowKind,
-    WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
+    DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
+    OperatingStrategy, OperatingStrategyBands, OperatorAlertSound, QSOValueCriterion, RankingKeys,
+    RegionKind, USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    WorkedSince,
 };
 pub use values::{
     CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice,

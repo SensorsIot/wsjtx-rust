@@ -13,9 +13,8 @@ use wsjt_rust_radiocontroller::{
 };
 use wsjt_rust_ranking::{
     band_picture as ranked, ContestRankingResult, ContestTally, DXpeditionAddressee,
-    DisplayedDXCCEntity, GridDistance, Highlight, NotWorkedBeforeFlag, OperatorAlertEntry,
-    RankedList, RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind,
-    WorkedBeforeResult,
+    DisplayedDXCCEntity, GridDistance, NotWorkedBeforeFlag, OperatorAlertEntry, RankedList,
+    RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind, WorkedBeforeResult,
 };
 use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlot, FreeSlotGridOffset, FreeSlotStatus, LevelMark, ReceiveNotReady,
@@ -661,17 +660,6 @@ choice!(NotWorkedBeforeFlag {
     NotWorkedBeforeCQZoneBand,
     NotWorkedBeforeItuZone,
     NotWorkedBeforeItuZoneBand,
-});
-choice!(Highlight {
-    MyCall,
-    Tx,
-    Continent,
-    ContinentBand,
-    CqZone,
-    CqZoneBand,
-    Dxcc,
-    DxccBand,
-    Cq,
 });
 item!(DisplayedDXCCEntity {
     shown_name,

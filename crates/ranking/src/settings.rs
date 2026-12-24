@@ -13,6 +13,8 @@ pub struct OperatingStrategy {
     pub auto_keys: AutoKeys,
     /// operatorAlertSound.
     pub operator_alert_sound: Option<OperatorAlertSound>,
+    /// highlights.
+    pub highlights: Vec<HighlightEntry>,
 }
 
 /// WsjtRustSettings::Contest.
@@ -48,6 +50,8 @@ pub struct Contest {
     pub auto_keys: AutoKeys,
     /// operatorAlertSound.
     pub operator_alert_sound: Option<OperatorAlertSound>,
+    /// highlights.
+    pub highlights: Vec<HighlightEntry>,
 }
 
 /// WsjtRustSettings::RankingKeys.
@@ -305,6 +309,54 @@ pub enum OperatorAlertSound {
     Chime,
     /// beep.
     Beep,
+}
+
+/// WsjtRustSettings::HighlightClass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HighlightClass {
+    /// toOwnCallsign.
+    ToOwnCallsign,
+    /// namesOwnCallsign.
+    NamesOwnCallsign,
+    /// notWorkedBeforeContinent.
+    NotWorkedBeforeContinent,
+    /// notWorkedBeforeContinentBand.
+    NotWorkedBeforeContinentBand,
+    /// notWorkedBeforeCQZone.
+    NotWorkedBeforeCQZone,
+    /// notWorkedBeforeCQZoneBand.
+    NotWorkedBeforeCQZoneBand,
+    /// notWorkedBeforeItuZone.
+    NotWorkedBeforeItuZone,
+    /// notWorkedBeforeItuZoneBand.
+    NotWorkedBeforeItuZoneBand,
+    /// notWorkedBeforeDXCCEntity.
+    NotWorkedBeforeDXCCEntity,
+    /// notWorkedBeforeDXCCEntityBand.
+    NotWorkedBeforeDXCCEntityBand,
+    /// notWorkedBeforeGrid.
+    NotWorkedBeforeGrid,
+    /// notWorkedBeforeGridBand.
+    NotWorkedBeforeGridBand,
+    /// notWorkedBeforeCallsign.
+    NotWorkedBeforeCallsign,
+    /// notWorkedBeforeCallsignBand.
+    NotWorkedBeforeCallsignBand,
+    /// cq.
+    Cq,
+    /// newMultiplier.
+    NewMultiplier,
+}
+
+/// WsjtRustSettings::HighlightEntry.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HighlightEntry {
+    /// highlightClass.
+    pub highlight_class: HighlightClass,
+    /// on.
+    pub on: bool,
+    /// background.
+    pub background: String,
 }
 
 /// WsjtRustSettings::DuplicateQSORule.

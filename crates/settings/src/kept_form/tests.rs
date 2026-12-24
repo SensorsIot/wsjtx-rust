@@ -57,6 +57,7 @@ fn full_shack_settings() -> KeptShackSettings {
                 ranking_keys: contest.ranking_keys,
                 auto_keys: contest.auto_keys,
                 operator_alert_sound: Some(OperatorAlertSound::OldPhone),
+                highlights: contest.highlights,
             },
         }],
         shack_continent: Some(Continent::Eu),

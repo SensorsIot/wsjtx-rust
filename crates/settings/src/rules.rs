@@ -10,8 +10,9 @@ use crate::contest::{Contest, ContestKeys, KeptContestKeys};
 use crate::neighbours::{log_limits, protocol_values, tx_level, BandLevel, BandPower};
 use crate::strategy::{
     builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,
-    DXCCEntityEntryKind, DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands,
-    RankingKeys, RegionKind, USStateFilter, WindowKind, WorkedSince,
+    DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
+    OperatingStrategy, OperatingStrategyBands, RankingKeys, RegionKind, USStateFilter, WindowKind,
+    WorkedSince,
 };
 use crate::values::{
     CabrilloHeader, CatPlace, DisplaySettings, RadioChoice, RadioKind, StationRecord,
@@ -726,6 +727,32 @@ pub(crate) fn auto_keys(keys: &AutoKeys, prefix: &str) -> Check {
     })
 }
 
+/// The highlights of an operating strategy (`of_contest` false) or a contest: each HighlightClass
+/// of its kind exactly once.
+fn highlights(entries: &[HighlightEntry], prefix: &str, of_contest: bool) -> Check {
+    let classes = builtin_operating_strategies::HIGHLIGHTS.len() + usize::from(of_contest);
+    rule(entries.len() >= classes, || join(prefix, "highlights"))?;
+    let mut seen = HashSet::new();
+    for (i, entry) in entries.iter().enumerate() {
+        let class = entry.highlight_class;
+        let class_ok = of_contest || class != HighlightClass::NewMultiplier;
+        rule(class_ok && seen.insert(class), || {
+            format!("{}.highlightClass", member(prefix, "highlights", i))
+        })?;
+        rule(highlight_ok(&entry.background), || {
+            format!("{}.background", member(prefix, "highlights", i))
+        })?;
+    }
+    Ok(())
+}
+
+/// HighlightEntry::background: "#" and six characters of 0 to 9 and a to f.
+fn highlight_ok(text: &str) -> bool {
+    text.strip_prefix('#').is_some_and(|digits| {
+        digits.len() == 6 && all_of(digits, |c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    })
+}
+
 /// An OperatingStrategy held to its rules, its name by `name_ok`.
 pub(crate) fn operating_strategy(
     strategy: &OperatingStrategy,
@@ -734,7 +761,8 @@ pub(crate) fn operating_strategy(
 ) -> Check {
     rule(name_ok(&strategy.name), || join(prefix, "name"))?;
     ranking_keys(&strategy.ranking_keys, &join(prefix, "rankingKeys"), false)?;
-    auto_keys(&strategy.auto_keys, &join(prefix, "autoKeys"))
+    auto_keys(&strategy.auto_keys, &join(prefix, "autoKeys"))?;
+    highlights(&strategy.highlights, prefix, false)
 }
 
 pub(crate) fn builtin_name_of(name: &str) -> Option<&'static str> {
@@ -799,7 +827,8 @@ pub(crate) fn contest(
         })?;
     }
     ranking_keys(&contest.ranking_keys, &join(prefix, "rankingKeys"), true)?;
-    auto_keys(&contest.auto_keys, &join(prefix, "autoKeys"))
+    auto_keys(&contest.auto_keys, &join(prefix, "autoKeys"))?;
+    highlights(&contest.highlights, prefix, true)
 }
 
 /// The contests of a ContestFile, in its order, each alone and against those before it.
@@ -818,7 +847,8 @@ pub(crate) fn contest_file(contests: &[Contest], name: &str) -> Check {
 
 pub(crate) fn contest_keys(keys: &ContestKeys, prefix: &str) -> Check {
     ranking_keys(&keys.ranking_keys, &join(prefix, "rankingKeys"), true)?;
-    auto_keys(&keys.auto_keys, &join(prefix, "autoKeys"))
+    auto_keys(&keys.auto_keys, &join(prefix, "autoKeys"))?;
+    highlights(&keys.highlights, prefix, true)
 }
 
 pub(crate) fn kept_contest_keys(kept: &[KeptContestKeys], name: &str) -> Check {
