@@ -443,7 +443,7 @@ package WsjtRustShackRequirements {
                 + "station's QSO is active ('CL-008-11'), and any change while something that "
                 + "uses the value runs ('CL-119-09').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-006'> 'Changes while what uses them runs' {

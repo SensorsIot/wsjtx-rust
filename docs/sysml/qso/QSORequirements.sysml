@@ -1208,7 +1208,7 @@ package WsjtRustQSORequirements {
              are. From which transmission on the new Tx offset counts, 'CL-009-03' says.
              The Tx offset stays there until it is moved again; the starts, the busy move and the
              Hound move it by their rules. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-025'> 'The quietest free slot, or none' {

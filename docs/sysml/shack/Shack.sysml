@@ -1168,7 +1168,7 @@ package WsjtRustShack {
             doc /* The operator's press of Free in the waterfall's strip asks the QSO to move the Tx
                    offset to the quietest free slot; the QSO answers NoFreeSlot when there is none.
                    It flows both ways. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {
             doc /* The operator's Tune and his request for a level finding go from the controls to

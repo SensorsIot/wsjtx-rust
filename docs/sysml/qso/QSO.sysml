@@ -551,7 +551,7 @@ package WsjtRustQSO {
         enum forCallFromCQ;
         enum forFreeSlot {
             doc /* The move to the quietest free slot the operator asks for ('CL-010-35'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
     }
 
@@ -662,7 +662,7 @@ package WsjtRustQSO {
                request to its end before the next; without a NoFreeSlot it has asked transmit, or
                Auto is on ('CL-010-35'). A NoFreeSlot names, by its ref item, the request it
                refuses. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         out item moveToFreeSlot : MoveToFreeSlot;
         in item noFreeSlot : NoFreeSlot;
     }
@@ -670,12 +670,12 @@ package WsjtRustQSO {
     item def MoveToFreeSlot {
         doc /* The operator's request to the QSO to move the Tx offset to the quietest free slot
                ('CL-010-35'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     item def NoFreeSlot {
         doc /* A MoveToFreeSlot refused: there is no free slot to move to, and nothing moved. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         ref item moveToFreeSlot : MoveToFreeSlot;
     }
 

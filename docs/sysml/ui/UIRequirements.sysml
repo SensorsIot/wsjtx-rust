@@ -1708,7 +1708,7 @@ package WsjtRustUIRequirements {
                 + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes the "
                 + "click and the Shift-click only, the rule of 'CL-050-01'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-008'> 'The offsets from the pointer and the strip' {
