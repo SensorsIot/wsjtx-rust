@@ -10,7 +10,6 @@
 
 pub mod files;
 pub mod json;
-pub mod record;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

@@ -20,12 +20,11 @@ use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread};
 use wsjt_rust_shacklog::ExportLog;
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, ShackValueName};
 
-use crate::common::json::quoted;
+use crate::common::json::{beside, quoted, write_record, Changed, LEFT_RECORD, OPEN_RECORD};
 use crate::common::program::{
     first_settings, is_key, kept_settings, put_settings, taken, FileMoves, Happened, RadioSetup,
     Start, TestProgram, CALLSIGN,
 };
-use crate::common::record::{beside, write_record, Changed, LEFT_RECORD, OPEN_RECORD};
 use crate::common::{wait_for, TestFolder, T0};
 
 const SMALL_FILE: &str = "settings_directory.json";

@@ -1,6 +1,6 @@
 //! TC-022-001 'A change of the settings' ('CL-005-02'): a change that ended in its middle, or that
 //! failed while one of its files could not be put back, counts as not made. Its files and its
-//! record are built here as the run left them (common/record.rs), in a folder of the test's own.
+//! record are built here as the run left them (common/json.rs), in a folder of the test's own.
 
 mod common;
 
@@ -12,8 +12,7 @@ use std::sync::Arc;
 use std::thread;
 
 use common::files::*;
-use common::json::{quoted, Json};
-use common::record::*;
+use common::json::{beside, quoted, write_record, Changed, Json, LEFT_RECORD, OPEN_RECORD};
 use common::*;
 use wsjt_rust_settings::*;
 

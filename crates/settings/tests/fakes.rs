@@ -158,7 +158,7 @@ fn settings_files_are_those_of_their_names_those_kept_aside_and_the_copies() {
 
 #[test]
 fn record_names_each_file_and_leaves_out_what_a_change_lacks() {
-    use common::record::*;
+    use common::json::{record_text, Changed};
     let file = std::path::Path::new("D:\\s\\wanted_list.json");
     let taken_away = Changed {
         after: None,

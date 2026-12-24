@@ -9,8 +9,7 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
 use common::files::*;
-use common::json::{quoted, Json};
-use common::record::{write_record, Changed, OPEN_RECORD};
+use common::json::{quoted, write_record, Changed, Json, OPEN_RECORD};
 use common::*;
 use wsjt_rust_settings::*;
 

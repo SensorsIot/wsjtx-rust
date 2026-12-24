@@ -11,7 +11,7 @@ use super::common::files::{
     change, copies_in, hold, hold_against_renaming, text_of, to_directory, FORM_NUMBER,
     FORM_NUMBER_MEMBER, SMALL_FILE,
 };
-use super::common::record::{beside, write_record, Changed};
+use super::common::json::{beside, write_record, Changed};
 use super::*;
 
 /// The directory the small file of each set names; a test puts its own in its place.

@@ -13,15 +13,13 @@
 #![allow(dead_code)]
 
 pub mod gzip;
-/// The JSON reader of the settings' tests, so that the product's JSON is judged by another.
+/// The JSON reader of the settings' tests, so that the product's JSON is judged by another, and
+/// the record of an unfinished change of the settings, as those tests write it.
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
 pub mod link;
 pub mod mcp;
 pub mod program;
-/// The record of an unfinished change of the settings, as the settings' tests write it.
-#[path = "../../../settings/tests/common/record.rs"]
-pub mod record;
 pub mod relay;
 /// The FT8 and FT4 coder of the receive tests, so that the product's audio is judged by another.
 #[path = "../../../receive/tests/common/signal.rs"]
