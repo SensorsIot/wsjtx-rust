@@ -1503,8 +1503,8 @@ package WsjtRustUIRequirements {
              outcome, and never give a request again by itself.
              A value the request changes shows as changed only once its owner gives it; a refusal
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
-             answer from the shack' where its refusal would show; whether it was taken shows in
-             the values its owner gives. */
+             answer from the shack' where a refusal in its answer would show; whether it was taken
+             shows in the values its owner gives. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
