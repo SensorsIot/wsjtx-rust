@@ -740,7 +740,7 @@ package WsjtRustQSORequirements {
              The QSO goes on while he is busy. The decoded messages are those receive gives for
              each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
              ('CL-008-03'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-014'> 'The OtherStation\'s other QSO' {
@@ -1016,7 +1016,7 @@ package WsjtRustQSORequirements {
                 + "transmissions of one message, CQ or any other, by the repetition limit of "
                 + "'CL-039-06'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-008-001'> 'The repetition limit and its reset' {

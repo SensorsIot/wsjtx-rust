@@ -642,18 +642,10 @@ package WsjtRustQSO {
                the other station and whom he is busy with come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         in attribute messageToSend : String[0..1];
-        in attribute otherCallsign : String[0..1] {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
-        in attribute busyWith : String[0..1] {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
-        in attribute repetitionCount : RepetitionCount[0..1] {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
-        in attribute repetitionLimitReached : Boolean {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        in attribute otherCallsign : String[0..1];
+        in attribute busyWith : String[0..1];
+        in attribute repetitionCount : RepetitionCount[0..1];
+        in attribute repetitionLimitReached : Boolean;
     }
 
     item def HaltQSO;
