@@ -8,6 +8,9 @@ mod dates;
 mod external_log;
 mod figures;
 mod import;
+mod import_read;
+mod import_text;
+mod import_value;
 mod kept;
 mod limits;
 mod neighbours;
@@ -21,7 +24,8 @@ mod seams;
 pub use limits::{log_limits, protocol_values};
 pub use neighbours::{CompletedQSO, ContestSerialSent};
 pub use operating_system::{
-    LogFolder, OperatingSystemPassedTime, OperatingSystemTqsl, OperatingSystemUdp, UploadFolder,
+    is_log_file, LogFolder, OperatingSystemPassedTime, OperatingSystemTqsl, OperatingSystemUdp,
+    UploadFolder,
 };
 pub use part::{ShackLog, ShackLogSeams};
 pub use port::{

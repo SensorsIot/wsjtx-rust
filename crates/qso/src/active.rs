@@ -192,6 +192,15 @@ fn valid_grid(said: &Said) -> Option<String> {
     is_valid.then(|| grid.to_string())
 }
 
+/// What halts the sending of a QSO that stays active.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SendingLimit {
+    /// The repetition limit ('CL-039-06').
+    Repetition,
+    /// One of the Hound's limits ('CL-111-10').
+    Hound,
+}
+
 /// The active QSO.
 #[derive(Debug)]
 pub struct Active {
@@ -204,8 +213,8 @@ pub struct Active {
     texts: Vec<Text>,
     /// The messages before the last change: transmit may have one under way.
     older_texts: Vec<Text>,
-    /// A limit has halted its sending.
-    pub halted: bool,
+    /// The limit that has halted its sending; None while it sends.
+    pub halted_by: Option<SendingLimit>,
     /// The contest serial that has gone on the air.
     pub serial_sent: Option<i64>,
     /// The signal report it sends.
@@ -248,7 +257,7 @@ impl Active {
             basis,
             texts,
             older_texts: Vec::new(),
-            halted: false,
+            halted_by: None,
             serial_sent: None,
             counted: VecDeque::new(),
             dialogue: Dialogue::default(),
@@ -310,7 +319,7 @@ impl Active {
 
     /// QSO::messageToSend.
     pub fn message_to_send(&self) -> Option<&str> {
-        if self.halted {
+        if self.halted_by.is_some() {
             return None;
         }
         self.text().map(|text| text.to_send.as_str())
@@ -401,8 +410,7 @@ impl Active {
         const SHIFT_HZ: i64 = 300;
         self.report_db = within_report_range(message.snr_db);
         self.step = Step::RogerSignalReport;
-        if self.halted {
-            self.halted = false;
+        if self.halted_by.take().is_some() {
             self.dialogue.close_own();
         }
         let fox_hz = message.frequency_hz.round() as i64;

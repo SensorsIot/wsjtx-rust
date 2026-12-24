@@ -5,14 +5,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
-use crate::adif_read::AdifFile;
 use crate::dates;
 use crate::limits::log_limits::CONSOLIDATION_SECONDS;
 use crate::record;
 
-/// The records after a log import, and what it did.
+/// What a log import did with the records of its file.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Merged {
-    pub(crate) records: Vec<ShackLogRecord>,
     pub(crate) added: usize,
     pub(crate) present: usize,
     pub(crate) confirmed: usize,
@@ -32,45 +31,30 @@ const CONFIRMATIONS: [(&str, &str, Option<&str>); 3] = [
     ("eqsl_qsl_rcvd", "eqsl_qslrdate", None),
 ];
 
-/// The records of `kept` with the records of `file` taken in; `new_id` draws the
-/// 'app_wsjtrust_contact_id' of a record that has none.
+/// Takes the records of `file` into `kept`. One without an 'app_wsjtrust_contact_id' has an empty
+/// one, for which `new_id` draws another when it is added.
 pub(crate) fn merge(
-    kept: &[ShackLogRecord],
-    file: &AdifFile,
+    kept: &mut Vec<ShackLogRecord>,
+    file: Vec<ShackLogRecord>,
     mut new_id: impl FnMut() -> String,
 ) -> Merged {
-    let mut merged = Merged {
-        records: kept.to_vec(),
-        added: 0,
-        present: 0,
-        confirmed: 0,
-    };
+    let mut merged = Merged::default();
     let mut places = Places::default();
     for (index, record) in kept.iter().enumerate() {
         places.add(record, index);
     }
-    for fields in &file.records {
-        let value = |name: &str| AdifFile::value(fields, name).map(str::to_owned);
-        let id = value("app_wsjtrust_contact_id").map(|id| id.to_ascii_lowercase());
-        let record = record::from_values(|name| match name {
-            "app_wsjtrust_contact_id" => Some(id.clone().unwrap_or_default()),
-            "lotw_qsl_sent" => value(name).or_else(|| Some("N".to_owned())),
-            _ => value(name),
-        });
-        // A file without a fault has call, mode, 'qso_date' and 'time_on' in each record.
-        let Some(mut record) = record else { continue };
-        let by_id = id.as_ref().and_then(|id| places.by_id.get(id).copied());
-        if let Some(index) = by_id.or_else(|| places.of_same_qso(&record)) {
+    for mut record in file {
+        if let Some(index) = places.of(&record) {
             merged.present += 1;
-            if confirm(&mut merged.records[index], fields) {
+            if confirm(&mut kept[index], record) {
                 merged.confirmed += 1;
             }
         } else {
-            if id.is_none() {
+            if record.app_wsjtrust_contact_id.is_empty() {
                 record.app_wsjtrust_contact_id = new_id();
             }
-            places.add(&record, merged.records.len());
-            merged.records.push(record);
+            places.add(&record, kept.len());
+            kept.push(record);
             merged.added += 1;
         }
     }
@@ -106,6 +90,12 @@ impl Places {
         }
     }
 
+    /// The record by which `record` is present.
+    fn of(&self, record: &ShackLogRecord) -> Option<usize> {
+        let by_id = self.by_id.get(&record.app_wsjtrust_contact_id).copied();
+        by_id.or_else(|| self.of_same_qso(record))
+    }
+
     /// The first record that is the same QSO as `record`.
     fn of_same_qso(&self, record: &ShackLogRecord) -> Option<usize> {
         let mut from = qso_of(record)?;
@@ -117,26 +107,23 @@ impl Places {
 }
 
 /// A status that confirms: Y or V, in either case.
-fn confirms(status: Option<&str>) -> bool {
-    status.is_some_and(|s| s.eq_ignore_ascii_case("Y") || s.eq_ignore_ascii_case("V"))
+fn confirms(status: &Option<String>) -> bool {
+    status
+        .as_ref()
+        .is_some_and(|s| s.eq_ignore_ascii_case("Y") || s.eq_ignore_ascii_case("V"))
 }
 
 /// Gives `record` each confirmation the file's record has and it lacks; whether it gave one.
-fn confirm(record: &mut ShackLogRecord, fields: &[(String, String)]) -> bool {
+fn confirm(record: &mut ShackLogRecord, mut from_file: ShackLogRecord) -> bool {
     let mut given = false;
     for (status, date, via) in CONFIRMATIONS {
-        let file_status = AdifFile::value(fields, status);
-        if !confirms(file_status) || confirms(slot(record, status).as_deref()) {
+        if !confirms(slot(&mut from_file, status)) || confirms(slot(record, status)) {
             continue;
         }
         given = true;
-        *slot(record, status) = file_status.map(str::to_owned);
-        if let Some(file_date) = AdifFile::value(fields, date) {
-            *slot(record, date) = Some(file_date.to_owned());
-        }
-        if let Some(via) = via {
-            if let Some(file_via) = AdifFile::value(fields, via) {
-                *slot(record, via) = Some(file_via.to_owned());
+        for name in [Some(status), Some(date), via].into_iter().flatten() {
+            if let Some(value) = slot(&mut from_file, name).take() {
+                *slot(record, name) = Some(value);
             }
         }
     }

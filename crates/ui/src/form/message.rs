@@ -3,7 +3,7 @@
 use crate::flows::AnswerItem;
 use wsjt_rust_ranking::RankingRefusalReason;
 use wsjt_rust_settings::{SettingsFailure, SettingsRefusal, WhatRuns};
-use wsjt_rust_shacklog::{ADIFaultKind, ImportRefusalReason};
+use wsjt_rust_shacklog::ImportRefusalReason;
 
 /// The code and the text of a refusal or a failure; none for an item that is neither. A
 /// NotForStation asks the operator instead of refusing him, and its code lets the page tell it from
@@ -132,29 +132,20 @@ fn import_refused(reason: &ImportRefusalReason) -> (&'static str, &'static str) 
             "autoOn",
             "Auto is on at a station. Switch Auto off and import the file again.",
         ),
-        ImportRefusalReason::FileFault(fault) => (
-            "fileFault",
-            match fault.code {
-                ADIFaultKind::Malformed => {
-                    "The file is not ADIF. Nothing was imported; export it again from its program."
-                }
-                ADIFaultKind::LengthMismatch => {
-                    "A field has another length than it says. Nothing was imported; correct the file."
-                }
-                ADIFaultKind::UnsupportedCharacter => {
-                    "A field has a character a log cannot keep. Nothing was imported; correct the \
-                     file."
-                }
-                ADIFaultKind::FieldTooLong => {
-                    "A field is too long. Nothing was imported; correct the file."
-                }
-                ADIFaultKind::MissingRequiredField => {
-                    "A record lacks a field it needs. Nothing was imported; correct the file."
-                }
-                ADIFaultKind::InvalidValue => {
-                    "A field has a value that is not allowed. Nothing was imported; correct the file."
-                }
-            },
+        ImportRefusalReason::NotADIF => (
+            "notADIF",
+            "The file is no ADIF file. Nothing was imported; export the log as ADIF and import \
+             that file.",
+        ),
+        ImportRefusalReason::CutOff => (
+            "cutOff",
+            "The file ends in the middle of a QSO, or a QSO lacks its end. Nothing was imported; \
+             export the log again.",
+        ),
+        ImportRefusalReason::QsoUnreadable(_) => (
+            "qsoUnreadable",
+            "The callsign, date, time or mode of a QSO cannot be read. Nothing was imported; \
+             correct the file and import it again.",
         ),
         ImportRefusalReason::WriteError => (
             "writeError",
