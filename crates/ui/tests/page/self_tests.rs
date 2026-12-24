@@ -173,6 +173,32 @@ fn the_browser_and_the_fakes_work() {
          return [got.length, s.readyState, __wsjtRust.records.sent.length]; })()",
     );
     assert_eq!(socket.text(), "[2,3,1]");
+    // A socket the page closes tells its end at once or only when the test says so, and brings what
+    // the test sends on it all the same; a closed socket does not open.
+    let closed = browser.eval(
+        "(() => { const f = __wsjtRust; const seen = []; const at = f.records.sockets.length; \
+         for (const late of [false, true]) { f.closesLate = late; \
+           const s = new f.window.WebSocket('ws://x/ws', 'wsjt-rust.v1'); \
+           s.onclose = () => seen.push('c'); s.onmessage = () => seen.push('m'); \
+           s.close(); s.close(); seen.push(s.readyState); } \
+         f.pushTo(at + 1, {v: 1}); f.closed(at + 1); \
+         for (const refused of [() => f.closed(at + 1), () => f.open(), () => f.push({v: 1})]) { \
+           try { refused(); seen.push('taken'); } catch (e) { seen.push('x'); } } \
+         f.closesLate = false; return seen.join(''); })()",
+    );
+    assert_eq!(closed, string("c32mcxxx"));
+    // Timers held back run late, each once; `newSocket` stops at the moment a socket is begun.
+    let late = browser.eval(
+        "(() => { const f = __wsjtRust; const w = f.window; const seen = []; const from = f.clock.now; \
+         w.setTimeout(() => { seen.push(f.clock.now - from); \
+           w.setTimeout(() => seen.push(f.clock.now - from), 10); }, 10); \
+         f.clock.late(50); f.clock.advance(10); \
+         w.setTimeout(() => new w.WebSocket('ws://x/ws', 'wsjt-rust.v1'), 70); \
+         w.setTimeout(() => seen.push('beyond'), 71); \
+         f.newSocket(); seen.push(f.clock.now - from); f.clock.advance(1); \
+         try { f.newSocket(); } catch (e) { seen.push('none'); } return seen.join(' '); })()",
+    );
+    assert_eq!(late, string("50 60 130 beyond none"));
     let window = browser.eval(
         "(() => { const w = __wsjtRust.browser.openWindow('B', null); const ok = w.document.body !== null; \
          w.close(); return [ok, __wsjtRust.records.windows[0].closed]; })()",
