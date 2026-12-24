@@ -451,22 +451,39 @@ fn child_ends(test: &str, temporary: &OwnDirectory, result: &str) -> String {
     told
 }
 
-/// The processes, other than the asking PowerShell, whose command line names this folder. A longer
-/// name that begins with it is another folder's.
-fn processes_naming(folder: &str) -> usize {
+/// The processes, other than the asking PowerShell, whose command line names this folder, each by its
+/// number and its program. A longer name that begins with it is another folder's.
+fn processes_naming(folder: &str) -> Vec<String> {
     let script = format!(
-        "@(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and \
-         $_.CommandLine -match ([regex]::Escape('{folder}') + '(?![\\w.-])') }}).Count"
+        "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and \
+         $_.CommandLine -match ([regex]::Escape('{folder}') + '(?![\\w.-])') }} | \
+         ForEach-Object {{ [string]$_.ProcessId + ' ' + $_.Name }}; 'END'"
     );
     let output = Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
         .expect("PowerShell runs");
-    let count = String::from_utf8_lossy(&output.stdout);
-    count.trim().parse().unwrap_or_else(|_| {
+    let told = String::from_utf8_lossy(&output.stdout);
+    let Some(listed) = told.trim_end().strip_suffix("END") else {
         let error = String::from_utf8_lossy(&output.stderr);
-        panic!("a count of processes: {count:?}, {error}")
+        panic!("a list of processes: {told:?}, {error}")
+    };
+    listed.lines().map(str::to_owned).collect()
+}
+
+/// Waits until no process names this folder; else the failure names each that is left.
+fn wait_for_no_process_of(folder: &Path) {
+    let name = name_of(folder);
+    let what = format!("the end of the processes that name {name}");
+    wait_until(&what, HANGS, Duration::from_millis(200), || {
+        let left = processes_naming(&name);
+        if left.is_empty() {
+            Ok(())
+        } else {
+            Err(Missing::Yet(left.join(", ")))
+        }
     })
+    .unwrap_or_else(|message| panic!("{message}"));
 }
 
 /// A process is found by the whole name of its folder, at the end of its argument or before a
@@ -484,12 +501,18 @@ fn a_process_is_found_by_the_whole_name_of_its_folder() {
             .spawn()
             .expect("a process")
     });
-    let found = [&own, &shorter].map(|name| processes_naming(name));
+    let [mut by_own, by_shorter] = [&own, &shorter].map(|name| processes_naming(name));
+    let mut started = processes
+        .each_ref()
+        .map(|process| format!("{} findstr.exe", process.id()));
     for process in &mut processes {
         process.kill().expect("it is killed");
         process.wait().expect("it ends");
     }
-    assert_eq!(found, [2, 0], "by its own name, by the shorter one");
+    by_own.sort();
+    started.sort();
+    assert_eq!(by_own, started, "by its own name");
+    assert_eq!(by_shorter, Vec::<String>::new(), "by the shorter one");
 }
 
 /// The last step of a path, by which the processes of its browser are found.
@@ -498,11 +521,10 @@ fn name_of(folder: &Path) -> String {
     name.to_string_lossy().into_owned()
 }
 
-/// The children of this temporary directory have ended: no process of their browsers runs, and
+/// The children of this temporary directory have ended: the processes of their browsers end too, and
 /// nothing is in it.
 fn assert_nothing_left(temporary: &OwnDirectory) {
-    let running = processes_naming(&name_of(&temporary.0));
-    assert_eq!(running, 0, "processes of a browser are left");
+    wait_for_no_process_of(&temporary.0);
     let left: Vec<_> = std::fs::read_dir(&temporary.0)
         .expect("the temporary directory")
         .map(|entry| entry.expect("an entry").file_name())
@@ -568,18 +590,11 @@ impl Waiting {
         let before = processes_naming(&name);
         self.process.kill().expect("the child is killed");
         self.process.wait().expect("the child ends");
-        assert!(before > 0, "the browser of {name} runs before the kill");
-        let what = format!("the end of the browser of {name}");
-        wait_until(
-            &what,
-            HANGS,
-            Duration::from_millis(200),
-            || match processes_naming(&name) {
-                0 => Ok(()),
-                left => Err(Missing::Yet(format!("{left} processes"))),
-            },
-        )
-        .unwrap_or_else(|message| panic!("{message}"));
+        assert!(
+            !before.is_empty(),
+            "the browser of {name} runs before the kill"
+        );
+        wait_for_no_process_of(&self.profile);
     }
 
     /// Lets the child go on to its end, which it reaches without a failure.

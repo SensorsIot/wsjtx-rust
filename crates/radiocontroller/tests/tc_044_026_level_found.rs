@@ -4,10 +4,11 @@
 mod common;
 
 use common::radio::{Does, X};
-use common::{Setup, World, A};
+use common::sound::Opens;
+use common::{Setup, World, A, IN};
 use wsjt_rust_radiocontroller::{
-    level_finding, level_monitor, tx_level, ExchangeFailure, HaltCause, LevelResult, LevelWarning,
-    RadioControllerSettings,
+    level_finding, level_monitor, tx_level, AudioInputEvent, ExchangeFailure, HaltCause,
+    LevelResult, LevelWarning, RadioControllerSettings, RadioNotReady,
 };
 use wsjt_rust_transmit::TransmitterRefusal::{
     self, BandUnknown, FindingEnded, NotAutomatic, RadioNotReady as NotReady, SwrFaultLasts,
@@ -307,6 +308,24 @@ fn a_band_changed_after_the_end_leaves_the_result() {
     w.run_ms(1000);
     assert_eq!(w.slice(A).band.as_deref(), Some("40m"));
     assert_eq!(w.twin().result, Some(LevelResult::LevelSet));
+}
+
+// Proves: TC-044-026-N
+#[test]
+fn a_finding_goes_on_to_its_level_when_the_input_goes_missing() {
+    let mut w = finding();
+    let mark = w.mark();
+    until_steps(&mut w, 2);
+    w.input.opens(IN, Opens::Missing);
+    w.input.gives(AudioInputEvent::Missing);
+    let reached = until_steps(&mut w, 4);
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+    assert_eq!(w.refusals(mark, A), []);
+    w.radio.set(|r| r.po = Some(TARGET));
+    ends(&mut w, LevelResult::LevelSet);
+    assert_eq!(w.twin().common_tx_level, reached);
+    assert_eq!(w.refusals(mark, A), [FindingEnded]);
+    assert_eq!(w.halt_causes(mark), []);
 }
 
 // Factor: toneEnded=endedByHalt
