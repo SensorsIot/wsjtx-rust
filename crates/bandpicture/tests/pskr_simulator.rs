@@ -2,18 +2,19 @@
 //! Reporter mock of the FT-8 Band Simulator.
 //!
 //! The simulator speaks MQTT without TLS, so a TLS front of the tests stands before it and
-//! carries the bytes unchanged. These tests run only in the suite bandpicture-simulator, while
-//! the simulator is started and the tester works it over its MCP:
-//! 1. `pskr_start` (port 1883) before the run;
-//! 2. once the test says so, `pskr_spot` with sender HB9BLA JN37VL, receiver K1ABC FN42,
-//!    14075500 Hz, -12 dB, mode FT8, band 20m, again and again until the test goes on;
-//! 3. `pskr_stop`.
+//! carries the bytes unchanged. These tests run only in the suite bandpicture-simulator, inside
+//! `project-settings/tools/band_simulator.py pskr`, which starts the simulator on port 1883 and
+//! does over its MCP what a test asks for in a line `TESTER:` on the error stream:
+//! 1. `pskr_start`: the simulator runs, and no spot is published;
+//! 2. `pskr_spot`: the spot of sender HB9BLA JN37VL, receiver K1ABC FN42, 14075500 Hz, -12 dB,
+//!    mode FT8, band 20m, again and again until the next line;
+//! 3. `pskr_stop`: the simulator stops.
 //!
 //! A witness, a plain MQTT subscriber of the tests at the simulator itself, tells whether the
 //! simulator did a step: a spot it published, or its stop, which ends the witness's session.
-//! A step the simulator did not do within TESTER_HANGS makes the run INCONCLUSIVE (exit 77); a
-//! step it did that the product does not follow fails. Without the simulator the suite does not
-//! start its tests: the VerificationCase is inconclusive then.
+//! A session the witness does not get, or a step the simulator did not do, within TESTER_HANGS
+//! makes the run INCONCLUSIVE (exit 77); a step it did that the product does not follow fails.
+//! Without the simulator the suite does not start its tests, and the run is INCONCLUSIVE too.
 
 mod common;
 
@@ -22,7 +23,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{thread, time::Duration};
 
 use common::broker::{
-    inconclusive, tls_front_of, topic_and_payload, TestRoots, Witness, TESTER_HANGS,
+    inconclusive, tester, tls_front_of, topic_and_payload, TestRoots, Witness, TESTER_HANGS,
 };
 use common::*;
 use wsjt_rust_bandpicture::feed_session::BROKER_HOST;
@@ -79,6 +80,8 @@ fn reports(witness: &Witness) -> Vec<Option<i32>> {
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
     let simulator: SocketAddr = SIMULATOR.parse().expect("an address");
+    // The test before may have stopped it.
+    tester("pskr_start");
     let witness = Witness::subscribe(simulator, "wsjt-rust-session-witness", ASKED_SPOT);
     let front = tls_front_of(simulator);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("now");
@@ -90,14 +93,14 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         names.set(BROKER_HOST, Resolved::To(vec![front.address]));
         seams.psk_spots = Box::new(PSKSpotLink::new(names.clone(), Box::new(TestRoots)));
     });
-    // The simulator answered before the run: the session is the product's alone.
+    // The simulator granted the witness its session: this one is the product's alone.
     until_live(
         &mut b,
         "the session",
         || true,
         |b| b.bp.feed_condition() == FeedCondition::Connected,
     );
-    println!("now pskr_spot, until the spot comes");
+    tester("pskr_spot");
     let published = || !witness.published().is_empty();
     until_live(&mut b, "the spot", published, |b| {
         b.heard_by() == names(&[OTHER])
@@ -115,7 +118,7 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         "{:?} of the spots {reports:?}",
         hearing.snr_db
     );
-    println!("now pskr_stop");
+    tester("pskr_stop");
     until_live(
         &mut b,
         "the end of the session",

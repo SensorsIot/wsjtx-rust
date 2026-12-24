@@ -1,6 +1,7 @@
 """project-settings/tools/band_simulator.py, the FT-8 Band Simulator around a suite's tests: each
 test runs with the band in its mode, the band is stopped after each run, also after an error, a
-band that cannot be prepared makes the run INCONCLUSIVE (77) and a test that fails stays a FAIL.
+band that cannot be prepared makes the run INCONCLUSIVE (77) and a test that fails stays a FAIL. The
+PSK Reporter simulator does the command's lines `TESTER:` and is stopped at the end.
 
 The test programs are Python scripts that list and run nothing; a stand-in of the band
 simulator's MCP session records the calls, and settings files stand in a temporary folder. The
@@ -13,9 +14,12 @@ import importlib.util
 import io
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import types
 import unittest
 from pathlib import Path
@@ -337,6 +341,181 @@ class Tone(unittest.TestCase):
         with self.assertRaises(OSError):
             tool.tone("t", [str(Path(tempfile.gettempdir()) / "missing-program.exe")], dict(os.environ))
         self.assertTrue(self.streams[0].closed)
+
+
+class Pskr(unittest.TestCase):
+    """The PSK Reporter simulator with a stand-in of the MCP session and of its answer to the probe."""
+
+    PROBE = ("127.0.0.1", 1883, b"", b"")
+
+    def setUp(self):
+        self.calls, self.refuses, self.ended = [], {}, False
+        self.out, self.err = io.StringIO(), io.StringIO()
+
+    @contextlib.asynccontextmanager
+    async def opened(self, server):
+        async def call(name, **values):
+            self.calls.append((name, values))
+            if self.refuses.get(name, 0):      # so many times
+                self.refuses[name] -= 1
+                raise RuntimeError(f"{name}: no")
+        try:
+            yield call
+        finally:
+            self.ended = True
+
+    def run_with(self, *steps, command=None, silence=lambda *probe: None, end="", spot_seconds=0.05):
+        """The exit code of a command that writes each of `steps`, a line or the seconds it waits."""
+        code = ["import sys, time"]
+        for step in steps:
+            code.append(f"time.sleep({step})" if isinstance(step, float) else
+                        f"print({step!r}, file=sys.stderr, flush=True)")
+        with (mock.patch.object(tool, "SPOT_SECONDS", spot_seconds), contextlib.redirect_stdout(self.out),
+              contextlib.redirect_stderr(self.err)):
+            return asyncio.run(tool.with_pskr(SETTING, self.PROBE, silence, command or python("\n".join([*code, end])),
+                                              dict(os.environ), self.opened))
+
+    def names(self):
+        """The calls in their order, a repeated one once."""
+        names = [name for name, _ in self.calls]
+        return [n for i, n in enumerate(names) if names[i - 1:i] != [n]]
+
+    def test_each_line_is_done_in_its_order_and_the_simulator_stops_at_the_end(self):
+        rc = self.run_with("TESTER: pskr_start", "TESTER: pskr_spot", 0.5, "TESTER: pskr_stop", "TESTER: pskr_start")
+        self.assertEqual(rc, 0, self.err.getvalue())
+        # The first line finds it running, the last one starts it again after the stop.
+        self.assertEqual(self.names(), ["pskr_start", "pskr_spot", "pskr_stop", "pskr_start", "pskr_stop"])
+        self.assertEqual(self.calls[0], ("pskr_start", {"port": 1883}))
+        self.assertIn(("pskr_spot", {"sender_call": "HB9BLA", "sender_grid": "JN37VL", "receiver_call": "K1ABC",
+                                     "receiver_grid": "FN42", "frequency_hz": 14075500, "snr_db": -12, "mode": "FT8",
+                                     "band": "20m"}), self.calls)
+        self.assertIn("TESTER: pskr_spot", self.err.getvalue())
+        self.assertIn("band_simulator: pskr_spot: done", self.out.getvalue())
+        self.assertTrue(self.ended)
+
+    def test_the_spot_repeats_until_the_next_line_and_ends_there(self):
+        for following in ("TESTER: pskr_start", "TESTER: something else"):
+            with self.subTest(following=following):
+                self.calls.clear()
+                self.run_with("TESTER: pskr_spot", 0.5, following, 3.0)
+                repeated = [name for name, _ in self.calls].count("pskr_spot")
+                self.assertGreaterEqual(repeated, 2)
+                # Some 10 before the line; the 3 s after it would hold some 60 more.
+                self.assertLess(repeated, 40)
+                self.assertEqual(self.names(), ["pskr_start", "pskr_spot", "pskr_stop"])
+
+    def test_the_spot_is_published_at_once_and_ends_with_the_command(self):
+        self.run_with("TESTER: pskr_spot", 0.5, spot_seconds=60)
+        self.assertEqual([name for name, _ in self.calls], ["pskr_start", "pskr_spot", "pskr_stop"])
+
+    def test_the_spot_comes_again_within_5_seconds(self):
+        self.assertLess(tool.SPOT_SECONDS, 5)
+
+    def test_an_unknown_line_is_said_and_nothing_is_done(self):
+        self.assertEqual(self.run_with("TESTER: pskr_dance"), 0)
+        self.assertIn("NOT KNOWN: pskr_dance", self.out.getvalue())
+        self.assertEqual(self.names(), ["pskr_start", "pskr_stop"])
+
+    def test_the_output_passes_through_and_the_exit_code_too(self):
+        rc = self.run_with("said on stderr", end="sys.stdout.write('without an end'); sys.exit(77)")
+        self.assertEqual(rc, 77)
+        self.assertIn("without an end", self.out.getvalue())
+        self.assertIn("said on stderr", self.err.getvalue())
+
+    def test_output_comes_before_its_line_ends(self):
+        shown, told = io.StringIO(), []
+        read, write = os.pipe()
+        with open(read, "rb") as stream:
+            passing = threading.Thread(target=tool.pass_through, args=(stream, shown, told.append))
+            passing.start()
+            os.write(write, b"test one ... TESTER: pskr")
+            until = time.monotonic() + 10
+            while not shown.getvalue() and time.monotonic() < until:
+                time.sleep(0.01)
+            self.assertEqual((shown.getvalue(), told), ("test one ... TESTER: pskr", []))
+            os.write(write, b"_stop\r\n")
+            os.close(write)
+            passing.join(10)
+        self.assertEqual([line.strip() for line in told], ["test one ... TESTER: pskr_stop"])
+
+    def test_a_step_the_simulator_refuses_is_said_and_the_command_goes_on(self):
+        self.refuses = {"pskr_spot": 1, "pskr_stop": 1}
+        rc = self.run_with("TESTER: pskr_spot", 0.5, "TESTER: pskr_stop", end="sys.exit(5)")
+        self.assertEqual(rc, 5)
+        self.assertIn("refused pskr_spot: pskr_spot: no", self.err.getvalue())
+        self.assertIn("refused pskr_stop: pskr_stop: no", self.err.getvalue())
+        self.assertEqual([name for name, _ in self.calls].count("pskr_stop"), 2, "it still ran at the end")
+
+    def test_a_stop_refused_at_the_end_leaves_the_exit_code(self):
+        self.refuses = {"pskr_stop": 1}
+        self.assertEqual(self.run_with(end="sys.exit(5)"), 5)
+        self.assertTrue(self.ended)
+
+    def test_the_simulator_stops_after_an_error_of_the_command(self):
+        with self.assertRaises(OSError):
+            self.run_with(command=[str(Path(tempfile.gettempdir()) / "missing-program.exe")])
+        self.assertEqual(self.names(), ["pskr_start", "pskr_stop"])
+        self.assertTrue(self.ended)
+
+    def test_the_command_and_the_simulator_end_when_the_run_is_interrupted(self):
+        async def interrupted():
+            run = asyncio.ensure_future(tool.with_pskr(SETTING, self.PROBE, lambda *probe: None, python(
+                "import sys, time; print('TESTER: pskr_spot', flush=True); time.sleep(60)"), dict(os.environ), self.opened))
+            while ("pskr_spot", tool.SPOT) not in self.calls:
+                await asyncio.sleep(0.01)
+            run.cancel()
+            await run
+        begun = time.monotonic()
+        with contextlib.redirect_stdout(self.out), self.assertRaises(asyncio.CancelledError):
+            asyncio.run(asyncio.wait_for(interrupted(), 30))
+        self.assertLess(time.monotonic() - begun, 30)
+        self.assertEqual(self.names(), ["pskr_start", "pskr_spot", "pskr_stop"])
+        self.assertTrue(self.ended)
+
+    def unprepared(self, marker, silence=lambda *probe: None):
+        with self.assertRaises(tool.Unprepared) as raised:
+            self.run_with(command=python(f"open({str(marker)!r}, 'w')"), silence=silence)
+        self.assertFalse(marker.exists(), "the command does not run")
+        return str(raised.exception)
+
+    def test_a_start_that_fails_or_a_probe_without_an_answer_runs_nothing(self):
+        with tempfile.TemporaryDirectory(prefix="band-simulator-") as folder:
+            marker = Path(folder) / "ran.txt"
+            with mock.patch.object(tool, "PROBE_SECONDS", 0.1):
+                self.assertIn("nobody", self.unprepared(marker, lambda *probe: "nobody"))
+            self.assertEqual(self.names(), ["pskr_start", "pskr_stop"])
+            self.calls.clear()
+            self.refuses = {"pskr_start": 1}
+            self.assertIn("pskr_start: no", self.unprepared(marker))
+            self.assertEqual(self.names(), ["pskr_start"])
+
+    def test_a_simulator_that_still_starts_is_asked_again(self):
+        whys = ["still starting", None]
+        self.assertEqual(self.run_with(silence=lambda *probe: whys.pop(0)), 0)
+        self.assertEqual(whys, [])
+
+    def test_the_probe_is_the_one_of_the_settings_and_the_exit_code_is_77(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            port = server.getsockname()[1]
+        with tempfile.TemporaryDirectory(prefix="band-simulator-") as folder:
+            config = Path(folder) / "config.yaml"
+            config.write_text(yaml.safe_dump({"simulator_answers": {tool.PSKR: {
+                "tcp": f"127.0.0.1:{port}", "send": "10", "expect": "20"}}}), encoding="utf-8")
+            setting = {**SETTING, "server": {"command": sys.executable}, "environment": {}}
+            with (mock.patch.object(tool, "settings", lambda config: setting), mock.patch.object(tool, "PROBE_SECONDS", 0.1),
+                  mock.patch.object(tool.pskr, "__defaults__", (self.opened,)), contextlib.redirect_stderr(self.err)):
+                rc = tool.main(["--config", str(config), "pskr", "--", sys.executable, "-c", "pass"])
+                self.assertEqual(rc, tool.INCONCLUSIVE, self.err.getvalue())
+                self.assertIn(f"no answer at 127.0.0.1:{port}", self.err.getvalue())
+                self.assertEqual(self.calls, [("pskr_start", {"port": port}), ("pskr_stop", {})])
+                config.write_text("simulator_answers: {}", encoding="utf-8")
+                rc = tool.main(["--config", str(config), "pskr", "--", sys.executable, "-c", "pass"])
+                self.assertEqual(rc, 2, "a probe the settings do not describe is a fault of the suite")
+
+    def test_only_this_way_reads_the_probe(self):
+        code = (f"import sys; sys.path.insert(0, {str(TOOL.parent)!r}); import band_simulator;"
+                " sys.exit('simulator_ready' in sys.modules)")
+        self.assertEqual(subprocess.run(python(code)).returncode, 0)
 
 
 if __name__ == "__main__":

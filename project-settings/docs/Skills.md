@@ -78,7 +78,7 @@ The simulators of this project:
 | OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
 |---|---|---|---|---|
 | the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
-| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `band_simulator.py pskr` | asked for: "simulator for all tests where a real interface is used" |
 
 - The product has no test bench: no equipment VerificationCase runs until the product's software
   brings one.
@@ -97,8 +97,11 @@ The simulators of this project:
 - The band simulator's manual is `../FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
   no role changes the simulator projects. A run on a simulator never touches the principal's
   logbook.
-- A TestSuite whose tests need a simulator they do not start themselves begins, in `run:` and in its
-  filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`; `NAME` stands
+- A TestSuite whose tests need the PSK Reporter simulator runs them, in `run:` and in its filter form
+  alike, inside `python project-settings/tools/band_simulator.py pskr --`: it starts the simulator,
+  checks its answer, does the tests' lines `TESTER:` and stops it at the end.
+- A TestSuite whose tests need a simulator that neither they nor a tool starts begins, in `run:` and
+  in its filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`; `NAME` stands
   in `simulator_answers:` of `project-settings/config.yaml`. A simulator that does not answer makes
   the run INCONCLUSIVE, not a FAIL.
 - A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form

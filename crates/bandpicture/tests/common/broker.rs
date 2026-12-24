@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rcgen::{
     date_time_ymd, BasicConstraints, Certificate, CertificateParams, DnType,
@@ -854,8 +854,15 @@ pub const INCONCLUSIVE: i32 = 77;
 /// make it do, so the run proves nothing of the product, neither a pass nor a fail.
 pub fn inconclusive(why: &str) -> ! {
     // Past libtest's capture, which an exit drops.
-    let _ = writeln!(std::io::stderr(), "INCONCLUSIVE: {why}");
+    let _ = writeln!(std::io::stderr(), "inconclusive: {why}");
     std::process::exit(INCONCLUSIVE)
+}
+
+/// What the tester does now with the PSK Reporter simulator, on a line that
+/// project-settings/tools/band_simulator.py reads and does. It goes past the capture of the test's
+/// output, so that it shows when it is due.
+pub fn tester(does: &str) {
+    let _ = writeln!(std::io::stderr(), "TESTER: {does}");
 }
 
 /// A PUBLISH packet: its first byte and its body.
@@ -874,31 +881,62 @@ pub struct Witness {
 
 impl Witness {
     /// Connects as `client_id` without keep-alive, subscribes to `filter` at QoS 0 and returns
-    /// once the simulator has granted it.
+    /// once the simulator has granted it. The simulator may still be starting: it is tried again
+    /// about once a second, and without a session within TESTER_HANGS the run is INCONCLUSIVE.
     pub fn subscribe(simulator: SocketAddr, client_id: &str, filter: &str) -> Self {
-        let mut stream = TcpStream::connect(simulator).expect("the simulator answers");
-        stream.set_read_timeout(Some(HANGS)).expect("a timeout");
+        let begun = Instant::now();
+        loop {
+            let why = match Self::session(simulator, client_id, filter) {
+                Ok((stream, unread)) => return Self::keeping(stream, unread),
+                Err(why) => why,
+            };
+            if begun.elapsed() >= TESTER_HANGS {
+                inconclusive(&format!(
+                    "the witness got no session of the simulator within {TESTER_HANGS:?}: {why}"
+                ));
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    /// One try of a session with its subscription granted: its stream and what was read beyond.
+    fn session(
+        simulator: SocketAddr,
+        client_id: &str,
+        filter: &str,
+    ) -> std::io::Result<(TcpStream, Vec<u8>)> {
+        let mut stream = TcpStream::connect(simulator)?;
+        stream.set_read_timeout(Some(HANGS))?;
         let mut connect = string("MQTT");
         connect.extend_from_slice(&[4, 2, 0, 0]);
         connect.extend(string(client_id));
-        stream.write_all(&packet(0x10, &connect)).expect("sent");
+        stream.write_all(&packet(0x10, &connect))?;
         let mut subscribe = vec![0, 1];
         subscribe.extend(string(filter));
         subscribe.push(0);
-        stream.write_all(&packet(0x82, &subscribe)).expect("sent");
+        stream.write_all(&packet(0x82, &subscribe))?;
         let mut unread = Vec::new();
-        let mut answer = |unread: &mut Vec<u8>| loop {
-            if let Some(packet) = next_packet(unread) {
-                return packet;
+        for granted in [(0x20, vec![0, 0]), (0x90, vec![0, 1, 0])] {
+            let answer = loop {
+                if let Some(packet) = next_packet(&mut unread) {
+                    break packet;
+                }
+                let mut buffer = [0u8; 4096];
+                match stream.read(&mut buffer)? {
+                    0 => return Err(ErrorKind::UnexpectedEof.into()),
+                    n => unread.extend_from_slice(&buffer[..n]),
+                }
+            };
+            if answer != granted {
+                let why = format!("answered {answer:02X?}, not {granted:02X?}");
+                return Err(std::io::Error::new(ErrorKind::InvalidData, why));
             }
-            let mut buffer = [0u8; 4096];
-            match stream.read(&mut buffer) {
-                Ok(0) | Err(_) => panic!("the simulator ended the witness's session"),
-                Ok(n) => unread.extend_from_slice(&buffer[..n]),
-            }
-        };
-        assert_eq!(answer(&mut unread), (0x20, vec![0, 0]), "a CONNACK");
-        assert_eq!(answer(&mut unread), (0x90, vec![0, 1, 0]), "a SUBACK");
+        }
+        Ok((stream, unread))
+    }
+
+    /// The witness that keeps what comes over a session whose subscription is granted.
+    fn keeping(mut stream: TcpStream, mut unread: Vec<u8>) -> Self {
         let got = Arc::new(Mutex::new(Vec::new()));
         let ended = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));

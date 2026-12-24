@@ -245,13 +245,15 @@ fn reader_gives_the_hand_made_report_and_refuses_anything_else() {
 }
 
 /// The front in front of the PSK Reporter simulator; see `pskr_simulator.rs` for how it is
-/// started and what the tester publishes. No spot published within the tester's time: the run
+/// started and which spot it publishes. No spot published within the tester's time: the run
 /// is INCONCLUSIVE; one published that the front does not carry, unchanged: it fails.
 #[test]
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     let simulator: SocketAddr = "127.0.0.1:1883".parse().expect("an address");
     let filter = "pskr/filter/v2/+/+/HB9BLA/+/#";
+    // The test before may have stopped it.
+    tester("pskr_start");
     let witness = Witness::subscribe(simulator, "wsjt-rust-front-witness", filter);
     let front = tls_front_of(simulator);
     let mut client = Client::open(front.address, BROKER_HOST).expect("accepted");
@@ -261,7 +263,7 @@ fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     assert_eq!(client.next(), Some((0x90, vec![0, 7, 0])));
     client.send(&[0xC0, 0]);
     assert_eq!(client.next(), Some((0xD0, vec![])));
-    println!("now pskr_spot");
+    tester("pskr_spot");
     let begun = Instant::now();
     let mut published: Option<Instant> = None;
     let mut pinged = Instant::now();
@@ -286,7 +288,7 @@ fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
                 readable(&witness.published())
             ),
             None if begun.elapsed() >= TESTER_HANGS => inconclusive(&format!(
-                "the simulator published no spot to {filter} within {TESTER_HANGS:?}: no pskr_spot"
+                "the simulator published no spot to {filter} within {TESTER_HANGS:?}"
             )),
             None => {}
         }
@@ -363,6 +365,36 @@ fn witness_keeps_what_the_broker_publishes_and_sees_its_end() {
         topic_and_payload(&published[0].1),
         (SPOT_TOPIC.to_string(), b"{\"rp\":-12}".to_vec())
     );
+    wait("the end of the session", || witness.ended());
+}
+
+/// A simulator that is still starting ends the first connection; the witness tries again.
+#[test]
+fn witness_gets_its_session_from_a_broker_that_ends_the_first_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address");
+    let broker = thread::spawn(move || {
+        drop(listener.accept().expect("the first connection"));
+        let (mut stream, _) = listener.accept().expect("the second connection");
+        stream.set_read_timeout(Some(HANGS)).expect("a timeout");
+        let mut unread = Vec::new();
+        for answer in [&[0x20, 2, 0, 0][..], &[0x90, 3, 0, 1, 0]] {
+            while next_packet(&mut unread).is_none() {
+                let mut buffer = [0u8; 256];
+                let n = stream.read(&mut buffer).expect("its packets");
+                assert!(n > 0, "the witness ended");
+                unread.extend_from_slice(&buffer[..n]);
+            }
+            stream.write_all(answer).expect("answered");
+        }
+        stream.write_all(&publish(b"{}")).expect("published");
+        stream
+    });
+    let witness = Witness::subscribe(address, "me", "a/#");
+    let stream = broker.join().expect("the broker");
+    wait("the PUBLISH", || witness.published().len() == 1);
+    assert!(!witness.ended());
+    drop(stream);
     wait("the end of the session", || witness.ended());
 }
 
