@@ -258,6 +258,7 @@ fn collection_the_senders_request_does_not_serve_is_refused() {
                     ranking_keys: contest_table()[0].ranking_keys.clone(),
                     auto_keys: contest_table()[0].auto_keys,
                     operator_alert_sound: None,
+                    highlights: contest_table()[0].highlights.clone(),
                 },
             ),
         ),
@@ -1056,6 +1057,125 @@ fn strategy_created_with_minimum_snr_db_minus_51_is_refused() {
     assert_eq!(bench.values(), before, "changed nothing");
 }
 
+/// Asserts that an operating strategy created with these changes of its highlights is refused with
+/// this field and changes nothing.
+#[track_caller]
+fn assert_highlights_refused(change: impl FnOnce(&mut Vec<HighlightEntry>), field: &str) {
+    let mut bench = Bench::new();
+    let before = bench.values();
+    let mut s = own_strategy("Mine");
+    change(&mut s.highlights);
+    assert_eq!(refusal(&bench.create_strategy(s)), invalid(field));
+    assert_eq!(bench.values(), before, "changed nothing");
+}
+
+// Factor: strategyHighlights=classLacking
+// Proves: TC-039-001-N
+#[test]
+fn strategy_created_with_a_highlight_class_lacking_is_refused_by_the_list() {
+    assert_highlights_refused(
+        |h| {
+            h.pop();
+            assert_eq!(h.len(), 14);
+        },
+        "highlights",
+    );
+}
+
+// Factor: strategyHighlights=classTwice
+// Proves: TC-039-001-N
+#[test]
+fn strategy_created_with_a_highlight_class_twice_is_refused_by_the_second() {
+    assert_highlights_refused(
+        |h| h[2].highlight_class = h[0].highlight_class,
+        "highlights[3].highlightClass",
+    );
+}
+
+// Factor: strategyHighlights=classTwiceBeyond
+// Proves: TC-039-001-N
+#[test]
+fn strategy_created_with_a_sixteenth_highlight_is_refused_by_it() {
+    assert_highlights_refused(
+        |h| {
+            h.push(h[0].clone());
+            assert_eq!(h.len(), 16);
+        },
+        "highlights[16].highlightClass",
+    );
+}
+
+// Factor: strategyHighlights=withNewMultiplier
+// Proves: TC-039-001-N
+#[test]
+fn strategy_created_with_the_class_of_a_contest_is_refused_by_it() {
+    assert_highlights_refused(
+        |h| h[2].highlight_class = HighlightClass::NewMultiplier,
+        "highlights[3].highlightClass",
+    );
+}
+
+// Factor: strategyHighlights=backgroundOtherForm
+// Proves: TC-039-001-N
+#[test]
+fn strategy_created_with_a_background_in_capitals_is_refused_by_it() {
+    assert_highlights_refused(
+        |h| h[1].background = "#FFFF00".into(),
+        "highlights[2].background",
+    );
+}
+
+// Factor: strategyHighlights, each background at the edges of its form, and any order
+// Proves: TC-039-001-E
+#[test]
+fn highlights_take_every_order_and_the_form_of_a_background_alone() {
+    let with = |change: &dyn Fn(&mut Vec<HighlightEntry>)| {
+        let mut strategy = own_strategy(EDGE);
+        change(&mut strategy.highlights);
+        strategy
+    };
+    let field = Some("highlights[2].background");
+    let mut rows: Vec<StrategyRow> = vec![
+        ("reversed".into(), with(&|h| h.reverse()), None),
+        (
+            "every class off".into(),
+            with(&|h| h.iter_mut().for_each(|e| e.on = false)),
+            None,
+        ),
+        (
+            "a list outside its rule before its members".into(),
+            with(&|h| {
+                h.pop();
+                h[1].background = String::new();
+            }),
+            Some("highlights"),
+        ),
+        ("no entry".into(), with(&|h| h.clear()), Some("highlights")),
+    ];
+    for (background, refused) in [
+        ("#000000", None),
+        ("#ffffff", None),
+        ("#09af90", None),
+        ("#09ag90", field),
+        ("#/9af90", field),
+        ("#:9af90", field),
+        ("#`9af90", field),
+        ("#09af9", field),
+        ("#09af900", field),
+        ("09af90", field),
+        ("109af90", field),
+        ("#é9af9", field),
+        ("", field),
+    ] {
+        rows.push((
+            format!("background {background:?}"),
+            with(&|h| h[1].background = background.into()),
+            refused,
+        ));
+    }
+    check_strategies(rows);
+}
+
 // Proves: TC-039-001-E
 #[test]
 fn worked_since_takes_only_days_the_calendar_has() {
@@ -1208,7 +1328,15 @@ fn states_and_cq_words_take_their_rule_at_each_edge_in_both_lists() {
 #[test]
 fn contest_keys_outside_their_rule_are_refused_by_their_path() {
     type Change = fn(&mut ContestKeys);
-    let rows: [(&str, Change); 7] = [
+    let rows: [(&str, Change); 9] = [
+        // Without newMultiplier, the class of a contest.
+        ("highlights", |k| {
+            k.highlights
+                .retain(|e| e.highlight_class != HighlightClass::NewMultiplier)
+        }),
+        ("highlights[16].highlightClass", |k| {
+            k.highlights[15].highlight_class = k.highlights[0].highlight_class
+        }),
         ("rankingKeys.workedBeforeThing", |k| {
             k.ranking_keys.worked_before_thing = vec![WorkedBeforeThing::Dxcc]
         }),

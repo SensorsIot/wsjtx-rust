@@ -121,6 +121,40 @@ const CRITERIA: [(&str, QSOValueCriterion); 16] = {
         ("hears_us", HearsUs),
     ]
 };
+/// The classes of an operating strategy, then the one of a contest alone.
+const HIGHLIGHT_CLASSES: [(&str, HighlightClass); 16] = {
+    use HighlightClass::*;
+    [
+        ("to_own_callsign", ToOwnCallsign),
+        ("names_own_callsign", NamesOwnCallsign),
+        ("not_worked_before_continent", NotWorkedBeforeContinent),
+        (
+            "not_worked_before_continent_band",
+            NotWorkedBeforeContinentBand,
+        ),
+        ("not_worked_before_cq_zone", NotWorkedBeforeCQZone),
+        ("not_worked_before_cq_zone_band", NotWorkedBeforeCQZoneBand),
+        ("not_worked_before_itu_zone", NotWorkedBeforeItuZone),
+        (
+            "not_worked_before_itu_zone_band",
+            NotWorkedBeforeItuZoneBand,
+        ),
+        ("not_worked_before_dxcc_entity", NotWorkedBeforeDXCCEntity),
+        (
+            "not_worked_before_dxcc_entity_band",
+            NotWorkedBeforeDXCCEntityBand,
+        ),
+        ("not_worked_before_grid", NotWorkedBeforeGrid),
+        ("not_worked_before_grid_band", NotWorkedBeforeGridBand),
+        ("not_worked_before_callsign", NotWorkedBeforeCallsign),
+        (
+            "not_worked_before_callsign_band",
+            NotWorkedBeforeCallsignBand,
+        ),
+        ("cq", Cq),
+        ("new_multiplier", NewMultiplier),
+    ]
+};
 const THEMES: [(&str, Theme); 3] = [
     ("day", Theme::Day),
     ("dark", Theme::Dark),
@@ -175,6 +209,26 @@ const ANY_TEXT: &str = "Zürich \"7\" \\ /\n\t\u{1} 😀";
 
 // ---------------------------------------------------------------------------------------------
 // The content of the files, each as its file writes it and as the settings give it.
+
+/// The highlights of an operating strategy or of a contest, the i-th class first, each other one
+/// on and each with a background no list ships.
+fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<HighlightEntry>) {
+    let entries = (0..classes.len()).map(|place| {
+        let (name, highlight_class) = classes[(i + place) % classes.len()];
+        let on = place % 2 == 0;
+        let background = format!("#{:02x}a{:x}0f", 16 * i + place, place);
+        let text =
+            format!(r#"{{"highlight_class":"{name}","on":{on},"background":"{background}"}}"#);
+        let value = HighlightEntry {
+            highlight_class,
+            on,
+            background,
+        };
+        (text, value)
+    });
+    let (texts, values): (Vec<_>, Vec<_>) = entries.unzip();
+    (format!("[{}]", texts.join(",")), values)
+}
 
 /// An operating strategy with its i-th literals: 0 with every feature present.
 fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
@@ -251,6 +305,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
     // Present under every operating strategy; the shipped one and the other.
     let skip_worked = i % 2 == 1;
     let skip = format!(r#""{SKIP_WORKED_MEMBER}":{skip_worked},"#);
+    let (highlights_text, highlights) = highlights(&HIGHLIGHT_CLASSES[..15], i);
     let text = format!(
         r#"{{"name":{name},"ranking_keys":{{{bands}{skip}"worked_before_thing":{things},
         "worked_before_scope":"{scope}","worked_before_basis":"{basis}","region":"{region}",
@@ -263,7 +318,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         "auto_keys":{{{leave},"move_every_heard":1,"move_every_not_heard":2,
         "move_every_no_reports":3,"cq_when_idle":true,"cq_wait_periods":4,"retry_minutes":5,
         "cq_quiet_periods":6,"cq_calls":7,"leave_for_calling_stations":false}},
-        "operator_alert_sound":"{sound}"}}"#,
+        "operator_alert_sound":"{sound}","highlights":{highlights_text}}}"#,
         name = quoted(name),
         things = array(&THINGS),
         continents = array(continents),
@@ -324,6 +379,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             leave_for_calling_stations: false,
         },
         operator_alert_sound: Some(sound_value),
+        highlights,
     };
     (text, value)
 }
@@ -338,6 +394,7 @@ fn contest_keys() -> (String, ContestKeys) {
         "move_every_not_heard":2,"move_every_no_reports":20,"cq_when_idle":true,
         "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99,
         "leave_for_calling_stations":false}"#;
+    let (highlights_text, highlights) = highlights(&HIGHLIGHT_CLASSES, 5);
     let none = texts(&[]);
     let keys = ContestKeys {
         ranking_keys: RankingKeys {
@@ -385,8 +442,9 @@ fn contest_keys() -> (String, ContestKeys) {
             leave_for_calling_stations: false,
         },
         operator_alert_sound: None,
+        highlights,
     };
-    (text.into(), keys)
+    (format!(r#"{text},"highlights":{highlights_text}"#), keys)
 }
 
 /// The i-th contest of the operator's file, with its i-th literals; only the first has an ADIF
@@ -432,6 +490,7 @@ fn contest(i: usize) -> (String, Contest) {
         ranking_keys: keys_value.ranking_keys,
         auto_keys: keys_value.auto_keys,
         operator_alert_sound: first.then_some(OperatorAlertSound::Bell),
+        highlights: keys_value.highlights,
     };
     (text, value)
 }
@@ -1273,6 +1332,106 @@ fn ranking_keys_kept_without_skip_worked_have_the_shipped_one_and_a_contest_none
         matches!(keys.get(SKIP_WORKED_MEMBER), None | Some(Json::Null)),
         "contestKeys: {keys:?}"
     );
+}
+
+// Factor: highlightsKept=withoutHighlights
+// Proves: TC-022-003-P
+#[test]
+fn parts_kept_without_highlights_are_used_with_the_shipped_ones_of_their_kind() {
+    let member = "highlights";
+    let folder = TestFolder::new();
+    write_files(folder.path(), 0);
+    let mut removed = Vec::new();
+    for file in [SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE] {
+        let mut json = read_json(folder.path(), file);
+        removed.push((file, remove_from_every_object(&mut json, member)));
+        fs::write(folder.join(file), json.write()).unwrap();
+    }
+    let (_, shack) = shack_settings(0);
+    let (_, saved) = strategies();
+    let (_, mut contests) = contests();
+    // Two StationRecords and one contestKeys; every strategy; every contest.
+    let in_shack = shack.station_records.len() + shack.contest_keys.len();
+    assert_eq!(
+        removed,
+        [
+            (SHACK_SETTINGS, in_shack),
+            (OPERATING_STRATEGIES, saved.len()),
+            (CONTEST_FILE, contests.len())
+        ],
+        "inconclusive: the files carried the member"
+    );
+
+    let mut bench = start(folder.path());
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![], "each part is used");
+    let mut expected = builtin_operating_strategies();
+    expected[4] = saved[0].clone();
+    expected.extend_from_slice(&saved[1..]);
+    for strategy in &mut expected {
+        strategy.highlights = shipped_strategy_highlights();
+    }
+    assert_eq!(v.operating_strategies, expected, "an operating strategy");
+    let mut records = shack.station_records.clone();
+    for record in &mut records {
+        record.selected_strategy.highlights = shipped_strategy_highlights();
+    }
+    assert_eq!(
+        v.station_records, records,
+        "a StationRecord's selectedStrategy"
+    );
+    for contest in &mut contests {
+        contest.highlights = shipped_contest_highlights();
+    }
+    assert_eq!(v.contests, contests, "the ContestFile");
+    // contestKeys is no value of settingsPort: the part, written whole as it was taken, has them.
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
+    let mut written = read_json(folder.path(), SHACK_SETTINGS);
+    let Json::Array(kept) = written.at(&["contest_keys"]) else {
+        panic!("an array")
+    };
+    let Json::Array(highlights) = kept[0].at(&["keys", member]) else {
+        panic!("an array")
+    };
+    let classes: Vec<Json> = highlights
+        .iter_mut()
+        .map(|entry| entry.at(&["highlight_class"]).clone())
+        .collect();
+    let shipped: Vec<Json> = shipped_contest_highlights()
+        .iter()
+        .map(|entry| {
+            let class = HIGHLIGHT_CLASSES
+                .iter()
+                .find(|(_, class)| *class == entry.highlight_class);
+            Json::text(class.expect("its name").0)
+        })
+        .collect();
+    assert_eq!(classes, shipped, "contestKeys");
+}
+
+// Factor: highlightsKept=emptyHighlights
+// Proves: TC-022-003-N
+#[test]
+fn part_kept_with_empty_highlights_cannot_be_used() {
+    for (part, file, list) in [
+        (
+            SavedPart::OperatingStrategies,
+            OPERATING_STRATEGIES,
+            "operating_strategies",
+        ),
+        (SavedPart::ContestFile, CONTEST_FILE, "contests"),
+    ] {
+        let folder = TestFolder::new();
+        write_files(folder.path(), 0);
+        let mut json = read_json(folder.path(), file);
+        let Json::Array(members) = json.at(&[list]) else {
+            panic!("an array")
+        };
+        *members[0].at(&["highlights"]) = Json::Array(Vec::new());
+        fs::write(folder.join(file), json.write()).unwrap();
+        let v = start(folder.path()).values();
+        assert_eq!(v.unusable_saved, vec![part]);
+    }
 }
 
 /// How a file is made one that is not of its form.

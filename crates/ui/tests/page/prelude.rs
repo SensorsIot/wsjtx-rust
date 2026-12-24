@@ -116,6 +116,82 @@ pub fn place(page: &mut Page, selector: &str) -> [f64; 4] {
     out
 }
 
+/// What an element looks like on the screen: the colour of its ground, its own or that of the nearest
+/// element around it that has one, and every colour a text in it has, each once; as the browser
+/// computes them ("rgb(255, 102, 102)").
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    pub ground: String,
+    pub texts: Vec<String>,
+}
+
+/// The two text colours on a highlight ('CL-010-16').
+pub const BLACK: &str = "#000000";
+pub const WHITE: &str = "#ffffff";
+
+/// A colour "#rrggbb" as the browser computes it.
+pub fn rgb(colour: &str) -> String {
+    let part = |at: usize| u8::from_str_radix(&colour[at..at + 2], 16).expect("two digits");
+    format!("rgb({}, {}, {})", part(1), part(3), part(5))
+}
+
+impl Look {
+    /// On this highlight, every text of this colour.
+    pub fn on(highlight: &str, text: &str) -> Self {
+        Look {
+            ground: rgb(highlight),
+            texts: vec![rgb(text)],
+        }
+    }
+}
+
+/// The Look of the element.
+pub fn look(page: &mut Page, selector: &str) -> Look {
+    let found = page.eval(&format!(
+        "(() => {{ const e = __wsjtRust.one({}); if (!e) return null; let g = e; \
+         while (g.parentElement && getComputedStyle(g).backgroundColor === 'rgba(0, 0, 0, 0)') \
+           g = g.parentElement; \
+         const written = [e, ...e.querySelectorAll('*')].filter((x) => [...x.childNodes].some( \
+           (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== '')); \
+         return [getComputedStyle(g).backgroundColor, \
+           ...new Set(written.map((x) => getComputedStyle(x).color))]; }})()",
+        quoted(selector)
+    ));
+    let Json::Array(colours) = found else {
+        panic!("the page shows {selector}");
+    };
+    let mut colours = colours.into_iter().map(|colour| match colour {
+        Json::String(colour) => colour,
+        other => panic!("a colour: {}", other.text()),
+    });
+    Look {
+        ground: colours.next().expect("the ground"),
+        texts: colours.collect(),
+    }
+}
+
+/// The ground and the text colour of the theme where this element stands: what is around it, and the
+/// text of the page.
+pub fn theme_look(page: &mut Page, selector: &str) -> Look {
+    let around = page.eval(&format!(
+        "(() => {{ let g = __wsjtRust.one({}).parentElement; \
+         while (g.parentElement && getComputedStyle(g).backgroundColor === 'rgba(0, 0, 0, 0)') \
+           g = g.parentElement; \
+         return [getComputedStyle(g).backgroundColor, getComputedStyle(document.body).color]; }})()",
+        quoted(selector)
+    ));
+    match around {
+        Json::Array(colours) => match colours.as_slice() {
+            [Json::String(ground), Json::String(text)] => Look {
+                ground: ground.clone(),
+                texts: vec![text.clone()],
+            },
+            other => panic!("two colours: {other:?}"),
+        },
+        other => panic!("two colours: {}", other.text()),
+    }
+}
+
 /// WsjtRustShack::StatusRule: the status of a refusal by its code.
 pub fn status_of(code: &str) -> u16 {
     match code {

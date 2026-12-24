@@ -1,8 +1,8 @@
 //! TC-007-006 'A decoded message's row' (CL-010-09), in Band Activity on the page.
 
 use crate::prelude::*;
-use wsjt_rust_ranking::{DXpeditionAddressee, Highlight, RankedMessage};
-use wsjt_rust_settings::{Activity, OperatingMode};
+use wsjt_rust_ranking::{DXpeditionAddressee, RankedMessage};
+use wsjt_rust_settings::{Activity, OperatingMode, Theme};
 
 /// A row of Band Activity.
 fn row() -> String {
@@ -54,7 +54,11 @@ fn a_standard_message_with_a_grid_shows_each_column() {
     assert_eq!(page.shown_text(&cell("message")), "CQ K1ABC FN42");
     assert_eq!(page.shown_text(&cell("dxcc")), "United States");
     assert_eq!(page.shown_text(&cell("distance")), "4523 km 285°");
-    assert_eq!(page.attr(&row(), "data-highlight").as_deref(), Some("cq"));
+    assert_eq!(
+        page.attr(&row(), "data-highlight").as_deref(),
+        Some(BLACK_ON)
+    );
+    assert_eq!(look(&mut page, &row()), Look::on(BLACK_ON, BLACK));
     let headers = page.shown_text(&a(&part("band_activity")));
     for header in ["UTC", "dB", "DT", "Freq", "Message"] {
         assert!(headers.contains(header), "the header {header}");
@@ -170,26 +174,192 @@ fn without_a_grid_the_distance_is_that_of_the_entity_with_a_tilde() {
 // Proves: TC-007-006-P
 // Factor: message=dxpedition
 #[test]
-fn a_dxpedition_message_shows_as_one_row_in_the_place_and_colour_of_the_first() {
+fn a_dxpedition_message_shows_as_one_row_in_the_place_and_highlight_of_the_first() {
     let content = "K1ABC RR73; HB9BLA <KH1/KH7Z> -12";
     let mut first = ranked(2, content, T0);
     first.dxpedition_addressee = Some(DXpeditionAddressee::SecondCallsign);
-    first.highlight = Some(Highlight::MyCall);
+    first.highlight = Some(WHITE_ON.into());
     first.rank = Some(1);
     let mut other = ranked(1, "CQ DL1XYZ JO62", T0);
     other.rank = Some(2);
     let mut second = ranked(2, content, T0);
     second.dxpedition_addressee = Some(DXpeditionAddressee::FirstCallsign);
-    second.highlight = Some(Highlight::Cq);
+    second.highlight = Some(BLACK_ON.into());
     second.rank = Some(3);
-    let mut page = shown(station_base(A), shack_base(), vec![first, other, second]);
+    let messages = vec![first, other, second.clone()];
+    let mut page = shown(station_base(A), shack_base(), messages);
     let messages = page.texts(&cell("message"));
     assert_eq!(messages.len(), 2, "one row for the two: {messages:?}");
     assert_eq!(messages[0], content, "in the place of the first");
+    assert_eq!(look(&mut page, &row()), Look::on(WHITE_ON, WHITE));
+    // The second given again changes nothing of the row.
+    second.highlight = Some("#00ff00".into());
+    given_again(&mut page, second);
+    assert_eq!(page.texts(&cell("message")), messages);
+    assert_eq!(look(&mut page, &row()), Look::on(WHITE_ON, WHITE));
+}
+
+/// The row of this message number.
+fn row_of(number: u32) -> String {
+    format!("{}[data-message=\"{number}\"]", row())
+}
+
+/// The RankedMessage is given again by itself, after the RankedList of its period.
+fn given_again(page: &mut Page, message: RankedMessage) {
+    let again = StationItem::RankedMessage(Box::new(message));
+    page.item(A, sourced(again));
+}
+
+/// Every text of the row is white, also the mark that stands apart.
+// Proves: TC-007-006-P
+// Factor: rowGround=highlightWithWhiteText
+#[test]
+fn a_dark_highlight_is_the_rows_ground_with_every_text_white() {
+    let mut message = ranked(1, "K1ABC HB9BLA JN47", T0);
+    message.highlight = Some(WHITE_ON.into());
+    message.decoded_message.a_priori = Some(3);
+    let mut page = one(message);
+    assert!(page.shown_text(&cell("message")).ends_with("a3"));
+    assert_eq!(look(&mut page, &row()), Look::on(WHITE_ON, WHITE));
+}
+
+/// Black on one side of the equal contrast to black and white, white on the other. Both are equal at
+/// the relative luminance L with (L + 0.05) / 0.05 = 1.05 / (L + 0.05), L = 0.179: between the greys
+/// #757575 (0.178) and #767676 (0.181). #0066ff has L = 0.167. The same in every theme.
+// Proves: TC-007-006-E
+// Factor: rowGround=highlightWithWhiteText
+#[test]
+fn the_text_turns_from_white_to_black_at_equal_contrast_in_every_theme() {
+    let highlights = [("#757575", WHITE), ("#767676", BLACK), ("#0066ff", WHITE)];
+    let messages = three_cqs(T0, 1).into_iter().zip(highlights);
+    let messages = messages.map(|(message, (highlight, _))| RankedMessage {
+        highlight: Some(highlight.into()),
+        ..message
+    });
+    let mut page = shown(station_base(A), shack_base(), messages.collect());
+    for chosen in [Theme::Day, Theme::Dark, Theme::Night] {
+        page.shack(vec![theme(chosen)]);
+        page.settle();
+        for (number, (highlight, text)) in (1..).zip(highlights) {
+            let found = look(&mut page, &row_of(number));
+            assert_eq!(found, Look::on(highlight, text), "{chosen:?}");
+        }
+    }
+}
+
+// Proves: TC-007-006-P
+// Factor: rowGround=noHighlight
+#[test]
+fn a_row_without_a_highlight_has_the_ground_and_the_text_of_the_theme() {
+    let mut message = ranked(1, "CQ K1ABC FN42", T0);
+    message.highlight = None;
+    let mut page = one(message);
+    assert_eq!(page.attr(&row(), "data-highlight"), None);
+    let expected = theme_look(&mut page, &row());
+    assert_eq!(look(&mut page, &row()), expected);
+}
+
+/// The Look of a grey row without a highlight: the ground of the theme and one other text colour.
+#[track_caller]
+fn assert_grey(page: &mut Page, row: &str) {
+    let theme = theme_look(page, row);
+    let grey = look(page, row);
+    assert_eq!(grey.ground, theme.ground, "the ground of the theme");
+    assert_eq!(grey.texts.len(), 1, "every text: {grey:?}");
+    assert_ne!(grey.texts, theme.texts, "the grey text");
+}
+
+// Proves: TC-007-006-P
+// Factor: rowGround=greyWithoutHighlight
+#[test]
+fn a_grey_row_without_a_highlight_has_the_ground_of_the_theme_and_the_grey_text() {
+    let mut message = ranked(1, "CQ K1ABC FN42", T0);
+    message.highlight = None;
+    message.grey = true;
+    let mut page = one(message);
+    assert_grey(&mut page, &row());
+}
+
+/// Grey changes the text only where the row has no highlight.
+// Proves: TC-007-006-E
+// Factor: rowGround=greyWithoutHighlight
+#[test]
+fn a_grey_row_on_a_highlight_has_the_text_of_the_highlight() {
+    let mut message = ranked(1, "CQ K1ABC FN42", T0);
+    message.grey = true;
+    let mut page = one(message);
+    assert_eq!(look(&mut page, &row()), Look::on(BLACK_ON, BLACK));
+}
+
+// Proves: TC-007-006-P
+// Factor: rowGround=givenAgain
+#[test]
+fn a_message_given_again_keeps_its_row_its_place_and_its_tip_on_the_other_highlight() {
+    let messages = three_cqs(T0, 1);
+    let mut again = messages[1].clone();
+    let tip = again.why.clone();
+    assert!(tip.is_some(), "the RankedList has a tip");
+    let mut page = shown(station_base(A), shack_base(), messages);
+    let before = page.texts(&cell("message"));
+    again.highlight = Some(WHITE_ON.into());
+    again.why = None;
+    given_again(&mut page, again);
+    assert_eq!(page.texts(&cell("message")), before, "no other row");
+    assert_eq!(page.attr(&row_of(2), "title"), tip);
+    assert_eq!(look(&mut page, &row_of(2)), Look::on(WHITE_ON, WHITE));
+    for other in [1, 3] {
+        assert_eq!(look(&mut page, &row_of(other)), Look::on(BLACK_ON, BLACK));
+    }
+}
+
+/// The grey is the RankedList's: a message given again without a highlight goes back to the theme,
+/// grey only where the list has it so.
+// Proves: TC-007-006-E
+// Factor: rowGround=givenAgain
+#[test]
+fn a_message_given_again_does_not_change_the_grey_of_the_ranked_list() {
+    let mut messages = three_cqs(T0, 1);
+    messages[1].grey = true;
+    let again = |at: usize, grey| RankedMessage {
+        highlight: None,
+        grey,
+        ..messages[at].clone()
+    };
+    let (first, second) = (again(0, true), again(1, false));
+    let mut page = shown(station_base(A), shack_base(), messages);
+    given_again(&mut page, first);
+    given_again(&mut page, second);
+    let theme = theme_look(&mut page, &row_of(1));
+    assert_eq!(look(&mut page, &row_of(1)), theme, "not grey in the list");
+    assert_grey(&mut page, &row_of(2));
+}
+
+/// A later RankedList of the period gives the place, the tip and the grey, and no highlight.
+// Proves: TC-007-006-E
+// Factor: rowGround=givenAgain
+#[test]
+fn a_ranked_list_given_again_leaves_the_highlight_given_by_itself() {
+    let messages = three_cqs(T0, 1);
+    let mut page = shown(station_base(A), shack_base(), messages.clone());
+    let mut anew = messages;
+    anew.rotate_left(1);
+    for message in &mut anew {
+        message.highlight = Some(WHITE_ON.into());
+        message.why = Some("wanted".into());
+    }
+    let list = StationItem::RankedList(Box::new(ranked_list(T0, anew)));
+    page.item(A, sourced(list));
     assert_eq!(
-        page.attr(&row(), "data-highlight").as_deref(),
-        Some("my_call")
+        page.texts(&cell("message")),
+        ["CQ DL1XYZ JO62", "CQ JA1AAA PM95", "CQ K1ABC FN42"]
     );
+    for number in [1, 2, 3] {
+        assert_eq!(
+            page.attr(&row_of(number), "title").as_deref(),
+            Some("wanted")
+        );
+        assert_eq!(look(&mut page, &row_of(number)), Look::on(BLACK_ON, BLACK));
+    }
 }
 
 // Proves: TC-007-006-P

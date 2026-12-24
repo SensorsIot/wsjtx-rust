@@ -4,8 +4,9 @@
 
 use crate::prelude::*;
 use wsjt_rust_settings::{
-    builtin_operating_strategies, contest_table, OperatingStrategy, SettingsCollection,
-    SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns,
+    builtin_operating_strategies, contest_table, Contest, ContestKeys, HighlightClass,
+    HighlightEntry, OperatingStrategy, SettingsCollection, SettingsRefusal, SettingsRefused,
+    SettingsRequest, ToJson, WhatRuns,
 };
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
@@ -25,18 +26,128 @@ fn editor_control(name: &str) -> String {
     format!("{} {}", editor(), control(name))
 }
 
+/// A list of highlights other than the shipped one: the last first, off and of another background.
+fn changed(mut highlights: Vec<HighlightEntry>) -> Vec<HighlightEntry> {
+    highlights.rotate_right(1);
+    highlights[0].on = false;
+    highlights[0].background = "#0a1b2c".into();
+    highlights
+}
+
+/// The operator's own strategy: Default with a changed list of highlights.
+fn own_strategy() -> OperatingStrategy {
+    let mut own = builtin_operating_strategies().remove(0);
+    own.name = OWN.into();
+    own.highlights = changed(own.highlights);
+    own
+}
+
+/// The page with the editor open and these operating strategies and contests given.
+fn opened_with(strategies: Vec<OperatingStrategy>, contests: Vec<Contest>) -> Page {
+    let shack = with_shack(shack_base(), ShackValue::OperatingStrategies(strategies));
+    let mut page = open_shack(with_shack(shack, ShackValue::Contests(contests)));
+    page.click(&shack_at(&control("settings")));
+    page
+}
+
 /// The page with the editor open, the built-ins and the operator's own strategy given.
 fn opened() -> Page {
     let mut strategies = builtin_operating_strategies();
-    let mut own = strategies[0].clone();
-    own.name = OWN.into();
-    strategies.push(own);
-    let mut page = open_shack(with_shack(
-        shack_base(),
-        ShackValue::OperatingStrategies(strategies),
+    strategies.push(own_strategy());
+    opened_with(strategies, contest_table())
+}
+
+/// A HighlightClass by its name on the link.
+fn class_name(class: HighlightClass) -> String {
+    match class.to_json() {
+        Json::String(name) => name,
+        other => panic!("a name: {}", other.text()),
+    }
+}
+
+/// The line of a HighlightClass in the editor.
+fn highlight_line(class: HighlightClass) -> String {
+    format!(
+        "{} [data-setting=\"highlights\"] [data-highlight-class=\"{}\"]",
+        editor(),
+        class_name(class)
+    )
+}
+
+/// A control of that line.
+fn highlight_control(class: HighlightClass, name: &str) -> String {
+    format!("{} {}", highlight_line(class), control(name))
+}
+
+/// The lines of the highlights show this list: in its order, each by the name of its class, on or
+/// off, on its background with black or white text, and only the ends cannot go further.
+#[track_caller]
+fn assert_lines(page: &mut Page, highlights: &[HighlightEntry]) {
+    let lines = page.eval(&format!(
+        "[...__wsjtRust.all({})].map(e => e.dataset.highlightClass)",
+        quoted(&format!(
+            "{} [data-setting=\"highlights\"] [data-highlight-class]",
+            editor()
+        ))
     ));
-    page.click(&shack_at(&control("settings")));
-    page
+    let classes = highlights.iter().map(|entry| entry.highlight_class);
+    let expected = classes.map(|class| string(&class_name(class))).collect();
+    assert_eq!(lines, Json::Array(expected), "a line for each, in order");
+    for (at, entry) in highlights.iter().enumerate() {
+        let class = entry.highlight_class;
+        let named = format!("{} [data-highlight]", highlight_line(class));
+        let words = in_words(page, "highlight_class", &class_name(class));
+        assert_eq!(page.shown_text(&named), words);
+        let found = look(page, &named);
+        assert_eq!(found.ground, rgb(&entry.background), "{words}");
+        assert!(
+            found.texts == [rgb(BLACK)] || found.texts == [rgb(WHITE)],
+            "{words}: {found:?}"
+        );
+        let on = page.eval(&format!(
+            "__wsjtRust.one({}).checked",
+            quoted(&highlight_control(class, "highlight_on"))
+        ));
+        assert_eq!(on, Json::Bool(entry.on), "{words} on or off");
+        let background = highlight_control(class, "highlight_background");
+        let background = control_value(page, &background);
+        assert_eq!(background.as_ref(), Some(&entry.background), "{words}");
+        let up = page.disabled(&highlight_control(class, "highlight_up"));
+        assert_eq!(up, Some(at == 0), "{words} up");
+        let down = page.disabled(&highlight_control(class, "highlight_down"));
+        assert_eq!(down, Some(at + 1 == highlights.len()), "{words} down");
+    }
+}
+
+/// One line set off, one given a background that asks for white text and one moved up, each shown
+/// at once and none given to the settings; the list as it is then.
+#[track_caller]
+fn edit_highlights(page: &mut Page, mut highlights: Vec<HighlightEntry>) -> Vec<HighlightEntry> {
+    assert_lines(page, &highlights);
+    let off = highlights
+        .iter_mut()
+        .find(|entry| entry.on)
+        .expect("a class that is on");
+    off.on = false;
+    page.click(&highlight_control(off.highlight_class, "highlight_on"));
+    assert_lines(page, &highlights);
+
+    let last = highlights.last_mut().expect("a line");
+    assert_ne!(last.background, WHITE_ON);
+    last.background = WHITE_ON.into();
+    let class = last.highlight_class;
+    let background = highlight_control(class, "highlight_background");
+    page.choose(&background, WHITE_ON);
+    assert_lines(page, &highlights);
+    let named = format!("{} [data-highlight]", highlight_line(class));
+    assert_eq!(look(page, &named), Look::on(WHITE_ON, WHITE));
+
+    let moved = highlights[2].highlight_class;
+    page.click(&highlight_control(moved, "highlight_up"));
+    highlights.swap(1, 2);
+    assert_lines(page, &highlights);
+    page.assert_no_post();
+    highlights
 }
 
 /// The entry of the editor whose text is this name is chosen.
@@ -110,6 +221,90 @@ fn a_copy_saved_gives_one_create_entry_and_selects_nothing() {
     }
     page.settle();
     assert_eq!(page.posts().len(), 1);
+    assert_nothing_selected(&mut page);
+}
+
+/// The copy has the highlights of the strategy copied, not the shipped ones, in the editor and in
+/// the request.
+// Proves: TC-097-020-P
+#[test]
+fn a_copy_carries_the_highlights_of_its_strategy() {
+    let mut page = opened();
+    choose_entry(&mut page, OWN);
+    page.click(&editor_control("copy"));
+    let own = own_strategy();
+    assert_lines(&mut page, &own.highlights);
+    page.click(&editor_control("save"));
+    let copy = OperatingStrategy {
+        name: format!("{OWN} copy"),
+        ..own
+    };
+    match act_given(&mut page) {
+        ShackAct::CreateEntry(entry) => assert_eq!(entry.operating_strategy, Some(copy)),
+        other => panic!("a CreateEntry: {other:?}"),
+    }
+}
+
+// Proves: TC-097-020-P
+// Factor: edit=highlightsEdited
+#[test]
+fn the_highlights_edited_show_at_once_and_go_whole_with_save() {
+    let mut page = opened();
+    choose_entry(&mut page, OWN);
+    let own = own_strategy();
+    let highlights = edit_highlights(&mut page, own.highlights.clone());
+    page.click(&editor_control("save"));
+    let strategy = updated(act_given(&mut page), OWN);
+    assert_eq!(strategy, OperatingStrategy { highlights, ..own });
+    assert_nothing_selected(&mut page);
+}
+
+/// A line that comes to an end of the list goes no further, and the one before it can.
+// Proves: TC-097-020-E
+// Factor: edit=highlightsEdited
+#[test]
+fn a_line_moved_to_an_end_goes_no_further() {
+    let mut page = opened();
+    choose_entry(&mut page, OWN);
+    let mut highlights = own_strategy().highlights;
+    page.click(&highlight_control(
+        highlights[1].highlight_class,
+        "highlight_up",
+    ));
+    highlights.swap(0, 1);
+    assert_lines(&mut page, &highlights);
+    let last = highlights.len() - 1;
+    page.click(&highlight_control(
+        highlights[last - 1].highlight_class,
+        "highlight_down",
+    ));
+    highlights.swap(last - 1, last);
+    assert_lines(&mut page, &highlights);
+}
+
+/// The first contest of the file in use, its newMultiplier among the lines.
+// Proves: TC-097-020-P
+// Factor: edit=contestHighlightsEdited
+#[test]
+fn a_contests_highlights_edited_show_at_once_and_go_whole_with_save() {
+    let mut page = opened();
+    let contest = contest_table().remove(0);
+    choose_entry(&mut page, &contest.name);
+    assert!(page.exists(&highlight_line(HighlightClass::NewMultiplier)));
+    let highlights = edit_highlights(&mut page, contest.highlights);
+    page.click(&editor_control("save"));
+    let ShackAct::UpdateEntry(entry) = act_given(&mut page) else {
+        panic!("an UpdateEntry of contestKeys");
+    };
+    assert_eq!(entry.collection, SettingsCollection::ContestKeys);
+    assert_eq!(entry.key, contest.id);
+    let keys = ContestKeys {
+        ranking_keys: contest.ranking_keys,
+        auto_keys: contest.auto_keys,
+        operator_alert_sound: contest.operator_alert_sound,
+        highlights,
+    };
+    assert_eq!(entry.contest_keys, Some(keys));
     assert_nothing_selected(&mut page);
 }
 
@@ -217,9 +412,14 @@ fn a_built_in_keeps_its_name_and_has_no_delete() {
     assert!(!page.visible(&editor_control("delete")), "no Delete");
 }
 
-/// The Factory reset of the chosen entry, asked and confirmed.
+/// The Factory reset of an entry, chosen, asked and confirmed.
 fn factory_reset(page: &mut Page, name: &str) {
     choose_entry(page, name);
+    reset_chosen(page, name);
+}
+
+/// The Factory reset of the entry chosen, asked and confirmed.
+fn reset_chosen(page: &mut Page, name: &str) {
     page.click(&editor_control("factory_reset"));
     let question = shack_at(&overlay("factory_reset"));
     let text = page.shown_text(&question);
@@ -246,6 +446,28 @@ fn factory_reset_asks_first_then_gives_the_delete_entry_of_the_built_in() {
         }
         other => panic!("a DeleteEntry: {other:?}"),
     }
+}
+
+/// Once the settings have set the built-in back, its lines are the shipped ones; a change of a line
+/// that was not saved is gone too.
+// Proves: TC-097-020-P
+// Factor: edit=factoryReset
+#[test]
+fn factory_reset_shows_the_shipped_highlights_of_the_built_in() {
+    let mut strategies = builtin_operating_strategies();
+    strategies[0].highlights = changed(strategies[0].highlights.clone());
+    let changed = strategies[0].highlights.clone();
+    let mut page = opened_with(strategies, contest_table());
+    choose_entry(&mut page, "Default");
+    assert_lines(&mut page, &changed);
+    let line = highlight_control(changed[3].highlight_class, "highlight_up");
+    page.click(&line);
+    reset_chosen(&mut page, "Default");
+    page.one_post();
+    let shipped = builtin_operating_strategies();
+    page.shack(vec![ShackValue::OperatingStrategies(shipped.clone())]);
+    page.settle();
+    assert_lines(&mut page, &shipped[0].highlights);
 }
 
 // Proves: TC-097-020-N
@@ -328,4 +550,23 @@ fn a_contests_keys_reset_give_a_delete_entry_of_contest_keys() {
         }
         other => panic!("a DeleteEntry of contestKeys: {other:?}"),
     }
+}
+
+// Proves: TC-097-020-P
+// Factor: edit=contestKeysReset
+#[test]
+fn a_contests_keys_reset_show_its_shipped_highlights() {
+    let mut contests = contest_table();
+    contests[0].highlights = changed(contests[0].highlights.clone());
+    let changed = contests[0].highlights.clone();
+    let mut page = opened_with(builtin_operating_strategies(), contests);
+    let (name, _) = contest_name_and_id();
+    choose_entry(&mut page, &name);
+    assert_lines(&mut page, &changed);
+    reset_chosen(&mut page, &name);
+    page.one_post();
+    let shipped = contest_table();
+    page.shack(vec![ShackValue::Contests(shipped.clone())]);
+    page.settle();
+    assert_lines(&mut page, &shipped[0].highlights);
 }

@@ -384,6 +384,7 @@ fn part_that_cannot_be_read_counts_as_never_kept_and_is_named() {
                 shipped[0].ranking_keys = keys.ranking_keys;
                 shipped[0].auto_keys = keys.auto_keys;
                 shipped[0].operator_alert_sound = keys.operator_alert_sound;
+                shipped[0].highlights = keys.highlights;
                 assert_eq!(v.contests, shipped);
             }
             SavedPart::CountryFile => {

@@ -3,7 +3,7 @@
 //! Base run: a CQ of JA1XYZ from PM95 given on the band 20m in FT8; the shack's grid locator is
 //! JN47, distanceInMiles off; the shack log holds one QSO with HL1ABC (Republic of Korea: AS,
 //! CQ zone 25 as Japan, ITU zone 44 where Japan has 45) on 20m in FT8; so the continent and the
-//! CQ zone are worked, the DXCCEntity is not: the row's colour is dxcc.
+//! CQ zone are worked, the DXCCEntity is not. Which highlight a message has is TC-055-011's.
 
 mod common;
 
@@ -11,9 +11,9 @@ use std::collections::HashSet;
 
 use common::*;
 use wsjt_rust_ranking::band_picture::DecodedMessage;
-use wsjt_rust_ranking::settings::Continent;
+use wsjt_rust_ranking::settings::{Continent, HighlightClass};
 use wsjt_rust_ranking::{
-    DXpeditionAddressee, Highlight, NotWorkedBeforeFlag as F, RankedMessage, SettingsAttribute,
+    DXpeditionAddressee, NotWorkedBeforeFlag as F, RankedMessage, SettingsAttribute,
     StationAttribute, WhyText, WorkedBeforeResult,
 };
 
@@ -47,13 +47,21 @@ fn set(f: &[F]) -> HashSet<F> {
     f.iter().copied().collect()
 }
 
+/// The highlight of a CQ of a new DXCCEntity by the shipped highlights.
+fn new_dxcc_entity() -> Option<String> {
+    background(
+        &strategy_highlights(),
+        HighlightClass::NotWorkedBeforeDXCCEntity,
+    )
+}
+
 fn shack() -> (f64, f64) {
     grid_centre(SHACK_GRID)
 }
 
 // Proves: TC-055-002-P
 #[test]
-fn cq_gets_its_dxcc_entity_distances_flags_standing_and_colour() {
+fn cq_gets_its_dxcc_entity_distances_flags_standing_and_highlight() {
     let mut bench = Bench::start(base());
     let given = bench.give(base_message());
     let direct = bench.direct();
@@ -95,7 +103,7 @@ fn cq_gets_its_dxcc_entity_distances_flags_standing_and_colour() {
         ])
     );
     assert_eq!(r.callsign_standing, Some(WorkedBeforeResult::NotWorked));
-    assert_eq!(r.highlight, Some(Highlight::Dxcc));
+    assert_eq!(r.highlight, new_dxcc_entity());
     assert_eq!(
         (r.rank, r.result_kind, r.contest_result),
         (None, None, None)
@@ -122,13 +130,12 @@ fn nonstandard_callsign_gets_its_facts() {
     assert_eq!(r.dxcc_entity.map(|d| d.shown_name), Some("Japan".into()));
     assert_eq!(r.grid_distance, None);
     assert_eq!(r.callsign_standing, Some(WorkedBeforeResult::NotWorked));
-    assert_eq!(r.highlight, Some(Highlight::Dxcc));
 }
 
-// Factor: otherStationForm=dxpedition, rowColour=namesShack, gridInMessage=false
+// Factor: otherStationForm=dxpedition, gridInMessage=false
 // Proves: TC-055-002-P
 #[test]
-fn dxpedition_message_gets_two_ranked_messages_both_my_call() {
+fn dxpedition_message_gets_two_ranked_messages_with_the_dxpeditions_facts() {
     let mut bench = Bench::start(base());
     bench.give(dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12));
     let direct = bench.direct();
@@ -142,34 +149,12 @@ fn dxpedition_message_gets_two_ranked_messages_both_my_call() {
         ])
     );
     for r in &direct {
-        assert_eq!(r.highlight, Some(Highlight::MyCall), "{r:#?}");
         assert_eq!(
             r.dxcc_entity.as_ref().map(|d| d.shown_name.as_str()),
             Some("Baker & Howland Islands")
         );
         assert_eq!(r.grid_distance, None);
         assert_eq!(r.callsign_standing, Some(WorkedBeforeResult::NotWorked));
-    }
-}
-
-// Factor: otherStationForm=dxpedition, rowColour=otherMessage, gridInMessage=false
-// Proves: TC-055-002-P
-#[test]
-fn dxpedition_message_to_two_other_stations_has_no_colour() {
-    let mut bench = Bench::start(base());
-    bench.give(dxpedition("K1ABC", "JA1XYZ", "KH1/KH7Z", -12));
-    let direct = bench.direct();
-    assert_eq!(direct.len(), 2, "{direct:#?}");
-    let addressees: HashSet<_> = direct.iter().map(|r| r.dxpedition_addressee).collect();
-    assert_eq!(
-        addressees,
-        HashSet::from([
-            Some(DXpeditionAddressee::FirstCallsign),
-            Some(DXpeditionAddressee::SecondCallsign)
-        ])
-    );
-    for r in &direct {
-        assert_eq!(r.highlight, None, "{r:#?}");
     }
 }
 
@@ -203,7 +188,7 @@ fn six_character_shack_grid_measures_from_the_centre_of_its_subsquare() {
     );
 }
 
-// Factor: otherStationForm=filledHash, rowColour=otherMessage
+// Factor: otherStationForm=filledHash
 // Proves: TC-055-002-P
 #[test]
 fn filled_hashed_callsign_gets_its_facts() {
@@ -212,7 +197,6 @@ fn filled_hashed_callsign_gets_its_facts() {
     assert_eq!(r.dxcc_entity.map(|d| d.shown_name), Some("Japan".into()));
     assert!(r.grid_distance.is_some());
     assert_eq!(r.callsign_standing, Some(WorkedBeforeResult::NotWorked));
-    assert_eq!(r.highlight, None);
 }
 
 // Factor: otherStationForm=noOtherStation
@@ -247,7 +231,6 @@ fn unknown_band_gives_no_band_flags_and_no_callsign_standing() {
         ])
     );
     assert_eq!(r.callsign_standing, None);
-    assert_eq!(r.highlight, Some(Highlight::Dxcc));
 }
 
 // Factor: gridInMessage=false
@@ -270,10 +253,10 @@ fn message_without_grid_has_no_grid_distance_and_no_grid_flags() {
     );
 }
 
-// Factor: dxccEntityKnown=false, rowColour=cqNoFlag
+// Factor: dxccEntityKnown=false
 // Proves: TC-055-002-P
 #[test]
-fn station_without_dxcc_entity_has_no_dxcc_facts_and_no_new_colour() {
+fn station_without_dxcc_entity_has_no_dxcc_facts() {
     let setup = Setup {
         country_file: country_file_without("Japan"),
         ..base()
@@ -290,7 +273,6 @@ fn station_without_dxcc_entity_has_no_dxcc_facts_and_no_new_colour() {
             F::NotWorkedBeforeGridBand,
         ])
     );
-    assert_eq!(r.highlight, Some(Highlight::Cq));
 }
 
 // Factor: shackGrid=false
@@ -355,7 +337,103 @@ fn worked_set_change_gives_the_latest_periods_facts_again() {
             F::NotWorkedBeforeGridBand,
         ])
     );
-    assert_eq!(again.highlight, Some(Highlight::Cq));
+    assert_eq!(
+        again.highlight,
+        background(&strategy_highlights(), HighlightClass::Cq)
+    );
+}
+
+// Factor: trigger=setsChanged, messageKept=givenSince
+// Proves: TC-055-002-P
+#[test]
+fn worked_set_change_gives_the_messages_given_since_the_latest_period_again() {
+    let mut bench = Bench::start(base());
+    bench.give(cq("K1ABC", Some("FN42")));
+    bench.end_period();
+    bench.give(base_message());
+    bench.log(|l| {
+        l.records
+            .push(rec("JA2ABC", Some("20m"), "20250102", "120000"));
+    });
+    let direct = bench.direct();
+    let mut contents: Vec<&str> = direct[2..]
+        .iter()
+        .map(|r| r.decoded_message.content.as_str())
+        .collect();
+    contents.sort();
+    assert_eq!(contents, [CQ_JA, "CQ K1ABC FN42"], "both kept ones once");
+    let again = direct.iter().rfind(|r| r.decoded_message.content == CQ_JA);
+    let again = flags(again.expect("the CQ of JA1XYZ"));
+    assert!(!again.contains(&F::NotWorkedBeforeDXCCEntity), "{again:?}");
+    assert!(again.contains(&F::NotWorkedBeforeCallsign), "{again:?}");
+}
+
+// Factor: trigger=bandChanged, messageKept=givenSince
+// Proves: TC-055-002-P
+#[test]
+fn band_change_gives_a_message_no_period_covers_yet_again() {
+    let mut bench = Bench::start(base());
+    bench.give(base_message());
+    bench.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
+    let direct = bench.direct();
+    assert_eq!(direct.len(), 2, "given again: {direct:#?}");
+    assert!(!flags(&direct[0]).contains(&F::NotWorkedBeforeContinentBand));
+    assert!(flags(&direct[1]).contains(&F::NotWorkedBeforeContinentBand));
+}
+
+/// Selects, after a period with "CQ ASIA JA1XYZ PM95", a strategy with other highlights whose CQ
+/// words are `next`, the first having `first`. The RankedMessage is given again with its
+/// highlight alone anew and no RankedList; the next evaluation judges by `next`.
+fn assert_other_cq_words_count_from_the_next_evaluation(first: &[&str], next: &[&str]) {
+    const OTHER: &str = "#123456";
+    let words = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    let mut setup = base();
+    setup.keys.cq_directives.included = words(first);
+    let mut other = setup.strategy();
+    other.name = "Other".into();
+    other.ranking_keys.cq_directives.included = words(next);
+    for entry in &mut other.highlights {
+        entry.background = OTHER.into();
+    }
+    setup.other_strategies = vec![other.clone()];
+
+    let message = || cq_word("ASIA", "JA1XYZ", Some("PM95"));
+    let mut bench = Bench::start(setup);
+    let list = bench.period(vec![message()]);
+    let before = bench.direct().remove(0);
+    assert_eq!(before.grey, first.is_empty());
+    assert_eq!(before.why.is_some(), before.grey);
+    assert_eq!(list.ranked_messages[0].grey, before.grey);
+
+    bench.station(StationAttribute::SelectedStrategy, |s| {
+        s.selected_strategy = other
+    });
+    let direct = bench.direct();
+    assert_eq!(direct.len(), 2, "given again: {direct:#?}");
+    let expected = RankedMessage {
+        highlight: Some(OTHER.into()),
+        ..before.clone()
+    };
+    assert_eq!(direct[1], expected);
+    assert_eq!(bench.lists().len(), 1, "no RankedList");
+
+    let list = bench.period(vec![message()]);
+    assert_eq!(bench.direct()[2].grey, !before.grey, "the next message");
+    assert_eq!(list.ranked_messages[0].grey, !before.grey);
+}
+
+// Factor: trigger=otherStrategyWithOtherCQWords
+// Proves: TC-055-002-P
+#[test]
+fn another_strategy_with_other_highlights_and_cq_words_leaves_the_message_not_grey() {
+    assert_other_cq_words_count_from_the_next_evaluation(&["ASIA"], &[]);
+}
+
+// Factor: trigger=otherStrategyWithOtherCQWords, the CQ word of the second strategy alone
+// Proves: TC-055-002-E
+#[test]
+fn another_strategy_with_other_highlights_and_cq_words_leaves_the_message_grey_with_its_why() {
+    assert_other_cq_words_count_from_the_next_evaluation(&[], &["ASIA"]);
 }
 
 // Factor: trigger=bandChanged
@@ -369,13 +447,19 @@ fn band_change_gives_the_latest_periods_facts_again_for_the_new_band() {
     let direct = bench.direct();
     assert_eq!(direct.len(), 2, "given again: {direct:#?}");
     let again = &direct[1];
-    assert_eq!(again.highlight, Some(Highlight::ContinentBand));
+    assert_eq!(
+        again.highlight,
+        background(
+            &strategy_highlights(),
+            HighlightClass::NotWorkedBeforeContinentBand
+        )
+    );
     assert!(flags(again).contains(&F::NotWorkedBeforeCQZoneBand));
     assert!(!flags(again).contains(&F::NotWorkedBeforeContinent));
     assert_eq!(again.callsign_standing, Some(WorkedBeforeResult::NotWorked));
 }
 
-// Factor: callsignStanding=workedOtherBandOrOperatingMode, rowColour=cqNoFlag
+// Factor: callsignStanding=workedOtherBandOrOperatingMode
 // Proves: TC-055-002-P
 #[test]
 fn callsign_worked_on_the_band_in_another_mode() {
@@ -391,10 +475,9 @@ fn callsign_worked_on_the_band_in_another_mode() {
         Some(WorkedBeforeResult::WorkedOtherBandOrOperatingMode)
     );
     assert_eq!(flags(&r), set(&[]));
-    assert_eq!(r.highlight, Some(Highlight::Cq));
 }
 
-// Factor: callsignStanding=workedThisBandAndOperatingMode, rowColour=cqNoFlag
+// Factor: callsignStanding=workedThisBandAndOperatingMode
 // Proves: TC-055-002-P
 #[test]
 fn callsign_worked_on_the_band_in_the_mode() {
@@ -408,7 +491,6 @@ fn callsign_worked_on_the_band_in_the_mode() {
         Some(WorkedBeforeResult::WorkedThisBandAndOperatingMode)
     );
     assert_eq!(flags(&r), set(&[]));
-    assert_eq!(r.highlight, Some(Highlight::Cq));
 }
 
 // Factor: trigger=decodedMessageWhileReceiveNotReady
@@ -431,70 +513,7 @@ fn message_given_while_receive_is_not_ready_gets_its_ranked_message() {
         Some("Japan")
     );
     assert_eq!(r.callsign_standing, Some(WorkedBeforeResult::NotWorked));
-    assert_eq!(r.highlight, Some(Highlight::Dxcc));
-}
-
-// Factor: rowColour=toShack
-// Proves: TC-055-002-P
-#[test]
-fn message_whose_first_callsign_is_the_shacks_is_my_call() {
-    let r = facts(base(), std_msg(SHACK_CALL, "JA1XYZ", exch_grid("PM95")));
-    assert_eq!(r.highlight, Some(Highlight::MyCall));
-
-    let mut bench = Bench::start(base());
-    bench.give(dxpedition(SHACK_CALL, "K1ABC", "KH1/KH7Z", -12));
-    let direct = bench.direct();
-    assert_eq!(direct.len(), 2);
-    assert!(
-        direct
-            .iter()
-            .all(|r| r.highlight == Some(Highlight::MyCall)),
-        "{direct:#?}"
-    );
-}
-
-// Factor: rowColour=namesShack
-// Proves: TC-055-002-P
-#[test]
-fn message_naming_the_shacks_callsign_elsewhere_is_tx() {
-    let r = facts(base(), std_msg("JA1XYZ", SHACK_CALL, exch_grid(SHACK_GRID)));
-    assert_eq!(r.highlight, Some(Highlight::Tx));
-}
-
-// Factor: rowColour=cqNewContinent
-// Proves: TC-055-002-P
-#[test]
-fn cq_of_a_continent_never_worked_is_continent() {
-    let r = facts(
-        Setup {
-            records: vec![],
-            ..base()
-        },
-        base_message(),
-    );
-    assert_eq!(r.highlight, Some(Highlight::Continent));
-}
-
-// Factor: rowColour=cqNoFlag
-// Proves: TC-055-002-P
-#[test]
-fn cq_without_any_of_the_six_flags_is_cq() {
-    let setup = Setup {
-        records: vec![rec("JA2ABC", Some("20m"), "20250101", "120000")],
-        ..base()
-    };
-    let r = facts(setup, base_message());
-    assert_eq!(r.highlight, Some(Highlight::Cq));
-}
-
-// Factor: rowColour=otherMessage
-// Proves: TC-055-002-P
-#[test]
-fn other_message_has_no_colour_but_its_facts() {
-    let r = facts(base(), std_msg("K1ABC", "JA1XYZ", exch_grid("PM95")));
-    assert_eq!(r.highlight, None);
-    assert!(r.dxcc_entity.is_some() && r.grid_distance.is_some());
-    assert_eq!(r.callsign_standing, Some(WorkedBeforeResult::NotWorked));
+    assert_eq!(r.highlight, new_dxcc_entity());
 }
 
 // Factor: a CQ that CL-039-03 leaves to others

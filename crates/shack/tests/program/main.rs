@@ -13,6 +13,7 @@ mod tls;
 
 mod tc_000_001_ft4_simulator;
 mod tc_000_001_wanted_entry;
+mod tc_000_008_highlights;
 mod tc_000_008_wanted_callsign;
 mod tc_003_002_lines;
 mod tc_005_004_start_end;
