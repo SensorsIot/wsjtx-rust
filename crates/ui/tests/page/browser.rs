@@ -1,30 +1,38 @@
-//! The PC's Edge without a window, worked over its DevTools protocol: one browser for each test,
-//! reached by a WebSocket client of RFC 6455 written here, since the crate has no client of its own.
+//! The PC's Edge without a window, worked over its DevTools protocol: one Edge for all tests of the
+//! test process, and for each test a browser context of its own, reached by a WebSocket client of
+//! RFC 6455 written here, since the crate has no client of its own.
 //!
-//! The browser is found at WSJT_RUST_BROWSER, else where Edge stands on Windows. It keeps its
-//! profile in a directory of the test's own, and its temporary files in a folder of that directory;
-//! both go with the test. It runs in a Job Object that ends it with the test, also where the test
-//! fails or panics, and with the test process, also where that ends without unwinding (a time
-//! limit, a kill).
+//! The browser is found at WSJT_RUST_BROWSER, else where Edge stands on Windows. The first test that
+//! needs it starts it. It keeps its profile in a folder of the test process, and its temporary files
+//! in a folder of that one. It runs in a Job Object, which ends it with the test process however that
+//! ends. Where the test process ends by itself, passed or failed, the folder goes too; after a kill
+//! the folder stays, and the next run removes it.
 //!
-//! At most AT_ONCE browsers run in the test process at once: a test waits for its turn before it
-//! starts its browser, and gives the turn back once every process of its browser has ended and its
-//! directory is gone.
+//! A test's context, with its storage and every window its page opens, goes with the test. At most
+//! AT_ONCE contexts are open in the test process at once: a test waits for its turn before it makes
+//! its own, and gives the turn back once that is removed. Where Edge ends unexpectedly, the tests that
+//! use it fail and the next one starts a new Edge.
 //!
 //! Each wait ends on the condition it waits for; its limit is a last resort. A failure that is not
 //! the page's begins with HELPER.
 
+use std::ffi::{c_void, OsStr};
 use std::io::{self, Read, Write};
+use std::mem::ManuallyDrop;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::fs::MetadataExt;
+use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, Once, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 use std::{env, fs, mem, ptr, thread};
 
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, Thread32First, Thread32Next,
     PROCESSENTRY32W, TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD, THREADENTRY32,
@@ -36,7 +44,9 @@ use windows_sys::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    OpenThread, ResumeThread, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
+    GetProcessTimes, OpenProcess, OpenThread, ResumeThread, TerminateProcess, WaitForSingleObject,
+    CREATE_SUSPENDED, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    THREAD_SUSPEND_RESUME,
 };
 use wsjt_rust_settings::Json;
 
@@ -47,6 +57,9 @@ pub const HANGS: Duration = Duration::from_secs(120);
 /// How long a test waits for its turn while no other gives one back: longer than one test, with
 /// the last resorts of its own waits, holds a turn.
 const NO_TURN: Duration = Duration::from_secs(900);
+
+/// How long Windows may take to tell that a process killed has ended, and to let go its files.
+const ENDS: Duration = Duration::from_secs(10);
 
 /// The start of every failure of the helper itself. A script that throws in the page and an
 /// assertion of a test do not carry it.
@@ -93,10 +106,16 @@ fn os_failure(what: &str) -> ! {
 }
 
 /// Tells what a clean-up could not do and never panics, since a `Drop` calls it. It goes to the
-/// error output itself, which a passing test shows too.
+/// error output itself, which a passing test shows too, and past the lock of `io::stderr`, which a
+/// thread may have held that the end of the process ended.
 fn report(cleaned: Result<(), String>) {
     if let Err(message) = cleaned {
-        let _ = writeln!(io::stderr(), "{message}");
+        let handle = io::stderr().as_raw_handle();
+        if !handle.is_null() {
+            // SAFETY: the process's own error output, which is not closed here.
+            let mut output = ManuallyDrop::new(unsafe { fs::File::from_raw_handle(handle) });
+            let _ = output.write_all(format!("{message}\n").as_bytes());
+        }
     }
 }
 
@@ -106,13 +125,12 @@ const EDGE: [&str; 2] = [
     "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
 ];
 
-/// The most browsers of tests that run at once in one test process, whatever its threads: each is
-/// a dozen processes and some hundred MB.
+/// The most contexts that are open at once in one test process, whatever its threads.
 pub const AT_ONCE: usize = 4;
 
 /// The turns of this process.
 struct Turns {
-    /// The browsers that hold one.
+    /// The contexts that hold one.
     held: usize,
     /// How many were given back so far.
     given_back: u64,
@@ -129,7 +147,7 @@ static FREED: Condvar = Condvar::new();
 struct Turn;
 
 impl Turn {
-    /// Waits until fewer than AT_ONCE browsers hold a turn, and takes one. Many tests may wait for
+    /// Waits until fewer than AT_ONCE contexts hold a turn, and takes one. Many tests may wait for
     /// few turns, so the wait gives up only where none is given back for NO_TURN.
     fn take() -> Self {
         let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -140,9 +158,9 @@ impl Turn {
                 .unwrap_or_else(PoisonError::into_inner);
             turns = now;
             if waited.timed_out() && turns.given_back == seen && turns.held >= AT_ONCE {
-                let last = format!("{} browsers hold a turn", turns.held);
+                let last = format!("{} contexts hold a turn", turns.held);
                 drop(turns);
-                panic!("{}", gave_up("a turn for a browser", NO_TURN, &last));
+                panic!("{}", gave_up("a turn for a context", NO_TURN, &last));
             }
         }
         turns.held += 1;
@@ -172,17 +190,102 @@ fn program() -> PathBuf {
         })
 }
 
+/// The start of the name of every folder of the helper; its use, the number of the test process and
+/// a count follow.
+const FOLDER: &str = "wsjt-rust-ui";
+
+/// The use of a browser's folder in its name.
+const BROWSER: &str = "browser";
+
+/// A name no other folder of the helper has.
+fn folder_name(purpose: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let count = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("{FOLDER}-{purpose}-{}-{count}", std::process::id())
+}
+
+/// The number of the test process that made this folder of a browser; none for every other name.
+fn maker_of(name: &OsStr) -> Option<u32> {
+    let rest = name.to_str()?.strip_prefix(FOLDER)?.strip_prefix('-')?;
+    let (maker, count) = rest
+        .strip_prefix(BROWSER)?
+        .strip_prefix('-')?
+        .split_once('-')?;
+    count.parse::<u64>().ok()?;
+    maker.parse().ok()
+}
+
+/// Whether the test process that made a folder still runs. Windows gives its number to a later
+/// process, which started after the folder was made. In doubt it runs.
+fn maker_runs(maker: u32, folder: &fs::Metadata) -> bool {
+    // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
+    unsafe {
+        let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+        let process = OpenProcess(access, 0, maker);
+        if process.is_null() {
+            let error = io::Error::last_os_error().raw_os_error();
+            return error != Some(ERROR_INVALID_PARAMETER as i32);
+        }
+        let ended = WaitForSingleObject(process, 0) == WAIT_OBJECT_0;
+        let mut started: FILETIME = mem::zeroed();
+        let mut others: [FILETIME; 3] = mem::zeroed();
+        let [exit, kernel, user] = &mut others;
+        let known = GetProcessTimes(process, &mut started, exit, kernel, user) != 0;
+        CloseHandle(process);
+        let started = (u64::from(started.dwHighDateTime) << 32) | u64::from(started.dwLowDateTime);
+        !ended && !(known && started > folder.creation_time())
+    }
+}
+
+/// Removes the browsers' folders that aborted runs left in `within`. One whose test process runs is
+/// left alone. Of the others each is first renamed, which Windows refuses while a file in it is
+/// open: so one that a browser still uses stays whole. Gives what it could not do.
+pub fn remove_aborted(within: &Path, limit: Duration) -> Vec<String> {
+    let entries = match fs::read_dir(within) {
+        Ok(entries) => entries.flatten().collect::<Vec<_>>(),
+        Err(error) => {
+            let place = within.display();
+            return vec![format!("{HELPER} the folders in {place}: {error}")];
+        }
+    };
+    let mut failures = Vec::new();
+    for entry in entries {
+        let Some(maker) = maker_of(&entry.file_name()) else {
+            continue;
+        };
+        let aborted = entry
+            .metadata()
+            .is_ok_and(|folder| folder.is_dir() && !maker_runs(maker, &folder));
+        if !aborted {
+            continue;
+        }
+        let folder = entry.path();
+        let taken = within.join(folder_name(BROWSER));
+        let what = format!("the end of the use of the folder {}", folder.display());
+        let renamed = wait_until(&what, limit, Duration::from_millis(100), || {
+            match fs::rename(&folder, &taken) {
+                Ok(()) => Ok(true),
+                // Another run took it.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+                Err(error) => Err(Missing::Yet(error.to_string())),
+            }
+        });
+        let removed = match renamed {
+            Ok(true) => remove(&taken, HANGS),
+            Ok(false) => Ok(()),
+            Err(message) => Err(message),
+        };
+        failures.extend(removed.err());
+    }
+    failures
+}
+
 /// A directory of the test's own, removed when it is dropped.
 pub struct OwnDirectory(pub PathBuf);
 
 impl OwnDirectory {
     pub fn new(name: &str) -> Self {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let count = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = env::temp_dir().join(format!(
-            "wsjt-rust-ui-{name}-{}-{count}",
-            std::process::id()
-        ));
+        let path = env::temp_dir().join(folder_name(name));
         let _ = fs::remove_dir_all(&path);
         if let Err(error) = fs::create_dir_all(&path) {
             panic!("{HELPER} the directory {}: {error}", path.display());
@@ -358,43 +461,43 @@ pub fn object(members: Vec<(&str, Json)>) -> Json {
     )
 }
 
-/// The browser, with one tab attached.
-pub struct Browser {
-    socket: Socket,
-    session: String,
-    next_id: u64,
-    /// How long each wait for the browser lasts at the most: HANGS, unless a test sets it.
-    pub limit: Duration,
-    /// The events of the tab that no wait has taken, oldest first.
-    pub events: Vec<Json>,
-    /// Dropped before the profile: every process of the browser has ended before its directory goes.
-    _job: Job,
-    _profile: OwnDirectory,
-    /// Dropped last: the turn is given back once the browser and its directory are gone.
-    _turn: Turn,
+/// The Edge that the tests of this process share.
+pub struct Edge {
+    port: u16,
+    path: String,
+    /// Dropped before the profile: every process of the browser has ended before its folder goes.
+    job: Job,
+    profile: OwnDirectory,
 }
 
-/// A page the tab was sent to: its address and the browser's name of this one load.
-pub struct Load {
-    url: String,
-    loader: String,
-}
+/// The Edge new contexts are made in. Each test that uses it holds it too, so that one that ended
+/// goes with the last of them.
+static SHARED: Mutex<Option<Arc<Edge>>> = Mutex::new(None);
 
-impl Browser {
-    /// Starts the browser without a window, once fewer than AT_ONCE browsers run in this process,
-    /// and opens one tab of this size at `url`; the page there has loaded.
-    pub fn start(url: &str, width: u32, height: u32) -> Self {
-        let mut browser = Browser::blank(width, height);
-        let load = browser.navigate(url);
-        browser.wait_loaded(&load);
-        browser
+impl Edge {
+    /// The Edge of this process: the one that runs, else a new one.
+    fn shared() -> Arc<Edge> {
+        static CLEARED: Once = Once::new();
+        // Dropped after the lock is given back, since its clean-up may take long.
+        let _ended;
+        let mut shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(edge) = shared.as_ref().filter(|edge| !edge.ended()) {
+            return edge.clone();
+        }
+        _ended = shared.take();
+        CLEARED.call_once(|| {
+            for failure in remove_aborted(&env::temp_dir(), ENDS) {
+                report(Err(failure));
+            }
+        });
+        let edge = Arc::new(Edge::start());
+        *shared = Some(edge.clone());
+        edge
     }
 
-    /// The browser with its one tab still at `about:blank`, whose own load event may still come.
-    pub fn blank(width: u32, height: u32) -> Self {
-        // Dropped in the opposite order where the start fails: the job, the directory, the turn.
-        let turn = Turn::take();
-        let profile = OwnDirectory::new("browser");
+    fn start() -> Self {
+        // Dropped in the opposite order where the start fails: the job, the folder.
+        let profile = OwnDirectory::new(BROWSER);
         // The browser's temporary folders (msedge_url_fetcher*, scoped_dir*, ...) go with its profile.
         let temporary = profile.0.join("Temp");
         if let Err(error) = fs::create_dir_all(&temporary) {
@@ -412,7 +515,8 @@ impl Browser {
                 "--disable-background-timer-throttling",
                 "--disable-renderer-backgrounding",
                 "--remote-debugging-port=0",
-                &format!("--window-size={width},{height}"),
+                // Each tab is given its own size.
+                "--window-size=1280,800",
                 &format!("--user-data-dir={}", profile.0.display()),
                 "about:blank",
             ])
@@ -423,37 +527,221 @@ impl Browser {
             .stderr(Stdio::null());
         let started = job.spawn(&mut command);
         let (port, path) = active_port(&profile.0, &mut started.child);
-        let socket = Socket::connect(port, &path)
-            .unwrap_or_else(|error| panic!("{HELPER} the browser's DevTools socket: {error}"));
+        Edge {
+            port,
+            path,
+            job,
+            profile,
+        }
+    }
+
+    /// Whether Windows tells that its first process has ended.
+    fn ended(&self) -> bool {
+        self.job.started.as_ref().is_some_and(|started| {
+            // SAFETY: the handle is open as long as the child is.
+            unsafe { WaitForSingleObject(started.child.as_raw_handle(), 0) == WAIT_OBJECT_0 }
+        })
+    }
+
+    /// Whether it is gone, asked after a failure. Just after a kill its process still counts as
+    /// running, and its port, which then refuses, tells it first.
+    fn gone(&self) -> bool {
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
+        wait_until("its end", ENDS, Duration::from_millis(50), || {
+            if self.ended() || TcpStream::connect_timeout(&address, ENDS).is_err() {
+                Ok(())
+            } else {
+                Err(Missing::Yet("it runs".into()))
+            }
+        })
+        .is_ok()
+    }
+
+    /// No new context is made in this one.
+    fn retire(self: &Arc<Self>) {
+        let mut shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
+        if shared.as_ref().is_some_and(|edge| Arc::ptr_eq(edge, self)) {
+            *shared = None;
+        }
+    }
+
+    /// Ends its first process alone, as a crash does. For the self-tests.
+    pub fn crash(&self) {
+        let started = self.job.started.as_ref().expect("an Edge has started");
+        // SAFETY: the handle is open as long as the child is.
+        if unsafe { TerminateProcess(started.child.as_raw_handle(), 1) } == 0 {
+            os_failure("the kill of the browser");
+        }
+    }
+}
+
+/// Ends the shared Edge and removes its folder at the end of the test process. The other threads
+/// have ended by then, wherever they were, so that no lock may be waited for.
+fn end_shared() {
+    let shared = match SHARED.try_lock() {
+        Ok(mut shared) => shared.take(),
+        Err(TryLockError::Poisoned(shared)) => shared.into_inner().take(),
+        Err(TryLockError::WouldBlock) => {
+            let what = "the test process ends while a browser starts, whose folder stays";
+            return report(Err(format!("{HELPER} {what}")));
+        }
+    };
+    if let Some(edge) = shared {
+        report(edge.job.end(HANGS));
+        report(remove(&edge.profile.0, HANGS));
+        mem::forget(edge);
+    }
+}
+
+/// Windows calls it at the start and the end of the process and of each thread. The end of a test
+/// process with a failed test runs neither the `Drop` of a static nor a handler of `atexit`.
+unsafe extern "system" fn at_loader(_: *mut c_void, reason: u32, _: *mut c_void) {
+    const DLL_PROCESS_DETACH: u32 = 0;
+    if reason == DLL_PROCESS_DETACH {
+        // A panic may not leave a call of Windows.
+        let _ = std::panic::catch_unwind(end_shared);
+    }
+}
+
+/// The list of the program's callbacks that the loader of Windows calls.
+#[used]
+#[link_section = ".CRT$XLB"]
+static AT_LOADER: unsafe extern "system" fn(*mut c_void, u32, *mut c_void) = at_loader;
+
+/// A browser context of the test's own in the shared Edge, with one tab attached.
+pub struct Browser {
+    socket: Socket,
+    session: String,
+    /// The browser's name of the context; empty until it is made.
+    context: String,
+    next_id: u64,
+    /// How long each wait for the browser lasts at the most: HANGS, unless a test sets it.
+    pub limit: Duration,
+    /// The events of the tab that no wait has taken, oldest first.
+    pub events: Vec<Json>,
+    edge: Arc<Edge>,
+    /// Dropped last: the turn is given back once the context is removed.
+    _turn: Turn,
+}
+
+/// Removes the context and every window in it with the test, also while the test unwinds.
+impl Drop for Browser {
+    fn drop(&mut self) {
+        if self.context.is_empty() {
+            return;
+        }
+        self.limit = HANGS;
+        let context = object(vec![("browserContextId", string(&self.context))]);
+        let what = "the removal of the test's context";
+        let removed = self.send(what, "Target.disposeBrowserContext", context, None);
+        // An Edge that is gone has no context left.
+        if removed.is_err() && !self.edge.gone() {
+            report(removed.map(|_| ()));
+        }
+    }
+}
+
+/// A page the tab was sent to: its address and the browser's name of this one load.
+pub struct Load {
+    url: String,
+    loader: String,
+}
+
+impl Browser {
+    /// Makes a context in the shared Edge, once fewer than AT_ONCE are open in this process, and
+    /// opens one tab of this size at `url`; the page there has loaded.
+    pub fn start(url: &str, width: u32, height: u32) -> Self {
+        let mut browser = Browser::blank(width, height);
+        let load = browser.navigate(url);
+        browser.wait_loaded(&load);
+        browser
+    }
+
+    /// The context with its one tab still at `about:blank`, whose own load event may still come.
+    pub fn blank(width: u32, height: u32) -> Self {
+        Browser::made(width, height, |_| ())
+    }
+
+    /// The same; `during` is called with the Edge while the context has no tab yet. Where Edge goes
+    /// while the context is made, all is made once more in a new one.
+    pub fn made(width: u32, height: u32, mut during: impl FnMut(&Edge)) -> Self {
+        let turn = Turn::take();
+        let edge = Edge::shared();
+        let failure = match Browser::set_up(&edge, turn, width, height, &mut during) {
+            Ok(browser) => return browser,
+            Err(message) => message,
+        };
+        if !edge.gone() {
+            panic!("{failure}");
+        }
+        edge.retire();
+        // Its folder goes before the new one starts, where no other test uses it.
+        drop(edge);
+        let turn = Turn::take();
+        Browser::set_up(&Edge::shared(), turn, width, height, &mut during)
+            .unwrap_or_else(|message| panic!("{message}"))
+    }
+
+    /// Makes the context and its tab in this Edge, else gives the message of the failure.
+    fn set_up(
+        edge: &Arc<Edge>,
+        turn: Turn,
+        width: u32,
+        height: u32,
+        during: &mut impl FnMut(&Edge),
+    ) -> Result<Self, String> {
+        let socket = Socket::connect(edge.port, &edge.path)
+            .map_err(|error| format!("{HELPER} the browser's DevTools socket: {error}"))?;
         let mut browser = Browser {
             socket,
             session: String::new(),
+            context: String::new(),
             next_id: 1,
             limit: HANGS,
             events: Vec::new(),
-            _job: job,
-            _profile: profile,
+            edge: edge.clone(),
             _turn: turn,
         };
-        let target = browser.command(
-            "Target.createTarget",
-            object(vec![("url", string("about:blank"))]),
-        );
+        // Where the test cannot remove it, it goes with the socket.
+        let detached = object(vec![("disposeOnDetach", Json::Bool(true))]);
+        let context = browser.ask("Target.createBrowserContext", detached, None)?;
+        browser.context = text_of(&context, "browserContextId");
+        during(edge);
+        let tab = object(vec![
+            ("url", string("about:blank")),
+            ("browserContextId", string(&browser.context)),
+        ]);
+        let target = browser.ask("Target.createTarget", tab, None)?;
         let target = Json::String(text_of(&target, "targetId"));
-        let attached = browser.command(
+        let attached = browser.ask(
             "Target.attachToTarget",
             object(vec![("targetId", target), ("flatten", Json::Bool(true))]),
-        );
-        browser.session = text_of(&attached, "sessionId");
-        for domain in ["Page.enable", "Runtime.enable"] {
-            browser.page(domain, object(vec![]));
+            None,
+        )?;
+        let session = text_of(&attached, "sessionId");
+        browser.session = session.clone();
+        let number = |n: u32| Json::Number(n.to_string());
+        for (method, params) in [
+            ("Page.enable", object(vec![])),
+            ("Runtime.enable", object(vec![])),
+            (
+                "Page.setLifecycleEventsEnabled",
+                object(vec![("enabled", Json::Bool(true))]),
+            ),
+            // In CSS pixels.
+            (
+                "Emulation.setDeviceMetricsOverride",
+                object(vec![
+                    ("width", number(width)),
+                    ("height", number(height)),
+                    ("deviceScaleFactor", number(1)),
+                    ("mobile", Json::Bool(false)),
+                ]),
+            ),
+        ] {
+            browser.ask(method, params, Some(&session))?;
         }
-        browser.page(
-            "Page.setLifecycleEventsEnabled",
-            object(vec![("enabled", Json::Bool(true))]),
-        );
-        browser.size(width, height);
-        browser
+        Ok(browser)
     }
 
     /// Sends the tab to `url`. A browser that cannot go there fails the test at once with its reason.
@@ -487,37 +775,66 @@ impl Browser {
         });
     }
 
-    /// The directory of the browser's profile, which every process of the browser names.
+    /// The folder of the shared Edge's profile, which every process of that Edge names.
     pub fn profile(&self) -> &Path {
-        &self._profile.0
+        &self.edge.profile.0
     }
 
-    /// Sets the size of the tab's window, in CSS pixels.
-    pub fn size(&mut self, width: u32, height: u32) {
-        let number = |n: u32| Json::Number(n.to_string());
-        self.page(
-            "Emulation.setDeviceMetricsOverride",
-            object(vec![
-                ("width", number(width)),
-                ("height", number(height)),
-                ("deviceScaleFactor", number(1)),
-                ("mobile", Json::Bool(false)),
-            ]),
-        );
+    /// The Edge the context is in. For the self-tests.
+    pub fn edge(&self) -> Arc<Edge> {
+        self.edge.clone()
+    }
+
+    /// The browser's name of the test's own context.
+    pub fn context(&self) -> &str {
+        &self.context
+    }
+
+    /// The contexts open in the shared Edge, those of the other tests too.
+    pub fn contexts(&mut self) -> Vec<String> {
+        let open = self.command("Target.getBrowserContexts", object(vec![]));
+        let Some(Json::Array(contexts)) = member(&open, "browserContextIds") else {
+            panic!("{HELPER} the browser's contexts: {}", open.text());
+        };
+        let name = |context: &Json| match context {
+            Json::String(name) => name.clone(),
+            other => panic!("{HELPER} the name of a context: {}", other.text()),
+        };
+        contexts.iter().map(name).collect()
+    }
+
+    /// How many windows of this context show a page.
+    pub fn page_windows(&mut self, context: &str) -> usize {
+        let targets = self.command("Target.getTargets", object(vec![]));
+        let Some(Json::Array(infos)) = member(&targets, "targetInfos") else {
+            panic!("{HELPER} the browser's targets: {}", targets.text());
+        };
+        infos
+            .iter()
+            .filter(|info| {
+                member(info, "type") == Some(&string("page"))
+                    && member(info, "browserContextId") == Some(&string(context))
+            })
+            .count()
     }
 
     /// A command to the browser itself; its result.
     pub fn command(&mut self, method: &str, params: Json) -> Json {
-        self.send(&format!("the answer to {method}"), method, params, None)
+        self.ask(method, params, None)
             .unwrap_or_else(|message| panic!("{message}"))
     }
 
     /// A command to the tab; its result.
     pub fn page(&mut self, method: &str, params: Json) -> Json {
         let session = self.session.clone();
-        let what = format!("the answer to {method}");
-        self.send(&what, method, params, Some(&session))
+        self.ask(method, params, Some(&session))
             .unwrap_or_else(|message| panic!("{message}"))
+    }
+
+    /// A command to the browser, or to the tab of the session; its result, else the message of the
+    /// failure.
+    fn ask(&mut self, method: &str, params: Json, session: Option<&str>) -> Result<Json, String> {
+        self.send(&format!("the answer to {method}"), method, params, session)
     }
 
     /// Sends a command and gives its result, else the message of the failure; `what` names what the
@@ -541,7 +858,7 @@ impl Browser {
             members.push(("sessionId", string(session)));
         }
         if let Err(error) = self.socket.send(&object(members).text()) {
-            return Err(gave_up(what, started.elapsed(), &error.to_string()));
+            return Err(gave_up(what, started.elapsed(), &self.told(&error)));
         }
         loop {
             let message = self.receive(what, started)?;
@@ -562,7 +879,7 @@ impl Browser {
                 Some(message) => return Ok(message),
                 None => format!("no JSON: {text}"),
             },
-            Err(error) => error.to_string(),
+            Err(error) => self.told(&error),
         };
         let event = match self.events.last() {
             Some(event) => event.text(),
@@ -570,6 +887,15 @@ impl Browser {
         };
         let last = format!("{error}; the last event of the tab: {event}");
         Err(gave_up(what, started.elapsed(), &last))
+    }
+
+    /// The error of the socket, and whether Edge is gone where that broke it.
+    fn told(&self, error: &io::Error) -> String {
+        if error.kind() != io::ErrorKind::TimedOut && self.edge.gone() {
+            format!("{error}; the browser has ended")
+        } else {
+            error.to_string()
+        }
     }
 
     /// Keeps an event; the answer to a command whose wait gave up is none.
@@ -760,7 +1086,7 @@ impl Job {
     }
 }
 
-/// Ends the browser with the test, also while the test unwinds.
+/// Ends the browser, also while a test unwinds.
 impl Drop for Job {
     fn drop(&mut self) {
         report(self.end(HANGS));
@@ -850,10 +1176,10 @@ fn active_port(profile: &Path, child: &mut Child) -> (u16, String) {
             }
             Err(error) => format!("its file: {error}"),
         };
-        Err(Missing::Yet(match child.try_wait() {
-            Ok(Some(status)) => format!("{seen}; the browser has ended, {status}"),
-            _ => seen,
-        }))
+        Err(match child.try_wait() {
+            Ok(Some(status)) => Missing::Ever(format!("{seen}; the browser has ended, {status}")),
+            _ => Missing::Yet(seen),
+        })
     })
     .unwrap_or_else(|message| panic!("{message}"))
 }
