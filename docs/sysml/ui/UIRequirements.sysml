@@ -34,10 +34,11 @@ package WsjtRustUIRequirements {
              (CL-073-01), shows that instead, and NotForStation asks as CL-037-05 says.
              bandRefusal shows only on a page whose latest request is a ChooseBand; there it
              follows also the change a ChooseBand of another page makes, since it names the
-             refusal of the last ChooseBand at the station ('CL-008-11'). A choiceRefusal that becomes present without a request of the page
-             just before it, as when a held start is given on ('CL-010-29') or at a choice on
-             another page, shows alike on every page that shows the station, in the place of what
-             stands in its line. A value given at the opening of a page's socket shows nothing
+             refusal of the last ChooseBand at the station ('CL-008-11').
+             A choiceRefusal that becomes present without a request of the page just before it,
+             as when a held start is given on ('CL-010-29') or at a choice on another page, shows
+             alike on every page that shows the station, in the place of what stands in its line.
+             A value given at the opening of a page's socket shows nothing
              there, and a line that shows bandRefusal or choiceRefusal empties when the page's new
              socket opens ('CL-003-04').
              Every text a UI shows, the messages of the operator link's refusals ('CL-003-12')
