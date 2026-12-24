@@ -154,7 +154,7 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.manualCQPort.waitingStart;
             ref :> ui.bandActivity.manualChoicePort.stationChosen; }
         in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
-        in erase: EraseUsed default EraseUsed::'none' {
+        in erase : EraseUsed default EraseUsed::'none' {
             ref :> ui.bandActivity; ref :> ui.rxFrequency; }
         in tabLabel : WsjtRustUI::TransmitCondition default WsjtRustUI::TransmitCondition::on {
             ref :> ui.controls.stationLetter; ref :> ui.controls.bandChoicePort.band;
