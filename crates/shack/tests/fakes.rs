@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, OnlyPort, Record, TestAudio,
-    TestFileMove, TestPace, TestStorage, WrittenDown,
+    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, OnlyPort, Record,
+    SessionWindow, TestAudio, TestFileMove, TestPace, TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -25,8 +25,8 @@ use wsjt_rust_radiocontroller::{
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange,
-    UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackThread, ThreadPaceSeam, UiAct,
+    UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
@@ -856,6 +856,25 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
     let (id, _) = ended.recv_timeout(common::HANGS).expect("the end given on");
     assert_eq!(id, wsjt_rust_settings::KeepingId(1));
     assert_eq!(ends_held.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_pcs_end_has_reached_the_session_window_and_its_call_waits_for_the_release() {
+    let (session, window) = SessionWindow::made_by_the_product();
+    let session = Mutex::new(session);
+    assert!(!session.lock().unwrap().ends());
+    let returned = window.session_ends(&session);
+    assert!(session.lock().unwrap().ends(), "the end has reached it");
+    assert!(
+        returned.recv_timeout(Duration::from_millis(100)).is_err(),
+        "the PC's call waits"
+    );
+    session.lock().unwrap().released();
+    returned
+        .recv_timeout(common::HANGS)
+        .expect("the PC's call returns");
+    drop(session);
+    assert!(!window.is_there(), "the window goes with its session");
 }
 
 #[test]
