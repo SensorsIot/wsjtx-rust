@@ -9,11 +9,11 @@ use wsjt_rust_bandpicture::{DecodesCleared, ShackLogSeam, StationDecode};
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_settings::Contest;
 
-use crate::adif_read::{self, Checks};
 use crate::cabrillo;
 use crate::dates;
 use crate::external_log::ExternalLog;
 use crate::import;
+use crate::import_read;
 use crate::kept::{self, ContestSelection, Kept};
 use crate::limits::log_limits::{FILE_WAIT_SECONDS, LOTW_UPLOAD_MAX_SECONDS};
 use crate::neighbours::{CompletedQSO, ContestSerialSent};
@@ -601,11 +601,7 @@ impl ShackLog {
                 kept.records.push(*record);
                 End::Record(qso)
             }
-            Change::Import(request) => {
-                let (records, result) = self.judge_import(request)?;
-                kept.records = records;
-                End::Import(result)
-            }
+            Change::Import(request) => End::Import(self.judge_import(request, &mut kept.records)?),
             // After a write error the next write that succeeds keeps these two.
             Change::Selection(selection) => {
                 upsert(&mut kept.selections, selection);
@@ -688,22 +684,26 @@ impl ShackLog {
 
     // The log imports ('CL-010-18').
 
-    /// The records a log import leaves and its result; absent where it is answered already,
+    /// Takes a log import into `records` and gives its result; absent where it is answered already,
     /// refused or without a change to write. Auto is judged here, when the import's turn comes.
-    fn judge_import(&mut self, request: LogImport) -> Option<(Vec<ShackLogRecord>, ImportResult)> {
+    fn judge_import(
+        &mut self,
+        request: LogImport,
+        records: &mut Vec<ShackLogRecord>,
+    ) -> Option<ImportResult> {
         if self.seams.shack.auto_on_at_stations().contains(&true) {
             self.import_refused(request, ImportRefusalReason::AutoOn);
             return None;
         }
-        let file = match adif_read::read(&request.file, Checks::Import) {
+        let file = match import_read::read(&request.file) {
             Ok(file) => file,
-            Err(fault) => {
-                self.import_refused(request, ImportRefusalReason::FileFault(fault));
+            Err(reason) => {
+                self.import_refused(request, reason);
                 return None;
             }
         };
         let random = &mut self.seams.random;
-        let merged = import::merge(&self.kept.records, &file, || {
+        let merged = import::merge(records, file.records, || {
             import::uuid_v4([
                 random.random_u32(),
                 random.random_u32(),
@@ -711,18 +711,22 @@ impl ShackLog {
                 random.random_u32(),
             ])
         });
-        let changes_anything = merged.changes_anything();
+        let faults = file.faults;
+        let values_corrected = faults.iter().filter(|f| f.taken_value.is_some()).count();
         let result = ImportResult {
             log_import: request,
             added: merged.added,
             present: merged.present,
             confirmed: merged.confirmed,
+            values_corrected,
+            values_left_out: faults.len() - values_corrected,
+            faults,
         };
-        if !changes_anything {
+        if !merged.changes_anything() {
             self.seams.shack_ui.import_result(result);
             return None;
         }
-        Some((merged.records, result))
+        Some(result)
     }
 
     fn import_refused(&mut self, log_import: LogImport, reason: ImportRefusalReason) {
