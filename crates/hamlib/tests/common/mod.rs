@@ -7,8 +7,8 @@
 
 #![allow(dead_code)]
 
-pub mod cables;
 pub mod civ;
+pub mod heard;
 pub mod real;
 #[path = "../../../radiocontroller/tests/common/mod.rs"]
 pub mod shack;
@@ -34,7 +34,7 @@ pub fn tester(does: &str) {
     let _ = writeln!(stderr(), "TESTER: {does}");
 }
 
-/// What the tester does, or the principal at the real radio, when the radio does not answer.
+/// What the tester does when the radio does not answer.
 pub fn wake_the_radio() {
     if real::on_the_real_radio() {
         let (port, baud) = (real::port(), real::baud());
@@ -184,7 +184,8 @@ impl HamlibSeam for Watched {
 
 /// On the real radio no exchange reaches Hamlib that could break its SafetyLimit: a key only
 /// under `civ::keying`, a dial only on 10, 15, 20 or 40 m, RF POWER `0003` at the most, `0012`
-/// under `civ::keying_for_the_sound`. The test fails at such an exchange; `civ::Kept` then sets the radio back.
+/// under `civ::keying_for_the_sound`. The test fails at such an exchange; `civ::Kept` then sets
+/// the radio back.
 #[track_caller]
 fn within_the_safety_limit(exchange: &HamlibExchange) {
     match exchange {

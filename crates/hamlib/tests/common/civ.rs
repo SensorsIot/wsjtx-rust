@@ -80,6 +80,24 @@ fn try_open_port() -> std::io::Result<File> {
     options.open(format!(r"\\.\{}", port()))
 }
 
+/// For a test of the real IC-7300 alone, before anything else: without the radio, with it off, its
+/// port held by another program or somebody transmitting, the TestRun can judge nothing.
+#[track_caller]
+pub fn the_real_radio_is_there_and_receives() {
+    assert!(
+        on_the_real_radio(),
+        "inconclusive: needs the real IC-7300; {} is unset",
+        super::real::PORT_VARIABLE
+    );
+    if let Err(e) = try_open_port() {
+        panic!("inconclusive: {} is not there or not free: {e}", port());
+    }
+    match within(&mut open_port(), TRANSMITTING, SET_BACK_MS) {
+        Ok(on) => assert_eq!(on, [0], "inconclusive: the radio transmits before the test"),
+        Err(e) => panic!("inconclusive: {e}"),
+    }
+}
+
 /// The dial frequency in Hz.
 #[track_caller]
 pub fn dial_hz() -> f64 {

@@ -1,10 +1,9 @@
-//! TC-008-006 at the CodeSeam of the output AudioEndpoint: the encodings no virtual cable of this
-//! PC takes, and the ends that need the clock ('CL-009-08'). Its live runs stand in the crate
-//! wsjt-rust-hamlib.
+//! TC-008-006 at AudioOutputSeam: the frames written to an output AudioEndpoint, its loss and its
+//! closing ('CL-009-08').
 
 mod common;
 
-use common::sound::{Opens, FLOAT_STEREO};
+use common::sound::{same, scale, Opens, FLOAT_STEREO};
 use common::{Event, Setup, World, A, OUT, TRANSMISSION_MS};
 use wsjt_rust_radiocontroller::{
     output_limits, tx_level, AudioOutputState, HaltCause, NativeFormat, RadioNotReady,
@@ -71,6 +70,91 @@ fn is_written_in(encoding: SampleEncoding, bits: u32) {
     let data = written(encoding, &samples);
     let found = data.windows(expected.len()).any(|bytes| bytes == expected);
     assert!(found, "{encoding:?}: {expected:?}");
+}
+
+/// The level of common::cat_settings.
+const KEPT_DB: i64 = -10;
+
+// Proves: TC-008-006-P
+#[test]
+fn a_float_output_named_by_its_id_gets_every_frame_once_and_in_order() {
+    let mut w = World::linked(Setup::cat().direct());
+    w.keyed_for(A, ForMessage);
+    let mark = w.mark();
+    let samples = w.waveform(A, TRANSMISSION_MS, 0);
+    w.until("the end of the audio", 2 * TRANSMISSION_MS, |w| {
+        w.happened(mark, &Event::AudioEnded(A)) == 1
+    });
+    for channel in [0, 1] {
+        same(&w.output.sound(0, channel), &samples, scale(KEPT_DB));
+    }
+    assert_eq!(w.output.openings(), [OUT]);
+}
+
+/// No output is named any more: the AudioEndpoint is released, and what was written and not
+/// played is dropped. Nothing is written after, not even where it opens or goes on only then.
+#[track_caller]
+fn closed(w: &mut World) {
+    let played = w.output.last(|s| s.played);
+    w.name_output(None);
+    assert_eq!(w.output.held(), [""; 0], "released at once");
+    let frames = |w: &World| w.output.at(0, |s| s.frames());
+    assert_eq!(frames(w), played, "the frames not played are dropped");
+    w.output
+        .at(0, |s| s.state = AudioOutputState::Open(FLOAT_STEREO));
+    w.run_ms(20_000);
+    assert_eq!(frames(w), played, "nothing is written after");
+    assert_eq!(w.output.openings(), [OUT], "none is opened");
+}
+
+/// The same output, named again, is opened again and plays a waveform whole.
+#[track_caller]
+fn plays_again(w: &mut World) {
+    w.output.opens(OUT, Opens::With(FLOAT_STEREO));
+    w.name_output(Some(OUT));
+    w.until_ready();
+    assert_eq!(w.output.openings(), [OUT, OUT]);
+    assert_eq!(w.output.held(), [OUT]);
+    w.keyed_for(A, ForMessage);
+    assert!(w.output.sound(1, 0).is_empty(), "nothing of before");
+    let mark = w.mark();
+    let samples = w.waveform(A, 1000, 0);
+    w.until("the end of the audio", 2000, |w| {
+        w.happened(mark, &Event::AudioEnded(A)) == 1
+    });
+    same(&w.output.sound(1, 0), &samples, scale(KEPT_DB));
+}
+
+// Factor: closeAt=whileOpening
+// Proves: TC-008-006-P
+#[test]
+fn an_output_closed_while_it_opens_gets_nothing_and_plays_when_named_again() {
+    let mut w = World::new(Setup::cat().direct());
+    w.output.opens(OUT, Opens::Waits);
+    w.in_service();
+    w.run_ms(500);
+    assert_eq!(w.output.held(), [OUT]);
+    closed(&mut w);
+    plays_again(&mut w);
+}
+
+// Factor: closeAt=whileOpen
+// Proves: TC-008-006-P
+#[test]
+fn an_output_closed_while_a_waveform_plays_gets_no_more_and_plays_when_named_again() {
+    let mut w = World::linked(Setup::cat().direct());
+    w.keyed_for(A, ForMessage);
+    let samples = w.waveform(A, TRANSMISSION_MS, 0);
+    w.run_ms(1000);
+    let ahead = w.output.last(|s| s.frames() - s.played);
+    assert!(ahead > 0, "frames written and not played");
+    closed(&mut w);
+    let heard = w.output.sound(0, 0);
+    assert!(!heard.is_empty() && heard.len() < samples.len());
+    same(&heard, &samples[..heard.len()], scale(KEPT_DB));
+    w.release(A, false);
+    w.until_released();
+    plays_again(&mut w);
 }
 
 // Factor: encoding=pcm16

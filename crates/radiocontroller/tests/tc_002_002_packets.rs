@@ -1,12 +1,13 @@
-//! TC-002-002 at the CodeSeam of the input AudioEndpoint: the buffers no virtual cable of this PC
-//! gives ('CL-008-14'). Its live runs stand in the crate wsjt-rust-hamlib.
+//! TC-002-002 at AudioInputSeam: the packets of an input AudioEndpoint and its closing
+//! ('CL-008-14').
 
 mod common;
 
 use common::sound::{tone_buffer, Opens, FLOAT_STEREO};
 use common::{Setup, World, A, IN};
 use wsjt_rust_radiocontroller::{
-    audio_packet, AudioCondition, AudioPacket, NativeBuffer, NativeFormat, SampleEncoding,
+    audio_packet, AudioCondition, AudioInputEvent, AudioPacket, NativeBuffer, NativeFormat,
+    SampleEncoding,
 };
 use wsjt_rust_shacktime::TimeOfDayMs;
 
@@ -192,10 +193,71 @@ fn an_input_that_gives_nothing_for_long_stays_open() {
     assert_eq!(condition, AudioCondition::AudioRunning);
     assert_eq!(w.input.openings(), [IN]);
     let mark = w.mark();
+    sound_comes(&mut w);
+    assert!(!w.blocks(mark, A).is_empty(), "the next buffer is taken");
+}
+
+/// The last opening gives 100 ms of a tone.
+fn sound_comes(w: &mut World) {
     for n in 0..10 {
         w.input
             .buffer(tone_buffer(FLOAT_STEREO, n * 480, 480, 1000.0, 0.5));
         w.step();
     }
-    assert!(!w.blocks(mark, A).is_empty(), "the next buffer is taken");
+}
+
+/// No input is named any more: the AudioEndpoint is released, and what it still gives counts for
+/// nothing. Named again, the same one is opened again by its id and heard from a new start.
+#[track_caller]
+fn closed_and_heard_again(w: &mut World, late: Vec<AudioInputEvent>) {
+    let mark = w.mark();
+    w.name_input(None);
+    assert_eq!(w.input.held(), [""; 0], "released at once");
+    for event in late {
+        w.input.gives_at(0, event);
+    }
+    w.run_ms(20_000);
+    assert_eq!(w.blocks(mark, A), [], "no packet follows");
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::NoAudioEndpoint);
+    assert_eq!(w.input.openings(), [IN], "none is opened");
+
+    w.input.opens(IN, Opens::With(FLOAT_STEREO));
+    w.name_input(Some(IN));
+    w.run_ms(100);
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::AudioRunning);
+    assert_eq!(w.input.openings(), [IN, IN]);
+    assert_eq!(w.input.held(), [IN]);
+    sound_comes(w);
+    let blocks = w.blocks(mark, A);
+    assert!(blocks.first().expect("its sound").new_start);
+    let mut following = blocks[1..].iter();
+    assert!(following.all(|b| !b.new_start && b.gap_samples == 0));
+}
+
+fn a_buffer() -> AudioInputEvent {
+    AudioInputEvent::Buffer(tone_buffer(FLOAT_STEREO, 0, 480, 1000.0, 0.5))
+}
+
+// Factor: closeAt=whileOpening
+// Proves: TC-002-002-P
+#[test]
+fn an_input_closed_while_it_opens_gives_nothing_and_is_heard_when_named_again() {
+    let mut w = World::new(Setup::cat());
+    w.input.opens(IN, Opens::Waits);
+    w.in_service();
+    w.run_ms(500);
+    assert_eq!(w.slice(A).audio_condition, AudioCondition::AudioOpening);
+    assert_eq!(w.input.held(), [IN]);
+    let late = vec![AudioInputEvent::Opened(FLOAT_STEREO), a_buffer()];
+    closed_and_heard_again(&mut w, late);
+}
+
+// Factor: closeAt=whileOpen
+// Proves: TC-002-002-P
+#[test]
+fn an_input_closed_while_open_gives_nothing_more_and_is_heard_when_named_again() {
+    let mut w = World::linked(Setup::cat());
+    sound_comes(&mut w);
+    assert!(!w.blocks(0, A).is_empty(), "it was heard");
+    closed_and_heard_again(&mut w, vec![a_buffer()]);
 }
