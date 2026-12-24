@@ -1272,7 +1272,7 @@ txOffset:
   for: "The station transmits where the band is free or where its QSO needs, and stays there
     until it is moved."
   limits: "Transmit owns it; each station has its own, kept in its StationRecord. The QSO
-    (a start with a station unless Hold Tx is on, the busy move, the Hound), the waterfall's
+    (a start with a station, with Hold Tx on only off his signals; the Hound), the waterfall's
     Shift-click and Auto ask for a change; transmit takes it within its range. Under Auto, Auto
     chooses it among the free slots and a start does not move it."
   source: "WSJT-X (Tx frequency)"
@@ -1281,8 +1281,8 @@ FreeSlot:
   group: value
   is: "A stretch of a station's slice audio where no station was decoded in the last periods of
     the parity the station receives in, and where the level is near the passband floor."
-  for: "Auto and the busy move put the Tx offset where it disturbs no one, by the one judgement
-    the waterfall shows too."
+  for: "Auto and a start with a station put the Tx offset where it disturbs no one, by the one
+    judgement the waterfall shows too."
   limits: "Receive finds them, with or without a QSO; every reader takes receive's judgement and
     judges nothing again."
   source: "ours: WSJT-X leaves the Tx offset to the operator"
@@ -1374,9 +1374,8 @@ holdTx:
   group: value
   is: "A setting: a start with a station keeps the Tx offset while it is clear of his signals."
   for: "The operator keeps his Tx offset where he put it, never on the station he calls."
-  limits: "One for the shack, off at first. A start moves the Tx offset off his signals, and the
-    busy move moves it, all the same. Under Auto a start moves it in no case: Auto chooses it,
-    whatever holdTx is."
+  limits: "One for the shack, off at first. A start moves the Tx offset off his signals all the
+    same. Under Auto a start moves it in no case: Auto chooses it, whatever holdTx is."
   also: Hold Tx
   source: "ours: WSJT-X's Hold Tx Freq keeps the Tx frequency also on his signal"
 
@@ -1802,17 +1801,6 @@ hear:
     Reporter. For the clock correction only a station whose callsign the message names is heard."
   not: [decode]
   source: "amateur radio usage"
-
-busy move:
-  group: act
-  is: "The QSO moves its Tx offset to a free slot before its next transmission when its other
-    station answers another callsign."
-  for: "The station keeps its QSO without transmitting onto the other station's new QSO, which
-    it cannot hear."
-  limits: "Only after a period of his without a message to the shack's callsign. By hand and
-    under Auto alike, Hold Tx on or off; the Rx offset stays and the QSO goes on. Without a free
-    offset it asks nothing. The Tx offset stays there until moved again."
-  source: "ours: WSJT-X halts the transmission"
 
 Hound:
   group: act
