@@ -6,6 +6,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::windows::ffi::OsStringExt;
 use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -18,7 +19,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use windows_sys::core::{GUID, PWSTR};
 use windows_sys::w;
 use windows_sys::Win32::Foundation::{
-    ERROR_SHARING_VIOLATION, GENERIC_WRITE, HWND, LPARAM, LRESULT, WPARAM,
+    SetHandleInformation, ERROR_SHARING_VIOLATION, GENERIC_WRITE, HANDLE_FLAG_INHERIT, HWND,
+    LPARAM, LRESULT, WPARAM,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_SHARE_DELETE, FILE_SHARE_READ,
@@ -536,10 +538,23 @@ fn open_by_windows(target: &str) -> io::Result<()> {
     ended.unwrap_or_else(|_| Err(io::Error::other("the call of Windows panicked")))
 }
 
-/// Starts the program without the shack's standard input and output, so that it outlives it.
 fn start_detached(program: &Path, arguments: &[String]) -> io::Result<()> {
-    Command::new(program)
-        .args(arguments)
+    spawn_outliving(Command::new(program).args(arguments))
+}
+
+/// Starts a program that may outlive the shack, without the shack's standard input and output.
+fn spawn_outliving(command: &mut Command) -> io::Result<()> {
+    // Windows hands a program every handle that can be inherited, also beside those named for it:
+    // whoever reads the shack's redirected output to its end would wait for that program's end.
+    for handle in [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ] {
+        // SAFETY: the call takes any handle; it fails where there is none, and nothing is lost.
+        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+    }
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -580,7 +595,8 @@ impl StartErrorSeam for OperatingSystemStartError {
         // Without a reader the line is lost ('CL-005-23'), where eprintln! would panic.
         let _ = writeln!(io::stderr(), "{text}");
         // The text goes by the environment, so that no character of the path is taken as a command.
-        let _ = Command::new("powershell")
+        let mut message_box = Command::new("powershell");
+        message_box
             .args([
                 "-NoProfile",
                 "-NonInteractive",
@@ -588,12 +604,8 @@ impl StartErrorSeam for OperatingSystemStartError {
                 "Add-Type -AssemblyName System.Windows.Forms; \
                  [void][System.Windows.Forms.MessageBox]::Show($env:WSJT_RUST_MESSAGE, 'wsjt-rust', 'OK', 'Error')",
             ])
-            .env("WSJT_RUST_MESSAGE", text)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn();
+            .env("WSJT_RUST_MESSAGE", text);
+        let _ = spawn_outliving(&mut message_box);
     }
 }
 

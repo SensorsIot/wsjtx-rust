@@ -46,9 +46,9 @@ const UNFINISHED: &str = "Q2ABC";
 
 /// The files below a directory by their paths in it, "/" between two names, with their bytes; a
 /// directory ends with "/" and has none.
-type Tree = BTreeMap<String, Vec<u8>>;
+pub(super) type Tree = BTreeMap<String, Vec<u8>>;
 
-fn tree(directory: &Path) -> Tree {
+pub(super) fn tree(directory: &Path) -> Tree {
     let mut tree = Tree::new();
     add_to(&mut tree, directory, "");
     tree
@@ -168,7 +168,7 @@ pub(super) fn hold(path: &Path) -> File {
 }
 
 /// Another program reads the file: everybody reads it, and nobody renames or removes it.
-fn hold_against_renaming(path: &Path) -> File {
+pub(super) fn hold_against_renaming(path: &Path) -> File {
     const FILE_SHARE_READ: u32 = 1;
     OpenOptions::new()
         .read(true)
@@ -186,7 +186,7 @@ fn new_start(folder: &TestFolder) -> Start {
 }
 
 /// A start with everything of an earlier version in the program's directory.
-fn start_with_every_file(folder: &TestFolder) -> Start {
+pub(super) fn start_with_every_file(folder: &TestFolder) -> Start {
     let start = new_start(folder);
     put_every_file(&start);
     start
@@ -248,19 +248,20 @@ pub(super) fn not_ready(start: &Start) -> PathBuf {
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
     let ended = program.record.first(|h| *h == Happened::PcReleased);
     let mut told = all.iter().enumerate().filter_map(|(at, h)| match h {
-        Happened::DataFolderNotReady(path) => Some((at, path.clone())),
+        Happened::Told(text) => Some((at, text.clone())),
         _ => None,
     });
-    let (at, path) = told.next().expect("the operator is told");
+    let (at, text) = told.next().expect("the operator is told");
     assert!(told.next().is_none(), "told once: {all:?}");
     let ended = ended.expect("the PC released at the end");
     assert!(at < ended, "told before the end: {all:?}");
-    path
+    let path = text.strip_prefix("Data folder not ready \u{b7} ");
+    path.unwrap_or_else(|| panic!("{text}")).into()
 }
 
 /// The program ends in the middle of the taking over, once `after` files are moved.
 #[track_caller]
-fn ends_in_the_middle(start: &mut Start, after: usize) {
+pub(super) fn ends_in_the_middle(start: &mut Start, after: usize) {
     start.file_moves = FileMoves::ProgramEnds { after };
     let mut program = TestProgram::start(start);
     // A program that does not end there runs on, so its end is waited for only once it has come.
@@ -343,7 +344,7 @@ fn calls(program: &TestProgram) -> Vec<String> {
 
 /// The shack works on with the settings and the QSOs of the earlier version, in the dataDirectory.
 #[track_caller]
-fn works_on_with_every_file(program: &TestProgram) {
+pub(super) fn works_on_with_every_file(program: &TestProgram) {
     assert_eq!(callsign(program), EARLIER);
     assert_eq!(wanted(program), ["Q3ABC", "Q4*"]);
     let strategies = program.strategies();
