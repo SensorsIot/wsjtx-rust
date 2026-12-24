@@ -80,8 +80,9 @@ fn the_input_named_by_its_id_gives_the_sound_of_the_radio_as_time_passes() {
 fn an_input_closed_while_it_opens_gives_nothing_and_is_heard_when_named_again() {
     let (_radio, mut w, input) = at_the_radio();
     w.in_service();
-    let condition = w.slice(A).audio_condition;
-    assert_eq!(condition, AudioCondition::AudioOpening);
+    w.until("the opening", 1000, |w| {
+        w.slice(A).audio_condition == AudioCondition::AudioOpening
+    });
     w.name_input(None);
     hears_nothing(&mut w);
     w.name_input(Some(&input));

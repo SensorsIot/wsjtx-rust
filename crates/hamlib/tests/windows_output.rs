@@ -19,10 +19,12 @@ use std::io::{stderr, Write};
 
 use common::heard::{codec, not_free, samples_of, tone_of, LISTEN_MS};
 use common::shack::radio::X;
+use common::shack::sound::{Opens, FLOAT_STEREO};
 use common::shack::{working_frequency, Event, Setup, World, A, DIAL_20M_FT4, DIAL_20M_FT8};
 use common::{civ, ends, on_the_radio, until_linked, Log};
 use wsjt_rust_radiocontroller::{
-    HamlibAnswer, HamlibExchange, Meter, RadioControllerSeams, RadioNotReady, WindowsAudio,
+    AudioCondition, AudioOutputState, HamlibAnswer, HamlibExchange, Meter, RadioControllerSeams,
+    RadioNotReady, WindowsAudio,
 };
 use wsjt_rust_settings::AudioDirection::{Input, Output};
 use wsjt_rust_settings::OperatingMode::Ft8;
@@ -66,23 +68,29 @@ struct Codec {
     output: String,
 }
 
-/// A new radio controller at the radio, its output opened so, at rest and with TX_LEVEL_DB.
-#[track_caller]
-fn linked(codec: &Codec, output: Course) -> (World, Log) {
-    let setup = Setup::cat().direct().with(|s| {
+fn setup(codec: &Codec) -> Setup {
+    Setup::cat().direct().with(|s| {
         s.input_audio_endpoint = Some(codec.input.clone());
         s.output_audio_endpoint = Some(codec.output.clone());
         s.kept_common_tx_level = TX_LEVEL_DB;
         assert!(s.kept_tx_levels.is_empty(), "no entry for the band");
-        let dials = DIALS_HZ.map(|hz| working_frequency(Ft8, "20m", hz));
-        s.working_frequencies.extend(dials);
-    });
+        // The shack goes to the first of them by itself, so FT8's own is not among them.
+        s.working_frequencies = DIALS_HZ
+            .map(|hz| working_frequency(Ft8, "20m", hz))
+            .to_vec();
+    })
+}
+
+/// A new radio controller at the radio, its output opened so, at rest and with TX_LEVEL_DB.
+#[track_caller]
+fn linked(codec: &Codec, output: Course) -> (World, Log) {
     let windows = |seams: &mut RadioControllerSeams| {
         seams.audio_input = Box::new(WindowsAudio);
         seams.audio_output = Box::new(WindowsAudio);
     };
-    let (mut w, log) = on_the_radio(setup, None, windows);
+    let (mut w, log) = on_the_radio(setup(codec), None, windows);
     w.in_service();
+    until_it_opens(&mut w);
     if output == Course::ClosedWhileOpening {
         closed_and_named_again(&mut w, codec);
     }
@@ -94,6 +102,15 @@ fn linked(codec: &Codec, output: Course) -> (World, Log) {
     w.until("the receive audio", 10_000, |w| w.audio_ready(A));
     assert_eq!(w.twin().common_tx_level, TX_LEVEL_DB);
     (w, log)
+}
+
+/// The output's opening has begun. The radio controller shows only that of the input, which it begins
+/// in the same run.
+#[track_caller]
+fn until_it_opens(w: &mut World) {
+    w.until("the opening", 1000, |w| {
+        w.slice(A).audio_condition == AudioCondition::AudioOpening
+    });
 }
 
 #[track_caller]
@@ -142,13 +159,12 @@ fn output_power(log: &Log, mark: usize) -> Vec<f64> {
     .collect()
 }
 
-/// One keying with this sound of TONE_MS: the output power read in it. The end of the sound is told
-/// once and on time.
+/// One keying with this sound of TONE_MS, from its request to its confirmed release; `power` gives
+/// the output power read in it. At one above PO_LIMIT the key is released at once. Gives the output
+/// power, or why the keying fails: the end of the sound is told once and on time.
 #[track_caller]
-fn keyed_with(codec: &Codec, output: Course, sound: &[f32]) -> f64 {
-    let (mut w, log) = linked(codec, output);
-    on_a_free_frequency(&mut w);
-    let (exchanges, mark) = (log.mark(), w.mark());
+fn keying(w: &mut World, sound: &[f32], power: impl Fn(&World) -> Vec<f64>) -> Result<f64, String> {
+    let mark = w.mark();
     w.keyed_for(A, ForMessage);
     w.rc.waveform(
         A,
@@ -160,44 +176,54 @@ fn keyed_with(codec: &Codec, output: Course, sound: &[f32]) -> f64 {
     w.pump();
     let ended = Event::AudioEnded(A);
     let given_up = w.clock.passed_ms() + TONE_MS as i64 + LATER_MS + 500;
+    let too_much = |w: &World| power(w).iter().any(|po| *po > PO_LIMIT);
     while w.happened(mark, &ended) == 0 && w.clock.passed_ms() < given_up {
         w.step();
-        let power = output_power(&log, exchanges);
-        if power.iter().any(|po| *po > PO_LIMIT) {
+        if too_much(w) {
             w.halt_audio(A);
             w.release(A, true);
             w.until_released();
-            ends(w);
-            panic!("SAFETY: the output power {power:?} is above {PO_LIMIT}; {output:?}");
+            break;
         }
     }
-    w.release(A, false);
-    w.until_released();
-    w.run_ms(1000);
+    if !too_much(w) {
+        w.release(A, false);
+        w.until_released();
+        w.run_ms(1000);
+    }
+    let power = power(w);
     let started = w.when(mark, &Event::AudioStarted(A));
     let told = w.when(mark, &ended);
-    let power = output_power(&log, exchanges);
+    let dial = w.slice(A).actual_dial_frequency_hz;
+    let seen = format!("{dial:?} Hz, output power {power:?}, audio {started:?} to {told:?} ms");
+    let _ = writeln!(stderr(), "{seen}");
+    if power.iter().any(|po| *po > PO_LIMIT) {
+        return Err(format!("SAFETY: output power above {PO_LIMIT}: {seen}"));
+    }
     let faults = (w.refusals(mark, A), w.halt_causes(mark), w.not_ready());
+    if faults != (vec![], vec![], vec![]) {
+        return Err(format!("{faults:?}: {seen}"));
+    }
+    let length = TONE_MS as i64;
+    let on_time = length - SOONER_MS..=length + LATER_MS;
+    match (&started[..], &told[..], &power[..]) {
+        ([started], [told], [po]) if on_time.contains(&(told - started)) => Ok(*po),
+        _ => Err(format!("not each once, or not on time: {seen}")),
+    }
+}
+
+/// One keying at the radio, on a free frequency: the output power read in it.
+#[track_caller]
+fn keyed_with(codec: &Codec, output: Course, sound: &[f32]) -> f64 {
+    let (mut w, log) = linked(codec, output);
+    on_a_free_frequency(&mut w);
+    let mark = log.mark();
+    let po = keying(&mut w, sound, |_| output_power(&log, mark));
     let dial = w.slice(A).actual_dial_frequency_hz;
     ends(w);
     assert!(!civ::transmitting(), "the key is released");
     assert_eq!(Some(civ::dial_hz()), dial);
-    let _ = writeln!(
-        stderr(),
-        "{output:?}: at {dial:?} Hz, output power {power:?}, audio {started:?} to {told:?} ms"
-    );
-    assert_eq!(faults, (vec![], vec![], vec![]), "{output:?}");
-    let ([started], [told]) = (&started[..], &told[..]) else {
-        panic!("{output:?}: started {started:?}, ended {told:?}, each once");
-    };
-    let length = TONE_MS as i64;
-    let on_time = length - SOONER_MS..=length + LATER_MS;
-    let after = told - started;
-    assert!(on_time.contains(&after), "{output:?}: {after} ms");
-    let [po] = power[..] else {
-        panic!("{output:?}: the output power read once: {power:?}");
-    };
-    po
+    po.unwrap_or_else(|why| panic!("{output:?}: {why}"))
 }
 
 #[test]
@@ -225,6 +251,87 @@ fn a_tone_to_the_output_named_by_its_id_gives_output_power_and_ends_on_time() {
             "{output:?}: output power {po} with the tone, {silence} in silence"
         );
     }
+}
+
+/// The shack of the test with TestFakes, its radio on the first dial, its output opened and no
+/// receive audio.
+fn without_a_radio() -> World {
+    let codec = Codec {
+        input: "the codec's input".into(),
+        output: "the codec's output".into(),
+    };
+    let mut w = World::new(setup(&codec));
+    w.input.opens(&codec.input, Opens::Waits);
+    w.output.opens(&codec.output, Opens::Waits);
+    w.radio.set(|r| r.dial_hz = DIALS_HZ[0]);
+    w.in_service();
+    until_it_opens(&mut w);
+    assert_eq!(w.output.held(), [codec.output.as_str()], "it opens");
+    w.output
+        .last(|s| s.state = AudioOutputState::Open(FLOAT_STEREO));
+    w.until_ready();
+    w.run_ms(1000);
+    w
+}
+
+/// The shack leaves the dial where the test has set it at the radio, and takes the level.
+#[test]
+fn the_shack_transmits_at_the_dial_and_the_level_of_the_test() {
+    let w = without_a_radio();
+    assert_eq!(w.slice(A).actual_dial_frequency_hz, Some(DIALS_HZ[0]));
+    assert_eq!(w.twin().common_tx_level, TX_LEVEL_DB);
+    assert_eq!(w.count(0, X::SetFrequency), 0);
+}
+
+/// Where no dial is free, the test has tried each one once, keys nothing and is inconclusive.
+#[test]
+fn with_no_free_frequency_nothing_is_keyed_and_the_test_is_inconclusive() {
+    let mut w = without_a_radio();
+    let search = std::panic::AssertUnwindSafe(|| on_a_free_frequency(&mut w));
+    let why = std::panic::catch_unwind(search).expect_err("no receive audio");
+    let why = why.downcast::<String>().expect("a message");
+    assert!(why.starts_with("inconclusive: no free frequency"), "{why}");
+    let set = w.exchanges(0);
+    let dials = set.iter().filter_map(|x| match x {
+        HamlibExchange::SetFrequency(hz) => Some(*hz),
+        _ => None,
+    });
+    assert_eq!(dials.collect::<Vec<_>>(), DIALS_HZ[1..]);
+    assert_eq!(w.count(0, X::Key), 0);
+}
+
+/// One keying of the test at a TestFake that reads `po`, and how long the radio was keyed after the
+/// audio had started, in ms.
+fn keyed_without_a_radio(po: f64) -> (Result<f64, String>, i64) {
+    let mut w = without_a_radio();
+    w.radio.set(|r| r.po = Some(po));
+    let mark = w.mark();
+    let result = keying(&mut w, &tone_of(TONE_HZ, TONE_MS), |w| {
+        let read = w.exchanges(mark).into_iter();
+        read.filter(|x| *x == HamlibExchange::ReadMeter(Meter::Po))
+            .map(|_| po)
+            .collect()
+    });
+    assert_eq!(w.twin().transmitting, Some(false), "the key is released");
+    let started = w.when(mark, &Event::AudioStarted(A))[0];
+    let released = w.times_of(mark, X::Release)[0];
+    (result, released - started)
+}
+
+/// The keying of the test gives the output power read, once, and the end of the sound on time.
+#[test]
+fn a_keying_within_the_limit_plays_its_sound_and_gives_the_output_power() {
+    let (po, keyed_ms) = keyed_without_a_radio(PO_LIMIT);
+    assert_eq!(po, Ok(PO_LIMIT));
+    assert!(keyed_ms >= TONE_MS as i64, "{keyed_ms} ms");
+}
+
+/// An output power above the limit ends the keying at once and fails it.
+#[test]
+fn an_output_power_above_the_limit_releases_the_key_at_once() {
+    let (po, keyed_ms) = keyed_without_a_radio(PO_LIMIT + 0.004);
+    assert!(po.is_err_and(|why| why.starts_with("SAFETY")));
+    assert!(keyed_ms < TONE_MS as i64, "{keyed_ms} ms");
 }
 
 /// The dials are on 20 m where a test may key, each 10 kHz or more from the working frequencies of
