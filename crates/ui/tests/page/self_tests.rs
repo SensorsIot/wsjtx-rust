@@ -155,6 +155,23 @@ fn the_browser_and_the_fakes_work() {
     assert_eq!(window.text(), "[true,true]");
 }
 
+/// A script under way while the page loads itself again: one that only reads is asked of the new
+/// page, any other fails.
+#[test]
+fn a_reading_script_is_asked_again_of_a_page_that_loads_itself_again() {
+    let server = crate::server::Server::start();
+    let mut browser = Browser::start(&server.url(), 800, 600);
+    let leaves = |name: &str| {
+        format!(
+            "sessionStorage.{name} ? 7 : (sessionStorage.{name} = 1, location.reload(), \
+             new Promise(() => {{}}))"
+        )
+    };
+    assert_eq!(browser.read(&leaves("first")), Json::Number("7".into()));
+    let message = failure_of(|| browser.eval(&leaves("second")));
+    assert!(message.starts_with(HELPER), "{message}");
+}
+
 /// The time that passes moves with the timers, and only when the clock is stepped.
 #[test]
 fn the_time_that_passes_moves_with_the_timers() {
