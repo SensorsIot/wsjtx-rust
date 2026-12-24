@@ -80,6 +80,7 @@ use wsjt_rust_ui::{
     ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
+use super::band_sound::BandSound;
 use super::signal::{self, Signal, RATE};
 use super::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
 
@@ -3055,19 +3056,27 @@ pub struct OnThePc {
     pub pc_session_ends: Arc<AtomicBool>,
 }
 
-/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
-/// `hamlib` and written down, and the list of serial ports that holds COM4 alone. Nothing reaches
-/// the network, and the settings are the product's files in the dataDirectory, which the test
-/// fills before; the program's directory is an empty folder beside it.
+/// The seams of `on_the_pc_at` at COM4, with the band simulator's `sound` in place of the PC's
+/// audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
 pub fn on_the_pc(
+    sound: &BandSound,
     data_directory: PathBuf,
     lock_file: PathBuf,
     hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
 ) -> OnThePc {
-    on_the_pc_at(COM4, data_directory, lock_file, hamlib)
+    let mut on = on_the_pc_at(COM4, data_directory, lock_file, hamlib);
+    let (input, output) = (sound.clone(), sound.clone());
+    on.seams.pc_audio = Box::new(|answers| Box::new(PcAudio(answers)));
+    on.seams.audio_input = Box::new(move || Box::new(input));
+    on.seams.audio_output = Box::new(move || Box::new(output));
+    on
 }
 
-/// `on_the_pc` with the list of serial ports holding `port` alone, the one port Hamlib may open.
+/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
+/// `hamlib` and written down, and the list of serial ports that holds `port` alone, the one port
+/// Hamlib may open. Nothing reaches the network, and the settings are the product's files in the
+/// dataDirectory, which the test fills before; the program's directory is an empty folder beside
+/// it.
 pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,

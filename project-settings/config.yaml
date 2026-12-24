@@ -25,7 +25,7 @@ simulator_answers:
   # without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
   pskreporter: {tcp: 127.0.0.1:1883, send: "101100044d5154540402003c00057265616479", expect: "2002"}
 # The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py and
-# band_simulator.py), and the environment each gives the tests. `machine:NAME` is a value of the PC
+# band_simulator.py). `machine:NAME` is a value of the PC
 # (~/.harness/machine.yaml), `../` a folder beside the main checkout.
 simulator_runs:
   ic7300:
@@ -36,20 +36,17 @@ simulator_runs:
     # Never the simulator's: the real IC-7300's port, and the product's end of the pair.
     not_ports: [machine:radio-port, COM4]
     baud: 115200
-    environment:
-      WSJT_RUST_TEST_CABLE_PLAY: machine:hifi-cable-input
-      WSJT_RUST_TEST_CABLE_RECORD: machine:hifi-cable-output
   band:
     mcp: project-settings/mcp/station.json
     server: ft8-band-simulator
-    hears: CABLE Output (VB-Audio Virtual Cable)
-    plays: Hi-Fi Cable Input (VB-Audio Hi-Fi Cable)
-    tone: CABLE Input (VB-Audio Virtual Cable)
     prepare: {seed: 1, population: 6, dut_call: K1ABC, dut_continent: NA, caller_count: 1, background: true,
               noise_enabled: true}
-    environment:
-      WSJT_RUST_TEST_BAND_RECORD: machine:hifi-cable-output
-      WSJT_RUST_TEST_BAND_PLAY: machine:cable-input
+# The real IC-7300 a suite's tests run on (project-settings/tools/ic7300_radio.py).
+radio_runs:
+  ic7300:
+    device: IC-7300
+    port: machine:radio-port
+    baud: 9600
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
   shack: [docs/sysml/shack/, crates/shack/]
