@@ -10,8 +10,8 @@ use wsjt_rust_settings::{
     WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
-    ADIFFile, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason, ImportRefused,
-    ImportResult, LogImport,
+    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason,
+    ImportRefused, ImportResult, LogImport,
 };
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
@@ -421,39 +421,361 @@ fn import_a_file(page: &mut Page) {
     page.settle();
 }
 
+/// The place of the counts or of the refusal of an import.
+fn import_result() -> String {
+    format!("{} {}", section("files"), line("import_result"))
+}
+
+/// The entries of the values an import corrected or left out.
+fn import_faults() -> String {
+    format!("{} {} li", section("files"), line("import_faults"))
+}
+
+/// An import taken with these counts of records and these entries.
+fn import_taken(counts: [usize; 3], faults: Vec<ADIFault>) -> AnswerItem {
+    let corrected = faults.iter().filter(|f| f.taken_value.is_some()).count();
+    AnswerItem::ImportResult(ImportResult {
+        log_import: LogImport { file: Vec::new() },
+        added: counts[0],
+        present: counts[1],
+        confirmed: counts[2],
+        values_corrected: corrected,
+        values_left_out: faults.len() - corrected,
+        faults,
+    })
+}
+
+fn import_refused(reason: ImportRefusalReason) -> AnswerItem {
+    AnswerItem::ImportRefused(ImportRefused {
+        log_import: LogImport { file: Vec::new() },
+        reason,
+    })
+}
+
+/// A fault of the QSO with DL7XYZ.
+fn fault(code: ADIFaultKind, record_index: usize, field: &str, taken: Option<&str>) -> ADIFault {
+    ADIFault {
+        code,
+        record_index,
+        field: field.into(),
+        call: Some("DL7XYZ".into()),
+        qso_date: Some("20261214".into()),
+        taken_value: taken.map(String::from),
+    }
+}
+
+/// The numbers of a text, each whole.
+fn numbers(text: &str) -> Vec<usize> {
+    text.split(|c: char| !c.is_ascii_digit())
+        .filter_map(|n| n.parse().ok())
+        .collect()
+}
+
+/// The text shows the counts of `import_taken`.
+#[track_caller]
+fn assert_counts(text: &str, counts: &[usize]) {
+    let shown = numbers(text);
+    for count in counts {
+        assert!(shown.contains(count), "{count} in {text}");
+    }
+}
+
+/// The text names the record, the callsign, the date, however its parts are divided, the field,
+/// and the fault in words.
+#[track_caller]
+fn assert_names_fault(page: &mut Page, text: &str, record: usize, field: &str, code: &str) {
+    let words = in_words(page, "import_fault", code);
+    assert!(words.contains(' ') && !words.contains(code), "{words}");
+    assert!(numbers(text).contains(&record), "{record} in {text}");
+    for part in ["DL7XYZ", field, &words] {
+        assert!(text.contains(part), "{part} in {text}");
+    }
+    assert!(text.replace('-', "").contains("20261214"), "{text}");
+}
+
 // Proves: TC-039-021-P
 // Factor: section=files, logFile=importTaken
 #[test]
 fn an_import_taken_shows_the_records_added_present_and_confirmed() {
     let mut page = opened(shack_base());
-    let result = AnswerItem::ImportResult(ImportResult {
-        log_import: LogImport { file: Vec::new() },
-        added: 12,
-        present: 3,
-        confirmed: 5,
-    });
-    answer_with(&mut page, "log_import", &result);
+    let taken = import_taken([1201, 302, 53], Vec::new());
+    answer_with(&mut page, "log_import", &taken);
     import_a_file(&mut page);
-    let text = page.shown_text(&section("files"));
-    for count in ["12", "3", "5"] {
-        assert!(text.contains(count), "{count} in {text}");
+    assert_counts(&page.shown_text(&import_result()), &[1201, 302, 53, 0]);
+    assert_eq!(page.count(&import_faults()), 0, "no entry");
+}
+
+// Proves: TC-039-021-P
+// Factor: section=files, logFile=importWithFaults
+#[test]
+fn an_import_with_faults_shows_each_value_corrected_or_left_out() {
+    let mut page = opened(shack_base());
+    let faults = vec![
+        fault(ADIFaultKind::InvalidValue, 17, "band", Some("20m")),
+        fault(ADIFaultKind::LengthMismatch, 17, "name", Some("Jürg <b>")),
+        fault(ADIFaultKind::RepeatedField, 418, "gridsquare", None),
+    ];
+    let taken = import_taken([1201, 302, 53], faults);
+    answer_with(&mut page, "log_import", &taken);
+    import_a_file(&mut page);
+
+    assert_counts(&page.shown_text(&import_result()), &[1201, 302, 53, 2, 1]);
+    let entries = page.texts(&import_faults());
+    assert_eq!(entries.len(), 3, "{entries:?}");
+    let rows = [
+        (17, "band", "invalid_value", "corrected to 20m"),
+        (17, "name", "length_mismatch", "corrected to Jürg <b>"),
+        (418, "gridsquare", "repeated_field", "left out"),
+    ];
+    for (entry, (record, field, code, end)) in entries.iter().zip(rows) {
+        assert_names_fault(&mut page, entry, record, field, code);
+        assert!(entry.contains(end), "{end} in {entry}");
+        let corrected = entry.contains("corrected to");
+        assert_ne!(corrected, entry.contains("left out"), "{entry}");
+    }
+}
+
+/// Every kind of a fault has words of its own.
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importWithFaults
+#[test]
+fn each_kind_of_a_fault_shows_in_its_own_words() {
+    let mut page = opened(shack_base());
+    let kinds = [
+        (ADIFaultKind::Malformed, "malformed"),
+        (ADIFaultKind::LengthMismatch, "length_mismatch"),
+        (ADIFaultKind::UnsupportedCharacter, "unsupported_character"),
+        (ADIFaultKind::FieldTooLong, "field_too_long"),
+        (ADIFaultKind::InvalidValue, "invalid_value"),
+        (ADIFaultKind::RepeatedField, "repeated_field"),
+    ];
+    let faults = kinds
+        .iter()
+        .map(|(kind, _)| fault(*kind, 17, "comment", None))
+        .collect();
+    answer_with(&mut page, "log_import", &import_taken([1, 0, 0], faults));
+    import_a_file(&mut page);
+    let mut entries = page.texts(&import_faults());
+    assert_eq!(entries.len(), kinds.len(), "{entries:?}");
+    for (entry, (_, code)) in entries.iter().zip(kinds) {
+        assert_names_fault(&mut page, entry, 17, "comment", code);
+    }
+    entries.sort();
+    entries.dedup();
+    assert_eq!(entries.len(), kinds.len(), "each its own: {entries:?}");
+}
+
+/// Each record has three faulty values: more entries than the browser takes as the arguments of one
+/// call, which lies between 100,000 and 150,000.
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importWithFaults
+#[test]
+fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
+    const FIELDS: [&str; 3] = ["band", "mode", "gridsquare"];
+    let records = model_attribute("needs/Needs.sysml", "undisturbedRecords");
+    let mut page = opened(shack_base());
+    let faults: Vec<ADIFault> = (1..=records)
+        .flat_map(|n| FIELDS.map(|field| fault(ADIFaultKind::InvalidValue, n, field, None)))
+        .collect();
+    let count = faults.len();
+    let taken = import_taken([records, 0, 0], faults);
+    answer_with(&mut page, "log_import", &taken);
+    import_a_file(&mut page);
+    page.wait(
+        &format!(
+            "(__wsjtRust.text({}) || '').includes('{count}')",
+            quoted(&import_result())
+        ),
+        "the counts of the import",
+    );
+    page.settle();
+    assert_counts(&page.shown_text(&import_result()), &[records, count]);
+    assert_eq!(page.count(&import_faults()), count, "every entry");
+
+    // Compared in the page: the first entry that does not name its record and its field.
+    let wrong = page.eval(&format!(
+        "(() => {{ const fields = ['{}']; const all = __wsjtRust.all({}); \
+         const at = all.findIndex((e, i) => {{ const text = e.textContent; \
+         const record = String(Math.floor(i / fields.length) + 1); \
+         return !text.match(/\\d+/g)?.includes(record) \
+         || !text.includes(fields[i % fields.length]); }}); \
+         return at < 0 ? null : `entry ${{at}}: ${{all[at].textContent}}`; }})()",
+        FIELDS.join("','"),
+        quoted(&import_faults())
+    ));
+    assert_eq!(wrong, Json::Null, "each entry names its own value");
+
+    // Scrolled to, an entry lies on top where the operator looks at it.
+    for at in [0, count / 2, count - 1] {
+        let reached = page.eval(&format!(
+            "(() => {{ const e = __wsjtRust.all({})[{at}]; \
+             e.scrollIntoView({{ block: 'nearest' }}); const b = e.getBoundingClientRect(); \
+             const top = document.elementFromPoint(b.left + 5, (b.top + b.bottom) / 2); \
+             return e.contains(top); }})()",
+            quoted(&import_faults())
+        ));
+        assert_eq!(
+            reached,
+            Json::Bool(true),
+            "entry {at} is covered or outside the window"
+        );
+    }
+}
+
+/// An Integer attribute of a file in docs/sysml/ that has one of this name.
+fn model_attribute(file: &str, name: &str) -> usize {
+    let path = format!("{}/../../docs/sysml/{file}", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let (_, value) = text
+        .split_once(&format!("attribute {name} : Integer = "))
+        .unwrap_or_else(|| panic!("{name} in {path}"));
+    let (value, _) = value.split_once(';').expect("the end of the value");
+    value.trim().parse().expect("an Integer")
+}
+
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_refused_for_a_qso_names_it_and_its_fault() {
+    let mut page = opened(shack_base());
+    let unreadable = fault(ADIFaultKind::MissingRequiredField, 418, "time_on", None);
+    let refused = import_refused(ImportRefusalReason::QsoUnreadable(unreadable));
+    answer_with(&mut page, "log_import", &refused);
+    import_a_file(&mut page);
+    let text = page.shown_text(&import_result());
+    let message = refused.message().expect("a refusal has a message");
+    assert!(text.contains(message), "{message} in {text}");
+    assert_names_fault(&mut page, &text, 418, "time_on", "missing_required_field");
+    assert_eq!(page.count(&import_faults()), 0, "nothing was taken");
+}
+
+/// The callsign and the date show where the file gives them; without them nothing stands for them.
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_refused_for_a_qso_without_callsign_and_date_names_the_rest() {
+    let mut page = opened(shack_base());
+    let unreadable = ADIFault {
+        call: None,
+        qso_date: None,
+        ..fault(ADIFaultKind::MissingRequiredField, 418, "call", None)
+    };
+    let refused = import_refused(ImportRefusalReason::QsoUnreadable(unreadable));
+    answer_with(&mut page, "log_import", &refused);
+    import_a_file(&mut page);
+    let text = page.shown_text(&import_result());
+    let words = in_words(&mut page, "import_fault", "missing_required_field");
+    assert!(numbers(&text).contains(&418), "{text}");
+    assert!(text.contains("call") && text.contains(&words), "{text}");
+    for nothing in ["undefined", "null", "None"] {
+        assert!(!text.contains(nothing), "{text}");
     }
 }
 
 // Proves: TC-039-021-N
 // Factor: section=files, logFile=importRefused
 #[test]
-fn an_import_refused_shows_why() {
+fn an_import_refused_without_a_fault_shows_its_message_alone() {
+    for reason in [
+        ImportRefusalReason::ShackClosing,
+        ImportRefusalReason::AutoOn,
+        ImportRefusalReason::NotADIF,
+        ImportRefusalReason::CutOff,
+        ImportRefusalReason::WriteError,
+    ] {
+        let mut page = opened(shack_base());
+        let refused = import_refused(reason);
+        answer_with(&mut page, "log_import", &refused);
+        import_a_file(&mut page);
+        let message = refused.message().expect("a refusal has a message");
+        assert_eq!(page.shown_text(&import_result()), message);
+        assert_eq!(page.count(&import_faults()), 0, "{message}");
+    }
+}
+
+/// It stands over a drawer closed and opened again and over a new socket, and goes with the next
+/// import, at its beginning, not at its answer.
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importWithFaults
+#[test]
+fn the_result_of_an_import_stands_until_the_next_import() {
     let mut page = opened(shack_base());
-    let refused = AnswerItem::ImportRefused(ImportRefused {
-        log_import: LogImport { file: Vec::new() },
-        reason: ImportRefusalReason::AutoOn,
-    });
-    answer_with(&mut page, "log_import", &refused);
-    let before = page.shown_text(&section("files"));
+    let faults = vec![fault(ADIFaultKind::InvalidValue, 418, "band", None)];
+    answer_with(
+        &mut page,
+        "log_import",
+        &import_taken([1201, 302, 53], faults),
+    );
     import_a_file(&mut page);
-    let after = page.shown_text(&section("files"));
-    assert_ne!(after, before, "why it was refused shows");
+    let result = page.shown_text(&import_result());
+    let entries = page.texts(&import_faults());
+    assert_eq!(entries.len(), 1);
+
+    page.click(&format!("{} {}", drawer(), control("close")));
+    page.settle();
+    assert!(!page.visible(&drawer()));
+    page.click(&shack_at(&control("settings")));
+    page.settle();
+    assert_eq!(page.shown_text(&import_result()), result, "opened again");
+    assert_eq!(page.texts(&import_faults()), entries, "opened again");
+
+    page.eval("__wsjtRust.lose()");
+    page.advance(60_000);
+    page.wait(
+        "__wsjtRust.records.sockets.length >= 2",
+        "the page opens a new socket",
+    );
+    page.eval("__wsjtRust.open()");
+    page.give_opening(&Opening::new(shack_base(), station_base(A)));
+    if !page.visible(&drawer()) {
+        page.click(&shack_at(&control("settings")));
+        page.settle();
+    }
+    assert_eq!(page.shown_text(&import_result()), result, "a new socket");
+    assert_eq!(page.texts(&import_faults()), entries, "a new socket");
+
+    let next = import_taken([77, 0, 0], Vec::new());
+    hold_with(&mut page, "log_import", &next);
+    import_a_file(&mut page);
+    let during = page.text(&import_result()).unwrap_or_default();
+    assert!(!numbers(&during).contains(&1201), "gone: {during}");
+    assert_eq!(page.count(&import_faults()), 0, "gone");
+    release(&mut page);
+    page.wait(
+        &format!(
+            "(__wsjtRust.text({}) || '').includes('77')",
+            quoted(&import_result())
+        ),
+        "the next result",
+    );
+    assert_eq!(page.count(&import_faults()), 0);
+}
+
+/// The CoderChoice of 'CL-227-01': no second import takes the place of the first one's result.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importTaken
+#[test]
+fn while_an_import_runs_its_control_is_disabled_and_says_why() {
+    let mut page = opened(shack_base());
+    let import = format!("{} {}", section("files"), control("import_log"));
+    assert_eq!(page.disabled(&import), Some(false));
+    let help = page.help(&import);
+    for answer in [
+        import_taken([77, 0, 0], Vec::new()),
+        import_refused(ImportRefusalReason::CutOff),
+    ] {
+        hold_with(&mut page, "log_import", &answer);
+        import_a_file(&mut page);
+        assert_eq!(page.disabled(&import), Some(true), "while it runs");
+        let why = page.help(&import).unwrap_or_default();
+        assert!(!why.is_empty() && Some(&why) != help.as_ref(), "{why}");
+        release(&mut page);
+        page.wait(
+            &format!("__wsjtRust.disabled({}) === false", quoted(&import)),
+            "the import ended",
+        );
+        assert_eq!(page.help(&import), help);
+    }
 }
 
 /// The names of the files the browser was given.

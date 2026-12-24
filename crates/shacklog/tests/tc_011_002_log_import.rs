@@ -1,18 +1,21 @@
-//! TC-011-002 'An ADIF file taken into the shack log' ('CL-010-18').
+//! TC-011-002 'An ADIF file taken into the shack log' ('CL-010-18'): its runs, which record is
+//! present, the confirmations and the refusals. How a file is read stands in
+//! tc_011_002_file_read.rs, its faults in tc_011_002_file_faults.rs.
 //!
-//! Base run: importContent presentRecords, idGiven idAbsent, autoOnAtAStation false: a file whose
-//! records, without an id, are present in the shack log by call, band, mode and start; one gives
-//! a LoTW confirmation.
+//! Base run: importContent presentRecords, fileForm charactersInUTF8, faultyField none, idGiven
+//! idAbsent, autoOnAtAStation false: the export of another log program with letters beyond ASCII,
+//! comments after values and fields ShackLogRecord does not name, whose records, without an id,
+//! are present in the shack log by call, band, mode and start; one gives a LoTW confirmation.
 
 mod support;
 
 use support::adif::*;
+use support::import::{call, entry, expected, record, refusal, result_of, taken, time, DATE};
 use support::*;
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_shacklog::*;
 
 const CONSOLIDATION_MS: i64 = log_limits::CONSOLIDATION_SECONDS * 1000;
-const FIELD_MAX: usize = log_limits::FIELD_CHARACTERS_MAX;
 
 type Fields = Vec<(&'static str, String)>;
 
@@ -53,54 +56,17 @@ fn file(records: &[Fields]) -> Vec<u8> {
     file_of(&borrowed)
 }
 
-/// added, present and confirmed of the one ImportResult.
+/// added, present and confirmed of the one ImportResult, which has no entry.
 #[track_caller]
 fn counts(answer: &[UiItem]) -> (usize, usize, usize) {
     match answer {
-        [UiItem::Result(r)] => (r.added, r.present, r.confirmed),
+        [UiItem::Result(r)] => {
+            assert_eq!(r.faults, [], "no value is faulty");
+            assert_eq!((r.values_corrected, r.values_left_out), (0, 0));
+            (r.added, r.present, r.confirmed)
+        }
         other => panic!("one ImportResult: {other:?}"),
     }
-}
-
-/// The fault of a file refused for a fault; nothing of it is kept and nothing written.
-#[track_caller]
-fn fault(bytes: &[u8]) -> ADIFault {
-    let mut b = Bench::keeping(&[qso(1)]);
-    let before = b.records();
-    let writes = b.store.writes();
-    let answer = b.import(bytes);
-    assert_eq!(b.records(), before, "nothing of it is kept");
-    assert_eq!(b.store.writes(), writes, "nothing is written");
-    match answer.as_slice() {
-        [UiItem::Refused(ImportRefused {
-            reason: ImportRefusalReason::FileFault(fault),
-            log_import,
-        })] => {
-            assert_eq!(log_import.file, bytes, "the answer holds its request");
-            fault.clone()
-        }
-        other => panic!("refused for a fault of the file: {other:?}"),
-    }
-}
-
-fn fault_in(record: usize, code: ADIFaultKind, field: Option<&str>) -> ADIFault {
-    ADIFault {
-        code,
-        record_index: Some(record),
-        field: field.map(String::from),
-    }
-}
-
-/// Whether a file is taken: one ImportResult.
-#[track_caller]
-fn taken(bytes: &[u8]) -> Vec<ShackLogRecord> {
-    let mut b = Bench::keeping(&[qso(1)]);
-    let answer = b.import(bytes);
-    assert!(
-        matches!(answer.as_slice(), [UiItem::Result(_)]),
-        "taken: {answer:?}"
-    );
-    b.records()
 }
 
 fn lotw_confirmed(q: &CompletedQSO) -> ShackLogRecord {
@@ -121,36 +87,33 @@ fn refused(file: &[u8], reason: ImportRefusalReason) -> Vec<UiItem> {
 
 /// The record an import adds of these fields, with the id it was given.
 fn added_record(f: &Fields, id: &str) -> ShackLogRecord {
-    let value = |name: &str| f.iter().find(|(n, _)| *n == name).map(|(_, v)| v.clone());
-    let mut r = bare_record(
-        &value("call").unwrap_or_default(),
-        &value("qso_date").unwrap_or_default(),
-        &value("time_on").unwrap_or_default(),
-        id,
-    );
-    r.mode = value("mode").unwrap_or_default();
-    r.submode = value("submode");
-    r.band = value("band");
-    r.freq = value("freq");
-    r.gridsquare = value("gridsquare");
-    r.comment = value("comment");
+    let mut r = bare_record("", "", "", id);
+    for (name, value) in f.iter().filter(|(n, _)| *n != "app_wsjtrust_contact_id") {
+        set_field(&mut r, name, value);
+    }
     r
 }
+
+// ---------------------------------------------------------------------------------------------
+// The runs.
 
 // Proves: TC-011-002-P
 #[test]
 fn file_of_present_records_gives_their_confirmation_and_adds_nothing() {
     let (first, second) = (qso(1), qso(2));
     let mut b = Bench::keeping(&[first.clone(), second.clone()]);
-    let f = file(&[
-        with(
-            with(fields(&first), "lotw_qsl_rcvd", "Y"),
-            "lotw_qslrdate",
-            "20261215",
-        ),
-        fields(&second),
-    ]);
-    let answer = b.import(&f);
+    let f = "\u{feff}Export of the log of Jürg\nmade on 2026-12-20\n\n\
+         <ADIF_VER:5>3.1.4\n<PROGRAMID:7>LOGPROG\n<EOH>\n\n\
+         <CALL:5>K1ABC // Zoë, new\n<QSO_DATE:8>20261214 <TIME_ON:6>120100 <MODE:3>FT8 \
+         <BAND:3>20M // 14 MHz\n<QTH:6>Zürich <COUNTRY:13>United States\n\
+         <LOTW_QSL_RCVD:1>Y // by LoTW\n<LOTW_QSLRDATE:8>20261215\n<EOR>\n\
+         <CALL:6>JA3DEF <QSO_DATE:8>20261214 <TIME_ON:6>120200 <MODE:3>FT8 \
+         <BAND:3>20M <NOTES:9>tnx, Jürg <EOR>\n";
+    assert_eq!(
+        (first.call.as_str(), second.call.as_str()),
+        ("K1ABC", "JA3DEF")
+    );
+    let answer = b.import(f.as_bytes());
 
     assert_eq!(counts(&answer), (0, 2, 1));
     assert_eq!(b.records(), [lotw_confirmed(&first), record_of(&second)]);
@@ -164,8 +127,8 @@ fn file_of_present_records_gives_their_confirmation_and_adds_nothing() {
 fn new_records_are_added_at_the_end_in_file_order_each_with_a_new_id() {
     let kept = qso(1);
     let mut b = Bench::keeping(std::slice::from_ref(&kept));
-    let one = with(fields(&qso(5)), "call", "dl9xyz");
-    let two = with(fields(&qso(6)), "comment", "As Written");
+    let one = with(fields(&qso(6)), "call", "dl9xyz");
+    let two = with(fields(&qso(5)), "comment", "As Written");
     let answer = b.import(&file(&[one.clone(), two.clone()]));
 
     assert_eq!(counts(&answer), (2, 0, 0));
@@ -260,6 +223,162 @@ fn of_several_present_the_one_with_its_id_takes_the_confirmation() {
     assert_eq!(b.records(), [record_of(&first), taken]);
 }
 
+/// The file's first record starts beyond consolidationSeconds from the kept one and is added; its
+/// second starts within them of both.
+// Factor: importContent=severalPresent
+// Proves: TC-011-002-E
+#[test]
+fn a_record_added_from_the_file_comes_after_those_of_the_shack_log() {
+    let kept = qso(1);
+    let at = |ms: i64| adif_date_time(T0 + MINUTE_MS + ms).1;
+    let new = with(fields(&kept), "time_on", &at(CONSOLIDATION_MS + 1000));
+    let confirming = with(
+        with(fields(&kept), "time_on", &at(CONSOLIDATION_MS - 1000)),
+        "qsl_rcvd",
+        "Y",
+    );
+    let mut b = Bench::keeping(std::slice::from_ref(&kept));
+    assert_eq!(
+        counts(&b.import(&file(&[new.clone(), confirming]))),
+        (1, 1, 1)
+    );
+    let records = b.records();
+    let mut confirmed = record_of(&kept);
+    confirmed.qsl_rcvd = Some("Y".into());
+    let id = &records[1].app_wsjtrust_contact_id;
+    assert_eq!(records, [confirmed, added_record(&new, id)]);
+}
+
+/// Lengths in bytes, with and without a comment after the value.
+// Factor: fileForm=lengthsInBytes, importContent=newRecords
+// Proves: TC-011-002-P
+#[test]
+fn file_that_counts_bytes_is_taken_with_its_letters() {
+    let f = format!(
+        "Exporté\n<adif_ver:5>3.1.4 <eoh>\n{}{}",
+        record(1, "<name:13>Jürg Müßli <comment:7>Zürich // QTH"),
+        record(2, "<qth:7>Zürich <name:4>Zoë <comment:6>日本"),
+    );
+    let taken = taken(f, 2);
+    assert_eq!(
+        taken.records,
+        [
+            expected(1, &[("name", "Jürg Müßli"), ("comment", "Zürich")]),
+            expected(2, &[("name", "Zoë"), ("comment", "日本")]),
+        ]
+    );
+    assert_eq!(taken.faults, []);
+}
+
+// Factor: fileForm=windows1252, importContent=newRecords
+// Proves: TC-011-002-P
+#[test]
+fn file_in_windows_1252_is_taken_with_its_letters() {
+    let f = format!(
+        "Exporté\n<adif_ver:5>3.1.4 <eoh>\n{}{}",
+        record(1, "<name:10>Jürg Müßli <comment:6>Zürich // né à"),
+        record(2, "<qth:6>Zürich <name:6>Sœur’s <comment:3>5 €"),
+    );
+    let taken = taken(support::import::windows_1252(&f), 2);
+    assert_eq!(
+        taken.records,
+        [
+            expected(1, &[("name", "Jürg Müßli"), ("comment", "Zürich")]),
+            expected(2, &[("name", "Sœur’s"), ("comment", "5 €")]),
+        ]
+    );
+    assert_eq!(taken.faults, []);
+}
+
+/// LoTW's report of these records, in the form LoTW writes it.
+fn lotw_report(records: &str) -> String {
+    format!(
+        "ARRL Logbook of the World Status Report\nGenerated at 2026-12-20 09:12:51\n\
+         for hb9bla\n\n<PROGRAMID:4>LoTW\n<APP_LoTW_LASTQSL:19>2026-12-19 21:14:03\n\n\
+         <APP_LoTW_NUMREC:1>2\n\n<eoh>\n\n{records}<APP_LoTW_EOF>\n"
+    )
+}
+
+// Factor: fileForm=lotwReport
+// Proves: TC-011-002-P
+#[test]
+fn report_of_lotw_gives_present_records_the_confirmation_of_lotw_and_none_of_a_card() {
+    let (first, second) = (qso(1), qso(2));
+    let mut b = Bench::keeping(&[first.clone(), second.clone()]);
+    let f = lotw_report(
+        "<APP_LoTW_OWNCALL:6>HB9BLA\n<STATION_CALLSIGN:6>HB9BLA\n<CALL:5>K1ABC\n<BAND:3>20M\n\
+         <FREQ:8>14.07550\n<MODE:3>FT8\n<APP_LoTW_MODEGROUP:4>DATA\n<QSO_DATE:8>20261214\n\
+         <TIME_ON:6>120100\n<QSL_RCVD:1>Y\n<QSLRDATE:8>20261215\n\
+         <COUNTRY:24>UNITED STATES OF AMERICA\n<STATE:2>MA // Massachusetts\n<eor>\n\n\
+         <CALL:6>JA3DEF\n<BAND:3>20M\n<MODE:3>FT8\n<QSO_DATE:8>20261214\n<TIME_ON:6>120200\n\
+         <QSL_RCVD:1>N\n<eor>\n\n",
+    );
+    let answer = b.import(f.as_bytes());
+
+    assert_eq!(counts(&answer), (0, 2, 1));
+    assert_eq!(b.records(), [lotw_confirmed(&first), record_of(&second)]);
+}
+
+// Factor: faultyField=corrected, importContent=newRecords
+// Proves: TC-011-002-P
+#[test]
+fn value_that_can_be_corrected_is_taken_with_its_entry() {
+    let f = [
+        record(1, "<comment:3>tnx"),
+        record(2, "<freq:10>14,074 MHz <band:4>20 m"),
+    ];
+    let taken = taken(support::import::file(&f), 2);
+    let invalid = |field: &str, value: &str| entry(2, ADIFaultKind::InvalidValue, field, value);
+    fn entry(n: usize, code: ADIFaultKind, field: &str, value: &str) -> ADIFault {
+        support::import::entry(n, code, field, Some(value))
+    }
+    assert_eq!(
+        taken.records,
+        [
+            expected(1, &[("comment", "tnx")]),
+            expected(2, &[("freq", "14.074"), ("band", "20m")]),
+        ]
+    );
+    assert_eq!(
+        taken.faults,
+        [invalid("freq", "14.074"), invalid("band", "20m")]
+    );
+}
+
+// Factor: faultyField=valueLeftOut, importContent=newRecords
+// Proves: TC-011-002-P
+#[test]
+fn value_without_a_reading_is_left_out_and_its_qso_taken() {
+    let f = [
+        record(1, "<band:3>21m <gridsquare:4>JN47"),
+        record(2, "<comment:3>tnx"),
+    ];
+    let taken = taken(support::import::file(&f), 2);
+    assert_eq!(
+        taken.records,
+        [
+            expected(1, &[("gridsquare", "JN47")]),
+            expected(2, &[("comment", "tnx")]),
+        ]
+    );
+    assert_eq!(
+        taken.faults,
+        [entry(1, ADIFaultKind::InvalidValue, "band", None)]
+    );
+}
+
+// Factor: faultyField=qsoUnreadable, importContent=newRecords
+// Proves: TC-011-002-P
+#[test]
+fn qso_whose_time_cannot_be_read_refuses_the_whole_file_and_is_named() {
+    let unreadable = support::import::four_where(2, "time_on", "<time_on:4>2561");
+    let f = support::import::file(&[record(1, "<band:3>21m"), format!("{unreadable} <eor>\n")]);
+    assert_eq!(
+        refusal(f),
+        ImportRefusalReason::QsoUnreadable(entry(2, ADIFaultKind::InvalidValue, "time_on", None))
+    );
+}
+
 // Factor: idGiven=upperCaseUUID
 // Proves: TC-011-002-P
 #[test]
@@ -301,6 +420,9 @@ fn new_record_with_an_id_in_upper_case_is_added_with_it_in_lower_case() {
     assert_eq!(counts(&answer), (1, 0, 0));
     assert_eq!(b.records()[1], added_record(&new, &id.to_lowercase()));
 }
+
+// ---------------------------------------------------------------------------------------------
+// The refusals that do not come from the file, and their order.
 
 // Factor: autoOnAtAStation=true
 // Proves: TC-011-002-P
@@ -359,35 +481,63 @@ fn auto_that_turns_on_while_the_import_waits_to_be_written_does_not_refuse_it() 
     assert_eq!(b.records().len(), 2);
 }
 
-// Proves: TC-011-002-N
-#[test]
-fn log_import_after_shack_ends_is_refused_at_once_whatever_else_applies() {
-    let mut b = Bench::keeping(&[qso(1)]);
-    b.log().shack_ends();
-    b.shack.0.borrow_mut().auto_on = vec![true];
-    b.ui.take();
-    let faulty = b"<call:6>DL1ABC <eor>".to_vec();
-    b.log().log_import(LogImport {
-        file: faulty.clone(),
-    });
-    assert_eq!(
-        b.ui.take(),
-        refused(&faulty, ImportRefusalReason::ShackClosing),
-        "at once, in the call"
-    );
-    assert_eq!(b.records(), [record_of(&qso(1))]);
+/// Files each of which is refused by its content: notADIF, cutOff and qsoUnreadable.
+fn files_refused_by_their_content() -> [(ImportRefusalReason, Vec<u8>); 3] {
+    let four = support::import::four(1);
+    let without_mode = support::import::four_where(1, "mode", "");
+    let missing = entry(1, ADIFaultKind::MissingRequiredField, "mode", None);
+    [
+        (ImportRefusalReason::NotADIF, b"no log".to_vec()),
+        (
+            ImportRefusalReason::CutOff,
+            format!("<eoh>{four}").into_bytes(),
+        ),
+        (
+            ImportRefusalReason::QsoUnreadable(missing),
+            format!("<eoh>{without_mode} <eor>").into_bytes(),
+        ),
+    ]
 }
 
 // Proves: TC-011-002-N
 #[test]
-fn auto_on_is_named_before_a_fault_of_the_file() {
-    let mut b = Bench::keeping(&[qso(1)]);
-    b.shack.0.borrow_mut().auto_on = vec![true];
-    let faulty = b"<call:6>DL1ABC <eor>".to_vec();
-    assert_eq!(
-        b.import(&faulty),
-        refused(&faulty, ImportRefusalReason::AutoOn)
+fn log_import_after_shack_ends_is_refused_at_once_whatever_else_applies() {
+    for (_, f) in files_refused_by_their_content() {
+        let mut b = Bench::keeping(&[qso(1)]);
+        b.log().shack_ends();
+        b.shack.0.borrow_mut().auto_on = vec![true];
+        b.ui.take();
+        b.log().log_import(LogImport { file: f.clone() });
+        assert_eq!(
+            b.ui.take(),
+            refused(&f, ImportRefusalReason::ShackClosing),
+            "at once, in the call"
+        );
+        assert_eq!(b.records(), [record_of(&qso(1))]);
+    }
+}
+
+// Proves: TC-011-002-N
+#[test]
+fn auto_on_is_named_before_each_fault_of_the_file() {
+    for (alone, f) in files_refused_by_their_content() {
+        assert_eq!(refusal(&f), alone, "without Auto");
+        let mut b = Bench::keeping(&[qso(1)]);
+        b.shack.0.borrow_mut().auto_on = vec![true];
+        assert_eq!(b.import(&f), refused(&f, ImportRefusalReason::AutoOn));
+    }
+}
+
+/// The first QSO lacks its mode, and the file ends in the middle of the second.
+// Proves: TC-011-002-N
+#[test]
+fn a_file_cut_off_is_named_before_a_qso_of_it_that_cannot_be_read() {
+    let without_mode = support::import::four_where(1, "mode", "");
+    let f = format!(
+        "<eoh>{without_mode} <eor>\n{}",
+        support::import::four_where(2, "mode", "")
     );
+    assert_eq!(refusal(f), ImportRefusalReason::CutOff);
 }
 
 // Proves: TC-011-002-N
@@ -467,6 +617,27 @@ fn start_at_most_consolidation_seconds_apart_is_present_one_second_more_is_not()
     assert_eq!(presence(&kept, beyond), (1, 0, 0));
 }
 
+/// One start a minute before midnight, the other a minute after it.
+// Proves: TC-011-002-E
+#[test]
+fn starts_on_both_sides_of_midnight_are_as_near_as_their_moments() {
+    let midnight = T0 + 12 * 60 * MINUTE_MS;
+    let (date, time) = adif_date_time(midnight - MINUTE_MS);
+    let kept = CompletedQSO {
+        qso_date: date.clone(),
+        time_on: time,
+        ..qso(1)
+    };
+    let (next_date, next_time) = adif_date_time(midnight + MINUTE_MS);
+    assert_ne!(date, next_date);
+    let after = with(
+        with(fields(&kept), "qso_date", &next_date),
+        "time_on",
+        &next_time,
+    );
+    assert_eq!(presence(&kept, after), (0, 1, 0));
+}
+
 // Proves: TC-011-002-E
 #[test]
 fn time_without_seconds_starts_at_second_0() {
@@ -499,6 +670,10 @@ fn presence_counts_the_call_in_either_case_and_the_band_that_holds_freq() {
             &kept,
             with(fields(&kept), "call", &kept.call.to_lowercase())
         ),
+        (0, 1, 0)
+    );
+    assert_eq!(
+        presence(&kept, with(fields(&kept), "band", "20M")),
         (0, 1, 0)
     );
     let by_freq = with(without(fields(&kept), "band"), "freq", "14.074");
@@ -547,12 +722,78 @@ fn presence_compares_the_adif_mode() {
     );
 }
 
+/// The band of the file's record is corrected, and its record is present by it; the entry stands.
+// Factor: faultyField=corrected
+// Proves: TC-011-002-E
+#[test]
+fn the_entries_of_a_present_record_stand_and_leave_the_record_as_it_is() {
+    let kept = qso(1);
+    let mut b = Bench::keeping(std::slice::from_ref(&kept));
+    let f = file(&[with(
+        with(fields(&kept), "band", "20 m"),
+        "prop_mode",
+        "XYZ",
+    )]);
+    let result = result_of(&b.import(&f), 1);
+    assert_eq!((result.added, result.present, result.confirmed), (0, 1, 0));
+    let of_kept = |code, field: &str, taken: Option<&str>| ADIFault {
+        call: Some(kept.call.clone()),
+        ..entry(1, code, field, taken)
+    };
+    assert_eq!(
+        result.faults,
+        [
+            of_kept(ADIFaultKind::InvalidValue, "band", Some("20m")),
+            of_kept(ADIFaultKind::InvalidValue, "prop_mode", None),
+        ]
+    );
+    assert_eq!(b.records(), [record_of(&kept)]);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Confirmations.
 
+/// Each confirmation: its status, its date, and its via where it has one.
+const CONFIRMATIONS: [(&str, &str, Option<&str>); 3] = [
+    ("lotw_qsl_rcvd", "lotw_qslrdate", None),
+    ("qsl_rcvd", "qslrdate", Some("qsl_rcvd_via")),
+    ("eqsl_qsl_rcvd", "eqsl_qslrdate", None),
+];
+
+/// A record of the file that gives this confirmation with this status, date and via B.
+fn confirming(
+    kept: &CompletedQSO,
+    (status_name, date_name, via): (&'static str, &'static str, Option<&'static str>),
+    status: &str,
+    date: &str,
+) -> Fields {
+    let f = with(with(fields(kept), status_name, status), date_name, date);
+    via.into_iter().fold(f, |f, via| with(f, via, "B"))
+}
+
 // Proves: TC-011-002-E
 #[test]
-fn each_confirmation_is_taken_with_its_date_and_via() {
+fn each_confirmation_is_taken_alone_with_its_date_and_via() {
+    for kind in CONFIRMATIONS {
+        for status in ["Y", "V", "y"] {
+            let kept = qso(1);
+            let mut b = Bench::keeping(std::slice::from_ref(&kept));
+            let in_file = confirming(&kept, kind, status, "20261215");
+            assert_eq!(counts(&b.import(&file(&[in_file]))), (0, 1, 1), "{kind:?}");
+            let mut expected = record_of(&kept);
+            set_field(&mut expected, kind.0, status);
+            set_field(&mut expected, kind.1, "20261215");
+            if let Some(via) = kind.2 {
+                set_field(&mut expected, via, "B");
+            }
+            assert_eq!(b.records(), [expected], "{kind:?} {status}");
+        }
+    }
+}
+
+// Proves: TC-011-002-E
+#[test]
+fn a_record_that_confirms_in_three_ways_counts_once() {
     let kept = qso(1);
     let mut b = Bench::keeping(std::slice::from_ref(&kept));
     let in_file = [
@@ -562,47 +803,54 @@ fn each_confirmation_is_taken_with_its_date_and_via() {
         ("qslrdate", "20261216"),
         ("qsl_rcvd_via", "B"),
         ("eqsl_qsl_rcvd", "Y"),
-    ]
-    .iter()
-    .fold(fields(&kept), |f, (n, v)| with(f, n, v));
-    let answer = b.import(&file(&[in_file]));
+    ];
+    let of_file = in_file
+        .iter()
+        .fold(fields(&kept), |f, (n, v)| with(f, n, v));
+    let answer = b.import(&file(&[of_file]));
 
     assert_eq!(counts(&answer), (0, 1, 1));
     let mut expected = record_of(&kept);
-    expected.lotw_qsl_rcvd = Some("V".into());
-    expected.lotw_qslrdate = Some("20261215".into());
-    expected.qsl_rcvd = Some("Y".into());
-    expected.qslrdate = Some("20261216".into());
-    expected.qsl_rcvd_via = Some("B".into());
-    expected.eqsl_qsl_rcvd = Some("Y".into());
+    for (name, value) in in_file {
+        set_field(&mut expected, name, value);
+    }
     assert_eq!(b.records(), [expected]);
 }
 
 // Proves: TC-011-002-N
 #[test]
-fn confirmation_is_never_taken_away_or_lowered() {
-    let kept = qso(1);
-    let mut b = Bench::keeping(std::slice::from_ref(&kept));
-    b.import(&file(&[with(
-        with(fields(&kept), "lotw_qsl_rcvd", "Y"),
-        "lotw_qslrdate",
-        "20261215",
-    )]));
-    let confirmed = b.records();
+fn no_confirmation_is_taken_away_or_lowered() {
+    for kind in CONFIRMATIONS {
+        let kept = qso(1);
+        let mut b = Bench::keeping(std::slice::from_ref(&kept));
+        b.import(&file(&[confirming(&kept, kind, "Y", "20261215")]));
+        let confirmed = b.records();
+        assert_ne!(confirmed, [record_of(&kept)]);
 
-    for (status, date) in [("N", "20261220"), ("R", "20261220"), ("V", "20261220")] {
-        let lower = with(
-            with(fields(&kept), "lotw_qsl_rcvd", status),
-            "lotw_qslrdate",
-            date,
-        );
-        let answer = b.import(&file(&[lower]));
-        assert_eq!(counts(&answer), (0, 1, 0), "{status}");
-        assert_eq!(b.records(), confirmed, "{status}");
+        for status in ["N", "R", "I", "V", "Y"] {
+            let later = confirming(&kept, kind, status, "20261220");
+            assert_eq!(
+                counts(&b.import(&file(&[later]))),
+                (0, 1, 0),
+                "{kind:?} {status}"
+            );
+            assert_eq!(b.records(), confirmed, "{kind:?} {status}");
+        }
     }
-    let unconfirmed = with(fields(&kept), "qsl_rcvd", "N");
-    assert_eq!(counts(&b.import(&file(&[unconfirmed]))), (0, 1, 0));
-    assert_eq!(b.records(), confirmed);
+}
+
+// Proves: TC-011-002-N
+#[test]
+fn a_status_that_confirms_nothing_changes_nothing_of_a_present_record() {
+    for kind in CONFIRMATIONS {
+        for status in ["N", "R", "I"] {
+            let kept = qso(1);
+            let mut b = Bench::keeping(std::slice::from_ref(&kept));
+            let unconfirmed = confirming(&kept, kind, status, "20261215");
+            assert_eq!(counts(&b.import(&file(&[unconfirmed]))), (0, 1, 0));
+            assert_eq!(b.records(), [record_of(&kept)], "{kind:?} {status}");
+        }
+    }
 }
 
 // Proves: TC-011-002-E
@@ -621,464 +869,12 @@ fn two_file_records_that_confirm_one_record_count_two() {
     assert_eq!(b.records(), [expected]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The faults of a file.
-
-fn good() -> Fields {
-    fields(&qso(5))
-}
-
-fn text_file(records: &[&str]) -> Vec<u8> {
-    let mut t = String::from("header\n<eoh>\n");
-    for r in records {
-        t.push_str(r);
-        t.push('\n');
-    }
-    t.into_bytes()
-}
-
-fn record_text(f: &[(&'static str, String)]) -> String {
-    let parts: Vec<String> = f.iter().map(|(n, v)| field(n, v)).collect();
-    format!("{} <eor>", parts.join(" "))
-}
-
-// Proves: TC-011-002-N
+/// The fixtures give each QSO of a file a start of its own, so that none is present by another.
 #[test]
-fn bytes_that_are_not_utf8_are_named_first_without_a_record() {
-    let missing = record_text(&without(good(), "mode"));
-    let mut bytes = text_file(&[&missing]);
-    bytes.extend_from_slice(b"<call:6>DL1AB\xff <qso_date:8>20261214 <eor>\n");
+fn the_qsos_of_the_files_are_further_apart_than_one_qso() {
     assert_eq!(
-        fault(&bytes),
-        ADIFault {
-            code: ADIFaultKind::UnsupportedCharacter,
-            record_index: None,
-            field: None,
-        }
+        (call(1), time(1), DATE.len()),
+        ("DL1XYZ".into(), "121000".into(), 8)
     );
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn file_that_cannot_be_read_as_adif_is_refused_whole() {
-    let g = record_text(&good());
-    let control = format!(
-        "{} \u{1} <eor>",
-        record_text(&good()).trim_end_matches(" <eor>")
-    );
-    assert_eq!(
-        fault(&text_file(&[&g, &control])),
-        fault_in(2, ADIFaultKind::UnsupportedCharacter, None),
-        "a control character outside a value, in the second record"
-    );
-
-    let malformed: [(&str, Vec<u8>, usize, Option<&str>); 6] = [
-        (
-            "a broken tag",
-            text_file(&[&g, &g.replacen("<call:", "<call", 1)]),
-            2,
-            None,
-        ),
-        (
-            "the last record without <eor>",
-            {
-                let mut t = text_file(&[&g]);
-                t.extend_from_slice(g.trim_end_matches("<eor>").as_bytes());
-                t
-            },
-            2,
-            None,
-        ),
-        (
-            "no <eoh> in a file that has a header",
-            format!("header\n{g}\n").into_bytes(),
-            0,
-            None,
-        ),
-        (
-            "an <eoh> after the header",
-            text_file(&[&g, "<eoh>", &g]),
-            2,
-            None,
-        ),
-        (
-            "an <eor> without a field before it",
-            text_file(&[&g, "<eor>"]),
-            2,
-            None,
-        ),
-        (
-            "a field of ShackLogRecord twice",
-            text_file(&[&record_text(
-                &[good(), vec![("band", "20m".into())]].concat(),
-            )]),
-            1,
-            Some("band"),
-        ),
-    ];
-    for (what, bytes, record, field) in malformed {
-        assert_eq!(
-            fault(&bytes),
-            fault_in(record, ADIFaultKind::Malformed, field),
-            "{what}"
-        );
-    }
-
-    let beyond = text_file(&[&g, "<call:6>DL1ABC <comment:50>short <eor>"]);
-    assert_eq!(
-        fault(&beyond),
-        fault_in(2, ADIFaultKind::LengthMismatch, Some("comment")),
-        "a length beyond the end of the file"
-    );
-}
-
-// Proves: TC-011-002-E
-#[test]
-fn last_record_without_eor_that_also_lacks_a_required_field_is_malformed() {
-    let g = record_text(&good());
-    let lacking = record_text(&without(good(), "mode"));
-    let last = lacking.trim_end_matches("<eor>");
-    assert!(
-        !last.contains("<mode:") && !last.contains("<eor>"),
-        "the last record lacks mode and <eor>"
-    );
-    let mut bytes = text_file(&[&g]);
-    bytes.extend_from_slice(last.as_bytes());
-    assert_eq!(
-        fault(&bytes),
-        fault_in(2, ADIFaultKind::Malformed, None),
-        "malformed, not missingRequiredField"
-    );
-}
-
-/// A file of these records' texts after a header, with `between` standing in place of the line
-/// break after `<eoh>` and after each `<eor>`.
-fn file_with_between(records: &[&str], between: &[&str]) -> Vec<u8> {
-    let mut t = format!("header\n<eoh>{}", between[0]);
-    for (i, r) in records.iter().enumerate() {
-        t.push_str(r);
-        t.push_str(between[i + 1]);
-    }
-    t.into_bytes()
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn text_other_than_white_space_after_an_end_tag_is_malformed_at_the_next_record() {
-    let g = record_text(&good());
-    let rows: [(&str, Vec<u8>, usize); 3] = [
-        (
-            "plain text right after <eoh>",
-            file_with_between(&[&g, &g], &["\nstray\n", "\n", "\n"]),
-            1,
-        ),
-        (
-            "plain text after the last <eor> of two records",
-            file_with_between(&[&g, &g], &["\n", "\n", "\nstray\n"]),
-            3,
-        ),
-        (
-            "a no-break space between two records",
-            file_with_between(&[&g, &g], &["\n", "\n\u{a0}\n", "\n"]),
-            2,
-        ),
-    ];
-    for (what, bytes, record) in rows {
-        assert_eq!(
-            fault(&bytes),
-            fault_in(record, ADIFaultKind::Malformed, None),
-            "{what}"
-        );
-    }
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn control_character_outside_a_value_is_unsupported_wherever_it_stands() {
-    let g = record_text(&good());
-    let unnamed_then = |rest: &str| format!("<app_other:1>x \u{1} {rest}");
-    let rows: [(&str, Vec<u8>, usize); 4] = [
-        (
-            "right after <eoh>",
-            file_with_between(&[&g, &g], &["\n\u{1}\n", "\n", "\n"]),
-            1,
-        ),
-        (
-            "after the last <eor> of two records",
-            file_with_between(&[&g, &g], &["\n", "\n", "\n\u{1}\n"]),
-            3,
-        ),
-        (
-            "after the value of a field ShackLogRecord does not name",
-            text_file(&[&g, &unnamed_then(&g)]),
-            2,
-        ),
-        (
-            "after other text that follows a value",
-            text_file(&[&g, &g.replacen(" <", " x\u{1} <", 1)]),
-            2,
-        ),
-    ];
-    for (what, bytes, record) in rows {
-        assert_eq!(
-            fault(&bytes),
-            fault_in(record, ADIFaultKind::UnsupportedCharacter, None),
-            "{what}"
-        );
-    }
-}
-
-// Proves: TC-011-002-E
-#[test]
-fn text_after_a_field_the_record_does_not_name_is_left_out_with_it() {
-    let g = good();
-    for (what, after) in [("plain text", " stray "), ("a no-break space", "\u{a0} ")] {
-        let bytes = text_file(&[&format!("<app_other:1>x{after}{}", record_text(&g))]);
-        let records = taken(&bytes);
-        assert_eq!(records.len(), 2, "{what}");
-        assert_eq!(
-            records[1],
-            added_record(&g, &records[1].app_wsjtrust_contact_id),
-            "{what}"
-        );
-    }
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn value_faults_are_named_with_their_record_and_field() {
-    let long = "a".repeat(FIELD_MAX + 1);
-    let rows: Vec<(&str, String, ADIFaultKind)> = vec![
-        (
-            "call",
-            "<call:5>DL1ABC".into(),
-            ADIFaultKind::LengthMismatch,
-        ),
-        (
-            "comment",
-            format!("{}\u{a0}", field("comment", "tnx")),
-            ADIFaultKind::LengthMismatch,
-        ),
-        (
-            "comment",
-            field("comment", &long),
-            ADIFaultKind::FieldTooLong,
-        ),
-        (
-            "comment",
-            field("comment", "Zürich"),
-            ADIFaultKind::UnsupportedCharacter,
-        ),
-        (
-            "comment",
-            field("comment", "a\tb"),
-            ADIFaultKind::UnsupportedCharacter,
-        ),
-        (
-            "gridsquare",
-            field("gridsquare", "JN4"),
-            ADIFaultKind::InvalidValue,
-        ),
-    ];
-    for (name, text, code) in rows {
-        let r = format!(
-            "{} {text} <eor>",
-            record_text(&without(good(), name)).trim_end_matches(" <eor>")
-        );
-        let g = record_text(&good());
-        assert_eq!(
-            fault(&text_file(&[&g, &r])),
-            fault_in(2, code, Some(name)),
-            "{text:.40}"
-        );
-    }
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn of_two_faults_of_one_value_the_first_in_the_order_is_named() {
-    let long = "a".repeat(FIELD_MAX + 1);
-    let long_with_e = format!("{}é", "a".repeat(FIELD_MAX));
-    let rows: Vec<(&str, String, ADIFaultKind)> = vec![
-        (
-            "comment",
-            format!("{}x", field("comment", &long)),
-            ADIFaultKind::LengthMismatch,
-        ),
-        (
-            "comment",
-            field("comment", &long_with_e),
-            ADIFaultKind::FieldTooLong,
-        ),
-        (
-            "call",
-            field("call", "DLé1ABC"),
-            ADIFaultKind::UnsupportedCharacter,
-        ),
-    ];
-    for (name, text, code) in rows {
-        let r = format!(
-            "{} {text} <eor>",
-            record_text(&without(good(), name)).trim_end_matches(" <eor>")
-        );
-        assert_eq!(
-            fault(&text_file(&[&r])),
-            fault_in(1, code, Some(name)),
-            "{text:.40}"
-        );
-    }
-}
-
-// Proves: TC-011-002-E
-#[test]
-fn value_of_exactly_field_characters_max_is_taken() {
-    let r = with(good(), "comment", &"a".repeat(FIELD_MAX));
-    let records = taken(&file(&[r]));
-    assert_eq!(records[1].comment.as_deref().map(str::len), Some(FIELD_MAX));
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn values_outside_the_limits_for_a_file_are_invalid() {
-    let rows: [(&'static str, &str); 15] = [
-        ("call", "DL1_ABC"),
-        ("call", &"A".repeat(33)),
-        ("gridsquare", "JN4"),
-        ("gridsquare", "JN47A"),
-        ("mode", "FT_8"),
-        ("rst_sent", "-10 -10 -10 -10 -"),
-        ("qso_date", "19291231"),
-        ("qso_date", "20260230"),
-        ("time_on", "2400"),
-        ("time_on", "12301"),
-        ("band", "21m"),
-        ("freq", "0"),
-        ("tx_pwr", "-5"),
-        ("app_wsjtrust_contact_id", "not-a-uuid"),
-        ("prop_mode", "XYZ"),
-    ];
-    for (name, value) in rows {
-        let r = with(good(), name, value);
-        assert_eq!(
-            fault(&file(&[r])),
-            fault_in(1, ADIFaultKind::InvalidValue, Some(name)),
-            "{name} {value}"
-        );
-    }
-}
-
-// Proves: TC-011-002-E
-#[test]
-fn values_at_the_limits_for_a_file_are_taken() {
-    let rows: [(&'static str, &str); 10] = [
-        ("call", &"A1/".repeat(10)),
-        ("gridsquare", "JN"),
-        ("gridsquare", "JN47ab12"),
-        ("qso_date", "19300101"),
-        ("time_on", "1201"),
-        ("band", "20M"),
-        ("prop_mode", "es"),
-        ("freq", "14.074"),
-        ("rst_sent", "-10 -10 -10 -10 "),
-        ("mode", "ft-8"),
-    ];
-    for (name, value) in rows {
-        let r = with(good(), name, value);
-        let records = taken(&file(&[r]));
-        assert_eq!(records.len(), 2, "{name} {value}");
-    }
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn first_missing_field_is_named_in_its_order() {
-    let rows: [(&[&str], &str); 4] = [
-        (&["call", "qso_date"], "call"),
-        (&["qso_date", "time_on"], "qso_date"),
-        (&["time_on", "mode"], "time_on"),
-        (&["mode"], "mode"),
-    ];
-    for (missing, named) in rows {
-        let r = missing.iter().fold(good(), |f, n| without(f, n));
-        assert_eq!(
-            fault(&file(&[r])),
-            fault_in(1, ADIFaultKind::MissingRequiredField, Some(named)),
-            "{missing:?}"
-        );
-    }
-    let empty = with(good(), "call", "");
-    assert_eq!(
-        fault(&file(&[empty])),
-        fault_in(1, ADIFaultKind::MissingRequiredField, Some("call")),
-        "an empty value is an absent field"
-    );
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn faulty_field_is_named_before_a_missing_one_and_the_earlier_record_first() {
-    let faulty_and_missing = with(without(good(), "mode"), "band", "21m");
-    assert_eq!(
-        fault(&file(&[faulty_and_missing])),
-        fault_in(1, ADIFaultKind::InvalidValue, Some("band"))
-    );
-    let two_faulty = with(with(good(), "band", "21m"), "freq", "0");
-    assert_eq!(
-        fault(&file(&[two_faulty])),
-        fault_in(1, ADIFaultKind::InvalidValue, Some("band")),
-        "the first in the order of the file"
-    );
-    let earlier = without(good(), "mode");
-    let later = with(good(), "call", "DL1_ABC");
-    assert_eq!(
-        fault(&file(&[earlier, later])),
-        fault_in(1, ADIFaultKind::MissingRequiredField, Some("mode"))
-    );
-}
-
-// Proves: TC-011-002-E
-#[test]
-fn file_is_read_in_its_forms() {
-    let g = good();
-    let expected_call = g[0].1.clone();
-    let rest = record_text(&g[1..]);
-    let forms: [(&str, Vec<u8>); 6] = [
-        ("no header", format!("{}\n", record_text(&g)).into_bytes()),
-        ("a byte order mark", {
-            let mut t = vec![0xEF, 0xBB, 0xBF];
-            t.extend(text_file(&[&record_text(&g)]));
-            t
-        }),
-        (
-            "tags in upper case with a type indicator",
-            text_file(&[
-                &format!("<CALL:{}:S>{expected_call} {rest}", expected_call.len())
-                    .replace("<eor>", "<EOR>"),
-            ]),
-        ),
-        (
-            "fields the shack log does not name, the length in characters",
-            text_file(&[&format!(
-                "<my_city:6>Zürich <app_other:1>é <app_other:1>x {}",
-                record_text(&g)
-            )]),
-        ),
-        (
-            "an empty value",
-            text_file(&[&record_text(&with(g.clone(), "gridsquare", ""))]),
-        ),
-        (
-            "white space and line breaks between fields",
-            text_file(&[&record_text(&g).replace(' ', "\r\n\t ")]),
-        ),
-    ];
-    for (what, bytes) in forms {
-        let records = taken(&bytes);
-        assert_eq!(records.len(), 2, "{what}");
-        assert_eq!(
-            records[1],
-            added_record(&g, &records[1].app_wsjtrust_contact_id),
-            "{what}"
-        );
-    }
+    assert_eq!((call(7), time(7)), ("DL7XYZ".into(), "131000".into()));
 }

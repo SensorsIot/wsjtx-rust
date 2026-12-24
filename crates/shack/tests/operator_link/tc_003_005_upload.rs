@@ -7,7 +7,9 @@ use std::thread;
 use wsjt_rust_shack::link_limits::{UPLOAD_BYTES_MAX, UPLOAD_CHUNK_BYTES};
 use wsjt_rust_shack::upload_limits::IDLE_SECONDS;
 use wsjt_rust_shack::UiAct;
-use wsjt_rust_shacklog::{ImportRefusalReason, ImportRefused, ImportResult, LogImport};
+use wsjt_rust_shacklog::{
+    ADIFault, ADIFaultKind, ImportRefusalReason, ImportRefused, ImportResult, LogImport,
+};
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct};
 
 use crate::common::base64;
@@ -60,7 +62,39 @@ fn imported(file: &[u8]) -> ActAnswer {
         added: 2,
         present: 1,
         confirmed: 0,
+        values_corrected: 1,
+        values_left_out: 1,
+        faults: vec![
+            fault(ADIFaultKind::InvalidValue, "band", Some("20m")),
+            fault(ADIFaultKind::RepeatedField, "comment", None),
+        ],
     })))
+}
+
+/// A fault of the second record of a file.
+fn fault(code: ADIFaultKind, field: &str, taken_value: Option<&str>) -> ADIFault {
+    ADIFault {
+        code,
+        record_index: 2,
+        field: field.into(),
+        call: Some("DL2XYZ".into()),
+        qso_date: Some("20261214".into()),
+        taken_value: taken_value.map(String::from),
+    }
+}
+
+/// `fault` as the link writes it: its features in snake case; an absent takenValue has no value.
+#[track_caller]
+fn assert_fault(mut json: Json, field: &str, taken_value: Option<&str>) {
+    assert_eq!(json.at(&["record_index"]).clone(), number(2));
+    assert_eq!(json.at(&["field"]).clone(), Json::text(field));
+    assert_eq!(json.at(&["call"]).clone(), Json::text("DL2XYZ"));
+    assert_eq!(json.at(&["qso_date"]).clone(), Json::text("20261214"));
+    let taken = match json.members().get("taken_value") {
+        Some(Json::Text(value)) => Some(value.clone()),
+        _ => None,
+    };
+    assert_eq!(taken.as_deref(), taken_value, "{json:?}");
 }
 
 #[track_caller]
@@ -71,6 +105,14 @@ fn assert_import_result(answer: &Answer) {
     assert_eq!(json.at(&["added"]).clone(), number(2));
     assert_eq!(json.at(&["present"]).clone(), number(1));
     assert_eq!(json.at(&["confirmed"]).clone(), number(0));
+    assert_eq!(json.at(&["values_corrected"]).clone(), number(1));
+    assert_eq!(json.at(&["values_left_out"]).clone(), number(1));
+    let Json::Array(faults) = json.at(&["faults"]).clone() else {
+        panic!("a list: {json:?}");
+    };
+    assert_eq!(faults.len(), 2, "{faults:?}");
+    assert_fault(faults[0].clone(), "band", Some("20m"));
+    assert_fault(faults[1].clone(), "comment", None);
     assert!(!json.members().contains_key("log_import"), "{json:?}");
 }
 
@@ -194,17 +236,43 @@ fn while_the_shack_log_takes_the_file_the_requests_wait() {
 // Proves: TC-003-005-N
 #[test]
 fn a_file_the_shack_log_refuses_is_answered_as_a_refusal() {
+    for (reason, code) in [
+        (ImportRefusalReason::AutoOn, "autoOn"),
+        (ImportRefusalReason::NotADIF, "notADIF"),
+        (ImportRefusalReason::CutOff, "cutOff"),
+    ] {
+        let answer = refused_as(reason);
+        assert_refused(&answer, 409, code, None);
+        assert!(!answer.json().members().contains_key("fault"), "{code}");
+    }
+}
+
+/// The answer to an upload whose file the shack log refuses for this reason.
+fn refused_as(reason: ImportRefusalReason) -> Answer {
     let link = TestLink::start();
     let file = file(10);
+    let refused = ImportRefused {
+        log_import: LogImport { file: file.clone() },
+        reason,
+    };
     link.uis
         .answer_next(ActAnswer::Item(Box::new(AnswerItem::ImportRefused(
-            ImportRefused {
-                log_import: LogImport { file: file.clone() },
-                reason: ImportRefusalReason::AutoOn,
-            },
+            refused,
         ))));
-    let answer = upload_whole(&link, &file);
-    assert_refused(&answer, 409, "autoOn", None);
+    upload_whole(&link, &file)
+}
+
+/// The refusal for a QSO that cannot be read carries its fault, which the page shows.
+// Proves: TC-003-005-N
+#[test]
+fn a_file_with_an_unreadable_qso_is_refused_with_its_fault() {
+    let unreadable = fault(ADIFaultKind::MissingRequiredField, "mode", None);
+    let answer = refused_as(ImportRefusalReason::QsoUnreadable(unreadable));
+    assert_eq!(answer.status, 409, "{answer:?}");
+    let mut json = answer.json();
+    assert_eq!(json.at(&["code"]).clone(), Json::text("qsoUnreadable"));
+    assert!(matches!(json.at(&["message"]), Json::Text(m) if !m.trim().is_empty()));
+    assert_fault(json.at(&["fault"]).clone(), "mode", None);
 }
 
 /// Another id is busy for idleSeconds after the upload's last request, and taken at it.

@@ -97,6 +97,24 @@ fn qso_of_a_file_taken_into_the_shack_log_is_worked_before_for_ranking() {
     assert_worked_before(&rank_cq(&mut ranking));
 }
 
+/// Its call in lower case and its band and date in need of a correction ('CL-010-18').
+// Proves: TC-000-009-E
+#[test]
+fn qso_whose_values_were_corrected_is_worked_before_for_ranking() {
+    let mut log = started();
+    let mut ranking = common::Bench::new();
+    let file = "a log <eoh>\n<call:6>ja2abc <qso_date:10>2026-12-13 <time_on:4>1200 \
+                <band:4>20 M <mode:3>ft8 <eor>\n";
+    let answer = log.import(file.as_bytes());
+    assert!(
+        matches!(answer.as_slice(), [support::UiItem::Result(r)]
+            if r.added == 1 && r.values_corrected == 2),
+        "{answer:?}"
+    );
+    hand_on(&mut log, &mut ranking);
+    assert_worked_before(&rank_cq(&mut ranking));
+}
+
 // Factor: qsoHeldAlready=true
 // Proves: TC-000-009-P
 #[test]
