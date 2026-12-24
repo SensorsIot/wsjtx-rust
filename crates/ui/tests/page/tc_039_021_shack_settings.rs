@@ -718,6 +718,7 @@ fn a_name_being_typed_is_not_given_when_its_own_location_is_deleted() {
     locations.remove(1);
     give_while_typing(&mut page, &locations);
     page.assert_no_post();
+    assert!(!asks_before_leaving(&mut page), "the typed text is gone");
     page.key(Key::Enter, 0);
     page.assert_no_post();
     assert_locations(&mut page, &locations);
