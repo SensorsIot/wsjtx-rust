@@ -146,6 +146,32 @@ fn the_browser_and_the_fakes_work() {
          return [got.length, s.readyState, __wsjtRust.records.sent.length]; })()",
     );
     assert_eq!(socket.text(), "[2,3,1]");
+    // A socket the page closes tells its end at once or only when the test says so, and brings what
+    // the test sends on it all the same; a closed socket does not open.
+    let closed = browser.eval(
+        "(() => { const f = __wsjtRust; const seen = []; const at = f.records.sockets.length; \
+         for (const late of [false, true]) { f.closesLate = late; \
+           const s = new f.window.WebSocket('ws://x/ws', 'wsjt-rust.v1'); \
+           s.onclose = () => seen.push('c'); s.onmessage = () => seen.push('m'); \
+           s.close(); s.close(); seen.push(s.readyState); } \
+         f.pushTo(at + 1, {v: 1}); f.closed(at + 1); \
+         for (const refused of [() => f.closed(at + 1), () => f.open(), () => f.push({v: 1})]) { \
+           try { refused(); seen.push('taken'); } catch (e) { seen.push('x'); } } \
+         f.closesLate = false; return seen.join(''); })()",
+    );
+    assert_eq!(closed, string("c32mcxxx"));
+    // Timers held back run late, each once; `newSocket` stops at the moment a socket is begun.
+    let late = browser.eval(
+        "(() => { const f = __wsjtRust; const w = f.window; const seen = []; const from = f.clock.now; \
+         w.setTimeout(() => { seen.push(f.clock.now - from); \
+           w.setTimeout(() => seen.push(f.clock.now - from), 10); }, 10); \
+         f.clock.late(50); f.clock.advance(10); \
+         w.setTimeout(() => new w.WebSocket('ws://x/ws', 'wsjt-rust.v1'), 70); \
+         w.setTimeout(() => seen.push('beyond'), 71); \
+         f.newSocket(); seen.push(f.clock.now - from); f.clock.advance(1); \
+         try { f.newSocket(); } catch (e) { seen.push('none'); } return seen.join(' '); })()",
+    );
+    assert_eq!(late, string("50 60 130 beyond none"));
     let window = browser.eval(
         "(() => { const w = __wsjtRust.browser.openWindow('B', null); const ok = w.document.body !== null; \
          w.close(); return [ok, __wsjtRust.records.windows[0].closed]; })()",
@@ -381,11 +407,12 @@ fn child_ends(test: &str, temporary: &OwnDirectory, result: &str) -> String {
     told
 }
 
-/// The processes, other than the asking PowerShell, whose command line names this text.
-fn processes_naming(text: &str) -> usize {
+/// The processes, other than the asking PowerShell, whose command line names this folder. A longer
+/// name that begins with it is another folder's.
+fn processes_naming(folder: &str) -> usize {
     let script = format!(
         "@(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and \
-         $_.CommandLine -like '*{text}*' }}).Count"
+         $_.CommandLine -match ([regex]::Escape('{folder}') + '(?![\\w.-])') }}).Count"
     );
     let output = Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
@@ -396,6 +423,29 @@ fn processes_naming(text: &str) -> usize {
         let error = String::from_utf8_lossy(&output.stderr);
         panic!("a count of processes: {count:?}, {error}")
     })
+}
+
+/// A process is found by the whole name of its folder, at the end of its argument or before a
+/// separator, and not by a shorter name that its folder's begins with.
+#[test]
+fn a_process_is_found_by_the_whole_name_of_its_folder() {
+    let shorter = format!("wsjt-rust-ui-named-{}-1", std::process::id());
+    let own = format!("{shorter}0");
+    // Each waits for its input, which ends at the latest with this test.
+    let mut processes = [format!("C:\\{own}"), format!("C:\\{own}\\Temp")].map(|argument| {
+        Command::new("findstr")
+            .arg(argument)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("a process")
+    });
+    let found = [&own, &shorter].map(|name| processes_naming(name));
+    for process in &mut processes {
+        process.kill().expect("it is killed");
+        process.wait().expect("it ends");
+    }
+    assert_eq!(found, [2, 0], "by its own name, by the shorter one");
 }
 
 /// The last step of a path, by which the processes of its browser are found.
@@ -839,6 +889,39 @@ fn edge_is_killed_in_a_child_process() {
 fn after_edge_is_killed_the_next_test_has_a_new_one() {
     let temporary = OwnDirectory::new("temp");
     child_ends("edge_is_killed_in_a_child_process", &temporary, "1 passed");
+    assert_nothing_left(&temporary);
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of after_edge_hangs_the_next_test_has_a_new_one"]
+fn edge_hangs_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let mut browser = Browser::blank(800, 600);
+    let hanging = browser.profile().to_path_buf();
+    browser.edge().hang();
+    browser.limit = Duration::from_secs(2);
+    let message = failure_of(|| browser.eval("1 + 1"));
+    assert!(message.starts_with(HELPER), "{message}");
+    assert!(!message.contains("the browser has ended"), "{message}");
+
+    // The failed test still has its turn and its Edge.
+    let mut next = Browser::blank(800, 600);
+    assert_ne!(next.profile(), hanging, "a new Edge");
+    assert_eq!(next.eval("1 + 1"), Json::Number("2".into()));
+    drop(browser);
+    assert!(!hanging.exists(), "the Edge that hangs ends with its test");
+    assert_eq!(next.eval("1 + 1"), Json::Number("2".into()), "it goes on");
+}
+
+/// A test whose Edge runs but does not answer fails as the helper; the next one passes with a new
+/// Edge. Nothing of either is left.
+#[test]
+fn after_edge_hangs_the_next_test_has_a_new_one() {
+    let temporary = OwnDirectory::new("temp");
+    child_ends("edge_hangs_in_a_child_process", &temporary, "1 passed");
     assert_nothing_left(&temporary);
 }
 

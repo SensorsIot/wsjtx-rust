@@ -19,10 +19,17 @@ fn kept() -> Kept {
     }
 }
 
+/// What the text of a file of the present form holds.
+fn present(text: &str) -> Kept {
+    let read = parse(text.as_bytes()).unwrap();
+    assert_eq!(read.earlier_form, None);
+    read.kept
+}
+
 #[test]
 fn a_rendered_file_reads_back_as_it_was() {
     let kept = kept();
-    assert_eq!(parse(render(&kept).as_bytes()).unwrap(), kept);
+    assert_eq!(present(&render(&kept)), kept);
 }
 
 #[test]
@@ -37,7 +44,7 @@ fn each_cause_of_a_failure_reads_back() {
             failure: Some(LoTWUploadFailure { cause, not_sent: 0 }),
             ..Kept::default()
         };
-        assert_eq!(parse(render(&kept).as_bytes()).unwrap(), kept);
+        assert_eq!(present(&render(&kept)), kept);
     }
 }
 
@@ -59,4 +66,22 @@ fn a_file_not_as_kept_is_none() {
         ..Kept::default()
     };
     assert!(parse(render(&twice).as_bytes()).is_none());
+}
+
+#[test]
+fn a_form_number_is_an_integer_from_1_to_the_present_one() {
+    let kept = kept();
+    let whole = render(&kept);
+    let number = "<app_wsjtrust_form_number:1>2\n";
+    assert!(whole.contains(number), "{whole}");
+    let with = |header: &str| parse(whole.replace(number, header).as_bytes());
+    let of = |value: &str| with(&format!("{}\n", field(FORM, value)));
+    for (read, earlier_form) in [(with(""), Some(1)), (of("1"), Some(1)), (of("2"), None)] {
+        let kept = kept.clone();
+        assert_eq!(read, Some(KeptInForm { kept, earlier_form }));
+    }
+    for value in ["", "0", "-1", "3", "2.0", "x", "99999999999999999999"] {
+        assert_eq!(of(value), None, "{value}");
+    }
+    assert_eq!(with(&number.repeat(2)), None, "twice");
 }
