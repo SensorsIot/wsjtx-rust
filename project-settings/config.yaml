@@ -80,7 +80,7 @@ parts:
   pcaudio: [docs/sysml/pcaudio/]
   shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, fixtures/]
   tools: [tools/]
-  workspace: [Cargo.toml, Cargo.lock]
+  workspace: [Cargo.toml, Cargo.lock, deny.toml]
   repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md, docs/user/]
 model:
   paths: [docs/sysml/, tools/sysml/architecture-oracle.json]
