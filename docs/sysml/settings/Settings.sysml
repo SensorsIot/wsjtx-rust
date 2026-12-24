@@ -183,7 +183,7 @@ package WsjtRustSettings {
         }
         attribute settingsDirectory : String[0..1] {
             doc /* The directory of the settings' files (SettingsFiles), as the small file in the
-                   program's directory names it; absent: the program's directory. The next start of
+                   dataDirectory names it; absent: the dataDirectory. The next start of
                    the program uses the directory a change names; where that holds no settings, the
                    change itself writes them there ('CL-005-02'), unless it names the missing
                    directory ('CL-005-01'). Absent, or an absolute path of a directory as the PC's
@@ -567,7 +567,7 @@ package WsjtRustSettings {
     attribute def RunDirectory {
         doc /* ('CL-005-01') */
         attribute path : String[0..1] {
-            doc /* Absent: the program's directory. */
+            doc /* Absent: the dataDirectory. */
         }
         attribute missing : Boolean;
         assert constraint missingNamed { not missing or size(path) == 1 }
@@ -1032,14 +1032,16 @@ package WsjtRustSettings {
     }
 
     attribute def SettingsFiles {
-        doc /* The files of the settings: the small file in the program's directory, which is that
+        doc /* The files of the settings: the small file in the dataDirectory, which is that
                of the SavedPart settingsDirectory and names the directory, and in the
                settingsDirectory one for each other SavedPart kept and one for audioLastNames
                ('CL-005-01').
                A file has the name of its SavedPart or audioLastNames in snake case, then ".json",
                but ".txt" for countryFile (shack_settings.json, country_file.txt).
                The file of countryFile is the text of the CountryFile as it was fetched, byte for
-               byte. Every other file is one JSON object in UTF-8 with these members:
+               byte, without a form number. Every other file is one JSON object in UTF-8 with the
+               member form_number, the present form number of the version that wrote it, and these
+               members:
                shackSettings: each value of ShackSettings that a SaveShack can name
                (SettingChange) but settingsDirectory, displaySettings whole as one member; and
                stationRecords, shackId, revision, contestKeys, workingFrequencies, webBind,
@@ -1061,19 +1063,22 @@ package WsjtRustSettings {
                after a small letter or a digit, and before the last capital of a run of capitals
                that a small letter follows (retain_qso_comment, treat73_as_cq,
                one_plus_per3000_km, ft8_ft4).
-               A member these rules do not name is passed over, in every object of every JSON file
+               These are the rules of the present form, and the present form number is 3. Form 2 is
+               the present form with the member lotw_station_location, one text or none, in place of
+               lotw_station_locations in the file of shackSettings. Form 1 is form 2 without the
+               form number. A file of an earlier form is read as 'CL-005-21' says; its
+               lotw_station_location that is not empty is the name of the LoTWStationLocation of
+               the callsign the file keeps, and is passed over while that callsign is empty.
+               A member the rules of a file's form do not name, as lotw_station_location in the
+               present form, is passed over, in every object of every JSON file
                of the settings, and is gone from the file once that file is next written.
-               One is read all the same: where the file of shackSettings has
-               lotw_station_location, a text that is not empty, and no lotw_station_locations, that
-               text is the name of the LoTWStationLocation of the callsign the file keeps; while
-               that callsign is empty it is passed over.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
                these rules give it, has one name twice in an object, or has a value of another
                kind, among them null, a number with a fraction or an exponent for an Integer or a
                number of Hz (3.0, 14074000.0) and a literal its enumeration does not have. Only a
                setting that the file of shackSettings lacks, a value of displaySettings among
                them, counts as never kept by itself ('CL-005-01'), so that an update of the
-               program that adds, drops or renames a setting leaves every other setting as kept;
+               program that adds or drops a setting leaves every other setting as kept;
                a StationRecord without its selectedStrategy has Default; an AutoKeys object
                without leave_for_calling_stations has leaveForCallingStations true, in every file
                (an operating strategy, a StationRecord's selectedStrategy, contestKeys, the
@@ -1087,16 +1092,18 @@ package WsjtRustSettings {
                it holds a value outside the rule of its definition (contestMoment), so the part
                shackSettings cannot be used ('CL-005-01').
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
-               in it, also one that cannot be used; the small file, the file of audioLastNames and
-               a part kept aside do not count.
+               in it, also one that cannot be used; the small file, the file of audioLastNames,
+               a part kept aside and a copy of a file of an earlier form do not count.
                The small file cannot be used when it cannot be read for any other reason than that
                it is not there, is not of its form or names no settingsDirectory within its rule.
                It is not kept aside: the next change of settingsDirectory takes its place, and a
                change to absent takes it away.
                A part kept aside ('CL-005-01') stays in its directory under its file's name with
                ".aside-" and the first free number from 1 before the ending
-               (shack_settings.aside-1.json). A file of another name that a keeping leaves there is
-               none of the settings' files. */
+               (shack_settings.aside-1.json). A copy of a file of an earlier form ('CL-005-21')
+               stands in the file's directory under its name with ".form-", its form number, "-" and
+               the first free number from 1 before the ending (shack_settings.form-1-1.json). A
+               file of another name that a keeping leaves there is none of the settings' files. */
         @CoderChoice { what = "the files, their names and their form"; }
         @CoderChoice { what = "when a directory holds settings"; }
         @CoderChoice { what = "a change of settingsDirectory to absent takes the small file away"; }

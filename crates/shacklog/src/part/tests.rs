@@ -30,6 +30,8 @@ struct World {
     file: RefCell<Option<Vec<u8>>>,
     /// The writes taken: whether each created the file, and what it holds.
     writes: RefCell<Vec<(bool, Kept)>>,
+    /// The form number of each write asked to keep a copy.
+    copies: RefCell<Vec<i64>>,
     selected: RefCell<Option<(Contest, String)>>,
     exit_code: Cell<Option<i32>>,
     /// What went out: QSOKept, the answers and the values told.
@@ -51,8 +53,8 @@ impl Fake {
     fn written(&self, created: bool, content: &[u8]) -> Result<(), StoreError> {
         self.answer()?;
         *self.0.file.borrow_mut() = Some(content.to_vec());
-        let kept = kept::parse(content).expect("the log file as it is kept");
-        self.0.writes.borrow_mut().push((created, kept));
+        let read = kept::parse(content).expect("the log file as it is kept");
+        self.0.writes.borrow_mut().push((created, read.kept));
         Ok(())
     }
 
@@ -68,6 +70,10 @@ impl StoreSeam for Fake {
     }
     fn create(&mut self, content: &[u8]) -> Result<(), StoreError> {
         self.written(true, content)
+    }
+    fn replace_with_copy(&mut self, content: &[u8], form: i64) -> Result<(), StoreError> {
+        self.0.copies.borrow_mut().push(form);
+        self.replace(content)
     }
     fn replace(&mut self, content: &[u8]) -> Result<(), StoreError> {
         self.written(false, content)
@@ -366,6 +372,23 @@ fn what_comes_while_the_read_waits_is_taken_after_it() {
         out(&world),
         ["adif 1", "kept id-1", "LogFileRead", "Records"]
     );
+}
+
+#[test]
+fn the_writes_of_a_file_of_an_earlier_form_ask_for_its_copy_until_one_succeeds() {
+    let world = Rc::new(World::default());
+    let text = kept::render(&Kept::default());
+    let first_form = text.replace("<app_wsjtrust_form_number:1>2\n", "");
+    assert_ne!(first_form, text);
+    *world.file.borrow_mut() = Some(first_form.into_bytes());
+    let mut log = start(&world);
+    world.answer.set(Answer::Fails);
+    log.completed_qso("A".into(), qso("id-1"));
+    world.answer.set(Answer::Takes);
+    log.completed_qso("A".into(), qso("id-2"));
+    log.completed_qso("A".into(), qso("id-3"));
+    assert_eq!(*world.copies.borrow(), [1, 1]);
+    assert_eq!(writes(&world), [(false, 1, 0, 1), (false, 2, 0, 1)]);
 }
 
 #[test]

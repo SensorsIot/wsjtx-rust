@@ -19,7 +19,9 @@ package WsjtRustShackLog {
             module = "crates/shacklog/src/lib.rs; crates/shacklog/src/adif_read.rs; "
                 + "crates/shacklog/src/cabrillo.rs; crates/shacklog/src/dates.rs; "
                 + "crates/shacklog/src/external_log.rs; crates/shacklog/src/figures.rs; "
-                + "crates/shacklog/src/import.rs; crates/shacklog/src/kept.rs; "
+                + "crates/shacklog/src/import.rs; crates/shacklog/src/import_read.rs; "
+                + "crates/shacklog/src/import_text.rs; crates/shacklog/src/import_value.rs; "
+                + "crates/shacklog/src/kept.rs; "
                 + "crates/shacklog/src/limits.rs; crates/shacklog/src/neighbours.rs; "
                 + "crates/shacklog/src/operating_system.rs; crates/shacklog/src/part.rs; "
                 + "crates/shacklog/src/port.rs; crates/shacklog/src/protocol.rs; "
@@ -152,7 +154,17 @@ package WsjtRustShackLog {
     }
 
     attribute def LogFile {
-        doc /* The names of the shack log's files in the settings' runDirectory. */
+        doc /* The names and the forms of the shack log's files in the settings' runDirectory
+               ('CL-010-23').
+               The present form number is 3. It stands in a file's header as the field
+               'app_wsjtrust_form_number'; an export carries none. Form 3 is the present form, in a
+               file for each callsign. Form 2 is the present form in the one file without a
+               callsign, for every callsign. Form 1 is form 2 without the form number.
+               A copy of a file of an earlier form ('CL-010-39') is named as SettingsFiles names one
+               (wsjt-rust-shacklog-HB9BLA.form-2-1.adi), and the file without a callsign that is
+               kept aside ('CL-010-38') as SettingsFiles names a part kept aside
+               (wsjt-rust-shacklog.aside-1.adi). Neither is a file of a callsign log or the file
+               without a callsign, so the shack log reads neither. */
         attribute fileName : String = "wsjt-rust-shacklog-<callsign>.adi" {
             doc /* The file of a callsign log: its callsign in capitals, each "/" written "_",
                    which no callsign has ('CL-010-37'). */
@@ -552,6 +564,15 @@ package WsjtRustShackLog {
             doc /* One for each callsign log that a record of the file went to, in the order of
                    the callsigns as text. */
         }
+        attribute valuesCorrected : Integer {
+            doc /* The entries of faults with a takenValue. */
+        }
+        attribute valuesLeftOut : Integer {
+            doc /* The entries of faults without a takenValue. */
+        }
+        attribute faults : ADIFault[0..*] ordered {
+            doc /* What was corrected or left out, in the order of the file. */
+        }
     }
 
     attribute def CallsignLogCount {
@@ -573,10 +594,11 @@ package WsjtRustShackLog {
             doc /* The first reason that applies, in the order of 'CL-010-18'. */
         }
         attribute fault : ADIFault[0..1] {
-            doc /* The fault of its file; absent for any other reason. */
+            doc /* The fault for which a QSO of its file cannot be read; absent for any other
+                   reason. */
         }
         assert constraint oneCause {
-            (reason == ImportRefusalReason::fileFault) == (size(fault) == 1)
+            (reason == ImportRefusalReason::qsoUnreadable) == (size(fault) == 1)
         }
         attribute callsignLogCounts : CallsignLogCount[0..*] ordered {
             doc /* The callsign logs written before the write error, which keep what the import did
@@ -591,7 +613,9 @@ package WsjtRustShackLog {
         doc /* Why a LogImport was refused ('CL-010-18'). */
         enum shackClosing { doc /* It came after ShackEnds. */ }
         enum autoOn { doc /* Auto is on at a station ('CL-119-09'). */ }
-        enum fileFault { doc /* Its file has a fault. */ }
+        enum notADIF { doc /* Its file has neither an "<eoh>" nor an "<eor>". */ }
+        enum cutOff { doc /* Its file has a QSO or a tag without its end. */ }
+        enum qsoUnreadable { doc /* What defines a QSO of its file cannot be read. */ }
         enum noCallsign {
             doc /* The run has no present callsign log, and a record of the file names no
                    callsign. */
@@ -601,34 +625,40 @@ package WsjtRustShackLog {
 
     enum def ADIFaultKind {
         doc /* The kind of a fault of a file of a log import ('CL-010-18'). */
-        enum malformed;
-        enum lengthMismatch;
-        enum unsupportedCharacter;
-        enum fieldTooLong;
-        enum missingRequiredField;
-        enum invalidValue;
+        enum malformed { doc /* The value's tag names its field but is no field's tag. */ }
+        enum lengthMismatch { doc /* The length of the value's tag fits by no count. */ }
+        enum unsupportedCharacter { doc /* The value has a control character. */ }
+        enum fieldTooLong {
+            doc /* The value is longer than LogLimits::fieldCharactersMax. */
+        }
+        enum missingRequiredField {
+            doc /* The record has no value of call, 'qso_date', 'time_on' or mode. */
+        }
+        enum invalidValue { doc /* The value is outside the limits for a file. */ }
+        enum repeatedField { doc /* The record has another value of the field. */ }
     }
 
     attribute def ADIFault {
-        doc /* The fault for which a log import is refused whole. */
+        doc /* A fault of a file of a log import ('CL-010-18'): one it corrected, one for which it
+               left out a value, or the one for which it was refused. */
         attribute code : ADIFaultKind;
-        attribute recordIndex : Integer[0..1] {
-            doc /* The place at which it was found: 0 for the header, a missing <eoh> among them;
-                   the records counted from 1 in the order of the file; a missing <eor> at the
-                   record that lacks it; a fault after the <eoh> or after the <eor> of a record,
-                   before the next tag, at the number the next record would have, also after the
-                   last; absent for bytes that are not UTF-8. */
+        attribute recordIndex : Integer {
+            doc /* The number of the record in the file, counted from 1. */
         }
-        attribute field : String[0..1] {
-            doc /* The name of the field in lower case, present only for a fault of one field: a
-                   fault of its value (lengthMismatch for text after it, fieldTooLong,
-                   unsupportedCharacter, invalidValue), its length beyond the end of the file
-                   (lengthMismatch), the field twice (malformed), and the missing field
-                   (missingRequiredField). Absent for every other fault: bytes that are not
-                   UTF-8, a control character outside a value, a broken tag, a field name longer
-                   than the shack log takes, a missing <eoh> or <eor>, an <eoh> after the header,
-                   an <eor> without a field before it, text other than white space after an <eoh>
-                   or an <eor>. */
+        attribute field : String {
+            doc /* The name of the field in lower case, as ShackLogRecord names it. */
+        }
+        attribute call : String[0..1] {
+            doc /* The record's call as read; where it cannot be read, the first value the file
+                   gives of it. At most its first 32 characters; absent when the file gives none.
+                   */
+        }
+        attribute qsoDate : String[0..1] {
+            doc /* The record's 'qso_date', chosen and cut as call is. */
+        }
+        attribute takenValue : String[0..1] {
+            doc /* The value taken after the correction; absent when the value was left out and in
+                   a refusal. */
         }
     }
 }

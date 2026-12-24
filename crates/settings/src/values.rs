@@ -325,7 +325,7 @@ pub enum SavedPart {
 /// WsjtRustSettings::RunDirectory ('CL-005-01').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RunDirectory {
-    /// path; absent: the program's directory.
+    /// path; absent: the dataDirectory.
     pub path: Option<String>,
     /// missing.
     pub missing: bool,

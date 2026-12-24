@@ -100,7 +100,7 @@ fn the_traffic_log_counts_the_bytes_that_are_there_and_moves_at_its_size() {
     let there = usize::try_from(link_traffic_log::ROTATE_BYTES).unwrap() - 8;
     fs::write(&file, vec![b'x'; there]).unwrap();
 
-    let log = ProgramDirectoryLog::new(folder.0.clone());
+    let log = TrafficLogFolder::new(folder.0.clone());
     log.write("abc".to_owned());
     log.write("def".to_owned());
     log.write("ghi".to_owned());
@@ -115,7 +115,7 @@ fn the_traffic_log_counts_the_bytes_that_are_there_and_moves_at_its_size() {
 #[test]
 fn a_traffic_log_without_its_folder_loses_its_lines_only() {
     let folder = Folder::new();
-    let log = ProgramDirectoryLog::new(folder.0.join("missing"));
+    let log = TrafficLogFolder::new(folder.0.join("missing"));
     log.write("abc".to_owned());
     drop(log);
     assert!(!folder.0.join("missing").exists());
@@ -146,5 +146,13 @@ fn the_read_error_names_the_file() {
     assert_eq!(
         read_error_text(Path::new(r"C:\log\wsjt-rust_log.adi")),
         r"Log file read error · C:\log\wsjt-rust_log.adi"
+    );
+}
+
+#[test]
+fn a_data_folder_not_ready_is_told_with_its_path() {
+    assert_eq!(
+        not_ready_text(Path::new(r"C:\data\wanted_list.json")),
+        r"Data folder not ready · C:\data\wanted_list.json"
     );
 }

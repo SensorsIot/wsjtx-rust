@@ -163,6 +163,12 @@ pub struct ImportResult {
     pub present: usize,
     /// confirmed.
     pub confirmed: usize,
+    /// valuesCorrected: the entries of faults with a takenValue.
+    pub values_corrected: usize,
+    /// valuesLeftOut: the entries of faults without a takenValue.
+    pub values_left_out: usize,
+    /// faults: what was corrected or left out, in the order of the file.
+    pub faults: Vec<ADIFault>,
 }
 
 /// WsjtRustShackLog::ImportRefused.
@@ -170,8 +176,8 @@ pub struct ImportResult {
 pub struct ImportRefused {
     /// logImport: the request answered.
     pub log_import: LogImport,
-    /// reason, with ImportRefused::fault inside ImportRefusalReason::FileFault, the only reason
-    /// that has one.
+    /// reason, with ImportRefused::fault inside ImportRefusalReason::QsoUnreadable, the only
+    /// reason that has one.
     pub reason: ImportRefusalReason,
 }
 
@@ -182,8 +188,12 @@ pub enum ImportRefusalReason {
     ShackClosing,
     /// autoOn.
     AutoOn,
-    /// fileFault.
-    FileFault(ADIFault),
+    /// notADIF: the file has neither an `<eoh>` nor an `<eor>`.
+    NotADIF,
+    /// cutOff: the file has a QSO or a tag without its end.
+    CutOff,
+    /// qsoUnreadable: what defines a QSO of the file cannot be read.
+    QsoUnreadable(ADIFault),
     /// writeError.
     WriteError,
 }
@@ -193,13 +203,18 @@ pub enum ImportRefusalReason {
 pub struct ADIFault {
     /// code.
     pub code: ADIFaultKind,
-    /// recordIndex: 0 for the header, a missing `<eoh>` among them; the records from 1 in the
-    /// order of the file, a missing `<eor>` at the record that lacks it; a fault after an
-    /// `<eoh>` or an `<eor>`, before the next tag, at the number the next record would have;
-    /// absent for bytes that are not UTF-8.
-    pub record_index: Option<usize>,
-    /// field: in lower case; absent when none is meant.
-    pub field: Option<String>,
+    /// recordIndex: the number of the record in the file, counted from 1.
+    pub record_index: usize,
+    /// field: its name in lower case, as ShackLogRecord names it.
+    pub field: String,
+    /// call: the record's call as read, else the first value the file gives of it, at most 32
+    /// characters.
+    pub call: Option<String>,
+    /// qsoDate: the record's 'qso_date', chosen and cut as call is.
+    pub qso_date: Option<String>,
+    /// takenValue: the value taken after the correction; absent when the value was left out and in
+    /// a refusal.
+    pub taken_value: Option<String>,
 }
 
 /// WsjtRustShackLog::ADIFaultKind.
@@ -217,6 +232,8 @@ pub enum ADIFaultKind {
     MissingRequiredField,
     /// invalidValue.
     InvalidValue,
+    /// repeatedField.
+    RepeatedField,
 }
 
 /// The attributes the shack log owns and its readers read: their changes go out through

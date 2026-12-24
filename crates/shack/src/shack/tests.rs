@@ -104,9 +104,12 @@ impl PcSessionSeam for Fake {
     }
 }
 
-impl ReadErrorSeam for Fake {
+impl StartErrorSeam for Fake {
     fn log_file_read_error(&mut self, log_file: &Path) {
         self.told(format!("read error {}", log_file.display()));
+    }
+    fn data_folder_not_ready(&mut self, path: &Path) {
+        self.told(format!("not ready {}", path.display()));
     }
 }
 
@@ -128,7 +131,7 @@ fn shack(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
         shack_log: fake(),
         other_shack: fake(),
         pc_session: fake(),
-        read_error: fake(),
+        start_error: fake(),
         passed_time: Box::new(FakeTime(Arc::clone(&time))),
     });
     (shack, time)
@@ -201,6 +204,20 @@ fn a_start_ended_at_once_starts_no_station() {
     assert!(shack.run().is_empty());
     assert_eq!(shack.life(), ShackLife::Ended);
     assert_eq!(*parts.told.borrow(), ["released"]);
+}
+
+#[test]
+fn a_data_directory_not_ready_is_told_once_and_ends_the_start() {
+    let parts = Rc::new(Parts::default());
+    let (mut shack, _) = shack(&parts);
+    shack.data_directory_not_ready(Path::new("data"));
+    shack.data_directory_not_ready(Path::new("data"));
+    assert_eq!(shack.life(), ShackLife::Ended);
+    assert_eq!(
+        shack.start_refusal(),
+        Some(ShackStartRefusal::DataDirectoryNotReady)
+    );
+    assert_eq!(*parts.told.borrow(), ["not ready data", "released"]);
 }
 
 #[test]
