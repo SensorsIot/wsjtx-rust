@@ -1411,7 +1411,7 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         flex_register_port: v.flex_register_port,
         udp_targets: v.udp_targets.clone(),
         tqsl_path: v.tqsl_path.clone(),
-        lotw_station_location: v.lotw_station_location.clone(),
+        lotw_station_locations: v.lotw_station_locations.clone(),
         web_bind: v.web_bind.clone(),
         web_origin: v.web_origin.clone(),
     }

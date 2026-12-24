@@ -260,8 +260,8 @@ impl wsjt_rust_shacklog::SettingsSeam for RealSettingsPort {
     fn tqsl_path(&self) -> Option<String> {
         self.0.values(|v| v.tqsl_path.clone())
     }
-    fn lotw_station_location(&self) -> Option<String> {
-        self.0.values(|v| v.lotw_station_location.clone())
+    fn lotw_station_locations(&self) -> Vec<st::LoTWStationLocation> {
+        self.0.values(|v| v.lotw_station_locations.clone())
     }
     fn selected_contest(&self) -> Option<st::Contest> {
         self.0.values(|v| v.selected_contest.clone())

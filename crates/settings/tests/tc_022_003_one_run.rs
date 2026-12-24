@@ -142,7 +142,6 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
         &v.flex_radio_address,
         &v.flex_discovery_address,
         &v.tqsl_path,
-        &v.lotw_station_location,
         &v.web_origin,
         &v.contest_selected_at,
     ];
@@ -152,6 +151,7 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
     assert!(
         v.station_records.is_empty() && v.station_ui_places.is_empty() && v.cq_words.is_empty()
     );
+    assert_eq!(v.lotw_station_locations, []);
     assert!(
         v.kept_tx_levels.is_empty() && v.kept_tune_levels.is_empty() && v.kept_tx_powers.is_empty()
     );
