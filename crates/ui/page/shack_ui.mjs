@@ -492,6 +492,8 @@ export function buildShackUI(place, act, now) {
     let asked = null;
     /** Whether a field has refused its text itself since it was left. */
     let isOwnRefused = false;
+    /** The editor of the tab strategies, once that has been opened; it keeps its edit on every tab. */
+    let editor = null;
     for (const [name, title] of SECTIONS) {
       const control = button(document, title, `Shows ${title}.`, { role: "tab", "data-control": "section", "data-choice": name }, () => open(name, true));
       buttons.set(name, control);
@@ -694,7 +696,7 @@ export function buildShackUI(place, act, now) {
           setting("reception_reports_sent", "Enable PSK Reporter Spotting", "check"),
         ],
         strategies: () => {
-          const editor = buildEditor(change);
+          editor = buildEditor(change);
           fields.push(() => editor.show(isStale("operating_strategies", "contests")));
           return [el("p", { text: "The operating strategies and the contests' keys; saving one selects nothing." }), editor.element];
         },
@@ -1142,6 +1144,7 @@ export function buildShackUI(place, act, now) {
       ask(ui, "settings_tab", { section: null });
     };
     const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [lineText, nav, place]);
+    handle.element.wsjtRustIsEdited = () => editor?.isEdited() === true;
     handle.open = open;
     handle.show = showValues;
     /** The answer to a change has come. */
@@ -1365,6 +1368,8 @@ export function buildShackUI(place, act, now) {
     choose({ kind: "strategy", key: "Default", draft: null });
     return {
       element,
+      /** Whether it holds an edit that is not saved. */
+      isEdited: () => isEdited,
       show(isStale) {
         setMark(list, "data-stale", isStale);
         showList();

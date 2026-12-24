@@ -246,9 +246,11 @@ export function keepField(input, own, give) {
   return show;
 }
 
-/** Whether a text typed in a field of an open overlay has not been given yet. */
+/** Whether a change typed in an open overlay has not been given yet: a text in a field of keepField,
+ * or an edit the overlay keeps, as its `wsjtRustIsEdited` says. */
 export function hasTyped(document) {
-  return [...document.querySelectorAll("[data-overlay] input")].some((input) => input.wsjtRustTyped === true);
+  const isTyped = (overlay) => [...overlay.querySelectorAll("input")].some((input) => input.wsjtRustTyped === true);
+  return [...document.querySelectorAll("[data-overlay]")].some((overlay) => overlay.wsjtRustIsEdited?.() || isTyped(overlay));
 }
 
 /** Counts the operator's presses, of the pointer and of a key: what follows from one press has its
