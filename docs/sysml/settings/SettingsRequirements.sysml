@@ -543,7 +543,8 @@ package WsjtRustSettingsRequirements {
              answered; until then the kept settings are those before. A change during which the run
              ends is complete, and the next start finds the settings as it leaves them, or it is
              unfinished. A change that fails while one of its files cannot be put back at once is
-             unfinished too.
+             unfinished too; any other that fails takes its own new files away and leaves nothing
+             of its own aside.
              An unfinished change whose record stands in the dataDirectory ('CL-005-19') counts as
              not made, in its run and at every later start, in each directory in which its files
              stand, also while a file there is held by another program and cannot be put back yet;
@@ -554,16 +555,16 @@ package WsjtRustSettingsRequirements {
              But a file that stands in its place with other content than the change wrote there,
              byte for byte, or where the change wrote none, is not the change's: in every
              directory, and for every file of the settings, it counts as it stands, and putting
-             back neither removes nor overwrites it, at any time. While the file there cannot be
-             read, the change counts as not made as ever, and the file is neither removed nor
-             overwritten until it can be read. Where a file could not be read at the start and
+             back leaves it as it is. Where the record does not say what the change wrote, the
+             file is the change's. While it cannot be read, the change counts as not made as ever,
+             and nothing removes or overwrites it. Where a file could not be read at the start and
              proves, once it can be read in that run, not to be the unfinished change's, the next
              change of its part first keeps it aside, the small file too, as a part that could not
-             be used ('CL-005-01'). A part the unfinished change kept aside ('CL-005-01') goes
-             only once its file is as it was before the change.
-             Where the record does not say what the change wrote, as that of an earlier version,
-             its files are put back as ever, but a file this takes out of its place is kept aside
-             under the name SettingsFiles gives, not deleted.
+             be used ('CL-005-01').
+             Putting back deletes no content of a SavedPart's file, the small file among them:
+             what it takes out of its place, and what stood there before the change where a file
+             with yet other content stays, is kept aside under the name SettingsFiles gives. Of
+             audioLastNames nothing is kept aside ('CL-044-07').
              A change of an earlier version whose record is not taken over ('CL-005-20') is unknown
              to the program, and its files count as they stand. With a missing directory 'CL-005-01'
              holds unchanged. A record that can be read and is not of its form names no file.
@@ -787,9 +788,9 @@ package WsjtRustSettingsRequirements {
                        part and the next start; its run: answer noneGiven. */
             }
             enum fileOfUnfinishedCreate {
-                doc /* Only the file an unfinished CreateSettings wrote: the question is open. The
-                       settings then created are still there after a change of another part and the
-                       next start; its run: answer created. */
+                doc /* Only the file an unfinished CreateSettings wrote: the question is open. That
+                       file is kept aside, and the settings then created are still there after a
+                       change of another part and the next start; its run: answer created. */
             }
             enum nothingAfterUnfinishedCreate {
                 doc /* Nothing, after an unfinished CreateSettings: the question is open. The files
@@ -820,6 +821,13 @@ package WsjtRustSettingsRequirements {
             enum otherDirectory {
                 doc /* settingsDirectory alone is kept, and questionDirectory is the directory
                        named; the next start takes its settings. */
+            }
+            enum otherDirectoryAfterUnfinishedChange {
+                doc /* The directory named holds, after an unfinished change of settingsDirectory to
+                       it, two files the operator put there: a file of shackSettings with other
+                       content than that change wrote, and a file of wantedList with the content it
+                       wrote. The next start takes the shackSettings; the wanted list counts as
+                       never kept, and putting back keeps its file aside. */
             }
             enum smallFileFails {
                 doc /* Another directory is named and settingsDirectory cannot be kept: the change
