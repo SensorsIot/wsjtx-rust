@@ -62,7 +62,8 @@ pub struct SettingsSeams {
 pub struct ShackSettings {
     seams: SettingsSeams,
     store: Store,
-    /// The directory the settings are kept in during this run; absent: the program's.
+    /// The directory the settings are kept in during this run; absent: the
+    /// dataDirectory.
     directory: Option<String>,
     /// `directory` did not exist or could not be read at the start: nothing is kept there
     /// during this run ('CL-005-01').

@@ -3,3 +3,6 @@
 *.rs text eol=lf
 *.toml text eol=lf
 crates/settings/data/cty.dat text eol=lf
+# The files of each form number stay as the version that wrote them wrote them.
+crates/settings/tests/forms/** -text
+crates/shacklog/tests/forms/** -text

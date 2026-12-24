@@ -8,8 +8,10 @@
 //!   gives it, and no keyOverLink, as the model's link reports while CL-013-09 is NotStated, so
 //!   nothing transmits on it. It proves the stations, not the FlexRadio's link. A tuning its slice
 //!   does not take ends with readbackMismatch ('CL-013-07').
-//! - The settings are the product's files in the test's program directory. Only the listener's
+//! - The settings are the product's files in the test's dataDirectory. Only the listener's
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
+//! - The dataDirectory and the program's directory are folders of the test: no test reaches the
+//!   user's own.
 //! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
 //!   the downloads never answer with content.
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
@@ -62,9 +64,10 @@ use wsjt_rust_settings::{
     StationLetter, StationRecord, StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_shack::{
-    AppWindowSeam, OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPcSession,
-    PcSessionSeam, ProgramSeams, ReadErrorSeam, ShackLife, ShackProgram, ShackStartRefusal,
-    ShackThread, StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
+    AppWindowSeam, FileMoveSeam, OperatingSystemAppWindow, OperatingSystemFileMove,
+    OperatingSystemOtherShack, OperatingSystemPcSession, PcSessionSeam, ProgramSeams, ShackLife,
+    ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam, StartProgramSeam, ThreadPaceSeam,
+    UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacklog::{
     LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
@@ -141,6 +144,9 @@ pub enum Happened {
     OutputClosed(String),
     PcReleased,
     ReadError(PathBuf),
+    DataFolderNotReady(PathBuf),
+    /// The program ended in the middle of a taking over ('FileMoves::ProgramEnds').
+    ProgramEndsInMiddle,
     AppWindow(String),
     /// A program of the PC started, with its arguments.
     ProgramStarted(String, Vec<String>),
@@ -1319,11 +1325,77 @@ impl SessionWindow {
     }
 }
 
-struct TestReadError(Record);
+struct TestStartError(Record);
 
-impl ReadErrorSeam for TestReadError {
+impl StartErrorSeam for TestStartError {
     fn log_file_read_error(&mut self, log_file: &Path) {
         self.0.push(Happened::ReadError(log_file.to_owned()));
+    }
+
+    fn data_folder_not_ready(&mut self, path: &Path) {
+        self.0.push(Happened::DataFolderNotReady(path.to_owned()));
+    }
+}
+
+/// What becomes of the moves of a taking over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FileMoves {
+    /// Each is made as the PC makes it.
+    #[default]
+    Made,
+    /// The first `after` are made, then the next one of a file whose loss is a failure ('CL-005-20':
+    /// none of the link byte log) fails; the moves back are made.
+    OneFails { after: usize },
+    /// The first `after` are made, then every one fails, the moves back too.
+    AllFail { after: usize },
+    /// The program ends in the middle, once the first `after` are made.
+    ProgramEnds { after: usize },
+}
+
+/// The moves of the PC, with the end the test gives them. The program that ends is a panic of its
+/// thread: nothing of it runs, and its files stand as it left them.
+pub struct TestFileMove {
+    moves: FileMoves,
+    record: Record,
+    asked: usize,
+    failed: bool,
+}
+
+impl TestFileMove {
+    pub fn new(moves: FileMoves, record: Record) -> Self {
+        TestFileMove {
+            moves,
+            record,
+            asked: 0,
+            failed: false,
+        }
+    }
+}
+
+fn is_link_log(file: &Path) -> bool {
+    let name = file.file_name().and_then(|n| n.to_str());
+    name.is_some_and(|name| name.starts_with("link-traffic."))
+}
+
+impl FileMoveSeam for TestFileMove {
+    fn move_file(&mut self, from: &Path, to: &Path) -> io::Result<()> {
+        let asked = self.asked;
+        self.asked += 1;
+        let failed = Err(io::ErrorKind::PermissionDenied.into());
+        match self.moves {
+            FileMoves::OneFails { after }
+                if asked >= after && !self.failed && !is_link_log(from) =>
+            {
+                self.failed = true;
+                failed
+            }
+            FileMoves::AllFail { after } if asked >= after => failed,
+            FileMoves::ProgramEnds { after } if asked >= after => {
+                self.record.push(Happened::ProgramEndsInMiddle);
+                panic!("the program of the test ends in the middle of the taking over")
+            }
+            _ => OperatingSystemFileMove.move_file(from, to),
+        }
     }
 }
 
@@ -1442,13 +1514,17 @@ impl UdpOpening for NoUdpOpening {
 #[derive(Clone)]
 pub struct TestTqsl {
     pub ends: Arc<AtomicBool>,
+    /// The file each upload gave TQSL, its last argument.
+    pub given: Arc<Mutex<Vec<PathBuf>>>,
     record: Record,
 }
 
 struct TqslRun(TestTqsl);
 
 impl TqslSeam for TestTqsl {
-    fn start(&mut self, _command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
+    fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
+        let file = command.arguments.last().expect("the file for TQSL");
+        lock(&self.given).push(file.into());
         self.record.push(Happened::TqslStarted);
         Ok(Box::new(TqslRun(self.clone())))
     }
@@ -1514,7 +1590,7 @@ pub fn bound_tcp(address: Ipv4Addr, port: u16) -> io::Result<Socket> {
     Ok(socket)
 }
 
-/// The settings a test begins with, where the program's directory holds none: those of the first
+/// The settings a test begins with, where the dataDirectory holds none: those of the first
 /// start, with our callsign, the test's AudioEndpoints and nothing that reaches the network.
 pub fn first_settings(web_bind: String) -> KeptShackSettings {
     let frequency = |operating_mode, band: &str, hz| WorkingFrequency {
@@ -1611,9 +1687,9 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
     }
 }
 
-/// The product's settings files in the program's directory. A read of shackSettings has the
-/// test's listener port; where the directory holds none, the settings of `first_settings`. A
-/// keeping's end waits while the test holds it, and `ends_held` counts each end that waited so.
+/// The product's settings files in the dataDirectory. A read of shackSettings has the
+/// test's listener port; where the directory holds none, or none that can be used, the settings of
+/// `first_settings`, so that no test listens on the product's own port. A keeping's end waits while the test holds it, and `ends_held` counts each end that waited so.
 pub struct TestStorage {
     files: FileStorage,
     web_bind: String,
@@ -1644,7 +1720,7 @@ impl Keepings {
 impl TestStorage {
     /// `web_bind`: the listener's address the test gives; none, a free port of the loopback.
     pub fn new(
-        program_directory: PathBuf,
+        data_directory: PathBuf,
         ends: Sender<(KeepingId, KeepOutcome)>,
         hold: Arc<AtomicBool>,
         ends_held: Arc<AtomicUsize>,
@@ -1669,7 +1745,7 @@ impl TestStorage {
             }
         });
         TestStorage {
-            files: FileStorage::new(program_directory, own),
+            files: FileStorage::new(data_directory, own),
             web_bind: web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port())),
             hold,
             keepings,
@@ -1696,7 +1772,7 @@ impl StorageSeam for TestStorage {
                 kept.web_bind = self.web_bind.clone();
                 KeptRead::Read(KeptPart::ShackSettings(kept))
             }
-            KeptRead::Absent => {
+            KeptRead::Absent | KeptRead::Unreadable => {
                 let first = first_settings(self.web_bind.clone());
                 KeptRead::Read(KeptPart::ShackSettings(Box::new(first)))
             }
@@ -1712,19 +1788,20 @@ impl StorageSeam for TestStorage {
 
 /// What the product's settings files in the directory hold of shackSettings, read as the product
 /// reads them; none where the directory holds none.
-pub fn kept_settings(program_directory: &Path) -> Option<KeptShackSettings> {
+pub fn kept_settings(directory: &Path) -> Option<KeptShackSettings> {
     let (ends, _) = mpsc::channel();
-    let files = FileStorage::new(program_directory.to_owned(), ends);
+    let files = FileStorage::new(directory.to_owned(), ends);
     match files.read(None, KeptPartKind::ShackSettings) {
         KeptRead::Read(KeptPart::ShackSettings(kept)) => Some(*kept),
         _ => None,
     }
 }
 
-/// Puts the settings into the program's directory before a start, as the product keeps them.
-pub fn put_settings(program_directory: &Path, kept: KeptShackSettings) {
+/// Puts the settings into the directory before a start, as the product keeps them.
+pub fn put_settings(directory: &Path, kept: KeptShackSettings) {
+    std::fs::create_dir_all(directory).expect("the directory of the settings");
     let (ends, done) = mpsc::channel();
-    let mut files = FileStorage::new(program_directory.to_owned(), ends);
+    let mut files = FileStorage::new(directory.to_owned(), ends);
     let step = KeepStep::Parts {
         directory: None,
         set_aside: Vec::new(),
@@ -1737,8 +1814,8 @@ pub fn put_settings(program_directory: &Path, kept: KeptShackSettings) {
 }
 
 /// The record of the letter in the settings the directory holds.
-pub fn kept_record(program_directory: &Path, letter: &str) -> Option<StationRecord> {
-    let kept = kept_settings(program_directory)?;
+pub fn kept_record(directory: &Path, letter: &str) -> Option<StationRecord> {
+    let kept = kept_settings(directory)?;
     kept.station_records
         .into_iter()
         .find(|r| r.station_letter == letter)
@@ -1760,7 +1837,12 @@ pub enum RadioSetup {
 /// second start meets the first's files.
 pub struct Start {
     pub radio: RadioSetup,
+    /// Not made by the test: the shack creates it.
+    pub data_directory: PathBuf,
+    /// Where the files of an earlier version stand.
     pub program_directory: PathBuf,
+    /// What becomes of the moves of a taking over.
+    pub file_moves: FileMoves,
     /// The file by which a shack claims the PC.
     pub lock_file: PathBuf,
     /// The threads held from the program's first moment, until the test releases them.
@@ -1778,7 +1860,8 @@ pub struct Start {
 }
 
 impl Start {
-    /// The program's directory `program` and the lock file in the test's folder.
+    /// The dataDirectory `data`, the program's directory `program` and the lock file in the test's
+    /// folder.
     pub fn in_folder(folder: &TestFolder, radio: RadioSetup) -> Start {
         Self::in_folder_at(folder.path(), radio)
     }
@@ -1788,7 +1871,9 @@ impl Start {
         std::fs::create_dir_all(&program_directory).expect("the program's directory");
         Start {
             radio,
+            data_directory: folder.join("data"),
             program_directory,
+            file_moves: FileMoves::Made,
             lock_file: folder.join("shack.lock"),
             hold_at_start: Vec::new(),
             web_bind: None,
@@ -1845,7 +1930,7 @@ pub struct TestProgram {
     keepings: Arc<Keepings>,
     pub standard_output: Text,
     pub standard_error: Text,
-    pub program_directory: PathBuf,
+    pub data_directory: PathBuf,
     pub radio: RadioSetup,
     shown: Arc<Mutex<Shown>>,
     _follow: Option<Sender<()>>,
@@ -1904,6 +1989,7 @@ impl TestProgram {
         };
         let tqsl = TestTqsl {
             ends: Arc::default(),
+            given: Arc::default(),
             record: record.clone(),
         };
         let window: Arc<Mutex<Option<SessionWindow>>> = Arc::default();
@@ -1912,7 +1998,9 @@ impl TestProgram {
         let keepings: Arc<Keepings> = Arc::default();
         let standard_output = Text::default();
         let standard_error = Text::default();
-        let directory = start.program_directory.clone();
+        let directory = start.data_directory.clone();
+        let program_directory = start.program_directory.clone();
+        let file_moves = start.file_moves;
         let lock_file = start.lock_file.clone();
         for &thread in &start.hold_at_start {
             pace.hold(thread);
@@ -1924,6 +2012,7 @@ impl TestProgram {
             let ends_held = storage_ends_held.clone();
             let counted = keepings.clone();
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
+            let moves_record = record.clone();
             let storage_directory = directory.clone();
             let web_bind = start.web_bind.clone();
             let (tls_cert, tls_key) = match start.tls.clone() {
@@ -1933,7 +2022,9 @@ impl TestProgram {
             let edge_missing = start.edge_missing;
             let (product_session, made) = (start.product_session, window.clone());
             ProgramSeams {
-                program_directory: directory.clone(),
+                data_directory: directory.clone(),
+                program_directory,
+                file_move: Box::new(move || Box::new(TestFileMove::new(file_moves, moves_record))),
                 tls_cert,
                 tls_key,
                 standard_output: Box::new(standard_output.clone()),
@@ -1951,7 +2042,7 @@ impl TestProgram {
                     let test = session;
                     Box::new(ProductSession { product, test })
                 }),
-                read_error: Box::new(move || Box::new(TestReadError(r1))),
+                start_error: Box::new(move || Box::new(TestStartError(r1))),
                 app_window: Box::new(move || -> Box<dyn AppWindowSeam> {
                     match edge_missing {
                         None => Box::new(TestAppWindow(r2)),
@@ -2026,7 +2117,7 @@ impl TestProgram {
             keepings,
             standard_output,
             standard_error,
-            program_directory: directory,
+            data_directory: directory,
             radio: start.radio,
             shown,
             _follow: Some(stop),
@@ -2410,7 +2501,7 @@ impl TestProgram {
     /// hold the band of each active station, the directory keeps those bands, and the revision
     /// shown is the one kept.
     pub fn wait_tx_levels_kept(&self) {
-        let directory = self.program_directory.clone();
+        let directory = self.data_directory.clone();
         self.run_until("the txLevels of the stations' bands kept", |p| {
             let shown: BTreeSet<String> = match p.shack_value(ShackValueName::TxLevels) {
                 Some(ShackValue::TxLevels(levels)) => levels.into_iter().map(|l| l.band).collect(),
@@ -2441,7 +2532,7 @@ impl TestProgram {
     pub fn settings_kept(&self) -> KeptShackSettings {
         let mut found = None;
         self.run_until("the settings files readable", |p| {
-            found = kept_settings(&p.program_directory);
+            found = kept_settings(&p.data_directory);
             found.is_some()
         });
         found.expect("the settings read")
@@ -2452,7 +2543,7 @@ impl TestProgram {
     pub fn record_kept(&self, letter: &str) -> Option<StationRecord> {
         let mut found = None;
         self.run_until("the settings files at rest", |p| {
-            let read = || kept_record(&p.program_directory, letter);
+            let read = || kept_record(&p.data_directory, letter);
             found = p.keepings.read_between(read);
             found.is_some()
         });
@@ -2966,23 +3057,25 @@ pub struct OnThePc {
 
 /// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
 /// `hamlib` and written down, and the list of serial ports that holds COM4 alone. Nothing reaches
-/// the network, and the settings are the product's files in the program's directory, which the
-/// test fills before.
+/// the network, and the settings are the product's files in the dataDirectory, which the test
+/// fills before; the program's directory is an empty folder beside it.
 pub fn on_the_pc(
-    program_directory: PathBuf,
+    data_directory: PathBuf,
     lock_file: PathBuf,
     hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
 ) -> OnThePc {
-    on_the_pc_at(COM4, program_directory, lock_file, hamlib)
+    on_the_pc_at(COM4, data_directory, lock_file, hamlib)
 }
 
 /// `on_the_pc` with the list of serial ports holding `port` alone, the one port Hamlib may open.
 pub fn on_the_pc_at(
     port: &str,
-    program_directory: PathBuf,
+    data_directory: PathBuf,
     lock_file: PathBuf,
     hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
 ) -> OnThePc {
+    let program_directory = data_directory.with_file_name("program");
+    std::fs::create_dir_all(&program_directory).expect("the program's directory");
     let record = Record::default();
     let hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>> = Arc::default();
     let standard_output = Text::default();
@@ -2993,15 +3086,18 @@ pub fn on_the_pc_at(
     };
     let tqsl = TestTqsl {
         ends: Arc::default(),
+        given: Arc::default(),
         record: record.clone(),
     };
     let pc_session_ends = Arc::clone(&session.ends);
     let (r1, r2, r3) = (record.clone(), record.clone(), record);
     let ends = Arc::clone(&hamlib_ends);
-    let storage_directory = program_directory.clone();
+    let storage_directory = data_directory.clone();
     let (port, hamlib_port) = (port.to_owned(), port.to_owned());
     let seams = ProgramSeams {
+        data_directory,
         program_directory,
+        file_move: Box::new(|| Box::new(OperatingSystemFileMove)),
         tls_cert: None,
         tls_key: None,
         standard_output: Box::new(standard_output.clone()),
@@ -3011,7 +3107,7 @@ pub fn on_the_pc_at(
         thread_pace: Arc::new(TestPace::default()),
         other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
         pc_session: Box::new(move || Box::new(session)),
-        read_error: Box::new(move || Box::new(TestReadError(r1))),
+        start_error: Box::new(move || Box::new(TestStartError(r1))),
         app_window: Box::new(move || Box::new(TestAppWindow(r2))),
         settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
         settings_storage: Box::new(move |ends| Box::new(FileStorage::new(storage_directory, ends))),
@@ -3069,9 +3165,9 @@ pub fn save_anew_on_the_pc(
     }
 }
 
-/// The path of the shack log's file in the program's directory.
-pub fn log_file(program_directory: &Path) -> PathBuf {
-    LogFolder::new(program_directory.to_owned()).log_file()
+/// The path of the shack log's file in the directory.
+pub fn log_file(directory: &Path) -> PathBuf {
+    LogFolder::new(directory.to_owned()).log_file()
 }
 
 /// A file name the test's OsString form of.
