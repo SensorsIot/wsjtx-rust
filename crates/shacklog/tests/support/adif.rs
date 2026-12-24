@@ -221,6 +221,55 @@ pub fn bare_record(call: &str, date: &str, time: &str, id: &str) -> ShackLogReco
     }
 }
 
+/// Gives a record's field, by its name in ADIF, this value.
+pub fn set_field(r: &mut ShackLogRecord, name: &str, value: &str) {
+    let value = value.to_string();
+    let optional = match name {
+        "call" => return r.call = value,
+        "mode" => return r.mode = value,
+        "qso_date" => return r.qso_date = value,
+        "time_on" => return r.time_on = value,
+        "lotw_qsl_sent" => return r.lotw_qsl_sent = value,
+        "app_wsjtrust_contact_id" => return r.app_wsjtrust_contact_id = value,
+        "gridsquare" => &mut r.gridsquare,
+        "submode" => &mut r.submode,
+        "rst_sent" => &mut r.rst_sent,
+        "rst_rcvd" => &mut r.rst_rcvd,
+        "qso_date_off" => &mut r.qso_date_off,
+        "time_off" => &mut r.time_off,
+        "band" => &mut r.band,
+        "freq" => &mut r.freq,
+        "station_callsign" => &mut r.station_callsign,
+        "my_gridsquare" => &mut r.my_gridsquare,
+        "tx_pwr" => &mut r.tx_pwr,
+        "comment" => &mut r.comment,
+        "name" => &mut r.name,
+        "operator" => &mut r.operator,
+        "prop_mode" => &mut r.prop_mode,
+        "sat_name" => &mut r.sat_name,
+        "sat_mode" => &mut r.sat_mode,
+        "freq_rx" => &mut r.freq_rx,
+        "stx" => &mut r.stx,
+        "stx_string" => &mut r.stx_string,
+        "srx" => &mut r.srx,
+        "contest_id" => &mut r.contest_id,
+        "srx_string" => &mut r.srx_string,
+        "class" => &mut r.class,
+        "arrl_sect" => &mut r.arrl_sect,
+        "state" => &mut r.state,
+        "lotw_qslsdate" => &mut r.lotw_qslsdate,
+        "lotw_qsl_rcvd" => &mut r.lotw_qsl_rcvd,
+        "lotw_qslrdate" => &mut r.lotw_qslrdate,
+        "qsl_rcvd" => &mut r.qsl_rcvd,
+        "qslrdate" => &mut r.qslrdate,
+        "qsl_rcvd_via" => &mut r.qsl_rcvd_via,
+        "eqsl_qsl_rcvd" => &mut r.eqsl_qsl_rcvd,
+        "eqsl_qslrdate" => &mut r.eqsl_qslrdate,
+        other => panic!("ShackLogRecord has no field {other}"),
+    };
+    *optional = Some(value);
+}
+
 /// The fields written also without a value ('CL-010-23').
 const ALWAYS_WRITTEN: [&str; 12] = [
     "call",
