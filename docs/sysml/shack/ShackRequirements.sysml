@@ -1051,7 +1051,8 @@ package WsjtRustShackRequirements {
              open, and while a typed change of the settings has not been given ('CL-227-01'); every
              list of problems then shows the entry shackUpdated, whose click loads the BrowserPage
              again. An opening that names a build it has loaded itself for already shows the entry
-             and loads nothing by itself.
+             and loads nothing by itself. Nothing loads by itself while the socket is lost; the
+             whole opening of the next one decides again.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
         @BuildStatus { build = BuildProgress::partlyBuilt; }

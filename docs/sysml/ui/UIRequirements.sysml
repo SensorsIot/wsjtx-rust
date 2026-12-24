@@ -35,10 +35,12 @@ package WsjtRustUIRequirements {
              A refusal, by the owner or by the UI's own check, or a failure shows in words at the
              field or in the list it came from, in a tab of Settings (CL-227-01), the station's
              Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
-             (CL-039-04), while that is open; every other, and one that comes once that is closed
-             or another tab is open, shows in the result line until the next request. A request
-             taken shows nothing more there. A text of the station, a callsign or a message, shows
-             as text. Lists, frequencies and messages stand in a fixed-width font.
+             (CL-039-04), while that is open; one its owner gives as a value, but for the band's,
+             shows only where the rule on that value says (CL-111-04, CL-037-02, CL-227-02); every
+             other, and one that comes once that is closed or another tab is open, shows in the
+             result line until the next request. A request taken shows nothing more there. A text
+             of the station, a callsign or a message, shows as text. Lists, frequencies and
+             messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
              is on: only the halts act', and a row, the waterfall and the strip give nothing;
@@ -1045,9 +1047,9 @@ package WsjtRustUIRequirements {
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request.
              A text changed in the field of a setting is given once: with Enter or, where Enter was
-             not pressed on it, when the operator leaves the field; in the editor of CL-097-12 a
-             field left gives nothing and keeps its text. A click on another tab leaves the field
-             too. Another tab asked for, the last one asked for, opens once every change of a
+             not pressed on it, when the operator leaves the field; in the editor of CL-097-12
+             neither gives anything, and the field keeps its text. A click on another tab leaves the
+             field too. Another tab asked for, the last one asked for, opens once every change of a
              value or a member still waiting for its answer has been answered without a refusal or
              a failure, a level or a power also where the transmitter twin did not take it
              ('CL-044-12'); an Update, the Reset of the working frequencies, a Refresh and a file
@@ -1279,9 +1281,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-30'> 'The shack\'s frame' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST frame the shack: its bar of the shack's own controls on top, its
-             problems below the bar (CL-010-31), and below them a tab for each active station,
-             tab A always, and place each station's StationUI as a tab or, detached, as its own
-             window, where the settings keep it.
+             problems below the bar (CL-010-31), the result line (CL-010-16) to their right, and
+             below them a tab for each active station, tab A always, and place each station's
+             StationUI as a tab or, detached, as its own window, where the settings keep it.
              A station is active while its letter stands in radioControllerPort::attachedLetters
              ('CL-005-09'). The tabs stand in the order of the letters, A
              first; tab A stands also while station A is not active. A tab chosen shows its
