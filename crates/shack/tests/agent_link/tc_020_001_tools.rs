@@ -8,7 +8,7 @@ use wsjt_rust_settings::{
 use wsjt_rust_shack::link_limits::CONTROL_BYTES;
 use wsjt_rust_shack::tool_catalog::{READ_TOOL, SHACK_TOOL, STATION_TOOL};
 use wsjt_rust_shack::UiAct;
-use wsjt_rust_shacklog::{ImportResult, LogImport};
+use wsjt_rust_shacklog::{ADIFault, ADIFaultKind, ImportResult, LogImport};
 use wsjt_rust_ui::{
     ActAnswer, AnswerItem, EmergencyHaltRequest, SetAuto, ShackAct, ShackValue, StationAct,
     StationValue,
@@ -220,6 +220,14 @@ fn a_log_file_is_uploaded_in_parts_by_the_shack_tool() {
     let file = b"<eoh><call:5>K1ABC<eor>".to_vec();
     let id = "3f2b8c1e-9a4d-4f6b-8c2d-1e5f7a9b0c3d";
     let total = file.len();
+    let left_out = ADIFault {
+        code: ADIFaultKind::InvalidValue,
+        record_index: 1,
+        field: "band".into(),
+        call: Some("K1ABC".into()),
+        qso_date: None,
+        taken_value: None,
+    };
     agent
         .uis
         .answer_next(ActAnswer::Item(Box::new(AnswerItem::ImportResult(
@@ -228,6 +236,9 @@ fn a_log_file_is_uploaded_in_parts_by_the_shack_tool() {
                 added: 1,
                 present: 0,
                 confirmed: 0,
+                values_corrected: 0,
+                values_left_out: 1,
+                faults: vec![left_out],
             },
         ))));
     let reserve = format!(r#"{{"v":1,"id":"{id}","total_bytes":{total}}}"#);
@@ -249,6 +260,13 @@ fn a_log_file_is_uploaded_in_parts_by_the_shack_tool() {
     assert!(!is_error);
     assert_eq!(last.at(&["status"]).clone(), number(201));
     assert_eq!(last.at(&["result", "added"]).clone(), number(1));
+    assert_eq!(last.at(&["result", "values_left_out"]).clone(), number(1));
+    let Json::Array(mut faults) = last.at(&["result", "faults"]).clone() else {
+        panic!("a list: {last:?}");
+    };
+    assert_eq!(faults.len(), 1);
+    assert_eq!(faults[0].at(&["field"]).clone(), Json::text("band"));
+    assert_eq!(faults[0].at(&["record_index"]).clone(), number(1));
     assert_eq!(
         agent.uis.request(),
         UiAct::Shack(ShackAct::LogImport(LogImport { file }))

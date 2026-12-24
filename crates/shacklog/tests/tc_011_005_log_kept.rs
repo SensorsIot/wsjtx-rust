@@ -9,7 +9,9 @@ use std::fs;
 
 use support::adif::*;
 use support::folder::TestFolder;
+use support::import::{result_of, windows_1252, OTHER_FIELDS};
 use support::*;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_shacklog::*;
 
 /// The contest of the tests, its QSOs logged with its id ('CL-085-02').
@@ -128,6 +130,89 @@ fn log_import_adds_its_records_and_confirmations_and_both_are_kept() {
     b.restart();
 
     assert_eq!(b.records(), [confirmed, new]);
+}
+
+/// Two records of another log program: the first with every field of a record, each confirmation
+/// among them, the second with letters beyond ASCII and an end tag in its values.
+fn imported_records() -> [ShackLogRecord; 2] {
+    let mut whole = record_of(&qso(5));
+    for (name, value) in OTHER_FIELDS {
+        set_field(&mut whole, name, value);
+    }
+    let mut letters = record_of(&qso(6));
+    letters.name = Some("Zoë Müßli".into());
+    letters.comment = Some(" 日本 <eor> <call:5>K1ABC, 5 € ".into());
+    letters.eqsl_qsl_rcvd = Some("Y".into());
+    [whole, letters]
+}
+
+/// A shack log that has taken these records from a file of its own export's form, after a QSO of
+/// a station.
+fn with_imported(records: &[ShackLogRecord]) -> Bench {
+    let mut b = Bench::keeping(&[qso(1)]);
+    b.import(&own_export(records));
+    assert_eq!(b.records().len(), records.len() + 1);
+    b
+}
+
+fn own_export(records: &[ShackLogRecord]) -> Vec<u8> {
+    export_text(&created(T0), records).into_bytes()
+}
+
+/// Exported, imported into an empty shack log, and again: each gives the same records, also after
+/// a restart.
+// Factor: logUse=exportImported
+// Proves: TC-011-005-P
+#[test]
+fn export_taken_by_an_empty_shack_log_gives_the_same_records() {
+    let imported = imported_records();
+    let mut b = with_imported(&imported);
+    let [whole, letters] = imported;
+    let records = [record_of(&qso(1)), whole, letters];
+    for time in ["first", "second"] {
+        let text = b.export_text();
+        b = Bench::started();
+        let result = result_of(&b.import(text.as_bytes()), records.len());
+        assert_eq!((result.added, result.faults), (records.len(), Vec::new()));
+        assert_eq!(b.records(), records, "the {time} time");
+        b.restart();
+        assert_eq!(b.records(), records, "the {time} time, after a restart");
+    }
+}
+
+/// Without the leniency of an import: what an import would take is not as the shack log keeps it.
+// Factor: keptAtStart=readError
+// Proves: TC-011-005-N
+#[test]
+fn log_file_with_lengths_in_bytes_or_in_windows_1252_is_a_read_error_and_is_left() {
+    let mut record = record_of(&qso(5));
+    record.name = Some("Zürich".into());
+    let mut b = with_imported(std::slice::from_ref(&record));
+    b.stop();
+    let kept = fs::read_to_string(b.log_file()).expect("the log file in UTF-8");
+    let (characters, bytes) = ("<name:6>Zürich", "<name:7>Zürich");
+    assert!(kept.contains(characters), "{kept}");
+    for (what, content) in [
+        (
+            "a length in bytes",
+            kept.replace(characters, bytes).into_bytes(),
+        ),
+        ("Windows-1252", windows_1252(&kept)),
+    ] {
+        fs::write(b.log_file(), &content).expect("a file of the test");
+        b.start();
+        assert_eq!(
+            b.log().log_file_read(),
+            Some(LogFileRead::ReadError),
+            "{what}"
+        );
+        b.stop();
+        assert_eq!(fs::read(b.log_file()).unwrap(), content, "{what}: left");
+    }
+    fs::write(b.log_file(), &kept).expect("a file of the test");
+    b.start();
+    assert_eq!(b.log().log_file_read(), Some(LogFileRead::RecordsRead));
+    assert_eq!(b.records(), [record_of(&qso(1)), record]);
 }
 
 // Factor: logUse=selectionChanged

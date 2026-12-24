@@ -1090,8 +1090,17 @@ package WsjtRustUIRequirements {
                 + "in the editor of CL-097-12 that is not saved; the text in the box for a new "
                 + "member, which its Add alone gives, is none";
         }
+        @CoderChoice {
+            what = "while a log import of a BrowserPage runs, that page's control for the import "
+                + "of a log is disabled and says why, so that a second import cannot take the "
+                + "place of the first one's result";
+        }
         @LeftOpen {
             what = "the name of each tab, as long as it says what the tab holds";
+        }
+        @LeftOpen {
+            what = "how the list of the values a log import corrected or left out is laid out, as "
+                + "long as the operator can reach every entry";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -1135,15 +1144,22 @@ package WsjtRustUIRequirements {
                  Given with it: mostWantedListInUse, mostWantedAttribution. */
         }
         enum files {
-            doc /* The import of a log, with its result: the records added, present and confirmed,
-                 or why it was refused, with the record and the field of a fault (ImportResult,
-                 ImportRefused); Export ADIF, of every record (ExportLog); Export Cabrillo, of the
-                 contest the operator chooses among those of the file in use (contestNames,
-                 'CL-003-08'), with its header, or why it was refused (CabrilloRefused); either
-                 export gives the file to the browser as a download; the country file with Update;
-                 the UDPTargets of the external logs, each with its address, enabled, its
-                 UDPMessages, its multicastTtl and its multicastInterface; the operator link's
-                 webBind and webOrigin, shown and not changed, since no SaveShack changes them;
+            doc /* The import of a log, with its result (ImportResult): the records added, present
+                 and confirmed, the values corrected and left out, and for each entry of faults its
+                 record number, callsign, date, field and fault in words, and 'corrected to' with
+                 takenValue, or 'left out' without one; the result, the answer to an act and no
+                 value or event ('CL-003-04'), stands until the next import or until the page is
+                 loaded anew, also over a new socket and a new start of the program. An import
+                 refused shows, as CL-010-16 says of a refusal, its message alone (ImportRefused),
+                 for qsoUnreadable with the record number, the callsign and the date where given,
+                 the field and the fault in words.
+                 Export ADIF, of every record (ExportLog); Export Cabrillo, of the contest the
+                 operator chooses among those of the file in use (contestNames, 'CL-003-08'), with
+                 its header, or why it was refused (CabrilloRefused); either export gives the file
+                 to the browser as a download; the country file with Update; the UDPTargets of the
+                 external logs, each with its address, enabled, its UDPMessages, its multicastTtl
+                 and its multicastInterface; the operator link's webBind and webOrigin, shown and
+                 not changed, since no SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the program';
                  the upload to LoTW: the TQSL path and the station location, with 'Without a
                  station location nothing is uploaded'.
@@ -1224,7 +1240,11 @@ package WsjtRustUIRequirements {
         enum def LogFileUse {
             enum 'none';
             enum importTaken { doc /* its run: section files */ }
-            enum importRefused { doc /* its run: section files */ }
+            enum importWithFaults {
+                doc /* An import taken with values corrected and left out; its run: section files.
+                       */
+            }
+            enum importRefused { doc /* Refused as qsoUnreadable; its run: section files. */ }
             enum adifExported { doc /* its run: section files */ }
             enum cabrilloExported { doc /* its run: section files */ }
         }

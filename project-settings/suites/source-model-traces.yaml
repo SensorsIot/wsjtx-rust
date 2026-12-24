@@ -1,6 +1,9 @@
 - suite: source-model-traces
-  run: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py traces
-  # No filter form: the run is a model check with no tests to select.
+  run: "python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py traces && python -m unittest discover -s project-settings/model-tests -p \"test_code_*.py\" -q"
+  filter: >-
+    python $HARNESS_PATH/core/tools/filter_run.py source-model-traces {filter}
+    @run python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py traces
+    @unittest python -m unittest discover -s project-settings/model-tests -p "test_code_*.py" -q
   paths:
   - harness:core/skills/sysml-authoring/scripts/sysml.py
   - harness:core/skills/sysml-authoring/scripts/sysml/
@@ -40,4 +43,4 @@
   - README.md
   - Cargo.toml
   - rust-toolchain.toml
-  needs: Python 3.12. Windows PC; canonical source/model identity and binding checks and the history check of comments, test names, test strings and Markdown (TR-22) over every file it reads. No Java, model mutation suite, compilation, radio or behavior proof.
+  needs: "Python 3.12, git and cargo. Windows PC; every rule a change of the code alone can break: `traces` (canonical source/model identity and binding checks and the history check of comments, test names, test strings and Markdown, TR-22, over every file it reads), then project-settings/model-tests/test_code_*.py (the list of the test hooks, the inventory of the tests at HEAD, and the inputs of shack-simulator and hamlib-simulator against what their test targets compile). cargo only reads the manifests (`cargo metadata`). No Java, model mutation suite, compilation, radio or behavior proof."
