@@ -11,7 +11,6 @@ use std::fs::{self, File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::{
     CreateEntry, RunDirectory, SettingChange, SettingsCollection, WantedEntry,
@@ -25,7 +24,7 @@ use crate::common::program::{
     first_settings, is_key, kept_settings, put_settings, taken, FileMoves, Happened, RadioSetup,
     Start, TestProgram, CALLSIGN,
 };
-use crate::common::{wait_for, TestFolder, T0};
+use crate::common::{wait_for, wait_until, TestFolder, T0};
 
 const SMALL_FILE: &str = "settings_directory.json";
 const SHACK_SETTINGS: &str = "shack_settings.json";
@@ -229,20 +228,20 @@ fn in_service(start: &mut Start) -> (TestProgram, Tree) {
 }
 
 /// The start ends as not ready: its text on the PC, no station and nothing keyed. The path told.
+///
+/// It waits for no file: the clock stands until it has ended, so that a wait on the passed time never
+/// ends. How long the PC takes for the files says nothing of a wait.
 #[track_caller]
 pub(super) fn not_ready(start: &Start) -> PathBuf {
-    // Far below the 10 s for which the shack log waits for a held file, and far above a start.
-    const AT_ONCE: Duration = Duration::from_secs(5);
-    let began = Instant::now();
     let mut program = TestProgram::start(start);
-    program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
+    wait_until("the end of the start, without a wait", || {
+        program.life() == ShackLife::Ended
+    });
     assert_eq!(
         program.start_refusal(),
         Some(ShackStartRefusal::DataDirectoryNotReady)
     );
     assert!(program.stations().is_empty(), "no station started");
-    let waited = began.elapsed();
-    assert!(waited < AT_ONCE, "it waits for no file: {waited:?}");
     assert_eq!(program.run_to_end(), ExitCode::FAILURE);
     let all = program.record.all();
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
