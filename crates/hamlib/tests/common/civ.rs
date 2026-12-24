@@ -34,6 +34,9 @@ const KEYING_DIAL_HZ: u64 = 14_074_000;
 const WAIT_MS: u32 = 50;
 /// The longest a setting back waits for the port and for each answer.
 const SET_BACK_MS: i64 = 10_000;
+/// The longest the look before the start waits for the port: Hamlib may still be closing it for
+/// the test before.
+const FREE_MS: u64 = 10_000;
 /// How long the short question asks.
 const SHORT_MS: i64 = 10_000;
 
@@ -89,10 +92,17 @@ pub fn the_simulator_answers_before_the_start() {
     if on_the_real_radio() {
         return;
     }
-    let mut port = match try_open_port() {
-        Ok(opened) => with_timeouts(opened),
-        Err(e) => panic!("inconclusive: {} is not there or not free: {e}", port()),
+    let until = Instant::now() + Duration::from_millis(FREE_MS);
+    let opened = loop {
+        match try_open_port() {
+            Ok(opened) => break opened,
+            Err(e) if Instant::now() > until => {
+                panic!("inconclusive: {} is not there or not free: {e}", port())
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
     };
+    let mut port = with_timeouts(opened);
     match within(&mut port, READ_DIAL, TESTER_MS, true) {
         Err(NoData::Refused(e)) => panic!("{e}"),
         Err(e) => panic!("inconclusive: {e}"),

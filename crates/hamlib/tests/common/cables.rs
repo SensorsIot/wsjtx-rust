@@ -180,7 +180,10 @@ const JUDGED_SECOND: std::ops::Range<usize> = 1200..13_200;
 pub fn plays_whole(blocks: &[AudioBlock], expected: f64, hz: f64, ms: f64) -> Result<(), String> {
     let flaws = flaws_of(blocks, expected, hz);
     if !flaws.is_empty() {
-        return Err(format!("inconclusive: the recording has {flaws:?}"));
+        return Err(format!(
+            "inconclusive: the recording has {flaws:?}; it cannot tell whether the shack or the \
+             cable made this"
+        ));
     }
     let samples = samples_of(blocks);
     // A tone below half of its level is found by its own peak.

@@ -54,18 +54,24 @@ fn ear_at_a_silent_cable(record_from: &str) -> Ear {
         thread::sleep(Duration::from_millis(10));
         ear.listen();
     }
-    ear.starts_anew();
+    // An idle cable first gives the rest of what was played on it last: it has to become silent.
     let begun = Instant::now();
-    while begun.elapsed() < Duration::from_millis(500) {
-        thread::sleep(Duration::from_millis(10));
-        ear.listen();
+    loop {
+        ear.starts_anew();
+        let anew = Instant::now();
+        while anew.elapsed() < Duration::from_millis(500) {
+            thread::sleep(Duration::from_millis(10));
+            ear.listen();
+        }
+        let heard = crate::ear::sound(&ear.samples);
+        if heard.is_none() {
+            return ear;
+        }
+        assert!(
+            begun.elapsed() < Duration::from_secs(5),
+            "inconclusive: there is sound on the cable before the product starts: {heard:?}"
+        );
     }
-    assert_eq!(
-        crate::ear::sound(&ear.samples),
-        None,
-        "inconclusive: there is sound on the cable before the product starts"
-    );
-    ear
 }
 
 pub type Answer = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
