@@ -25,7 +25,7 @@ use crate::common::program::{
     first_settings, is_key, kept_settings, put_settings, taken, FileMoves, Happened, RadioSetup,
     Start, TestProgram, CALLSIGN,
 };
-use crate::common::{wait_for, TestFolder, T0};
+use crate::common::{wait_for, wait_until, TestFolder, T0};
 
 const SMALL_FILE: &str = "settings_directory.json";
 const SHACK_SETTINGS: &str = "shack_settings.json";
@@ -229,10 +229,11 @@ fn in_service(start: &mut Start) -> (TestProgram, Tree) {
 }
 
 /// The start ends as not ready: its text on the PC, no station and nothing keyed. The path told.
+/// The clock stands still meanwhile, so a start that waits on the passed time does not end.
 #[track_caller]
 pub(super) fn not_ready(start: &Start) -> PathBuf {
     let mut program = TestProgram::start(start);
-    program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
+    wait_until("the start ended", || program.life() == ShackLife::Ended);
     let waited_ms = program.clock.now() - T0;
     assert_eq!(
         program.start_refusal(),
