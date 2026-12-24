@@ -654,7 +654,7 @@ fn a_text_typed_is_given_once_when_settings_closes() {
     }
 }
 
-// --- The place of a refusal that has no field any more ----------------------------------------------
+// --- The place of a refusal whose field is not shown ------------------------------------------------
 
 // Proves: TC-039-021-N
 // Factor: change=refused, course=closed
