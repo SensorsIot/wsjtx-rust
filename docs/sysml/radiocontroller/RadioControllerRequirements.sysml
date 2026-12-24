@@ -1689,9 +1689,9 @@ package WsjtRustRadioControllerRequirements {
              decides; the seventh applies only where none of them applies.
              A reading of the meters that fails ends the finding with metersNotRead.
              An end of its tone that the finding did not make ends it with interrupted: a check
-             that does not pass; the radio link missing; a halt of transmission
-             ('CL-009-16'); a SetTune that switches off; the tone's limit; the station's or the
-             shack's end.
+             that does not pass; the control link or the audio of the transmitter missing
+             (CL-008-04); a halt of transmission ('CL-009-16'); a SetTune that switches off; the
+             tone's limit; the station's or the shack's end.
              A finding that ends with metersNotRead or interrupted finds no level.
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
