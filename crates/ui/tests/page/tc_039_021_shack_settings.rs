@@ -478,6 +478,52 @@ fn a_typed_change_not_given_brings_the_question_before_leaving() {
     assert!(asks_before_leaving(&mut page));
 }
 
+/// An edit in the editor is a typed change until it is saved, also while another tab shows.
+// Proves: TC-039-021-P
+// Factor: section=strategies, change=typedNotGiven
+#[test]
+fn an_edit_not_saved_brings_the_question_before_leaving() {
+    let mut page = editor::opened();
+    editor::choose_entry(&mut page, editor::OWN);
+    assert!(!asks_before_leaving(&mut page), "nothing edited yet");
+    page.fill(&setting("name"), "My DX hunt");
+    assert!(asks_before_leaving(&mut page));
+    page.click(&tab("display"));
+    assert!(asks_before_leaving(&mut page), "the edit stays");
+    page.click(&tab("strategies"));
+    page.click(&editor::editor_control("save"));
+    page.one_post();
+    page.settle();
+    assert!(!asks_before_leaving(&mut page), "saved");
+}
+
+/// A text the field refused itself is not given while it stands in the field.
+// Proves: TC-039-021-P
+// Factor: section=radio, change=typedNotGiven
+#[test]
+fn a_text_the_field_refused_brings_the_question_until_the_field_shows_its_value() {
+    let mut page = with_numbers();
+    page.fill(&setting("flex_register_port"), "49x4");
+    page.key(Key::Enter, 0);
+    page.assert_no_post();
+    assert!(asks_before_leaving(&mut page));
+    page.key(Key::Tab, 0);
+    let shown = control_value(&mut page, &setting("flex_register_port"));
+    assert_eq!(shown.as_deref(), Some("4994"));
+    assert!(!asks_before_leaving(&mut page));
+}
+
+/// The text in the box for a new member is given by its Add alone.
+// Proves: TC-039-021-N
+// Factor: section=wantedAndContests, change=typedNotGiven
+#[test]
+fn a_text_for_a_new_member_brings_no_question_before_leaving() {
+    let mut page = opened("wanted_and_contests", shack_with(vec![wanted()]));
+    let (field, _) = new_wanted();
+    page.fill(&field, "3Y0J");
+    assert!(!asks_before_leaving(&mut page));
+}
+
 // Proves: TC-039-021-P
 // Factor: section=files, change=settingsDirectory
 #[test]

@@ -8,8 +8,9 @@ use std::time::Instant;
 
 use wsjt_rust_settings::Json;
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_ui::StationValue;
+use wsjt_rust_ui::{ShackValue, StationValue};
 
+use crate::common::values::own_strategy;
 use crate::common::HANGS;
 use crate::{meters, shows, swr_text, LinkedPage, CHANGED_SWR, FIRST_SWR, SHACK_TIME_SHOWN};
 
@@ -245,6 +246,55 @@ fn a_typed_setting_not_given_holds_the_reload() {
                 "const field = document.querySelector('[data-setting=\"callsign\"]');\
                  field.value = 'W9XYZ'; field.dispatchEvent(new Event('input', {bubbles: true}))",
             );
+        },
+        |page| {
+            page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"close\"]').click()");
+        },
+    );
+}
+
+/// An edit in the strategies' editor is a typed change until it is saved ('CL-227-01').
+// Proves: TC-051-006-P
+// Factor: build=other, hold=settingsTyped
+#[test]
+fn an_edit_of_a_strategy_not_saved_holds_the_reload() {
+    const EDITOR: &str = "document.querySelector('[data-section=\"strategies\"]')";
+    waits_for_the_act(
+        |page| {
+            page.link.uis.shack_values(vec![
+                ShackValue::OperatingStrategies(vec![
+                    own_strategy("Default"),
+                    own_strategy("My DX"),
+                ]),
+                ShackValue::Contests(Vec::new()),
+                ShackValue::StrategiesRevision(1),
+            ]);
+            page.eval(
+                "document.querySelector('[data-ui=\"shack\"] [data-control=\"settings\"]').click()",
+            );
+            page.wait(
+                "the tabs",
+                "document.querySelector('[data-control=\"section\"]') !== null",
+            );
+            page.eval(
+                "document.querySelector('[data-control=\"section\"][data-choice=\"strategies\"]').click()",
+            );
+            let entry = format!(
+                "[...({EDITOR}?.querySelectorAll('*') ?? [])]\
+                 .find((e) => e.children.length === 0 && e.textContent.trim() === 'My DX')"
+            );
+            page.wait("the strategy", &format!("({entry}) !== undefined"));
+            page.eval(&format!("({entry}).click()"));
+            page.wait(
+                "its name",
+                &format!("{EDITOR}.querySelector('[data-setting=\"name\"]')?.value === 'My DX'"),
+            );
+            page.eval(&format!(
+                "(() => {{ const field = {EDITOR}.querySelector('[data-setting=\"name\"]');\
+                 field.value = 'My DX hunt';\
+                 field.dispatchEvent(new Event('input', {{bubbles: true}}));\
+                 field.dispatchEvent(new Event('change', {{bubbles: true}})); }})()"
+            ));
         },
         |page| {
             page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"close\"]').click()");
