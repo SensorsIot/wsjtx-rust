@@ -60,7 +60,10 @@ def received(link):
     """The next block of the program; none where it has left between two blocks."""
     got = b""
     while len(got) < BLOCK_BYTES:
-        part = link.recv(BLOCK_BYTES - len(got))
+        try:
+            part = link.recv(BLOCK_BYTES - len(got))
+        except ConnectionError:     # broken off, as by a program that was ended
+            part = b""
         if not part:
             if got:
                 raise Lost(f"a block of the program ended after {len(got)} of {BLOCK_BYTES} bytes")

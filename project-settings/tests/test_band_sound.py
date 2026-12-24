@@ -207,6 +207,24 @@ class BandSound(unittest.TestCase):
         self.assertIn("ended after 1936 of 1940 bytes", joined.lost)
         self.assertEqual(len(self.heard), number)
 
+    # A socket that Windows breaks off may drop what it had received, so a stand-in gives the bytes.
+    def test_a_connection_broken_off_is_a_loss_only_in_the_middle_of_a_block(self):
+        class Broken:
+            def __init__(self, *given):
+                self.given = list(given)
+
+            def sendall(self, _block):
+                pass
+
+            def recv(self, _count):
+                if self.given:
+                    return self.given.pop(0)
+                raise ConnectionResetError
+        self.assertIsNone(tool.exchanged(Broken(), 1.5, 7, tool.SILENCE))
+        begun = tool.packed(1.5, 7, tool.SILENCE)[:100]
+        with self.assertRaisesRegex(tool.Lost, "ended after 100 of 1940 bytes"):
+            tool.exchanged(Broken(begun), 1.5, 7, tool.SILENCE)
+
     def test_a_program_that_gives_no_block_back_is_a_loss(self):
         with mock.patch.object(tool, "ANSWER_SECONDS", 0.2):
             joined = self.starts()
