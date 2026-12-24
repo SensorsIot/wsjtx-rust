@@ -61,7 +61,7 @@ fn asked(question: SettingsQuestion, directory: &str) -> Vec<ShackValue> {
     ]
 }
 
-/// The settings are there: nothing is asked any more.
+/// The settings are there: nothing is asked.
 fn created() -> Vec<ShackValue> {
     vec![
         ShackValue::SettingsQuestion(SettingsQuestion::None),
@@ -444,7 +444,7 @@ fn a_directory_given_without_an_answer_shows_so_in_the_question() {
     confirm(&mut page);
     page.one_post();
     assert_told_in_the_question(&mut page, "No answer from the shack");
-    // It is awaited no longer, so the operator can give the path again.
+    // The wait for the answer is over, so the operator can give the path again.
     page.no_answer("save_shack");
     confirm(&mut page);
     assert_posts(&mut page, &["save_shack", "save_shack"]);
@@ -1027,7 +1027,7 @@ fn after_a_refused_path_only_another_path_typed_holds_the_load() {
     assert_posts(&mut page, &["save_shack"]);
 }
 
-/// The path is dropped with the question: it holds no load any more and is never given.
+/// The path is dropped with the question: it holds no load and is never given.
 // Proves: TC-010-027-E
 // Factor: question=open, course=answeredOnOtherPage
 #[test]

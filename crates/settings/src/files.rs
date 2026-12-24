@@ -277,7 +277,7 @@ impl Files {
         }
     }
 
-    /// Notes a file that cannot be read and so counts as before an unfinished change.
+    /// Notes a file that cannot be read and stands in for one that an unfinished change replaced.
     fn note_unread(&mut self, file: &Path) {
         let counts_as_before =
             || matches!(self.standing(file), Ok(standing) if standing.as_deref() != Some(file));

@@ -824,7 +824,7 @@ fn assert_each_is_not_created(asks: &[Ask]) {
     }
 }
 
-/// The same request is no longer failed for want of settings.
+/// Once the settings are created, the same request does not fail.
 #[track_caller]
 fn assert_taken_now(answer: &SettingsAnswer, name: &str) {
     let SettingsAnswer::Failed(failed) = answer else {
