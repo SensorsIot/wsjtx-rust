@@ -1085,6 +1085,11 @@ package WsjtRustUIRequirements {
             what = "the name of the file an export gives the browser: wsjt-rust_log.adi for the "
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
+        @CoderChoice {
+            what = "a typed change not given is a text typed in the field of a setting and an edit "
+                + "in the editor of CL-097-12 that is not saved; the text in the box for a new "
+                + "member, which its Add alone gives, is none";
+        }
         @LeftOpen {
             what = "the name of each tab, as long as it says what the tab holds";
         }

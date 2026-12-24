@@ -575,7 +575,8 @@ package WsjtRustShackRequirements {
             module = "crates/shack/src/operator_link.rs; "
                 + "crates/shack/src/operator_link/connection.rs; "
                 + "crates/shack/src/operator_link/requests.rs; "
-                + "crates/shack/src/operator_link/answers.rs; crates/shack/src/program/uis.rs; "
+                + "crates/shack/src/operator_link/answers.rs; "
+                + "crates/shack/src/socket/section.rs; crates/shack/src/program/uis.rs; "
                 + "crates/ui/src/flows.rs; crates/ui/src/form.rs; crates/ui/src/form/read.rs; "
                 + "crates/ui/src/form/written.rs; crates/ui/src/port.rs; crates/ui/page/link.mjs";
         }
