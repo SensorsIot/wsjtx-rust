@@ -1,0 +1,81 @@
+# Installing and starting wsjt-rust
+
+## Start and close the program
+
+Open the Start menu and choose **wsjt-rust**. The program starts without a window of its own and opens
+its page. It always starts receiving only, with Auto and CQ off.
+
+After a restart of the PC the program does not start by itself. Start it from the Start menu.
+
+Close it on its page. If you close only the browser, the program goes on.
+
+## What is on the PC
+
+| Place | Contents |
+| --- | --- |
+| `%LOCALAPPDATA%\Programs\wsjt-rust` | The program, and in `previous` the version before it. |
+| Start menu, **wsjt-rust** | The start of the program. |
+| Windows settings, **Installed apps**, **wsjt-rust** | The version and the uninstall. |
+| `%LOCALAPPDATA%\wsjt-rust` | Your settings, your log, the folder `Logs` and the TLS files. |
+| `%LOCALAPPDATA%\wsjt-rust\Install` | What the install keeps: its report, copies of your files, and files it set aside. |
+
+The program needs no administrator rights and is installed for one user.
+
+## Install a version
+
+You need Windows 11, Git, Python 3.12, Rust with the MSVC build tools, and a clone of this repository. In
+its folder, run this with the 40 digits of the commit you want:
+
+```
+python project-settings/tools/install.py install COMMIT
+```
+
+The program is built while the installed one goes on. Then the running program is closed, the new
+version takes its place and starts. The last line says how it ended:
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The version is installed and answers. |
+| 3 | Not now. The line names the reason and what runs now. Run the same command later: it goes on from there. |
+| any other | It failed. The line names the reason and what runs now. |
+
+The install ends with "not now" and closes nothing while a station has Auto on, transmits, tunes, has a
+QSO or has a message to send. It does the same while a running program does not answer: close that program
+yourself, then run the command again.
+
+**If the new version does not work,** the version before it comes back with your files as they were. What
+the new version wrote is set aside, not deleted; the last line names the folder. If a log in it holds QSOs
+that your log lacks, import that log file on the page of the program.
+
+**If an install was cut off,** for example by a power failure, run the same command again. It finishes the
+install or brings the version before it back.
+
+## The first install after an earlier station
+
+If the station "WSTX Rust" is on the PC, the first install closes it, switches its scheduled task off and
+takes over its settings, its TLS files and its log. Its own files are only read and stay where they are.
+The report `%LOCALAPPDATA%\wsjt-rust\Install\report.txt` lists what came over and what has no counterpart.
+Choose your strategy once on the page of the program: which one was active is not known.
+
+Nothing is taken over where your data folder already holds a file of the program.
+
+If Windows refuses to switch the scheduled task off, nothing is changed. The last line then names one
+command: run it once in a PowerShell window opened as administrator, and repeat the install.
+
+## Reach the program from another device
+
+The install proves only that this PC reaches the program. If another device does not, the Windows
+firewall may hold it off. Run this once in a PowerShell window opened as administrator:
+
+```
+New-NetFirewallRule -DisplayName "wsjt-rust" -Direction Inbound -Action Allow -Profile Private -Program "$env:LOCALAPPDATA\Programs\wsjt-rust\wsjt-rust.exe"
+```
+
+The program uses TLS when `server.pem` and `server.key.pem` stand in `%LOCALAPPDATA%\wsjt-rust`.
+
+## Uninstall
+
+Close the program. In the Windows settings under **Installed apps**, choose **wsjt-rust** and
+**Uninstall**. It removes the program, the version before it and both entries. Your settings, your log,
+`Logs`, the TLS files and the folder `Install` stay. The uninstall refuses while the program runs and
+while an install is unfinished.

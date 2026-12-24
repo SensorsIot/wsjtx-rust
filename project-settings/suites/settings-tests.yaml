@@ -1,6 +1,6 @@
 # The tests of the project's settings (project-settings/tests/): the filter forms of the registry, the
-# check that a simulator answers, the tools that start the simulators around a suite, and what the
-# project adds to the roles.
+# check that a simulator answers, the tools that start the simulators around a suite, the install tool,
+# and what the project adds to the roles.
 - suite: settings-tests
   run: python -m unittest discover -s project-settings/tests -v
   filter: >-
@@ -11,10 +11,22 @@
   - project-settings/tools/
   - project-settings/tests/
   - project-settings/config.yaml
+  - crates/settings/src/contest.rs
+  - crates/settings/src/files.rs
+  - crates/settings/src/kept_form.rs
+  - crates/settings/src/rules.rs
+  - crates/settings/src/strategy.rs
+  - crates/shacklog/src/limits.rs
   - harness:core/roles/
   - harness:core/tools/
   select:
   - project-settings/tools/
   - project-settings/tests/
   - project-settings/config.yaml
-  needs: "Python 3.12 with PyYAML and cargo. Windows PC. test_filter_forms.py reads every suite file. test_simulator_ready.py starts its own stand-ins on 127.0.0.1 and runs simulator_ready.py against them; no simulator. test_ic7300_simulator.py and test_band_simulator.py run ic7300_simulator.py and band_simulator.py with stand-ins of the simulators and of their MCP session, and test programs that are Python scripts; rustc names cargo's runner variable. test_simulator_identity.py stands in for git and the simulators' Pythons. test_role_access.py judges paths with the limits that roles.access of the harness in use puts together from project-settings/config.yaml, through role_guard.allowed; it runs no command. No station, radio or network."
+  - crates/settings/src/contest.rs
+  - crates/settings/src/files.rs
+  - crates/settings/src/kept_form.rs
+  - crates/settings/src/rules.rs
+  - crates/settings/src/strategy.rs
+  - crates/shacklog/src/limits.rs
+  needs: "Python 3.12 with PyYAML, cargo, git and Windows PowerShell. Windows PC. test_filter_forms.py reads every suite file. test_simulator_ready.py starts its own stand-ins on 127.0.0.1 and runs simulator_ready.py against them; no simulator. test_ic7300_simulator.py and test_band_simulator.py run ic7300_simulator.py and band_simulator.py with stand-ins of the simulators and of their MCP session, and test programs that are Python scripts; rustc names cargo's runner variable. test_simulator_identity.py stands in for git and the simulators' Pythons. test_role_access.py judges paths with the limits that roles.access of the harness in use puts together from project-settings/config.yaml, through role_guard.allowed; it runs no command. test_install.py and test_first_install.py run the install tool on invented files in temporary folders, with stand-ins for Windows, the clock, the build, the program and the former station. test_install_windows.py has rustc build a small program named wsjt-rust.exe in a temporary folder, starts and ends that one, builds from a git repository of its own and reads the names in the crates; the registry, the scheduled task and the certificate are stand-ins. No station, radio or network."

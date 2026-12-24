@@ -1,0 +1,364 @@
+"""Tests of the install tool: an installed version, its next one, the startup command and the way back.
+
+The PC of the tests is that of install_stand_ins.py; the first install is tested in test_first_install.py.
+"""
+import json
+import unittest
+from pathlib import Path
+
+import yaml
+from install_stand_ins import NEW, NEXT, OLD, PC, Behaviour, Cut, calls_in
+
+from installer import limits
+
+SETTINGS = Path(__file__).resolve().parents[1]
+REPOSITORY = SETTINGS.parent
+
+
+class Case(unittest.TestCase):
+    def cuts(self, prepare, act):
+        """Do `act` on a prepared PC again and again, cut off after its first change, its second and so on; each such
+        PC, until the act ends without a cut."""
+        for number in range(1, 200):
+            pc = PC(self)
+            prepare(pc)
+            pc.changes, pc.cut_after = 0, number
+            try:
+                act(pc)
+            except Cut as cut:
+                pc.cut_after = None
+                with self.subTest(change=number, after=str(cut)):
+                    yield pc
+            else:
+                self.assertGreater(number, 5)
+                return
+        self.fail("the act does not end")
+
+    def assert_startup_refuses_while_unfinished(self, pc, commit=NEW):
+        if pc.record["install"]:
+            starts, runs = list(pc.starts), pc.runs()
+            self.assertEqual(pc.do("startup", commit), 1)
+            self.assertEqual((pc.starts, pc.runs()), (starts, runs))
+
+
+class NextVersion(Case):
+    def setUp(self):
+        self.pc = PC(self)
+
+    def assert_waits(self, builds=1):
+        before, output = self.pc.files(own=True), len(self.pc.output)
+        self.assertEqual(self.pc.install(), 3)
+        after = {path: data for path, data in self.pc.files(own=True).items() if not path.endswith("report.txt")}
+        self.assertEqual(after, before)
+        self.assertEqual((self.pc.closings, len(self.pc.builds)), ([], builds))
+        self.assertGreater(len(self.pc.output), output)
+
+    def test_the_next_version_takes_the_place_of_the_installed_one(self):
+        self.pc.install_version()
+        kept = self.pc.files(self.pc.places.data)
+        self.assertEqual(self.pc.install(), 0, self.pc.said)
+        self.assertEqual((self.pc.runs(), self.pc.closings, self.pc.forced), ([NEW], [OLD], []))
+        folder = self.pc.places.program_folder
+        self.assertEqual(sorted(p.name for p in folder.iterdir() if p.is_file()),
+                         ["libhamlib-4.dll", "start.ps1", "uninstall.ps1", "version.json", "wsjt-rust.exe"])
+        self.assertEqual((folder / "previous" / "wsjt-rust.exe").read_text(), OLD)
+        self.assertTrue((folder / "previous" / "old.dll").is_file())
+        after = self.pc.files(self.pc.places.data)
+        self.assertEqual({path: after[path] for path in kept if "audio_last_names" not in path},
+                         {path: data for path, data in kept.items() if "audio_last_names" not in path})
+        self.assertIsNone(self.pc.record["install"])
+        self.assertEqual(self.pc.do("startup", NEW), 0, self.pc.said)
+
+    def test_the_entries_name_the_version_installed(self):
+        self.pc.install_version()
+        for commit in (NEW, NEXT):
+            self.assertEqual(self.pc.install(commit), 0, self.pc.said)
+            self.assertEqual(self.pc.windows.entry, f"0.1.0+{commit[:12]}")
+            self.assertTrue(self.pc.places.start_menu.is_file())
+
+    def test_each_reason_to_wait_leaves_everything_as_it_is(self):
+        def station(**values):
+            return lambda pc: pc.stations["A"].update(values)
+
+        def second_station(pc):
+            pc.stations["B"] = {**pc.stations["A"], "station_letter": "B", "on_air": True}
+        reasons = {
+            "Auto": station(auto_on=True), "on air": station(on_air=True), "tune": station(tune_on=True),
+            "message": station(message_to_send="CQ N0CALL JN36"), "QSO": station(other_callsign="DL1AAA"),
+            "start": station(waiting_start={"callsign": "DL1AAA"}), "another station": second_station,
+            "closing": lambda pc: pc.programs[0].values.update(shack_closing=True),
+            "a state that cannot be read": lambda pc: pc.unreadable.add("on_air"),
+            "no answer": lambda pc: setattr(pc.behaviours[OLD], "answers", False),
+            "another wsjt-rust": lambda pc: pc.run(NEXT, Path("elsewhere/wsjt-rust.exe"))}
+        for name, happens in reasons.items():
+            with self.subTest(name):
+                self.pc = PC(self)
+                self.pc.install_version()
+                happens(self.pc)
+                self.assert_waits()
+
+    def test_a_station_that_gets_busy_after_the_first_question_is_not_closed(self):
+        self.pc.install_version()
+        self.pc.at_question["waiting_start"] = [lambda: self.pc.stations["A"].update(auto_on=True)]
+        self.assert_waits()
+
+    def test_a_program_that_does_not_end_is_not_replaced(self):
+        self.pc.install_version()
+        self.pc.behaviours[OLD].ends = False
+        before = self.pc.files()
+        self.assertEqual(self.pc.install(), 3)
+        self.assertEqual((self.pc.files(), self.pc.forced, self.pc.runs()), (before, [], [OLD]))
+        self.assertIsNone(self.pc.record["install"])
+        self.pc.programs.clear()                # it ends later
+        self.assertEqual(self.pc.install(), 0, self.pc.said)
+
+    def test_a_program_that_does_not_run_is_no_obstacle(self):
+        self.pc.install_version(run=False)
+        self.assertEqual((self.pc.install(), self.pc.runs()), (0, [NEW]), self.pc.said)
+
+    def test_a_commit_that_is_installed_and_answers_is_left_alone(self):
+        self.pc.install_version(NEW)
+        self.pc.stations["A"]["auto_on"] = True
+        before = self.pc.files()
+        self.assertEqual(self.pc.install(), 0)
+        self.assertEqual((self.pc.files(), self.pc.starts, self.pc.builds, self.pc.closings), (before, [], [], []))
+
+    def test_a_commit_that_is_installed_and_stopped_is_only_started(self):
+        self.pc.install_version(NEW, run=False)
+        self.assertEqual(self.pc.install(), 0, self.pc.said)
+        self.assertEqual((self.pc.starts, self.pc.builds), ([NEW], []))
+
+    def test_a_failing_build_leaves_the_program_running(self):
+        self.pc.install_version()
+        self.pc.builder.fails = True
+        self.assertEqual(self.pc.install(), 1)
+        self.assertEqual((self.pc.runs(), self.pc.closings), ([OLD], []))
+        self.assertIn("the build fails", self.pc.output[-1])
+        self.assertIn(f"wsjt-rust 0.1.0+{OLD[:12]} runs", self.pc.output[-1])
+
+    def test_a_build_past_its_limit_waits_for_the_next_attempt(self):
+        self.pc.install_version()
+        self.pc.builder.late = True
+        self.assert_waits()
+        self.assertLess(self.pc.clock.now() - 1000, limits.TOTAL - limits.AFTER_CLOSING)
+        self.pc.builder.late = False
+        self.assertEqual(self.pc.install(), 0, self.pc.said)
+
+    def test_no_program_is_closed_with_too_little_time_left(self):
+        self.pc.install_version()
+        self.pc.build_seconds = limits.TOTAL - limits.AFTER_CLOSING + 1
+        self.assert_waits()
+
+    def test_a_program_that_finds_a_file_unusable_as_before_passes(self):
+        self.pc.install_version()
+        self.pc.programs[0].values["unusable_saved"] = ["wanted_list"]
+        self.pc.behaviours[NEW].unusable = ("wanted_list",)
+        self.assertEqual(self.pc.install(), 0, self.pc.said)
+        self.pc.programs.clear()
+        self.assertEqual(self.pc.do("startup", NEW), 0, self.pc.said)
+
+
+class WayBack(Case):
+    FAULTS = {
+        "does not start": Behaviour(starts=False), "does not answer": Behaviour(answers=False),
+        "names another commit": Behaviour(names=NEXT), "cannot read the log": Behaviour(log_read="read_error"),
+        "does not read the log in time": Behaviour(log_read=None),
+        "loses a file": Behaviour(unusable=("operating_strategies",))}
+
+    def assert_as_before(self, pc, before, run=True):
+        """The previous version and the operator's files are as they were, and it runs."""
+        after = {p: d for p, d in pc.files().items() if "previous" not in p}
+        audio = next(path for path in before if "audio_last_names" in path)
+        self.assertEqual({**after, audio: before[audio]}, before)
+        self.assertEqual(pc.runs(), [OLD] if run else [])
+        self.assertIsNone(pc.record["install"])
+        self.assertEqual(pc.windows.entry, f"0.1.0+{OLD[:12]}")
+
+    def test_a_version_that_fails_its_proof_is_taken_back(self):
+        for name, behaviour in self.FAULTS.items():
+            with self.subTest(name):
+                pc = PC(self)
+                pc.install_version()
+                pc.behaviours[NEW] = behaviour
+                before = pc.files()
+                self.assertEqual(pc.install(), 1)
+                self.assert_as_before(pc, before)
+                self.assertLess(pc.clock.now() - 1000, limits.TOTAL)
+                self.assertIn("The previous version is back and runs", pc.output[-1])
+                self.assertEqual(len(pc.forced), behaviour.answers is False)
+                if behaviour.starts:
+                    self.assertEqual(pc.set_aside(), {"audio_last_names.json": b'{"by": "bbbb"}'})
+                self.assertEqual(pc.install(OLD), 0, pc.said)
+
+    def test_a_program_that_does_not_only_receive_is_taken_back(self):
+        pc = PC(self)
+        pc.install_version()
+        start = pc.windows.start_program
+
+        def start_with_auto(places):
+            start(places)
+            pc.stations["A"]["auto_on"] = pc.runs() == [NEW]
+        pc.windows.start_program = start_with_auto
+        self.assertEqual((pc.install(), pc.runs()), (1, [OLD]))
+        self.assertIn("station A has Auto on", pc.output[-1])
+
+    def test_the_files_of_a_named_settings_directory_come_back(self):
+        pc = PC(self)
+        folder = pc.places.local / "my settings"
+        pc.install_version(settings_directory=folder)
+        pc.behaviours[NEW] = Behaviour(names=NEXT)
+        before = pc.files(folder)
+        self.assertEqual(pc.install(), 1)
+        after = pc.files(folder)
+        self.assertEqual(set(after), set(before))
+        self.assertEqual(after["my settings\\shack_settings.json"], before["my settings\\shack_settings.json"])
+        self.assertEqual(after["my settings\\holiday.txt"], b"not of the program")
+        self.assertEqual(set(pc.set_aside()), {"audio_last_names.json"})
+
+    def test_qsos_logged_by_the_version_taken_back_are_counted(self):
+        pc = PC(self)
+        pc.install_version()
+        pc.behaviours[NEW] = Behaviour(names=NEXT)
+        start = pc.windows.start_program
+
+        def start_and_log(places):
+            start(places)
+            if pc.runs() == [NEW]:
+                pc.programs[0].log_qso("I1CCC")
+        pc.windows.start_program = start_and_log
+        self.assertEqual(pc.install(), 1)
+        self.assertEqual(calls_in((pc.places.data / "wsjt-rust-shacklog.adi").read_bytes()), ["DL1AAA"])
+        self.assertEqual(calls_in(pc.set_aside()["wsjt-rust-shacklog.adi"]), ["DL1AAA", "I1CCC"])
+        self.assertIn("holds 1 QSOs that the present log lacks; log_import", pc.output[-1])
+        self.assertIn("set-aside", pc.output[-1])
+
+    def test_no_program_starts_while_the_one_taken_back_runs(self):
+        pc = PC(self)
+        pc.install_version()
+        before = pc.files()
+        pc.behaviours[NEW] = Behaviour(names=NEXT, ends=False)
+        self.assertEqual(pc.install(), 1)
+        self.assertEqual((pc.runs(), pc.starts, pc.forced), ([NEW], [NEW], []))
+        self.assertEqual(pc.record["install"]["way_back"], "begun")
+        self.assert_startup_refuses_while_unfinished(pc)
+        pc.behaviours[NEW].ends = True
+        pc.programs[0].values["shack_closing"] = False
+        self.assertEqual(pc.install(OLD), 0, pc.said)
+        self.assert_as_before(pc, before)
+
+    def test_a_busy_program_is_not_ended_by_a_way_back_that_is_completed(self):
+        pc = PC(self)
+        pc.install_version()
+        pc.behaviours[NEW] = Behaviour(names=NEXT, ends=False)
+        pc.install()
+        pc.behaviours[NEW].ends = True
+        pc.programs[0].values["shack_closing"] = False
+        pc.stations["A"]["other_callsign"] = "DL1AAA"
+        self.assertEqual((pc.install(OLD), pc.runs()), (3, [NEW]))
+        self.assertEqual(pc.record["install"]["way_back"], "begun")
+        pc.stations["A"]["other_callsign"] = None
+        self.assertEqual((pc.install(OLD), pc.runs()), (0, [OLD]), pc.said)
+
+    def test_a_way_back_cut_off_after_the_previous_version_started_keeps_its_new_qsos(self):
+        found = 0
+
+        def fails(pc):
+            pc.install_version()
+            pc.behaviours[NEW] = Behaviour(names=NEXT)
+        for pc in self.cuts(fails, PC.install):
+            install = pc.record["install"]
+            if install and install["way_back"] == "restored" and pc.runs() == [OLD]:
+                found += 1
+                pc.programs[0].log_qso("I1CCC")
+                self.assertEqual(pc.install(OLD), 0, pc.said)
+                self.assertEqual(calls_in((pc.places.data / "wsjt-rust-shacklog.adi").read_bytes()),
+                                 ["DL1AAA", "I1CCC"])
+        self.assertGreater(found, 0)
+
+
+class CutOff(Case):
+    def test_an_install_cut_off_anywhere_ends_whole_with_the_next_command(self):
+        for pc in self.cuts(PC.install_version, PC.install):
+            self.assert_startup_refuses_while_unfinished(pc)
+            self.assertEqual(pc.install(), 0, pc.said)
+            self.assertEqual((pc.runs(), pc.record["install"]), ([NEW], None))
+            self.assertEqual((pc.places.previous / "wsjt-rust.exe").read_text(), OLD)
+            self.assertEqual(calls_in((pc.places.data / "wsjt-rust-shacklog.adi").read_bytes()), ["DL1AAA"])
+            self.assertEqual(pc.do("startup", NEW), 0, pc.said)
+
+    def test_a_failing_install_cut_off_anywhere_leaves_the_version_before(self):
+        before = []
+
+        def prepare(pc):
+            pc.install_version()
+            pc.behaviours[NEW] = Behaviour(names=NEXT)
+            before[:] = [pc.files()]
+        for pc in self.cuts(prepare, PC.install):
+            self.assert_startup_refuses_while_unfinished(pc)
+            pc.install(OLD)
+            WayBack.assert_as_before(self, pc, before[0])
+            self.assertEqual(pc.install(OLD), 0, pc.said)
+
+    def test_a_version_in_use_since_the_cut_off_keeps_its_files_and_is_not_disturbed(self):
+        for pc in self.cuts(PC.install_version, PC.install):
+            if pc.runs() == [NEW]:
+                pc.programs[0].log_qso("I1CCC")
+                pc.stations["A"]["on_air"] = True
+                unfinished = pc.record["install"] is not None
+                self.assertEqual((pc.install(), pc.runs()), (3 if unfinished else 0, [NEW]), pc.said)
+                pc.stations["A"]["on_air"] = False
+                self.assertEqual(pc.install(), 0, pc.said)
+                self.assertEqual(calls_in((pc.places.data / "wsjt-rust-shacklog.adi").read_bytes()),
+                                 ["DL1AAA", "I1CCC"])
+
+
+class Startup(Case):
+    def setUp(self):
+        self.pc = PC(self)
+
+    def test_it_starts_the_installed_program_and_ends_none(self):
+        self.pc.install_version(NEW, run=False)
+        self.assertEqual((self.pc.do("startup", NEW), self.pc.starts), (0, [NEW]))
+        self.pc.stations["A"]["auto_on"] = True
+        self.assertEqual((self.pc.do("startup", NEW), self.pc.starts, self.pc.closings), (0, [NEW], []))
+
+    def test_it_fails_for_a_commit_that_is_not_installed(self):
+        self.assertEqual(self.pc.do("startup", NEW), 1)
+        self.pc.install_version(OLD, run=False)
+        self.assertEqual((self.pc.do("startup", NEW), self.pc.starts), (1, []))
+
+    def test_it_fails_where_the_program_does_not_pass(self):
+        for name, behaviour in WayBack.FAULTS.items():
+            with self.subTest(name):
+                pc = PC(self)
+                pc.install_version(NEW, run=False)
+                pc.behaviours[NEW] = behaviour
+                self.assertEqual((pc.do("startup", NEW), pc.closings, pc.forced), (1, [], []))
+
+
+class Settings(unittest.TestCase):
+    def test_the_settings_name_the_commands_and_exits_of_the_tool(self):
+        said = yaml.safe_load((SETTINGS / "config.yaml").read_text(encoding="utf-8"))["factory"]["install"]
+        for act, key in (("install", "command"), ("startup", "startup")):
+            self.assertEqual(said[key], f"python project-settings/tools/install.py {act} {{commit}}")
+        self.assertEqual((said["wait_exits"], said["reservations"]), ([3], ["IC-7300"]))
+        self.assertLess(limits.TOTAL, said["timeout_minutes"] * 60)
+        for path in said["paths"] + said["installation"]:
+            self.assertTrue((REPOSITORY / path).exists(), path)
+        self.assertEqual(said["installation"], ["project-settings/tools/install.py", "project-settings/tools/installer/"])
+        simulator, = yaml.safe_load((SETTINGS / "suites" / "shack-simulator.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(said["paths"], [path for path in simulator["paths"]
+                                         if not path.startswith("project-settings/") and "/tests/" not in path])
+
+    def test_the_steps_after_a_closing_fit_into_the_time_kept_for_them(self):
+        self.assertGreater(limits.TOTAL - limits.AFTER_CLOSING - limits.QUESTIONS, 15 * 60)
+
+    def test_the_record_is_json_a_person_can_read(self):
+        pc = PC(self)
+        pc.install_version()
+        pc.install()
+        self.assertEqual(json.loads(pc.places.record.read_text(encoding="utf-8"))["form"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
