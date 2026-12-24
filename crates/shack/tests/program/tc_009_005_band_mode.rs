@@ -143,8 +143,7 @@ fn without_a_qso_another_mode_is_taken_at_once() {
     });
     assert_eq!(program.halt_cause(A), None);
     program.run_until("the record kept", |p| {
-        kept_record(&p.program_directory, "A")
-            .is_some_and(|r| r.operating_mode == OperatingMode::Ft4)
+        kept_record(&p.data_directory, "A").is_some_and(|r| r.operating_mode == OperatingMode::Ft4)
     });
 }
 

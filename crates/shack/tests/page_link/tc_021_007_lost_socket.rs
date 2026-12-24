@@ -323,10 +323,11 @@ fn shown_stations(page: &mut LinkedPage) -> Vec<String> {
 
 /// The messages the page has sent from the one numbered `from` on, once they hold a `spectrum.`
 /// request for each of these stations. The relay notes a message in a thread of its own, so the
-/// page can show a station before its request is noted.
+/// page can show a station before its request is noted. An Edge that has ended or does not answer
+/// fails the wait as the helper.
 #[track_caller]
 fn sent_once_asked(
-    page: &LinkedPage,
+    page: &mut LinkedPage,
     socket: &str,
     from: usize,
     stations: &[String],
@@ -338,6 +339,8 @@ fn sent_once_asked(
         if stations.iter().all(|s| noted.contains(s)) {
             return sent;
         }
+        // The relay does not tell that Edge is gone; a script without an answer does.
+        page.eval("true");
         assert!(
             start.elapsed() < HANGS,
             "no spectrum request for each station of {stations:?} at {socket} within {HANGS:?}; \
@@ -358,7 +361,7 @@ fn the_detail_of_each_station_is_asked_again_on_the_new_socket() {
         "document.querySelector('[data-ui=\"station\"][data-station=\"A\"]') !== null",
     );
     let shown = shown_stations(&mut page);
-    let sent = sent_once_asked(&page, "the first socket", 0, &shown);
+    let sent = sent_once_asked(&mut page, "the first socket", 0, &shown);
     let first = asked(&sent);
     assert!(!first.is_empty(), "the first socket asks a detail");
     let before = sent.len();
@@ -366,6 +369,11 @@ fn the_detail_of_each_station_is_asked_again_on_the_new_socket() {
     page.link.uis.shack_value(meters(CHANGED_SWR));
     page.wait("the new values", &shows("meters", &swr_text(CHANGED_SWR)));
     page.wait("no stale mark", &format!("{STALE} === 0"));
-    let again = asked(&sent_once_asked(&page, "the new socket", before, &first));
+    let again = asked(&sent_once_asked(
+        &mut page,
+        "the new socket",
+        before,
+        &first,
+    ));
     assert_eq!(again, first, "each station shown asked again");
 }

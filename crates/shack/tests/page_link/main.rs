@@ -47,7 +47,7 @@ impl LinkedPage {
     /// shows the shack time and these meters.
     pub fn open() -> Self {
         let folder = TestFolder::new();
-        let listener = loadable_port::listener().expect("a free port");
+        let (listener, _) = loadable_port::listener();
         let (relay, address) = Relay::to(listener, "127.0.0.1:9");
         let origin = format!("http://{address}");
         let clock = TestClock::at(T0);

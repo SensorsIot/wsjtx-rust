@@ -14,7 +14,8 @@
 #![allow(dead_code)]
 
 pub mod gzip;
-/// The JSON reader of the settings' tests, so that the product's JSON is judged by another.
+/// The JSON reader of the settings' tests, so that the product's JSON is judged by another, and
+/// the record of an unfinished change of the settings, as those tests write it.
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
 pub mod link;

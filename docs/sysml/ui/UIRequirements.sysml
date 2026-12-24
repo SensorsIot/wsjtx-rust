@@ -935,12 +935,23 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-050-05'> 'What the station transmits next' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show in one fixed area the QSO's message to send, the start that
-             waits and each QSO of their station logged.
+        doc /* The controls MUST show in one fixed area the QSO's message to send with how often it
+             has been transmitted and may be, or that the repetition limit has halted the sending,
+             whom the other station works instead, the start that waits and each QSO of their
+             station logged.
              The message to send (haltQSOPort.messageToSend) shows while it is present, with Auto
-             on or off.
+             on or off. While repetitionCount is present, ' · ' and '<transmissions> of <limit>'
+             follow it, as in 'K1ABC HB9BLA -12 · 3 of 6'; without it, as with Auto on, the
+             message stands alone.
+             While repetitionLimitReached is true, 'Repetition limit reached · not sending' stands
+             in the place of the message to send, so also while the last transmission allowed still
+             runs to its end ('CL-039-06'). While messageToSend is absent for another reason, a
+             Hound's limit ('CL-111-10') among them, its place is empty.
+             While busyWith is present, a line of its own reads '<otherCallsign> works <busyWith>',
+             with Auto on or off and whatever stands in the message's place; the callsign he works
+             shows as given, also '<...>' ('CL-010-28').
              While the manual selector holds a start (waitingStart): 'After this QSO: call
-             <callsign>' with an otherCallsign, else 'After this QSO: CQ'.
+             <callsign>' where that start has an otherCallsign, else 'After this QSO: CQ'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
@@ -955,8 +966,35 @@ package WsjtRustUIRequirements {
             enum 'none'; enum kept;
             enum otherStation { doc /* A QSOKept of another station shows no line. */ }
         }
-        in messagePresent : Boolean default true {
-            ref :> stationControls.haltQSOPort.messageToSend; }
+        enum def MessagePlace {
+            enum present;
+            enum absent {
+                doc /* Absent for another reason than the repetition limit: the place is empty. */
+            }
+            enum limitReached {
+                doc /* The repetition limit has halted the sending: its line stands in the place. */
+            }
+            enum nextAfterLimit {
+                doc /* After the repetition limit has halted the sending a message to send is
+                       present again: it stands in the place, and the line of the limit is gone. */
+            }
+        }
+        enum def CountGiven {
+            enum whileAutoOff { doc /* A message to send has its repetitionCount. */ }
+            enum whileAutoOn { doc /* It has none and stands alone. */ }
+        }
+        enum def OtherStationBusy {
+            enum notBusy; enum busy;
+            enum busyEnded { doc /* busyWith was present and is absent: its line is gone. */ }
+        }
+        in messagePlace : MessagePlace default MessagePlace::present {
+            ref :> stationControls.haltQSOPort.messageToSend;
+            ref :> stationControls.haltQSOPort.repetitionLimitReached; }
+        in countGiven : CountGiven default CountGiven::whileAutoOff {
+            ref :> stationControls.haltQSOPort.repetitionCount; }
+        in otherStationBusy : OtherStationBusy default OtherStationBusy::notBusy {
+            ref :> stationControls.haltQSOPort.busyWith;
+            ref :> stationControls.haltQSOPort.otherCallsign; }
         in waiting : StartWaiting default StartWaiting::'none' {
             ref :> stationControls.manualCQPort.waitingStart; }
         in log : LogShown default LogShown::'none' {

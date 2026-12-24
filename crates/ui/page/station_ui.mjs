@@ -23,7 +23,16 @@ import { LICENCE_TEXT } from "./licence.mjs";
 import { passedSince } from "./link.mjs";
 import { buildBandActivity, buildRxFrequency } from "./lists.mjs";
 import { AUTO_HOLDS, buildWaterfall } from "./waterfall.mjs";
-import { ERROR_ENTRIES, filled, megahertz, MESSAGE_LINES, TX_LINE, utc, words } from "./words.mjs";
+import {
+  ERROR_ENTRIES,
+  filled,
+  megahertz,
+  MESSAGE_LINES,
+  REPETITION_LIMIT_TEXT,
+  TX_LINE,
+  utc,
+  words,
+} from "./words.mjs";
 
 /** The special activities in the order the choice offers them ('CL-111-09'). */
 const ACTIVITIES = Object.freeze([
@@ -280,6 +289,7 @@ export function buildStationUI(place, letter, act, now) {
   const txLine = el("div", { class: "tx-line", "data-text": "tx_line", role: "status" });
   const autoLine = el("div", { class: "auto-line", "data-text": "auto" });
   const messageLine = el("div", { class: "line mono", "data-text": "message_to_send" });
+  const busyLine = el("div", { class: "line mono", "data-text": "busy_with" });
   const afterLine = el("div", { class: "line", "data-text": "after_this_qso" });
   const loggedLine = el("div", { class: "line", "data-text": "logged" });
   const problems = buildProblems(document);
@@ -300,7 +310,7 @@ export function buildStationUI(place, letter, act, now) {
     el("div", { class: "row buttons" }, cq, auto, tune, haltQso, logAgain, erase, halt, settings, help),
     txLine,
     autoLine,
-    el("div", { class: "lines" }, messageLine, afterLine, loggedLine, asking.line),
+    el("div", { class: "lines" }, messageLine, busyLine, afterLine, loggedLine, asking.line),
     problems.element,
   );
 
@@ -770,8 +780,16 @@ export function buildStationUI(place, letter, act, now) {
   }
 
   function showLines() {
-    const message = value("message_to_send");
-    setText(messageLine, message ?? "");
+    // The values of one event can come one after the other: the limit goes before the message, and
+    // the busy line needs both callsigns.
+    const count = value("repetition_count");
+    let message = value("message_to_send") ?? "";
+    if (value("repetition_limit_reached") === true) message = REPETITION_LIMIT_TEXT;
+    else if (message && count) message += ` · ${count.transmissions} of ${count.limit}`;
+    setText(messageLine, message);
+    const other = value("other_callsign");
+    const busyWith = value("busy_with");
+    setText(busyLine, other && busyWith ? `${other} works ${busyWith}` : "");
     const waiting = value("waiting_start");
     let after = "";
     if (waiting) after = waiting.other_callsign ? `After this QSO: call ${waiting.other_callsign}` : "After this QSO: CQ";

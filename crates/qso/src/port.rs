@@ -17,6 +17,15 @@ pub struct StartCQ;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltQSO;
 
+/// WsjtRustQSO::RepetitionCount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RepetitionCount {
+    /// transmissions.
+    pub transmissions: u32,
+    /// limit.
+    pub limit: i64,
+}
+
 /// WsjtRustQSO::QSOEnded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QSOEnded {

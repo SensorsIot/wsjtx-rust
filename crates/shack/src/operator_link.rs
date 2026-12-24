@@ -62,7 +62,7 @@ pub struct OperatorLinkSeams {
     pub log_upload: Arc<LogUpload>,
     /// The shack time of the link byte log.
     pub shack_time: Box<dyn ShackTimeSeam>,
-    /// The link byte log; in the product ProgramDirectoryLog.
+    /// The link byte log; in the product TrafficLogFolder.
     pub traffic_log: Box<dyn TrafficLogSeam>,
     /// The passed time of SocketProtocol and of UploadLimits.
     pub passed_time: Arc<dyn PassedTimeSeam>,
@@ -185,8 +185,8 @@ pub struct Listening {
     pub tls_cert: Option<OsString>,
     /// WSJT_RUST_TLS_KEY, as the environment gives it.
     pub tls_key: Option<OsString>,
-    /// The program's directory, from which a relative path of a TLS file counts.
-    pub program_directory: PathBuf,
+    /// The dataDirectory, from which a relative path of a TLS file counts.
+    pub data_directory: PathBuf,
 }
 
 /// The code of a check that refuses the listener.

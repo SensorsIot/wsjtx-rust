@@ -106,6 +106,7 @@ package WsjtRustShackLogRequirements {
              shack's start ends ('CL-005-09'), and the file is left as it is. The shack log reads
              its log file by characters and with none of the leniency of a log import
              ('CL-010-18'); a log file in ASCII is one in UTF-8.
+             How a log file of another version is read says 'CL-010-39'.
              The shack log has one record for each 'app_wsjtrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -212,6 +213,68 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.logFileRead; ref :> shackLog.logLimits; }
         in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
         objective { verify 'CL-010-23'; }
+    }
+
+    requirement <'CL-010-39'> 'A kept log file of every earlier version' {
+        subject shackLog : WsjtRustShackLog::ShackLog;
+        doc /* At the shack's start the shack log MUST read a log file that an earlier version of
+             the program kept with every record, contestSelections, nextContestSerial and
+             lotwUploadFailure it holds, and keep that file unchanged as a copy before it first
+             changes it.
+             What 'CL-005-21' says of a file of an earlier version, its form number, its values, its
+             next change and its copy, holds for the log file with its present form number
+             (LogFile). A change whose copy cannot be kept meets a write error ('CL-010-23').
+             But the log file has no record of an unfinished change: a copy that a change not kept
+             could not take away, since the run ended or another program held it, stays, and the
+             next change keeps its own copy under the next free number.
+             A log file that cannot be converted, one with a form number above the present form
+             number and one whose form number is no Integer from 1 on is a readError, and the file
+             is left as it is ('CL-010-23'). */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-011-033'> 'A kept log file of another version read and changed' {
+        subject shackLog : WsjtRustShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def KeptForm {
+            enum present;
+            enum earlier {
+                doc /* The file has records, contest selections, a contest serial and a failure of
+                       the upload to LoTW. */
+            }
+            enum newer;
+        }
+        enum def ChangeAfter {
+            enum 'none';
+            enum firstChange {
+                doc /* The copy stands beside the log file, which has the change in the present
+                       form; its run: keptForm earlier. */
+            }
+            enum secondChange { doc /* No further copy; its run: keptForm earlier. */ }
+            enum copyNotKept {
+                doc /* The change meets a write error and the log file is unchanged; its run:
+                       keptForm earlier. */
+            }
+        }
+        enum def Conversion {
+            enum converted;
+            enum notConverted { doc /* its run: keptForm earlier */ }
+        }
+        in keptForm : KeptForm default KeptForm::present {
+            ref :> shackLog.records; ref :> shackLog.contestSelections;
+            ref :> shackLog.nextContestSerial; ref :> shackLog.lotwUploadFailure;
+            ref :> shackLog.logFileRead; }
+        in changeAfter : ChangeAfter default ChangeAfter::'none' {
+            ref :> shackLog.completedQSOPort.completedQSO; ref :> shackLog.notLoggedQSOs; }
+        in conversion : Conversion default Conversion::converted {
+            ref :> shackLog.logFileRead; }
+        assert constraint copyOfAnEarlierFormOnly {
+            (changeAfter != ChangeAfter::copyNotKept and conversion == Conversion::converted)
+                or keptForm == KeptForm::earlier }
+        assert constraint noChangeAfterReadError {
+            changeAfter == ChangeAfter::'none'
+                or (keptForm != KeptForm::newer and conversion == Conversion::converted) }
+        objective { verify 'CL-010-39'; }
     }
 
     requirement <'CL-010-04'> 'QSOs kept in the shack log' {
@@ -482,7 +545,9 @@ package WsjtRustShackLogRequirements {
              lotwUploadFailure stays as it is. Otherwise the shack log writes the records not yet
              sent, in the order of the shack log, into one ADIF file as an export writes them
              ('CL-010-23'), and runs TQSL with it as LoTWUploadLink says: the program tqslPath
-             names, or while it names none tqsl as the PC finds it by its search path.
+             names, or while it names none tqsl as the PC finds it by its search path. The file
+             stands in the temporary folder of the user, as Windows names it, and is removed at each
+             end of the upload named here, a file not written whole among them.
              Only TQSL's exit code 0 takes the upload: the records of the file get 'lotw_qsl_sent' Y
              and 'lotw_qslsdate' the UTC day of the shack time (shackTimePort) in one change
              ('CL-010-23'), and lotwUploadFailure goes.
@@ -512,10 +577,6 @@ package WsjtRustShackLogRequirements {
         }
         @FollowsSource {
             reference = "ADIF 3.1.8: LOTW_QSL_SENT and LOTW_QSLSDATE, values of QSL Sent";
-        }
-        @LeftOpen {
-            what = "where the ADIF file of an upload stands on the PC; it is removed at each end "
-                + "of the upload named above, a file not written whole among them";
         }
         @BuildStatus { build = BuildProgress::built; }
     }

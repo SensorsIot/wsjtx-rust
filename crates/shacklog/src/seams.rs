@@ -120,10 +120,16 @@ pub trait StoreSeam {
     fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError>;
     /// Creates the log file with `content`. A log file that stands there, locked or not, is
     /// StoreError::Failed and is left as it is. The shack log calls it for each write after
-    /// LogFileRead::NoLogFile until one succeeds, and `replace` for every other write.
+    /// LogFileRead::NoLogFile until one succeeds, and one of the other two for every other write.
     fn create(&mut self, content: &[u8]) -> Result<(), StoreError>;
     /// Makes `content` the whole content of the log file, whether or not it still stands there.
     fn replace(&mut self, content: &[u8]) -> Result<(), StoreError>;
+    /// `replace` where the log file read is of an earlier form, the one of number `form`: the file
+    /// that stands there stays beside it, unchanged, as its copy under the next free name
+    /// ('CL-010-39'). A copy that cannot be kept is an error, and an error leaves no copy but one
+    /// that cannot be taken away. Without a log file there it keeps none. The shack log calls it
+    /// for each write after the read of such a file until one succeeds.
+    fn replace_with_copy(&mut self, content: &[u8], form: i64) -> Result<(), StoreError>;
 }
 
 /// Why a call of StoreSeam did nothing.

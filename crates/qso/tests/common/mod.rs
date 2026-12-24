@@ -541,6 +541,21 @@ impl Bench {
         }
         let now = (self.text(), self.qso.a_priori_context().other_callsign);
         assert_eq!(self.given, now, "transmit has the QSO's message to send");
+        self.assert_count_given();
+    }
+
+    /// What holds at every moment ('CL-039-06'): the count is there exactly while a message is to
+    /// be sent and Auto is off, with the limit as the setting stands, and the repetition limit is
+    /// reached only in an active QSO without a message to send.
+    #[track_caller]
+    fn assert_count_given(&self) {
+        let counts = self.text().is_some() && !self.values.borrow().auto_on;
+        let limit = self.count().map(|(_, limit)| limit);
+        assert_eq!(limit, counts.then(|| self.repetition_limit()), "the count");
+        if self.limit_reached() {
+            assert!(self.active(), "the limit reached in an active QSO");
+            assert_eq!(self.text(), None, "the limit reached halts the sending");
+        }
     }
 
     /// A station's QSO of the shack has sent this contest serial.
@@ -785,6 +800,17 @@ impl Bench {
 
     pub fn repetition_limit(&self) -> i64 {
         self.settings.values(|v| v.repetition_limit)
+    }
+
+    /// repetitionCount as the QSO gives it the controls: transmissions and limit.
+    pub fn count(&self) -> Option<(u32, i64)> {
+        let count = self.qso.repetition_count()?;
+        Some((count.transmissions, count.limit))
+    }
+
+    /// repetitionLimitReached as the QSO gives it the controls.
+    pub fn limit_reached(&self) -> bool {
+        self.qso.repetition_limit_reached()
     }
 
     /// Nothing is active, nothing is to be sent, and no other station is kept.
