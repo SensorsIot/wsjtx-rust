@@ -2475,8 +2475,13 @@ impl TestProgram {
     /// Names this radio with as many slices as it has stations.
     ///
     /// A sliceCount is judged against the slices of the radio the radio controller gives now
-    /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's.
+    /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's. Like
+    /// the operator, it names them only once the ShackUI shows slicesOffered ('CL-010-31'); the
+    /// radio list has the FlexRadio models before that.
     pub fn name_radio_as(&self, radio: RadioSetup) {
+        self.run_until("the slices offered shown", |p| {
+            p.shack_value(ShackValueName::SlicesOffered).is_some()
+        });
         let slices = match radio {
             RadioSetup::Cat => 1,
             RadioSetup::Flex(n) => n,
