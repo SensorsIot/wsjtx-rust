@@ -1082,7 +1082,9 @@ package WsjtRustUIRequirements {
         @CoderChoice {
             what = "the callsign or the name of a station location that is being typed stays in "
                 + "its field when the settings change that row meanwhile, and is given only once "
-                + "the operator has finished it";
+                + "the operator has finished it; when that station location is itself deleted "
+                + "meanwhile, its row goes and the typed text with it: nothing is given, and the "
+                + "text brings no question whether to leave the page";
         }
         @LeftOpen {
             what = "how the list of the values a log import corrected or left out is laid out, as "
