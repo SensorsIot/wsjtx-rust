@@ -8,19 +8,19 @@
 //! (`signal_generate` of kind tones with frequencies_hz [1000] and peak_dbfs -24, `signal_start`
 //! to the WASAPI output of that name, repeated or started again until the tests have ended), and
 //! nobody else on that cable. No radio: a TestFake stands at HamlibSeam and no serial port is
-//! opened. Without them the tests fail: the VerificationCase is inconclusive then. In a TestRun on
-//! the real IC-7300 (common::real) the tests skip: no band simulator plays then.
+//! opened. Without the cable a test ends as inconclusive; a tone that is not heard fails it, as
+//! only the input under test stands between. In a TestRun on the real IC-7300 (common::real) the
+//! tests skip: no band simulator plays then.
 
 mod common;
 
-use common::real::skips_on_the_real_radio;
+use common::real::{skips_on_the_real_radio, tester, TESTER_MS};
 
 /// Why the tests skip on the real radio.
 const ON_THE_CABLE: &str = "hears the tone of the FT-8 Band Simulator on CABLE";
 
 use common::cables::{id_of, peak_of, samples_of, within_1_db, CABLE_OUT};
 use common::shack::{Setup, World, A};
-use common::{tester, TESTER_MS};
 use wsjt_rust_radiocontroller::{AudioCondition, WindowsAudio};
 use wsjt_rust_settings::AudioDirection;
 

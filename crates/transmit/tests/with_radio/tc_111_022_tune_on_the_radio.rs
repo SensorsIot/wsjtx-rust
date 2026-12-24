@@ -7,7 +7,7 @@ use wsjt_rust_radiocontroller::{split_rule, SplitOperation};
 use wsjt_rust_transmit::tune_tone;
 
 use crate::bench::{Bench, ON_THE_CABLE};
-use crate::ear::{first_chunk_off, keep_recording, sound, LEAST_SHARE, RATE_HZ};
+use crate::ear::{first_chunk_off, keep_recording, LEAST_SHARE, RATE_HZ};
 use crate::real::skips_on_the_real_radio;
 use crate::world::{Event, A};
 
@@ -41,13 +41,12 @@ fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_
     assert_eq!(b.w.halt_causes(0), []);
 
     let samples = &b.ear.samples;
-    let (first, last) = sound(samples).expect("the tone on the cable");
-    assert!(
-        first >= keyed_at,
-        "the tone on the cable before the radio reported that it transmits"
-    );
-    let length_ms = ((last - first) * 1000 / RATE_HZ) as i64;
-    assert!((TONE_MS - 500..=TONE_MS + 500).contains(&length_ms));
+    let recording = b.ear.recording(keyed_at);
+    let judged = recording.lasts(TONE_MS - 500..=TONE_MS + 500);
+    let (first, last) = match judged.and_then(|()| recording.sound()) {
+        Ok(ends) => ends,
+        Err(why) => panic!("{why}"),
+    };
     // Every tenth of a second of it, without its two ends, is that one tone at its level. A phase
     // jump, where the virtual cable skips a few samples between its two ends, is no fault of the
     // product and does not count.

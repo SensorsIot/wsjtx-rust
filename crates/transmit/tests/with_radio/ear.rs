@@ -1,6 +1,7 @@
 //! What came out of the far end of the cable the product plays to, and the tones in it.
 
 use std::f64::consts::TAU;
+use std::ops::RangeInclusive;
 
 use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioInputStream, NativeFormat, SampleEncoding, WindowsAudio,
@@ -40,6 +41,21 @@ impl Ear {
         self.format.is_some()
     }
 
+    /// A new recording, without the samples and the breaks so far.
+    pub fn starts_anew(&mut self) {
+        self.samples.clear();
+        self.breaks.clear();
+    }
+
+    /// The recording so far, of a radio seen to transmit from the sample `keyed_at` on.
+    pub fn recording(&self, keyed_at: usize) -> Recording<'_> {
+        Recording {
+            samples: &self.samples,
+            breaks: &self.breaks,
+            keyed_at,
+        }
+    }
+
     /// Takes what has come since the last call.
     pub fn listen(&mut self) {
         for event in self.stream.events() {
@@ -65,6 +81,76 @@ impl Ear {
                 }
                 other => panic!("inconclusive: the recording end of the cable: {other:?}"),
             }
+        }
+    }
+}
+
+/// What the ear recorded of one transmission. Each judgement's `Err` holds the message of the
+/// failure: where the capture reports a break that counts, what is wrong may be the cable's, and
+/// nothing is judged.
+pub struct Recording<'a> {
+    pub samples: &'a [f32],
+    /// As Ear::breaks.
+    pub breaks: &'a [usize],
+    /// The count of samples when the radio was seen to transmit.
+    pub keyed_at: usize,
+}
+
+/// How long after the last sample of a sound a break of the capture still counts: one symbol.
+const BREAK_AFTER: usize = SYMBOL;
+
+impl Recording<'_> {
+    /// The first and the last sample of the sound. No sound, and one before the radio was seen to
+    /// transmit, are the product's, with or without a break.
+    pub fn sound(&self) -> Result<(usize, usize), String> {
+        let (first, last) = sound(self.samples).ok_or("no sound on the cable")?;
+        if first < self.keyed_at {
+            return Err("sound on the cable before the radio reported that it transmits".into());
+        }
+        Ok((first, last))
+    }
+
+    /// The sound lasts for one of these lengths in ms.
+    pub fn lasts(&self, ms: RangeInclusive<i64>) -> Result<(), String> {
+        let (first, last) = self.sound()?;
+        let length = ((last - first) * 1000 / RATE_HZ) as i64;
+        if ms.contains(&length) {
+            return Ok(());
+        }
+        let wrong = format!("the sound lasts {length} ms, expected {ms:?} ms");
+        Err(self.unless_broken(last, wrong))
+    }
+
+    /// Each whole symbol of the FT8 transmission is heard; the arguments as symbols_heard.
+    pub fn holds_symbols(
+        &self,
+        tones: &[u8],
+        tone_zero_hz: f64,
+        missed: usize,
+    ) -> Result<(), String> {
+        let (_, last) = self.sound()?;
+        let whole = tones.len().saturating_sub(first_whole_symbol(missed));
+        if whole == 0 {
+            return Err(format!("no whole symbol played: {missed} samples missed"));
+        }
+        let heard = symbols_heard(self.samples, tones, tone_zero_hz, missed);
+        if heard == whole {
+            return Ok(());
+        }
+        let wrong = format!("{heard} of the {whole} whole symbols heard");
+        Err(self.unless_broken(last, wrong))
+    }
+
+    /// The message of what is wrong with a sound that ends at `last`.
+    fn unless_broken(&self, last: usize, wrong: String) -> String {
+        let counts = self.keyed_at..=last + BREAK_AFTER;
+        match self.breaks.iter().find(|b| counts.contains(b)) {
+            Some(place) => format!(
+                "inconclusive: the capture reports a break at sample {place}, {} ms after the key; \
+                 {wrong}",
+                (place - self.keyed_at) * 1000 / RATE_HZ
+            ),
+            None => wrong,
         }
     }
 }

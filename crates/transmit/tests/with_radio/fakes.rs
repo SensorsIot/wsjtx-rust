@@ -8,7 +8,7 @@ use crate::common::audio::{samples_of, vector};
 use crate::common::Ft8;
 use crate::ear::{
     first_channel, first_chunk_off, first_whole_symbol, share_at, sound, symbols_heard, ChunkOff,
-    CHUNK, LEAST_SHARE, MISS_UNSURE, RATE_HZ, SYMBOL,
+    Recording, CHUNK, LEAST_SHARE, MISS_UNSURE, RATE_HZ, SYMBOL,
 };
 
 const TEXT: &str = "CQ HB9BLA JN47";
@@ -66,6 +66,73 @@ fn a_symbol_at_the_edge_of_the_miss_is_not_judged() {
     let estimated = 2 * SYMBOL - ms5;
     assert_eq!(first_whole_symbol(estimated), 3);
     assert_eq!(symbols_heard(&samples, &tones, 1900.0, estimated), 76);
+}
+
+/// A break of the capture counts from the key to one symbol after the sound; only there does it
+/// make a wrong recording one that judges nothing.
+#[test]
+fn a_wrong_transmission_is_a_fail_unless_a_break_of_the_capture_counts() {
+    let (samples, tones) = on_the_cable(1900.0, 0);
+    let mut others = tones.clone();
+    others.reverse();
+    let (first, last) = sound(&samples).expect("the transmission");
+    let keyed_at = first - 100;
+    let ms = ((last - first) * 1000 / RATE_HZ) as i64;
+    let judged = |right: bool, breaks: &[usize]| {
+        let recording = Recording {
+            samples: &samples,
+            breaks,
+            keyed_at,
+        };
+        let (tones, ms) = match right {
+            true => (&tones, ms..=ms),
+            false => (&others, ms + 1..=ms + 10),
+        };
+        [
+            recording.lasts(ms),
+            recording.holds_symbols(tones, 1900.0, 0),
+        ]
+    };
+    let counted = [keyed_at, first + 5 * SYMBOL, last + SYMBOL];
+    let outside = [0, keyed_at - 1, last + SYMBOL + 1];
+    for place in counted {
+        assert_eq!(judged(true, &[place]), [Ok(()), Ok(())], "{place}");
+        for judged in judged(false, &[outside[0], place]) {
+            let why = judged.expect_err("wrong");
+            let named = format!("inconclusive: the capture reports a break at sample {place},");
+            assert!(why.starts_with(&named), "{place}: {why}");
+        }
+    }
+    assert_eq!(judged(true, &outside), [Ok(()), Ok(())]);
+    for breaks in [&outside[..], &[]] {
+        let [length, symbols] = judged(false, breaks).map(|j| j.expect_err("wrong"));
+        assert!(length.starts_with("the sound lasts "), "{length}");
+        assert!(
+            symbols.ends_with("of the 79 whole symbols heard"),
+            "{symbols}"
+        );
+    }
+}
+
+#[test]
+fn sound_before_the_key_and_no_sound_are_fails_with_a_break_too() {
+    let (samples, tones) = on_the_cable(1900.0, 0);
+    let (first, _) = sound(&samples).expect("the transmission");
+    let silence = vec![0.0; samples.len()];
+    for (samples, keyed_at) in [(&samples, first + 1), (&silence, 0)] {
+        let recording = Recording {
+            samples,
+            breaks: &[first + 2],
+            keyed_at,
+        };
+        for judged in [
+            recording.lasts(0..=20_000),
+            recording.holds_symbols(&tones, 1900.0, 0),
+        ] {
+            let why = judged.expect_err("wrong");
+            assert!(!why.contains("inconclusive"), "{why}");
+        }
+    }
 }
 
 #[test]

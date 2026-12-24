@@ -8,6 +8,10 @@
 //! virtual cable.
 
 mod bench;
+// The tests of Transmit use its look at the simulator alone.
+#[allow(dead_code)]
+#[path = "../../../hamlib/tests/common/civ.rs"]
+mod civ;
 #[path = "../common/mod.rs"]
 mod common;
 mod ear;

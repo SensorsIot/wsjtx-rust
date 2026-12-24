@@ -18,7 +18,8 @@ pub const CABLE_OUT: &str = "CABLE Output (VB-Audio Virtual Cable)";
 const RATE_HZ: f64 = capture_stream::RATE_HZ as f64;
 const PER_WINDOW: usize = 120;
 
-/// The id of the active AudioEndpoint of this name, as the settings read it of the PC.
+/// The id of the active AudioEndpoint of this name, as the settings read it of the PC. Without
+/// exactly one the cable is not there, and the TestRun can judge nothing.
 #[track_caller]
 pub fn id_of(name: &str, direction: AudioDirection) -> String {
     let (sender, readings) = channel();
@@ -29,7 +30,8 @@ pub fn id_of(name: &str, direction: AudioDirection) -> String {
         .expect("the AudioEndpoints of the PC");
     let mut found = reading.endpoints;
     found.retain(|e| e.friendly_name == name && e.direction == direction);
-    assert_eq!(found.len(), 1, "one {direction:?} {name}");
+    let count = found.len();
+    assert_eq!(count, 1, "inconclusive: one {direction:?} {name} on the PC");
     found.remove(0).id
 }
 
@@ -81,10 +83,14 @@ const SPLICE_DEGREES: f64 = 5.0;
 /// Windows at each end of a tone that are not judged for a splice: its ramp and a partial window.
 const EDGE_WINDOWS: usize = 2;
 
-/// What makes a recording of a steady tone of `hz` at peak `loud` unfit to measure its length by:
-/// a gap or a new start of the slice audio, a silence inside the tone, and a splice of the tone.
-/// Each is named with where it lies, in ms from the start of the recording. None: the recording
-/// holds the tone whole. A stretch left out or played twice in which the tone turns by a whole
+/// The part of the peak below which a window of the recording is silent. A tone that plays below
+/// its level is above it, so that its low level is no break.
+const SILENT_PART: f64 = 0.1;
+
+/// The breaks in a recording of a steady tone of `hz` at peak `loud`, which make it unfit to judge
+/// the tone by: a gap or a new start of the slice audio, a silence inside the tone, and a splice of
+/// the tone. Each is named with where it lies, in ms from the start of the recording. None: the
+/// recording holds the tone as it was played. A stretch left out or played twice in which the tone turns by a whole
 /// number of turns shows no splice: at 1500 Hz every 32 samples at 48 kHz, at 1561.8 Hz none of
 /// the stretches of 10 to 100 ms in whole 10 ms.
 pub fn flaws_of(blocks: &[AudioBlock], loud: f64, hz: f64) -> Vec<String> {
@@ -105,7 +111,7 @@ pub fn flaws_of(blocks: &[AudioBlock], loud: f64, hz: f64) -> Vec<String> {
     }
     let samples = samples_of(blocks);
     let windows: Vec<&[f32]> = samples.chunks(PER_WINDOW).collect();
-    let over = |w: &[f32]| w.iter().any(|s| f64::from(s.abs()) > loud / 2.0);
+    let over = |w: &[f32]| w.iter().any(|s| f64::from(s.abs()) > loud * SILENT_PART);
     let is_loud: Vec<bool> = windows.iter().map(|w| over(w)).collect();
     let (Some(first), Some(last)) = (
         is_loud.iter().position(|l| *l),
@@ -162,8 +168,48 @@ pub fn flaws_of(blocks: &[AudioBlock], loud: f64, hz: f64) -> Vec<String> {
     flaws
 }
 
+/// How far the length of a tone heard may be from the length played.
+const LENGTH_MS: f64 = 30.0;
+/// Where the level of a tone is judged: a second of it that ends before half of a tone of 3 s,
+/// where the reading of the meters may move the level.
+const JUDGED_SECOND: std::ops::Range<usize> = 1200..13_200;
+
+/// Judges the recording of a steady tone of `hz` that was to play for `ms` at the peak `expected`.
+/// `Err` holds the message of the failure. A break judges nothing, whatever else is wrong: the
+/// cable makes one when it resyncs, and the product would make the same.
+pub fn plays_whole(blocks: &[AudioBlock], expected: f64, hz: f64, ms: f64) -> Result<(), String> {
+    let flaws = flaws_of(blocks, expected, hz);
+    if !flaws.is_empty() {
+        return Err(format!("inconclusive: the recording has {flaws:?}"));
+    }
+    let samples = samples_of(blocks);
+    // A tone below half of its level is found by its own peak.
+    let loudest = samples.iter().fold(0f32, |peak, s| peak.max(s.abs()));
+    let tone = heard(&samples, expected.min(f64::from(loudest)));
+    let level = match tone.get(JUDGED_SECOND).unwrap_or(tone) {
+        [] => 0.0,
+        judged => peak_of(judged, hz),
+    };
+    let length = ms_of(tone);
+    let mut wrong = Vec::new();
+    if (length - ms).abs() > LENGTH_MS {
+        wrong.push("the length");
+    }
+    if !within_1_db(level, expected) {
+        wrong.push("the level");
+    }
+    if wrong.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} of the tone, without a break in the recording: heard {length} ms of {ms} ms, at the \
+         peak {level:.4} for {expected:.4}",
+        wrong.join(" and ")
+    ))
+}
+
 /// The blocks of the slice audio that hold these samples, cut as `cuts` says.
-fn blocks_of(samples: &[f32], cuts: &[usize]) -> Vec<AudioBlock> {
+pub fn blocks_of(samples: &[f32], cuts: &[usize]) -> Vec<AudioBlock> {
     let mut blocks = Vec::new();
     let mut from = 0;
     for to in cuts.iter().copied().chain([samples.len()]) {

@@ -7,6 +7,7 @@
 //! the other way round, FB is a command taken and FA one refused.
 
 use std::ffi::c_void;
+use std::fmt::{Display, Formatter};
 use std::fs::{File, OpenOptions};
 use std::io::{stderr, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
@@ -14,8 +15,7 @@ use std::os::windows::io::AsRawHandle;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
-use super::real::{keying_allowed_at, on_the_real_radio, port};
-use super::{tester, wake_the_radio, TESTER_MS};
+use super::real::{keying_allowed_at, on_the_real_radio, port, tester, wake_the_radio, TESTER_MS};
 
 const TO_RADIO: [u8; 4] = [0xFE, 0xFE, 0x94, 0xE0];
 const FROM_RADIO: [u8; 4] = [0xFE, 0xFE, 0xE0, 0x94];
@@ -34,6 +34,8 @@ const KEYING_DIAL_HZ: u64 = 14_074_000;
 const WAIT_MS: u32 = 50;
 /// The longest a setting back waits for the port and for each answer.
 const SET_BACK_MS: i64 = 10_000;
+/// How long the short question asks.
+const SHORT_MS: i64 = 10_000;
 
 /// Windows' COMMTIMEOUTS.
 #[repr(C)]
@@ -51,9 +53,16 @@ extern "system" {
 }
 
 /// The test's own end of the port, open for nobody else. A reading ends after WAIT_MS with nothing.
+#[track_caller]
 pub fn open_port() -> File {
-    let name = port();
-    let port = try_open_port().unwrap_or_else(|e| panic!("{name} is there and free: {e}"));
+    match try_open_port() {
+        Ok(opened) => with_timeouts(opened),
+        Err(e) => panic!("{} is there and free: {e}", port()),
+    }
+}
+
+fn with_timeouts(port: File) -> File {
+    let name = super::real::port();
     let timeouts = CommTimeouts {
         read_interval: 0,
         read_multiplier: 0,
@@ -71,6 +80,35 @@ fn try_open_port() -> std::io::Result<File> {
     let options = &mut OpenOptions::new();
     let options = options.read(true).write(true).share_mode(0);
     options.open(format!(r"\\.\{}", port()))
+}
+
+/// The look at the simulator before the product starts: without its port or its answer the TestRun
+/// can judge nothing. On the real radio nothing is asked.
+#[track_caller]
+pub fn the_simulator_answers_before_the_start() {
+    if on_the_real_radio() {
+        return;
+    }
+    let mut port = match try_open_port() {
+        Ok(opened) => with_timeouts(opened),
+        Err(e) => panic!("inconclusive: {} is not there or not free: {e}", port()),
+    };
+    match within(&mut port, READ_DIAL, TESTER_MS, true) {
+        Err(NoData::Refused(e)) => panic!("{e}"),
+        Err(e) => panic!("inconclusive: {e}"),
+        Ok(_) => {}
+    }
+}
+
+/// The short question: whether the radio answers within SHORT_MS. It writes no line `TESTER:`: the
+/// tool makes a silent simulator answer again at the one `ask` writes.
+#[track_caller]
+pub fn answers_the_short_question() -> bool {
+    match within(&mut open_port(), READ_DIAL, SHORT_MS, false) {
+        Ok(_) | Err(NoData::Refused(_)) => true,
+        Err(NoData::Never(_)) => false,
+        Err(e @ NoData::Unread(_)) => panic!("{e}"),
+    }
 }
 
 /// The dial frequency in Hz.
@@ -96,22 +134,43 @@ pub fn key(on: bool) {
 }
 
 /// The data of the radio's answer to the command, empty for a command taken. The command is
-/// given again each second, with the port kept open, until the radio answers.
+/// given again each second, with the port kept open, until the radio answers. Without an answer the
+/// test can judge nothing.
 #[track_caller]
 fn ask(command: &[u8]) -> Vec<u8> {
     let mut port = open_port();
-    match within(&mut port, command, TESTER_MS) {
+    match within(&mut port, command, TESTER_MS, true) {
         Ok(data) => data,
+        Err(e @ NoData::Never(_)) => panic!("inconclusive: {e}"),
         Err(e) => panic!("{e}"),
     }
 }
 
-fn within(port: &mut File, command: &[u8], max_ms: i64) -> Result<Vec<u8>, String> {
+/// Why a command brought no data.
+#[derive(Debug, PartialEq)]
+enum NoData {
+    /// The radio never answered it.
+    Never(String),
+    /// The radio refused it.
+    Refused(String),
+    /// The port cannot be read.
+    Unread(String),
+}
+
+impl Display for NoData {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let (NoData::Never(why) | NoData::Refused(why) | NoData::Unread(why)) = self;
+        f.write_str(why)
+    }
+}
+
+/// `wakes`: at the third try the tester is asked to make the radio answer.
+fn within(port: &mut File, command: &[u8], max_ms: i64, wakes: bool) -> Result<Vec<u8>, NoData> {
     let sent = [&TO_RADIO, command, &[END]].concat();
     let hangs = Instant::now() + Duration::from_millis(max_ms as u64);
     let mut asked = 0;
     while Instant::now() < hangs {
-        if asked == 2 {
+        if wakes && asked == 2 {
             wake_the_radio();
         }
         asked += 1;
@@ -121,10 +180,13 @@ fn within(port: &mut File, command: &[u8], max_ms: i64) -> Result<Vec<u8>, Strin
             return answer;
         }
     }
-    Err(format!("the radio never answered {command:02X?}"))
+    let seconds = max_ms / 1000;
+    Err(NoData::Never(format!(
+        "the radio never answered {command:02X?} within {seconds} s"
+    )))
 }
 
-fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<u8>, String>> {
+fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<u8>, NoData>> {
     let until = Instant::now() + Duration::from_secs(1);
     let mut frame = Vec::new();
     let mut byte = [0];
@@ -132,7 +194,10 @@ fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<
         match port.read(&mut byte) {
             Ok(0) => continue,
             Ok(_) => {}
-            Err(e) => return Some(Err(format!("{} is read: {e}", super::real::port()))),
+            Err(e) => {
+                let why = format!("{} is read: {e}", super::real::port());
+                return Some(Err(NoData::Unread(why)));
+            }
         }
         frame.push(byte[0]);
         if byte[0] == END {
@@ -146,10 +211,11 @@ fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<
 }
 
 /// The data of a frame that is the radio's answer to this command; none for any other frame.
-fn answer_to(command: &[u8], frame: &[u8]) -> Option<Result<Vec<u8>, String>> {
+fn answer_to(command: &[u8], frame: &[u8]) -> Option<Result<Vec<u8>, NoData>> {
     let body = frame.strip_prefix(&FROM_RADIO)?.strip_suffix(&[END])?;
     if body == [REFUSED] {
-        return Some(Err(format!("the radio refused {command:02X?}")));
+        let why = format!("the radio refused {command:02X?}");
+        return Some(Err(NoData::Refused(why)));
     }
     if body == [TAKEN] {
         return Some(Ok(Vec::new()));
@@ -199,9 +265,11 @@ pub struct Kept {
     found: Vec<Vec<u8>>,
 }
 
-/// The guard of a test that opens the real radio and does not key it.
+/// The guard of a test that opens the real radio and does not key it, with the look at the
+/// simulator before the product starts.
 #[track_caller]
 pub fn kept() -> Kept {
+    the_simulator_answers_before_the_start();
     let mut kept = Kept { found: Vec::new() };
     if on_the_real_radio() {
         kept.found = SETTINGS.iter().map(|(_, read, _)| ask(read)).collect();
@@ -241,7 +309,7 @@ impl Kept {
             Err(e) => return vec![e],
         };
         let mut faults = Vec::new();
-        let mut exchange = |command: &[u8]| within(&mut port, command, SET_BACK_MS);
+        let mut exchange = |command: &[u8]| within(&mut port, command, SET_BACK_MS, true);
         let released =
             exchange(&[TRANSMITTING, &[0]].concat()).and_then(|_| exchange(TRANSMITTING));
         if released != Ok(vec![0]) {
@@ -307,5 +375,6 @@ pub fn frames_are_read_and_written() {
     let taken = [&FROM_RADIO[..], &[TAKEN, END]].concat();
     assert_eq!(answer_to(&[SET_DIAL], &taken), Some(Ok(Vec::new())));
     let refused = [&FROM_RADIO[..], &[REFUSED, END]].concat();
-    assert!(matches!(answer_to(&[SET_DIAL], &refused), Some(Err(_))));
+    let refusal = answer_to(&[SET_DIAL], &refused);
+    assert!(matches!(refusal, Some(Err(NoData::Refused(_)))));
 }

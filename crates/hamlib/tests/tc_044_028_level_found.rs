@@ -10,7 +10,8 @@
 //! - its output power stays below the power target (levelMonitor::targetPct of 100: the band has
 //!   no entry of txPowers) and its SWR below levelFinding::swrFaultX10.
 //!
-//! Without them the test fails: the VerificationCase is inconclusive then.
+//! Without the cable, COM4 or an answer of the simulator the test ends as inconclusive. An ALC not
+//! above its limit fails it: the test cannot tell it from a finding that ended too early.
 //!
 //! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER
 //! `0003` keeps the output power below the power target, and the ALC is the radio's own: it must
@@ -27,10 +28,10 @@
 mod common;
 
 use common::cables::{id_of, HIFI_IN};
-use common::real::{on_the_real_radio, play_endpoint};
+use common::real::{on_the_real_radio, play_endpoint, tester};
 use common::shack::radio::X;
 use common::shack::{Setup, World, A};
-use common::{civ, ends, on_the_radio, tester, until_linked, until_slice_live};
+use common::{civ, ends, on_the_radio, until_linked, until_slice_live};
 use wsjt_rust_radiocontroller::{
     level_finding, level_monitor, tx_level, HamlibAnswer, HamlibExchange, LevelResult,
     LevelWarning, Meter, WindowsAudio,
@@ -74,7 +75,7 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
     let (mut w, log) = linked_with_the_cable();
     assert!(
         w.twin().tx_powers.is_empty(),
-        "inconclusive: the band has an output power"
+        "the band has an output power, which the settings of the test do not hold"
     );
     let mark = log.mark();
     w.find_level(A);

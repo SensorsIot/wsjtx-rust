@@ -5,7 +5,8 @@
 //! These tests run only in the suite hamlib-simulator. Needed: the Hi-Fi Cable of VB-Audio, both
 //! ends at 48000 Hz, not muted and at their full volume, and nobody else playing on it: no
 //! station and no band simulator. No radio: a TestFake stands at HamlibSeam and no serial port is
-//! opened. Without the cable the tests fail: the VerificationCase is inconclusive then.
+//! opened. Without the cable, or with a break in the recording of a whole tone, a test ends as
+//! inconclusive.
 //!
 //! What is played is heard at the other end of the cable through the product's input
 //! AudioEndpoint, which TC-002-002 proves with a sound the product did not make. In a TestRun on
@@ -19,8 +20,7 @@ use common::real::skips_on_the_real_radio;
 const ON_THE_CABLE: &str = "hears the transmitted audio on the Hi-Fi Cable";
 
 use common::cables::{
-    flaws_of, heard, id_of, ms_of, peak_of, played_peak, samples_of, tone_of, within_1_db, HIFI_IN,
-    HIFI_OUT,
+    heard, id_of, ms_of, played_peak, plays_whole, samples_of, tone_of, HIFI_IN, HIFI_OUT,
 };
 use common::shack::{Event, Setup, World, A};
 use wsjt_rust_radiocontroller::{RadioNotReady, WindowsAudio};
@@ -32,8 +32,6 @@ use wsjt_rust_transmit::Waveform;
 /// tone the cable plays twice or leaves out shows no splice (cables::flaws_of).
 const TONE_HZ: f64 = 1561.8;
 const TONE_MS: usize = 3000;
-/// How far the length of the tone heard may be from TONE_MS.
-const LENGTH_MS: f64 = 30.0;
 /// How long after the audio was ended some of it may still be on its way through Windows and the
 /// cable, or be missing at its start.
 const ON_ITS_WAY_MS: f64 = 300.0;
@@ -103,27 +101,10 @@ fn plays_to_the_end(w: &mut World) {
     assert!(ended - started >= TONE_MS as i64 - 50, "ended too soon");
     w.release(A, false);
     w.run_ms(1000);
-    let blocks = w.blocks(mark, A);
-    let samples = samples_of(&blocks);
-    let tone = heard(&samples, expected);
-    let length = ms_of(tone);
-    if (length - TONE_MS as f64).abs() > LENGTH_MS {
-        // A silence or a splice inside the tone, or a loss of the slice audio, is what the cable
-        // makes when it resyncs; the product would make the same: no length can be judged.
-        let flaws = flaws_of(&blocks, expected, TONE_HZ);
-        assert!(
-            flaws.is_empty(),
-            "inconclusive: the tone heard is {length} ms of {TONE_MS}, and the recording has {flaws:?}"
-        );
-        panic!("the tone heard is {length} ms of {TONE_MS}, whole and without a splice");
+    let judged = plays_whole(&w.blocks(mark, A), expected, TONE_HZ, TONE_MS as f64);
+    if let Err(why) = judged {
+        panic!("{why}");
     }
-    // Before half of it, where the reading of the meters may move the level.
-    let second = &tone[1200..13_200];
-    assert!(
-        within_1_db(peak_of(second, TONE_HZ), expected),
-        "{} for {expected}",
-        peak_of(second, TONE_HZ)
-    );
 }
 
 /// The audio is ended so after a second: the sound stops at once, and no end is given.

@@ -9,6 +9,8 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use wsjt_rust_hamlib::LinkedHamlib;
 use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
@@ -23,10 +25,10 @@ use crate::ear::Ear;
 use crate::world::radio::COM4;
 use crate::world::{Event, Setup, World, A, DIAL_20M_FT8, FT8_PERIOD_MS};
 
-/// What these tests need, all of it on this PC.
 /// Why the tests skip on the real IC-7300.
 pub const ON_THE_CABLE: &str = "hears the transmitted audio on the virtual cable";
 
+/// What these tests need, all of it on this PC.
 pub const PREPARE: &str =
     "inconclusive: prepare the IC-7300 simulator on COM5 of the com0com pair \
     COM4/COM5 at 115200 baud, with an SWR near 1; a virtual audio cable at 48 kHz; and the \
@@ -35,6 +37,35 @@ pub const PREPARE: &str =
 
 fn prepared(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{PREPARE}. Missing: {name}"))
+}
+
+/// The test's own recording end of the cable, open, with nothing to hear on it before the product
+/// starts. From here on it has to be listened to: the stream drops what waits longer than
+/// captureStream::QUEUE_MS.
+#[track_caller]
+fn ear_at_a_silent_cable(record_from: &str) -> Ear {
+    let mut ear = Ear::at(record_from);
+    let begun = Instant::now();
+    while !ear.is_open() {
+        assert!(
+            begun.elapsed() < Duration::from_secs(5),
+            "inconclusive: the recording end of the cable did not open within 5 s"
+        );
+        thread::sleep(Duration::from_millis(10));
+        ear.listen();
+    }
+    ear.starts_anew();
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_millis(500) {
+        thread::sleep(Duration::from_millis(10));
+        ear.listen();
+    }
+    assert_eq!(
+        crate::ear::sound(&ear.samples),
+        None,
+        "inconclusive: there is sound on the cable before the product starts"
+    );
+    ear
 }
 
 pub type Answer = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
@@ -152,11 +183,14 @@ pub struct Bench {
 
 impl Bench {
     /// The radio linked and released on 20 m with this split operation, the station's slice live,
-    /// its Tx offset as given, and the cable silent.
+    /// its Tx offset as given, and the cable silent. The looks at the simulator and at the cable
+    /// come before the product starts; the simulator first, which may take long to answer.
     #[track_caller]
     pub fn new(split: SplitOperation, tx_offset_hz: i64) -> Bench {
         let play = prepared("WSJT_RUST_TEST_CABLE_PLAY");
-        let ear = Ear::at(&prepared("WSJT_RUST_TEST_CABLE_RECORD"));
+        let record_from = prepared("WSJT_RUST_TEST_CABLE_RECORD");
+        crate::civ::the_simulator_answers_before_the_start();
+        let mut ear = ear_at_a_silent_cable(&record_from);
         let mut setup = Setup::cat().direct().with(|s| {
             s.split = split;
             s.output_audio_endpoint = Some(play);
@@ -173,6 +207,7 @@ impl Bench {
             seams.hamlib = Box::new(hamlib);
             seams.audio_output = Box::new(WindowsAudio);
         });
+        ear.listen();
         let pc = Arc::new(AtomicI64::new(w.clock.pc_ms()));
         let pc_time = Box::new(PcClock(Arc::clone(&pc)));
         let to_twin = End::default();
@@ -201,7 +236,6 @@ impl Bench {
         };
         b.w.in_service();
         b.hand_on();
-        // The simulator may be started once the product asks at COM4.
         b.until("a radio ready to transmit", 180_000, |b| {
             b.w.not_ready().is_empty() && b.w.slice(A).slice_live
         });
@@ -210,10 +244,14 @@ impl Bench {
             let dial = b.w.slice(A).actual_dial_frequency_hz;
             dial == Some(DIAL_20M_FT8) && b.w.twin().transmitting == Some(false)
         });
-        b.until("the cable recorded", 5000, |b| b.ear.is_open());
-        b.ear.samples.clear();
+        b.ear.starts_anew();
         b.run_ms(500);
-        assert_eq!(crate::ear::sound(&b.ear.samples), None, "{PREPARE}");
+        // It was silent before the product started.
+        assert_eq!(
+            crate::ear::sound(&b.ear.samples),
+            None,
+            "sound on the cable with the radio linked and at rest"
+        );
         b.answers.borrow_mut().clear();
         b
     }

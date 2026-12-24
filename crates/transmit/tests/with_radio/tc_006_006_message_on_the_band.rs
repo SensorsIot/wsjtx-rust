@@ -12,7 +12,7 @@ use wsjt_rust_radiocontroller::{split_rule, SplitOperation};
 use crate::bench::{Bench, ON_THE_CABLE};
 use crate::common::audio::vector;
 use crate::common::Ft8;
-use crate::ear::{first_whole_symbol, sound, symbols_heard, RATE_HZ, SYMBOL};
+use crate::ear::{RATE_HZ, SYMBOL};
 use crate::real::skips_on_the_real_radio;
 use crate::world::{A, FT8_PERIOD_MS};
 
@@ -40,26 +40,19 @@ fn on_the_band(split: SplitOperation, shift_hz: i64) {
     assert_eq!(b.w.refusals(0, A), []);
     assert_eq!(b.w.halt_causes(0), []);
 
-    let (first, last) = sound(&b.ear.samples).expect("the transmission on the cable");
-    assert!(
-        first >= keyed_at,
-        "the waveform on the cable before the radio reported that it transmits"
-    );
     // A waveform given before the key is confirmed keeps its place in the period: it plays from
     // the sample of the confirmation ('CL-009-06'), so its start is missed by that wait.
     let tones = vector(Ft8, TEXT).tones;
     let missed = b.missed_at_key();
     let expected_ms = ((tones.len() * SYMBOL).saturating_sub(missed) * 1000 / RATE_HZ) as i64;
-    let length_ms = ((last - first) * 1000 / RATE_HZ) as i64;
-    assert!(
-        (expected_ms - 140..=expected_ms + 60).contains(&length_ms),
-        "{length_ms} ms, expected {expected_ms} ms"
-    );
     let tone_zero_hz = (TX_OFFSET_HZ - shift_hz) as f64;
-    let heard = symbols_heard(&b.ear.samples, &tones, tone_zero_hz, missed);
-    let whole = tones.len() - first_whole_symbol(missed).min(tones.len());
-    assert!(whole > 0, "no whole symbol played: {missed} samples missed");
-    assert_eq!(heard, whole, "the whole symbols of {TEXT}");
+    let recording = b.ear.recording(keyed_at);
+    let judged = recording
+        .lasts(expected_ms - 140..=expected_ms + 60)
+        .and_then(|()| recording.holds_symbols(&tones, tone_zero_hz, missed));
+    if let Err(why) = judged {
+        panic!("{why} ({TEXT})");
+    }
     b.assert_course(split, shift_hz as f64);
 }
 
