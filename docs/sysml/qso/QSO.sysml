@@ -536,7 +536,9 @@ package WsjtRustQSO {
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
         in otherSignalsHz : Integer[0..*] {
-            doc /* The signals of the other station ('CL-039-09'); none: no clearance kept. */
+            doc /* The signals of the other station: for Auto those 'CL-039-09' names, for the
+                   QSO's start with a station those of 'CL-010-11', for the operator's free slot
+                   those of 'CL-010-35'; none: no clearance kept. */
         }
         in purpose : ChoicePurpose;
         in limits : FreeSlotChoiceLimits;
