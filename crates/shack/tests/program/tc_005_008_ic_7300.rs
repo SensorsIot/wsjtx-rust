@@ -542,8 +542,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     );
 
     let folder = TestFolder::below(&live_folder);
-    let directory = folder.join("program");
-    std::fs::create_dir_all(&directory).expect("the program's directory");
+    let directory = folder.join("data");
     // The test's own settings: Hold Tx on; PSK Reporter off, no UDPTarget, no LoTW.
     let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
     settings.input_audio_endpoint = Some(record_from);

@@ -81,8 +81,8 @@ package WsjtRustShack {
             module = "crates/shack/src/lib.rs; crates/shack/src/main.rs; "
                 + "crates/shack/src/shack.rs; crates/shack/src/limits.rs; "
                 + "crates/shack/src/convert.rs; crates/shack/src/operating_system.rs; "
-                + "crates/shack/src/threads.rs; "
-                + "crates/shack/src/program.rs; crates/shack/src/program/shared.rs; "
+                + "crates/shack/src/data_directory.rs; crates/shack/src/threads.rs; "
+                + "crates/shack/src/program.rs;crates/shack/src/program/shared.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/program/radio.rs; "
                 + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
                 + "crates/shack/src/program/uis.rs";
@@ -379,9 +379,10 @@ package WsjtRustShack {
             }
             entry; then startup;
             state startup {
-                doc /* The shack waits for the shack log's read at its start and finds whether
-                       another shack runs on the PC ('CL-005-09'). The shack and its stations take
-                       up the state they kept ('CL-045-04'). */
+                doc /* The shack finds whether another shack runs on the PC ('CL-005-09'), makes the
+                       dataDirectory ready ('CL-005-19', 'CL-005-20') and waits for the shack log's
+                       read at its start. The shack and its stations take up the state they kept
+                       ('CL-045-04'). */
             }
             state inService {
                 doc /* The shack works with its stations: the radio controller finds the radio and
@@ -485,6 +486,10 @@ package WsjtRustShack {
         doc /* Why a start of the shack ended. */
         enum otherShack {
             doc /* Another shack runs on the PC. */
+        }
+        enum dataDirectoryNotReady {
+            doc /* The dataDirectory could not be created ('CL-005-19') or is not ready for one of
+                   the reasons of 'CL-005-20'. */
         }
         enum shackLogUnusable {
             doc /* The shack log's read of its file at the start ended with readError

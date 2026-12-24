@@ -38,7 +38,7 @@ fn a_held_strategy_is_selected_and_kept() {
         p.selected_strategy(A).as_deref() == Some(MINE)
     });
     program.run_until("Mine kept in the record", |p| {
-        kept_record(&p.program_directory, "A").is_some_and(|r| r.selected_strategy.name == MINE)
+        kept_record(&p.data_directory, "A").is_some_and(|r| r.selected_strategy.name == MINE)
     });
 }
 
