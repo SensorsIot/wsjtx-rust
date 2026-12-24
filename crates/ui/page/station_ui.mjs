@@ -85,7 +85,8 @@ const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
  * @param {string} letter
  * @param {(name: string, features: object) => Promise<object>} act
  * @returns {{show(shown: import("./link.mjs").Shown, shack: import("./link.mjs").Shown,
- *   names: string[]): void, stale(stale: boolean): void}} */
+ *   names: string[]): void, say(text: string): void, stale(stale: boolean): void}} say shows a text
+ *   in the result line */
 export function buildStationUI(place, letter, act) {
   const document = place.ownerDocument;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
@@ -954,6 +955,7 @@ export function buildStationUI(place, letter, act) {
       shack = nextShack;
       showAll(names);
     },
+    say: asking.say,
     stale(stale) {
       link.isStale = stale;
       setMark(ui, "data-stale", stale);
