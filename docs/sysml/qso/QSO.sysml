@@ -660,7 +660,8 @@ package WsjtRustQSO {
         doc /* Written from the waterfall's side: the operator's request for the quietest free slot
                goes out, and NoFreeSlot comes back. The QSO uses the conjugate and takes each
                request to its end before the next; without a NoFreeSlot it has asked transmit, or
-               Auto is on ('CL-010-35'). */
+               Auto is on ('CL-010-35'). A NoFreeSlot names, by its ref item, the request it
+               refuses. */
         @BuildStatus { build = BuildProgress::planned; }
         out item moveToFreeSlot : MoveToFreeSlot;
         in item noFreeSlot : NoFreeSlot;
@@ -675,6 +676,7 @@ package WsjtRustQSO {
     item def NoFreeSlot {
         doc /* A MoveToFreeSlot refused: there is no free slot to move to, and nothing moved. */
         @BuildStatus { build = BuildProgress::planned; }
+        ref item moveToFreeSlot : MoveToFreeSlot;
     }
 
     attribute def RepetitionCount {

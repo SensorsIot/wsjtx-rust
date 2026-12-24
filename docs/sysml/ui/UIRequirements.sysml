@@ -1672,9 +1672,9 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
         subject waterfall : WsjtRustUI::Waterfall;
-        doc /* The waterfall MUST ask receive for a new Rx offset, transmit for a new Tx offset and
-             the QSO for a Tx offset in the quietest free slot, from the waterfall and from the
-             strip, by one request each, on one frequency scale.
+        doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset,
+             from the waterfall and from the strip, and the QSO for a Tx offset in the quietest
+             free slot, from the strip alone, by one request each, on one frequency scale.
              In the waterfall a click gives receive a SetRxOffset of the frequency under the
              pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
              click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
