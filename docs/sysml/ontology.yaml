@@ -947,11 +947,11 @@ log import:
   for: "A foreign log, LoTW's confirmations among them, comes into the shack log without a QSO
     twice."
   limits: "It adds only the QSOs not yet present and the confirmations the present ones lack. Each
-    QSO goes into the CallsignLog of the callsign it names, one that names none into the present
-    one. It leaves out no QSO: it corrects a faulty value or leaves it out, and says so; it
-    ignores a field ShackLogRecord does not name; when it cannot read what defines a QSO, it is
-    refused. A refused import changes nothing, but a write that fails at one of several logs
-    leaves those written before it as they then are. No log is merged in another way."
+    QSO goes into the CallsignLog of the callsign it names; naming none, into the present one. It
+    leaves out no QSO: it corrects a faulty value or leaves it out, and says so; it ignores a
+    field ShackLogRecord does not name; when it cannot read what defines a QSO, it is refused. A
+    refused import changes nothing, but a write that fails at one of several logs leaves those
+    written before it as they then are. No log is merged otherwise."
   not: [Log again]
   source: "ours: WSJT-X has no import into its log"
 
