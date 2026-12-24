@@ -1240,6 +1240,8 @@ impl ThreadPaceSeam for TestPace {
 #[derive(Clone)]
 pub struct TestSession {
     pub ends: Arc<AtomicBool>,
+    /// The shack has read that the product's own session ended.
+    pub end_read: Arc<AtomicBool>,
     record: Record,
 }
 
@@ -1262,7 +1264,11 @@ struct ProductSession {
 
 impl PcSessionSeam for ProductSession {
     fn ends(&self) -> bool {
-        self.product.ends() || self.test.ends()
+        if self.product.ends() {
+            self.test.end_read.store(true, Ordering::SeqCst);
+            return true;
+        }
+        self.test.ends()
     }
 
     fn released(&mut self) {
@@ -2079,6 +2085,7 @@ impl TestProgram {
         let pace = Arc::new(TestPace::default());
         let session = TestSession {
             ends: Arc::default(),
+            end_read: Arc::default(),
             record: record.clone(),
         };
         let tqsl = TestTqsl::new(record.clone());
@@ -2991,6 +2998,16 @@ impl TestProgram {
         })
     }
 
+    /// The clock goes on until the shack has read the end of the PC's session that
+    /// `SessionWindow::session_ends` gives on a thread of its own, and a round after it.
+    #[track_caller]
+    pub fn session_end_taken(&self) {
+        self.run_until("the end of the session read", |p| {
+            p.session.end_read.load(Ordering::SeqCst)
+        });
+        self.run(STEP_MS);
+    }
+
     /// Whether the run whose UIs `uis` gives has ended.
     pub fn run_ended(&self) -> bool {
         !lock(&self.shown).take_in()
@@ -3234,6 +3251,7 @@ pub fn on_the_pc_at(
     let standard_error = Text::default();
     let session = TestSession {
         ends: Arc::default(),
+        end_read: Arc::default(),
         record: record.clone(),
     };
     let tqsl = TestTqsl::new(record.clone());

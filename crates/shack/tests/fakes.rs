@@ -877,6 +877,23 @@ fn a_test_program_follows_the_new_run_and_sees_its_end() {
 }
 
 #[test]
+fn the_end_of_the_products_session_is_seen_once_the_shack_has_read_it() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.product_session = true;
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    let read = Arc::clone(&program.session.end_read);
+    let read = || read.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(!read());
+    let returned = program.session_window().session_ends();
+    program.session_end_taken();
+    assert!(read());
+    program.run_to_end();
+    returned.recv_timeout(common::HANGS).expect("the PC's call");
+}
+
+#[test]
 #[should_panic(expected = "the program did not end with the shack")]
 fn a_shack_that_starts_again_is_no_end_of_the_program() {
     let folder = TestFolder::new();

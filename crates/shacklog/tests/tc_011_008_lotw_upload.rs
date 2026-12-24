@@ -608,6 +608,31 @@ fn upload_after_a_failed_one_is_taken_and_marked_all_the_same() {
     assert_eq!(stands, failure, "it stands at the next start");
 }
 
+/// The present callsign stands between two others, and the settings hold them in another order.
+// Factor: uploadEnd=otherExitCode, logsNotSent=twoLogs, each upload fails
+// Proves: TC-011-008-E
+#[test]
+fn logs_without_a_location_and_failures_stand_in_the_order_of_the_callsigns() {
+    let last = "W1AW";
+    let ordered = [OTHER, SHACK_CALL, last];
+    let mut b = Bench::unstarted();
+    b.put_log(last, &[record_of(&qso_as(last, 7))]);
+    b.put_log(OTHER, &others());
+    b.start();
+    b.complete("A", qso(1));
+    let without = b.log().logs_without_station_location();
+    let without: Vec<_> = without.iter().map(|l| l.callsign.clone()).collect();
+    assert_eq!(without, ordered);
+
+    b.station_locations(&[(last, LOCATION), (SHACK_CALL, LOCATION), (OTHER, LOCATION)]);
+    b.tqsl.state.borrow_mut().end = exit(1);
+    end_shack(&mut b);
+    assert_eq!(uploaded(&b), ordered);
+    let failures = b.log().lotw_upload_failures();
+    let failed: Vec<_> = failures.iter().map(|f| f.callsign.clone()).collect();
+    assert_eq!(failed, ordered);
+}
+
 // Factor: logsNotSent=twoFirstFails, uploadEnd=timeLimit
 // Proves: TC-011-008-E
 #[test]

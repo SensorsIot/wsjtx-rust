@@ -188,6 +188,50 @@ fn id_of_a_record_of_the_present_log_makes_none_of_another_log_present() {
     assert_eq!(records_as(&mut b, OTHER), [before(1, OTHER)]);
 }
 
+/// Both logs have the QSO: the confirmation is that of the callsign the record names.
+// Factor: callsignNamed=anotherCallsign
+// Proves: TC-011-002-E
+#[test]
+fn confirmation_goes_to_the_record_in_the_log_of_the_callsign_it_names_alone() {
+    let mut b = started_with(&[
+        (SHACK_CALL, &[before(1, SHACK_CALL)]),
+        (OTHER, &[before(1, OTHER)]),
+    ]);
+    let confirmation = [
+        field("station_callsign", OTHER),
+        field("lotw_qsl_rcvd", "Y"),
+        field("lotw_qslrdate", "20261217"),
+    ];
+    let answer = b.import(file(&[record(1, &confirmation.join(" "))]).as_bytes());
+
+    let result = result_of(&answer, 1);
+    assert_eq!(result.callsign_log_counts, [count(OTHER, 0, 1)]);
+    assert_eq!(result.confirmed, 1);
+    let confirmed = ShackLogRecord {
+        lotw_qsl_rcvd: Some("Y".into()),
+        lotw_qslrdate: Some("20261217".into()),
+        ..before(1, OTHER)
+    };
+    assert_eq!(records_as(&mut b, OTHER), [confirmed]);
+    assert_eq!(records_as(&mut b, SHACK_CALL), [before(1, SHACK_CALL)]);
+}
+
+/// The settings hold another callsign, or none, before the shack has ended for it ('CL-010-37').
+// Factor: callsignNamed=noneNamed, importContent=newRecords
+// Proves: TC-011-002-E
+#[test]
+fn record_that_names_no_callsign_goes_into_the_log_of_the_run_once_the_settings_hold_another() {
+    for now in [OTHER, ""] {
+        let mut b = started_with(&[]);
+        b.set_callsign(now);
+        let answer = b.import(file(&[record(1, "")]).as_bytes());
+
+        let result = result_of(&answer, 1);
+        assert_eq!(result.callsign_log_counts, [count(SHACK_CALL, 1, 0)]);
+        assert_eq!(records_as(&mut b, SHACK_CALL), [in_log(1, SHACK_CALL)]);
+    }
+}
+
 // Factor: callsignNamed=noneNamed, importContent=newRecords
 // Proves: TC-011-002-N
 #[test]

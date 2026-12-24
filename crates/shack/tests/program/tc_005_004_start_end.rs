@@ -902,6 +902,7 @@ fn a_close_request_while_the_shack_ends_leaves_its_end_as_it_is() {
     );
     // The PC's session ends too: its call waits for the same end.
     let returned = program.session_window().session_ends();
+    program.session_end_taken();
     program.pace.release(ShackThread::Radio);
     program.run_to_end();
     returned.recv_timeout(HANGS).expect("the PC's call returns");

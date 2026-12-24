@@ -19,8 +19,8 @@ use wsjt_rust_ui::{ShackValue, ShackValueName};
 use super::tc_005_004_start_end::{in_service, page, released_before_closed, with_session_window};
 use super::tc_005_015_taking_over::{hold, TAKING_OVER};
 use crate::common::program::{
-    first_settings, is_key, is_link_close, log_file, log_file_of, put_settings, taken, Happened,
-    RadioSetup, Start, TestProgram, CALLSIGN, NEW_CALLSIGN, PERIOD_MS, STEP_MS,
+    first_settings, is_key, is_link_close, kept_settings, log_file, log_file_of, put_settings,
+    taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, NEW_CALLSIGN, PERIOD_MS, STEP_MS,
 };
 use crate::common::{TestFolder, HANGS};
 
@@ -83,7 +83,8 @@ fn a_changed_callsign_ends_the_shack_as_a_confirmed_closing_does_and_starts_it_a
     program.run_until("the end of the run before", |p| p.run_ended());
     let closing = program.shack_value(ShackValueName::ShackClosing);
     assert_eq!(closing, Some(ShackValue::ShackClosing(true)), "shown");
-    assert!(!program.on_air(A) && !program.tune_on(A), "shut down");
+    // Judged at the radio: what the pages of an ended run showed last is not said.
+    assert!(!program.keyed(), "the Tune ended");
 
     program.runs_again();
     released_before_closed(&program, from);
@@ -129,12 +130,21 @@ fn every_station_starts_again_with_its_record() {
 fn auto_switched_on_while_the_callsign_is_being_kept_is_off_after_the_new_start() {
     let folder = TestFolder::new();
     let mut program = active(&folder);
+    // The shack's own saves are over: the keeping held is the callsign's, which the settings take
+    // with Auto still off.
+    program.run(2 * PERIOD_MS);
     program.wait_tx_levels_kept();
+    let _ = program.record_kept("A");
     program.storage_hold.store(true, Ordering::SeqCst);
     let held = program.storage_ends_held.load(Ordering::SeqCst);
-    let _saved = program.save_later(vec![SettingChange::Callsign(NEW_CALLSIGN.into())]);
+    let saved = program.save_later(vec![SettingChange::Callsign(NEW_CALLSIGN.into())]);
     program.run_until("the callsign being kept", |p| {
+        if let Ok(answer) = saved.try_recv() {
+            panic!("answered before it is kept: {answer:?}");
+        }
+        let written = kept_settings(&p.data_directory);
         p.storage_ends_held.load(Ordering::SeqCst) > held
+            && written.is_some_and(|kept| kept.callsign == NEW_CALLSIGN)
     });
     assert!(taken(&program.set_auto(A, true)));
     program.run_until("Auto on", |p| p.auto_on(A));
@@ -269,7 +279,7 @@ fn a_closing_confirmed_while_the_shack_closes_for_its_callsign_takes_the_new_sta
     assert_eq!(program.run_to_end(), ExitCode::SUCCESS);
     ended_for_good(&program, from);
     // The change is kept for the next start of the program.
-    let kept = crate::common::program::kept_settings(&program.data_directory);
+    let kept = kept_settings(&program.data_directory);
     assert_eq!(kept.expect("the settings").callsign, NEW_CALLSIGN);
 }
 
@@ -283,7 +293,8 @@ fn the_pcs_end_while_the_shack_closes_for_its_callsign_takes_the_new_start_away(
     let from = program.record.len();
     closing_for_a_changed_callsign(&program);
     let returned = program.session_window().session_ends();
-    program.run(STEP_MS);
+    // Known to the shack before its link can close.
+    program.session_end_taken();
     program.pace.release(ShackThread::Radio);
     assert_eq!(program.run_to_end(), ExitCode::SUCCESS);
     returned.recv_timeout(HANGS).expect("the PC's call returns");
@@ -299,20 +310,24 @@ fn the_pcs_end_as_the_shack_starts_again_closes_the_new_run() {
     let folder = TestFolder::new();
     let mut program = TestProgram::start_active(&with_session_window(&folder));
     let window = program.session_window();
-    let answer = program.save(vec![SettingChange::Callsign(NEW_CALLSIGN.into())]);
-    assert!(taken(&answer), "{answer:?}");
-    // The shack's thread is the same in both runs: held between its rounds, it waits before the
-    // first of the new run.
+    // The shack's thread is the same in both runs: led round by round, it waits before the first
+    // round of the new run, whose life is startup.
     program.pace.hold(ShackThread::Shack);
     program.pace.wait_held(ShackThread::Shack);
-    program.run_until("the end of the run before", |p| {
+    let saved = program.save_later(vec![SettingChange::Callsign(NEW_CALLSIGN.into())]);
+    program.run_until("the new run", |p| {
         p.pace.let_one_round(ShackThread::Shack);
-        p.run_ended()
+        p.life() == ShackLife::Startup
     });
+    let answer = saved.recv_timeout(HANGS).expect("the answer");
+    assert!(taken(&answer), "{answer:?}");
     program.runs_again();
     assert_eq!(program.life(), ShackLife::Startup);
     assert_eq!(released(&program), 0, "not released between the runs");
     let returned = window.session_ends();
+    // The PC tells the end on a thread of its own: time for it while the new run is held.
+    program.run(500);
+    assert_eq!(program.life(), ShackLife::Startup);
     program.pace.release(ShackThread::Shack);
     assert_eq!(program.run_to_end(), ExitCode::SUCCESS);
     returned.recv_timeout(HANGS).expect("the PC's call returns");
