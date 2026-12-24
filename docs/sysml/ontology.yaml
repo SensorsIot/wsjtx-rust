@@ -244,8 +244,9 @@ Controls:
     a detached StationUI has one."
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
-    station's settings and the contests offered, what Auto does, the message to send, and each
-    QSO of the station logged."
+    station's settings and the contests offered, what Auto does, the message to send with its
+    repetitionCount, or that the repetitionLimit is reached, whom the other station works
+    (busyWith), and each QSO of the station logged."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---
@@ -1368,8 +1369,28 @@ repetitionLimit:
     Auto it does not apply: the leave rule of the contest or strategy in force ends an
     unanswered QSO, and Auto ends its CQ by its own count. Reaching it halts the sending, not
     the QSO: the other station's next message that changes the message to send starts the
-    sending again, without the operator."
+    sending again, without the operator; for a Hound the Fox's next signal report does too, also
+    with the same Tx3."
   source: "ours: WSJT-X halts after a time without the operator (its Tx watchdog)"
+
+repetitionCount:
+  group: value
+  is: "How many transmissions of the QSO's present message have started, and how many the
+    repetitionLimit allows."
+  for: "The operator sees how near the QSO is to halting the sending, before it does."
+  limits: "The QSO owns it and the controls show it. It is there only while there is a message to
+    send and Auto is off, also while the QSO calls CQ."
+  not: [repetitionLimit]
+  source: "ours"
+
+busyWith:
+  group: value
+  is: "The callsign the other station of a QSO works while he is in another QSO."
+  for: "The operator and Auto see that he does not answer because he works someone else."
+  limits: "The QSO owns it and judges it by his decoded messages alone. It is absent while he is in
+    no other QSO, and always under the Hound. The QSO goes on while it is there."
+  not: [OtherStation]
+  source: "ours"
 
 SplitOperation:
   group: value
