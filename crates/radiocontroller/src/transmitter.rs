@@ -337,10 +337,6 @@ impl Core {
         {
             self.check_fails(TransmitterRefusal::RadioNotReady);
         }
-        // One that goes on to the next link waits there for another opening.
-        if let Some(check) = &mut self.transmitter.check {
-            check.input_awaited_ms = None;
-        }
     }
 
     /// An approval the radio cannot transmit for now is taken back.

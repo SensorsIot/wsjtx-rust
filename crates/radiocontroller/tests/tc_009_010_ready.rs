@@ -11,7 +11,7 @@ use common::{
 };
 use wsjt_rust_radiocontroller::{
     reopen_wait, AudioCondition, AudioInputEvent, AudioOutputState, ExchangeFailure, FlexCommand,
-    FlexCommandFailure, HaltCause, HamlibAnswer, HamlibExchange, RadioNotReady,
+    FlexCommandFailure, HaltCause, HamlibAnswer, HamlibExchange, RadioAbility, RadioNotReady,
 };
 use wsjt_rust_settings::StationLetter;
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
@@ -500,7 +500,85 @@ fn an_output_lost_too_ends_the_transmission() {
     }
 }
 
-// Factor: fault=linkMissing, inputAudioEndpoint=missing
+/// The new link is there when the radio has reported a dial frequency ('CL-008-04').
+fn dial_reported(w: &World, mark: usize) -> bool {
+    let read = Event::ExchangeEnd(
+        HamlibExchange::ReadFrequency,
+        Ok(HamlibAnswer::Frequency(DIAL_20M_FT8)),
+    );
+    w.happened(mark, &read) > 0
+}
+
+/// Both reasons apply, and no other; their order says nothing.
+#[track_caller]
+fn both_shown(w: &World, both: [RadioNotReady; 2]) {
+    let reasons = w.not_ready();
+    assert_eq!(reasons.len(), 2, "{reasons:?}");
+    assert!(both.iter().all(|r| reasons.contains(r)), "{reasons:?}");
+}
+
+/// The link is there and the output is not open: linkMissing does not hide the other reason, until
+/// the radio controller is closing.
+// Factor: fault=linkMissing inputAudioEndpoint=missing
+// Proves: TC-009-010-P
+#[test]
+fn a_missing_output_is_shown_together_with_cannot_key_and_with_a_missing_input() {
+    for reason in [RadioNotReady::CannotKey, RadioNotReady::AudioInputMissing] {
+        let mut w = World::new(Setup::cat().direct());
+        w.output.opens(OUT, Opens::Missing);
+        if reason == RadioNotReady::CannotKey {
+            w.radio.set(|r| {
+                let abilities = &mut r.capabilities.abilities;
+                abilities.retain(|a| *a != RadioAbility::KeyOverLink);
+            });
+        } else {
+            w.input.opens(IN, Opens::Missing);
+        }
+        w.in_service();
+        w.run_ms(5000);
+        both_shown(&w, [RadioNotReady::LinkMissing, reason]);
+
+        w.output.opens(OUT, Opens::With(FLOAT_STEREO));
+        w.until("the output open", reopen_wait::MAX_RETRY_MS + 50, |w| {
+            w.not_ready() == [reason]
+        });
+        w.change_radio_settings();
+        assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+        assert_eq!(w.halt_causes(0), []);
+    }
+}
+
+// Factor: fault=linkMissing inputAudioEndpoint=missing
+// Proves: TC-009-010-P
+#[test]
+fn a_missing_input_is_shown_from_the_dial_reported_on_before_the_radio_counts_as_released() {
+    let mut w = World::new(Setup::cat().direct());
+    w.input.opens(IN, Opens::Missing);
+    w.radio.once(X::ReadTransmitting, Does::AnswersAfter(500));
+    w.in_service();
+    while !dial_reported(&w, 0) {
+        assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+        w.step();
+        assert!(w.clock.passed_ms() < 1_030_000, "a link");
+    }
+    let linked = w.clock.passed_ms();
+    // The radio thread takes the answer up in its next run.
+    w.until("the input named", 50, |w| {
+        w.not_ready().contains(&RadioNotReady::AudioInputMissing)
+    });
+    while w.not_ready().contains(&RadioNotReady::LinkMissing) {
+        both_shown(
+            &w,
+            [RadioNotReady::LinkMissing, RadioNotReady::AudioInputMissing],
+        );
+        w.step();
+        assert!(w.clock.passed_ms() < linked + 5000, "released");
+    }
+    assert!(w.clock.passed_ms() - linked >= 400, "it waited to be read");
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+}
+
+// Factor: fault=linkMissing inputAudioEndpoint=missing
 // Proves: TC-009-010-N
 #[test]
 fn without_a_link_a_missing_input_is_not_named() {
@@ -511,15 +589,7 @@ fn without_a_link_a_missing_input_is_not_named() {
     w.radio.once(X::ReadFrequency, Does::NoAnswer);
     until_fault(&mut w, RadioNotReady::LinkMissing);
     let mark = w.mark();
-    // The new link is there when the radio has reported a dial frequency ('CL-008-04').
-    let dial = |w: &World| {
-        let read = Event::ExchangeEnd(
-            HamlibExchange::ReadFrequency,
-            Ok(HamlibAnswer::Frequency(DIAL_20M_FT8)),
-        );
-        w.happened(mark, &read) > 0
-    };
-    while !dial(&w) {
+    while !dial_reported(&w, mark) {
         assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
         w.step();
         assert!(w.clock.passed_ms() < 1_060_000, "a link");
@@ -529,16 +599,19 @@ fn without_a_link_a_missing_input_is_not_named() {
     assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
 }
 
-// Factor: fault=keyNotConfirmed, inputAudioEndpoint=missing
+// Factor: fault=keyNotConfirmed inputAudioEndpoint=missing
 // Proves: TC-009-010-N
 #[test]
 fn a_missing_input_and_a_fault_are_both_shown() {
     let mut w = key_not_confirmed();
     input_goes_missing(&mut w, Opens::Missing);
-    let reasons = w.not_ready();
-    assert_eq!(reasons.len(), 2, "{reasons:?}");
-    assert!(reasons.contains(&RadioNotReady::KeyNotConfirmed));
-    assert!(reasons.contains(&RadioNotReady::AudioInputMissing));
+    both_shown(
+        &w,
+        [
+            RadioNotReady::KeyNotConfirmed,
+            RadioNotReady::AudioInputMissing,
+        ],
+    );
 }
 
 // Proves: TC-009-010-N

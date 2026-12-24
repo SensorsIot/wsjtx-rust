@@ -306,7 +306,7 @@ fn a_missing_input_fails_the_check_at_once_and_is_not_opened_for_it() {
     assert_eq!(w.halt_causes(0), []);
 }
 
-// Factor: atCheck=inputAudioEndpointNotOpen, useAsked=forLevelFinding
+// Factor: atCheck=inputAudioEndpointNotOpen useAsked=forLevelFinding
 // Proves: TC-009-011-N
 #[test]
 fn a_level_finding_is_refused_while_the_input_is_missing() {
@@ -419,7 +419,7 @@ fn an_input_opened_for_the_check_that_takes_too_long_fails_it_and_the_link_error
     assert_eq!(w.not_ready(), [RadioNotReady::LinkError]);
 }
 
-// Factor: atCheck=afterLinkError, finding=faultFound
+// Factor: atCheck=afterLinkError finding=faultFound
 // Proves: TC-009-011-N
 #[test]
 fn an_input_that_refuses_its_format_again_fails_the_check() {
@@ -469,28 +469,6 @@ fn an_input_lost_and_open_again_at_the_approval_passes_and_one_still_opening_fai
         assert_eq!(check_ended(&mut w, mark), passes, "{reopens:?}");
         assert_eq!(w.input.openings(), [IN, IN], "opened again by itself");
     }
-}
-
-/// The change closes the input the check waited for, and the next link opens it anew: the check
-/// waits for that opening from its own begin.
-// Factor: atCheck=inputAudioEndpointBeingOpened
-// Proves: TC-009-011-N
-#[test]
-fn a_check_that_goes_on_to_the_next_link_waits_anew_for_the_input() {
-    let mut w = input_being_opened();
-    let mark = w.mark();
-    w.request(A, ForTune);
-    let nearly = OPEN_MAX_MS - 100;
-    w.run_ms(nearly);
-    w.change_radio_settings();
-    w.until("the next link", 10_000, |w| {
-        w.count(mark, X::Open) >= 1 && w.not_ready() == [RadioNotReady::AudioInputMissing]
-    });
-    assert_eq!(w.input.openings(), [IN, IN]);
-    w.run_ms(nearly);
-    assert_eq!(w.refusals(mark, A), []);
-    w.input.gives(OPENED);
-    assert!(check_ended(&mut w, mark), "approved");
 }
 
 // Factor: finding=faultFound
