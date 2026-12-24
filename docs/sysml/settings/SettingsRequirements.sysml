@@ -549,9 +549,16 @@ package WsjtRustSettingsRequirements {
              each file is put back as it was before it once a change, or a renewal of
              audioLastNames ('CL-044-07'), can be kept in its place. It ends no start. A file that
              cannot be put back yet fails only a change, or a renewal, that writes or takes away
-             that same file; every other one is kept. A change of an
-             earlier version whose record is not taken over ('CL-005-20') is unknown to the
-             program, and its files count as they stand. With a missing directory 'CL-005-01'
+             that same file; every other one is kept.
+             Two exceptions hold for the files of the SavedParts but the small file. Where at a
+             start the record can be read and the directory of the run, not missing, would hold no
+             settings (SettingsFiles) with every file of the unfinished change put back, these
+             files there count as they stand, whoever wrote them, and are never put back as they
+             were before that change, neither in this run nor at a later start, also once other
+             parts are kept there. While settingsQuestion is not none ('CL-005-24'), these files
+             count as they stand in every directory, and none is put back.
+             A change of an earlier version whose record is not taken over ('CL-005-20') is unknown
+             to the program, and its files count as they stand. With a missing directory 'CL-005-01'
              holds unchanged. A record that can be read and is not of its form names no file.
              While the record is there but cannot be read, nobody can tell which files the change
              touched: the small file counts as it stands, and, without a missing directory, every
@@ -693,9 +700,10 @@ package WsjtRustSettingsRequirements {
              cannot be used. At every other start it is none, and stays so for the whole run.
              While it is not none, every part but settingsDirectory has the values of one never
              kept ('CL-005-01'), and the settings write no SavedPart but settingsDirectory, nor
-             audioLastNames ('CL-044-07'); putting back the files of an unfinished change
-             ('CL-005-02') is no such writing. A run that ends without an answer leaves the next
-             start to ask again.
+             audioLastNames ('CL-044-07'); what 'CL-005-02' still puts back meanwhile is no such
+             writing. A run that ends without an answer, also during a CreateSettings, leaves the
+             next start to ask again where the directory of this run holds no settings then
+             ('CL-005-02').
              questionDirectory tells the operator where his settings were looked for, or will be:
              the directory of this run while settingsQuestion is open, the one the next start uses
              while it is otherDirectoryNamed.
@@ -705,9 +713,9 @@ package WsjtRustSettingsRequirements {
              in a run with a missing directory it fails as every request there ('CL-005-01');
              while it is otherDirectoryNamed, it fails with settingsNotCreated; where the directory
              of this run holds settings by then (SettingsFiles), it fails with settingsFound,
-             overwrites nothing, and the next start takes them; where the new settings cannot be
-             kept ('CL-005-02'), it fails with storageUnavailable. A CreateSettings that fails
-             leaves settingsQuestion as it is.
+             overwrites nothing, and the next start takes them; where it cannot be told whether that
+             directory holds settings, or the new settings cannot be kept ('CL-005-02'), it fails
+             with storageUnavailable. A CreateSettings that fails leaves settingsQuestion as it is.
              settingsFound and storageUnavailable can both apply.
              One that none of these meets keeps the part shackSettings with every value as it is
              then, shackId among them, durably and in one step; settingsQuestion is none from then
@@ -722,8 +730,9 @@ package WsjtRustSettingsRequirements {
              'CL-005-01' says of a change that does not write the settings.
              Such a SaveShack fails and changes nothing, the first that applies: with
              directoryNotFound where the directory it names, or for absent the dataDirectory, does
-             not exist or cannot be read; with storageUnavailable where 'CL-005-01' has a change
-             kept in the small file alone fail. Both can apply.
+             not exist or cannot be read; with storageUnavailable where the change of the small file
+             cannot be kept ('CL-005-02'), its taking away for a change to absent among them. Both
+             can apply.
              While settingsQuestion is not none, every other request that nothing refuses fails
              with settingsNotCreated and changes nothing, also one that names the value already
              held, a part's own request and a UseShippedContests; what fails a download comes
@@ -764,15 +773,32 @@ package WsjtRustSettingsRequirements {
                        read: no question, and unusableSaved names every part but
                        settingsDirectory; its run: answer noneGiven. */
             }
+            enum fileOfUnfinishedChange {
+                doc /* Only a file of shackSettings that the record of an unfinished change says was
+                       not there before: no question, and the settings are taken; they are still
+                       there after a change of another part and the next start; its run: answer
+                       noneGiven. */
+            }
+            enum nothingAfterUnfinishedChange {
+                doc /* Nothing, and the record of an unfinished change says that the file of
+                       shackSettings was not there before: the question is open. The file put there
+                       stays, and the next start takes it; its run: answer
+                       settingsFoundMeanwhile. */
+            }
             enum missing { doc /* No question; its run: answer noneGiven. */ }
         }
         enum def SettingsAnswer {
             enum created;
             enum noneGiven {
-                doc /* The run ends without an answer: nothing is kept, and the next start asks
-                       again where this one asked. */
+                doc /* The run ends without an answer: where it asked, nothing is kept, and the
+                       next start asks again. */
             }
             enum createFails { doc /* The settings cannot be kept; the question stays. */ }
+            enum createFailsFileLeft {
+                doc /* The CreateSettings fails with storageUnavailable while its file cannot be
+                       taken away again: the question stays, a further CreateSettings fails with
+                       settingsFound, and the next start takes the file. */
+            }
             enum settingsFoundMeanwhile {
                 doc /* Settings are copied into the directory while the question stands: the
                        CreateSettings overwrites nothing, and the next start takes them. */
@@ -823,7 +849,8 @@ package WsjtRustSettingsRequirements {
             answer == SettingsAnswer::noneGiven
                 or directoryHolds == DirectoryHolds::nothing
                 or directoryHolds == DirectoryHolds::nothingWithUnusableSmallFile
-                or directoryHolds == DirectoryHolds::audioLastNamesOnly }
+                or directoryHolds == DirectoryHolds::audioLastNamesOnly
+                or directoryHolds == DirectoryHolds::nothingAfterUnfinishedChange }
         objective { verify 'CL-005-24'; }
     }
 

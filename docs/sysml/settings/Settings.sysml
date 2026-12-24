@@ -592,7 +592,8 @@ package WsjtRustSettings {
         doc /* What the settings ask at a start whose directory holds no settings
                ('CL-005-24'). */
         enum none {
-            doc /* Nothing: the settings are there, or their directory is missing. */
+            doc /* Nothing: the settings are there, their directory is missing, or at the start
+                   nobody could tell that it holds none (SettingsFiles). */
         }
         enum open {
             doc /* The directory of this run holds no settings, and the operator has not

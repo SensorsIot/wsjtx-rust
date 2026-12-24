@@ -1393,9 +1393,10 @@ package WsjtRustUIRequirements {
              found, warn while the radio found is another than the one named, and ask him whether
              to open a new slice for each slice of the shack lost from outside it.
              When radioControllerPort::noRadio turns true, or is true when the page first shows its
-             values, and so not before the first search for the radio has ended, the ShackUI opens
-             Settings at radio with 'Choose the radio'. At no other moment does noRadio open it:
-             once the operator has closed Settings, it stays closed while noRadio is still true.
+             values after its load, and so not before the first search for the radio has ended, the
+             ShackUI opens Settings at radio with 'Choose the radio'. At no other moment does
+             noRadio open it, a new socket without a load among them: once the operator has closed
+             Settings, it stays closed while noRadio is still true.
              Where Settings is open already when noRadio turns true, it only shows that line there
              and moves neither the section nor the focus, since the operator may be typing. The
              radio is chosen from the list of radios, Hamlib's rigs and the FlexRadio models, each
