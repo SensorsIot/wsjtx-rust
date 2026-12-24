@@ -338,6 +338,49 @@ fn free_keeps_clear_of_his_newest_signal_decoded_during_the_qso_before() {
     moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
 }
 
+/// The starts of the next two periods of his parity, the older first.
+fn next_two_periods(b: &Bench) -> [i64; 2] {
+    let older = b.next_period(Even);
+    [older, older + 2 * b.period_ms()]
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; during the QSO an older period of his decoded after a newer one, from the requirement
+// Proves: TC-010-025-P
+#[test]
+fn a_message_of_an_older_period_decoded_last_in_the_qso_leaves_his_newest_period() {
+    // Both decoded after the start.
+    let mut b = Bench::new();
+    b.call(his_cq().hz(1300.0));
+    let [older, newer] = next_two_periods(&b);
+    b.hear_of(his_cq().hz(2000.0), newer);
+    b.hear_of(his_cq().hz(1300.0), older);
+    moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+
+    // The newer one is the received message of the start.
+    let mut b = Bench::new();
+    let [older, newer] = next_two_periods(&b);
+    b.call_of(his_cq().hz(2000.0), newer);
+    b.hear_of(his_cq().hz(1300.0), older);
+    moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+}
+
+// Factor: qsoAtRequest=stationAtQuietest; before the start an older period of his decoded after a newer one, called on either, from the requirement
+// Proves: TC-010-025-P
+#[test]
+fn a_message_of_an_older_period_decoded_last_before_the_start_leaves_his_newest_period() {
+    for called_on_newer in [false, true] {
+        let mut b = Bench::new();
+        let [older, newer] = next_two_periods(&b);
+        b.hear_of(his_cq().hz(2000.0), newer);
+        b.hear_of(his_cq().hz(1300.0), older);
+        match called_on_newer {
+            true => b.call_of(his_cq().hz(2000.0), newer),
+            false => b.call_of(his_cq().hz(1300.0), older),
+        }
+        moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
+    }
+}
+
 // Factor: qsoAtRequest=stationAtQuietest; his newest message after the start, then many of others, from the requirement
 // Proves: TC-010-025-P
 #[test]
