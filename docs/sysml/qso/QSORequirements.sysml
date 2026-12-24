@@ -1092,18 +1092,12 @@ package WsjtRustQSORequirements {
              While autoOn is true a start moves no Tx offset, whatever holdTx is: Auto chose it
              clear of him ('CL-039-09'). Under the Hound its rules hold (CL-024-04). StartCQ moves
              no offset.
-             Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so,
-             by the busy move and under the Hound by its rules (CL-024-04).
-             The busy move: when the other station becomes busy with a callsign, or busy with
-             another callsign (busyWith, CL-010-28), the QSO asks transmit, before its next
-             transmission, for the offset TxOffsetChoice takes for a move ('CL-039-09'), from the
-             free slots receive gives it (qsoReceivePort.freeSlotStatus): clear of the signals of
-             his newest period, none overlapping the current txOffset. With no such offset it
-             asks nothing. The move follows the PeriodDecoded of the period that made him busy
-             or busy with another callsign, so a period with a message of his to the shack's
-             callsign moves nothing. It moves so with holdTx on or off, by Auto and by the manual
-             selector alike; the Rx offset stays, and the QSO goes on. The Tx offset stays where
-             the move put it until it is moved again.
+             Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so and
+             under the Hound by its rules (CL-024-04).
+             When the other station becomes busy, or busy with another callsign (busyWith,
+             CL-010-28), the QSO asks for no offset, with holdTx on or off, with autoOn true or
+             false, and also where his signal is within the clearance of the Tx offset
+             ('CL-039-09'); what Auto itself moves, 'CL-097-05' and 'CL-097-13' say.
              The own parity (ownParity) is the parity of the periods the QSO transmits in, which
              it gives transmit. The station keeps it from one QSO to the next; it is odd at the
              shack's start. A start with a station sets it opposite the parity of the received
@@ -1111,13 +1105,11 @@ package WsjtRustQSORequirements {
              station count in the other parity (CL-010-02). Under the Hound it is odd
              (CL-024-04).
              Call 1st is the shack's setting callFirst (CL-010-01). */
-        require 'CL-010-28' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
         @DiffersFromSource {
             what = "WSJT-X halts the transmission when the other station answers another station "
-                + "within 50 Hz of the Tx (stopTolerance in DecodedMessageReaction.cpp); the "
-                + "station goes on with the QSO and moves its Tx to a free slot, the busy move "
-                + "of 'CL-010-11'.";
+                + "within 50 Hz of the Tx (stopTolerance in DecodedMessageReaction.cpp); the QSO "
+                + "goes on and asks for no Tx offset ('CL-010-11').";
         }
         @DiffersFromSource {
             what = "WSJT-X moves its Tx frequency onto the station called unless Hold Tx is on or "
@@ -1140,10 +1132,10 @@ package WsjtRustQSORequirements {
                        the Tx offset moves to the nearest candidate clear of him; its run:
                        offsetMessage toShack, hisSignal withinClearanceOfTx. */
             }
-            enum busyMove; enum busyMoveNoneFree;
-            enum busyAndToShack {
-                doc /* A period of his with a message to another callsign and one to the shack's
-                       callsign: no offset moves. */
+            enum otherStationBusy {
+                doc /* The other station becomes busy with another callsign, then with a further
+                       one: no offset moves; its runs: the base run, and holdTxOn true, and
+                       underAuto true, and hisSignal withinClearanceOfTx. */
             }
         }
         enum def OffsetMessage {
@@ -1157,13 +1149,14 @@ package WsjtRustQSORequirements {
         enum def HisSignal {
             enum clearOfTx;
             enum withinClearanceOfTx {
-                doc /* His signal is within the clearance of the current Tx offset: Hold Tx moves
-                       it to the nearest candidate clear of him; its run: holdTxOn true. */
+                doc /* His signal is within the clearance of the current Tx offset: at a start Hold
+                       Tx moves it to the nearest candidate clear of him; its run: holdTxOn true.
+                       */
             }
             enum twoSignals {
-                doc /* Two signals of his in his newest period, one clear of the current Tx
-                       offset and one within its clearance: the Tx offset moves clear of both; its
-                       runs: holdTxOn true, and trigger busyMove. */
+                doc /* Two signals of his in the period of the received message, one clear of the
+                       current Tx offset and one within its clearance: the Tx offset moves clear of
+                       both; its run: holdTxOn true. */
             }
         }
         in trigger : OffsetTrigger default OffsetTrigger::selection {
