@@ -155,7 +155,8 @@ package WsjtRustRadioController {
             }
             state closing {
                 doc /* At a change of the radio settings and at the shack's end: the transmitter is
-                       released, the shack's slices are closed, then the radio link. After a change
+                       released, the shack's slices are closed while the radio link is there, then
+                       the link. After a change
                        the search and an attempt follow, at the shack's end nothing. */
             }
         }

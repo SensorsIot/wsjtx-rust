@@ -55,8 +55,9 @@ package WsjtRustNeeds {
         enum def StationEvent {
             enum none; enum sliceGone; enum attachedAgain; enum shackClosed;
             enum radioSettingsChanged {
-                doc /* The radio settings change while nothing runs: every slice is gone, the radio
-                       is found and connected, and the stations are active again. */
+                doc /* The radio settings change while nothing runs and the radio link is there:
+                       every slice is gone, the radio is found and connected, and the stations are
+                       active again. */
             }
         }
         in slices : RadioSlices default RadioSlices::twoSlices {

@@ -103,8 +103,9 @@ package WsjtRustRadioControllerRequirements {
              slices the radio still has are attached again by their letters (CL-013-02).
              At a change of the radio settings and at the shack's end (ShackEnds) the radio
              controller is closing: the transmitter twin releases the radio as CL-008-09 says
-             and sets a shifted dial back ('CL-008-13'), the shack's slices are closed, then the
-             link (linkClosed). At the shack's end no attempt follows; the shack waits for the
+             and sets a shifted dial back ('CL-008-13'), the shack's slices are closed while the
+             link is there, then the link (linkClosed). At the shack's end no attempt follows; the
+             shack waits for the
              close within its own bound and ends then whatever the radio does ('CL-005-09').
              The radio controller gives the transmitter twin the link's condition and the wait to
              the next attempt (retryAfterMs) at once with every change, for the ShackUI
@@ -202,6 +203,13 @@ package WsjtRustRadioControllerRequirements {
             enum sameRadioNamedAgain {
                 doc /* While the link is there the radio is named with the value it has: the link
                        stays, and no search follows. */
+            }
+            enum changedWhileLinkMissing {
+                doc /* The link has gone missing and its close has ended, and the radio settings
+                       change before the next attempt: the search and one attempt at once follow,
+                       the row of failures anew; sliceLive stays true from the loss on, also on the
+                       new link before its first poll, and no emergency halt is caused; its run:
+                       radioKind cat, linkEvent linkMissing. */
             }
         }
         in linkEvent : LinkEvent default LinkEvent::noEvent {

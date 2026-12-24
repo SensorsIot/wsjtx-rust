@@ -188,9 +188,11 @@ package WsjtRustShackRequirements {
              StationUI. When the slice of its letter is attached again, it is active again.
              From the start on the radio controller finds the radio, opens the slices up to the
              slice count, attaches each to the station of its letter and keeps the radio link by
-             itself ('CL-008-04'). At a change of the radio settings ('CL-005-02') every station is
+             itself ('CL-008-04'). At a change of the radio settings ('CL-005-02') while the radio
+             link is there every station is
              as one whose slice is gone until the radio controller has connected anew and attached
-             its slice. While no radio is named and the radio controller finds none (noRadio), the
+             its slice; with the link already missing the station stays as it is ('CL-008-04').
+             While no radio is named and the radio controller finds none (noRadio), the
              stations stay in startup and the ShackUI asks the operator to choose the radio
              ('CL-010-32').
              Nothing the shack does keys the radio: not its start, a radio link that comes back
@@ -251,8 +253,8 @@ package WsjtRustShackRequirements {
         enum def RadioAt {
             enum found; enum noRadio;
             enum otherAddress {
-                doc /* The FlexRadio's own address changes: every station is in startup, then active
-                       again. */
+                doc /* The FlexRadio's own address changes while the radio link is there: every
+                       station is in startup, then active again. */
             }
             enum otherRadio {
                 doc /* The operator names a radio that offers four slices, then one that offers one:
@@ -425,7 +427,7 @@ package WsjtRustShackRequirements {
              the radio settings ('CL-005-02') are
              refused while at any station Auto is on, a QSO is active, a transmission is on the air
              or a Tune, a level finding among them, runs, since each of them ends when the radio
-             controller connects anew ('CL-008-04'); the callsign is refused while any station has
+             controller closes a radio link that is there and connects anew ('CL-008-04'); the callsign is refused while any station has
              Auto on or a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
              The settings directory is never refused: a change of it takes effect at the next
