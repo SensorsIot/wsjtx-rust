@@ -9,7 +9,7 @@ use crate::common::program::log_file;
 use crate::simulators::qso_on_the_simulators;
 
 /// The records of an ADIF text after its header: the fields of each, the names in lower case.
-fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
+pub(super) fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
     let body = match text.to_ascii_lowercase().find("<eoh>") {
         Some(at) => &text[at + "<eoh>".len()..],
         None => text,
@@ -38,7 +38,7 @@ fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
     records
 }
 
-fn field<'a>(record: &'a [(String, String)], name: &str) -> Option<&'a str> {
+pub(super) fn field<'a>(record: &'a [(String, String)], name: &str) -> Option<&'a str> {
     record
         .iter()
         .find(|(n, _)| n == name)

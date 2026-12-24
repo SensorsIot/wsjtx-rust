@@ -28,7 +28,8 @@ use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAc
 use super::tc_005_015_taking_over::{hold, not_ready, TAKING_OVER};
 use crate::common::program::{
     is_key, is_link_close, is_release, kept_record, kept_settings, log_file, revision_conflict,
-    taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
+    station_locations, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER,
+    PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
 use crate::common::web::{self, Socket};
@@ -40,7 +41,7 @@ fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
 
 /// The release at the radio comes before the close of the link, both after `from`.
 #[track_caller]
-fn released_before_closed(program: &TestProgram, from: usize) {
+pub(super) fn released_before_closed(program: &TestProgram, from: usize) {
     let release = program.record.first_from(from, is_release);
     let close = program.record.first_from(from, is_link_close);
     let all = program.record.all();
@@ -573,9 +574,7 @@ fn a_missing_link_is_not_waited_for() {
 fn the_end_waits_for_the_upload_to_lotw() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
-    let answer = program.save(vec![SettingChange::LotwStationLocation(Some(
-        "Home".into(),
-    ))]);
+    let answer = program.save(vec![station_locations(&[(CALLSIGN, "Home")])]);
     assert!(taken(&answer), "{answer:?}");
     program.qso_completed(A);
     let _closing = program.confirm_closing();
@@ -630,9 +629,7 @@ fn the_end_waits_until_the_settings_have_kept() {
 fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
-    let answer = program.save(vec![SettingChange::LotwStationLocation(Some(
-        "Home".into(),
-    ))]);
+    let answer = program.save(vec![station_locations(&[(CALLSIGN, "Home")])]);
     assert!(taken(&answer));
     program.qso_started(A);
     // OTHER's RR73 comes, our 73 completes the QSO, and the station's last handing over meets the
@@ -703,7 +700,7 @@ fn a_second_confirmed_closing_changes_nothing() {
 
 /// A BrowserPage of the program, open: its socket has the whole opening.
 #[track_caller]
-fn page(program: &TestProgram) -> Socket {
+pub(super) fn page(program: &TestProgram) -> Socket {
     let origin = program.program().origin().expect("the origin");
     let address = origin.trim_start_matches("http://").to_owned();
     let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
@@ -714,7 +711,7 @@ fn page(program: &TestProgram) -> Socket {
 
 /// The shack is in service and shows no closing.
 #[track_caller]
-fn in_service(program: &TestProgram) {
+pub(super) fn in_service(program: &TestProgram) {
     assert_eq!(program.life(), ShackLife::InService);
     assert_eq!(
         program.shack_value(ShackValueName::ShackClosing),
@@ -808,7 +805,7 @@ fn auto_stays_on_and_answers_a_cq_after_the_last_page_closes() {
 }
 
 /// A start with the product's own session window.
-fn with_session_window(folder: &TestFolder) -> Start {
+pub(super) fn with_session_window(folder: &TestFolder) -> Start {
     Start {
         product_session: true,
         ..Start::in_folder(folder, RadioSetup::Cat)

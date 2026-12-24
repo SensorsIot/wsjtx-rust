@@ -550,7 +550,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     settings.hold_tx = true;
     assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
     assert!(!settings.psk_spots_used && settings.psk_spots_broker.is_none());
-    assert!(settings.udp_targets.is_empty() && settings.lotw_station_location.is_none());
+    assert!(settings.udp_targets.is_empty() && settings.lotw_station_locations.is_empty());
     assert!(settings.tqsl_path.is_none());
     put_settings(&directory, settings);
 

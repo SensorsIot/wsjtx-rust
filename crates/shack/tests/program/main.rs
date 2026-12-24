@@ -2,8 +2,8 @@
 //! product, with TestFakes only at the OutsideThings and at the clock (`common::program`).
 //!
 //! No test here starts the plain program: each hands ShackProgram::start a list of serial ports
-//! that holds COM4 alone, but the LiveTest on the real IC-7300, which holds COM3 alone. The one
-//! that needs the simulators and the LiveTest carry `#[ignore]` and say what must be prepared.
+//! that holds COM4 alone, but the LiveTest on the real IC-7300, which holds COM3 alone. Those
+//! that need a simulator and the LiveTest carry `#[ignore]` and say what must be prepared.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -14,7 +14,10 @@ mod tls;
 mod tc_000_001_ft4_simulator;
 mod tc_000_001_wanted_entry;
 mod tc_000_008_wanted_callsign;
+mod tc_000_013_two_logs;
+mod tc_000_015_callsign_changed;
 mod tc_003_002_lines;
+mod tc_005_004_callsign_kept;
 mod tc_005_004_start_end;
 mod tc_005_006_changes_refused;
 mod tc_005_008_ic_7300;

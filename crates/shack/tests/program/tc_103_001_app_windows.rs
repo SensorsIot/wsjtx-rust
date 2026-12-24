@@ -3,7 +3,7 @@
 //! a PC whose programs the test gives. `detached` is in tests/page_link; `otherPC`, `phone` and
 //! `reopened` are manual, as they need another device or a visible desktop.
 
-use crate::common::program::{Happened, RadioSetup, Start, TestProgram};
+use crate::common::program::{Happened, RadioSetup, Start, TestProgram, NEW_CALLSIGN};
 use crate::common::TestFolder;
 
 fn started(program: &TestProgram) -> Vec<(String, Vec<String>)> {
@@ -40,6 +40,28 @@ fn the_shack_opens_its_origin_as_an_edge_app_once_it_listens() {
         vec![("msedge".to_owned(), vec![format!("--app={origin}")])],
         "one app window of the origin"
     );
+}
+
+/// A change of the callsign starts the shack again: the window stands already, and its origin is
+/// the same.
+// Proves: TC-103-001-N
+// Factor: device=shacksPC
+#[test]
+fn the_new_start_after_a_change_of_the_callsign_opens_no_window() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.edge_missing = Some(false);
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    program.run_until("a window opened", |p| !started(p).is_empty());
+    let origin = program.program().origin();
+    program.callsign_changed(NEW_CALLSIGN);
+    program.wait_in_service();
+    program.run(1000);
+    assert_eq!(program.callsign().as_deref(), Some(NEW_CALLSIGN));
+    assert_eq!(program.program().origin(), origin);
+    let started = started(&program);
+    assert_eq!(started.len(), 1, "the one of the first start: {started:?}");
 }
 
 // Proves: TC-103-001-P

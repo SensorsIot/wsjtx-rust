@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, OnlyPort, Record, TestAudio,
-    TestFileMove, TestPace, TestStorage, WrittenDown,
+    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, OnlyPort, RadioSetup, Record,
+    Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -23,7 +23,9 @@ use wsjt_rust_radiocontroller::{
     HamlibExchange, HamlibSeam, RadioAbility, SerialPortsSeam,
 };
 use wsjt_rust_settings::StationLetter::{A, B};
-use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
+use wsjt_rust_settings::{
+    KeptPart, KeptPartKind, KeptRead, OperatingMode, SettingChange, StorageSeam,
+};
 use wsjt_rust_shack::{
     FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange,
     UisSeam,
@@ -815,6 +817,75 @@ fn the_moves_of_files_are_made_fail_or_end_the_program_where_the_test_says() {
     let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(ends));
     assert!(ended.is_err());
     assert_eq!(record.all(), [Happened::ProgramEndsInMiddle]);
+}
+
+/// As at the starts of one program: the move that fails is the second of them all.
+#[test]
+fn a_clone_of_the_file_moves_counts_on() {
+    let folder = TestFolder::new();
+    let first = TestFileMove::new(FileMoves::OneFails { after: 1 }, Record::default());
+    let mut made = Vec::new();
+    for name in ["a", "b", "c"] {
+        std::fs::write(folder.join(name), name).expect("a file of the test");
+        let to = folder.join(&format!("{name}-moved"));
+        made.push(first.clone().move_file(&folder.join(name), &to).is_ok());
+    }
+    assert_eq!(made, [true, false, true]);
+}
+
+#[test]
+fn the_log_file_of_a_callsign_and_its_station_location_are_named() {
+    let folder = TestFolder::new();
+    let name = |callsign| {
+        let path = program::log_file_of(folder.path(), callsign);
+        assert_eq!(path.parent(), Some(folder.path()));
+        path.file_name().unwrap().to_string_lossy().into_owned()
+    };
+    assert_eq!(name("K2DEF"), "wsjt-rust-shacklog-K2DEF.adi");
+    assert_eq!(
+        program::log_file(folder.path()),
+        folder.join(&name("K1ABC"))
+    );
+    let change = program::station_locations(&[("K1ABC", "Home"), ("K2DEF", "Hut")]);
+    let SettingChange::LotwStationLocations(locations) = change else {
+        panic!("{change:?}");
+    };
+    let read: Vec<_> = locations.iter().map(|l| (&*l.callsign, &*l.name)).collect();
+    assert_eq!(read, [("K1ABC", "Home"), ("K2DEF", "Hut")]);
+}
+
+/// The restart of the shack as the tests follow it: what is shown is the new run's, and an end of
+/// the program that does not come is told.
+#[test]
+fn a_test_program_follows_the_new_run_and_sees_its_end() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    assert!(!program.run_ended());
+    let before = Arc::clone(&program.uis);
+    program.callsign_changed(program::NEW_CALLSIGN);
+    assert!(
+        !Arc::ptr_eq(&before, &program.uis),
+        "the UIs of the new run"
+    );
+    program.wait_in_service();
+    assert!(!program.run_ended());
+    assert_eq!(program.callsign().as_deref(), Some(program::NEW_CALLSIGN));
+    program.close();
+    assert!(program.run_ended());
+}
+
+#[test]
+#[should_panic(expected = "the program did not end with the shack")]
+fn a_shack_that_starts_again_is_no_end_of_the_program() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    let _answer = program.save(vec![SettingChange::Callsign(program::NEW_CALLSIGN.into())]);
+    // The last life of the run before, or the new run's: neither is the program's end.
+    program.ends_within(Duration::from_secs(2));
 }
 
 #[test]

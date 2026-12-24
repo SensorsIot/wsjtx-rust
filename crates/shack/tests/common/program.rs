@@ -17,7 +17,7 @@
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
 //!   step waits for the shack's threads to follow it.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -58,10 +58,10 @@ use wsjt_rust_settings::{
 use wsjt_rust_settings::{
     AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
     CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
-    KeptPartKind, KeptRead, KeptShackSettings, MostWantedDownload, MostWantedListSeam,
-    MostWantedQuery, NamedDirectory, OperatingMode, OperatingSystemTimer, PcAudioSeam, RadioChoice,
-    RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings,
-    StationLetter, StationRecord, StorageSeam, WorkingFrequency,
+    KeptPartKind, KeptRead, KeptShackSettings, LoTWStationLocation, MostWantedDownload,
+    MostWantedListSeam, MostWantedQuery, NamedDirectory, OperatingMode, OperatingSystemTimer,
+    PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack,
+    SettingChange, ShackSettings, StationLetter, StationRecord, StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_shack::{
     AppWindowSeam, FileMoveSeam, OperatingSystemAppWindow, OperatingSystemFileMove,
@@ -70,7 +70,8 @@ use wsjt_rust_shack::{
     UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacklog::{
-    LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
+    LinkOpening, LogFolder, OperatingSystemTqsl, ShackLogFile, StoreSeam, TqslCommand, TqslProcess,
+    TqslProgram, TqslSeam, UdpOpening, UdpSeam,
 };
 use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::SetTune;
@@ -85,6 +86,8 @@ use super::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
 
 pub const CALLSIGN: &str = "K1ABC";
 pub const GRID: &str = "FN42";
+/// The callsign the operator gives the shack in place of CALLSIGN.
+pub const NEW_CALLSIGN: &str = "K2DEF";
 /// The station that answers on the band.
 pub const OTHER: &str = "W9XYZ";
 pub const OTHER_GRID: &str = "EN37";
@@ -326,6 +329,13 @@ impl CatRadio {
 
     pub fn open(&self) -> bool {
         self.get(|c| c.open)
+    }
+
+    /// The same radio at a new HamlibSeam, as a new start of the shack makes one: no exchange of
+    /// the one before it runs there.
+    fn linked_anew(&self) -> CatRadio {
+        self.set(|c| c.in_work = None);
+        self.clone()
     }
 
     /// The call of the close that hangs returns.
@@ -770,6 +780,18 @@ impl FlexStandIn {
 
     pub fn set(&self, change: impl FnOnce(&mut Flex)) {
         change(&mut lock(&self.state));
+    }
+
+    /// The same radio at a new FlexSessionSeam, as a new start of the shack makes one: it has its
+    /// slices, and no session, search or report of the one before it.
+    fn linked_anew(&self) -> FlexStandIn {
+        self.set(|f| {
+            f.work = FlexWork::Nothing;
+            f.search_answers_at = None;
+            f.reports.clear();
+            f.streams.clear();
+        });
+        self.clone()
     }
 
     pub fn transmitting(&self) -> bool {
@@ -1353,12 +1375,14 @@ pub enum FileMoves {
 }
 
 /// The moves of the PC, with the end the test gives them. The program that ends is a panic of its
-/// thread: nothing of it runs, and its files stand as it left them.
+/// thread: nothing of it runs, and its files stand as it left them. A clone counts on: the moves of
+/// a program are those of all its starts.
+#[derive(Clone)]
 pub struct TestFileMove {
     moves: FileMoves,
     record: Record,
-    asked: usize,
-    failed: bool,
+    asked: Arc<AtomicUsize>,
+    failed: Arc<AtomicBool>,
 }
 
 impl TestFileMove {
@@ -1366,8 +1390,8 @@ impl TestFileMove {
         TestFileMove {
             moves,
             record,
-            asked: 0,
-            failed: false,
+            asked: Arc::default(),
+            failed: Arc::default(),
         }
     }
 }
@@ -1379,14 +1403,14 @@ fn is_link_log(file: &Path) -> bool {
 
 impl FileMoveSeam for TestFileMove {
     fn move_file(&mut self, from: &Path, to: &Path) -> io::Result<()> {
-        let asked = self.asked;
-        self.asked += 1;
+        let asked = self.asked.fetch_add(1, Ordering::SeqCst);
+        let has_failed = self.failed.load(Ordering::SeqCst);
         let failed = Err(io::ErrorKind::PermissionDenied.into());
         match self.moves {
             FileMoves::OneFails { after }
-                if asked >= after && !self.failed && !is_link_log(from) =>
+                if asked >= after && !has_failed && !is_link_log(from) =>
             {
-                self.failed = true;
+                self.failed.store(true, Ordering::SeqCst);
                 failed
             }
             FileMoves::AllFail { after } if asked >= after => failed,
@@ -1510,22 +1534,70 @@ impl UdpOpening for NoUdpOpening {
     }
 }
 
-/// TQSL: its upload runs until the test lets it end.
+/// TQSL: its upload runs until the test lets it end. With `simulator` the program tqslPath names is
+/// run instead, the TQSL simulator of the shack log.
 #[derive(Clone)]
 pub struct TestTqsl {
     pub ends: Arc<AtomicBool>,
     /// The file each upload gave TQSL, its last argument.
     pub given: Arc<Mutex<Vec<PathBuf>>>,
+    /// The program tqslPath names is run by the PC, as the product runs it.
+    pub simulator: Arc<AtomicBool>,
+    /// The runs of the simulator so far.
+    pub runs: Arc<Mutex<Vec<TqslSimulatorRun>>>,
     record: Record,
 }
 
+/// What the TQSL simulator wrote down of one run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TqslSimulatorRun {
+    pub arguments: Vec<String>,
+    /// The content of the file it was given.
+    pub file: String,
+}
+
 struct TqslRun(TestTqsl);
+
+impl TestTqsl {
+    pub fn new(record: Record) -> Self {
+        TestTqsl {
+            ends: Arc::default(),
+            given: Arc::default(),
+            simulator: Arc::default(),
+            runs: Arc::default(),
+            record,
+        }
+    }
+
+    /// Runs the simulator to its end, and keeps what it wrote before a next run writes over it.
+    fn run_simulator(&self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
+        let TqslProgram::Path(path) = &command.program else {
+            panic!("no TQSL but the simulator tqslPath names is run");
+        };
+        let mut process = OperatingSystemTqsl::new().start(command)?;
+        wait_until("the end of the TQSL simulator", || {
+            process.exit_code().is_some()
+        });
+        let folder = path.parent().expect("the simulator's folder");
+        let read =
+            |name| std::fs::read_to_string(folder.join(name)).expect("the simulator's record");
+        let arguments = read("tqsl-simulator-arguments.txt");
+        lock(&self.runs).push(TqslSimulatorRun {
+            arguments: arguments.lines().map(str::to_owned).collect(),
+            file: read("tqsl-simulator-file.adi"),
+        });
+        Ok(process)
+    }
+}
 
 impl TqslSeam for TestTqsl {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
         let file = command.arguments.last().expect("the file for TQSL");
         lock(&self.given).push(file.into());
         self.record.push(Happened::TqslStarted);
+        if self.simulator.load(Ordering::SeqCst) {
+            return self.run_simulator(command);
+        }
         Ok(Box::new(TqslRun(self.clone())))
     }
 }
@@ -1679,7 +1751,7 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
         flex_register_port: None,
         udp_targets: Vec::new(),
         tqsl_path: None,
-        lotw_station_location: None,
+        lotw_station_locations: Vec::new(),
         web_bind,
         web_origin: None,
         selected_contest: None,
@@ -1945,6 +2017,28 @@ struct Shown {
 }
 
 impl Shown {
+    /// Follows the UIs of one run of the shack, until that run ends or the `Sender` is dropped.
+    fn follow(uis: &dyn UisSeam) -> (Arc<Mutex<Shown>>, Sender<()>) {
+        let (changes, coming) = mpsc::channel();
+        let first = uis.follow(changes);
+        let shown = Arc::new(Mutex::new(Shown {
+            changes: first,
+            coming,
+        }));
+        let (stop, stopped) = mpsc::channel::<()>();
+        let kept = Arc::clone(&shown);
+        thread::spawn(move || loop {
+            if !lock(&kept).take_in() {
+                return;
+            }
+            if !matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        });
+        (shown, stop)
+    }
+
     /// Takes in what has come; false once the program has closed the channel.
     fn take_in(&mut self) -> bool {
         loop {
@@ -1987,11 +2081,7 @@ impl TestProgram {
             ends: Arc::default(),
             record: record.clone(),
         };
-        let tqsl = TestTqsl {
-            ends: Arc::default(),
-            given: Arc::default(),
-            record: record.clone(),
-        };
+        let tqsl = TestTqsl::new(record.clone());
         let window: Arc<Mutex<Option<SessionWindow>>> = Arc::default();
         let storage_hold: Arc<AtomicBool> = Arc::default();
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
@@ -2000,7 +2090,10 @@ impl TestProgram {
         let standard_error = Text::default();
         let directory = start.data_directory.clone();
         let program_directory = start.program_directory.clone();
-        let file_moves = start.file_moves;
+        let file_move = TestFileMove::new(start.file_moves, record.clone());
+        // One for every start of the shack in this program, which listens there again.
+        let web_bind = start.web_bind.clone();
+        let web_bind = web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port()));
         let lock_file = start.lock_file.clone();
         for &thread in &start.hold_at_start {
             pace.hold(thread);
@@ -2012,9 +2105,8 @@ impl TestProgram {
             let ends_held = storage_ends_held.clone();
             let counted = keepings.clone();
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
-            let moves_record = record.clone();
+            let pc_time = clock.clone();
             let storage_directory = directory.clone();
-            let web_bind = start.web_bind.clone();
             let (tls_cert, tls_key) = match start.tls.clone() {
                 Some((cert, key)) => (Some(cert), Some(key)),
                 None => (None, None),
@@ -2024,81 +2116,67 @@ impl TestProgram {
             ProgramSeams {
                 data_directory: directory.clone(),
                 program_directory,
-                file_move: Box::new(move || Box::new(TestFileMove::new(file_moves, moves_record))),
+                file_move: Arc::new(move || Box::new(file_move.clone())),
                 tls_cert,
                 tls_key,
                 standard_output: Box::new(standard_output.clone()),
                 standard_error: Box::new(standard_error.clone()),
-                pc_time: Box::new(clock.clone()),
+                pc_time: Arc::new(move || Box::new(pc_time.clone())),
                 passed_time: Arc::new(clock.clone()),
                 thread_pace: pace.clone(),
-                other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
-                pc_session: Box::new(move || -> Box<dyn PcSessionSeam> {
+                other_shack: Arc::new(move || {
+                    Box::new(OperatingSystemOtherShack::at(lock_file.clone()))
+                }),
+                pc_session: Arc::new(move || -> Box<dyn PcSessionSeam> {
+                    let test = session.clone();
                     if !product_session {
-                        return Box::new(session);
+                        return Box::new(test);
                     }
                     let (product, window) = SessionWindow::made_by_the_product();
                     *lock(&made) = Some(window);
-                    let test = session;
                     Box::new(ProductSession { product, test })
                 }),
-                start_error: Box::new(move || Box::new(TestStartError(r1))),
-                app_window: Box::new(move || -> Box<dyn AppWindowSeam> {
+                start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
+                app_window: Arc::new(move || -> Box<dyn AppWindowSeam> {
                     match edge_missing {
-                        None => Box::new(TestAppWindow(r2)),
+                        None => Box::new(TestAppWindow(r2.clone())),
                         Some(edge_missing) => {
                             let programs = TestStartProgram {
                                 edge_missing,
-                                record: r2,
+                                record: r2.clone(),
                             };
                             Box::new(OperatingSystemAppWindow::new(Box::new(programs)))
                         }
                     }
                 }),
-                settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
-                settings_storage: Box::new(move |ends| {
+                settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
+                settings_storage: Arc::new(move |ends| {
                     Box::new(TestStorage::new(
-                        storage_directory,
+                        storage_directory.clone(),
                         ends,
-                        hold,
-                        ends_held,
-                        counted,
-                        web_bind,
+                        hold.clone(),
+                        ends_held.clone(),
+                        counted.clone(),
+                        Some(web_bind.clone()),
                     ))
                 }),
-                pc_audio: Box::new(|answers| Box::new(PcAudio(answers))),
-                most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
-                country_file: Box::new(|answers| Box::new(NoDownload(answers))),
-                hamlib: Box::new(move || Box::new(cat)),
-                serial_ports: Box::new(move || Box::new(OnlyPort::new(COM4, r3))),
-                flex_session: Box::new(move || Box::new(flex)),
-                audio_input: Box::new(move || Box::new(audio_in)),
-                audio_output: Box::new(move || Box::new(audio_out)),
+                pc_audio: Arc::new(|answers| Box::new(PcAudio(answers))),
+                most_wanted_list: Arc::new(|answers| Box::new(NoDownload(answers))),
+                country_file: Arc::new(|answers| Box::new(NoDownload(answers))),
+                hamlib: Arc::new(move || Box::new(cat.linked_anew())),
+                serial_ports: Arc::new(move || Box::new(OnlyPort::new(COM4, r3.clone()))),
+                flex_session: Arc::new(move || Box::new(flex.linked_anew())),
+                audio_input: Arc::new(move || Box::new(audio_in.clone())),
+                audio_output: Arc::new(move || Box::new(audio_out.clone())),
                 name_resolution: Arc::new(NoNames),
                 fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
-                udp: Box::new(|| Box::new(NoUdp)),
-                tqsl: Box::new(move || Box::new(tqsl)),
+                udp: Arc::new(|| Box::new(NoUdp)),
+                tqsl: Arc::new(move || Box::new(tqsl.clone())),
             }
         };
         let program = ShackProgram::start(seams);
         let uis = program.uis();
-        let (changes, coming) = mpsc::channel();
-        let first = uis.follow(changes);
-        let shown = Arc::new(Mutex::new(Shown {
-            changes: first,
-            coming,
-        }));
-        let (stop, stopped) = mpsc::channel::<()>();
-        let kept = Arc::clone(&shown);
-        thread::spawn(move || loop {
-            if !lock(&kept).take_in() {
-                return;
-            }
-            if !matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Empty)) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(20));
-        });
+        let (shown, stop) = Shown::follow(uis.as_ref());
         TestProgram {
             program: Some(program),
             uis,
@@ -2633,14 +2711,15 @@ impl TestProgram {
     pub fn qso_started(&self, letter: StationLetter) {
         self.calls_cq_on_air(letter);
         let reply_period = self.period_start() + PERIOD_MS;
-        let reply = format!("{CALLSIGN} {OTHER} {OTHER_GRID}");
+        let own = self.callsign().expect("the shack's callsign");
+        let reply = format!("{own} {OTHER} {OTHER_GRID}");
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
         self.band.put(
             reply_period,
             mode,
             &[signal::signal(&reply, 1200.0).snr(-5.0)],
         );
-        let ours = format!("{OTHER} {CALLSIGN}");
+        let ours = format!("{OTHER} {own}");
         self.run_until("the QSO started", |p| {
             p.message_to_send(letter)
                 .is_some_and(|m| m.starts_with(&ours))
@@ -2659,7 +2738,8 @@ impl TestProgram {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
         self.run_until("our report on the air", |p| p.on_air(letter));
         let at = self.period_start() + PERIOD_MS;
-        let report = format!("{CALLSIGN} {OTHER} R-10");
+        let own = self.callsign().expect("the shack's callsign");
+        let report = format!("{own} {OTHER} R-10");
         self.band
             .put(at, mode, &[signal::signal(&report, 1200.0).snr(-5.0)]);
         // Tx4: RRR in a new FT8 QSO, RR73 in FT4 ('CL-010-12').
@@ -2669,7 +2749,7 @@ impl TestProgram {
         });
         self.run_until("our Tx4 on the air", |p| p.on_air(letter));
         let at = self.period_start() + PERIOD_MS;
-        let end = format!("{CALLSIGN} {OTHER} 73");
+        let end = format!("{own} {OTHER} 73");
         self.band
             .put(at, mode, &[signal::signal(&end, 1200.0).snr(-5.0)]);
         self.run_until("the QSO ended", |p| {
@@ -2888,14 +2968,96 @@ impl TestProgram {
         self.act_later(UiAct::Shack(ShackAct::ShackCloseAnswer(ShackCloseAnswer)))
     }
 
-    /// The clock goes on until the shack has ended; then waits for the program's threads.
+    /// The clock goes on until the shack has ended; then waits for the program's threads. A shack
+    /// that starts again instead of ending the program is a failure ('CL-005-09').
+    #[track_caller]
     pub fn run_to_end(&mut self) -> ExitCode {
         let limit = self.clock.now() + 4 * PERIOD_MS;
         while self.life() != ShackLife::Ended {
             assert!(self.clock.now() < limit, "the shack did not end");
             self.run(STEP_MS);
         }
-        self.program.take().expect("the program").wait()
+        self.ends_within(HANGS)
+    }
+
+    /// The program ends within this real time, the clock standing still.
+    #[track_caller]
+    pub fn ends_within(&mut self, max: Duration) -> ExitCode {
+        let ended = waited_for(self.program.take().expect("the program"));
+        ended.recv_timeout(max).unwrap_or_else(|_| {
+            // The run that goes on is ended, so that it holds nothing of the test's.
+            self.end_what_runs(&ended);
+            panic!("the program did not end with the shack")
+        })
+    }
+
+    /// Whether the run whose UIs `uis` gives has ended.
+    pub fn run_ended(&self) -> bool {
+        !lock(&self.shown).take_in()
+    }
+
+    /// The clock goes on until the shack has ended and started again in the same program, which a
+    /// change of the callsign makes it do ('CL-005-09'). `uis` and what the test reads as shown are
+    /// then those of the new run; returns once it runs, or once its start is refused.
+    #[track_caller]
+    pub fn runs_again(&mut self) {
+        self.run_until("the end of the run before", |p| p.run_ended());
+        let started = Instant::now();
+        loop {
+            // An ended run takes no follower any more, so a follower that is kept is the new run's.
+            let uis = self.program().uis();
+            let (shown, stop) = Shown::follow(uis.as_ref());
+            let runs = lock(&shown).take_in();
+            if runs || self.start_refusal().is_some() {
+                (self.uis, self.shown, self._follow) = (uis, shown, Some(stop));
+                return;
+            }
+            assert!(
+                started.elapsed() < HANGS,
+                "the shack did not start again after its end"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Another callsign is kept, or none, as the operator gives it, and the shack starts again.
+    #[track_caller]
+    pub fn callsign_changed(&mut self, callsign: &str) {
+        let answer = self.save(vec![SettingChange::Callsign(callsign.into())]);
+        assert!(taken(&answer), "the callsign {callsign:?}: {answer:?}");
+        self.runs_again();
+    }
+
+    /// The callsign the UIs show.
+    pub fn callsign(&self) -> Option<String> {
+        match self.shack_value(ShackValueName::Callsign) {
+            Some(ShackValue::Callsign(callsign)) => Some(callsign),
+            _ => None,
+        }
+    }
+
+    /// Ends the program by the end of the PC's session, everything the test held let go, and steps
+    /// the clock until `ended` has its end, for a minute on the clock at most.
+    fn end_what_runs(&self, ended: &Receiver<ExitCode>) {
+        self.pace.release_all();
+        self.session.ends.store(true, Ordering::SeqCst);
+        self.tqsl.ends.store(true, Ordering::SeqCst);
+        self.storage_hold.store(false, Ordering::SeqCst);
+        self.cat.call_returns();
+        let is_over = Cell::new(false);
+        let over = || {
+            is_over.set(is_over.get() || ended.try_recv().is_ok());
+            is_over.get()
+        };
+        for _ in 0..600 {
+            if over() {
+                return;
+            }
+            let step = || self.clock.step(STEP_MS);
+            if self.pace.try_follow(STEP_MS, step, over).is_err() {
+                return;
+            }
+        }
     }
 
     /// The operator closes the program, and it ends.
@@ -2967,31 +3129,21 @@ impl Drop for TestProgram {
     fn drop(&mut self) {
         // A test that failed leaves a program that runs: it is closed so that its threads end and
         // its folder can go. Each step lets the threads see the time go on. A thread the test held
-        // when it failed goes on, else the program could not end and the wait would not return.
+        // when it failed goes on, else the program could not end.
         self.pace.release_all();
-        let Some(program) = self.program.take() else {
-            return;
-        };
-        if program.life() != ShackLife::Ended {
-            self.session.ends.store(true, Ordering::SeqCst);
-            self.tqsl.ends.store(true, Ordering::SeqCst);
-            self.storage_hold.store(false, Ordering::SeqCst);
-            self.cat.call_returns();
-            let over = || program.life() == ShackLife::Ended;
-            for _ in 0..600 {
-                if over() {
-                    break;
-                }
-                let step = || self.clock.step(STEP_MS);
-                if self.pace.try_follow(STEP_MS, step, over).is_err() {
-                    break;
-                }
-            }
-        }
-        if program.life() == ShackLife::Ended {
-            let _ = program.wait();
+        if let Some(program) = self.program.take() {
+            self.end_what_runs(&waited_for(program));
         }
     }
+}
+
+/// Waits for the program's end on a thread of its own: the receiver has its exit code then.
+fn waited_for(program: ShackProgram) -> Receiver<ExitCode> {
+    let (ended, end) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = ended.send(program.wait());
+    });
+    end
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3062,7 +3214,7 @@ pub struct OnThePc {
 pub fn on_the_pc(
     data_directory: PathBuf,
     lock_file: PathBuf,
-    hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
+    hamlib: impl Fn() -> Box<dyn HamlibSeam> + Send + Sync + 'static,
 ) -> OnThePc {
     on_the_pc_at(COM4, data_directory, lock_file, hamlib)
 }
@@ -3072,7 +3224,7 @@ pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,
     lock_file: PathBuf,
-    hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
+    hamlib: impl Fn() -> Box<dyn HamlibSeam> + Send + Sync + 'static,
 ) -> OnThePc {
     let program_directory = data_directory.with_file_name("program");
     std::fs::create_dir_all(&program_directory).expect("the program's directory");
@@ -3084,11 +3236,7 @@ pub fn on_the_pc_at(
         ends: Arc::default(),
         record: record.clone(),
     };
-    let tqsl = TestTqsl {
-        ends: Arc::default(),
-        given: Arc::default(),
-        record: record.clone(),
-    };
+    let tqsl = TestTqsl::new(record.clone());
     let pc_session_ends = Arc::clone(&session.ends);
     let (r1, r2, r3) = (record.clone(), record.clone(), record);
     let ends = Arc::clone(&hamlib_ends);
@@ -3097,38 +3245,42 @@ pub fn on_the_pc_at(
     let seams = ProgramSeams {
         data_directory,
         program_directory,
-        file_move: Box::new(|| Box::new(OperatingSystemFileMove)),
+        file_move: Arc::new(|| Box::new(OperatingSystemFileMove)),
         tls_cert: None,
         tls_key: None,
         standard_output: Box::new(standard_output.clone()),
         standard_error: Box::new(standard_error.clone()),
-        pc_time: Box::new(wsjt_rust_shacktime::OperatingSystemPcTime),
+        pc_time: Arc::new(|| Box::new(wsjt_rust_shacktime::OperatingSystemPcTime)),
         passed_time: Arc::new(wsjt_rust_shack::OperatingSystemPassedTime::new()),
         thread_pace: Arc::new(TestPace::default()),
-        other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
-        pc_session: Box::new(move || Box::new(session)),
-        start_error: Box::new(move || Box::new(TestStartError(r1))),
-        app_window: Box::new(move || Box::new(TestAppWindow(r2))),
-        settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
-        settings_storage: Box::new(move |ends| Box::new(FileStorage::new(storage_directory, ends))),
-        pc_audio: Box::new(|answers| {
+        other_shack: Arc::new(move || Box::new(OperatingSystemOtherShack::at(lock_file.clone()))),
+        pc_session: Arc::new(move || Box::new(session.clone())),
+        start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
+        app_window: Arc::new(move || Box::new(TestAppWindow(r2.clone()))),
+        settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
+        settings_storage: Arc::new(move |ends| {
+            Box::new(FileStorage::new(storage_directory.clone(), ends))
+        }),
+        pc_audio: Arc::new(|answers| {
             Box::new(wsjt_rust_settings::OperatingSystemPcAudio::new(answers))
         }),
-        most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
-        country_file: Box::new(|answers| Box::new(NoDownload(answers))),
-        hamlib: Box::new(move || Box::new(WrittenDown::new(&hamlib_port, hamlib(), ends))),
-        serial_ports: Box::new(move || Box::new(OnlyPort::new(&port, r3))),
+        most_wanted_list: Arc::new(|answers| Box::new(NoDownload(answers))),
+        country_file: Arc::new(|answers| Box::new(NoDownload(answers))),
+        hamlib: Arc::new(move || {
+            Box::new(WrittenDown::new(&hamlib_port, hamlib(), Arc::clone(&ends)))
+        }),
+        serial_ports: Arc::new(move || Box::new(OnlyPort::new(&port, r3.clone()))),
         // No FlexRadio on the network: a search finds none at once.
-        flex_session: Box::new(|| {
+        flex_session: Arc::new(|| {
             let none = FlexStandIn::new(0, TestClock::at(T0), Band::default(), Record::default());
             Box::new(none)
         }),
-        audio_input: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
-        audio_output: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
+        audio_input: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
+        audio_output: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
         name_resolution: Arc::new(NoNames),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
-        udp: Box::new(|| Box::new(NoUdp)),
-        tqsl: Box::new(move || Box::new(tqsl)),
+        udp: Arc::new(|| Box::new(NoUdp)),
+        tqsl: Arc::new(move || Box::new(tqsl.clone())),
     };
     OnThePc {
         seams,
@@ -3165,9 +3317,24 @@ pub fn save_anew_on_the_pc(
     }
 }
 
-/// The path of the shack log's file in the directory.
+/// The change of the settings that gives each of these callsigns its station location of TQSL, and
+/// no other callsign one.
+pub fn station_locations(of: &[(&str, &str)]) -> SettingChange {
+    let locations = of.iter().map(|(callsign, name)| LoTWStationLocation {
+        callsign: (*callsign).into(),
+        name: (*name).into(),
+    });
+    SettingChange::LotwStationLocations(locations.collect())
+}
+
+/// The path of the file of our callsign's shack log in the directory.
 pub fn log_file(directory: &Path) -> PathBuf {
-    LogFolder::new(directory.to_owned()).log_file()
+    log_file_of(directory, CALLSIGN)
+}
+
+/// The path of the file of this callsign's shack log in the directory.
+pub fn log_file_of(directory: &Path, callsign: &str) -> PathBuf {
+    LogFolder::new(directory.to_owned()).path(&ShackLogFile::OfCallsign(callsign.into()))
 }
 
 /// A file name the test's OsString form of.
