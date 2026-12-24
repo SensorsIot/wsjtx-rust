@@ -5,12 +5,14 @@
 //! The value that changes while the socket is lost is the transmitter's meters, which the
 //! ShackUI's bar always shows.
 
+use std::time::{Duration, Instant};
+
 use wsjt_rust_settings::Json;
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_ui::StationValue;
 
 use crate::browser::Browser;
-use crate::common::TestClock;
+use crate::common::{TestClock, HANGS};
 use crate::{
     attached, listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR,
     SHACK_TIME_SHOWN,
@@ -129,6 +131,58 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
     assert_eq!(page.eval(values), fresh.eval(values));
 }
 
+/// The stations of the `spectrum.` requests among these messages, each once, as JSON texts.
+fn asked(sent: &[String]) -> Vec<String> {
+    let mut stations: Vec<String> = sent
+        .iter()
+        .filter(|m| m.contains("\"spectrum."))
+        .map(|m| {
+            let mut json = crate::common::json::Json::read(m);
+            json.at(&["station"]).write()
+        })
+        .collect();
+    stations.sort();
+    stations.dedup();
+    stations
+}
+
+/// The stations whose StationUI the page shows, a hidden tab's not among them, as JSON texts.
+fn shown_stations(page: &mut LinkedPage) -> Vec<String> {
+    let script = "[...document.querySelectorAll('[data-ui=\"station\"]')]\
+         .filter(e => !e.closest('[hidden]')).map(e => JSON.stringify(e.dataset.station)).join(',')";
+    match page.eval(script) {
+        Json::String(text) if text.is_empty() => Vec::new(),
+        Json::String(text) => text.split(',').map(Into::into).collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The messages the page has sent from the one numbered `from` on, once they hold a `spectrum.`
+/// request for each of these stations. The relay notes a message in a thread of its own, so the
+/// page can show a station before its request is noted.
+#[track_caller]
+fn sent_once_asked(
+    page: &LinkedPage,
+    socket: &str,
+    from: usize,
+    stations: &[String],
+) -> Vec<String> {
+    let start = Instant::now();
+    loop {
+        let sent = page.relay.sent().split_off(from);
+        let noted = asked(&sent);
+        if stations.iter().all(|s| noted.contains(s)) {
+            return sent;
+        }
+        assert!(
+            start.elapsed() < HANGS,
+            "no spectrum request for each station of {stations:?} at {socket} within {HANGS:?}; \
+             the page sent there: {sent:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// At each new socket the page asks again the detail of each StationUI it shows.
 // Proves: TC-021-007-P
 // Factor: detailAsked=true
@@ -139,26 +193,15 @@ fn the_detail_of_each_station_is_asked_again_on_the_new_socket() {
         "station A",
         "document.querySelector('[data-ui=\"station\"][data-station=\"A\"]') !== null",
     );
-    let asked = |sent: &[String]| {
-        let mut stations: Vec<String> = sent
-            .iter()
-            .filter(|m| m.contains("\"spectrum."))
-            .map(|m| {
-                let mut json = crate::common::json::Json::read(m);
-                json.at(&["station"]).write()
-            })
-            .collect();
-        stations.sort();
-        stations.dedup();
-        stations
-    };
-    let first = asked(&page.relay.sent());
+    let shown = shown_stations(&mut page);
+    let sent = sent_once_asked(&page, "the first socket", 0, &shown);
+    let first = asked(&sent);
     assert!(!first.is_empty(), "the first socket asks a detail");
-    let before = page.relay.sent().len();
+    let before = sent.len();
     page.relay.cut_all();
     page.link.uis.shack_value(meters(CHANGED_SWR));
     page.wait("the new values", &shows("meters", &swr_text(CHANGED_SWR)));
     page.wait("no stale mark", &format!("{STALE} === 0"));
-    let again = asked(&page.relay.sent()[before..]);
+    let again = asked(&sent_once_asked(&page, "the new socket", before, &first));
     assert_eq!(again, first, "each station shown asked again");
 }
