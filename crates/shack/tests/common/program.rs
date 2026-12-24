@@ -1850,10 +1850,12 @@ impl TestStorage {
         thread::spawn(move || {
             for end in kept {
                 counted.ended.fetch_add(1, Ordering::SeqCst);
-                if held.load(Ordering::SeqCst) {
-                    ends_held.fetch_add(1, Ordering::SeqCst);
-                }
+                let mut waited = false;
                 while held.load(Ordering::SeqCst) {
+                    if !waited {
+                        waited = true;
+                        ends_held.fetch_add(1, Ordering::SeqCst);
+                    }
                     thread::sleep(Duration::from_millis(5));
                 }
                 if ends.send(end).is_err() {
