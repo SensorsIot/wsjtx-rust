@@ -442,7 +442,7 @@ package WsjtRustSettingsRequirements {
             what = "a file that is owed a copy but is not there at its first change gets none, and "
                 + "the change is kept";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-014'> 'Kept settings of another version read and changed' {
@@ -556,7 +556,10 @@ package WsjtRustSettingsRequirements {
              directory, and for every file of the settings, it counts as it stands, and putting
              back neither removes nor overwrites it, at any time. While the file there cannot be
              read, the change counts as not made as ever, and the file is neither removed nor
-             overwritten until it can be read. A part the change kept aside ('CL-005-01') goes
+             overwritten until it can be read. Where a file could not be read at the start and
+             proves, once it can be read in that run, not to be the unfinished change's, the next
+             change of its part first keeps it aside, the small file too, as a part that could not
+             be used ('CL-005-01'). A part the unfinished change kept aside ('CL-005-01') goes
              only once its file is as it was before the change.
              Where the record does not say what the change wrote, as that of an earlier version,
              its files are put back as ever, but a file this takes out of its place is kept aside
