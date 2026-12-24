@@ -16,6 +16,7 @@ use wsjt_rust_settings::{
     CreateEntry, RunDirectory, SettingChange, SettingsCollection, WantedEntry,
 };
 use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread};
+use wsjt_rust_shacklog::log_limits::FILE_WAIT_SECONDS;
 use wsjt_rust_shacklog::ExportLog;
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, ShackValueName};
 
@@ -228,20 +229,21 @@ fn in_service(start: &mut Start) -> (TestProgram, Tree) {
 }
 
 /// The start ends as not ready: its text on the PC, no station and nothing keyed. The path told.
-///
-/// It waits for no file: the clock stands until it has ended, so that a wait on the passed time never
-/// ends. How long the PC takes for the files says nothing of a wait.
+/// The clock stands still meanwhile, so a start that waits on the passed time does not end.
 #[track_caller]
 pub(super) fn not_ready(start: &Start) -> PathBuf {
     let mut program = TestProgram::start(start);
-    wait_until("the end of the start, without a wait", || {
-        program.life() == ShackLife::Ended
-    });
+    wait_until("the start ended", || program.life() == ShackLife::Ended);
+    let waited_ms = program.clock.now() - T0;
     assert_eq!(
         program.start_refusal(),
         Some(ShackStartRefusal::DataDirectoryNotReady)
     );
     assert!(program.stations().is_empty(), "no station started");
+    assert!(
+        waited_ms < FILE_WAIT_SECONDS * 1000,
+        "it waits for no file: {waited_ms} ms"
+    );
     assert_eq!(program.run_to_end(), ExitCode::FAILURE);
     let all = program.record.all();
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
