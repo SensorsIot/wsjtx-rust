@@ -8,7 +8,6 @@ import http.server
 import json
 import os
 import re
-import shutil
 import ssl
 import subprocess
 import sys
@@ -19,7 +18,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import install_stand_ins                                        # noqa: F401 (it makes the tool's modules known)
+from install_stand_ins import remove_folder         # it makes the tool's modules known too
 
 import install
 from installer import (adif, builder, former_strategies, kept_files, program_files, rules, web, windows)
@@ -52,7 +51,7 @@ def wait_for(holds, seconds=30):
 class Folder(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp(prefix="wsjt-rust-install-"))
-        self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
+        self.addCleanup(remove_folder, self.folder)
         local = self.folder / "Local"
         self.places = Places(program_folder=local / "Programs" / "wsjt-rust", data=local / "wsjt-rust",
                              start_menu=self.folder / "menu" / "wsjt-rust.lnk", former=local / "WstxRust",
@@ -64,7 +63,7 @@ class InstalledProgram(Folder):
     @classmethod
     def setUpClass(cls):
         cls.built = Path(tempfile.mkdtemp(prefix="wsjt-rust-install-"))
-        cls.addClassCleanup(shutil.rmtree, cls.built, ignore_errors=True)
+        cls.addClassCleanup(remove_folder, cls.built)
         (cls.built / "main.rs").write_text(PROGRAM, encoding="utf-8")
         subprocess.run(["rustc", "--edition", "2021", "-o", "wsjt-rust.exe", "main.rs"], cwd=cls.built, check=True)
         (cls.built / "beside.dll").write_text("library", encoding="utf-8")
@@ -343,7 +342,7 @@ class Web(unittest.TestCase):
 
     def test_nothing_is_sent_to_a_program_with_another_certificate(self):
         folder = Path(tempfile.mkdtemp(prefix="wsjt-rust-install-"))
-        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.addCleanup(remove_folder, folder)
         (folder / "server.pem").write_text(ssl.DER_cert_to_PEM_cert(b"the known one"), encoding="ascii")
         site = web.Site("https://192.0.2.1:8443", folder / "server.pem")
         for shown, sent in ((b"another one", 0), (b"the known one", 1)):

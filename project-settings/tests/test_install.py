@@ -4,6 +4,7 @@ The PC of the tests is that of install_stand_ins.py; the first install is tested
 """
 import json
 import os
+import stat
 import sys
 import unittest
 from pathlib import Path
@@ -135,6 +136,26 @@ class NextVersion(Case):
         self.pc.install_version(NEW, run=False)
         self.assertEqual(self.pc.install(), 0, self.pc.said)
         self.assertEqual((self.pc.starts, self.pc.builds), ([NEW], []))
+
+    def test_another_wsjt_rust_beside_the_installed_commit_that_answers_is_no_obstacle(self):
+        self.pc.install_version(NEW)
+        self.pc.run(NEXT, Path("elsewhere/wsjt-rust.exe"))
+        self.assertEqual(self.pc.install(), 0, self.pc.said)
+        self.assertEqual((self.pc.runs(), self.pc.starts, self.pc.builds, self.pc.closings), ([NEW, NEXT], [], [], []))
+
+    def test_the_installed_commit_is_not_started_beside_another_wsjt_rust(self):
+        self.pc.install_version(NEW, run=False)
+        self.pc.run(NEXT, Path("elsewhere/wsjt-rust.exe"))
+        self.assertEqual((self.pc.install(), self.pc.starts, self.pc.builds), (3, [], []))
+
+    def test_read_only_files_of_the_operator_hold_no_install_up(self):
+        self.pc.install_version()
+        key = self.pc.places.data / "server.key.pem"
+        key.write_text("mine", encoding="utf-8")
+        key.chmod(stat.S_IREAD)
+        for commit in (NEW, NEXT, OLD):
+            self.assertEqual(self.pc.install(commit), 0, self.pc.said)
+        self.assertEqual(key.read_text(encoding="utf-8"), "mine")
 
     def test_a_failing_build_leaves_the_program_running(self):
         self.pc.install_version()
@@ -329,6 +350,16 @@ class Startup(Case):
         self.assertEqual((self.pc.do("startup", NEW), self.pc.starts), (0, [NEW]))
         self.pc.stations["A"]["auto_on"] = True
         self.assertEqual((self.pc.do("startup", NEW), self.pc.starts, self.pc.closings), (0, [NEW], []))
+
+    def test_another_wsjt_rust_beside_the_installed_program_is_no_obstacle(self):
+        self.pc.install_version(NEW)
+        self.pc.run(NEXT, Path("elsewhere/wsjt-rust.exe"))
+        self.assertEqual((self.pc.do("startup", NEW), self.pc.starts, self.pc.closings), (0, [], []), self.pc.said)
+
+    def test_it_starts_nothing_beside_another_wsjt_rust(self):
+        self.pc.install_version(NEW, run=False)
+        self.pc.run(NEXT, Path("elsewhere/wsjt-rust.exe"))
+        self.assertEqual((self.pc.do("startup", NEW), self.pc.starts), (1, []))
 
     def test_it_fails_for_a_commit_that_is_not_installed(self):
         self.assertEqual(self.pc.do("startup", NEW), 1)

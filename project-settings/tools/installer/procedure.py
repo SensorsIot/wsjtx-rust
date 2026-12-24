@@ -15,6 +15,7 @@ from .record import BEGUN, COPIED, REPLACING, RESTORED, STARTED, Record, write_w
 from .windows import is_installed
 
 START_MENU = "it does not start by itself after a restart of the PC: start it by the Start menu entry wsjt-rust"
+ANOTHER_RUNS = "a wsjt-rust runs that is not the installed one"
 
 
 class Installer:
@@ -49,8 +50,8 @@ class Installer:
         version = self.places.version()
         if version is None or version["commit"] != commit:
             raise Failed("this commit is not installed")
-        if self._others():
-            raise Failed("a wsjt-rust runs that is not the installed one")
+        if not self._running() and self._others():
+            raise Failed(ANOTHER_RUNS)
         self._run_installed(commit)
 
     def runs_now(self):
@@ -59,7 +60,7 @@ class Installer:
         if self._running():
             return f"wsjt-rust {version['version'] if version else ''} runs"
         if self._others():
-            return "a wsjt-rust runs that is not the installed one"
+            return ANOTHER_RUNS
         return "the former station runs" if self.former.process() else "no station runs"
 
     # What runs
@@ -77,7 +78,7 @@ class Installer:
     def _reasons(self):
         """Why no program of this product may be closed now."""
         if self._others():
-            return ["a wsjt-rust runs that is not the installed one"]
+            return [ANOTHER_RUNS]
         if not self._running():
             return []
         try:
@@ -117,7 +118,6 @@ class Installer:
         version = self.places.version()
         if version is None or version["commit"] != commit:
             return False
-        self._wait_for(["a wsjt-rust runs that is not the installed one"] if self._others() else [])
         if self._running():
             try:
                 named = self._link().source_commit()
@@ -127,6 +127,7 @@ class Installer:
             if named != commit:
                 raise Failed("the running program names another commit than the installed one")
         else:
+            self._wait_for([ANOTHER_RUNS] if self._others() else [])
             self._run_installed(commit)
         self.say("the commit is installed and answers")
         return True

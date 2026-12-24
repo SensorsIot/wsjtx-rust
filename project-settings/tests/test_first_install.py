@@ -3,6 +3,7 @@
 The PC of the tests is that of install_stand_ins.py, and every former file is invented there.
 """
 import json
+import stat
 import unittest
 
 from install_stand_ins import (CERTIFICATE, NEW, NEXT, PC, PRIVATE_KEY, TOKEN, Behaviour, calls_in, contest_strategy,
@@ -87,6 +88,12 @@ class FirstInstall(Case):
         self.assertNotIn("taken over", "\n".join(self.pc.output[former_reads:]))
         self.assertEqual((self.pc.runs(), self.log()), ([NEXT], QSOS))
         self.assertEqual(self.pc.take_over, report)
+
+    def test_a_read_only_key_of_the_former_station_holds_no_later_install_up(self):
+        self.pc.install_former()
+        (self.pc.places.former / "station" / "secrets" / "server.key.pem").chmod(stat.S_IREAD)
+        for commit in (NEW, NEXT, NEW, NEXT):
+            self.assertEqual(self.pc.install(commit), 0, self.pc.said)
 
     def test_a_radio_found_elsewhere_is_named(self):
         self.pc.install_former()

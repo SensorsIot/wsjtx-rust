@@ -30,6 +30,16 @@ from installer.windows import Windows                       # noqa: E402
 OLD, NEW = "a" * 40, "b" * 40
 RECEIVES = 180          # seconds until the first period is decoded after a start
 PERIODS = 3             # periods the old version decodes while the next one is built
+# A build that ends only when the file argv[1] is there, or argv[2] seconds after cargo: cargo alone may need
+# less than one period.
+LONG_BUILD = """
+import pathlib, subprocess, sys, time
+ended = subprocess.call(sys.argv[3:])
+until = time.monotonic() + float(sys.argv[2])
+while not ended and not pathlib.Path(sys.argv[1]).exists() and time.monotonic() < until:
+    time.sleep(0.5)
+sys.exit(ended)
+"""
 
 
 class TestWindows(Windows):
@@ -60,7 +70,7 @@ class TestBuilder(builder.Builder):
 
     def __init__(self, work, clock, link):
         super().__init__(ROOT, work, clock)
-        self.source, self.link, self.decoded = ROOT, link, set()
+        self.source, self.link, self.decoded, self.enough = ROOT, link, set(), None
         # What is built for the tests already is not built again.
         self.target = Path(os.environ.get("CARGO_TARGET_DIR") or ROOT / "target")
 
@@ -68,29 +78,33 @@ class TestBuilder(builder.Builder):
         pass
 
     def command(self):
-        return ["cargo", "test", "--no-run", "--locked", "-p", "wsjt-rust-shack", "--test", "installed_program",
-                "--message-format=json"]
+        cargo = ["cargo", "test", "--no-run", "--locked", "-p", "wsjt-rust-shack", "--test", "installed_program",
+                 "--message-format=json"]
+        if self.enough is None:
+            return cargo
+        return [sys.executable, "-c", LONG_BUILD, str(self.enough), str(RECEIVES), *cargo]
 
     def build(self, commit, until):
         if commit == OLD:
             return super().build(commit, until)
-        ends = threading.Event()
-        before = decoded(self.link)
+        self.enough = self.work / "enough"
+        ends, began = threading.Event(), time.time_ns() // 1000000
 
         def follow():
             while not ends.wait(2):
-                self.decoded.update(decoded(self.link) - before)
+                self.decoded.update(start for start in decoded(self.link) if start >= began)
+                if len(self.decoded) >= PERIODS:
+                    self.enough.touch()
         following = threading.Thread(target=follow)
         following.start()
         try:
             built = super().build(commit, until)
-            # The build may be shorter than some periods of FT8.
-            wait_for(lambda: len(self.decoded) >= PERIODS, "the old version decodes on during the build", RECEIVES)
-            return built
         finally:
             ends.set()
             following.join()
-            print(f"periods decoded during the build: {sorted(self.decoded)}", flush=True)
+            print(f"periods that began and were decoded during the build: {sorted(self.decoded)}", flush=True)
+        assert self.enough.exists(), "the old version decodes on during the build"
+        return built
 
     def _built(self, commit):
         lines = (self.work / "build.log").read_text(encoding="utf-8", errors="replace").splitlines()

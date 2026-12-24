@@ -84,10 +84,13 @@ def _leave_out(at, inside, apart):
 
 
 def put(source, target):
-    """Copy a file over `target` in one step."""
+    """Copy a file over `target` in one step. The copy has the file's times but is never read-only: Windows would
+    neither replace nor remove it."""
     target.parent.mkdir(parents=True, exist_ok=True)
     waiting = target.with_name(target.name + ".wsjt-rust-install")
-    shutil.copy2(source, waiting)
+    shutil.copyfile(source, waiting)
+    times = source.stat()
+    os.utime(waiting, ns=(times.st_atime_ns, times.st_mtime_ns))
     os.replace(waiting, target)
 
 

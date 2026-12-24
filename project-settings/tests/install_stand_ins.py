@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import shutil
+import stat
 import struct
 import sys
 import tempfile
@@ -32,6 +33,14 @@ TASK = "WSTX Rust Station HB9BLA"
 FORMER_URL = "https://192.0.2.7:8443"
 CONTESTS = ("ww_digi", "arrl_digi", "arrl_field_day", "arrl_vhf_jan", "arrl_vhf_jun", "arrl_vhf_sep", "iaru_50_mgm",
             "iaru_70_mgm", "ft8_activity")
+
+
+def remove_folder(folder):
+    """Remove a test's folder, also the read-only files that git makes."""
+    for path in folder.rglob("*"):
+        if path.is_file():
+            path.chmod(stat.S_IWRITE)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 class Cut(BaseException):
@@ -302,7 +311,7 @@ class PC:
 
     def __init__(self, test):
         folder = Path(tempfile.mkdtemp(prefix="wsjt-rust-install-"))
-        test.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        test.addCleanup(remove_folder, folder)
         local = folder / "Local"
         self.places = Places(program_folder=local / "Programs" / "wsjt-rust", data=local / "wsjt-rust",
                              start_menu=folder / "menu" / "wsjt-rust.lnk", former=local / "WstxRust",
