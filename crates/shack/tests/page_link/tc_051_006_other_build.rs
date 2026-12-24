@@ -53,10 +53,10 @@ fn socket_lost(page: &mut LinkedPage, swr_times_ten: i64) {
 /// passes, as the program's clock does.
 const TIME_STEP_MS: i64 = 5_000;
 
-/// The shack's time goes on by a step, and the page has worked off the station.tick of it: the bar
-/// shows a time later by the whole step, which the seconds the page counts by itself do not reach
-/// at once, or the page has loaded itself again. The page looks whether it loads itself again in the
-/// same piece of work in which it takes the station.tick (page.mjs, `changed`).
+/// The shack's time goes on by a step, and the page has worked off a station.tick: the time in the
+/// bar has moved otherwise than by the seconds the page counts by itself, or the page has loaded
+/// itself again. The page looks whether it loads itself again in the same piece of work in which it
+/// takes the station.tick (page.mjs, `changed`).
 fn time_goes_on(page: &mut LinkedPage) {
     const SHOWN: &str = "(document.querySelector('[data-ui=\"shack\"] \
          [data-value=\"current_time_ms\"]')?.textContent ?? '').trim()";

@@ -194,18 +194,25 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
         "the fresh page's meters",
         &shows("meters", &swr_text(CHANGED_SWR)),
     );
-    let all = "document.body.innerText + '|' + [...document.querySelectorAll('[data-value]')]\
-         .map(e => e.dataset.value + '=' + e.textContent).join('|')";
+    const TIME: &str =
+        "document.querySelector('[data-ui=\"shack\"] [data-value=\"current_time_ms\"]').textContent";
+    let all_but_time = format!(
+        "document.body.innerText.replace({TIME}, '') + '|' +\
+         [...document.querySelectorAll('[data-value]:not([data-value=\"current_time_ms\"])')]\
+         .map(e => e.dataset.value + '=' + e.textContent).join('|')"
+    );
+    assert_eq!(page.eval(&all_but_time), fresh.eval(&all_but_time));
     // Each page counts the seconds by itself: read one after the other, a second can lie between.
+    // Before its first station.tick a page says that the time is not known.
     let start = Instant::now();
     loop {
-        let (kept, loaded) = (page.eval(all), fresh.eval(all));
-        if kept == loaded {
+        let (kept, loaded) = (page.eval(TIME), fresh.eval(TIME));
+        if kept == loaded && matches!(&kept, Json::String(time) if time.contains(':')) {
             break;
         }
         assert!(
             start.elapsed() < HANGS,
-            "never equal: {kept:?}, freshly loaded {loaded:?}"
+            "never one shack time: {kept:?}, freshly loaded {loaded:?}"
         );
         std::thread::sleep(Duration::from_millis(50));
     }
