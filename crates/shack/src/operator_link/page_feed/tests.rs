@@ -1,7 +1,9 @@
-use wsjt_rust_settings::{Json, StationLetter};
+use wsjt_rust_settings::{builtin_operating_strategies, contest_table, Json, StationLetter};
+use wsjt_rust_ui::ShackValue;
 
 use super::{Next, PageFeed, Shown};
-use crate::socket::{ServerMessage, SpectrumDetail};
+use crate::operator_link::UiChange;
+use crate::socket::{ServerMessage, SettingsSection, SpectrumDetail};
 
 const A: StationLetter = StationLetter::A;
 const B: StationLetter = StationLetter::B;
@@ -65,6 +67,14 @@ fn short(message: &ServerMessage) -> String {
         ServerMessage::StationStatus { .. } => "status".to_owned(),
         ServerMessage::Whole => "whole".to_owned(),
         ServerMessage::SpectrumSubscription { id, .. } => format!("subscribed {id}"),
+        ServerMessage::SettingsSubscription { id, tab: None } => format!("off {id}"),
+        ServerMessage::SettingsSubscription {
+            id,
+            tab: Some((section, values)),
+        } => {
+            let values = values.iter().map(|(n, v)| format!(" {n}={}", v.text()));
+            format!("{section:?} {id}") + &values.collect::<String>()
+        }
         other => format!("{other:?}"),
     }
 }
@@ -107,12 +117,75 @@ fn a_change_goes_at_once_and_a_faster_one_with_its_latest() {
     feed.change(value(Some(A), "rx_offset", 2));
     feed.change(value(Some(A), "on_air", 1));
     feed.change(value(Some(A), "rx_offset", 3));
-    feed.change(value(None, "split", 1));
-    assert_eq!(at(&mut feed, 150), ["shack split=1"]);
+    feed.change(value(None, "no_radio", 1));
+    assert_eq!(at(&mut feed, 150), ["shack no_radio=1"]);
     assert!(at(&mut feed, 999).is_empty());
     assert_eq!(at(&mut feed, 1099), Vec::<String>::new());
     assert_eq!(at(&mut feed, 1100), ["A rx_offset=3 on_air=1"]);
     assert!(at(&mut feed, 2200).is_empty());
+}
+
+/// What a value of the ShackUI becomes on the way to the feed.
+fn give(feed: &mut PageFeed, value: ShackValue) {
+    Shown::of(&UiChange::ShackValue(value)).for_each(|shown| feed.change(shown));
+}
+
+#[test]
+fn the_values_of_a_tab_go_when_it_opens_and_their_changes_while_it_is_open() {
+    let given = [ShackValue::HoldTx(true), ShackValue::Revision(1)];
+    let given = given.map(UiChange::ShackValue);
+    let mut feed = PageFeed::new("1", "b", given.iter().flat_map(Shown::of).collect());
+    assert_eq!(at(&mut feed, 0), ["status", "shack revision=1", "whole"]);
+
+    // Closed: the revision alone goes, and the change is in the answer to the opening.
+    give(&mut feed, ShackValue::HoldTx(false));
+    give(&mut feed, ShackValue::Revision(2));
+    assert_eq!(at(&mut feed, 10), ["shack revision=2"]);
+    feed.open_tab(1, Some(SettingsSection::Operating));
+    assert_eq!(at(&mut feed, 20), ["Operating 1 hold_tx=false"]);
+
+    give(&mut feed, ShackValue::HoldTx(true));
+    give(&mut feed, ShackValue::Revision(3));
+    assert_eq!(at(&mut feed, 1010), ["shack hold_tx=true revision=3"]);
+
+    // What waits of a tab does not go once another takes its place.
+    give(&mut feed, ShackValue::HoldTx(false));
+    feed.open_tab(2, Some(SettingsSection::Display));
+    assert_eq!(at(&mut feed, 2010), ["Display 2"]);
+    give(&mut feed, ShackValue::HoldTx(true));
+    feed.open_tab(3, None);
+    assert_eq!(at(&mut feed, 4000), ["off 3"]);
+}
+
+#[test]
+fn the_names_of_the_strategies_and_of_the_contests_go_when_they_change() {
+    let mut strategies = builtin_operating_strategies();
+    strategies.truncate(1);
+    let mut contests = contest_table();
+    contests.truncate(1);
+    let given = [
+        ShackValue::OperatingStrategies(strategies.clone()),
+        ShackValue::Contests(contests.clone()),
+    ];
+    let given = given.map(UiChange::ShackValue);
+    let mut feed = PageFeed::new("1", "b", given.iter().flat_map(Shown::of).collect());
+    let names = format!(
+        r#"shack strategy_names=["{}"] contest_names=[{{"id":"{}","name":"{}"}}]"#,
+        strategies[0].name, contests[0].id, contests[0].name
+    );
+    assert_eq!(at(&mut feed, 0), ["status", &names, "whole"]);
+
+    // The same names again: another of their values changed.
+    give(
+        &mut feed,
+        ShackValue::OperatingStrategies(strategies.clone()),
+    );
+    assert!(at(&mut feed, 1000)
+        .iter()
+        .all(|text| !text.contains("names")));
+    strategies[0].name = "Mine".to_owned();
+    give(&mut feed, ShackValue::OperatingStrategies(strategies));
+    assert_eq!(at(&mut feed, 1010), [r#"shack strategy_names=["Mine"]"#]);
 }
 
 #[test]
@@ -253,4 +326,24 @@ fn a_socket_that_answers_no_ping_is_silent_at_the_heartbeat() {
     }
     assert!(heartbeats(&mut feed, 24_999).is_empty());
     assert_eq!(heartbeats(&mut feed, 25_000), ["Silent"]);
+}
+
+#[test]
+fn the_time_a_message_goes_out_is_no_silence() {
+    let mut feed = opened(vec![]);
+    let silent = |feed: &mut PageFeed, now| at(feed, now).contains(&"Silent".to_owned());
+    assert!(!silent(&mut feed, 5000));
+    // From 6000 to 36000 one message goes out: 6000 ms of silence before it.
+    feed.went_out(6000, 36_000);
+    assert!(!silent(&mut feed, 44_999));
+    assert!(silent(&mut feed, 50_000));
+
+    // A ping answered while the message goes out ends the silence.
+    let mut feed = opened(vec![]);
+    assert!(!silent(&mut feed, 5000));
+    feed.ping_answered(20_000);
+    feed.went_out(6000, 36_000);
+    assert!(!silent(&mut feed, 41_000));
+    assert!(!silent(&mut feed, 50_999));
+    assert!(silent(&mut feed, 56_000));
 }

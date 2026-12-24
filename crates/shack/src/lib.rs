@@ -46,7 +46,7 @@ pub use shack::{
     ReadErrorSeam, SettingsSeam, Shack, ShackLife, ShackLogSeam, ShackSeams, ShackStartRefusal,
     ShackValue, StationsSeam,
 };
-pub use socket::{ClientMessage, ServerMessage, SpectrumDetail};
+pub use socket::{ClientMessage, ClientRequest, ServerMessage, SettingsSection, SpectrumDetail};
 pub use station::{
     OwnStation, ReceiveSeam, StationLife, StationQsoSeam, StationReadersSeam, StationSeams,
     StationSettingsSeam, StationValue, TransmitSeam,

@@ -12,7 +12,9 @@ use crate::limits::socket_protocol::{
     COUNTDOWN_THIN_MS, DETAIL_RECENT_ROWS, EVENT_DELAY_MS, HEARTBEAT_MS, SILENT_MS, THIN_ROW_MS,
     TICK_DETAIL_MS, TICK_THIN_MS,
 };
-use crate::socket::{ServerMessage, SpectrumDetail};
+use crate::socket::{
+    names_in, ServerMessage, SettingsSection, SpectrumDetail, CONTEST_NAMES, STRATEGY_NAMES,
+};
 
 const CURRENT_TIME: &str = ShackValueName::CurrentTimeMs.as_str();
 const PERIOD_GONE: &str = StationValueName::PeriodGonePct.as_str();
@@ -25,14 +27,25 @@ const DETAILED_ROW: &str = StationItemName::DetailedSpectrumRow.as_str();
 pub(crate) enum Shown {
     /// A value, of the ShackUI where there is no station.
     Value(Option<StationLetter>, &'static str, Json),
+    /// A value of the ShackUI given with a tab of Settings.
+    OfTab(SettingsSection, &'static str, Json),
     Item(StationLetter, &'static str, Features),
     Station(StationLetter, bool),
 }
 
-impl From<&UiChange> for Shown {
-    fn from(change: &UiChange) -> Self {
-        match change {
-            UiChange::ShackValue(value) => Shown::Value(None, value.name().as_str(), value.json()),
+impl Shown {
+    /// What the socket gives of a change: it, and the value the link makes of it.
+    pub(crate) fn of(change: &UiChange) -> impl Iterator<Item = Shown> {
+        let mut made = None;
+        let shown = match change {
+            UiChange::ShackValue(value) => {
+                made = names_in(value).map(|(name, names)| Shown::Value(None, name, names));
+                let name = value.name();
+                match SettingsSection::of(name) {
+                    Some(section) => Shown::OfTab(section, name.as_str(), value.json()),
+                    None => Shown::Value(None, name.as_str(), value.json()),
+                }
+            }
             UiChange::StationValue(station, value) => {
                 Shown::Value(Some(*station), value.name().as_str(), value.json())
             }
@@ -40,7 +53,8 @@ impl From<&UiChange> for Shown {
                 Shown::Item(*station, item.item.name().as_str(), item.json())
             }
             UiChange::Station(station, is_there) => Shown::Station(*station, *is_there),
-        }
+        };
+        std::iter::once(shown).chain(made)
     }
 }
 
@@ -68,6 +82,12 @@ pub(crate) struct PageFeed {
     items: VecDeque<ServerMessage>,
     current_time_ms: Option<i64>,
     shack: Gathered,
+    /// The latest of each value given with a tab of Settings.
+    of_tabs: Vec<(SettingsSection, &'static str, Json)>,
+    /// The tab the page has open; none at the opening.
+    open_tab: Option<SettingsSection>,
+    /// The names the link made last: a change of their list that leaves them does not go.
+    made_names: Vec<(&'static str, Json)>,
     stations: Vec<StationFeed>,
     /// Which station's rows go first, so that no station's rows hold up another's.
     rows_from: usize,
@@ -136,6 +156,9 @@ impl PageFeed {
             items: VecDeque::new(),
             current_time_ms: None,
             shack: Gathered::default(),
+            of_tabs: Vec::new(),
+            open_tab: None,
+            made_names: Vec::new(),
             stations: Vec::new(),
             rows_from: 0,
         };
@@ -143,8 +166,10 @@ impl PageFeed {
         let mut items = Vec::new();
         for shown in shown {
             match shown {
+                Shown::OfTab(section, name, value) => feed.keep_of_tab(section, name, value),
                 Shown::Value(station, name, value) => {
                     feed.keep_for_tick(station, name, &value);
+                    feed.are_same_names(name, &value);
                     if let Some(letter) = station {
                         feed.station(letter);
                     }
@@ -183,6 +208,7 @@ impl PageFeed {
     }
 
     /// Whether the opening is not whole yet.
+    #[cfg(test)]
     pub(crate) fn is_opening(&self) -> bool {
         self.opened.is_none()
     }
@@ -214,8 +240,14 @@ impl PageFeed {
     /// Takes a change of what the UIs show.
     pub(crate) fn change(&mut self, shown: Shown) {
         match shown {
+            Shown::OfTab(section, name, value) => {
+                if self.open_tab == Some(section) {
+                    self.shack.change(name, value.clone());
+                }
+                self.keep_of_tab(section, name, value);
+            }
             Shown::Value(station, name, value) => {
-                if self.keep_for_tick(station, name, &value) {
+                if self.keep_for_tick(station, name, &value) || self.are_same_names(name, &value) {
                     return;
                 }
                 match station {
@@ -267,8 +299,29 @@ impl PageFeed {
         });
     }
 
+    /// Opens a tab of Settings in place of the one before, or closes it, and answers it: a tab
+    /// opened with its values whole, which is ahead of what waits to go of them.
+    pub(crate) fn open_tab(&mut self, id: u64, tab: Option<SettingsSection>) {
+        self.open_tab = tab;
+        let of_tabs = &self.of_tabs;
+        let of_a_tab = |name| of_tabs.iter().any(|(_, kept, _)| *kept == name);
+        self.shack.changed.retain(|(name, _)| !of_a_tab(*name));
+        let tab = tab.map(|tab| {
+            let values = of_tabs.iter().filter(|(section, ..)| *section == tab);
+            let values = values.map(|(_, name, value)| (*name, value.clone()));
+            (tab, values.collect())
+        });
+        self.reply(ServerMessage::SettingsSubscription { id, tab });
+    }
+
     pub(crate) fn reply(&mut self, message: ServerMessage) {
         self.replies.push_back(message);
+    }
+
+    /// A message was going out for this time, in which nothing else could: it counts as no silence.
+    pub(crate) fn went_out(&mut self, since: i64, now: i64) {
+        let silent = (since - self.answered_at).max(0);
+        self.answered_at = now - silent;
     }
 
     /// The page answered a ping.
@@ -367,6 +420,26 @@ impl PageFeed {
                 item,
             })
         })
+    }
+
+    fn keep_of_tab(&mut self, section: SettingsSection, name: &'static str, value: Json) {
+        match self.of_tabs.iter_mut().find(|(_, kept, _)| *kept == name) {
+            Some((.., kept)) => *kept = value,
+            None => self.of_tabs.push((section, name, value)),
+        }
+    }
+
+    /// Whether the value is one of names the link makes and is as it was made last.
+    fn are_same_names(&mut self, name: &'static str, value: &Json) -> bool {
+        if name != STRATEGY_NAMES && name != CONTEST_NAMES {
+            return false;
+        }
+        match self.made_names.iter_mut().find(|(kept, _)| *kept == name) {
+            Some((_, kept)) if kept == value => return true,
+            Some((_, kept)) => *kept = value.clone(),
+            None => self.made_names.push((name, value.clone())),
+        }
+        false
     }
 
     /// Keeps the two values that change all the time; they go in `station.tick` alone.
