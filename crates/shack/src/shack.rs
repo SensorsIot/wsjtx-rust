@@ -23,14 +23,21 @@ pub struct ShackSeams {
     pub settings: Box<dyn SettingsSeam>,
     /// What the shack reads of and orders Shack::shackLog.
     pub shack_log: Box<dyn ShackLogSeam>,
+    /// What the shack has of the PC.
+    pub pc: PcSeams,
+    /// The time that has passed; in the product OperatingSystemPassedTime.
+    pub passed_time: Box<dyn PassedTimeSeam>,
+}
+
+/// What the shack has of the PC. A run hands it on to the one that starts after it, so that the PC
+/// stays claimed between the two and the end of its session is not missed ('CL-005-09').
+pub struct PcSeams {
     /// Whether another shack runs on the PC; in the product OperatingSystemOtherShack.
     pub other_shack: Box<dyn OtherShackSeam>,
     /// The end of the PC's session; in the product OperatingSystemPcSession.
     pub pc_session: Box<dyn PcSessionSeam>,
     /// Where the operator is told why the start ended.
     pub start_error: Box<dyn StartErrorSeam>,
-    /// The time that has passed; in the product OperatingSystemPassedTime.
-    pub passed_time: Box<dyn PassedTimeSeam>,
 }
 
 /// WsjtRustRadioController::RadioHaltPort and RadioController, as the shack uses them.
@@ -70,14 +77,16 @@ pub trait StationsSeam {
 pub trait SettingsSeam {
     /// ShackSettings::saving.
     fn saving(&self) -> bool;
+    /// ShackSettings::callsign, as last kept.
+    fn callsign(&self) -> String;
 }
 
 /// WsjtRustShackLog::ShackLog, as the shack uses it.
 pub trait ShackLogSeam {
     /// ShackLog::logFileRead.
     fn log_file_read(&self) -> Option<LogFileRead>;
-    /// The path of the log file, for StartErrorSeam; in the product LogFolder::log_file.
-    fn log_file(&self) -> PathBuf;
+    /// ShackLog::unusableLogFile, there with LogFileRead::ReadError.
+    fn unusable_log_file(&self) -> Option<PathBuf>;
     /// ShackLog::lotwUploadDone.
     fn lotw_upload_done(&self) -> bool;
     /// ShackEnds.
@@ -87,7 +96,7 @@ pub trait ShackLogSeam {
 /// Whether another shack runs on the PC, under whichever user and from whichever directory.
 pub trait OtherShackSeam {
     /// Claims the PC for this shack until the process ends, however it ends; false: another shack
-    /// has it.
+    /// has it. Each run of the shack claims it on the same seam, and one that has it keeps it.
     fn claim(&mut self) -> bool;
 }
 
@@ -95,7 +104,7 @@ pub trait OtherShackSeam {
 pub trait PcSessionSeam {
     /// Whether the PC has asked the program to end.
     fn ends(&self) -> bool;
-    /// The shack has ended: the PC may go on with its end.
+    /// The shack has ended and starts no more: the PC may go on with its end.
     fn released(&mut self);
 }
 
@@ -174,27 +183,38 @@ pub struct Shack {
     stations: usize,
     /// The passed time of its order to the radio controller to end.
     ends_since: PassedTimeMs,
+    /// callsignAtStart, once the settings are read.
+    callsign_at_start: Option<String>,
+    starts_again: bool,
     /// The values that changed since the last `run` gave them.
     changed: Vec<ShackValue>,
 }
 
 impl Shack {
-    /// WsjtRustShack::Shack at the start of the program: it claims the PC, and is in startup, or
-    /// ended where another shack runs.
+    /// WsjtRustShack::Shack at its start: it claims the PC, and is in startup, or ended where
+    /// another shack runs.
     pub fn new(mut seams: ShackSeams) -> Self {
-        let claimed = seams.other_shack.claim();
+        let claimed = seams.pc.other_shack.claim();
         let mut shack = Self {
             seams,
             life: ShackLife::Startup,
             start_refusal: None,
             stations: 0,
             ends_since: PassedTimeMs(0),
+            callsign_at_start: None,
+            starts_again: false,
             changed: Vec::new(),
         };
         if !claimed {
             shack.refuse_start(ShackStartRefusal::OtherShack);
         }
         shack
+    }
+
+    /// The settings are read: the callsign they hold now is callsignAtStart. To be called once,
+    /// before any request reaches them.
+    pub fn settings_read(&mut self) {
+        self.callsign_at_start = Some(self.seams.settings.callsign());
     }
 
     /// Takes the changes of what it reads and the passed time; to be called at each of them and at
@@ -206,7 +226,11 @@ impl Shack {
         if matches!(self.life, ShackLife::Startup | ShackLife::InService) {
             self.follow_slices();
         }
-        if self.life == ShackLife::InService && self.seams.pc_session.ends() {
+        if self.seams.pc.pc_session.ends() {
+            self.confirmed_closing();
+        }
+        if self.life == ShackLife::InService && self.callsign_changed() {
+            self.starts_again = true;
             self.close();
         }
         if self.life == ShackLife::Ending && self.seams.stations.all_in_shutdown() {
@@ -224,7 +248,7 @@ impl Shack {
     /// `path`: the operator is told, and the start ends.
     pub fn data_directory_not_ready(&mut self, path: &Path) {
         if self.life == ShackLife::Startup {
-            self.seams.start_error.data_folder_not_ready(path);
+            self.seams.pc.start_error.data_folder_not_ready(path);
             self.refuse_start(ShackStartRefusal::DataDirectoryNotReady);
         }
     }
@@ -253,9 +277,17 @@ impl Shack {
 
     /// ShackLifePort::shackCloseAnswer: the closing is confirmed.
     pub fn shack_close_answer(&mut self, _shack_close_answer: ShackCloseAnswer) {
-        if self.life == ShackLife::InService {
-            self.close();
-        }
+        self.confirmed_closing();
+    }
+
+    /// startsAgain: once this run has ended, a new one follows.
+    pub fn starts_again(&self) -> bool {
+        self.starts_again
+    }
+
+    /// The run is over: what the shack has of the PC, for the run that follows.
+    pub fn into_pc(self) -> PcSeams {
+        self.seams.pc
     }
 
     /// life.
@@ -280,8 +312,9 @@ impl Shack {
                 self.changed.push(ShackValue::ShackInService(true));
             }
             Some(LogFileRead::ReadError) => {
-                let log_file = self.seams.shack_log.log_file();
-                self.seams.start_error.log_file_read_error(&log_file);
+                let log_file = self.seams.shack_log.unusable_log_file();
+                let log_file = log_file.unwrap_or_default();
+                self.seams.pc.start_error.log_file_read_error(&log_file);
                 self.refuse_start(ShackStartRefusal::ShackLogUnusable);
             }
         }
@@ -304,6 +337,20 @@ impl Shack {
             self.seams
                 .stations
                 .end_station(STATION_LETTERS[self.stations]);
+        }
+    }
+
+    fn callsign_changed(&self) -> bool {
+        let at_start = self.callsign_at_start.as_ref();
+        at_start.is_some_and(|callsign| *callsign != self.seams.settings.callsign())
+    }
+
+    /// In service the shack closes; one that closes already starts no more.
+    fn confirmed_closing(&mut self) {
+        match self.life {
+            ShackLife::InService => self.close(),
+            ShackLife::Ending | ShackLife::Finishing => self.starts_again = false,
+            ShackLife::Startup | ShackLife::Ended => {}
         }
     }
 
@@ -332,7 +379,9 @@ impl Shack {
 
     fn end(&mut self) {
         self.life = ShackLife::Ended;
-        self.seams.pc_session.released();
+        if !self.starts_again {
+            self.seams.pc.pc_session.released();
+        }
     }
 }
 

@@ -8,9 +8,9 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice,
-    RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord, StationUIPlace, Theme,
-    UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord,
+    StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where
@@ -171,8 +171,8 @@ pub struct SettingsValues {
     pub udp_targets: Vec<UDPTarget>,
     /// tqslPath.
     pub tqsl_path: Option<String>,
-    /// lotwStationLocation.
-    pub lotw_station_location: Option<String>,
+    /// lotwStationLocations.
+    pub lotw_station_locations: Vec<LoTWStationLocation>,
     /// webBind.
     pub web_bind: String,
     /// webOrigin.
@@ -313,8 +313,8 @@ pub enum SettingChange {
     UdpTargets(Vec<UDPTarget>),
     /// TQSLPathChange.
     TqslPath(Option<String>),
-    /// LoTWStationLocationChange.
-    LotwStationLocation(Option<String>),
+    /// LoTWStationLocationsChange.
+    LotwStationLocations(Vec<LoTWStationLocation>),
 }
 
 /// WsjtRustSettings::DisplaySettingChange: one value of displaySettings, by its kind with its new

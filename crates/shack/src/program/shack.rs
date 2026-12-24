@@ -21,13 +21,13 @@ use wsjt_rust_settings::{
     RadioPlace, SettingChange, SettingsAnswer, SettingsConnection, SettingsRequest, SettingsSeams,
     SettingsValues, ShackAttribute, ShackSettings, StationLetter, StorageSeam, TimerId, TimerSeam,
 };
-use wsjt_rust_shacklog::{LogFileRead, LogFolder};
+use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_ui::{
     ActAnswer, ActId, AnswerItem, MostWantedListDate, ShackAct, ShackUI, ShackUISeams,
     ShackValue as UiValue,
 };
 
-use super::log::LogFillers;
+use super::log::{LogFillers, LogStart};
 use super::radio::RadioFillers;
 use super::shared::{
     take_waiting, EndsAllAtPanic, LogValues, RadioValues, Seen, Settings, Shared, StationPlace,
@@ -35,7 +35,7 @@ use super::shared::{
 };
 use super::station::{settings_answer_item, StationStart};
 use super::uis::{ShackUiEnds, UiEnds, Uis};
-use super::{log, radio, station, AnsweringFiller, Filler, StationFiller};
+use super::{log, radio, station, AnsweringFiller, Filler};
 use crate::agent_link::AgentLink;
 use crate::convert::Convert;
 use crate::data_directory::{self, FileMoveSeam};
@@ -46,7 +46,8 @@ use crate::operator_link::{
     OperatorLinkSeams, UisSeam,
 };
 use crate::shack::{
-    OtherShackSeam, PcSessionSeam, Shack, ShackLife, ShackSeams, ShackValue, StartErrorSeam,
+    OtherShackSeam, PcSeams, PcSessionSeam, Shack, ShackLife, ShackSeams, ShackValue,
+    StartErrorSeam,
 };
 use crate::station::{letter_name, FIRST_OFFSET_HZ};
 use crate::threads::{LogEvent, RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitValues};
@@ -61,23 +62,66 @@ pub(super) struct Queued {
     pub log: Receiver<LogEvent>,
 }
 
-/// The shack's thread, until the shack has ended and every other thread has.
-pub(super) fn run(shared: Arc<Shared>, queued: Queued, fillers: Fillers) {
-    let _ends_all = EndsAllAtPanic(Arc::clone(&shared));
+/// The runs of the shack, one after the other on its thread: the first at the program's start, each
+/// other after a change of the callsign ('CL-005-09').
+pub(super) struct Runs {
+    fillers: Fillers,
+    /// The PC, for the next run; none once no run follows.
+    pc: Option<PcSeams>,
+    /// Whether the BrowserPage on the PC is still to be opened: at the program's start alone.
+    opens_window: bool,
+}
+
+impl Runs {
+    pub fn new(fillers: Fillers) -> Self {
+        let pc = PcSeams {
+            other_shack: (fillers.shack.other_shack)(),
+            pc_session: (fillers.shack.pc_session)(),
+            start_error: (fillers.shack.start_error)(),
+        };
+        Self {
+            fillers,
+            pc: Some(pc),
+            opens_window: true,
+        }
+    }
+
+    /// One run, until the shack has ended and every other thread of the run has; gives whether
+    /// another follows.
+    pub fn run(&mut self, shared: Arc<Shared>, queued: Queued) -> bool {
+        let Some(pc) = self.pc.take() else {
+            return false;
+        };
+        let shack = run(&shared, queued, &mut self.fillers, pc, self.opens_window);
+        self.opens_window = false;
+        if shack.starts_again() && !shared.failed() {
+            self.pc = Some(shack.into_pc());
+        }
+        self.pc.is_some()
+    }
+}
+
+/// A run of the shack; gives the Shack as it ended.
+fn run(
+    shared: &Arc<Shared>,
+    queued: Queued,
+    fillers: &mut Fillers,
+    pc: PcSeams,
+    opens_window: bool,
+) -> Shack {
+    let _ends_all = EndsAllAtPanic(Arc::clone(shared));
     let Queued {
         shack: events,
         radio: radio_events,
         log: log_events,
     } = queued;
-    let ctx = Rc::new(Context::new(Arc::clone(&shared), fillers.station));
+    let ctx = Rc::new(Context::new(Arc::clone(shared), fillers.station.clone()));
     let mut shack = Shack::new(ShackSeams {
         radio_controller: Ends::of(&ctx),
         stations: Ends::of(&ctx),
         settings: Ends::of(&ctx),
         shack_log: Ends::of(&ctx),
-        other_shack: (fillers.shack.other_shack)(),
-        pc_session: (fillers.shack.pc_session)(),
-        start_error: (fillers.shack.start_error)(),
+        pc,
         passed_time: Box::new(shared.clock.clone()),
     });
     // Nothing reads the dataDirectory before it is ready, and no other shack works on it.
@@ -92,45 +136,51 @@ pub(super) fn run(shared: Arc<Shared>, queued: Queued, fillers: Fillers) {
         }
     }
     if shack.life() == ShackLife::Ended {
-        publish_life(&shared, &shack);
+        publish_life(shared, &shack);
         shared.end();
         shared.hub.end();
-        return;
+        return shack;
     }
-    let (settings, answers) = make_settings(&ctx, fillers.settings);
-    let folder = match &settings.values().run_directory.path {
-        Some(path) => PathBuf::from(path),
-        None => shared.data_directory.clone(),
+    let (settings, answers) = make_settings(&ctx, &fillers.settings);
+    let values = settings.values();
+    let log_start = LogStart {
+        folder: match &values.run_directory.path {
+            Some(path) => PathBuf::from(path),
+            None => shared.data_directory.clone(),
+        },
+        callsign: values.callsign.clone(),
     };
-    ctx.log_file
-        .replace(LogFolder::new(folder.clone()).log_file());
     ctx.settings.replace(Some(settings));
+    shack.settings_read();
     let mut thread = ShackThreadParts::new(Rc::clone(&ctx), shack, answers);
     thread.settings_called();
     thread.show();
 
-    let tls = (fillers.tls_cert, fillers.tls_key);
-    let link = match listen(&shared, &shared.settings().values, tls) {
+    let tls = (fillers.tls_cert.clone(), fillers.tls_key.clone());
+    let link = match listen(shared, &shared.settings().values, tls) {
         Ok(link) => {
             shared.origin.publish(Some(link.origin().to_owned()));
-            announce(&link, fillers.standard_output, (fillers.app_window)());
+            announce(&link, fillers.standard_output.as_mut());
+            if opens_window {
+                (fillers.app_window)().open(link.origin());
+            }
             let others = [
                 spawn("radio", {
-                    let shared = Arc::clone(&shared);
-                    let fillers = fillers.radio;
+                    let shared = Arc::clone(shared);
+                    let fillers = fillers.radio.clone();
                     move || radio::run(shared, &radio_events, fillers)
                 }),
                 spawn("log", {
-                    let shared = Arc::clone(&shared);
-                    let fillers = fillers.log;
-                    move || log::run(shared, &log_events, folder, fillers)
+                    let shared = Arc::clone(shared);
+                    let fillers = fillers.log.clone();
+                    move || log::run(shared, &log_events, log_start, fillers)
                 }),
             ];
             ctx.threads.borrow_mut().extend(others);
             Some(link)
         }
         Err(code) => {
-            let mut standard_error = fillers.standard_error;
+            let standard_error = &mut fillers.standard_error;
             // Where nobody reads it, the exit code still tells.
             let _ = writeln!(standard_error, "{}", code_name(code));
             let _ = standard_error.flush();
@@ -153,6 +203,7 @@ pub(super) fn run(shared: Arc<Shared>, queued: Queued, fillers: Fillers) {
         let _ = thread.join();
     }
     ctx.settings.take();
+    thread.shack
 }
 
 /// What the program was given but its clocks, by who takes it.
@@ -185,9 +236,10 @@ pub(super) struct SettingsFillers {
     pub country_file: AnsweringFiller<dyn CountryFileSeam, CountryFileDownload>,
 }
 
+#[derive(Clone)]
 pub(super) struct StationFillers {
     pub name_resolution: Arc<dyn NameResolutionSeam>,
-    pub fox_verification: StationFiller<dyn FoxVerificationSeam>,
+    pub fox_verification: Filler<dyn FoxVerificationSeam>,
 }
 
 pub(super) fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> JoinHandle<()> {
@@ -234,17 +286,12 @@ fn listen(
     .map_err(|refusal| refusal.code)
 }
 
-/// The two lines of 'CL-003-07', and the BrowserPage on the PC ('CL-103-01').
-fn announce(
-    link: &OperatorLink,
-    mut standard_output: Box<dyn Write + Send>,
-    mut app_window: Box<dyn AppWindowSeam>,
-) {
+/// The two lines of 'CL-003-07'.
+fn announce(link: &OperatorLink, standard_output: &mut dyn Write) {
     // A program without a console has nobody who reads them.
     let _ = writeln!(standard_output, "wsjt-rust address {}", link.address());
     let _ = writeln!(standard_output, "wsjt-rust listening {}", link.origin());
     let _ = standard_output.flush();
-    app_window.open(link.origin());
 }
 
 /// The name of the code in the SysmlModel.
@@ -290,7 +337,7 @@ impl Answers {
     }
 }
 
-fn make_settings(ctx: &Rc<Context>, fillers: SettingsFillers) -> (ShackSettings, Answers) {
+fn make_settings(ctx: &Rc<Context>, fillers: &SettingsFillers) -> (ShackSettings, Answers) {
     let (to_timer, timer) = channel();
     let (to_kept, kept) = channel();
     let (to_pc_audio, pc_audio) = channel();
@@ -323,7 +370,6 @@ struct Context {
     station_fillers: StationFillers,
     settings: RefCell<Option<ShackSettings>>,
     settings_answers: RefCell<Vec<(SettingsConnection, SettingsAnswer)>>,
-    log_file: RefCell<PathBuf>,
     /// The emergency halts of the radio thread that the shack has followed: the HaltTransmitters
     /// given and the HaltCauseSeen taken.
     halts_followed: Cell<u64>,
@@ -343,7 +389,6 @@ impl Context {
             station_fillers,
             settings: RefCell::default(),
             settings_answers: RefCell::default(),
-            log_file: RefCell::default(),
             halts_followed: Cell::new(0),
             all_in_shutdown: Cell::new(false),
             threads: RefCell::default(),
@@ -476,6 +521,12 @@ impl crate::shack::SettingsSeam for Ends {
             .as_ref()
             .is_some_and(ShackSettings::saving)
     }
+
+    fn callsign(&self) -> String {
+        let settings = self.0.settings.borrow();
+        let values = settings.as_ref().expect(SETTINGS_THERE).values();
+        values.callsign.clone()
+    }
 }
 
 impl crate::shack::ShackLogSeam for Ends {
@@ -483,8 +534,8 @@ impl crate::shack::ShackLogSeam for Ends {
         self.0.shared.log.read().log_file_read
     }
 
-    fn log_file(&self) -> PathBuf {
-        self.0.log_file.borrow().clone()
+    fn unusable_log_file(&self) -> Option<PathBuf> {
+        self.0.shared.log.read().unusable_log_file.clone()
     }
 
     fn lotw_upload_done(&self) -> bool {
@@ -995,7 +1046,7 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
         UiValue::FlexRegisterPort(values.flex_register_port),
         UiValue::UdpTargets(values.udp_targets),
         UiValue::TqslPath(values.tqsl_path),
-        UiValue::LotwStationLocation(values.lotw_station_location),
+        UiValue::LotwStationLocations(values.lotw_station_locations),
         UiValue::WebBind(values.web_bind),
         UiValue::WebOrigin(values.web_origin),
     ]
@@ -1028,8 +1079,10 @@ fn radio_values(radio: &RadioValues) -> Vec<UiValue> {
 /// What the ShackUI shows of the shack log.
 fn log_values(log: &LogValues) -> Vec<UiValue> {
     vec![
-        UiValue::LotwUploadFailure(log.lotw_upload_failure),
+        UiValue::LotwUploadFailures(log.lotw_upload_failures.clone()),
+        UiValue::LogsWithoutStationLocation(log.logs_without_station_location.clone()),
         UiValue::LogFileRead(log.log_file_read),
+        UiValue::UnreadableCallsignLogs(log.unreadable_callsign_logs.clone()),
         UiValue::NotLoggedQsos(log.not_logged_qsos.clone()),
     ]
 }

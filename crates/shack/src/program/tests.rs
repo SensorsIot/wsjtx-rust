@@ -99,26 +99,26 @@ fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
     // Never the one of the PC's user, also where the shack should come to make it ready.
     let data = std::env::temp_dir().join(format!("wsjt-rust-shack-beside-{}", std::process::id()));
     let program = ShackProgram::start(ProgramSeams {
-        other_shack: Box::new(|| Box::new(Taken)),
-        pc_session: Box::new(|| Box::new(Session(session))),
-        start_error: Box::new(|| Box::new(NoStartError)),
+        other_shack: Arc::new(|| Box::new(Taken)),
+        pc_session: Arc::new(move || Box::new(Session(Arc::clone(&session)))),
+        start_error: Arc::new(|| Box::new(NoStartError)),
         data_directory: data.clone(),
         program_directory: data.clone(),
-        file_move: Box::new(|| unreachable!()),
-        app_window: Box::new(|| unreachable!()),
-        settings_timer: Box::new(|_| unreachable!()),
-        settings_storage: Box::new(|_| unreachable!()),
-        pc_audio: Box::new(|_| unreachable!()),
-        most_wanted_list: Box::new(|_| unreachable!()),
-        country_file: Box::new(|_| unreachable!()),
-        hamlib: Box::new(|| unreachable!()),
-        serial_ports: Box::new(|| unreachable!()),
-        flex_session: Box::new(|| unreachable!()),
-        audio_input: Box::new(|| unreachable!()),
-        audio_output: Box::new(|| unreachable!()),
+        file_move: Arc::new(|| unreachable!()),
+        app_window: Arc::new(|| unreachable!()),
+        settings_timer: Arc::new(|_| unreachable!()),
+        settings_storage: Arc::new(|_| unreachable!()),
+        pc_audio: Arc::new(|_| unreachable!()),
+        most_wanted_list: Arc::new(|_| unreachable!()),
+        country_file: Arc::new(|_| unreachable!()),
+        hamlib: Arc::new(|| unreachable!()),
+        serial_ports: Arc::new(|| unreachable!()),
+        flex_session: Arc::new(|| unreachable!()),
+        audio_input: Arc::new(|| unreachable!()),
+        audio_output: Arc::new(|| unreachable!()),
         fox_verification: Arc::new(|| unreachable!()),
-        udp: Box::new(|| unreachable!()),
-        tqsl: Box::new(|| unreachable!()),
+        udp: Arc::new(|| unreachable!()),
+        tqsl: Arc::new(|| unreachable!()),
         standard_output: Box::new(std::io::sink()),
         standard_error: Box::new(std::io::sink()),
         ..product()
@@ -126,7 +126,7 @@ fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
     let uis = program.uis();
     let (to_test, changes) = channel();
     uis.follow(to_test);
-    let shared = Arc::clone(&program.shared);
+    let shared = program.shared();
     assert_eq!(program.wait(), ExitCode::FAILURE);
     assert_eq!(
         *shared.life.read(),

@@ -39,6 +39,7 @@ const SECTIONS = Object.freeze([
 /** Where a click on an entry of the shack's problems opens Settings ('CL-010-31'). */
 const ENTRY_SECTIONS = Object.freeze({
   lotw_upload_failed: "files",
+  lotw_station_location_missing: "files",
   settings_directory_missing: "files",
   strategy_renamed: "strategies",
   radio_not_ready: "radio",
@@ -382,13 +383,21 @@ export function buildShackUI(place, act) {
     const warnings = value("warnings") ?? [];
     for (const name of ["alc_high", "po_low", "power_not_reached", "swr_high", "swr_fault"]) if (warnings.includes(name)) add(name, ERROR_ENTRIES[name].text);
     if (value("log_file_read") === "no_log_file") add("no_log_file", ERROR_ENTRIES.no_log_file.text);
+    for (const path of value("unreadable_callsign_logs") ?? []) {
+      add("callsign_log_unreadable", filled(ERROR_ENTRIES.callsign_log_unreadable.text, path));
+    }
     for (const qso of value("not_logged_qs_os") ?? []) {
       add("log_write_error", filled(ERROR_ENTRIES.log_write_error.text, qso.station_letter, qso.call, qso.qso_date, qso.time_on));
     }
-    const lotw = value("lotw_upload_failure");
-    if (lotw) {
-      const cause = words("lotw_upload_failure", lotw.cause) + (Number.isFinite(lotw.exit_code) ? ` (exit code ${lotw.exit_code})` : "");
-      add("lotw_upload_failed", filled(ERROR_ENTRIES.lotw_upload_failed.text, lotw.not_sent, cause));
+    for (const failure of value("lotw_upload_failures") ?? []) {
+      const cause = words("lotw_upload_failure", failure.cause) + (Number.isFinite(failure.exit_code) ? ` (exit code ${failure.exit_code})` : "");
+      add("lotw_upload_failed", filled(ERROR_ENTRIES.lotw_upload_failed.text, failure.callsign, failure.not_sent, cause));
+    }
+    // An operator who uploads nothing to LoTW names no station location and is not warned.
+    if ((value("lotw_station_locations") ?? []).length > 0) {
+      for (const log of value("logs_without_station_location") ?? []) {
+        add("lotw_station_location_missing", filled(ERROR_ENTRIES.lotw_station_location_missing.text, log.callsign, log.not_sent));
+      }
     }
     const run = value("run_directory");
     if (run?.missing) add("settings_directory_missing", filled(ERROR_ENTRIES.settings_directory_missing.text, run.path ?? "the data directory"));
@@ -467,11 +476,20 @@ export function buildShackUI(place, act) {
   const importFile = el("input", { type: "file", accept: ".adi,.adif,.txt", "data-control": "import_log", "aria-label": "Import a log" });
   setHelp(importFile, "Imports an ADIF log file into the shack log.");
   const importResult = el("p", { class: "value-line", "data-text": "import_result" });
+  const importLogs = el("ul", { class: "entries", "data-text": "import_callsign_logs", "aria-label": "Counts of each callsign's log", hidden: true });
   const importFaults = el("div", { class: "import-faults mono", "data-text": "import_faults", role: "group", "aria-label": "Values corrected or left out", tabindex: "0", hidden: true });
 
   /** Where a fault of the file is, and what it is. */
   const faultText = ({ record_index: record, call, qso_date: date, field, code }) =>
     [`Record ${record}`, call, date, `${field}: ${words("import_fault", code)}`].filter(Boolean).join(" · ");
+
+  /** The records added and present of each callsign log a record went to. */
+  const showImportLogs = (counts) => {
+    importLogs.replaceChildren(
+      ...counts.map(({ callsign, added, present }) => el("li", { "data-callsign": callsign, text: `${callsign}: ${added} added · ${present} present` })),
+    );
+    importLogs.hidden = counts.length === 0;
+  };
 
   importFile.addEventListener("change", async () => {
     const file = importFile.files?.[0];
@@ -479,6 +497,7 @@ export function buildShackUI(place, act) {
     if (!file) return;
     setDisabled(importFile, "A log is being imported.");
     setText(importResult, "Importing…");
+    showImportLogs([]);
     importFaults.replaceChildren();
     importFaults.hidden = true;
     let answer;
@@ -491,6 +510,7 @@ export function buildShackUI(place, act) {
       answer = { taken: false, message: "No answer from the shack" };
     }
     setDisabled(importFile, null);
+    showImportLogs(answer.features?.callsign_log_counts ?? []);
     if (!answer.taken) {
       const fault = answer.features?.fault;
       setText(importResult, [answer.message, fault && faultText(fault)].filter(Boolean).join(" "));
@@ -543,8 +563,10 @@ export function buildShackUI(place, act) {
     const clearRefusals = () => {
       for (const at of refusals.values()) setText(at, "");
     };
+    // The places of a deleted row stay in the map, out of the document.
+    const seenAt = (path) => (refusals.get(path)?.isConnected ? refusals.get(path) : undefined);
     const showRefusal = (field, path) => (text) => {
-      const at = (field && refusals.get(field)) || refusals.get(path);
+      const at = seenAt(field) ?? seenAt(path);
       if (at) setText(at, text);
       else asking.say(text);
     };
@@ -628,6 +650,7 @@ export function buildShackUI(place, act) {
       "shack",
       "Shack",
       setting("callsign", "Callsign", "text", { size: "12" }),
+      el("p", { class: "note", text: "A change restarts the server" }),
       setting("grid_locator", "Grid locator", "text", { size: "8" }),
       setting("shack_continent", "Continent", "select", { choices: () => CONTINENTS.map((one) => ({ value: one, text: one.toUpperCase() })) }),
       setting("cq_words", "CQ words", "list", { help: "The shack's own CQ words, separated by spaces: a CQ with one of them is for the station." }),
@@ -1026,12 +1049,73 @@ export function buildShackUI(place, act) {
         { address: "127.0.0.1", port: 2237, enabled: true, messages: ["heartbeat", "status", "decode", "qso_logged", "logged_adif", "close"], multicast_ttl: 1 },
       ]),
     );
+    const locationRows = el("div", { class: "table" });
+    const stationLocations = () => value("lotw_station_locations") ?? [];
+    const saveLocations = (locations) => giveSetting("lotw_station_locations", locations);
+    /** What a text of a member of a LoTWStationLocation gives. */
+    const locationGiven = { callsign: (text) => text.trim().toUpperCase(), name: (text) => text.trim() };
+    fields.push(() =>
+      setRows(
+        locationRows,
+        stationLocations().map((location, at) => ({
+          key: `${at}`,
+          content: location,
+          build: () => {
+            const path = (member) => `lotw_station_locations[${at + 1}].${member}`;
+            const text = (member, label, size) => {
+              const input = el("input", { type: "text", size, "data-setting": path(member), "aria-label": label });
+              input.value = location[member];
+              input.addEventListener("input", () => typed.add(path(member)));
+              input.addEventListener("change", () => {
+                typed.delete(path(member));
+                saveLocations(stationLocations().map((one, index) => (index === at ? { ...one, [member]: locationGiven[member](input.value) } : one)));
+              });
+              return el("label", {}, `${label} `, input);
+            };
+            const remove = button(document, "Delete", `Deletes the station location of ${location.callsign}.`, { "data-act": "save_shack", "data-control": "delete", "data-choice": "lotw_station_locations" }, () =>
+              saveLocations(stationLocations().filter((_, index) => index !== at)),
+            );
+            return el(
+              "div",
+              { class: "table-row" },
+              text("callsign", "Callsign", "12"),
+              text("name", "Station location", "24"),
+              remove,
+              refusalAt(path("callsign")),
+              refusalAt(path("name")),
+            );
+          },
+        })),
+      ),
+    );
+    const newLocationCallsign = el("input", { type: "text", size: "12", "aria-label": "Callsign of the new station location" });
+    const newLocationName = el("input", { type: "text", size: "24", "aria-label": "Name of the new station location" });
+    setHelp(newLocationName, "The name of the station location as TQSL lists it.");
+    const addLocation = button(document, "Add", "Adds the station location of a callsign.", { "data-act": "save_shack", "data-control": "add", "data-choice": "lotw_station_locations" }, async () => {
+      const location = { callsign: locationGiven.callsign(newLocationCallsign.value), name: locationGiven.name(newLocationName.value) };
+      if (await saveLocations([...stationLocations(), location])) {
+        newLocationCallsign.value = "";
+        newLocationName.value = "";
+      }
+    });
+    const logsWithoutLocation = el("ul", { class: "entries", "data-value": "logs_without_station_location" });
+    fields.push(() =>
+      setRows(
+        logsWithoutLocation,
+        (value("logs_without_station_location") ?? []).map((log) => ({
+          key: log.callsign,
+          content: log,
+          build: () => el("li", { "data-callsign": log.callsign, text: `${log.callsign}: no station location · ${log.not_sent} QSOs not uploaded` }),
+        })),
+      ),
+    );
     const filesSection = section(
       "files",
       "Files",
       el("h4", { text: "Log" }),
       el("label", { class: "field" }, "Import a log ", importFile),
       importResult,
+      importLogs,
       importFaults,
       exportAdif,
       el("div", { class: "row" }, cabrilloContest, exportCabrillo),
@@ -1059,8 +1143,12 @@ export function buildShackUI(place, act) {
       el("p", { class: "note", text: "Takes effect at the next start of the program." }),
       el("h4", { text: "Upload to LoTW" }),
       setting("tqsl_path", "TQSL path", "text", { nullable: true, size: "40" }),
-      setting("lotw_station_location", "Station location", "text", { nullable: true }),
-      el("p", { class: "note", text: "Without a station location nothing is uploaded." }),
+      el("h5", { text: "Station locations" }),
+      locationRows,
+      el("div", { class: "row" }, el("label", {}, "Callsign ", newLocationCallsign), el("label", {}, "Station location ", newLocationName), addLocation),
+      refusalAt("lotw_station_locations"),
+      el("p", { class: "note", text: "The QSOs of a callsign without a station location are not uploaded." }),
+      logsWithoutLocation,
     );
 
     // PSK Reporter

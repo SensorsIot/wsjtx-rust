@@ -32,6 +32,7 @@ fn an_answer_goes_to_the_first_act_of_its_kind() {
     ends.import_refused(ImportRefused {
         log_import: LogImport { file: Vec::new() },
         reason: ImportRefusalReason::ShackClosing,
+        callsign_log_counts: Vec::new(),
     });
     let given = given.borrow();
     assert!(matches!(

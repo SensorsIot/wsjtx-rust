@@ -75,8 +75,8 @@ pub use strategy::{
     WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 pub use values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice,
-    RadioKind, RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord,
-    StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
-    SERIAL_RATES,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    OperatingMode, RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart, StationLetter,
+    StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows,
+    WorkingFrequency, SERIAL_RATES,
 };

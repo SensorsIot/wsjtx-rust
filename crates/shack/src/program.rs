@@ -46,16 +46,14 @@ use crate::operator_link::{AppWindowSeam, UisSeam};
 use crate::shack::{
     OtherShackSeam, PassedTimeSeam, PcSessionSeam, ShackLife, ShackStartRefusal, StartErrorSeam,
 };
-use crate::threads::{ShackThread, ThreadPaceSeam};
+use crate::threads::{Published, ShackThread, ThreadPaceSeam};
 
-/// Makes the filler of a seam that stays on one thread, on that thread.
-pub type Filler<T> = Box<dyn FnOnce() -> Box<T> + Send>;
+/// Makes the filler of a seam on the thread that uses it: at each start of the shack, since a change
+/// of its callsign starts it again in the same process ('CL-005-09').
+pub type Filler<T> = Arc<dyn Fn() -> Box<T> + Send + Sync>;
 
 /// The same for a filler that answers later: it sends its answers to the `Sender`.
-pub type AnsweringFiller<T, A> = Box<dyn FnOnce(Sender<A>) -> Box<T> + Send>;
-
-/// The same for a seam of which each station has one, made on the station's thread.
-pub type StationFiller<T> = Arc<dyn Fn() -> Box<T> + Send + Sync>;
+pub type AnsweringFiller<T, A> = Arc<dyn Fn(Sender<A>) -> Box<T> + Send + Sync>;
 
 /// The OutsideThings and the PC of the assembled program. Everything else in it is the product's.
 pub struct ProgramSeams {
@@ -72,24 +70,26 @@ pub struct ProgramSeams {
     pub tls_cert: Option<OsString>,
     /// WSJT_RUST_TLS_KEY; in the product as the environment gives it.
     pub tls_key: Option<OsString>,
-    /// Takes the lines of 'CL-003-07'.
+    /// Takes the lines of 'CL-003-07', at each start of the shack.
     pub standard_output: Box<dyn Write + Send>,
     /// Takes the code of a refused listener, on a line of its own.
     pub standard_error: Box<dyn Write + Send>,
     /// The clock of the PC; in the product OperatingSystemPcTime.
-    pub pc_time: Box<dyn PcTimeSeam>,
+    pub pc_time: Filler<dyn PcTimeSeam>,
     /// The one passed time of every part and of the operator link; in the product
     /// OperatingSystemPassedTime.
     pub passed_time: Arc<dyn PassedTimeSeam>,
     /// The pace of the threads; in the product one that never holds a thread.
     pub thread_pace: Arc<dyn ThreadPaceSeam>,
-    /// Whether another shack runs on the PC; in the product OperatingSystemOtherShack.
+    /// Whether another shack runs on the PC; in the product OperatingSystemOtherShack. Made once,
+    /// as are the next two: every run of the shack has the same (PcSeams).
     pub other_shack: Filler<dyn OtherShackSeam>,
     /// The end of the PC's session; in the product OperatingSystemPcSession.
     pub pc_session: Filler<dyn PcSessionSeam>,
     /// Where the operator is told why the start ended.
     pub start_error: Filler<dyn StartErrorSeam>,
-    /// The BrowserPage opened on the PC; in the product OperatingSystemAppWindow.
+    /// The BrowserPage opened on the PC; in the product OperatingSystemAppWindow. Made at the
+    /// program's start alone: a new start after a change of the callsign opens none ('CL-103-01').
     pub app_window: Filler<dyn AppWindowSeam>,
     /// The settings' timer; in the product OperatingSystemTimer.
     pub settings_timer: AnsweringFiller<dyn TimerSeam, TimerId>,
@@ -117,8 +117,8 @@ pub struct ProgramSeams {
     /// The addresses of PSK Reporter, of its spots and of its collector; in the product
     /// OperatingSystemNameResolution.
     pub name_resolution: Arc<dyn NameResolutionSeam>,
-    /// The Fox verifier; in the product a FoxVerificationLink.
-    pub fox_verification: StationFiller<dyn FoxVerificationSeam>,
+    /// The Fox verifier, one for each station; in the product a FoxVerificationLink.
+    pub fox_verification: Filler<dyn FoxVerificationSeam>,
     /// The UDPTargets; in the product OperatingSystemUdp.
     pub udp: Filler<dyn UdpSeam>,
     /// TQSL; in the product OperatingSystemTqsl.
@@ -126,30 +126,55 @@ pub struct ProgramSeams {
 }
 
 /// The program as it runs. Its parts go on when it is dropped: only the shack's own end ends them.
+///
+/// After a change of the callsign the shack starts again in it. What it gives is that of the run
+/// that goes on now, of the last one once the program has ended.
 pub struct ShackProgram {
-    shared: Arc<Shared>,
+    /// The run that goes on now.
+    run: Published<Arc<Shared>>,
     shack: JoinHandle<()>,
 }
 
-impl ShackProgram {
-    /// Starts the shack and returns at once, while the shack is still in startup.
-    pub fn start(seams: ProgramSeams) -> Self {
+/// What each run is made from, whoever takes its fillers.
+struct RunSeams {
+    data_directory: PathBuf,
+    pc_time: Filler<dyn PcTimeSeam>,
+    passed_time: Arc<dyn PassedTimeSeam>,
+    thread_pace: Arc<dyn ThreadPaceSeam>,
+}
+
+impl RunSeams {
+    /// What the threads of a new run share, with the ends of their queues.
+    fn begin(&self) -> (Arc<Shared>, Queued) {
         let (to_shack, shack) = channel();
         let (to_radio, radio) = channel();
         let (to_log, log) = channel();
         let shack_time = ShackTime::new(ShackTimeSeams {
-            pc_time: seams.pc_time,
+            pc_time: (self.pc_time)(),
         });
         let shared = Arc::new(Shared::new(
-            seams.data_directory,
-            Clock::new(shack_time, seams.passed_time),
-            seams.thread_pace,
+            self.data_directory.clone(),
+            Clock::new(shack_time, Arc::clone(&self.passed_time)),
+            Arc::clone(&self.thread_pace),
             Queues {
                 to_shack,
                 to_radio,
                 to_log,
             },
         ));
+        (shared, Queued { shack, radio, log })
+    }
+}
+
+impl ShackProgram {
+    /// Starts the shack and returns at once, while the shack is still in startup.
+    pub fn start(seams: ProgramSeams) -> Self {
+        let run_seams = RunSeams {
+            data_directory: seams.data_directory,
+            pc_time: seams.pc_time,
+            passed_time: seams.passed_time,
+            thread_pace: seams.thread_pace,
+        };
         let fillers = shack::Fillers {
             shack: shack::ShackFillers {
                 other_shack: seams.other_shack,
@@ -186,41 +211,56 @@ impl ShackProgram {
             standard_error: seams.standard_error,
             app_window: seams.app_window,
         };
+        let (shared, mut queued) = run_seams.begin();
+        let run = Published::new(Arc::clone(&shared));
         let shack = shack::spawn("shack", {
-            let shared = Arc::clone(&shared);
-            move || shack::run(shared, Queued { shack, radio, log }, fillers)
+            let run = run.clone();
+            let mut shared = shared;
+            move || {
+                let mut runs = shack::Runs::new(fillers);
+                while runs.run(shared, queued) {
+                    (shared, queued) = run_seams.begin();
+                    run.publish(Arc::clone(&shared));
+                }
+            }
         });
-        Self { shared, shack }
+        Self { run, shack }
     }
 
-    /// The UIs, as both links use them; from the start on and also where no listener runs. An act
-    /// given once the shack has ended drops its Answered.
+    fn shared(&self) -> Arc<Shared> {
+        Arc::clone(&self.run.read())
+    }
+
+    /// The UIs of this run, as both links use them; from the start on and also where no listener
+    /// runs. An act given once the run has ended drops its Answered, and who follows them is told
+    /// no change more: those of the next run are given anew.
     pub fn uis(&self) -> Arc<dyn UisSeam> {
-        Arc::new(Uis(Arc::clone(&self.shared)))
+        Arc::new(Uis(self.shared()))
     }
 
     /// The shack's origin ('CL-003-07'); none until the operator link listens.
     pub fn origin(&self) -> Option<String> {
-        self.shared.origin.read().as_ref().clone()
+        self.shared().origin.read().as_ref().clone()
     }
 
     /// Shack::life, as last published.
     pub fn life(&self) -> ShackLife {
-        self.shared.life.read().0
+        self.shared().life.read().0
     }
 
     /// Shack::startRefusal, as last published.
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
-        self.shared.life.read().1
+        self.shared().life.read().1
     }
 
-    /// Waits until the shack has ended and every thread of it has, and what they held of the PC is
-    /// given back. A call of Hamlib that has not returned is not waited for, nor is what it holds
-    /// ('CL-005-09'). A failure where the start was refused.
+    /// Waits until the shack has ended and starts no more, every thread of it has ended, and what
+    /// they held of the PC is given back. A call of Hamlib that has not returned is not waited for,
+    /// nor is what it holds ('CL-005-09'). A failure where the last start was refused.
     pub fn wait(self) -> ExitCode {
         let panicked = self.shack.join().is_err();
-        let (_, start_refusal) = *self.shared.life.read();
-        if panicked || self.shared.failed() || start_refusal.is_some() {
+        let shared = Arc::clone(&self.run.read());
+        let (_, start_refusal) = *shared.life.read();
+        if panicked || shared.failed() || start_refusal.is_some() {
             ExitCode::FAILURE
         } else {
             ExitCode::SUCCESS
@@ -257,34 +297,34 @@ fn product() -> ProgramSeams {
     ProgramSeams {
         data_directory: directory,
         program_directory: program_directory(),
-        file_move: Box::new(|| Box::new(OperatingSystemFileMove)),
+        file_move: Arc::new(|| Box::new(OperatingSystemFileMove)),
         tls_cert: std::env::var_os("WSJT_RUST_TLS_CERT"),
         tls_key: std::env::var_os("WSJT_RUST_TLS_KEY"),
         standard_output: Box::new(std::io::stdout()),
         standard_error: Box::new(std::io::stderr()),
-        pc_time: Box::new(OperatingSystemPcTime),
+        pc_time: Arc::new(|| Box::new(OperatingSystemPcTime)),
         passed_time: Arc::new(OperatingSystemPassedTime::new()),
         thread_pace: Arc::new(NeverHolds),
-        other_shack: Box::new(|| Box::new(OperatingSystemOtherShack::new())),
-        pc_session: Box::new(|| Box::new(OperatingSystemPcSession::new())),
-        start_error: Box::new(|| Box::new(OperatingSystemStartError)),
-        app_window: Box::new(|| {
+        other_shack: Arc::new(|| Box::new(OperatingSystemOtherShack::new())),
+        pc_session: Arc::new(|| Box::new(OperatingSystemPcSession::new())),
+        start_error: Arc::new(|| Box::new(OperatingSystemStartError)),
+        app_window: Arc::new(|| {
             Box::new(OperatingSystemAppWindow::new(Box::new(
                 OperatingSystemStartProgram,
             )))
         }),
-        settings_timer: Box::new(|answers| Box::new(OperatingSystemTimer::new(answers))),
-        settings_storage: Box::new(move |answers| {
-            Box::new(FileStorage::new(settings_directory, answers))
+        settings_timer: Arc::new(|answers| Box::new(OperatingSystemTimer::new(answers))),
+        settings_storage: Arc::new(move |answers| {
+            Box::new(FileStorage::new(settings_directory.clone(), answers))
         }),
-        pc_audio: Box::new(|answers| Box::new(OperatingSystemPcAudio::new(answers))),
-        most_wanted_list: Box::new(|answers| Box::new(HttpMostWantedList::new(answers))),
-        country_file: Box::new(|answers| Box::new(HttpCountryFile::new(answers))),
-        hamlib: Box::new(|| Box::new(LinkedHamlib::new())),
-        serial_ports: Box::new(|| Box::new(WindowsSerialPorts::new())),
-        flex_session: Box::new(|| Box::new(NoFlexRadio::default())),
-        audio_input: Box::new(|| Box::new(WindowsAudio)),
-        audio_output: Box::new(|| Box::new(WindowsAudio)),
+        pc_audio: Arc::new(|answers| Box::new(OperatingSystemPcAudio::new(answers))),
+        most_wanted_list: Arc::new(|answers| Box::new(HttpMostWantedList::new(answers))),
+        country_file: Arc::new(|answers| Box::new(HttpCountryFile::new(answers))),
+        hamlib: Arc::new(|| Box::new(LinkedHamlib::new())),
+        serial_ports: Arc::new(|| Box::new(WindowsSerialPorts::new())),
+        flex_session: Arc::new(|| Box::new(NoFlexRadio::default())),
+        audio_input: Arc::new(|| Box::new(WindowsAudio)),
+        audio_output: Arc::new(|| Box::new(WindowsAudio)),
         name_resolution: Arc::new(OperatingSystemNameResolution),
         fox_verification: Arc::new(|| {
             Box::new(FoxVerificationLink::new(
@@ -292,8 +332,8 @@ fn product() -> ProgramSeams {
                 BuiltInRoots.accepted_roots(),
             ))
         }),
-        udp: Box::new(|| Box::new(OperatingSystemUdp::new())),
-        tqsl: Box::new(|| Box::new(OperatingSystemTqsl::new())),
+        udp: Arc::new(|| Box::new(OperatingSystemUdp::new())),
+        tqsl: Arc::new(|| Box::new(OperatingSystemTqsl::new())),
     }
 }
 

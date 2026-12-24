@@ -147,10 +147,16 @@ fn import_refused(reason: &ImportRefusalReason) -> (&'static str, &'static str) 
             "The callsign, date, time or mode of a QSO cannot be read. Nothing was imported; \
              correct the file and import it again.",
         ),
+        ImportRefusalReason::NoCallsign => (
+            "noCallsign",
+            "The server started without a callsign, and a QSO of the file names none. Nothing was \
+             imported; enter the callsign at Shack, wait for the restart and import the file \
+             again.",
+        ),
         ImportRefusalReason::WriteError => (
             "writeError",
-            "The log file could not be written and nothing was imported. Check its disk and try \
-             again.",
+            "A log file could not be read or written, so the import is not complete. Check its \
+             disk and import the file again; no QSO is added twice.",
         ),
     }
 }

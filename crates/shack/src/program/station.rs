@@ -42,7 +42,7 @@ use super::shared::{
     PAUSE, PROGRAM_VERSION,
 };
 use super::uis::{StationUiEnds, UiEnds};
-use super::StationFiller;
+use super::Filler;
 use crate::convert::Convert;
 use crate::operator_link::{Answered, UiChange};
 use crate::station::{letter_name, OwnStation, StationSeams, StationValue};
@@ -62,7 +62,7 @@ pub(super) struct StationStart {
     /// The thread of the station that had the letter before; the two never run together.
     pub before: Option<JoinHandle<()>>,
     pub name_resolution: Arc<dyn NameResolutionSeam>,
-    pub fox_verification: StationFiller<dyn FoxVerificationSeam>,
+    pub fox_verification: Filler<dyn FoxVerificationSeam>,
 }
 
 /// The thread of the station, until the station or the program ends.

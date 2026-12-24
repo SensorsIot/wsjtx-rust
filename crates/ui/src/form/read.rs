@@ -574,7 +574,7 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
         "flex_register_port" => C::FlexRegisterPort(may_be_absent(json)?),
         "udp_targets" => C::UdpTargets(value(json)?),
         "tqsl_path" => C::TqslPath(may_be_absent(json)?),
-        "lotw_station_location" => C::LotwStationLocation(may_be_absent(json)?),
+        "lotw_station_locations" => C::LotwStationLocations(value(json)?),
         _ => C::OtherName(name.to_owned()),
     })
 }
