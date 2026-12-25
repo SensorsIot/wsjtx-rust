@@ -2868,9 +2868,9 @@ package WsjtRustRadioControllerRequirements {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* While audioReady is true (CL-008-08), the slice twin MUST give its station's
              receive the slice audio as AudioBlocks (SliceAudioPort::audioBlock): one mono stream
-             at CaptureStream::rateHz, channel 0 of the AudioPackets, in which every loss whose
-             length the packets tell is a gap of known length, and no sample is made up but the
-             zeros of frames given as silent.
+             at CaptureStream::rateHz, channel 0 of the AudioPackets, in which losses are given as
+             gaps of known length by the rules below, and no sample is made up but the zeros of
+             frames given as silent.
              The AudioPackets are those of the receiveAudio connection, from the input
              AudioEndpoint (CL-008-14) or from the slice's DAX receive stream (CL-013-06). The
              slice audio does not depend on how the packets cut the frames.
@@ -2882,8 +2882,8 @@ package WsjtRustRadioControllerRequirements {
              (AudioBlock::gapSamples); the samples made of the frames before the gap are given
              first. A new start has no gap before it, also when a loss is reported before it.
              The frames of a packet marked silent stand as zeros in their place.
-             The gap before a packet is the first of these that applies; the first two can both
-             apply, so the order counts:
+             The gap before a packet is given by the first of these rules that applies; the first
+             two can both apply, so the order counts:
              - its first frame lies beyond the one expected: the frames between them, whatever the
                arrival times and the marks say;
              - a loss is reported before it, and its arrival time lies more than glitchToleranceMs
@@ -2894,8 +2894,11 @@ package WsjtRustRadioControllerRequirements {
              A loss is reported before a packet that is marked as a discontinuity, before one
              whose first frame lies before the one expected, and before one that follows a packet
              dropped because the slice twin could not take it within queueMs.
-             The time expected is the arrival time of the packet before plus that packet's length.
-             A packet without an arrival time is by itself no loss; its arrival time counts there
+             The packet before is the last one the slice twin took, never a dropped one: the first
+             frame expected is the one after its last, and the time expected is its arrival time
+             plus its length.
+             A packet without an arrival time is by itself no loss, and the second rule does not
+             apply to it. Only for the time expected of the next packet, its arrival time counts
              as its own time expected plus the gap before it, and for the first packet of a new
              start as the time CL-007-11 gives it.
              After a packet whose first frame lies before the one expected, the frames are counted
