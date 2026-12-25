@@ -332,6 +332,170 @@ fn a_typed_text_that_loses_the_focus_while_the_server_stops_stays_and_is_not_giv
     assert_eq!(act, save(SettingChange::GridLocator("JN37".into())));
 }
 
+/// The question Factory reset of a built-in, and the one whether to leave the unsaved draft for
+/// another entry: each with its answer that gives the request or drops the draft.
+const QUESTIONS: [(&str, &str); 2] = [("factory_reset", "factory_reset"), ("leave_edited", "yes")];
+
+const DRAFT_NAME: &str = "My DX hunt";
+
+fn draft_name() -> String {
+    format!("{} [data-setting=name]", editor())
+}
+
+/// The page of the server that stops while this question of the editor is open; the question, and the
+/// help its answer had before.
+fn stops_at_question(name: &str, answer: &str) -> (Page, String, Option<String>) {
+    let mut page = opened(full_shack(LevelMode::Manual));
+    if name == "factory_reset" {
+        choose_entry(&mut page, "Default");
+        page.click(&editor_control("factory_reset"));
+    } else {
+        choose_entry(&mut page, OWN);
+        page.fill(&draft_name(), DRAFT_NAME);
+        choose_entry(&mut page, "Default");
+    }
+    let question = shack_at(&overlay(name));
+    assert!(page.visible(&question), "{name} asks");
+    let help = page.help(&format!("{question} {}", control(answer)));
+    stops(&mut page);
+    assert!(page.visible(&question), "{name} stays open");
+    (page, question, help)
+}
+
+/// The answer is disabled over the lost socket too; a click on it gives nothing and leaves the
+/// question open. The Emergency halt is given meanwhile. After the new start the answer is used.
+// Proves: TC-039-021-N, TC-039-021-E
+// Factor: section=strategies; a question of the editor is open when the shack closes, from the requirement
+#[test]
+fn the_answer_of_an_open_question_of_the_editor_is_disabled_until_the_new_start() {
+    for (name, answer) in QUESTIONS {
+        let (mut page, question, help) = stops_at_question(name, answer);
+        let answer = format!("{question} {}", control(answer));
+        for when in ["the shack closes", "the socket is lost"] {
+            assert_eq!(page.disabled(&answer), Some(true), "{name}: {when}");
+            let why = page.help(&answer).unwrap_or_default().to_lowercase();
+            assert!(why.contains("server") && why.contains("stop"), "{why}");
+            page.click(&answer);
+            page.assert_no_post();
+            assert!(page.visible(&question), "{name}: {when}: still open");
+            if when == "the shack closes" {
+                loses_the_socket(&mut page);
+            }
+        }
+        new_socket_with(&mut page, full_shack(LevelMode::Manual));
+        assert!(page.visible(&question), "{name}: open after the new start");
+        assert_eq!(page.disabled(&answer), Some(false), "{name}");
+        assert_eq!(page.help(&answer), help, "{name}: as before the closing");
+        page.assert_no_post();
+
+        page.click(&answer);
+        if name == "factory_reset" {
+            let ShackAct::DeleteEntry(entry) = page.one_post().shack_act() else {
+                panic!("a DeleteEntry");
+            };
+            assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
+            assert_eq!(entry.key, "Default");
+        } else {
+            page.assert_no_post();
+            assert_text(&mut page, &draft_name(), "Default");
+            assert!(!asks_before_leaving(&mut page), "the draft is dropped");
+        }
+        assert!(!page.visible(&question), "{name}: answered");
+    }
+}
+
+/// Cancel closes the question and keeps the draft.
+// Proves: TC-039-021-P
+// Factor: section=strategies; a question of the editor is open when the shack closes, from the requirement
+#[test]
+fn the_cancel_and_the_halt_of_an_open_question_stay_usable_while_the_server_stops() {
+    for (name, answer) in QUESTIONS {
+        let (mut page, question, _) = stops_at_question(name, answer);
+        page.click(&format!("{question} {}", act("emergency_halt_request")));
+        let halt = page.one_post().shack_act();
+        assert!(
+            matches!(halt, ShackAct::EmergencyHaltRequest(_)),
+            "{name}: {halt:?}"
+        );
+        assert!(page.visible(&question), "{name}: open after the halt");
+
+        page.click(&format!("{question} {}", control("cancel")));
+        page.settle();
+        assert!(!page.visible(&question), "{name}: cancelled");
+        assert!(page.visible(&drawer()), "{name}: the drawer stays open");
+        given(&mut page, 1);
+        if name == "leave_edited" {
+            assert_text(&mut page, &draft_name(), DRAFT_NAME);
+            assert!(asks_before_leaving(&mut page), "the draft is kept");
+        }
+    }
+}
+
+/// The window loses the browser's focus to a new tab, or has it again, as the browser itself tells
+/// the page: one window of the browser without windows never takes it from another. While it is lost
+/// the page draws no frame, so that `settle` does not end.
+fn window_focus(page: &mut Page, has_focus: bool) {
+    if !has_focus {
+        let context = page.browser.context().to_owned();
+        page.browser.command(
+            "Target.createTarget",
+            object(vec![
+                ("url", string("about:blank")),
+                ("browserContextId", string(&context)),
+            ]),
+        );
+    } else {
+        page.browser.page("Page.bringToFront", object(vec![]));
+    }
+    page.wait(
+        &format!("document.hasFocus() === {has_focus}"),
+        "the focus of the window",
+    );
+}
+
+/// The operator is in the field again after the new start when he goes to another window: the field
+/// keeps the focus in the document. Back in the window, Enter gives the text.
+// Proves: TC-039-021-N
+// Factor: section=shack, change=typedOverNewStart; the window loses the focus, from the requirement
+#[test]
+fn a_typed_text_kept_over_the_new_start_is_not_given_when_the_window_loses_the_focus() {
+    let mut page = with_drawer(Page::open_own(Opening::new(shack_base(), station_base(A))));
+    let grid = setting("grid_locator");
+    page.fill(&grid, "JN37");
+    stops(&mut page);
+    starts_again(&mut page, shack_base());
+    page.click(&grid);
+    page.eval(
+        "window.wsjtRustTestLost = []; for (const at of [document, window]) \
+         at.addEventListener(at === window ? 'blur' : 'focusout', \
+         e => { if (e.target === at || at === document) window.wsjtRustTestLost.push(e.type); })",
+    );
+
+    window_focus(&mut page, false);
+    assert_eq!(
+        page.eval("window.wsjtRustTestLost").text(),
+        r#"["focusout","blur"]"#,
+        "the field and the window are told"
+    );
+    let has_field = format!(
+        "document.activeElement === __wsjtRust.one({})",
+        quoted(&grid)
+    );
+    assert_eq!(
+        page.eval(&has_field),
+        Json::Bool(true),
+        "still in the field"
+    );
+    window_focus(&mut page, true);
+    page.assert_no_post();
+    assert_text(&mut page, &grid, "JN37");
+    assert!(asks_before_leaving(&mut page), "not given");
+
+    page.key(Key::Enter, 0);
+    let act = given(&mut page, 1).shack_act();
+    assert_eq!(act, save(SettingChange::GridLocator("JN37".into())));
+}
+
 /// The text typed stands over the new start, and Enter alone gives it.
 #[track_caller]
 fn stands_and_is_given(field: &str, text: &str) -> Page {
