@@ -25,12 +25,10 @@ package WsjtRustUIRequirements {
              (CL-037-04); the SWR in the error colour while the transmitter twin gives swrHigh or
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
-             A refusal of a request shows in words in the result line until the next request; a
-             request taken shows nothing more there. Each StationUI on a page has its own result
-             line, and only a request given in that StationUI counts for it. A change that has
-             waited and is given then (CL-073-01) is no next request: the reason of a refused
-             change of another value stays. The refusal of a change that a later change of the
-             same value has overtaken does not show.
+             A refusal of a request shows in words in the result line until the next request, but
+             as CL-073-01 says where a change has waited or was changed again; a request taken
+             shows nothing more there. Each StationUI on a page has its own result line, and only
+             a request given in that StationUI counts for it.
              From the answer to a ChooseBand that the operator link takes until the next request of
              that StationUI, or until the page's new socket opens ('CL-003-04'), its line shows
              bandRefusal (bandChoicePort) in words as the slice twin gives it, also when it is the
@@ -1524,8 +1522,8 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-073-01'> 'A request given once' {
         subject ui : WsjtRustUI::UI;
-        doc /* Each UI MUST give each request of the operator once, of several changes of one value
-             that wait only the last, take its owner's answer as its outcome, and never give a
+        doc /* Each UI MUST give each request of the operator once, the changes of one value that
+             wait together as one, take its owner's answer as its outcome, and never give a
              request again by itself.
              A value the request changes shows as changed only once its owner gives it; a refusal
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
@@ -1534,19 +1532,31 @@ package WsjtRustUIRequirements {
              When the operator types a value in a field, an offset too (CL-050-01), or chooses one
              while an earlier change of the same value from that UI waits for its answer, the UI
              gives the later one once the earlier has been taken or refused or its link has
-             failed, so that the later one holds. The earlier one never makes the owner refuse the
-             later one, as by the revision ('CL-005-07'). Of several that come while the earlier
-             waits, the UI gives only the last. When the later one is refused its reason shows,
-             and the value stays as its owner gives it.
+             failed, so that the later one holds. Of several changes of one field that come while
+             the earlier waits, the UI gives only the last. An earlier one that was answered never
+             makes the owner refuse the later one, as by the revision ('CL-005-07'); after one left
+             without an answer the later one goes with the values and the revision the owner has
+             given by then, and can be refused with revisionConflict where the owner has taken the
+             earlier one unseen. When the later one is refused its reason shows, and the value
+             stays as its owner gives it.
              Neither the answer to the earlier change nor a value given meanwhile takes away a
-             text typed since. No press of a button and no step by a button, the wheel or a key
-             waits for an earlier change, a halt least of all.
-             Where one request carries several values together, as a SetLogFields, a
-             SetSpecialActivity and a SaveShack of cabrilloHeader or udpTargets do, they wait as
-             one value. The request carries, for each of them, the operator's last change where
-             that change waits, or is taken and not given back by the owner yet, else the value
-             as the owner gives it. A change refused, or left without an answer, is not carried
-             on. */
+             text typed since.
+             Where one request carries several fields together, as a SetLogFields, a
+             SetSpecialActivity and a SaveShack of cabrilloHeader, udpTargets or stationUIPlaces
+             do, they wait as one value, and each act that changes one of them waits like a typed
+             change, also a button's, as an external log added or deleted. The request carries
+             every act that waits: for each field the operator's last change where that change
+             waits, or is taken and not given back by the owner yet, else the value as the owner
+             gives it, and of a list each entry so added and none so deleted. A change refused, or
+             left without an answer, is not carried on.
+             No other press of a button, no step by a button, the wheel or a key and no click in
+             the waterfall waits for an earlier change, a halt least of all. When such an act sets
+             the same value, as a step, Free, Tx=Rx, Rx=Tx or a click in the waterfall sets an
+             offset, the change of that value that still waits is dropped, so that the last act
+             holds.
+             A change given after it has waited is no next request for the result line: the reason
+             of a refused change of another field stays. The refusal of a change whose field the
+             operator has changed again since does not show. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1569,7 +1579,11 @@ package WsjtRustUIRequirements {
             enum firstRefused {
                 doc /* The propagation mode, and the station refuses the first change: the
                        SetLogFields given after the refusal carries the Tx power as the station
-                       gives it. */
+                       gives it, and the reason of the refusal stays shown. */
+            }
+            enum firstRefusedOvertaken {
+                doc /* The Tx power again, and the station refuses the first change: no reason
+                       shows, and the second value holds. */
             }
         }
         in outcome : Outcome default Outcome::taken { ref :> ui.controls.settingsPort; }
@@ -1825,10 +1839,10 @@ package WsjtRustUIRequirements {
              offset as transmit gives it ('CL-073-01').
              An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
              wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each step gives one
-             request, and a typed offset is given as CL-073-01 says; the fields show the offsets
-             only as their owners give them. A typed offset
-             that is not a whole number of Hz is not given; the result line says 'Frequency must
-             be a whole number of Hz'.
+             request, and a typed offset is given, or dropped at a later act, as CL-073-01 says;
+             the fields show the offsets only as their owners give them. A typed offset that is
+             not a whole number of Hz is not given; the result line says 'Frequency must be a
+             whole number of Hz'.
              While Auto is on (autoOn) the waterfall and the strip give nothing ('CL-010-16').
              The waterfall's width carries 0 Hz at its left edge and 3000 Hz at its right; the
              pointer, the two lines and the ruler's ticks use this one scale. An offset beyond the
@@ -1855,6 +1869,11 @@ package WsjtRustUIRequirements {
             enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
             enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
             enum freeWithNoneFree { doc /* A press of Free that the QSO answers by NoFreeSlot. */ }
+            enum steppedWhileTypedWaits {
+                doc /* A second Tx offset is typed while the first waits for its answer, and then
+                       the Tx offset is stepped: the step gives its request at once, and the
+                       second typed offset is never given. */
+            }
         }
         in input : OffsetInput default OffsetInput::click {
             ref :> waterfall.receiveWaterfallPort.setRxOffset;

@@ -1484,6 +1484,11 @@ package WsjtRustQSORequirements {
                        same signal report comes again: the QSO stays in rogerSignalReport,
                        messageToSend absent and houndLimitReached true. */
             }
+            enum houndEndsAfterRepetitionLimit {
+                doc /* The Hound ends after the repetition limit has halted the sending of Tx3, and
+                       then a signal report of the Fox is counted: the QSO goes from replying to
+                       rogerSignalReport, and messageToSend is present, counted anew. */
+            }
         }
         in trigger : HoundTrigger default HoundTrigger::callingLimit {
             ref :> qso.houndLimits; ref :> qso.decodedMessagePort.decodedMessage;
