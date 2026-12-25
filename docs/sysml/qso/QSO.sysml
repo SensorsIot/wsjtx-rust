@@ -552,7 +552,7 @@ package WsjtRustQSO {
     calc def StartBegins {
         doc /* Whether a start begins the CQ or the QSO it asks for; 'CL-111-02' says when it begins
                nothing. */
-        in item start {
+        in item startGiven {
             doc /* The StartCQ or the CallStation. */
         }
         return : Boolean;
