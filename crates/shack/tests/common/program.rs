@@ -3083,12 +3083,14 @@ impl TestProgram {
         })
     }
 
-    /// The clock goes on until the shack has read the end of the PC's session that
-    /// `SessionWindow::session_ends` gives on a thread of its own, and a round after it.
+    /// Waits until the shack has read the end of the PC's session that
+    /// `SessionWindow::session_ends` gives on a thread of its own, and a step after it. Until then
+    /// the clock stands still: a shack that closes waits for its link only CLOSE_WAIT_MS on it, and
+    /// one that has ended reads the session no more.
     #[track_caller]
     pub fn session_end_taken(&self) {
-        self.run_until("the end of the session read", |p| {
-            p.session.end_read.load(Ordering::SeqCst)
+        wait_until("the end of the session read", || {
+            self.session.end_read.load(Ordering::SeqCst)
         });
         self.run(STEP_MS);
     }

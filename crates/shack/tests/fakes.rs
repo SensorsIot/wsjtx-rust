@@ -913,9 +913,12 @@ fn the_end_of_the_products_session_is_seen_once_the_shack_has_read_it() {
     let read = Arc::clone(&program.session.end_read);
     let read = || read.load(std::sync::atomic::Ordering::SeqCst);
     assert!(!read());
+    let before = program.clock.now();
     let returned = program.session_window().session_ends();
     program.session_end_taken();
     assert!(read());
+    let went_on = program.clock.now() - before;
+    assert_eq!(went_on, program::STEP_MS, "the clock stood until then");
     program.run_to_end();
     returned.recv_timeout(common::HANGS).expect("the PC's call");
 }
