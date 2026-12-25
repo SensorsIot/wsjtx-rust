@@ -116,8 +116,9 @@ package WsjtRustBandPicture {
             doc /* The callsigns at which a spot of the shack's callsign counts. The band picture
                    owns it. */
         }
-        attribute heardByCount : Integer {
-            doc /* The number of callsigns in heardBy. The band picture owns it. */
+        attribute heardByCount : Integer[0..1] {
+            doc /* The number of callsigns in heardBy; absent while unknown ('CL-039-20'). The band
+                   picture owns it. */
         }
         attribute sendingPSKSpots : String[0..*] {
             doc /* The callsigns that send spots to PSK Reporter, as far as the spots kept tell.
@@ -201,7 +202,7 @@ package WsjtRustBandPicture {
             doc /* Each NewSource of receive. */
         }
         out attribute heardBy : String[0..*];
-        out attribute heardByCount : Integer;
+        out attribute heardByCount : Integer[0..1];
         out attribute otherStationHearing : OtherStationHearing[0..1];
         out attribute feedCondition : FeedCondition;
         out attribute receptionReportLost : Boolean;
