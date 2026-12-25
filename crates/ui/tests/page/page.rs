@@ -365,7 +365,7 @@ const SHOWN: &str = "(() => ({ \
 impl Drop for Page {
     /// What the page shows goes to the output of the failing test, after the message of its failure.
     /// Where the test fails it never panics.
-    #[allow(unsafe_code, reason = "a drop takes a field out of its value only so")]
+    #[allow(unsafe_code, reason = "a ManuallyDrop gives its value back only so")]
     fn drop(&mut self) {
         let is_failing = std::thread::panicking();
         if is_failing {

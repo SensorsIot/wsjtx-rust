@@ -20,20 +20,19 @@ use wsjt_rust_radiocontroller::{HaltCause, HamlibExchange, SliceLostAnswer};
 use wsjt_rust_settings::StationLetter::{self, A, B, C, D};
 use wsjt_rust_settings::{OperatingMode, SettingChange, SettingsQuestion};
 use wsjt_rust_shack::{
-    shack_end_limits, socket_protocol, OperatingSystemOtherShack, OtherShackSeam, ShackLife,
-    ShackStartRefusal, ShackThread, UiAct,
+    shack_end_limits, OperatingSystemOtherShack, OtherShackSeam, ShackLife, ShackStartRefusal,
+    ShackThread, UiAct,
 };
 use wsjt_rust_transmit::SetTune;
 use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
 use super::tc_005_015_taking_over::{hold, not_ready, TAKING_OVER};
 use crate::common::program::{
-    first_settings, is_key, is_link_close, is_release, kept_record, kept_settings, log_file,
+    first_settings, is_key, is_link_close, is_release, kept_record, kept_settings, log_file, page,
     put_settings, revision_conflict, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN,
     LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
-use crate::common::web::{self, Socket};
 use crate::common::{wait_until, TestFolder, HANGS};
 
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
@@ -526,6 +525,20 @@ fn the_pcs_end_in_startup_closes_and_releases_the_pc() {
     assert!(program.record.all().contains(&Happened::PcReleased));
 }
 
+/// The clock goes on until the shack has ended, at `latest` on the clock; one that has not is told
+/// with what it still waits for.
+#[track_caller]
+fn ended_by(program: &TestProgram, latest: i64, promise: &str) {
+    while program.life() != ShackLife::Ended {
+        assert!(
+            program.clock.now() + STEP_MS <= latest,
+            "{promise}: {}",
+            program.waits_for()
+        );
+        program.run(STEP_MS);
+    }
+}
+
 // Proves: TC-005-004-P
 // Factor: linkAtEnd=notClosed
 #[test]
@@ -533,27 +546,25 @@ fn a_link_that_does_not_close_is_waited_for_close_wait_ms() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
     program.cat.set(|c| c.close_hangs = true);
+    // The probe of the port at the start has closed the link too.
+    let from = program.record.len();
     let ordered = program.clock.now();
     let _closing = program.confirm_closing();
     let just_before = ordered + shack_end_limits::CLOSE_WAIT_MS - STEP_MS;
+    let runs = |p: &TestProgram| {
+        let is_ended = p.life() == ShackLife::Ended;
+        assert!(!is_ended, "still running just before: {}", p.waits_for());
+    };
     program.run_until("the close begun", |p| {
-        p.record
-            .first(|h| *h == Happened::Exchange(HamlibExchange::Close))
-            .is_some()
+        runs(p);
+        let is_close = |h: &Happened| *h == Happened::Exchange(HamlibExchange::Close);
+        p.record.first_from(from, is_close).is_some()
     });
     assert!(program.clock.now() < just_before);
     program.run(just_before - program.clock.now());
-    assert_ne!(
-        program.life(),
-        ShackLife::Ended,
-        "still running just before"
-    );
-    program.run(2 * STEP_MS);
-    program.run_until("ended at closeWaitMs", |p| p.life() == ShackLife::Ended);
-    assert!(
-        program.clock.now() <= ordered + shack_end_limits::CLOSE_WAIT_MS + 3 * STEP_MS,
-        "ended at closeWaitMs"
-    );
+    runs(&program);
+    let latest = ordered + shack_end_limits::CLOSE_WAIT_MS + 3 * STEP_MS;
+    ended_by(&program, latest, "ended at closeWaitMs");
     // The call of Hamlib that hangs is not waited for.
     program.run_to_end();
 }
@@ -579,11 +590,8 @@ fn a_missing_link_is_not_waited_for() {
     });
     let ordered = program.clock.now();
     let _closing = program.confirm_closing();
-    program.run_until("ended", |p| p.life() == ShackLife::Ended);
-    assert!(
-        program.clock.now() < ordered + shack_end_limits::CLOSE_WAIT_MS / 2,
-        "no wait for a link that is missing"
-    );
+    let latest = ordered + shack_end_limits::CLOSE_WAIT_MS / 2 - 1;
+    ended_by(&program, latest, "no wait for a link that is missing");
     program.run_to_end();
 }
 
@@ -659,13 +667,10 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     // closing: the log thread waits while the closing is given and the record changes.
     // OTHER answers in the period after our report, which is OTHER's.
     let mode = program.operating_mode(A).unwrap_or(OperatingMode::Ft8);
-    program.run_until("our report on the air", |p| p.on_air(A));
-    let at = program.period_start() + PERIOD_MS;
+    program.report_on_air(A);
     let report = format!("{CALLSIGN} {OTHER} RR73");
-    program
-        .band
-        .put(at, mode, &[signal(&report, 1200.0).snr(-5.0)]);
-    program.run_until("the QSO at its end", |p| {
+    let report = [signal(&report, 1200.0).snr(-5.0)];
+    program.called_until("the QSO at its end", mode, &report, |p, _| {
         p.message_to_send(A).is_some_and(|m| m.ends_with("73"))
     });
     // The QSO completes, and hands its CompletedQSO over, when its Tx5 starts ('CL-010-02'); the
@@ -987,17 +992,6 @@ fn a_close_request_to_the_session_window_while_the_settings_ask_changes_nothing(
 }
 
 // --- What is closed without a confirmed closing.
-
-/// A BrowserPage of the program, open: its socket has the whole opening.
-#[track_caller]
-pub(super) fn page(program: &TestProgram) -> Socket {
-    let origin = program.program().origin().expect("the origin");
-    let address = origin.trim_start_matches("http://").to_owned();
-    let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
-    let socket = Socket::open(&address, &opening).expect("the page's socket");
-    socket.message_of("values.whole");
-    socket
-}
 
 /// The shack is in service and shows no closing.
 #[track_caller]

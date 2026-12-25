@@ -10,7 +10,13 @@ workspace = true
 
 [dependencies]
 
+# It reads the PC's AudioEndpoints within the product's own limit, in the PC's own time.
+[[test]]
+name = "tc_044_024_audio_endpoints_read"
+test = false
+
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]
 inputs = ["docs/sysml/settings/dxcc-entity-numbers.json"]
 test_inputs = ["docs/sysml/settings/Settings.sysml"]
+real_time_tests = ["tc_044_024_audio_endpoints_read"]

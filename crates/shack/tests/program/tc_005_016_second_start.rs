@@ -17,14 +17,14 @@ use wsjt_rust_shack::{
     ShackStartRefusal, ShackThread,
 };
 
-use super::tc_005_004_start_end::{in_service, page, OtherProcess, OTHER_ORIGIN};
+use super::tc_005_004_start_end::{in_service, OtherProcess, OTHER_ORIGIN};
 use super::tc_005_015_taking_over::{
     ends_in_the_middle, hold_against_renaming, start_with_every_file, tree,
     works_on_with_every_file,
 };
 use crate::common::json::Json;
 use crate::common::program::{
-    free_port, is_link_close, listener_takes, log_file, taken, Browser, Happened, RadioSetup,
+    free_port, is_link_close, listener_takes, log_file, page, taken, Browser, Happened, RadioSetup,
     Start, TestProgram, STEP_MS,
 };
 use crate::common::web::{self, Socket};

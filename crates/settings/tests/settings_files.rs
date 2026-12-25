@@ -8,9 +8,10 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use common::files::*;
-use common::json::{quoted, Json};
+use common::json::{beside, quoted, Json, OPEN_RECORD};
 use common::*;
 use wsjt_rust_settings::*;
 
@@ -646,6 +647,21 @@ fn change_until_stopped(folder: &Path) {
     }
 }
 
+/// Waits until a change has moved the file of shackSettings away and its record is still open, and
+/// says whether one did. It looks without a pause, so that the kill still meets the change.
+fn change_begins(program: &Path) -> bool {
+    const HANGS: Duration = Duration::from_secs(60);
+    let moved_away = beside(&program.join(SHACK_SETTINGS), "before-1");
+    let record = program.join(OPEN_RECORD);
+    let begun = Instant::now();
+    while begun.elapsed() < HANGS {
+        if moved_away.exists() && record.exists() {
+            return true;
+        }
+    }
+    false
+}
+
 // Factor: changedValue=directoryAndShackValue, the run ends during the change
 // Proves: TC-022-001-E
 #[test]
@@ -657,6 +673,8 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
         "run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_leaves_them";
     for stopped_after in [1, 2, 3, 5, 8, 13, 21, 34] {
         let folder = TestFolder::new();
+        let program = folder.join("program");
+        let mut is_met = false;
         let mut run = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", name, "--nocapture"])
             .env(STOPPED_RUN, folder.path())
@@ -672,14 +690,16 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
             };
             answered = n.strip_suffix('.').unwrap().parse().unwrap();
             if answered == stopped_after {
+                is_met = change_begins(&program);
                 run.kill().unwrap();
             }
         }
         run.wait().unwrap();
         assert!(answered >= stopped_after, "stopped, not ended by itself");
+        assert!(is_met, "no change begun after {stopped_after}");
 
-        let program = folder.join("program");
-        let v = start(&program).values();
+        let mut bench = start(&program);
+        let v = bench.values();
         assert_eq!(v.unusable_saved, vec![]);
         let as_left_by = |n: u32| {
             let (directory, of) = numbered_change(folder.path(), n);
@@ -690,7 +710,9 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
             found == as_left_by(answered) || found == as_left_by(answered + 1),
             "answered {answered}: {found:?}"
         );
-        // The same change stands where the settings were kept in that run.
+        // The same change stands where the settings were kept in that run, once the next keeping
+        // has put an unfinished one back.
+        assert_taken(&bench.create_wanted("K1ABC"));
         assert_eq!(kept_callsign(&program), Json::text(&found.1));
     }
 }
