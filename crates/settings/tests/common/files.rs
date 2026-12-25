@@ -6,9 +6,8 @@ use std::fs::{self, File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::atomic::AtomicBool;
 
-use super::json::{quoted, Json};
+use super::json::{beside, quoted, Json};
 use super::*;
 
 pub const SHACK_SETTINGS: &str = "shack_settings.json";
@@ -155,35 +154,45 @@ pub fn deny_writing(directory: &Path) {
     assert!(fs::write(directory.join("probe"), "x").is_err());
 }
 
-/// Another program that opens a file as soon as it stands there and then lets nobody write, rename
-/// or remove it, until what it has caught is dropped.
-pub struct Catcher {
-    go_on: Arc<AtomicBool>,
-    thread: thread::JoinHandle<Option<File>>,
+/// The first name under which a file is kept aside (SettingsFiles), blocked: a directory junction
+/// whose target is not there has it, so that the name looks free; and the junction itself is held
+/// open, since Windows would replace it, so that no file can be renamed to it. What a failed change
+/// wrote at the file's place can thus not be taken away.
+pub struct BlockedAside {
+    junction: PathBuf,
+    held: File,
 }
 
-impl Catcher {
-    pub fn of(path: PathBuf) -> Self {
-        let go_on = Arc::new(AtomicBool::new(true));
-        let goes_on = go_on.clone();
-        let thread = thread::spawn(move || {
-            const FILE_SHARE_READ: u32 = 1;
-            while goes_on.load(Ordering::SeqCst) {
-                let mut open = OpenOptions::new();
-                let open = open.read(true).share_mode(FILE_SHARE_READ);
-                if let Ok(file) = open.open(&path) {
-                    return Some(file);
-                }
-            }
-            None
-        });
-        Catcher { go_on, thread }
+impl BlockedAside {
+    /// The directory of the file must be there, the file need not.
+    pub fn of(file: &Path) -> Self {
+        let junction = beside(file, "aside-1");
+        let done = Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&junction)
+            .arg(file.with_file_name("no target of a junction"))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(done.success(), "inconclusive: no junction could be made");
+        // Windows opens a directory only with the first flag, and with the second the junction in
+        // place of its target.
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        let held = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(&junction)
+            .unwrap();
+        BlockedAside { junction, held }
     }
 
-    /// What it has caught.
-    pub fn end(self) -> Option<File> {
-        self.go_on.store(false, Ordering::SeqCst);
-        self.thread.join().unwrap()
+    /// The name is free from now on.
+    pub fn free(self) {
+        drop(self.held);
+        fs::remove_dir(self.junction).unwrap();
     }
 }
 

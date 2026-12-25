@@ -257,24 +257,25 @@ fn create_whose_file_cannot_be_taken_away_again_fails_and_a_further_one_is_taken
     // It fails the CreateSettings after its file is written.
     let obstacle = data.join(ENDED_RECORD);
     fs::create_dir(&obstacle).unwrap();
-    // Whether the other program is quick enough is chance; a file it misses is taken away.
-    let caught = (0..2000).find_map(|_| {
-        let catcher = Catcher::of(file.clone());
-        assert_not_kept(&create_settings(&mut bench));
-        assert_eq!(bench.values(), before);
-        let caught = catcher.end();
-        assert_eq!(caught.is_some(), file.exists(), "taken away unless caught");
-        caught
-    });
-    let caught = caught.expect("inconclusive: the file of no CreateSettings was caught");
+    assert_not_kept(&create_settings(&mut bench));
+    assert_eq!(bench.values(), before);
+    assert!(!file.exists(), "taken away where nothing prevents it");
+
+    let blocked = BlockedAside::of(&file);
+    assert_not_kept(&create_settings(&mut bench));
+    assert_eq!(bench.values(), before);
+    let left = fs::read_to_string(&file).expect("it stands there still");
     fs::remove_dir(&obstacle).unwrap();
     assert_not_kept(&create_settings(&mut bench));
     assert_eq!(bench.values(), before, "the question stays");
+    assert_eq!(fs::read_to_string(&file).unwrap(), left);
 
-    drop(caught);
+    blocked.free();
     assert_taken(&create_settings(&mut bench));
     let created = once_created(&before);
     assert_eq!(bench.values(), created);
+    let aside = beside(&file, "aside-1");
+    assert_eq!(fs::read_to_string(aside).unwrap(), left, "out of its place");
     assert_eq!(bench.next_start().values(), created);
 }
 

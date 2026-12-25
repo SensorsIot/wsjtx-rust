@@ -1790,7 +1790,7 @@ impl StorageSeam for TestStorage {
         self.files.holds_settings(directory)
     }
 
-    fn absolute_path(&self, directory: Option<&str>) -> Option<String> {
+    fn absolute_path(&self, directory: Option<&str>) -> String {
         self.files.absolute_path(directory)
     }
 

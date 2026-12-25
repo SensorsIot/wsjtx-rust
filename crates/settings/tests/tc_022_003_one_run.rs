@@ -54,7 +54,7 @@ fn start_takes_every_part_kept_at_the_end_of_the_last_run() {
 // Proves: TC-022-003-P
 #[test]
 fn first_start_gives_every_part_as_its_definition_gives_it() {
-    let bench = Bench::new();
+    let bench = Bench::asking();
     let v = bench.values();
     assert_eq!(
         (v.callsign.as_str(), v.grid_locator.as_str()),
@@ -246,7 +246,7 @@ fn wsjtx_default_frequencies() -> Vec<WorkingFrequency> {
 // Proves: TC-022-003-P
 #[test]
 fn first_start_gives_wsjtx_default_working_frequencies() {
-    let mut got = Bench::new().values().working_frequencies;
+    let mut got = Bench::asking().values().working_frequencies;
     got.sort_by_key(|f| (f.dial_frequency_hz, f.operating_mode == OperatingMode::Ft4));
     assert_eq!(got, wsjtx_default_frequencies());
 }

@@ -653,16 +653,12 @@ fn change_that_fails_and_cannot_be_put_back_whole_counts_as_not_made_in_the_run_
     let small = hold_against_renaming(&shack.data.join(SMALL_FILE));
     let in_f = shack.f.join(SHACK_SETTINGS);
     let changes = || vec![to_directory(&shack.f), theme(Theme::Night)];
-    // Whether the other program is quick enough is chance; a change it misses fails whole.
-    let caught = (0..2000).find_map(|_| {
-        let catcher = Catcher::of(in_f.clone());
-        assert_not_kept(&bench.save(changes()));
-        assert_eq!(bench.values(), shack.values);
-        catcher.end()
-    });
-    let caught = caught.expect("inconclusive: no file of the change was caught");
+    fs::create_dir(&shack.f).unwrap();
+    let blocked = BlockedAside::of(&in_f);
+    assert_not_kept(&bench.save(changes()));
+    assert_eq!(bench.values(), shack.values);
     drop(small);
-    assert!(in_f.is_file(), "it stands there still");
+    let left = fs::read_to_string(&in_f).expect("it stands there still");
     let record = [OPEN_RECORD, LEFT_RECORD].map(|name| shack.data.join(name));
     assert!(
         record.iter().any(|path| path.is_file()),
@@ -673,9 +669,13 @@ fn change_that_fails_and_cannot_be_put_back_whole_counts_as_not_made_in_the_run_
     assert_eq!(bench.values(), shack.values, "at the next start");
     assert_not_kept(&bench.save(changes()));
     assert_taken(&bench.save(vec![callsign("DL1ABC")]));
+    assert_eq!(fs::read_to_string(&in_f).unwrap(), left);
 
-    drop(caught);
+    blocked.free();
     assert_taken(&bench.save(changes()));
+    assert_eq!(kept_callsign(&shack.f), Json::text("DL1ABC"), "replaced");
+    let aside = aside_in(&shack.f, "shack_settings");
+    assert_eq!(aside, [left], "out of its place");
     let next = bench.next_start().values();
     assert_eq!(next.settings_directory, Some(text_of(&shack.f)));
     assert_eq!(next.display_settings.theme, Theme::Night);

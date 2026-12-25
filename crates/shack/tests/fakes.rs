@@ -860,10 +860,8 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
         None,
     );
     // It gives the path of its directory, so that the settings can ask.
-    assert_eq!(
-        storage.absolute_path(None).as_deref(),
-        folder.path().to_str()
-    );
+    let path = storage.absolute_path(None);
+    assert_eq!(Some(path.as_str()), folder.path().to_str());
     let kept = || program::kept_settings(folder.path()).is_some();
     assert_eq!(keepings.read_between(kept), Some(false), "none asked for");
     let step = wsjt_rust_settings::KeepStep::Parts {

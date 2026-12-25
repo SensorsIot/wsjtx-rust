@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::rc::Rc;
 
-use common::files::Catcher;
+use common::files::BlockedAside;
 use common::json::{beside, record_text, Changed, Json};
 use common::*;
 use wsjt_rust_settings::*;
@@ -86,15 +86,20 @@ fn storage_applies_new_settings_and_a_directory_name_alone() {
 }
 
 #[test]
-fn a_bench_asks_for_settings_only_where_its_directories_have_paths() {
-    let none = Bench::new().values();
-    assert_eq!(none.settings_question, SettingsQuestion::None);
+fn a_bench_asks_for_settings_only_where_its_directory_holds_none() {
     let asked = Bench::asking().values();
     assert_eq!(asked.settings_question, SettingsQuestion::Open);
     assert_eq!(
         asked.question_directory.as_deref(),
         Some(FAKE_DATA_DIRECTORY)
     );
+    // The other starts with the same values, and keeps a change.
+    let mut bench = Bench::new();
+    let mut first = asked.clone();
+    first.settings_question = SettingsQuestion::None;
+    first.question_directory = None;
+    assert_eq!(bench.values(), first);
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
 }
 
 #[test]
@@ -114,21 +119,20 @@ fn a_change_ended_in_the_middle_leaves_the_file_before_it_and_the_text_of_its_re
 }
 
 #[test]
-fn a_catcher_holds_the_file_that_comes_and_ends_without_one() {
+fn a_blocked_aside_name_looks_free_and_takes_no_file_until_it_is_freed() {
     let folder = TestFolder::new();
-    let file = folder.path().join("part.json");
-    assert!(Catcher::of(file.clone()).end().is_none(), "none came");
+    let file = folder.join("part.json");
     fs::write(&file, "x").unwrap();
-    let catcher = Catcher::of(file.clone());
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while fs::write(&file, "y").is_ok() {
-        assert!(std::time::Instant::now() < until, "it is caught");
+    let blocked = BlockedAside::of(&file);
+    let aside = beside(&file, "aside-1");
+    assert!(!aside.try_exists().unwrap(), "it looks free");
+    for _ in 0..2 {
+        assert!(fs::rename(&file, &aside).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "x");
     }
-    let caught = catcher.end();
-    assert!(caught.is_some());
-    assert!(fs::remove_file(&file).is_err(), "held");
-    drop(caught);
-    fs::remove_file(&file).unwrap();
+    blocked.free();
+    fs::rename(&file, &aside).unwrap();
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "x");
 }
 
 #[test]
@@ -160,11 +164,16 @@ fn fake_storage_holds_settings_only_where_a_part_stands_and_records_keepings() {
     let state = Rc::new(RefCell::new(StorageState::default()));
     let mut fake = FakeStorage(state.clone());
     assert!(!fake.holds_settings(None));
+    let names = KeptPart::AudioLastNames(vec![]);
+    state.borrow_mut().put(Some("D:/s"), names);
+    assert!(!fake.holds_settings(Some("D:/s")), "no settings");
     state
         .borrow_mut()
         .put(Some("D:/s"), KeptPart::CountryFile("x".into()));
     assert!(fake.holds_settings(Some("D:/s")));
     assert!(!fake.holds_settings(None));
+    assert_eq!(fake.absolute_path(Some("D:/s")), "D:/s");
+    assert_eq!(fake.absolute_path(None), FAKE_DATA_DIRECTORY);
     assert_eq!(fake.named_directory(), NamedDirectory::NoneNamed);
     state.borrow_mut().named_directory = Some("D:/s".into());
     let named = NamedDirectory::Named {

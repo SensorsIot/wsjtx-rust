@@ -25,8 +25,8 @@ struct World {
     radio_place: Option<RadioPlace>,
     /// Absent: NamedDirectory::NoneNamed.
     named: Option<NamedDirectory>,
-    /// The path of the directory without settings; absent: the settings ask nothing.
-    path: Option<String>,
+    /// The directories that hold no settings (None: the dataDirectory); every other holds some.
+    without_settings: Vec<Option<&'static str>>,
 }
 
 #[derive(Clone)]
@@ -88,12 +88,11 @@ impl StorageSeam for Fake {
         let named = self.0.borrow().named.clone();
         named.unwrap_or(NamedDirectory::NoneNamed)
     }
-    fn holds_settings(&self, _directory: Option<&str>) -> bool {
-        !self.0.borrow().kept.is_empty()
+    fn holds_settings(&self, directory: Option<&str>) -> bool {
+        !self.0.borrow().without_settings.contains(&directory)
     }
-    fn absolute_path(&self, directory: Option<&str>) -> Option<String> {
-        let path = self.0.borrow().path.clone();
-        path.map(|path| directory.map_or(path, str::to_owned))
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        directory.unwrap_or("D:/data").to_owned()
     }
     fn read(&self, _directory: Option<&str>, part: KeptPartKind) -> KeptRead {
         let world = self.0.borrow();
@@ -221,11 +220,13 @@ fn while_the_settings_ask_the_requests_that_wait_are_taken_by_what_the_first_bec
     let failed = |answer: &SettingsAnswer, reason| matches!(answer, SettingsAnswer::Failed(f) if f.reason == reason);
     let asking = || {
         let (mut settings, world) = start(World {
-            path: Some("D:/data".into()),
+            without_settings: vec![None],
             ..World::default()
         });
         read_endpoints(&mut settings, &world, Vec::new());
-        assert_eq!(settings.values().settings_question, SettingsQuestion::Open);
+        let values = settings.values();
+        assert_eq!(values.settings_question, SettingsQuestion::Open);
+        assert_eq!(values.question_directory.as_deref(), Some("D:/data"));
         (settings, world)
     };
 
@@ -332,6 +333,7 @@ fn with_the_directory_missing_only_a_change_of_the_directory_alone_is_kept() {
             directory: "D:/shack".into(),
             readable: false,
         }),
+        without_settings: vec![Some("D:/other")],
         ..World::default()
     });
     let mic = ReadAudioEndpoint {
@@ -374,7 +376,10 @@ fn with_the_directory_missing_only_a_change_of_the_directory_alone_is_kept() {
 
 #[test]
 fn a_directory_change_with_another_value_is_kept_whole_in_one_step_or_not_at_all() {
-    let (mut settings, world) = start(World::default());
+    let (mut settings, world) = start(World {
+        without_settings: vec![Some("D:/shack")],
+        ..World::default()
+    });
     read_endpoints(&mut settings, &world, Vec::new());
     let changes = vec![
         SettingChange::Callsign("HB9BLA".into()),

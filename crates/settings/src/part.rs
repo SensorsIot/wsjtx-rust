@@ -210,10 +210,8 @@ impl ShackSettings {
         }
         if !missing && !seams.storage.holds_settings(directory.as_deref()) {
             let path = seams.storage.absolute_path(directory.as_deref());
-            if path.is_some() {
-                store.values.settings_question = SettingsQuestion::Open;
-                store.values.question_directory = path;
-            }
+            store.values.settings_question = SettingsQuestion::Open;
+            store.values.question_directory = Some(path);
         }
         let mut settings = ShackSettings {
             seams,
@@ -590,7 +588,7 @@ impl ShackSettings {
         if let (true, Some(directory)) = (self.asks(), &directory) {
             let path = self.seams.storage.absolute_path(directory.as_deref());
             after.values.settings_question = SettingsQuestion::OtherDirectoryNamed;
-            after.values.question_directory = path;
+            after.values.question_directory = Some(path);
             let directory = directory.clone();
             let step = KeepStep::DirectoryName { directory };
             self.begin_step(origin, step, after, Vec::new());

@@ -81,11 +81,11 @@ impl StorageSeam for FileStorage {
         lock(&self.files).holds_settings(directory)
     }
 
-    fn absolute_path(&self, directory: Option<&str>) -> Option<String> {
-        Some(match directory {
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        match directory {
             Some(directory) => directory.to_owned(),
             None => lock(&self.files).data.to_string_lossy().into_owned(),
-        })
+        }
     }
 
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
