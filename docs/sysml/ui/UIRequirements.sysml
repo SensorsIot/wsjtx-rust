@@ -401,9 +401,10 @@ package WsjtRustUIRequirements {
              A change of the station's band or OperatingMode begins an empty Band Activity and
              hides each period of which a RankedMessage or a RankedList came before the change, and
              no other. A hidden period never comes: it shows on no BrowserPage, whether opened
-             before or after the change, and its RankedList, given after the change, has hidden
-             true ('CL-003-08'). Everything else read from that RankedList counts as from any
-             other: its tally (CL-039-04) and its PeriodDecoded's decodedLate.
+             before or after the change, and its RankedList, given to a BrowserPage after the
+             change, as an event or at the opening, has hidden true ('CL-003-08'). Everything else
+             read from that RankedList counts as from any other: its tally (CL-039-04) and its
+             PeriodDecoded's decodedLate.
              A change of the dial frequency alone, the band staying, leaves the shown periods:
              they go as the next periods come, and until then their rows act as every row does. A
              loss of the slice audio leaves the shown periods until the next period comes.

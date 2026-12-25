@@ -901,10 +901,15 @@ package WsjtRustShackRequirements {
              Rx Frequency, decoded messages and own transmissions, at most
              RxFrequencyRows::atOpening, oldest first, each decoded message with its
              RankedMessage. The opening gives no hidden period (CL-057-03), also when its
-             RankedMessages or its RankedList came, or came again, after the change that hid it.
-             Where ranking gave a period's RankedList again without a RankedMessage,
-             the RankedList given at the opening has the RankedMessages and the source of the last
-             one before it that had any, and every other feature of the latest.
+             RankedMessages or its RankedList came, or came again, after the change that hid it;
+             but where the latest RankedList ranking gave is of a hidden period, the opening gives
+             that RankedList as ranking gave it, with hidden true. It stands after the periods
+             that show and before the one whose RankedList has not come yet, so that the last
+             RankedList of a station is the latest; the RankedMessages of its period go only with
+             their rows of Rx Frequency.
+             Where ranking gave the RankedList of a period that shows again without a
+             RankedMessage, the RankedList given at the opening has the RankedMessages and the
+             source of the last one before it that had any, and every other feature of the latest.
              Each of these events is given once and stands once in the value of
              its name: a RankedMessage that has gone with its period does not go again with its
              row of Rx Frequency; source and messageNumber join the two. From then on the
@@ -915,12 +920,12 @@ package WsjtRustShackRequirements {
              The message numbers begin anew with each NewSource of a station's receive, which is
              not carried itself: the link counts the station's sources, 1 the first since the
              shack's start, and gives this count as source with each decoded message,
-             RankedMessage and RankedList. With each RankedList it gives also hidden, true for one
-             of a hidden period (CL-057-03) and else false, judged once for all BrowserPages when
-             ranking gives the RankedList. A RankedMessage carries its decoded message whole, a
-             RankedList its PeriodDecoded. A RankedMessage inside a RankedList carries only
-             messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult.
-             In a StationChosen the RankedMessage is
+             RankedMessage and RankedList. With each RankedList it gives also hidden: true
+             where the period is hidden (CL-057-03) when the link gives the RankedList, as an event
+             or at an opening, else false; the link judges it, the same for all BrowserPages. A
+             RankedMessage carries its decoded message whole, a RankedList its PeriodDecoded. A
+             RankedMessage inside a RankedList carries only messageNumber, dxpeditionAddressee,
+             rank, resultKind, grey, why and contestResult. In a StationChosen the RankedMessage is
              written as source, messageNumber and dxpeditionAddressee. A count or an id of the
              link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
@@ -962,8 +967,9 @@ package WsjtRustShackRequirements {
             }
             enum atOpeningAfterBandChange {
                 doc /* The period's RankedMessages came before a change of the band and its
-                       RankedList after it, both before the socket opens: the period is not
-                       given. */
+                       RankedList after it, both before the socket opens: that RankedList, the
+                       latest, is given with hidden true, and a RankedMessage of the period by
+                       itself only with its row of Rx Frequency. */
             }
             enum hiddenListGiven {
                 doc /* The period's RankedMessages come, then the band changes, then the socket
