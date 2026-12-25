@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort, Record,
-    TestAudio, TestFileMove, TestPace, TestStartProgram, TestStorage, WrittenDown,
+    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort,
+    RadioSetup, Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStartProgram,
+    TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -920,6 +921,62 @@ fn settings_files_are_untouched_until_one_is_read_or_kept() {
     ));
 }
 
+/// A keeping of the first settings of a test.
+fn first_settings_kept() -> wsjt_rust_settings::KeepStep {
+    let first = program::first_settings("127.0.0.1:8080".into());
+    wsjt_rust_settings::KeepStep::Parts {
+        directory: None,
+        set_aside: Vec::new(),
+        removed: Vec::new(),
+        parts: vec![KeptPart::ShackSettings(Box::new(first))],
+    }
+}
+
+/// The keepings are those of a storage beside the program's, counted and held with them. Written one
+/// after the other, so many take the PC far longer than the threads need to follow a step.
+#[test]
+fn the_clock_stands_while_the_settings_are_being_kept_but_not_while_an_end_is_held() {
+    use std::sync::atomic::Ordering;
+    use wsjt_rust_settings::KeepingId;
+    const MANY: u64 = 50;
+    let folder = TestFolder::new();
+    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    program.wait_in_service();
+    let (ends, ended) = std::sync::mpsc::channel();
+    let mut storage = TestStorage::new(
+        folder.join("beside"),
+        ends,
+        Arc::clone(&program.storage_hold),
+        Arc::clone(&program.storage_ends_held),
+        Arc::clone(&program.keepings),
+        None,
+    );
+    for id in 1..=MANY {
+        storage.keep(KeepingId(id), first_settings_kept());
+    }
+    program.run(1);
+    let ends_given = ended.try_iter().count() as u64;
+    assert_eq!(ends_given, MANY, "the step waits for each");
+
+    program.storage_hold.store(true, Ordering::SeqCst);
+    let held = program.storage_ends_held.load(Ordering::SeqCst);
+    // The second one waits behind the end held.
+    for id in [MANY + 1, MANY + 2] {
+        storage.keep(KeepingId(id), first_settings_kept());
+    }
+    common::wait_until("the end held", || {
+        program.storage_ends_held.load(Ordering::SeqCst) > held
+    });
+    let before = program.clock.now();
+    program.run(program::STEP_MS);
+    assert_eq!(program.clock.now(), before + program::STEP_MS);
+    assert!(ended.try_recv().is_err(), "still held");
+
+    program.storage_hold.store(false, Ordering::SeqCst);
+    program.run(1);
+    assert_eq!(ended.try_iter().count(), 2, "let go, both are waited for");
+}
+
 #[test]
 fn a_keeping_end_waits_while_held_and_is_counted() {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -938,16 +995,8 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
     );
     let kept = || program::kept_settings(folder.path()).is_some();
     assert_eq!(keepings.read_between(kept), Some(false), "none asked for");
-    let step = wsjt_rust_settings::KeepStep::Parts {
-        directory: None,
-        set_aside: Vec::new(),
-        removed: Vec::new(),
-        parts: vec![KeptPart::ShackSettings(Box::new(program::first_settings(
-            "127.0.0.1:8080".into(),
-        )))],
-    };
-    let again = step.clone();
-    storage.keep(wsjt_rust_settings::KeepingId(1), step);
+    let again = first_settings_kept();
+    storage.keep(wsjt_rust_settings::KeepingId(1), first_settings_kept());
     common::wait_until("the end held", || ends_held.load(Ordering::SeqCst) == 1);
     assert_eq!(keepings.read_between(kept), Some(true), "it has ended");
     let read_while_one_begins =

@@ -523,6 +523,20 @@ fn the_pcs_end_in_startup_closes_and_releases_the_pc() {
     assert!(program.record.all().contains(&Happened::PcReleased));
 }
 
+/// The clock goes on until the shack has ended, at `latest` on the clock; one that has not is told
+/// with what it still waits for.
+#[track_caller]
+fn ended_by(program: &TestProgram, latest: i64, promise: &str) {
+    while program.life() != ShackLife::Ended {
+        assert!(
+            program.clock.now() + STEP_MS <= latest,
+            "{promise}: {}",
+            program.waits_for()
+        );
+        program.run(STEP_MS);
+    }
+}
+
 // Proves: TC-005-004-P
 // Factor: linkAtEnd=notClosed
 #[test]
@@ -530,27 +544,25 @@ fn a_link_that_does_not_close_is_waited_for_close_wait_ms() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
     program.cat.set(|c| c.close_hangs = true);
+    // The probe of the port at the start has closed the link too.
+    let from = program.record.len();
     let ordered = program.clock.now();
     let _closing = program.confirm_closing();
     let just_before = ordered + shack_end_limits::CLOSE_WAIT_MS - STEP_MS;
+    let runs = |p: &TestProgram| {
+        let is_ended = p.life() == ShackLife::Ended;
+        assert!(!is_ended, "still running just before: {}", p.waits_for());
+    };
     program.run_until("the close begun", |p| {
-        p.record
-            .first(|h| *h == Happened::Exchange(HamlibExchange::Close))
-            .is_some()
+        runs(p);
+        let is_close = |h: &Happened| *h == Happened::Exchange(HamlibExchange::Close);
+        p.record.first_from(from, is_close).is_some()
     });
     assert!(program.clock.now() < just_before);
     program.run(just_before - program.clock.now());
-    assert_ne!(
-        program.life(),
-        ShackLife::Ended,
-        "still running just before"
-    );
-    program.run(2 * STEP_MS);
-    program.run_until("ended at closeWaitMs", |p| p.life() == ShackLife::Ended);
-    assert!(
-        program.clock.now() <= ordered + shack_end_limits::CLOSE_WAIT_MS + 3 * STEP_MS,
-        "ended at closeWaitMs"
-    );
+    runs(&program);
+    let latest = ordered + shack_end_limits::CLOSE_WAIT_MS + 3 * STEP_MS;
+    ended_by(&program, latest, "ended at closeWaitMs");
     // The call of Hamlib that hangs is not waited for.
     program.run_to_end();
 }
@@ -576,11 +588,8 @@ fn a_missing_link_is_not_waited_for() {
     });
     let ordered = program.clock.now();
     let _closing = program.confirm_closing();
-    program.run_until("ended", |p| p.life() == ShackLife::Ended);
-    assert!(
-        program.clock.now() < ordered + shack_end_limits::CLOSE_WAIT_MS / 2,
-        "no wait for a link that is missing"
-    );
+    let latest = ordered + shack_end_limits::CLOSE_WAIT_MS / 2 - 1;
+    ended_by(&program, latest, "no wait for a link that is missing");
     program.run_to_end();
 }
 

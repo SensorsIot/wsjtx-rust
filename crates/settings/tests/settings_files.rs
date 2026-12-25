@@ -687,7 +687,8 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
         assert!(answered >= stopped_after, "stopped, not ended by itself");
 
         let program = folder.join("program");
-        let v = start(&program).values();
+        let mut bench = start(&program);
+        let v = bench.values();
         assert_eq!(v.unusable_saved, vec![]);
         let as_left_by = |n: u32| {
             let (directory, of) = numbered_change(folder.path(), n);
@@ -698,7 +699,9 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
             found == as_left_by(answered) || found == as_left_by(answered + 1),
             "answered {answered}: {found:?}"
         );
-        // The same change stands where the settings were kept in that run.
+        // The same change stands where the settings were kept in that run, once the next keeping
+        // has put an unfinished one back.
+        assert_taken(&bench.create_wanted("K1ABC"));
         assert_eq!(kept_callsign(&program), Json::text(&found.1));
     }
 }
