@@ -114,10 +114,10 @@ fn another_band_and_operating_mode_are_at_the_radio_and_the_station_works_in_the
     let program = active(&folder, RadioSetup::Flex(2));
     assert!(taken(&program.choose_band(B, "40m")));
     assert!(taken(&program.set_mode(B, Ft4)));
-    program.run_until("the dial of the new choice at the radio", |p| {
-        p.flex.dial_hz('B') == Some(DIAL_40M_FT4)
+    // The radio has the dial before the station shows the band.
+    program.run_until("the new choice at the radio and at the station", |p| {
+        p.flex.dial_hz('B') == Some(DIAL_40M_FT4) && p.band_of(B).as_deref() == Some("40m")
     });
-    assert_eq!(program.band_of(B).as_deref(), Some("40m"));
     // B decodes an FT4 message, which a station in FT8 does not.
     program.hears_cq(B);
     program.run(PERIOD_MS);
