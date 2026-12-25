@@ -2,8 +2,9 @@
 //! product, with TestFakes only at the OutsideThings and at the clock (`common::program`).
 //!
 //! No test here starts the plain program: each hands ShackProgram::start a list of serial ports
-//! that holds COM4 alone, but the LiveTest on the real IC-7300, which holds COM3 alone. The one
-//! that needs the simulators and the LiveTest carry `#[ignore]` and say what must be prepared.
+//! that holds one port alone: an invented one beside the TestFakes, the IC-7300 simulator's in the
+//! tests on the simulators, COM3 in the LiveTest on the real IC-7300. Those on the simulators and
+//! the LiveTest carry `#[ignore]` and say what must be prepared.
 
 #[path = "../common/mod.rs"]
 mod common;

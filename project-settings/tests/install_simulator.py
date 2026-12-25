@@ -1,9 +1,10 @@
 """One install of the next version beside a program that receives from the simulators.
 
-    python project-settings/tests/install_simulator.py FOLDER
+    python project-settings/tests/install_simulator.py FOLDER PORT
 
 The test target `install` of crates/shack runs it, inside ic7300_simulator.py and band_simulator.py, with
-a FOLDER whose dataDirectory holds the settings. The install tool is the real one: its procedure, its start of
+a FOLDER whose dataDirectory holds the settings, and the serial PORT of the IC-7300 simulator, which it has
+judged and which the programs open alone.The install tool is the real one: its procedure, its start of
 a program and its MCP session. The program is the test target `installed_program`, built twice with another
 commit. Stand-ins: the Start menu, "Installed apps", the scheduled task, and a process list that holds only
 the programs of FOLDER, since an installed wsjt-rust may run on this PC. Each program joins the band's sound
@@ -142,13 +143,13 @@ def wait_for(holds, what, seconds):
         time.sleep(1)
 
 
-def main(folder):
+def main(folder, port):
     local = folder / "Local"
     places = Places(program_folder=local / "Programs" / "wsjt-rust", data=local / "wsjt-rust",
                     start_menu=folder / "menu.lnk", former=local / "WstxRust", work=folder / "work", local=local)
     places.program_folder.parent.mkdir(parents=True)
     (places.program_folder.parent / "test-program.txt").write_text(
-        f"{places.data}\n{folder / 'shack.lock'}\n{os.environ['WSJT_RUST_TEST_BAND_SOUND']}\n", encoding="utf-8")
+        f"{places.data}\n{folder / 'shack.lock'}\n{os.environ['WSJT_RUST_TEST_BAND_SOUND']}\n{port}\n", encoding="utf-8")
     sound_lost = places.program_folder.parent / "sound-lost.txt"
 
     def link():
@@ -190,4 +191,4 @@ def main(folder):
 
 
 if __name__ == "__main__":
-    sys.exit(main(Path(sys.argv[1]).resolve()))
+    sys.exit(main(Path(sys.argv[1]).resolve(), sys.argv[2]))

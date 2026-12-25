@@ -31,10 +31,11 @@ simulator_runs:
   ic7300:
     folder: ../IC-7300 simulator
     python: ../IC-7300 simulator/.venv/Scripts/python.exe
-    # The simulator's end of the com0com pair; the product's tests open COM4.
+    # The two ends of a com0com pair: the simulator's, and the one the product's tests open.
     port: machine:serial-pair-simulator
-    # Never the simulator's: the real IC-7300's port, and the product's end of the pair.
-    not_ports: [machine:radio-port, COM4]
+    tests_port: machine:serial-pair-product
+    # Never an end of the pair: the real IC-7300's port.
+    not_ports: [machine:radio-port]
     baud: 115200
   band:
     mcp: project-settings/mcp/station.json

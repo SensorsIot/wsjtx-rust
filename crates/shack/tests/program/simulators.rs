@@ -1,7 +1,8 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
-//! Simulator, in the PC's own time: the program started on COM4, the radio named, station A on
-//! 20 m in the OperatingMode asked for, one QSO from StartCQ until it is kept, then the close with
-//! the release before it and COM4 free. Its output shows what station A receives and sends.
+//! Simulator, in the PC's own time: the program started on the port the simulator's tool gives
+//! (`simulator_port_given`), the radio named, station A on 20 m in the OperatingMode asked for, one
+//! QSO from StartCQ until it is kept, then the close with the release before it and the port free.
+//! Its output shows what station A receives and sends.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -27,7 +28,8 @@ use wsjt_rust_ui::{
 
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
-    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken,
+    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, simulator_port_given,
+    taken, SIMULATOR_PORT_VARIABLE,
 };
 use crate::common::TestFolder;
 
@@ -38,9 +40,10 @@ fn prepare(mode: OperatingMode) -> String {
         OperatingMode::Ft4 => "FT4",
     };
     format!(
-        "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator on COM5 of \
-         the com0com pair COM4/COM5 at 115200 baud and CI-V address 94; the FT-8 Band Simulator \
-         in {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
+        "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator at 115200 \
+         baud and CI-V address 94, and the port that reaches it in {SIMULATOR_PORT_VARIABLE}, as \
+         project-settings/tools/ic7300_simulator.py gives it; the FT-8 Band Simulator in \
+         {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
          its sound in {ADDRESS_VARIABLE}, as project-settings/tools/band_simulator.py gives it"
     )
 }
@@ -250,16 +253,16 @@ extern "system" {
     fn SetCommTimeouts(file: *mut c_void, timeouts: *const CommTimeouts) -> i32;
 }
 
-/// The test's own end of COM4, open for nobody else; a reading ends after 50 ms with nothing.
+/// The test's own end of the port, open for nobody else; a reading ends after 50 ms with nothing.
 /// It opens only where no other holds the port.
-fn open_com4() -> File {
+fn open_port(name: &str) -> File {
     let options = &mut OpenOptions::new();
     let port = options
         .read(true)
         .write(true)
         .share_mode(0)
-        .open(r"\\.\COM4")
-        .expect("COM4 is free once the program has ended");
+        .open(format!(r"\\.\{name}"))
+        .unwrap_or_else(|e| panic!("{name} is free once the program has ended: {e}"));
     let timeouts = CommTimeouts {
         read_interval: 0,
         read_multiplier: 0,
@@ -269,12 +272,12 @@ fn open_com4() -> File {
     };
     // SAFETY: the handle is open, and Windows only reads the structure during the call.
     let set = unsafe { SetCommTimeouts(port.as_raw_handle(), &timeouts) };
-    assert_ne!(set, 0, "the timeouts of COM4");
+    assert_ne!(set, 0, "the timeouts of {name}");
     port
 }
 
-/// The IC-7300 simulator's own answer to CI-V 1C 00, asked by the test at COM4: whether it
-/// transmits.
+/// The IC-7300 simulator's own answer to CI-V 1C 00, asked by the test at its port: whether
+/// it transmits.
 fn simulator_transmits(port: &mut File) -> Option<bool> {
     const ASK: [u8; 7] = [0xFE, 0xFE, 0x94, 0xE0, 0x1C, 0x00, 0xFD];
     for _ in 0..10 {
@@ -311,6 +314,7 @@ pub struct RunOnSimulators {
 /// One run of the frame. `set_mode` is the OperatingMode the operator sets at station A before
 /// the CQ; `None` leaves the one the settings start with.
 pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators {
+    let port_name = simulator_port_given();
     let prepare = prepare(set_mode.unwrap_or(OperatingMode::Ft8));
     let sound = joined(&prepare);
     let until = |what: &str, max: Duration, holds: &dyn Fn() -> bool| {
@@ -328,7 +332,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     put_settings(&directory, settings);
 
     let lock_file = folder.join("shack.lock");
-    let on = on_the_pc(&sound, directory.clone(), lock_file, || {
+    let on = on_the_pc(&sound, &port_name, directory.clone(), lock_file, || {
         Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
     let ends = Arc::clone(&on.hamlib_ends);
@@ -420,7 +424,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         panic!("keyed, released and closed: {ends:?}");
     };
     assert!(keyed < released && released < closed, "{ends:?}");
-    let mut port = open_com4();
+    let mut port = open_port(&port_name);
     assert_eq!(
         simulator_transmits(&mut port),
         Some(false),

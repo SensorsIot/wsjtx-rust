@@ -81,7 +81,7 @@ fn readings(log: &common::Log, mark: usize, meter: Meter) -> Vec<i64> {
 
 // Proves: TC-044-028-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_one_step_below() {
     let _radio = civ::keying();
     let (mut w, log) = linked_with_an_output();

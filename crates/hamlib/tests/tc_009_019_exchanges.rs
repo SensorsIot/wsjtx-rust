@@ -2,11 +2,12 @@
 //!
 //! The radio is the IC-7300 simulator. These tests run only in the suite hamlib-simulator, one
 //! after the other, while the tester holds the reservation of the simulator. Needed:
-//! 1. the com0com pair COM4/COM5, COM4 free: no station and no other program has it open;
+//! 1. a com0com pair whose end named in `WSJT_RUST_TEST_SIMULATOR_PORT` is free: no station and no
+//!    other program has it open;
 //! 2. the IC-7300 simulator, set to 115200 baud and CI-V address 94, with its RF power at the
-//!    lowest. Its transport on COM5 is started (`transport_start`) when the test says so: a
-//!    deployed simulator can lose its transport when COM4 is closed, so it is asked for again at
-//!    each opening;
+//!    lowest. Its transport on the pair's other end is started (`transport_start`) when the test
+//!    says so: a deployed simulator can lose its transport when the tests' end is closed, so it is
+//!    asked for again at each opening;
 //! 3. what a test asks for in a line `TESTER:` on the error stream, done within TESTER_MS.
 //!
 //! Without them the tests fail: the VerificationCase is inconclusive then. Each test asks the
@@ -64,7 +65,7 @@ fn none_failed(log: &Log) {
 
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn a_poll_reads_the_dial_the_radio_has() {
     let _radio = civ::kept();
     let before_hz = DIAL_HZ + 300;
@@ -88,7 +89,7 @@ fn a_poll_reads_the_dial_the_radio_has() {
 // Factor: exchange=setting
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn a_dial_that_is_set_is_the_radios() {
     let _radio = civ::kept();
     civ::set_dial_hz(DIAL_HZ);
@@ -112,7 +113,7 @@ fn a_dial_that_is_set_is_the_radios() {
 // Factor: exchange=setting
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn another_working_frequency_chosen_on_the_band_is_the_radios_dial() {
     let _radio = civ::kept();
     civ::set_dial_hz(DIAL_HZ);
@@ -138,7 +139,7 @@ fn another_working_frequency_chosen_on_the_band_is_the_radios_dial() {
 // Factor: exchange=keyAndRelease
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn the_radio_is_keyed_and_released_and_read_so() {
     let _radio = civ::keying();
     let (mut w, log) = linked(Setup::cat().direct(), None);
@@ -168,7 +169,7 @@ fn the_radio_is_keyed_and_released_and_read_so() {
 // Factor: exchange=meterRead
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn the_meters_of_a_transmission_are_the_radios() {
     let _radio = civ::keying();
     let (mut w, log) = linked(Setup::cat().direct(), None);
@@ -200,7 +201,7 @@ fn the_meters_of_a_transmission_are_the_radios() {
 // Factor: exchange=search
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn the_search_finds_the_radio_named_by_its_dial() {
     let _radio = civ::kept();
     let (w, log) = linked(Setup::cat(), None);
@@ -238,7 +239,7 @@ fn the_search_finds_the_radio_named_by_its_dial() {
 // Factor: exchange=keyAndRelease radioDoes=keyNotCarriedOut
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
 fn a_key_the_radio_does_not_carry_out_is_read_as_not_transmitting() {
     if skips_on_the_real_radio(NEEDS_A_FAULT) {
         return;
@@ -285,7 +286,7 @@ fn until_a_key_gives(transmitting: bool) {
 // Factor: radioDoes=dialChangedAtRadio
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
 fn a_dial_changed_at_the_radio_is_in_the_next_reading() {
     if skips_on_the_real_radio("needs the dial of the IC-7300 simulator turned by the tester") {
         return;
@@ -338,7 +339,7 @@ const SLACK: Duration = Duration::from_millis(100);
 fn stops_answering(model_ms: Option<i64>) {
     let (mut w, log) = linked(Setup::cat(), model_ms);
     let (mark, events) = (in_work_or_mark(&log), w.mark());
-    tester("the simulator answers nothing more, its transport on COM5 still open");
+    tester("the simulator answers nothing more, its transport still open");
     let mut silent = AnswersAgain { asked: false };
     w.until("the link missing", TESTER_MS, |w| {
         log.look();
@@ -400,7 +401,7 @@ fn until_closed_after(w: &mut World, log: &Log, mark: usize) {
 // Factor: radioDoes=noAnswer
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
 fn a_radio_that_stops_answering_ends_the_exchange_and_the_link_is_closed() {
     if skips_on_the_real_radio(NEEDS_A_FAULT) {
         return;
@@ -412,7 +413,7 @@ fn a_radio_that_stops_answering_ends_the_exchange_and_the_link_is_closed() {
 // Factor: radioDoes=noAnswer
 // Proves: TC-009-019-E
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
 fn a_model_with_a_time_above_half_of_the_longest_is_closed_in_time_too() {
     if skips_on_the_real_radio(NEEDS_A_FAULT) {
         return;

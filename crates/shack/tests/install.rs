@@ -1,6 +1,6 @@
 //! One install of the next version beside a program that receives, on the IC-7300 simulator and the
-//! FT-8 Band Simulator. This test makes the program's settings and hands them to the driver
-//! `project-settings/tests/install_simulator.py`, which runs the install tool.
+//! FT-8 Band Simulator. This test judges the serial port, makes the program's settings and hands both
+//! to the driver `project-settings/tests/install_simulator.py`, which runs the install tool.
 
 use std::path::Path;
 use std::process::Command;
@@ -11,12 +11,13 @@ use wsjt_rust_settings::{RadioChoice, RadioKind};
 mod common;
 
 use common::band_sound::ADDRESS_VARIABLE;
-use common::program::{first_settings, free_port, put_settings};
+use common::program::{first_settings, free_port, put_settings, simulator_port_given};
 use common::TestFolder;
 
 #[test]
 #[ignore = "needs the IC-7300 simulator and the FT-8 Band Simulator: suite install-simulator"]
 fn an_install_replaces_a_program_that_receives() {
+    let port = simulator_port_given();
     // The driver reads it, and gives it to the programs it has installed.
     assert!(
         std::env::var_os(ADDRESS_VARIABLE).is_some(),
@@ -39,6 +40,7 @@ fn an_install_replaces_a_program_that_receives() {
     let ended = Command::new("python")
         .arg(driver)
         .arg(folder.path())
+        .arg(port)
         .status()
         .expect("python on the PATH");
     assert!(ended.success(), "the install: {ended}");

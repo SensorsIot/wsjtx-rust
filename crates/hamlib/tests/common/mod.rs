@@ -42,7 +42,7 @@ pub fn wake_the_radio() {
             "the real IC-7300 on {port}: on, CI-V {baud} baud, address 94"
         ));
     } else {
-        tester("transport_start of the IC-7300 simulator on COM5, if it does not run");
+        tester("transport_start of the IC-7300 simulator, if it does not run");
     }
 }
 

@@ -2,7 +2,8 @@
 //! linked Hamlib and the IC-7300 simulator, in the PC's own time. What it plays is taken by the
 //! FakeOutput of those tests at AudioOutputSeam.
 //!
-//! The product's list of serial ports holds COM4 alone (Setup::cat), so no other radio is asked.
+//! The product's list of serial ports holds the port of `real::port` alone, so no other radio is
+//! asked.
 //! What the radio says is read from the answers Hamlib gives, which come from the simulator.
 
 use std::cell::RefCell;
@@ -21,7 +22,7 @@ use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, Tx
 use wsjt_rust_transmit::*;
 
 use crate::ear::{sound, RATE_HZ};
-use crate::world::radio::COM4;
+use crate::real::port;
 use crate::world::sound::scale;
 use crate::world::{Event, Setup, World, A, DIAL_20M_FT8, FT8_PERIOD_MS};
 
@@ -30,8 +31,8 @@ pub const NOT_ON_THE_REAL_RADIO: &str =
     "plays the audio to a TestFake at AudioOutputSeam, so it reaches no radio";
 
 /// What these tests need, on this PC.
-pub const PREPARE: &str = "prepare the IC-7300 simulator on COM5 of the com0com pair COM4/COM5 at \
-    115200 baud, with an SWR near 1";
+pub const PREPARE: &str = "prepare the IC-7300 simulator at 115200 baud behind the port in \
+    WSJT_RUST_TEST_SIMULATOR_PORT, with an SWR near 1";
 
 pub type Answer = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
 
@@ -48,7 +49,7 @@ impl HamlibSeam for WrittenDown {
     }
     fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
         if let HamlibExchange::Open { serial_port, .. } = &exchange {
-            assert_eq!(serial_port, COM4, "no other port is opened");
+            assert_eq!(serial_port, port(), "no other port is opened");
         }
         self.running = Some(exchange.clone());
         self.hamlib.begin(exchange, times);
@@ -154,8 +155,8 @@ impl Bench {
     pub fn new(split: SplitOperation, tx_offset_hz: i64) -> Bench {
         let mut setup = Setup::cat().direct().with(|s| s.split = split);
         setup.real_time = true;
+        setup.serial_ports = vec![port()];
         let scale = scale(setup.settings.kept_common_tx_level);
-        assert_eq!(setup.serial_ports, [COM4], "the product sees COM4 alone");
         let answers = Rc::default();
         let hamlib = WrittenDown {
             hamlib: LinkedHamlib::new(),
@@ -191,7 +192,7 @@ impl Bench {
         };
         b.w.in_service();
         b.hand_on();
-        // The simulator may be started once the product asks at COM4.
+        // The simulator may be started once the product asks at its port.
         let ready = format!("a radio ready to transmit ({PREPARE})");
         b.until(&ready, 180_000, |b| {
             b.w.not_ready().is_empty() && b.w.slice(A).slice_live
