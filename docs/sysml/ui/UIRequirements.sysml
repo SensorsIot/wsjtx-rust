@@ -1923,6 +1923,13 @@ package WsjtRustUIRequirements {
                 + "only the click, the Shift-click and the click on the bar of a free slot, "
                 + "which WSJT-X does not have, the rule of 'CL-050-01'.";
         }
+        @CoderChoice {
+            what = "a click on the bar of a free slot begins with a press on a bar: a press that "
+                + "begins anywhere else (in the ruler beside the bars, in the gap between two "
+                + "bars, in the waterfall) and is released on a bar gives nothing, and so does a "
+                + "press on a bar released where no bar is, in the waterfall too; a press on one "
+                + "bar released on another is a click on the bar of the release";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
