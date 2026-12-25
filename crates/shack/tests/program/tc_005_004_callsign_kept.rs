@@ -12,12 +12,12 @@ use std::sync::atomic::Ordering;
 
 use wsjt_rust_radiocontroller::HamlibExchange;
 use wsjt_rust_settings::StationLetter::{A, B};
-use wsjt_rust_settings::{OperatingMode, SettingChange};
-use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread};
+use wsjt_rust_settings::{OperatingMode, SettingChange, SettingsQuestion};
+use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread, UiChange};
 use wsjt_rust_ui::{ShackValue, ShackValueName};
 
 use super::tc_005_004_start_end::{in_service, page, released_before_closed, with_session_window};
-use super::tc_005_015_taking_over::{hold, TAKING_OVER};
+use super::tc_005_015_taking_over::{calls, callsign_log, hold, CALLSIGN_LOG, TAKING_OVER};
 use crate::common::program::{
     first_settings, is_key, is_link_close, kept_settings, log_file, log_file_of, put_settings,
     taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, NEW_CALLSIGN, PERIOD_MS, STEP_MS,
@@ -176,6 +176,80 @@ fn a_callsign_entered_for_the_first_time_starts_the_shack_again() {
     released_before_closed(&program, from);
     started_again_as(&program, CALLSIGN, from);
     assert!(log_file(&start.data_directory).is_file(), "its log file");
+}
+
+/// The operator's first start of all: no settings and no callsign.
+// Proves: TC-005-004-P
+// Factor: callsignKept=enteredAfterCreated, settingsAsked=created
+#[test]
+fn a_callsign_entered_after_new_settings_starts_the_shack_again_and_nothing_is_asked() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.first_callsign = String::new();
+    let mut program = TestProgram::start_new(&start);
+    assert_eq!(program.callsign().as_deref(), Some(""));
+    program.run(2 * PERIOD_MS);
+    assert!(!program.run_ended(), "the new settings alone start nothing");
+    in_service(&program);
+    assert_eq!(announced(&program).len(), 1);
+
+    program.callsign_changed(NEW_CALLSIGN);
+    program.wait_in_service();
+    program.run(2 * PERIOD_MS);
+    assert!(!program.run_ended(), "it starts again once");
+    in_service(&program);
+    assert_eq!(program.callsign().as_deref(), Some(NEW_CALLSIGN));
+    let shown = program.shown();
+    let asked = shown.iter().find(|change| match &***change {
+        UiChange::ShackValue(ShackValue::SettingsQuestion(question)) => {
+            *question != SettingsQuestion::None
+        }
+        _ => false,
+    });
+    assert!(asked.is_none(), "the new run asks: {asked:?}");
+    assert_eq!(program.settings_question(), Some(SettingsQuestion::None));
+    assert_eq!(announced(&program).len(), 2);
+    let kept = kept_settings(&program.data_directory);
+    assert_eq!(kept.expect("the settings").callsign, NEW_CALLSIGN);
+}
+
+/// The new start takes the settings of the directory named in the run before, their callsign and its
+/// log; that this callsign is not the one just entered starts nothing again.
+// Proves: TC-005-004-E
+// Factor: callsignKept=changed; another settings directory named in the same run, from the requirement
+#[test]
+fn a_callsign_changed_after_another_directory_is_named_starts_once_with_that_directory() {
+    const THERE: &str = "Q0SHK";
+    let folder = TestFolder::new();
+    let other = folder.join("other");
+    let mut settings = first_settings("127.0.0.1:8080".into());
+    settings.callsign = THERE.into();
+    put_settings(&other, settings);
+    let log = other.join(CALLSIGN_LOG);
+    assert_eq!(log, log_file_of(&other, THERE));
+    fs::write(&log, callsign_log()).expect("the log of the directory");
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    let named = other.to_str().expect("a path in Unicode").to_owned();
+    let answer = program.save(vec![SettingChange::SettingsDirectory(Some(named))]);
+    assert!(taken(&answer), "{answer:?}");
+    program.run(PERIOD_MS);
+    assert!(!program.run_ended(), "the directory alone starts nothing");
+    assert_eq!(program.callsign().as_deref(), Some(CALLSIGN));
+
+    program.callsign_changed(NEW_CALLSIGN);
+    program.wait_in_service();
+    program.run(2 * PERIOD_MS);
+    assert!(!program.run_ended(), "it starts again once");
+    in_service(&program);
+    assert_eq!(announced(&program).len(), 2);
+    assert_eq!(program.callsign().as_deref(), Some(THERE));
+    assert_eq!(calls(&program), ["Q7ABC"], "the log of that directory");
+    assert!(!log_file_of(&start.data_directory, THERE).exists());
+    let kept = |directory| kept_settings(directory).expect("the settings").callsign;
+    assert_eq!(kept(&start.data_directory), NEW_CALLSIGN);
+    assert_eq!(kept(&other), THERE);
 }
 
 // Proves: TC-005-004-P

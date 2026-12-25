@@ -828,6 +828,28 @@ fn the_pcs_end_while_the_settings_ask_ends_the_shack_without_service() {
     );
 }
 
+/// The end comes while the shack log still reads its file: it is taken once startup is left, and the
+/// question stays without an answer.
+// Proves: TC-005-004-E
+// Factor: settingsAsked=pcEndsWhileAsked, closeAnswer=pcEndsInStartup, linkAtEnd=missing; from the requirement
+#[test]
+fn the_pcs_end_in_startup_without_settings_ends_the_shack_without_service() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.hold_at_start = vec![ShackThread::Log];
+    let mut program = TestProgram::start(&start);
+    program.run_until("the question", |p| {
+        p.settings_question() == Some(SettingsQuestion::Open)
+    });
+    assert_eq!(program.life(), ShackLife::Startup);
+    program.session.ends.store(true, Ordering::SeqCst);
+    program.run(PERIOD_MS);
+    assert_eq!(program.life(), ShackLife::Startup, "taken after startup");
+    program.pace.release(ShackThread::Log);
+    ends_without_service(&mut program);
+    assert!(kept_settings(&start.data_directory).is_none(), "no answer");
+}
+
 // Proves: TC-005-004-P
 // Factor: settingsAsked=haltWhileAsked
 #[test]

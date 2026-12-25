@@ -36,7 +36,7 @@ const CONTEST_FILE: &str = "contest_file.json";
 /// The file of the shack log without a callsign, the only one an earlier version kept.
 const LOG_FILE: &str = "wsjt-rust-shacklog.adi";
 /// The file of a callsign log, that of the callsign the records of LOG_FILE name but one.
-const CALLSIGN_LOG: &str = "wsjt-rust-shacklog-Q0SHK.adi";
+pub(super) const CALLSIGN_LOG: &str = "wsjt-rust-shacklog-Q0SHK.adi";
 const CALLSIGN_LOG_COPY: &str = "wsjt-rust-shacklog-Q0SHK.form-2-1.adi";
 const LOG_ASIDE: &str = "wsjt-rust-shacklog.aside-1.adi";
 /// The next free name of a file kept aside ('CL-010-38').
@@ -105,7 +105,7 @@ fn put_settings_of(directory: &Path, callsign: &str) {
 
 /// A callsign log of Q0SHK with one record, of Q7ABC: the last record of LOG_FILE under another call
 /// and another contact id.
-fn callsign_log() -> Vec<u8> {
+pub(super) fn callsign_log() -> Vec<u8> {
     let earlier = String::from_utf8(of_form_1("shacklog", LOG_FILE)).expect("a text");
     let last = earlier.lines().last().expect("its last record");
     let record = last.replace("Q6ABC", "Q7ABC").replace("0006 ", "0007 ");
@@ -374,7 +374,7 @@ fn calls_in(text: &str) -> Vec<String> {
 }
 
 /// The callsigns of the QSOs of the present callsign log, by its export.
-fn calls(program: &TestProgram) -> Vec<String> {
+pub(super) fn calls(program: &TestProgram) -> Vec<String> {
     let answer = program.shack_act(ShackAct::ExportLog(ExportLog));
     let ActAnswer::Item(item) = &answer else {
         panic!("the export: {answer:?}");

@@ -2,6 +2,8 @@
 //! operator link reads it (wsjt_rust_ui::ShackAct::read) and compared with the request the
 //! requirement names.
 
+mod over_new_start;
+
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
 use wsjt_rust_settings::{

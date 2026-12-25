@@ -6,10 +6,12 @@
 
 use std::time::Instant;
 
-use wsjt_rust_settings::Json;
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_ui::StationValue;
+use wsjt_rust_settings::{builtin_operating_strategies, Json, SettingsCollection};
+use wsjt_rust_shack::UiAct;
+use wsjt_rust_ui::{ShackAct, ShackValue, StationValue};
 
+use crate::browser::object;
 use crate::common::HANGS;
 use crate::{meters, shows, swr_text, LinkedPage, CHANGED_SWR, FIRST_SWR, SHACK_TIME_SHOWN};
 
@@ -249,6 +251,91 @@ fn a_typed_setting_not_given_holds_the_reload() {
         |page| {
             page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"close\"]').click()");
         },
+    );
+}
+
+/// Whether the browser would ask before the page is left now: the page prevents the default of a real
+/// BeforeUnloadEvent, or gives it a returnValue.
+fn asks_before_leaving(page: &mut LinkedPage) -> bool {
+    page.eval(
+        "(() => { const e = document.createEvent('BeforeUnloadEvent'); \
+         e.initEvent('beforeunload', false, true); window.dispatchEvent(e); \
+         return e.defaultPrevented || (e.returnValue !== '' && e.returnValue !== true); })()",
+    ) == Json::Bool(true)
+}
+
+const EDITOR: &str = "document.querySelector('[data-ui=\"shack\"] [data-overlay=\"settings\"] \
+     [data-section=\"strategies\"]')";
+
+/// Settings opened with the built-in strategies in their editor, and nothing changed yet.
+fn editor_open(page: &mut LinkedPage) {
+    let strategies = builtin_operating_strategies();
+    page.link
+        .uis
+        .shack_value(ShackValue::OperatingStrategies(strategies));
+    page.wait(
+        "Settings on the bar",
+        "document.querySelector('[data-ui=\"shack\"] [data-control=\"settings\"]') !== null",
+    );
+    page.eval("document.querySelector('[data-ui=\"shack\"] [data-control=\"settings\"]').click()");
+    page.wait(
+        "a strategy in the editor",
+        &format!("Boolean({EDITOR}?.querySelector('[data-setting=\"operator_alert_sound\"]'))"),
+    );
+    assert!(!asks_before_leaving(page), "nothing changed yet");
+}
+
+/// The operator saves the draft of the editor, and the owner of the settings gets it.
+fn saves_the_draft(page: &mut LinkedPage) {
+    page.eval(&format!(
+        "document.activeElement?.blur(); \
+         {EDITOR}.querySelector('[data-control=\"save\"]').click()"
+    ));
+    let UiAct::Shack(ShackAct::UpdateEntry(entry)) = page.link.uis.request() else {
+        panic!("one UpdateEntry");
+    };
+    assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
+}
+
+/// A draft of the strategies' editor made with a choice alone: no field holds a typed text.
+// Proves: TC-051-006-P
+// Factor: hold=settingsTyped
+#[test]
+fn an_unsaved_draft_made_with_a_choice_holds_the_reload_and_brings_the_question() {
+    waits_for_the_act(
+        |page| {
+            editor_open(page);
+            page.eval(&format!(
+                "(() => {{ const e = {EDITOR}.querySelector('[data-setting=\"operator_alert_sound\"]'); \
+                 e.selectedIndex = e.selectedIndex === 0 ? 1 : 0; \
+                 for (const type of ['input', 'change']) \
+                 e.dispatchEvent(new Event(type, {{ bubbles: true }})); }})()"
+            ));
+            assert!(asks_before_leaving(page), "not saved");
+        },
+        saves_the_draft,
+    );
+}
+
+/// The text is typed as the operator types it, and the focus stays in the text area.
+// Proves: TC-051-006-E
+// Factor: hold=settingsTyped
+#[test]
+fn a_text_typed_in_a_text_area_holds_the_reload_and_brings_the_question() {
+    waits_for_the_act(
+        |page| {
+            editor_open(page);
+            page.eval(&format!(
+                "(() => {{ const e = {EDITOR}.querySelector('textarea'); e.focus(); e.select(); }})()"
+            ));
+            let text = r#"{"included":[{"kind":"prefix","value":"HB"}],"excluded":[]}"#;
+            let typed = object(vec![("text", Json::String(text.into()))]);
+            page.browser.page("Input.insertText", typed);
+            let shown = page.eval(&format!("{EDITOR}.querySelector('textarea').value"));
+            assert_eq!(shown, Json::String(text.into()));
+            assert!(asks_before_leaving(page), "not saved");
+        },
+        saves_the_draft,
     );
 }
 

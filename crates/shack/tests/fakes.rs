@@ -1419,6 +1419,21 @@ fn the_log_file_of_a_callsign_and_its_station_location_are_named() {
     assert_eq!(read, [("K1ABC", "Home"), ("K2DEF", "Hut")]);
 }
 
+/// The operator's first start: no callsign while the settings ask, nor in those created.
+#[test]
+fn a_start_without_settings_has_the_first_callsign_the_test_gives() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    assert_eq!(start.first_callsign, program::CALLSIGN);
+    start.first_callsign = String::new();
+    let program = TestProgram::start(&start);
+    program.wait_asking();
+    assert_eq!(program.callsign().as_deref(), Some(""));
+    assert!(program::taken(&program.create_settings()));
+    program.wait_in_service();
+    assert_eq!(program.settings_kept().callsign, "");
+}
+
 /// The restart of the shack as the tests follow it: what is shown is the new run's, and an end of
 /// the program that does not come is told.
 #[test]

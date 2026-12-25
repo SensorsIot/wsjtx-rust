@@ -1938,6 +1938,8 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
 pub struct TestStorage {
     files: FileStorage,
     web_bind: String,
+    /// The callsign of the settings of `first_settings` it gives; the operator's first start has none.
+    pub first_callsign: String,
     pub hold: Arc<AtomicBool>,
     keepings: Arc<Keepings>,
 }
@@ -1999,6 +2001,7 @@ impl TestStorage {
         TestStorage {
             files: FileStorage::new(data_directory, own),
             web_bind: web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port())),
+            first_callsign: CALLSIGN.into(),
             hold,
             keepings,
         }
@@ -2032,7 +2035,8 @@ impl StorageSeam for TestStorage {
                 KeptRead::Read(KeptPart::ShackSettings(kept))
             }
             KeptRead::Absent | KeptRead::Unreadable => {
-                let first = first_settings(self.web_bind.clone());
+                let mut first = first_settings(self.web_bind.clone());
+                first.callsign = self.first_callsign.clone();
                 KeptRead::Read(KeptPart::ShackSettings(Box::new(first)))
             }
             other => other,
@@ -2156,6 +2160,8 @@ pub struct Start {
     pub file_moves: FileMoves,
     /// The file by which a shack claims the PC.
     pub lock_file: PathBuf,
+    /// The callsign the shack has while the settings ask, and after a CreateSettings.
+    pub first_callsign: String,
     /// The threads held from the program's first moment, until the test releases them.
     pub hold_at_start: Vec<ShackThread>,
     /// The listener's address; none, a free port of the loopback.
@@ -2192,6 +2198,7 @@ impl Start {
             program_directory,
             file_moves: FileMoves::Made,
             lock_file: folder.join("shack.lock"),
+            first_callsign: CALLSIGN.into(),
             hold_at_start: Vec::new(),
             web_bind: None,
             tls: None,
@@ -2400,6 +2407,7 @@ impl TestProgram {
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
             let pc_time = clock.clone();
             let storage_directory = directory.clone();
+            let first_callsign = start.first_callsign.clone();
             let (tls_cert, tls_key) = match start.tls.clone() {
                 Some((cert, key)) => (Some(cert), Some(key)),
                 None => (None, None),
@@ -2458,14 +2466,16 @@ impl TestProgram {
                 settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
                 settings_storage: Arc::new(move |ends| {
                     gate.pass();
-                    Box::new(TestStorage::new(
+                    let mut storage = TestStorage::new(
                         storage_directory.clone(),
                         ends,
                         hold.clone(),
                         ends_held.clone(),
                         counted.clone(),
                         Some(web_bind.clone()),
-                    ))
+                    );
+                    storage.first_callsign = first_callsign.clone();
+                    Box::new(storage)
                 }),
                 pc_audio: Arc::new(|answers| Box::new(PcAudio(answers))),
                 most_wanted_list: Arc::new(|answers| Box::new(NoDownload(answers))),
