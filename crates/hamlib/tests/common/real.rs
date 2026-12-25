@@ -4,30 +4,30 @@
 //! **On the simulator** nothing is set in the environment; the port is COM4, and the suite
 //! hamlib-simulator runs as its `run:` says.
 //!
-//! **On the real IC-7300**, only while the principal is present and nobody else operates the radio
-//! (the official WSJT-X beside it with Rig=None does not count), and with the reservation
-//! IC-7300 held by the run:
+//! **On the real IC-7300**, only while nobody else operates the radio (the official WSJT-X beside
+//! it with Rig=None does not count), and with the reservation IC-7300 held by the run. No test
+//! makes a QSO or calls CQ:
 //! - the radio on, at its USB port COM3 with the USB Audio CODEC; CI-V address 94, at the rate
 //!   `WSJT_RUST_TEST_RADIO_BAUD` gives (115200 when unset; the principal's IC-7300 answers at
 //!   9600); USB SEND and USB Keying (CW and RTTY) OFF, so that a port opened does not key it; a
 //!   dummy load or an antenna with an SWR near 1 on it;
 //! - its USB MOD input taken from USB in the data mode, for the level finding;
-//! - no simulator and no virtual cable: the tests that need them skip with a line `SKIPPED`.
+//! - no simulator: the tests that need one skip with a line `SKIPPED`.
 //!
-//! The command, from the worktree, in PowerShell (`WSJT_RUST_TEST_IC7300_PLAY` is the id of the
-//! CODEC's render AudioEndpoint, "Speakers", as for TC-005-008 of crates/shack):
+//! The tests of the product's Windows sound run there alone, in the suite hamlib-ic7300. The
+//! command for the others, from the worktree, in PowerShell:
 //!
 //! ```text
 //! $env:WSJT_RUST_TEST_RADIO_PORT = 'COM3'
 //! $env:WSJT_RUST_TEST_RADIO_BAUD = '9600'
-//! $env:WSJT_RUST_TEST_IC7300_PLAY = '{0.0.0.00000000}.{6af6d44e-2898-4a56-b799-1f1ecdcc6631}'
-//! python $HARNESS_PATH/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wsjt-rust-hamlib -- --ignored --show-output --test-threads=1
+//! python $HARNESS_PATH/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wsjt-rust-hamlib --test tc_009_019_exchanges --test tc_044_025_ports_read --test tc_044_028_level_found -- --ignored --show-output --test-threads=1
 //! ```
 //!
 //! On the real radio a test that keys does so only after RF POWER (CI-V `14 0A`) is `0003` by
-//! read-back, and only on 10, 15, 20 or 40 m; every test that opens it sets back the dial, the
-//! mode, the data mode, split, VOX and RF POWER it found, also when it fails (`civ::kept` and
-//! `civ::keying`). A setting that could not be set back is named in a line `SAFETY:`.
+//! read-back, or `0012` (5 %) in windows_output.rs, and only on 10, 15, 20 or 40 m; every test that
+//! opens it sets back the dial, the mode, the data mode, split, VOX and RF POWER it found, also
+//! when it fails (`civ::kept` and `civ::keying`). A setting that could not be set back is named in
+//! a line `SAFETY:`.
 
 #![allow(
     dead_code,
@@ -45,8 +45,6 @@ pub const PORT_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_PORT";
 pub const BAUD_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_BAUD";
 /// The CI-V rate where `BAUD_VARIABLE` is unset: the simulator's.
 pub const DEFAULT_BAUD: i64 = 115_200;
-/// The name of the one that gives the id of the real radio's render AudioEndpoint.
-pub const PLAY_VARIABLE: &str = "WSJT_RUST_TEST_IC7300_PLAY";
 
 /// The lowest and the highest dial in Hz of 40, 20, 15 and 10 m, the bands a test may key on.
 pub const BANDS_HZ: [(f64, f64); 4] = [
@@ -84,12 +82,6 @@ pub fn keying_allowed_at(hz: f64) -> bool {
     BANDS_HZ
         .iter()
         .any(|(low, high)| (*low..=*high).contains(&hz))
-}
-
-/// The id of the real radio's render AudioEndpoint.
-#[track_caller]
-pub fn play_endpoint() -> String {
-    std::env::var(PLAY_VARIABLE).unwrap_or_else(|_| panic!("inconclusive: {PLAY_VARIABLE} unset"))
 }
 
 /// True where the test cannot run on the real radio, for the reason given, with a line on the

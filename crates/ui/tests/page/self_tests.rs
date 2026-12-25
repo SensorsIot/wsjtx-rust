@@ -6,7 +6,7 @@ use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use wsjt_rust_ranking::band_picture::{MessageFamily, PayloadFields};
@@ -15,11 +15,13 @@ use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{
-    member, remove, remove_aborted, string, wait_until, Browser, Missing, OwnDirectory, AT_ONCE,
-    HANGS, HELPER,
+    member, object, remove, remove_aborted, string, test_name, wait_until, waiting, Browser,
+    Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
-use crate::page::{layout, model_integer, page_constant, values_message, Opening, Page};
+use crate::page::{
+    layout, model_integer, page_constant, shack_at, state_of, values_message, Opening, Page,
+};
 use crate::server::test_index;
 
 #[test]
@@ -406,6 +408,7 @@ fn child(test: &str, temporary: &OwnDirectory) -> Command {
             "--test-threads=1",
         ])
         .env(CHILD, "1")
+        .env_remove(ORDER)
         .env("TEMP", &temporary.0)
         .env("TMP", &temporary.0)
         .stdin(Stdio::null());
@@ -414,7 +417,12 @@ fn child(test: &str, temporary: &OwnDirectory) -> Command {
 
 /// Runs this child to its end and gives its output; `result` is what libtest counts.
 fn child_ends(test: &str, temporary: &OwnDirectory, result: &str) -> String {
-    let output = child(test, temporary).output().expect("the child runs");
+    ends(child(test, temporary), test, result)
+}
+
+/// Runs this child of this test to its end.
+fn ends(mut child: Command, test: &str, result: &str) -> String {
+    let output = child.output().expect("the child runs");
     let told = format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -901,18 +909,117 @@ fn edge_is_killed_in_a_child_process() {
 
     // Edge goes while a context is made: once, and also the second time.
     let mut kills = 0;
-    let mut browser = Browser::made(800, 600, |edge| {
-        kills += 1;
-        if kills == 1 {
-            edge.crash();
+    let mut browser = Browser::made(800, 600, |making| {
+        if let Making::Context(edge) = making {
+            kills += 1;
+            if kills == 1 {
+                edge.crash();
+            }
         }
     });
     assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
     drop(browser);
     assert_eq!(kills, 2, "all is made once more");
-    let message = failure_of(|| Browser::made(800, 600, |edge| edge.crash()));
+    let message = failure_of(|| {
+        Browser::made(800, 600, |making| {
+            if let Making::Context(edge) = making {
+                edge.crash();
+            }
+        })
+    });
     assert!(message.starts_with(HELPER), "{message}");
     drop(next_test());
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of a_render_process_that_ends_is_told_at_once"]
+fn a_render_process_ends_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let server = crate::server::Server::start();
+    for (how, cause) in [
+        (TabEnd::Crash, "the tab's render process has crashed"),
+        (TabEnd::Exit, "the tab is detached: Render process gone."),
+    ] {
+        println!("{how:?}: once while the context is made");
+        let mut tabs = 0;
+        let mut browser = Browser::made(800, 600, |making| {
+            if let Making::Tab(browser) = making {
+                tabs += 1;
+                if tabs == 1 {
+                    browser.end_tab(how);
+                }
+            }
+        });
+        assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
+        assert_eq!(tabs, 2, "all is made once more");
+        drop(browser);
+
+        println!("{how:?}: each time while the context is made");
+        let mut tabs = 0;
+        let message = failure_of(|| {
+            Browser::made(800, 600, |making| {
+                if let Making::Tab(browser) = making {
+                    tabs += 1;
+                    browser.end_tab(how);
+                }
+            })
+        });
+        assert!(message.starts_with(HELPER), "{message}");
+        assert!(message.contains(cause), "{message}");
+        assert_eq!(tabs, 2, "once more and no further");
+
+        println!("{how:?}: after Edge was killed while the same context was made");
+        let (mut contexts, mut tabs) = (0, 0);
+        let mut browser = Browser::made(800, 600, |making| match making {
+            Making::Context(edge) => {
+                contexts += 1;
+                if contexts == 1 {
+                    edge.crash();
+                }
+            }
+            Making::Tab(browser) => {
+                tabs += 1;
+                if tabs == 1 {
+                    browser.end_tab(how);
+                }
+            }
+        });
+        assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
+        assert_eq!((contexts, tabs), (3, 2), "each has its own attempt");
+        drop(browser);
+
+        println!("{how:?}: once a page is open");
+        let mut browser = Browser::start(&server.url(), 800, 600);
+        browser.end_tab(how);
+        let script = "new Promise(() => {})";
+        let answer = failure_of(|| browser.eval(script));
+        let event = failure_of(|| browser.wait_event("an event of the tab", |_| false));
+        for (message, what) in [(answer, script), (event, "an event of the tab")] {
+            assert!(message.starts_with(HELPER), "{message}");
+            assert!(message.contains(what), "{message}");
+            assert!(message.contains(cause), "{message}");
+        }
+        // Edge itself goes on, and the context is removed.
+        let context = browser.context().to_owned();
+        assert_eq!(browser.contexts(), [context]);
+        drop(browser);
+        let mut next = Browser::blank(800, 600);
+        assert_eq!(next.contexts(), [next.context()]);
+    }
+}
+
+/// A wait for a tab whose render process has ended fails with that cause, whether the browser tells
+/// a crash or detaches the tab. While the context is made, all is made once more, also where Edge
+/// was killed before; an open page is not opened again. Nothing is left.
+#[test]
+fn a_render_process_that_ends_is_told_at_once() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "a_render_process_ends_in_a_child_process";
+    child_ends(test, &temporary, "1 passed");
+    assert_nothing_left(&temporary);
 }
 
 /// A test whose Edge is killed fails as the helper; the next one passes with a new Edge, also where
@@ -957,10 +1064,421 @@ fn after_edge_hangs_the_next_test_has_a_new_one() {
     assert_nothing_left(&temporary);
 }
 
+/// The opening with the base values.
+fn base() -> Opening {
+    Opening::new(shack_base(), station_base(StationLetter::A))
+}
+
+/// Leaves each kind of state that a test can leave in its page.
+fn leave_everything(page: &mut Page) {
+    // An open overlay, and in it a typed change, by which the browser asks before the page is left.
+    page.click(&shack_at("[data-control=\"settings\"]"));
+    page.fill(&shack_at("[data-setting=\"callsign\"]"), "HB9X");
+    // Records, a scripted answer, one that is held, a timer, the clock, the fakes' own settings.
+    page.eval(
+        "(() => { const f = __wsjtRust; f.answer('choose_band', { hold: true }); \
+         f.window.fetch('/stations/A/choose_band', { method: 'POST', body: '{}' }); \
+         f.answer('halt_qso', { status: 409, body: {} }); f.window.setInterval(() => {}, 1000); \
+         f.clock.advance(5); f.radioList = { v: 2 }; f.refuseWindows = false; \
+         f.browser.openWindow('B', null); f.refuseWindows = true; f.closesLate = true; })()",
+    );
+    // A second socket, a listener, a variable, an override, storage, an address, the name.
+    page.eval(
+        "(() => { new __wsjtRust.window.WebSocket('ws://x/ws', 'left'); \
+         window.addEventListener('keyup', () => {}); window.leftVariable = 1; \
+         Object.defineProperty(document, 'hidden', { value: true, configurable: true }); \
+         localStorage.setItem('left', 'local'); sessionStorage.setItem('left', 'session'); \
+         document.cookie = 'left=cookie; path=/'; history.pushState(null, '', '/#left'); \
+         window.name = 'left'; window.open('', 'opened', 'popup,width=300,height=200'); \
+         window.setTimeout(() => { throw new Error('left'); }, 0); })()",
+    );
+    // A page that is scrolled, in a window of another size.
+    page.browser.page(
+        "Emulation.setDeviceMetricsOverride",
+        object(vec![
+            ("width", Json::Number("640".into())),
+            ("height", Json::Number("480".into())),
+            ("deviceScaleFactor", Json::Number("2".into())),
+            ("mobile", Json::Bool(false)),
+        ]),
+    );
+    page.eval(
+        "(() => { const e = document.createElement('div'); e.style.height = '5000px'; \
+         document.body.style.overflow = 'visible'; document.documentElement.style.overflow = 'auto'; \
+         document.documentElement.style.height = 'auto'; document.body.style.height = 'auto'; \
+         document.body.append(e); window.scrollTo(0, 100); })()",
+    );
+    // The touch emulation, the pointer on a control, a button and a key held.
+    page.double_tap(&shack_at("[data-setting=\"callsign\"]"));
+    let point = |kind: &str| {
+        vec![
+            ("type", string(kind)),
+            ("x", Json::Number("200".into())),
+            ("y", Json::Number("200".into())),
+        ]
+    };
+    let browser = &mut page.browser;
+    browser.page("Input.dispatchMouseEvent", object(point("mouseMoved")));
+    let mut pressed = point("mousePressed");
+    pressed.push(("button", string("left")));
+    pressed.push(("clickCount", Json::Number("1".into())));
+    browser.page("Input.dispatchMouseEvent", object(pressed));
+    let key = vec![("type", string("rawKeyDown")), ("key", string("Shift"))];
+    browser.page("Input.dispatchKeyEvent", object(key));
+    browser.limit = HANGS / 2;
+    // The button took the focus.
+    page.eval("document.querySelector('[data-setting=\"callsign\"]').focus()");
+    page.settle();
+}
+
+/// The names of the members of a state that the other has otherwise.
+fn otherwise(state: &Json, other: &Json) -> Vec<String> {
+    let Json::Object(members) = state else {
+        panic!("a state: {}", state.text());
+    };
+    members
+        .iter()
+        .filter(|(name, value)| member(other, name) != Some(value))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+/// Every name of the state of a page but `question`: one that is open leaves no other to be read.
+const LEFT: &[&str] = &[
+    "held",
+    "pointer",
+    "windows",
+    "cookies",
+    "uncaught",
+    "limit",
+    "address",
+    "history",
+    "window_name",
+    "document",
+    "typed",
+    "focus",
+    "frames",
+    "variables",
+    "listeners",
+    "local_storage",
+    "session_storage",
+    "size",
+    "scroll",
+    "touch",
+    "hovered",
+    "records",
+    "clock",
+    "answers",
+    "held_answers",
+    "fakes",
+];
+
+/// The state of a page.
+fn state(page: &mut Page) -> Json {
+    state_of(&mut page.browser).unwrap_or_else(|failure| panic!("{}", failure.message))
+}
+
+/// The child of the test below. What the next test shall find is that of a context of its own.
+#[test]
+#[ignore = "the child process of the_next_test_finds_the_page_as_at_first"]
+fn a_page_is_handed_on_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let mut own = Page::open_own(base().sized(1000, 700));
+    if let Err(failure) = own.browser.forget_history() {
+        panic!("{}", failure.message);
+    }
+    let fresh = state(&mut own);
+    drop(own);
+
+    let mut page = Page::open(base());
+    let context = page.browser.context().to_owned();
+    let opened = state(&mut page);
+    leave_everything(&mut page);
+    let left = otherwise(&state(&mut page), &opened);
+    for name in LEFT {
+        assert!(left.iter().any(|one| one == name), "{name} in {left:?}");
+    }
+    drop(page);
+
+    // Twice: also after a question of the browser that is still open.
+    for asks in [true, false] {
+        let mut next = Page::open(base().sized(1000, 700));
+        assert_eq!(next.browser.context(), context, "the same page");
+        let found = state(&mut next);
+        let other = otherwise(&found, &fresh);
+        assert!(other.is_empty(), "{other:?}: {}", found.text());
+        assert_eq!(next.browser.limit, HANGS);
+        assert_eq!(next.uncaught(), Vec::<String>::new());
+        if asks {
+            next.eval("window.setTimeout(() => window.confirm('left'), 0); true");
+            next.browser.wait_event("the question", |event| {
+                member(event, "method") == Some(&string("Page.javascriptDialogOpening"))
+            });
+        }
+    }
+}
+
+/// One test leaves each kind of state; the next test on the same page finds it as a page opened anew.
+#[test]
+fn the_next_test_finds_the_page_as_at_first() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "a_page_is_handed_on_in_a_child_process";
+    let told = child_ends(test, &temporary, "1 passed");
+    assert!(!told.contains(HELPER), "a clean-up failed:\n{told}");
+    assert_nothing_left(&temporary);
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of what_a_test_leaves_in_its_page_fails_it"]
+fn a_page_is_not_restored_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let mut page = Page::open(base());
+    let context = page.browser.context().to_owned();
+    leave_everything(&mut page);
+    page.is_restored = false;
+    let message = failure_of(|| drop(page));
+    assert!(message.starts_with(HELPER), "{message}");
+    assert!(message.contains(&test_name()), "{message}");
+    for name in LEFT {
+        assert!(
+            message.contains(&format!("\n{name}: ")),
+            "{name}: {message}"
+        );
+    }
+
+    let mut next = Page::open(base());
+    assert_ne!(
+        next.browser.context(),
+        context,
+        "that page is not used again"
+    );
+    let own = next.browser.context().to_owned();
+    assert_eq!(next.browser.contexts(), [own], "it is removed");
+}
+
+/// Where the restoring is left out, the test that left something in its page fails as the helper, with
+/// its name and all it left, and its page is removed.
+#[test]
+fn what_a_test_leaves_in_its_page_fails_it() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "a_page_is_not_restored_in_a_child_process";
+    child_ends(test, &temporary, "1 passed");
+    assert_nothing_left(&temporary);
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of the_page_of_a_failed_test_is_not_used_again"]
+fn a_test_with_a_shared_page_fails_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let (tell, told) = mpsc::channel();
+    let test = std::thread::spawn(move || {
+        let page = Page::open(base());
+        let context = page.browser.context().to_owned();
+        tell.send(context).expect("the context is told");
+        panic!("the test fails");
+    });
+    let failed = told.recv().expect("the page opened");
+    assert!(test.join().is_err(), "the test failed");
+    let mut next = Page::open(base());
+    let context = next.browser.context().to_owned();
+    assert_ne!(context, failed, "another page");
+    assert_eq!(
+        next.browser.contexts(),
+        [context],
+        "the failed one's is removed"
+    );
+}
+
+/// The page of a failed test tells what it shows, is removed and is used by no other test.
+#[test]
+fn the_page_of_a_failed_test_is_not_used_again() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "a_test_with_a_shared_page_fails_in_a_child_process";
+    let told = child_ends(test, &temporary, "1 passed");
+    assert!(told.contains("the page at the failure: "), "{told}");
+    assert!(!told.contains(HELPER), "a clean-up failed:\n{told}");
+    assert_nothing_left(&temporary);
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of a_page_of_its_own_waits_for_no_idle_one"]
+fn idle_pages_fill_all_places_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let mut pages: Vec<_> = (0..AT_ONCE).map(|_| Page::open(base())).collect();
+    let all = pages[0].browser.contexts();
+    assert_eq!(all.len(), AT_ONCE);
+    drop(pages);
+
+    let started = Instant::now();
+    let mut own = Page::open_own(base());
+    assert!(started.elapsed() < HANGS, "it waits for no idle page");
+    let context = own.browser.context().to_owned();
+    assert!(!all.contains(&context), "a context of its own");
+    let open = own.browser.contexts();
+    assert_eq!(open.len(), AT_ONCE, "one idle page is closed for it");
+    drop(own);
+
+    // The idle ones are still used, and the test's own is removed.
+    pages = (0..AT_ONCE - 1).map(|_| Page::open(base())).collect();
+    let open = pages[0].browser.contexts();
+    assert_eq!(open.len(), AT_ONCE - 1);
+    assert!(
+        open.iter().all(|one| all.contains(one)),
+        "{open:?}, {all:?}"
+    );
+}
+
+/// A test that needs a page of its own gets one while idle pages fill all AT_ONCE places.
+#[test]
+fn a_page_of_its_own_waits_for_no_idle_one() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "idle_pages_fill_all_places_in_a_child_process";
+    let told = child_ends(test, &temporary, "1 passed");
+    assert!(!told.contains(HELPER), "a clean-up failed:\n{told}");
+    assert_nothing_left(&temporary);
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of idle_pages_go_with_their_edge"]
+fn edge_goes_with_idle_pages_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let page = Page::open(base());
+    let ended = page.browser.profile().to_path_buf();
+    let edge = page.browser.edge();
+    drop(page);
+    edge.crash();
+    drop(edge);
+    let mut page = Page::open(base());
+    let hanging = page.browser.profile().to_path_buf();
+    assert_ne!(hanging, ended, "a new Edge");
+    assert!(!ended.exists(), "the folder of the ended Edge is gone");
+
+    // One page is idle while another test finds that Edge hangs.
+    drop(Page::open(base()));
+    let test = std::thread::spawn(move || {
+        page.browser.edge().hang();
+        page.browser.limit = Duration::from_secs(2);
+        page.eval("1 + 1");
+    });
+    assert!(
+        test.join().is_err(),
+        "the test on the Edge that hangs fails"
+    );
+    let started = Instant::now();
+    let next = Page::open(base());
+    assert!(started.elapsed() < HANGS, "it waits for no Edge that hangs");
+    assert_ne!(next.browser.profile(), hanging, "a new Edge");
+    assert!(!hanging.exists(), "the Edge that hangs is gone");
+}
+
+/// An Edge that ended or hangs takes its idle pages with it, and the next test gets a new one.
+#[test]
+fn idle_pages_go_with_their_edge() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "edge_goes_with_idle_pages_in_a_child_process";
+    child_ends(test, &temporary, "1 passed");
+    assert_nothing_left(&temporary);
+}
+
+/// The child of the test below. The end of the tab beside ends every render process of the Edge.
+#[test]
+#[ignore = "the child process of an_idle_page_whose_tab_ended_fails_no_test"]
+fn the_tab_of_an_idle_page_ends_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let mut beside = Browser::blank(800, 600);
+    let page = Page::open(base());
+    let idle = page.browser.context().to_owned();
+    drop(page);
+    assert!(beside.contexts().contains(&idle), "it is idle");
+    beside.end_tab(TabEnd::Exit);
+
+    let mut next = Page::open(base());
+    let context = next.browser.context().to_owned();
+    assert_ne!(context, idle, "another page");
+    assert_eq!(next.browser.profile(), beside.profile(), "the same Edge");
+    let open = next.browser.contexts();
+    assert_eq!(open.len(), 2, "{open:?}");
+    assert!(!open.contains(&idle), "the one whose tab ended is removed");
+}
+
+/// Where the render process of an idle page ends, that page is removed and the next test gets another.
+#[test]
+fn an_idle_page_whose_tab_ended_fails_no_test() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "the_tab_of_an_idle_page_ends_in_a_child_process";
+    let told = child_ends(test, &temporary, "1 passed");
+    assert!(!told.contains(HELPER), "a clean-up failed:\n{told}");
+    assert_nothing_left(&temporary);
+}
+
+/// The child of the test below. All turns are held until every test waits.
+#[test]
+#[ignore = "the child process of the_reversed_order_goes_by_the_tests_names"]
+fn tests_wait_in_the_reversed_order_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let mut held: Vec<_> = (0..AT_ONCE).map(|_| Browser::blank(800, 600)).collect();
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let tests = ["b", "c", "a"].map(|name| {
+        let order = order.clone();
+        std::thread::Builder::new()
+            .name(name.into())
+            .spawn(move || {
+                let _page = Page::open(base());
+                order.lock().expect("the order").push(test_name());
+            })
+            .expect("a test")
+    });
+    wait_until(
+        "every test",
+        HANGS,
+        Duration::from_millis(20),
+        || match waiting() {
+            3 => Ok(()),
+            count => Err(Missing::Yet(format!("{count} wait"))),
+        },
+    )
+    .unwrap_or_else(|message| panic!("{message}"));
+    held.pop();
+    for test in tests {
+        test.join().expect("the test passes");
+    }
+    assert_eq!(*order.lock().expect("the order"), ["c", "b", "a"]);
+}
+
+/// The variable ORDER hands the pages out in the reversed order of the names of the tests that wait.
+#[test]
+fn the_reversed_order_goes_by_the_tests_names() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "tests_wait_in_the_reversed_order_in_a_child_process";
+    let mut child = child(test, &temporary);
+    child.env(ORDER, "reversed");
+    let told = ends(child, test, "1 passed");
+    assert!(!told.contains(HELPER), "a clean-up failed:\n{told}");
+    assert_nothing_left(&temporary);
+}
+
 /// The page opens with the base values; a self-test of the opening, no VerificationCase.
 #[test]
 fn the_page_opens_with_the_base_values() {
-    let mut page = Page::open(Opening::new(shack_base(), station_base(StationLetter::A)));
+    let mut page = Page::open_own(base());
     assert_eq!(
         page.eval("__wsjtRust.records.sockets.length"),
         Json::Number("1".into())

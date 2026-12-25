@@ -1,4 +1,5 @@
 use super::*;
+use wsjt_rust_receive::FreeSlot;
 
 fn slot(tx_offset_hz: i64, level_db: i32, decoded: bool) -> FreeSlotGridOffset {
     FreeSlotGridOffset {
@@ -104,6 +105,31 @@ fn a_move_leaves_the_place_it_has_or_is_none() {
         Some((1550, Some(4)))
     );
     assert_eq!(choice(slots, 1500.0, &[1550], ChoicePurpose::ForMove), None);
+}
+
+#[test]
+fn a_free_slot_holds_the_whole_signal() {
+    let free = |lo_hz, hi_hz| FreeSlot { lo_hz, hi_hz };
+    let choice = |slots: Vec<FreeSlot>| {
+        let status = FreeSlotStatus {
+            slots,
+            grid_offsets: vec![
+                slot(690, -9, false),
+                slot(700, 0, false),
+                slot(720, -9, false),
+                slot(750, 1, false),
+                slot(760, -9, false),
+            ],
+        };
+        let purpose = ChoicePurpose::ForFreeSlot;
+        tx_offset_choice(Some(&status), OperatingMode::Ft8, 1500.0, &[], purpose)
+            .map(|choice| (choice.tx_offset_hz, choice.level_db))
+    };
+    // The signal at 720 Hz lies in the two touching slots together and in neither alone.
+    let touching = vec![free(700, 750), free(750, 800)];
+    assert_eq!(choice(touching), Some((700, Some(0))));
+    assert_eq!(choice(vec![free(700, 800)]), Some((720, Some(-9))));
+    assert_eq!(choice(vec![free(701, 749)]), None);
 }
 
 #[test]

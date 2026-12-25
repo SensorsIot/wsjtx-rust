@@ -10,8 +10,8 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
-pub mod cables;
 pub mod civ;
+pub mod heard;
 pub mod real;
 #[path = "../../../radiocontroller/tests/common/mod.rs"]
 pub mod shack;
@@ -37,7 +37,7 @@ pub fn tester(does: &str) {
     let _ = writeln!(stderr(), "TESTER: {does}");
 }
 
-/// What the tester does, or the principal at the real radio, when the radio does not answer.
+/// What the tester does when the radio does not answer.
 pub fn wake_the_radio() {
     if real::on_the_real_radio() {
         let (port, baud) = (real::port(), real::baud());
@@ -185,12 +185,10 @@ impl HamlibSeam for Watched {
     }
 }
 
-/// The RF POWER `0003` of the real IC-7300 as the part of the full power Hamlib sets.
-const LOWEST_POWER: f64 = 3.0 / 255.0;
-
 /// On the real radio no exchange reaches Hamlib that could break its SafetyLimit: a key only
-/// under `civ::keying`, a dial only on 10, 15, 20 or 40 m, RF POWER `0003` at the most. The test
-/// fails at such an exchange; `civ::Kept` then sets the radio back.
+/// under `civ::keying`, a dial only on 10, 15, 20 or 40 m, RF POWER `0003` at the most, `0012`
+/// under `civ::keying_for_the_sound`. The test fails at such an exchange; `civ::Kept` then sets
+/// the radio back.
 #[track_caller]
 fn within_the_safety_limit(exchange: &HamlibExchange) {
     match exchange {
@@ -201,7 +199,8 @@ fn within_the_safety_limit(exchange: &HamlibExchange) {
             assert!(real::keying_allowed_at(*hz), "SAFETY: a dial of {hz} Hz");
         }
         HamlibExchange::SetOutputPower(part) => {
-            assert!(*part <= LOWEST_POWER + 1e-6, "SAFETY: RF POWER {part}");
+            let highest = civ::highest_power();
+            assert!(*part <= highest + 1e-6, "SAFETY: RF POWER {part}");
         }
         // VOX keys the radio at any audio.
         HamlibExchange::SetVox(on) => assert!(!on, "SAFETY: VOX on"),

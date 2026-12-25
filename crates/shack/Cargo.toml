@@ -13,6 +13,11 @@ workspace = true
 name = "wsjt-rust"
 path = "src/main.rs"
 
+# The program that the test target `install` has installed; without that test it ends at once.
+[[test]]
+name = "installed_program"
+harness = false
+
 [dependencies]
 # The parts the shack is made of; from the settings also the JSON of the links.
 wsjt-rust-auto = { path = "../auto" }
@@ -39,14 +44,16 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 # The send buffer of a socket, and a bind that does not listen, which std does not have.
 socket2 = "0.6"
 
-# The end of the PC's session comes only by a window's messages, which std does not give
-# ('CL-005-09').
+# The end of the PC's session comes only by a window's messages ('CL-005-09'), and only a call of
+# Windows reports whether the default browser opened ('CL-103-01'); std gives neither.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
     "Win32_System_Shutdown",
     "Win32_System_Threading",
     "Win32_UI_Shell",

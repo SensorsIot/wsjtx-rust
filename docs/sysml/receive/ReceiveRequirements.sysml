@@ -537,9 +537,9 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-065-01'> 'The FreeSlots' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* While the station is active, receive MUST give Auto and the waterfall the free slots
-             as each build finds them, with or without a QSO, and give them again from the first
-             build after it was not ready (freeSlotStatus).
+        doc /* While the station is active, receive MUST give Auto, the QSO and the waterfall the
+             free slots as each build finds them, with or without a QSO, and give them again from
+             the first build after it was not ready (freeSlotStatus).
              The free slots are the offsets of the grid (FreeSlotLimits::stepHz) within the
              FreeSlotRange of the OperatingMode, from its low offset, whose level is at most
              FreeSlotLimits::highestFreeLevelDb and whose signal overlaps no decoded station of a

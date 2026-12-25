@@ -1,6 +1,7 @@
 //! What the tests of the VerificationCases of WsjtRustShack share. fakes.rs tests every helper and
 //! TestFake of it.
 //!
+//! - `band_sound`: the sound of the FT-8 Band Simulator at the seams of `program`, over a socket.
 //! - `gzip`: a reader of gzip of the tests' own.
 //! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
@@ -14,6 +15,7 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
+pub mod band_sound;
 pub mod gzip;
 /// The JSON reader of the settings' tests, so that the product's JSON is judged by another, and
 /// the record of an unfinished change of the settings, as those tests write it.

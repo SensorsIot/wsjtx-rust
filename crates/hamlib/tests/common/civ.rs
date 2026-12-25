@@ -11,7 +11,9 @@ use std::fs::{File, OpenOptions};
 use std::io::{stderr, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::panic::Location;
+use std::path::Path;
+use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
 use super::real::{keying_allowed_at, on_the_real_radio, port};
@@ -27,7 +29,12 @@ const SET_DIAL: u8 = 0x05;
 const TRANSMITTING: &[u8] = &[0x1C, 0x00];
 const RF_POWER: &[u8] = &[0x14, 0x0A];
 /// RF POWER `0003`, the most a test keys the real radio at.
-const LOWEST_POWER: [u8; 2] = [0x00, 0x03];
+const LOWEST_POWER: u8 = 3;
+/// RF POWER `0012`, 5 % of the control, for the tests of SOUND_TESTS alone: the lowest at which
+/// the radio's Po tells a tone from silence.
+const SOUND_POWER: u8 = 12;
+/// The file of the tests that key the real radio to hear Windows' sound in its Po.
+const SOUND_TESTS: &str = "windows_output.rs";
 /// The dial the real radio is set to before a key where it is outside the bands allowed.
 const KEYING_DIAL_HZ: u64 = 14_074_000;
 /// The longest wait for one byte, and for a command to go out.
@@ -72,6 +79,24 @@ fn try_open_port() -> std::io::Result<File> {
     let options = &mut OpenOptions::new();
     let options = options.read(true).write(true).share_mode(0);
     options.open(format!(r"\\.\{}", port()))
+}
+
+/// For a test of the real IC-7300 alone, before anything else: without the radio, with it off, its
+/// port held by another program or somebody transmitting, the TestRun can judge nothing.
+#[track_caller]
+pub fn the_real_radio_is_there_and_receives() {
+    assert!(
+        on_the_real_radio(),
+        "inconclusive: needs the real IC-7300; {} is unset",
+        super::real::PORT_VARIABLE
+    );
+    if let Err(e) = try_open_port() {
+        panic!("inconclusive: {} is not there or not free: {e}", port());
+    }
+    match within(&mut open_port(), TRANSMITTING, SET_BACK_MS) {
+        Ok(on) => assert_eq!(on, [0], "inconclusive: the radio transmits before the test"),
+        Err(e) => panic!("inconclusive: {e}"),
+    }
 }
 
 /// The dial frequency in Hz.
@@ -174,11 +199,22 @@ fn from_bcd(bytes: &[u8]) -> f64 {
 // ---------------------------------------------------------------------------------------------
 // The SafetyLimit of the real IC-7300.
 
-/// Whether a test may key the real radio now: between `keying` and the end of its guard.
-static KEYING_ARMED: AtomicBool = AtomicBool::new(false);
+/// The RF POWER a test may key the real radio at now, between `keying` and the end of its guard;
+/// 0 outside them, where no key is allowed.
+static KEYING_AT: AtomicU8 = AtomicU8::new(0);
 
 pub fn keying_armed() -> bool {
-    KEYING_ARMED.load(SeqCst)
+    KEYING_AT.load(SeqCst) > 0
+}
+
+/// The highest RF POWER the product may set now, as the part of the full power Hamlib sets.
+pub fn highest_power() -> f64 {
+    f64::from(KEYING_AT.load(SeqCst).max(LOWEST_POWER)) / 255.0
+}
+
+/// The data of RF POWER: four digits.
+fn power_digits(power: u8) -> [u8; 2] {
+    [power / 100, power / 10 % 10 * 16 + power % 10]
 }
 
 /// What a test may change on the real radio and sets back: the command that reads it and the one
@@ -215,6 +251,23 @@ pub fn kept() -> Kept {
 /// through to Hamlib.
 #[track_caller]
 pub fn keying() -> Kept {
+    keying_at(LOWEST_POWER)
+}
+
+/// `keying` with RF POWER `0012`, for the tests in SOUND_TESTS and refused to any other.
+#[track_caller]
+pub fn keying_for_the_sound() -> Kept {
+    let caller = Path::new(Location::caller().file());
+    assert!(
+        caller.file_name().is_some_and(|name| name == SOUND_TESTS),
+        "SAFETY: RF POWER 0012 is for {SOUND_TESTS} alone, not for {}",
+        caller.display()
+    );
+    keying_at(SOUND_POWER)
+}
+
+#[track_caller]
+fn keying_at(power: u8) -> Kept {
     let kept = kept();
     if on_the_real_radio() {
         if !keying_allowed_at(dial_hz()) {
@@ -225,11 +278,12 @@ pub fn keying() -> Kept {
             keying_allowed_at(dial),
             "a dial a key is allowed at: {dial} Hz"
         );
-        if ask(RF_POWER) != LOWEST_POWER {
-            ask(&[RF_POWER, &LOWEST_POWER].concat());
+        let digits = power_digits(power);
+        if ask(RF_POWER) != digits {
+            ask(&[RF_POWER, &digits].concat());
         }
-        assert_eq!(ask(RF_POWER), LOWEST_POWER, "RF POWER 0003 read back");
-        KEYING_ARMED.store(true, SeqCst);
+        assert_eq!(ask(RF_POWER), digits, "RF POWER {power:04} read back");
+        KEYING_AT.store(power, SeqCst);
     }
     kept
 }
@@ -279,7 +333,7 @@ impl Kept {
 
 impl Drop for Kept {
     fn drop(&mut self) {
-        KEYING_ARMED.store(false, SeqCst);
+        KEYING_AT.store(0, SeqCst);
         if self.found.is_empty() {
             return;
         }
@@ -294,6 +348,17 @@ impl Drop for Kept {
             panic!("{said}");
         }
     }
+}
+
+/// The own test of the limits: `0003` for every test, and `0012` refused to this file's callers.
+pub fn the_higher_power_is_for_its_own_tests_alone() {
+    assert_eq!(power_digits(LOWEST_POWER), [0x00, 0x03]);
+    assert_eq!(power_digits(SOUND_POWER), [0x00, 0x12]);
+    assert_eq!(highest_power(), 3.0 / 255.0);
+    assert!(!keying_armed());
+    let refused = std::panic::catch_unwind(keying_for_the_sound);
+    assert!(refused.is_err(), "another file gets RF POWER 0012");
+    assert_eq!(highest_power(), 3.0 / 255.0);
 }
 
 /// The own test of the frames, with the dial at 14.074000 MHz.

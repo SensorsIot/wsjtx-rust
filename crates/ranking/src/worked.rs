@@ -40,8 +40,7 @@ pub(crate) enum Key {
     Prefix(String),
 }
 
-/// The worked set of a window. A text that many records share stands once, under its number, so that
-/// a log of tens of thousands of records is taken without holding the station up ('FR-034').
+/// The worked set of a window. A text that many records share stands once, under its number.
 #[derive(Debug, Default)]
 pub(crate) struct WorkedSet {
     keys: HashMap<Key, usize>,

@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
@@ -342,6 +343,9 @@ impl UdpLink for OperatingSystemLink {
     }
 }
 
+/// CREATE_NO_WINDOW of Windows' process creation flags ('CL-005-23').
+const NO_WINDOW: u32 = 0x0800_0000;
+
 /// TqslSeam on the PC's processes.
 pub struct OperatingSystemTqsl {
     _private: (),
@@ -371,6 +375,7 @@ impl TqslSeam for OperatingSystemTqsl {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
+            .creation_flags(NO_WINDOW)
             .spawn()?;
         Ok(Box::new(OperatingSystemTqslProcess {
             child,
