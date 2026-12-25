@@ -28,8 +28,8 @@ use wsjt_rust_settings::{
     CabrilloHeader, CatPlace, Contest, Continent, CountryFileSource, CountryFileStatus,
     DecodeDepth, DisplaySettings, Json, OperatingMode, OperatingStrategy, RadioChoice,
     RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure,
-    SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationUIPlace,
-    ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
+    SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation,
+    StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, ImportRefusalReason,
@@ -304,6 +304,11 @@ item!(LogQSO {
 choice!(SelectionEnd { ContestLeftOut });
 item!(MostWantedListDate { date });
 item!(RunDirectory { path, missing });
+choice!(SettingsQuestion {
+    None,
+    Open,
+    OtherDirectoryNamed
+});
 choice!(SavedPart {
     ShackSettings,
     OperatingStrategies,
@@ -838,7 +843,10 @@ item!(SettingsFailed { reason, detail });
 choice!(SettingsFailure {
     StorageUnavailable,
     DownloadFailed,
-    InvalidCountryFile
+    InvalidCountryFile,
+    SettingsNotCreated,
+    SettingsFound,
+    DirectoryNotFound
 });
 item!(CabrilloFile { text });
 item!(CabrilloRefused {});

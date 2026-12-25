@@ -115,7 +115,8 @@ fn the_operator_halts_a_qso_in_progress_and_nothing_of_it_is_sent_or_logged() {
 #[test]
 fn a_station_in_startup_takes_the_halt_at_once() {
     let folder = TestFolder::new();
-    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let program = TestProgram::start(&start);
     program.wait_in_service();
     program.run_until("station A there", |p| p.stations().contains(&A));
     assert!(!program.slice_live(A), "no radio named: in startup");
@@ -435,7 +436,7 @@ fn halted_in_startup_then_attached() -> (TestFolder, TestProgram) {
 #[test]
 fn the_operators_halt_in_the_shacks_startup_switches_auto_off() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     start.hold_at_start = vec![ShackThread::Log];
     let program = TestProgram::start(&start);
     program.name_radio();

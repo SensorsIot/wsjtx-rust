@@ -1,5 +1,5 @@
-//! TC-000-008 'A setting or a selection taking effect at a station', the run
-//! `change=wantedCallsign`, on the assembled program with TestFakes at the OutsideThings and the
+//! TC-000-008 'A setting or a selection taking effect at a station', the runs
+//! `change=wantedCallsign` and `change=createdAtStart`, on the assembled program with TestFakes at the OutsideThings and the
 //! test's clock.
 //!
 //! Two stations hear the same band: that both rank OTHER as wanted shows the change of one
@@ -8,11 +8,14 @@
 use wsjt_rust_ranking::RankingResultKind;
 use wsjt_rust_settings::OperatingMode::Ft8;
 use wsjt_rust_settings::StationLetter::{self, A, B};
-use wsjt_rust_settings::{CreateEntry, SettingsCollection, WantedEntry};
-use wsjt_rust_shack::UiChange;
+use wsjt_rust_settings::{CreateEntry, SettingsCollection, SettingsQuestion, WantedEntry};
+use wsjt_rust_shack::{socket_protocol, UiChange};
 use wsjt_rust_ui::{StationAct, StationItem};
 
-use crate::common::program::{taken, RadioSetup, Start, TestProgram, OTHER, OTHER_GRID, PERIOD_MS};
+use crate::common::program::{
+    kept_settings, taken, Happened, RadioSetup, Start, TestProgram, OTHER, OTHER_GRID, PERIOD_MS,
+};
+use crate::common::web::{self, Socket};
 use crate::common::{signal, TestFolder};
 
 /// The kind this message has in the station's last RankedList of the period that began then; none
@@ -56,6 +59,57 @@ fn cq_ranked_at_both(program: &TestProgram) -> [Option<RankingResultKind>; 2] {
         true
     });
     kinds
+}
+
+// Proves: TC-000-008-P
+// Factor: change=createdAtStart
+#[test]
+fn a_start_without_settings_asks_on_the_page_and_searches_a_radio_only_once_they_are_created() {
+    let of_the_radio = |h: &Happened| {
+        matches!(
+            h,
+            Happened::PortsRead
+                | Happened::Exchange(_)
+                | Happened::Flex(_)
+                | Happened::FlexSearch
+                | Happened::FlexAttempt
+        )
+    };
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Flex(2));
+    let mut program = TestProgram::start(&start);
+    let asked = program.wait_asking();
+    assert_eq!(Some(asked.as_str()), start.data_directory.to_str());
+    // What a page is given at its opening has the question.
+    let origin = program.program().origin().expect("the origin");
+    let address = origin.trim_start_matches("http://").to_owned();
+    let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
+    let page = Socket::open(&address, &opening).expect("the page's socket");
+    // The values of the ShackUI name no station.
+    let of_the_shack = |values: &String| !values.contains(r#""station":"#);
+    let values = std::iter::repeat_with(|| page.message_of("values").write())
+        .find(of_the_shack)
+        .expect("the values of the ShackUI");
+    let open = r#""settings_question":"open""#;
+    assert!(values.contains(open), "{values}");
+    program.run(2 * PERIOD_MS);
+    let all = program.record.all();
+    assert!(!all.iter().any(of_the_radio), "{all:?}");
+    assert!(kept_settings(&start.data_directory).is_none());
+
+    assert!(taken(&program.create_settings()));
+    program.wait_in_service();
+    assert!(kept_settings(&start.data_directory).is_some());
+    program.run_until("a radio searched", |p| {
+        p.record.first(of_the_radio).is_some()
+    });
+    program.name_radio();
+    program.wait_stations_active_after_asking();
+    program.close();
+
+    let next = TestProgram::start(&start);
+    next.wait_in_service();
+    assert_eq!(next.settings_question(), Some(SettingsQuestion::None));
 }
 
 // Proves: TC-000-008-P

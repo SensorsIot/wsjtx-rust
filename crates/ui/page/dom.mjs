@@ -274,13 +274,14 @@ export function openOverlay(layer, with_, content) {
   return handle;
 }
 
-/** Esc closes the open question, else the open overlay, and does nothing else ('CL-010-08').
+/** Esc closes the open question, else the open overlay, and does nothing else ('CL-010-08'); what is
+ * inert behind a question stays.
  * @param {Document} document
  * @returns {() => void} takes the listener away */
 export function closeByEscape(document) {
   const listener = (event) => {
     if (event.key !== "Escape") return;
-    const open = [...document.querySelectorAll("[data-overlay]")];
+    const open = [...document.querySelectorAll("[data-overlay]")].filter((overlay) => !overlay.closest("[inert]"));
     const last = open.filter((overlay) => overlay.matches("[data-question]")).pop() ?? open.pop();
     last?.wsjtRustClose?.();
   };
