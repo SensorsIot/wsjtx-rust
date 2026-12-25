@@ -628,7 +628,7 @@ package WsjtRustShackLogRequirements {
         }
         enum def Signed {
             doc /* What TQSL signs of the records without the mark not signed. */
-            enum all;
+            enum 'all';
             enum some {
                 doc /* The first run ends with exit code 9: the records signed are uploaded and
                        marked sent, the others get the mark. */
@@ -658,7 +658,7 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.settingsPort.lotwStationLocation;
             ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.logLimits;
             ref :> shackLog.lotwUploadPort; ref :> shackLog.lotwUploadFailure; }
-        in signed : Signed default Signed::all {
+        in signed : Signed default Signed::'all' {
             ref :> shackLog.lotwUploadPort; ref :> shackLog.records;
             ref :> shackLog.logFilePort.lotwNotSigned; }
         in parts : Parts default Parts::one {
@@ -682,17 +682,17 @@ package WsjtRustShackLogRequirements {
             enum noEnd;
         }
         enum def Signed {
-            enum all;
+            enum 'all';
             enum some { doc /* Read from the signed file that a run of TQSL wrote. */ }
         }
         in tqslFound : TQSLFound default TQSLFound::byPath {
             ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.lotwUploadPort; }
         in tqslEnd : TQSLEnd default TQSLEnd::exitZero { ref :> shackLog.lotwUploadPort; }
-        in signed : Signed default Signed::all {
+        in signed : Signed default Signed::'all' {
             ref :> shackLog.lotwUploadPort; ref :> shackLog.logFilePort.lotwNotSigned; }
         assert constraint endNeedsStart {
             tqslFound != TQSLFound::notFound
-                or (tqslEnd == TQSLEnd::exitZero and signed == Signed::all) }
+                or (tqslEnd == TQSLEnd::exitZero and signed == Signed::'all') }
         objective { verify 'CL-010-33'; }
     }
 
