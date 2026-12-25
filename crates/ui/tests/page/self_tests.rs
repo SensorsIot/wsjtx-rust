@@ -15,7 +15,7 @@ use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{
-    member, object, remove, remove_aborted, string, test_name, wait_until, waiting, Browser,
+    exit, member, object, remove, remove_aborted, string, test_name, wait_until, waiting, Browser,
     Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
@@ -1009,6 +1009,71 @@ fn a_render_process_ends_in_a_child_process() {
         let mut next = Browser::blank(800, 600);
         assert_eq!(next.contexts(), [next.context()]);
     }
+}
+
+/// The body of the page that `ends_tabs` gives.
+const GIVEN: &str = "given";
+
+/// The address of a server that ends every render process of the Edge while the first `ends` requests
+/// for its page wait for their answer, and answers each later one; and the count of the requests.
+fn ends_tabs(mut beside: Browser, ends: usize) -> (String, Arc<AtomicUsize>) {
+    let (listener, port) = crate::port::accepted(crate::port::listen);
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        // A connection is kept, so that nothing but the end of the tab ends the wait.
+        let mut waiting = Vec::new();
+        for mut stream in listener.incoming().flatten() {
+            let mut line = String::new();
+            let mut reader = BufReader::new(stream.try_clone().expect("the connection"));
+            if reader.read_line(&mut line).is_err() || !line.starts_with("GET / ") {
+                continue;
+            }
+            if count.fetch_add(1, Ordering::SeqCst) < ends {
+                beside.renderers().into_iter().for_each(exit);
+                waiting.push(stream);
+                continue;
+            }
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{GIVEN}",
+                GIVEN.len()
+            );
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    (format!("http://127.0.0.1:{port}/"), asked)
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of a_tab_that_ends_on_the_way_to_its_first_page_is_made_once_more"]
+fn a_tab_ends_on_the_way_to_its_first_page_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let (url, asked) = ends_tabs(Browser::blank(800, 600), 1);
+    let mut browser = Browser::start(&url, 800, 600);
+    assert_eq!(browser.eval("document.body.textContent"), string(GIVEN));
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "all is made once more");
+    drop(browser);
+
+    let (url, asked) = ends_tabs(Browser::blank(800, 600), usize::MAX);
+    let message = failure_of(|| Browser::start(&url, 800, 600));
+    assert!(message.starts_with(HELPER), "{message}");
+    assert!(message.contains(&url), "{message}");
+    assert!(message.contains("Render process gone"), "{message}");
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "once more and no further");
+}
+
+/// Where the tab's render process ends while its first page is asked for, Edge says only that it gave
+/// the page up. The helper finds the cause and makes all once more; the second time it fails with it.
+#[test]
+fn a_tab_that_ends_on_the_way_to_its_first_page_is_made_once_more() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "a_tab_ends_on_the_way_to_its_first_page_in_a_child_process";
+    child_ends(test, &temporary, "1 passed");
+    assert_nothing_left(&temporary);
 }
 
 /// A wait for a tab whose render process has ended fails with that cause, whether the browser tells

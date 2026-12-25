@@ -400,11 +400,9 @@ impl Page {
     /// The BrowserPage in an idle page, else in a new one that is laid idle at the end of the test;
     /// started with the TestFakes: it has begun its first socket.
     pub fn load(width: u32, height: u32) -> Self {
-        let browser = match Browser::idle_or_new(width, height) {
+        let browser = match Browser::idle_or_new(&address(), width, height) {
             Place::Idle(browser) => browser,
             Place::New(mut browser) => {
-                let load = browser.navigate(&address());
-                browser.wait_loaded(&load);
                 let first = browser
                     .forget_history()
                     .and_then(|()| state_of(&mut browser))
