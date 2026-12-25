@@ -21,7 +21,9 @@ asks for a step:
     TESTER: pskr_stop    stop the simulator, which ends the session of every client
 
 A test that needs the simulator after `pskr_start` connects until it answers. A call the simulator
-refuses is written to stderr with its reason; the test that misses the step judges the run.
+refuses is written to stderr with its reason; the test that misses the step judges the run, and its
+line `INCONCLUSIVE:` is repeated at the end. A `pskr_stop` without an answer ends the server, and
+the next `pskr_start` has a new one.
 
 At the end, also after an error or Ctrl-C, COMMAND and all it started are ended, then the server;
 the port is closed. When this tool is killed, the server ends as its standard input closes.
@@ -176,6 +178,7 @@ class Simulator:
         self.running = False
         self.publish_at = None      # when the next spot is due; None: none is asked for
         self.told = None            # what was said last of the asked spot
+        self.missed = None          # why a test was INCONCLUSIVE, in its own words
 
     def start(self):
         """It runs and answers, or Unprepared."""
@@ -266,6 +269,8 @@ def follow(simulator, command):
             # Under libtest's `test NAME ... ` a line of the error stream need not begin its own.
             if b"TESTER:" in raw:
                 steps.put(raw.split(b"TESTER:", 1)[1].decode("utf-8", "replace").strip())
+            elif b"INCONCLUSIVE:" in raw:
+                simulator.missed = raw.split(b"INCONCLUSIVE:", 1)[1].decode("utf-8", "replace").strip()
 
     child = subprocess.Popen(resolved(command), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
@@ -309,6 +314,8 @@ def run(simulator, command):
         return rc or INCONCLUSIVE
     if simulator.ours:
         say("the simulator ended")
+    if rc == INCONCLUSIVE and simulator.missed:      # the server's log buried it, and gate.py shows the last line
+        say(f"INCONCLUSIVE: {simulator.missed}", error=True)
     return rc
 
 
