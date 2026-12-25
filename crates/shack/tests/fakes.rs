@@ -1424,7 +1424,7 @@ fn the_log_file_of_a_callsign_and_its_station_location_are_named() {
 #[test]
 fn a_test_program_follows_the_new_run_and_sees_its_end() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let mut program = TestProgram::start(&start);
     program.wait_in_service();
     assert!(!program.run_ended());
@@ -1444,7 +1444,7 @@ fn a_test_program_follows_the_new_run_and_sees_its_end() {
 #[test]
 fn the_end_of_the_products_session_is_seen_once_the_shack_has_read_it() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     start.product_session = true;
     let mut program = TestProgram::start(&start);
     program.wait_in_service();
@@ -1465,7 +1465,7 @@ fn the_end_of_the_products_session_is_seen_once_the_shack_has_read_it() {
 #[should_panic(expected = "the program did not end with the shack")]
 fn a_shack_that_starts_again_is_no_end_of_the_program() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let mut program = TestProgram::start(&start);
     program.wait_in_service();
     let _answer = program.save(vec![SettingChange::Callsign(program::NEW_CALLSIGN.into())]);
@@ -1522,7 +1522,8 @@ fn a_gate_stops_a_shack_until_released() {
 #[test]
 fn a_test_program_stops_between_its_runs_and_before_the_new_one_listens() {
     let folder = TestFolder::new();
-    let mut program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    let mut program =
+        TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
     program.wait_in_service();
     let address = program.program().origin().expect("the origin");
     let address = address.trim_start_matches("http://").to_owned();

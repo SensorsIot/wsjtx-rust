@@ -218,7 +218,7 @@ fn a_callsign_kept_with_the_value_it_has_changes_nothing() {
 #[test]
 fn a_callsign_changed_before_the_shack_is_in_service_starts_it_again_as_soon_as_it_is() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     start.hold_at_start = vec![ShackThread::Log];
     let mut program = TestProgram::start(&start);
     program.run_until("the revision shown", |p| p.revision().is_some());
@@ -417,7 +417,7 @@ fn a_new_start_whose_data_directory_is_not_ready_ends_and_names_its_path() {
 #[test]
 fn an_unreadable_log_of_another_callsign_ends_no_start_and_is_shown() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let log = log_file_of(&start.data_directory, NEW_CALLSIGN);
     fs::create_dir_all(&log).expect("the unreadable log file");
     let program = TestProgram::start(&start);
