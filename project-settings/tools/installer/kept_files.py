@@ -63,7 +63,7 @@ def member(path, name):
 
 
 def settings_folder(data):
-    """The folder the settings and the shack's logs stand in:the settingsDirectory named, else the dataDirectory."""
+    """The folder the settings and the shack's logs stand in: the settingsDirectory named, else the dataDirectory."""
     named = member(data / DIRECTORY_FILE, "settings_directory")
     if isinstance(named, str) and Path(named).is_absolute() and Path(named).is_dir():
         return Path(named)
