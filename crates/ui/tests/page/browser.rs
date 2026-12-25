@@ -41,15 +41,18 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
-    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
-    TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
+    JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation,
+    QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JOB_OBJECT_LIMIT_AFFINITY, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, OpenThread, ResumeThread, SuspendThread, TerminateProcess,
-    WaitForSingleObject, CREATE_SUSPENDED, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
+    GetProcessTimes, GetThreadPriority, OpenProcess, OpenThread, ResumeThread, SetThreadPriority,
+    SuspendThread, TerminateProcess, WaitForSingleObject, CREATE_SUSPENDED,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    THREAD_QUERY_LIMITED_INFORMATION, THREAD_SET_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME,
+    THREAD_SYNCHRONIZE,
 };
 use wsjt_rust_settings::Json;
 
@@ -693,7 +696,44 @@ impl Edge {
     pub fn hang(&self) {
         let first = self.job.first.as_ref().expect("an Edge has started");
         // SAFETY: the handle is one of a thread, open for the call.
-        each_thread(first.id(), |thread| unsafe { SuspendThread(thread) });
+        change_threads(first.id(), |thread| unsafe { SuspendThread(thread) });
+    }
+
+    /// Lets its processes run on these processors alone, each thread at this priority within the class
+    /// of its process. For the self-tests.
+    pub fn confine(&self, processors: usize, priority: i32) {
+        self.job.limit(Some(processors));
+        self.job
+            .prioritize(priority)
+            .unwrap_or_else(|error| panic!("{HELPER} the priority of the browser: {error}"));
+    }
+
+    /// The priority of each of its threads that has not ended, within the class of its process. For
+    /// the self-tests.
+    pub fn priorities(&self) -> Vec<i32> {
+        let mut found = Vec::new();
+        each_thread(
+            |process| self.job.holds(process),
+            THREAD_QUERY_LIMITED_INFORMATION | THREAD_SYNCHRONIZE,
+            |thread| {
+                // SAFETY: the handle is one of a thread, open for both calls.
+                let (priority, ended) = unsafe {
+                    let priority = GetThreadPriority(thread);
+                    (priority, WaitForSingleObject(thread, 0) == WAIT_OBJECT_0)
+                };
+                if !ended {
+                    found.push(priority);
+                }
+                !ended
+            },
+        )
+        .unwrap_or_else(|error| panic!("{HELPER} the threads of the browser: {error}"));
+        found
+    }
+
+    /// Ends its processes, as its last user does. For the self-tests.
+    pub fn end(&self) -> Result<(), String> {
+        self.job.end(HANGS)
     }
 }
 
@@ -1645,19 +1685,53 @@ impl Job {
                 handle,
                 first: None,
             };
+            job.limit(None);
+            job
+        }
+    }
+
+    /// Ends its processes with the job, and lets them run on these processors alone where some are
+    /// given.
+    fn limit(&self, processors: Option<usize>) {
+        // SAFETY: the limits are of the type and size told, and the handle is open.
+        unsafe {
             let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = mem::zeroed();
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let basic = &mut limits.BasicLimitInformation;
+            basic.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if let Some(processors) = processors {
+                basic.LimitFlags |= JOB_OBJECT_LIMIT_AFFINITY;
+                basic.Affinity = processors;
+            }
             let set = SetInformationJobObject(
-                job.handle,
+                self.handle,
                 JobObjectExtendedLimitInformation,
                 (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
                 mem::size_of_val(&limits) as u32,
             );
             if set == 0 {
-                os_failure("a Job Object that ends its processes when closed");
+                os_failure("the limits of a Job Object");
             }
-            job
         }
+    }
+
+    /// Whether the process belongs to the job, also while it ends.
+    fn holds(&self, process: u32) -> bool {
+        // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
+        unsafe {
+            let opened = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+            if opened.is_null() {
+                return false;
+            }
+            let mut held = 0;
+            let told = IsProcessInJob(opened, self.handle, &mut held) != 0;
+            CloseHandle(opened);
+            told && held != 0
+        }
+    }
+
+    /// Gives each thread of the job this priority within the class of its process.
+    fn prioritize(&self, priority: i32) -> io::Result<()> {
+        prioritize(|process| self.holds(process), priority)
     }
 
     /// Starts the command suspended, puts it in the job and lets it run: every process it starts
@@ -1739,28 +1813,60 @@ fn exit(process: u32) {
 /// Lets the threads of a process started suspended run.
 fn resume(process: u32) {
     // SAFETY: the handle is one of a thread, open for the call.
-    each_thread(process, |thread| unsafe { ResumeThread(thread) });
+    change_threads(process, |thread| unsafe { ResumeThread(thread) });
 }
 
 /// Calls `change` with each thread of the process; it gives u32::MAX where Windows refuses it.
-fn each_thread(process: u32, change: impl Fn(HANDLE) -> u32) {
+fn change_threads(process: u32, change: impl Fn(HANDLE) -> u32) {
+    let changed = each_thread(
+        |other| other == process,
+        THREAD_SUSPEND_RESUME,
+        |thread| change(thread) != u32::MAX,
+    )
+    .unwrap_or_else(|error| panic!("{HELPER} the threads of the PC: {error}"));
+    assert!(changed > 0, "{HELPER} no thread of the browser is found");
+}
+
+/// Gives each thread of these processes this priority within the class of its process, also while the
+/// process ends. One that has ended meanwhile takes none.
+pub fn prioritize(is_meant: impl Fn(u32) -> bool, priority: i32) -> io::Result<()> {
+    each_thread(is_meant, THREAD_SET_LIMITED_INFORMATION, |thread| {
+        // SAFETY: the handle is one of a thread, open for the call.
+        unsafe { SetThreadPriority(thread, priority) != 0 }
+    })
+    .map(|_| ())
+}
+
+/// Calls `change` with each thread of the processes meant, opened for this access, and gives how many
+/// times it told true.
+fn each_thread(
+    is_meant: impl Fn(u32) -> bool,
+    access: u32,
+    mut change: impl FnMut(HANDLE) -> bool,
+) -> io::Result<usize> {
     let mut changed = 0;
+    // The last process asked: a list of threads names it once for each of its own.
+    let mut asked = None;
     // SAFETY: plain calls of the Win32 API; each handle opened here is closed here.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
         if snapshot == INVALID_HANDLE_VALUE {
-            os_failure("the threads of the PC");
+            return Err(io::Error::last_os_error());
         }
         let mut entry: THREADENTRY32 = mem::zeroed();
         entry.dwSize = mem::size_of::<THREADENTRY32>() as u32;
         let mut more = Thread32First(snapshot, &mut entry) != 0;
         while more {
-            if entry.th32OwnerProcessID == process {
-                let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+            let process = entry.th32OwnerProcessID;
+            let meant = match asked {
+                Some((last, meant)) if last == process => meant,
+                _ => is_meant(process),
+            };
+            asked = Some((process, meant));
+            if meant {
+                let thread = OpenThread(access, 0, entry.th32ThreadID);
                 if !thread.is_null() {
-                    if change(thread) != u32::MAX {
-                        changed += 1;
-                    }
+                    changed += usize::from(change(thread));
                     CloseHandle(thread);
                 }
             }
@@ -1768,7 +1874,7 @@ fn each_thread(process: u32, change: impl Fn(HANDLE) -> u32) {
         }
         CloseHandle(snapshot);
     }
-    assert!(changed > 0, "{HELPER} no thread of the browser is found");
+    Ok(changed)
 }
 
 /// The port and the path of the browser's DevTools socket, once it has written them.
