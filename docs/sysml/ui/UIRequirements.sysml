@@ -1111,18 +1111,21 @@ package WsjtRustUIRequirements {
              Settings on the bar opens the drawer over the screen; the stations keep running and
              Emergency halt stays on screen; its close control or a click outside closes it.
              An open drawer stays open while the shack closes (shackLifePort::shackClosing), over a
-             new socket and over a new start of the shack ('CL-003-04', 'CL-005-09').
+             new socket and over a new start of the shack ('CL-003-04', 'CL-005-09'), except where
+             the BrowserPage loads itself again for a new build ('CL-051-02').
              From shackClosing true until the ShackUI is given it as false, also while the socket
-             is lost in between, every control of the drawer that changes, imports or exports
-             something is disabled and gives nothing, and its help says why ('CL-010-31'); the
-             Emergency halt, the way to the sections and the close control stay usable. Once
-             shackClosing is given as false, every control can be used again, except one that
-             another rule disables (the audio drive while levelMode is automatic, the import while
-             one runs).
+             is lost in between, every control of the drawer is disabled and gives nothing, and
+             its help says why ('CL-010-31'), except the Emergency halt, the way to the sections
+             and the close control, which stay usable. Once shackClosing is given as false, every
+             control can be used again, except one that another rule disables (the audio drive
+             while levelMode is automatic, the import while one runs).
              Every typed change of the drawer not yet given stays in its field through all of this,
              whether or not the field has the focus: neither the closing nor a loss of the focus
              meanwhile nor the new start gives it. After the new start the operator finishes the
-             change, also without typing anything more, and only then is it given.
+             change, also without typing anything more, and only then is it given. The one
+             exception is a typed level of the audio drive when levelMode is automatic after the
+             new start: the field is disabled and shows the level in use, and the typed text goes
+             and does not count as a typed change not given.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
