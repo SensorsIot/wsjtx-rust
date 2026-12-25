@@ -105,6 +105,29 @@ fn a_refusal_of_the_transmitter_twin_follows_as_not_sent_in_words() {
     assert!(rest.len() > " · not sent: ".len() && !rest.contains("radioNotReady"));
 }
 
+/// The refusal of a Tune is a value, so it shows here and not in the result line too ('CL-010-16').
+// Proves: TC-111-023-P
+// Factor: refused=true
+#[test]
+fn a_refused_tune_shows_on_the_transmit_line_alone() {
+    let (before, mut page) = line_with(condition(TransmitCondition::Off));
+    page.click(&a(&act("set_tune")));
+    page.one_post();
+    page.station(
+        A,
+        vec![StationValue::TransmitterRefusal(Some(
+            TransmitterRefusal::RadioNotReady,
+        ))],
+    );
+    page.settle();
+    let shown = page.shown_text(&a(&line("tx_line")));
+    assert!(
+        shown.starts_with(&format!("{before} · not sent: ")),
+        "{shown}"
+    );
+    assert_eq!(page.text(&result_a()).unwrap_or_default(), "");
+}
+
 // Proves: TC-111-023-P
 // Factor: tuneOn=true
 #[test]

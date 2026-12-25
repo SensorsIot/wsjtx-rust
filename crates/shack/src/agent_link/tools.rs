@@ -19,9 +19,12 @@ use crate::operator_link::answers::{
 };
 use crate::operator_link::requests::{give, letter, letter_text, ActName, LETTERS};
 use crate::operator_link::{UiChange, UisSeam};
+use crate::socket::{names_in, CONTEST_NAMES, STRATEGY_NAMES};
 
 /// The view that is neither a value nor an item of a UI.
 const RADIO_LIST: &str = "radio_list";
+/// The views the links make of a value of the ShackUI ('CL-003-08').
+const MADE_NAMES: [&str; 2] = [STRATEGY_NAMES, CONTEST_NAMES];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tool {
@@ -140,6 +143,7 @@ fn shack_views() -> impl Iterator<Item = &'static str> {
     ShackValueName::ALL
         .iter()
         .map(|name| name.as_str())
+        .chain(MADE_NAMES)
         .chain([RADIO_LIST])
 }
 
@@ -266,6 +270,7 @@ fn tool_answer(tool: Tool, status: u16, result: Json) -> Vec<(String, Json)> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum View {
     RadioList,
+    MadeNames(&'static str),
     Shack(ShackValueName),
     Station(StationLetter, StationValueName),
     Items(StationLetter, StationItemName),
@@ -319,7 +324,10 @@ fn read_call(tool: Tool, arguments: &[(String, Json)]) -> Result<Call, String> {
                 (_, Some(name), _) => return Ok(Call::Read(View::Station(station()?, name))),
                 (_, _, Some(name)) => return Ok(Call::Read(View::Items(station()?, name))),
                 _ if view == RADIO_LIST => View::RadioList,
-                _ => return Err(wrong(VIEW_ARGUMENT)),
+                _ => match MADE_NAMES.into_iter().find(|name| *name == view) {
+                    Some(name) => View::MadeNames(name),
+                    None => return Err(wrong(VIEW_ARGUMENT)),
+                },
             };
             // No station has a value of the shack.
             if given(STATION_ARGUMENT) > 0 {
@@ -348,6 +356,12 @@ fn read(uis: &Arc<dyn UisSeam>, view: View) -> Option<Json> {
             let radios = uis.radio_list();
             Some(Json::Array(radios.iter().map(ToJson::to_json).collect()))
         }
+        View::MadeNames(name) => shown(uis).iter().find_map(|change| match &**change {
+            UiChange::ShackValue(value) => names_in(value)
+                .filter(|(made, _)| *made == name)
+                .map(|(_, names)| names),
+            _ => None,
+        }),
         View::Shack(name) => shown(uis).iter().find_map(|change| match &**change {
             UiChange::ShackValue(value) if value.name() == name => Some(value.json()),
             _ => None,

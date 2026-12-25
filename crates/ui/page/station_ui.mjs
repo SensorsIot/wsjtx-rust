@@ -1,12 +1,14 @@
 // WsjtRustUI::StationUI on the page: BandActivity, RxFrequency and Controls, with the Waterfall of
 // waterfall.mjs.
 
-import { buildAsking, buildProblems, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
+import { buildAsking, buildProblems, buildRefusals, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
 import {
   answerTo,
   ask,
   button,
+  countPresses,
   hear,
+  keepField,
   make,
   NOT_KNOWN,
   openOverlay,
@@ -18,6 +20,7 @@ import {
   showChoice,
 } from "./dom.mjs";
 import { LICENCE_TEXT } from "./licence.mjs";
+import { passedSince } from "./link.mjs";
 import { buildBandActivity, buildRxFrequency } from "./lists.mjs";
 import { AUTO_HOLDS, buildWaterfall } from "./waterfall.mjs";
 import {
@@ -84,10 +87,12 @@ const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
  * @param {HTMLElement} place
  * @param {string} letter
  * @param {(name: string, features: object) => Promise<object>} act
+ * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
  * @returns {{show(shown: import("./link.mjs").Shown, shack: import("./link.mjs").Shown,
- *   names: string[]): void, say(text: string): void, stale(stale: boolean): void}} say shows a text
- *   in the result line */
-export function buildStationUI(place, letter, act) {
+ *   names: string[]): void, tick(): void, say(text: string): void, stale(stale: boolean): void}}
+ *   tick shows the seconds that have passed since the last value ('CL-010-16'), say shows a text in
+ *   the result line */
+export function buildStationUI(place, letter, act, now) {
   const document = place.ownerDocument;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
   const asking = buildAsking(document, act);
@@ -110,6 +115,7 @@ export function buildStationUI(place, letter, act) {
   const value = (name) => shown?.values.get(name);
   const shackValue = (name) => shack?.values.get(name);
   const isAuto = () => value("auto_on") === true;
+  const presses = countPresses(document);
 
   // --- The waterfall -----------------------------------------------------------------------------
   const waterfallPlace = el("div", { class: "part waterfall", "data-part": "waterfall" });
@@ -399,37 +405,36 @@ export function buildStationUI(place, letter, act) {
     const field = el("input", { type: "text", size: "14", "aria-label": "Callsign or pattern" });
     setHelp(field, "A callsign or a pattern with * and ?, 1 to 13 characters.");
     const reason = el("div", { class: "refusal", "data-refusal": "ignore_entry" });
-    const refused = (text) => setText(reason, text);
+    const box = el("div", {});
+    const refusals = buildRefusals(asking.say, presses, box, () => overlay.isOpen());
+    const command = (name, features) => {
+      refusals.clear();
+      const press = presses();
+      return give(name, features, (text) => refusals.refuse(text, press, "ignore_entry"));
+    };
     const add = button(document, "Add", "Adds the entry to the ignore list.", { "data-act": "ignore_command" }, async () => {
       const entry = field.value.trim().toUpperCase();
       if (entry === "") return;
-      setText(reason, "");
-      const answer = await give("ignore_command", { ignore_entry: entry, ignore: true }, refused);
+      const answer = await command("ignore_command", { ignore_entry: entry, ignore: true });
       if (answer.taken) field.value = "";
     });
     field.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.repeat) add.click();
     });
-    const clear = button(document, "Clear", "Empties the ignore list.", { "data-act": "clear_ignore_list" }, () => {
-      setText(reason, "");
-      give("clear_ignore_list", {}, refused);
-    });
+    const clear = button(document, "Clear", "Empties the ignore list.", { "data-act": "clear_ignore_list" }, () => command("clear_ignore_list", {}));
     const form = el("div", { class: "row" }, field, add, clear);
-    ignored = openOverlay(layer, { name: "ignored", title: "Ignored", halt: haltButton(document, give) }, [
-      form,
-      reason,
-      entries,
-    ]);
+    box.append(form, reason, entries);
+    const overlay = openOverlay(layer, { name: "ignored", title: "Ignored", halt: haltButton(document, give), closing: refusals.leave }, [box]);
+    ignored = overlay;
     ignored.show = () => {
       const list = value("ignore_list");
       const rows = (list ?? []).map((entry) => ({
         key: entry,
         content: entry,
         build: () => {
-          const remove = button(document, "Remove", `Takes ${entry} off the ignore list.`, { "data-act": "ignore_command", "data-choice": entry }, () => {
-            setText(reason, "");
-            give("ignore_command", { ignore_entry: entry, ignore: false }, refused);
-          });
+          const remove = button(document, "Remove", `Takes ${entry} off the ignore list.`, { "data-act": "ignore_command", "data-choice": entry }, () =>
+            command("ignore_command", { ignore_entry: entry, ignore: false }),
+          );
           if (isAuto()) setDisabled(remove, AUTO_HOLDS);
           return el("li", { "data-entry": entry }, el("span", { text: entry }), remove);
         },
@@ -478,55 +483,55 @@ export function buildStationUI(place, letter, act) {
     const mode = el("select", { "data-setting": "propagation_mode", "aria-label": "Propagation Mode" });
     setHelp(mode, "The propagation mode this station's QSOs are logged with.");
     const modeChoices = [{ value: "", text: "none" }, ...PROPAGATION_MODES.map((one) => ({ value: one, text: one }))];
+    const box = el("div", {});
     const powerRefusal = el("div", { class: "refusal", "data-refusal": "tx_power" });
     const modeRefusal = el("div", { class: "refusal", "data-refusal": "propagation_mode" });
-    const giveFields = async (changed) => {
+    const refusals = buildRefusals(asking.say, presses, box, () => overlay.isOpen());
+    const giveFields = async (name, given) => {
       const fields = {};
       const txPower = value("tx_power");
       const propagation = value("propagation_mode");
       if (txPower) fields.tx_power = txPower;
       if (propagation) fields.propagation_mode = propagation;
-      Object.assign(fields, changed);
-      for (const [name, one] of Object.entries(fields)) if (one === null) delete fields[name];
-      setText(powerRefusal, "");
-      setText(modeRefusal, "");
-      await give("set_log_fields", fields, (text, answer) => {
-        const at = answer.field === "propagation_mode" ? modeRefusal : powerRefusal;
-        setText(at, text);
-      });
-      showFields(true);
+      if (given === null) delete fields[name];
+      else fields[name] = given;
+      refusals.clear();
+      const press = presses();
+      await give("set_log_fields", fields, (text, answer) => refusals.refuse(text, press, answer.field, name));
+      showFields();
     };
-    power.addEventListener("change", () => {
-      const text = power.value.trim();
-      giveFields({ tx_power: text === "" ? null : text });
+    const showPower = keepField(power, () => value("tx_power") ?? "", (text) => giveFields("tx_power", text === "" ? null : text));
+    mode.addEventListener("change", () => {
+      const chosen = mode.value === "" ? null : mode.value;
+      // It shows as changed once the station gives it.
+      showFields();
+      giveFields("propagation_mode", chosen);
     });
-    mode.addEventListener("change", () => giveFields({ propagation_mode: mode.value === "" ? null : mode.value }));
     const level = button(
       document,
       "Set level",
       "Finds the audio drive of this station's band by a Tune: the shack raises it until the ALC shows.",
       { "data-act": "find_level" },
-      () => give("find_level", {}),
+      () => {
+        refusals.clear();
+        give("find_level", {});
+      },
     );
     const levelState = el("div", { class: "line", "data-value": "transmitter_refusal" });
-    function showFields(always) {
-      const txPower = value("tx_power");
-      // A value given anew shows; one the operator types stays until then.
-      const given = txPower ?? "";
-      const isTyping = document.activeElement === power && power.value !== power.wsjtRustShown;
-      if (always || !isTyping || given !== power.wsjtRustGiven) {
-        power.value = given;
-        power.wsjtRustShown = given;
-      }
-      power.wsjtRustGiven = given;
-      power.placeholder = txPower === undefined ? NOT_KNOWN : "";
+    function showFields() {
+      showPower();
+      power.placeholder = value("tx_power") === undefined ? NOT_KNOWN : "";
       showChoice(mode, modeChoices, value("propagation_mode") ?? (value("propagation_mode") === null ? "" : undefined));
-      for (const control of [power, mode]) setDisabled(control, isAuto() ? AUTO_HOLDS : null);
+      for (const [control, name] of [[power, "tx_power"], [mode, "propagation_mode"]]) {
+        const isKnown = value(name) !== undefined;
+        setMark(control, "data-unknown", !isKnown);
+        setDisabled(control, isAuto() ? AUTO_HOLDS : isKnown ? null : "Its value is not known yet");
+      }
       setDisabled(level, disabledReason("find_level", true));
       const refusal = value("transmitter_refusal");
       setText(levelState, refusal ? `Set level: ${words("transmitter_refusal", refusal)}` : "");
     }
-    settingsDrawer = openOverlay(layer, { name: "settings", station: letter, title: `Station ${letter} · Settings`, halt: haltButton(document, give) }, [
+    box.append(
       el(
         "section",
         { "data-section": "log_fields" },
@@ -537,9 +542,15 @@ export function buildStationUI(place, letter, act) {
         modeRefusal,
       ),
       el("section", { "data-section": "level" }, el("h3", { text: "Level" }), el("p", { text: "For this station's band." }), level, levelState),
-    ]);
-    settingsDrawer.show = () => showFields(false);
-    showFields(true);
+    );
+    const overlay = openOverlay(
+      layer,
+      { name: "settings", station: letter, title: `Station ${letter} · Settings`, halt: haltButton(document, give), closing: refusals.leave },
+      [box],
+    );
+    settingsDrawer = overlay;
+    settingsDrawer.show = showFields;
+    showFields();
   }
 
   let helpDrawer = null;
@@ -655,10 +666,10 @@ export function buildStationUI(place, letter, act) {
   }
 
   function showStrategy() {
-    const strategies = shackValue("operating_strategies") ?? [];
-    const contests = shackValue("contests") ?? [];
+    const strategies = shackValue("strategy_names") ?? [];
+    const contests = shackValue("contest_names") ?? [];
     const choices = [
-      ...strategies.map((one) => ({ value: `strategy:${one.name}`, text: one.name, group: "Strategy" })),
+      ...strategies.map((one) => ({ value: `strategy:${one}`, text: one, group: "Strategy" })),
       ...contests.map((one) => ({ value: `contest:${one.id}`, text: one.name, group: "Contest" })),
     ];
     const contest = shackValue("selected_contest");
@@ -694,6 +705,18 @@ export function buildStationUI(place, letter, act) {
     setMark(activityMark, "data-state", isHound ? (value("hound_verified") === true ? "green" : "red") : null);
   }
 
+  /** Tune with its rest, which runs down between two values, not below 0. */
+  function showTune() {
+    const remaining = value("tune_remaining_seconds");
+    const isCounted = value("tune_on") === true && Number.isFinite(remaining);
+    if (!isCounted) {
+      setText(tune, "Tune");
+      return;
+    }
+    const passed = passedSince(shown, "tune_remaining_seconds", now()) / 1000;
+    setText(tune, `Tune · ${Math.max(0, Math.ceil(remaining - passed))} s`);
+  }
+
   function showButtons() {
     const isOn = isAuto();
     setMark(auto, "aria-pressed", isOn ? "true" : "false");
@@ -701,8 +724,7 @@ export function buildStationUI(place, letter, act) {
     setDisabled(auto, isOn ? null : disabledReason("auto", false));
     setDisabled(cq, disabledReason("cq", true));
     const tuneOn = value("tune_on") === true;
-    const remaining = value("tune_remaining_seconds");
-    setText(tune, tuneOn && Number.isFinite(remaining) ? `Tune · ${remaining} s` : "Tune");
+    showTune();
     setMark(tune, "aria-pressed", tuneOn ? "true" : "false");
     setDisabled(tune, tuneOn ? null : disabledReason("tune", true));
     const isSwrFault =
@@ -954,6 +976,9 @@ export function buildStationUI(place, letter, act) {
       shown = nextShown;
       shack = nextShack;
       showAll(names);
+    },
+    tick() {
+      if (shown) showTune();
     },
     say: asking.say,
     stale(stale) {
