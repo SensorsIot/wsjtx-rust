@@ -13,7 +13,7 @@
   - &ready project-settings/tools/simulator_ready.py
   - &band project-settings/tools/band_simulator.py
   - &sound project-settings/tools/band_sound.py
-  - &ic7300project-settings/tools/ic7300_simulator.py
+  - &ic7300 project-settings/tools/ic7300_simulator.py
   - &station project-settings/mcp/station.json
   select:
   - crates/bandpicture/src/
