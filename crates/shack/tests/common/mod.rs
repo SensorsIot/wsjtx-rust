@@ -19,9 +19,6 @@ pub mod gzip;
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
 pub mod link;
-/// The present form number of the shack log's files, as the shack log's tests expect it.
-#[path = "../../../shacklog/tests/support/form.rs"]
-pub mod log_form;
 pub mod mcp;
 pub mod program;
 /// The FT8 and FT4 coder of the receive tests, so that the product's audio is judged by another.

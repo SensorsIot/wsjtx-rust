@@ -16,11 +16,12 @@ use wsjt_rust_settings::{OperatingMode, SettingChange, SettingsQuestion};
 use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread, UiChange};
 use wsjt_rust_ui::{ShackValue, ShackValueName};
 
-use super::tc_005_004_start_end::{in_service, page, released_before_closed, with_session_window};
+use super::tc_005_004_start_end::{in_service, released_before_closed, with_session_window};
 use super::tc_005_015_taking_over::{calls, callsign_log, hold, CALLSIGN_LOG, TAKING_OVER};
 use crate::common::program::{
-    first_settings, is_key, is_link_close, kept_settings, log_file, log_file_of, put_settings,
-    taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, NEW_CALLSIGN, PERIOD_MS, STEP_MS,
+    first_settings, is_key, is_link_close, kept_settings, log_file, log_file_of, page,
+    put_settings, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, NEW_CALLSIGN,
+    PERIOD_MS, STEP_MS,
 };
 use crate::common::{TestFolder, HANGS};
 
@@ -366,9 +367,10 @@ fn the_pcs_end_while_the_shack_closes_for_its_callsign_takes_the_new_start_away(
     let mut program = TestProgram::start_active(&with_session_window(&folder));
     let from = program.record.len();
     closing_for_a_changed_callsign(&program);
-    let returned = program.session_window().session_ends();
-    // Known to the shack before its link can close.
-    program.session_end_taken();
+    let returned = program.session_ends();
+    // Known to the shack before its link can close: the round begun after the first step is over at
+    // the second.
+    program.run(2 * STEP_MS);
     program.pace.release(ShackThread::Radio);
     assert_eq!(program.run_to_end(), ExitCode::SUCCESS);
     returned.recv_timeout(HANGS).expect("the PC's call returns");
@@ -398,9 +400,8 @@ fn the_pcs_end_as_the_shack_starts_again_closes_the_new_run() {
     program.runs_again();
     assert_eq!(program.life(), ShackLife::Startup);
     assert_eq!(released(&program), 0, "not released between the runs");
-    let returned = window.session_ends();
-    // The PC tells the end on a thread of its own: time for it while the new run is held.
-    program.run(500);
+    assert_eq!(program.session_window(), window, "the same window");
+    let returned = program.session_ends();
     assert_eq!(program.life(), ShackLife::Startup);
     program.pace.release(ShackThread::Shack);
     assert_eq!(program.run_to_end(), ExitCode::SUCCESS);

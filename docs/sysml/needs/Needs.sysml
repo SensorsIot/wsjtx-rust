@@ -51,7 +51,7 @@ package WsjtRustNeeds {
                 + "letter, sharing one set of settings, one shack log and one transmitter "
                 + "('FR-022').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-003'> 'Up to six stations side by side' {
@@ -186,7 +186,7 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
         require WsjtRustSettingsRequirements::'CL-044-07' {
             in :>> settings = environment.shack.settings; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-005'> 'The radio connected, lost and connected again' {
@@ -250,7 +250,7 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {
@@ -448,7 +448,7 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-40' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {

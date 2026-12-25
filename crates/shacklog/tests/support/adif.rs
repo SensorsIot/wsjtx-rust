@@ -7,8 +7,6 @@
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_shacklog::CompletedQSO;
 
-pub use super::form::PRESENT_FORM;
-
 /// The start of the first QSO of a test, in ms of UTC: noon of a December day.
 pub const T0: i64 = 1_797_249_600_000;
 pub const SHACK_CALL: &str = "HB9BLA";
@@ -381,6 +379,9 @@ pub fn export_text(created: &str, records: &[ShackLogRecord]) -> String {
     }
     text
 }
+
+/// The present form number of the shack log's files (WsjtRustShackLog::LogFile).
+pub const PRESENT_FORM: i64 = 3;
 
 /// The text of a log file as the files of tests/forms/ have it: with this form number or none, what
 /// else its header holds (`kept_selection`, `kept_serial`, `kept_failure`), and these records.

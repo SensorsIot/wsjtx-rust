@@ -11,7 +11,6 @@
 
 pub mod adif;
 pub mod folder;
-pub mod form;
 pub mod import;
 pub mod real;
 pub mod wire;

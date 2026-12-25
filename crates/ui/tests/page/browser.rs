@@ -20,6 +20,7 @@
 //! Each wait ends on the condition it waits for; its limit is a last resort. A failure that is not
 //! the page's begins with HELPER.
 
+use std::collections::HashMap;
 use std::ffi::{c_void, OsStr};
 use std::io::{self, Read, Write};
 use std::mem::ManuallyDrop;
@@ -38,12 +39,13 @@ use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, Thread32First, Thread32Next,
+    PROCESSENTRY32W, TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
-    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
-    TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
+    SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
@@ -331,6 +333,88 @@ fn maker_runs(maker: u32, folder: &fs::Metadata) -> bool {
         let started = (u64::from(started.dwHighDateTime) << 32) | u64::from(started.dwLowDateTime);
         !ended && !(known && started > folder.creation_time())
     }
+}
+
+/// A process as Windows lists it.
+struct Listed {
+    name: String,
+    parent: u32,
+    threads: u32,
+}
+
+/// Every process of the PC by its number; none where Windows gives no list.
+fn listed_processes() -> HashMap<u32, Listed> {
+    let mut listed = HashMap::new();
+    // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return listed;
+        }
+        let mut entry: PROCESSENTRY32W = mem::zeroed();
+        entry.dwSize = mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        while more {
+            let name = entry.szExeFile.split(|&unit| unit == 0).next();
+            let process = Listed {
+                name: String::from_utf16_lossy(name.unwrap_or_default()),
+                parent: entry.th32ParentProcessID,
+                threads: entry.cntThreads,
+            };
+            listed.insert(entry.th32ProcessID, process);
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    listed
+}
+
+/// When the process started and whether it has ended, as far as Windows tells it.
+fn start_and_end(process: u32) -> String {
+    // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
+    let (started, ended) = unsafe {
+        let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+        let opened = OpenProcess(access, 0, process);
+        if opened.is_null() {
+            return format!("not opened: {}", io::Error::last_os_error());
+        }
+        let ended = WaitForSingleObject(opened, 0) == WAIT_OBJECT_0;
+        let mut started: FILETIME = mem::zeroed();
+        let mut others: [FILETIME; 3] = mem::zeroed();
+        let [exit, kernel, user] = &mut others;
+        let known = GetProcessTimes(opened, &mut started, exit, kernel, user) != 0;
+        CloseHandle(opened);
+        (known.then_some(started), ended)
+    };
+    let started = started.map_or("at an unknown time".into(), |at| {
+        // In steps of 100 ns from a midnight UTC on.
+        let ms = ((u64::from(at.dwHighDateTime) << 32) | u64::from(at.dwLowDateTime)) / 10_000;
+        let (s, ms) = (ms / 1000, ms % 1000);
+        let (h, min, s) = (s / 3600 % 24, s / 60 % 60, s % 60);
+        format!("{h:02}:{min:02}:{s:02}.{ms:03} UTC")
+    });
+    let state = if ended { "has exited" } else { "runs" };
+    format!("started {started}, {state}")
+}
+
+/// Each of these processes for the message of a failure: its number, name, parent, start, whether it
+/// has exited already, and its number of threads.
+pub fn told_of(processes: &[u32]) -> String {
+    let listed = listed_processes();
+    let told = processes.iter().map(|process| {
+        let state = start_and_end(*process);
+        let Some(Listed {
+            name,
+            parent,
+            threads,
+        }) = listed.get(process)
+        else {
+            return format!("{process} (not listed, {state})");
+        };
+        let of = listed.get(parent).map_or("not listed", |of| &of.name);
+        format!("{process} {name} (parent {parent} {of}, {state}, {threads} threads)")
+    });
+    told.collect::<Vec<_>>().join("; ")
 }
 
 /// Removes the browsers' folders that aborted runs left in `within`. One whose test process runs is
@@ -687,6 +771,11 @@ impl Edge {
         if unsafe { TerminateProcess(first.as_raw_handle(), 1) } == 0 {
             os_failure("the kill of the browser");
         }
+    }
+
+    /// The processes of it, as the report of a job that does not end tells them. For the self-tests.
+    pub fn told(&self) -> String {
+        self.job.told()
     }
 
     /// Stops its first process, which runs on without an answer. For the self-tests.
@@ -1711,6 +1800,44 @@ impl Job {
                 counted => Err(Missing::Yet(format!("the job counts {counted}"))),
             }
         })
+        .map_err(|message| format!("{message}; {}", self.told()))
+    }
+
+    /// The processes the job counts now.
+    fn told(&self) -> String {
+        /// JOBOBJECT_BASIC_PROCESS_ID_LIST with room for more than a browser has.
+        #[repr(C)]
+        struct Counted {
+            assigned: u32,
+            listed: u32,
+            processes: [usize; 256],
+        }
+        let mut counted = Counted {
+            assigned: 0,
+            listed: 0,
+            processes: [0; 256],
+        };
+        // SAFETY: the handle is open as long as the job is, and the list is written into a value of
+        // its form, whose size is given.
+        let read = unsafe {
+            QueryInformationJobObject(
+                self.handle,
+                JobObjectBasicProcessIdList,
+                (&mut counted as *mut Counted).cast(),
+                mem::size_of_val(&counted) as u32,
+                ptr::null_mut(),
+            )
+        };
+        if read == 0 {
+            return format!("the job's processes: {}", io::Error::last_os_error());
+        }
+        let processes: Vec<u32> = counted
+            .processes
+            .iter()
+            .take(counted.listed as usize)
+            .map(|&process| process as u32)
+            .collect();
+        format!("in the job now: [{}]", told_of(&processes))
     }
 }
 

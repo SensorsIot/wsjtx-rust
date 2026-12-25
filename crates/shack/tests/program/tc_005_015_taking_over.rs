@@ -23,7 +23,6 @@ use wsjt_rust_shacklog::ExportLog;
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, ShackValueName};
 
 use crate::common::json::{beside, quoted, write_record, Changed, Json, LEFT_RECORD, OPEN_RECORD};
-use crate::common::log_form::PRESENT_FORM;
 use crate::common::program::{
     first_settings, is_key, kept_settings, put_settings, taken, FileMoves, Happened, RadioSetup,
     Start, TestProgram, CALLSIGN,
@@ -80,11 +79,36 @@ fn add_to(tree: &mut Tree, directory: &Path, before: &str) {
     }
 }
 
-/// A file of form 1 of the frozen files of the settings' or the shack log's tests.
-fn of_form_1(of: &str, name: &str) -> Vec<u8> {
+/// The frozen files of the settings' or the shack log's tests, a directory for each form.
+fn forms(of: &str) -> PathBuf {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let file = crates.join(of).join("tests/forms/form-1").join(name);
+    crates.join(of).join("tests/forms")
+}
+
+/// A frozen file of form 1.
+fn of_form_1(of: &str, name: &str) -> Vec<u8> {
+    let file = forms(of).join("form-1").join(name);
     fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+}
+
+/// The header of a callsign log in the present form, the newest one frozen, up to its form number.
+fn present_log_header() -> String {
+    let entries = fs::read_dir(forms("shacklog")).expect("the frozen forms");
+    let numbers = entries.filter_map(|entry| {
+        let name = entry.expect("an entry").file_name();
+        name.to_str()?.strip_prefix("form-")?.parse::<u32>().ok()
+    });
+    let newest = numbers.max().expect("a frozen form");
+    let file = forms("shacklog")
+        .join(format!("form-{newest}"))
+        .join(CALLSIGN_LOG);
+    let text = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let number = format!(">{newest}\n");
+    let start = text
+        .find("<app_wsjtrust_form_number:")
+        .expect("its form number");
+    let length = text[start..].find(&number).expect("the number of its form") + number.len();
+    text[..start + length].to_owned()
 }
 
 /// The settings with this callsign, in the place of the directory's own, in form 1.
@@ -111,10 +135,7 @@ pub(super) fn callsign_log() -> Vec<u8> {
     let last = earlier.lines().last().expect("its last record");
     let record = last.replace("Q6ABC", "Q7ABC").replace("0006 ", "0007 ");
     assert!(record.contains("<call:5>Q7ABC") && !record.contains("0006 "));
-    let form = PRESENT_FORM.to_string();
-    let length = form.len();
-    let head = "wsjt-rust shack log\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n";
-    format!("{head}<app_wsjtrust_form_number:{length}>{form}\n<eoh>\n{record}\n").into_bytes()
+    format!("{}<eoh>\n{record}\n", present_log_header()).into_bytes()
 }
 
 /// The text of a file of the settings with this callsign.
