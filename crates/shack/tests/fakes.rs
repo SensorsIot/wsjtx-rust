@@ -12,8 +12,9 @@ use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort, Record,
-    TestAudio, TestFileMove, TestPace, TestStartProgram, TestStorage, WrittenDown,
+    self, Band, Calls, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort,
+    RadioSetup, Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStartProgram,
+    TestStorage, WrittenDown, PERIOD_MS,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket, ThinLink};
@@ -26,8 +27,8 @@ use wsjt_rust_radiocontroller::{
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackThread, StartProgramSeam, ThreadPaceSeam,
-    UiAct, UiChange, UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackLife, ShackThread, StartProgramSeam,
+    ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
@@ -749,6 +750,122 @@ fn the_band_gives_its_period_at_the_rate_of_the_audio_endpoint() {
 }
 
 #[test]
+fn a_call_not_answered_comes_again_in_every_second_period() {
+    const AGAIN: i64 = PERIOD_MS + Calls::UNHEARD_AFTER_MS;
+    let band = Band::default();
+    let cq = [signal::signal("CQ W9XYZ EN37", 1200.0)];
+    let mut calls = Calls::begin(&band, T0, OperatingMode::Ft8, &cq);
+    calls.unanswered(T0 + AGAIN - 1);
+    assert_eq!(band.periods(), [T0], "the first may still be heard");
+    calls.unanswered(T0 + AGAIN);
+    let second = T0 + 2 * PERIOD_MS;
+    assert_eq!(band.periods(), [T0, second]);
+    calls.unanswered(second + AGAIN - 1);
+    assert_eq!(calls.periods(), [T0, second], "once for each call unheard");
+    calls.unanswered(second + AGAIN);
+    let third = second + 2 * PERIOD_MS;
+    assert_eq!(calls.periods(), [T0, second, third]);
+    calls.answered(third - 1);
+    assert_eq!(band.periods(), [T0, second], "the third had not begun");
+}
+
+#[test]
+fn an_answered_call_stays_on_the_band_once_it_has_begun_and_the_first_always() {
+    let band = Band::default();
+    let cq = [signal::signal("CQ W9XYZ EN37", 1200.0)];
+    Calls::begin(&band, T0, OperatingMode::Ft8, &cq).answered(T0 - 1);
+    assert_eq!(band.periods(), [T0]);
+    let mut calls = Calls::begin(&band, T0, OperatingMode::Ft8, &cq);
+    let second = T0 + 2 * PERIOD_MS;
+    calls.unanswered(second);
+    calls.answered(second);
+    assert_eq!(band.periods(), [T0, second]);
+}
+
+/// The first of OTHER's calls at each step of the QSO is lost, and the next one is decoded: our
+/// station repeats its message meanwhile, and the QSO goes to its end.
+#[test]
+fn a_qso_whose_first_calls_are_lost_goes_to_its_end_by_the_next_ones() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let program = TestProgram::start_active(&start);
+    program
+        .band
+        .first_calls_lost
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    program.qso_completed(A);
+    program.run_until("the QSO logged", |p| p.logged(A));
+    let sent = program.sent(A);
+    let times = |is_it: &dyn Fn(&str) -> bool| sent.iter().filter(|m| is_it(m)).count();
+    assert!(times(&|m| m.starts_with("CQ ")) >= 2, "{sent:?}");
+    assert!(times(&|m| m.ends_with(" RRR")) >= 2, "{sent:?}");
+    let to_other = format!("{} {}", program::OTHER, program::CALLSIGN);
+    let is_report = |m: &str| m.starts_with(&to_other) && !m.ends_with(" RRR");
+    assert!(times(&is_report) >= 2, "{sent:?}");
+}
+
+/// The session window of a program that runs is found, and the end of the PC's session sent to it
+/// ends the program, with which the window goes.
+#[test]
+fn the_session_end_sent_to_the_products_window_ends_the_program_and_the_window_goes() {
+    let folder = TestFolder::new();
+    let mut program = TestProgram::start(&Start {
+        product_session: true,
+        ..Start::in_folder(&folder, RadioSetup::Cat)
+    });
+    program.wait_in_service();
+    let window = program.session_window();
+    assert!(window.is_there());
+    program.run(PERIOD_MS);
+    assert_eq!(program.life(), ShackLife::InService, "it runs on");
+    let returned = window.session_ends();
+    program.run_to_end();
+    returned
+        .recv_timeout(common::HANGS)
+        .expect("the PC's call returns");
+    assert!(!window.is_there(), "the window goes with the program");
+}
+
+/// The collector's name leads to the test's own socket, and the settings allow the reports. Without
+/// a collector they stay forbidden.
+#[test]
+fn a_collector_of_the_test_gets_the_reception_reports() {
+    let folder = TestFolder::new();
+    let collector = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    collector.set_nonblocking(true).unwrap();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let forbidden = TestStorage::new(
+        start.data_directory.clone(),
+        std::sync::mpsc::channel().0,
+        Arc::default(),
+        Arc::default(),
+        Arc::default(),
+        None,
+    );
+    let KeptRead::Read(KeptPart::ShackSettings(first)) =
+        forbidden.read(None, KeptPartKind::ShackSettings)
+    else {
+        panic!("the first settings");
+    };
+    assert!(!first.reception_reports_sent);
+    start.reports_to = Some(collector.local_addr().unwrap());
+    let program = TestProgram::start_active(&start);
+    assert!(program.settings_kept().reception_reports_sent);
+    program.hears_cq(A);
+    let mut datagram = [0; 2000];
+    let mut length = 0;
+    program.run_until("a datagram at the collector", |_| {
+        length = collector.recv(&mut datagram).unwrap_or(0);
+        length > 0
+    });
+    let other = program::OTHER.as_bytes();
+    assert!(
+        datagram[..length].windows(other.len()).any(|w| w == other),
+        "the station decoded is reported"
+    );
+}
+
+#[test]
 fn an_output_plays_what_it_is_given_as_the_clock_goes() {
     let clock = TestClock::at(T0);
     let record = Record::default();
@@ -1131,6 +1248,37 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     assert_eq!(flex.slices(), vec!['A', 'B']);
     flex.slice_goes('B');
     assert_eq!(flex.reports(), vec![FlexReport::SliceGone('B')]);
+}
+
+/// A reader that is held up gets the audio that waited, stamped with the moment its first frame
+/// came and not with that of the read.
+#[test]
+fn an_audio_packet_of_the_flex_read_late_is_stamped_with_the_moment_of_its_first_frame() {
+    let clock = TestClock::at(T0);
+    let mut flex = FlexStandIn::new(2, clock.clone(), Band::default(), Record::default());
+    flex.begin_attempt(FlexSetup {
+        place: FlexPlace {
+            flex_radio_address: None,
+            flex_discovery_address: None,
+        },
+        flex_register_port: None,
+        gui_client: None,
+        slices_before: Vec::new(),
+    });
+    flex.begin_command(FlexCommand::OpenSlice);
+    flex.begin_command(FlexCommand::OpenAudioStreams);
+    // The wait before each read, the first frame read and its moment after the opening.
+    for (waited_ms, first_frame, came_ms) in [(100, 0, 0), (2500, 4800, 100), (20, 124_800, 2600)] {
+        clock.step(waited_ms);
+        let packets = flex.audio_packets('A', TimeOfDayMs(clock.now()));
+        let [packet] = &packets[..] else {
+            panic!("one packet: {}", packets.len());
+        };
+        assert_eq!(packet.first_frame, first_frame);
+        // Two channels at 48 000 frames a second.
+        assert_eq!(packet.samples.len(), waited_ms as usize * 48 * 2);
+        assert_eq!(packet.arrival_time_ms, Some((T0 + came_ms) as f64));
+    }
 }
 
 #[test]
