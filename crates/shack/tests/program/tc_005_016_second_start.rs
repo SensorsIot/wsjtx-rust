@@ -24,13 +24,8 @@ use super::tc_005_015_taking_over::{
 };
 use crate::common::json::Json;
 use crate::common::program::{
-<<<<<<< HEAD
-    free_port, is_link_close, listener_takes, log_file, Browser, Happened, RadioSetup, Start,
-    TestProgram, NEW_CALLSIGN, STEP_MS,
-=======
     free_port, is_link_close, listener_takes, log_file, taken, Browser, Happened, RadioSetup,
-    Start, TestProgram, STEP_MS,
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
+    Start, TestProgram, NEW_CALLSIGN, STEP_MS,
 };
 use crate::common::web::{self, Socket};
 use crate::common::{wait_until, TestFolder};
@@ -296,7 +291,6 @@ fn a_second_start_goes_on_where_the_first_ends_before_it_listens() {
     opens_the_page_of(&mut third, &origin_of(&second));
 }
 
-<<<<<<< HEAD
 /// The second start looks at the PC while the shack stands between its two runs, where a PC let go
 /// at the end of the one and claimed again by the other would be free, and again while the new run
 /// does not listen yet.
@@ -305,7 +299,7 @@ fn a_second_start_goes_on_where_the_first_ends_before_it_listens() {
 #[test]
 fn a_second_start_between_two_runs_waits_and_opens_the_page_of_the_new_run() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let mut first = TestProgram::start(&start);
     first.wait_in_service();
     first.listen_gate.hold();
@@ -337,7 +331,7 @@ fn a_second_start_between_two_runs_waits_and_opens_the_page_of_the_new_run() {
 #[test]
 fn a_second_start_between_two_runs_goes_on_where_the_new_run_is_refused() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let mut first = TestProgram::start(&start);
     first.wait_in_service();
     let origin = origin_of(&first);
@@ -355,11 +349,8 @@ fn a_second_start_between_two_runs_goes_on_where_the_new_run_is_refused() {
     assert_eq!(second.callsign().as_deref(), Some(NEW_CALLSIGN));
 }
 
-/// The dataDirectory of the second start is there only once it goes on.
-=======
 /// The dataDirectory of the second start is there only once it goes on; it holds no settings, so the
 /// start asks for them as any ordinary start does ('CL-005-24').
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
 // Proves: TC-005-016-P
 // Factor: shackThatRuns=hasEnded
 #[test]

@@ -80,13 +80,10 @@ pub trait StationsSeam {
 pub trait SettingsSeam {
     /// ShackSettings::saving.
     fn saving(&self) -> bool;
-<<<<<<< HEAD
     /// ShackSettings::callsign, as last kept.
     fn callsign(&self) -> String;
-=======
     /// ShackSettings::settingsQuestion.
     fn settings_question(&self) -> SettingsQuestion;
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
 }
 
 /// WsjtRustShackLog::ShackLog, as the shack uses it.
@@ -201,14 +198,11 @@ pub struct Shack {
     stations: usize,
     /// The passed time of its order to the radio controller to end.
     ends_since: PassedTimeMs,
-<<<<<<< HEAD
     /// callsignAtStart, once the settings are read.
     callsign_at_start: Option<String>,
     starts_again: bool,
-=======
     /// shackInService.
     in_service: bool,
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     /// The values that changed since the last `run` gave them.
     changed: Vec<ShackValue>,
 }
@@ -230,12 +224,9 @@ impl Shack {
             ends_with_error: false,
             stations: 0,
             ends_since: PassedTimeMs(0),
-<<<<<<< HEAD
             callsign_at_start: None,
             starts_again: false,
-=======
             in_service: false,
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
             changed: Vec::new(),
         }
     }
@@ -283,15 +274,11 @@ impl Shack {
         if self.has_stations() {
             self.follow_slices();
         }
-<<<<<<< HEAD
         if self.seams.pc.pc_session.ends() {
             self.confirmed_closing();
         }
         if self.life == ShackLife::InService && self.callsign_changed() {
             self.starts_again = true;
-=======
-        if self.closes_when_confirmed() && self.seams.pc_session.ends() {
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
             self.close();
         }
         if self.life == ShackLife::Ending && self.seams.stations.all_in_shutdown() {
@@ -361,7 +348,6 @@ impl Shack {
 
     /// ShackLifePort::shackCloseAnswer: the closing is confirmed.
     pub fn shack_close_answer(&mut self, _shack_close_answer: ShackCloseAnswer) {
-<<<<<<< HEAD
         self.confirmed_closing();
     }
 
@@ -373,11 +359,6 @@ impl Shack {
     /// The run is over: what the shack has of the PC, for the run that follows.
     pub fn into_pc(self) -> PcSeams {
         self.seams.pc
-=======
-        if self.closes_when_confirmed() {
-            self.close();
-        }
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     }
 
     /// life.
@@ -392,13 +373,9 @@ impl Shack {
 
     /// Whether its stations follow the slices and are halted: until its end begins.
     fn has_stations(&self) -> bool {
-        self.life == ShackLife::Startup || self.closes_when_confirmed()
-    }
-
-    fn closes_when_confirmed(&self) -> bool {
         matches!(
             self.life,
-            ShackLife::AwaitingSettings | ShackLife::InService
+            ShackLife::Startup | ShackLife::AwaitingSettings | ShackLife::InService
         )
     }
 
@@ -469,10 +446,10 @@ impl Shack {
         at_start.is_some_and(|callsign| *callsign != self.seams.settings.callsign())
     }
 
-    /// In service the shack closes; one that closes already starts no more.
+    /// The shack closes, also while the settings ask; one that closes already starts no more.
     fn confirmed_closing(&mut self) {
         match self.life {
-            ShackLife::InService => self.close(),
+            ShackLife::AwaitingSettings | ShackLife::InService => self.close(),
             ShackLife::Ending | ShackLife::Finishing => self.starts_again = false,
             ShackLife::Startup | ShackLife::Ended => {}
         }

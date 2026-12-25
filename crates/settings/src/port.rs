@@ -8,14 +8,9 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-<<<<<<< HEAD
     CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
-    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord,
-=======
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice,
-    RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, StationLetter, StationRecord,
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
-    StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, StationLetter,
+    StationRecord, StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where

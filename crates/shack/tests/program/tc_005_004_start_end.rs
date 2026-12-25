@@ -28,15 +28,9 @@ use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAc
 
 use super::tc_005_015_taking_over::{hold, not_ready, TAKING_OVER};
 use crate::common::program::{
-<<<<<<< HEAD
-    is_key, is_link_close, is_release, kept_record, kept_settings, log_file, revision_conflict,
-    station_locations, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER,
-    PERIOD_MS, STEP_MS,
-=======
     first_settings, is_key, is_link_close, is_release, kept_record, kept_settings, log_file,
-    put_settings, revision_conflict, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN,
-    LETTERS, OTHER, PERIOD_MS, STEP_MS,
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
+    put_settings, revision_conflict, station_locations, taken, Happened, RadioSetup, Start,
+    TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
 use crate::common::web::{self, Socket};

@@ -21,11 +21,8 @@ struct Parts {
     link_closed: Cell<bool>,
     all_in_shutdown: Cell<bool>,
     saving: Cell<bool>,
-<<<<<<< HEAD
     callsign: RefCell<String>,
-=======
     asks: Cell<bool>,
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     log_file_read: Cell<Option<LogFileRead>>,
     lotw_upload_done: Cell<bool>,
     session_ends: Cell<bool>,
@@ -80,16 +77,14 @@ impl SettingsSeam for Fake {
     fn saving(&self) -> bool {
         self.0.saving.get()
     }
-<<<<<<< HEAD
     fn callsign(&self) -> String {
         self.0.callsign.borrow().clone()
-=======
+    }
     fn settings_question(&self) -> SettingsQuestion {
         match self.0.asks.get() {
             true => SettingsQuestion::Open,
             false => SettingsQuestion::None,
         }
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     }
 }
 

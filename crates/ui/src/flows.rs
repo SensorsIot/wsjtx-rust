@@ -42,21 +42,13 @@ use wsjt_rust_receive::{
 };
 use wsjt_rust_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
-<<<<<<< HEAD
-    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry,
-    DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode, OperatingStrategy,
-    RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack,
-    SavedPart, SelectContest, SelectionEnd, SettingsFailed, SettingsRefused, SettingsTaken,
-    SplitOperation, StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry,
-    UpdateMostWanted, UseShippedContests, WantedEntry, WorkingFrequency,
-=======
     CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth,
-    DeleteEntry, DisplaySettings, ListAudioEndpoints, OperatingMode, OperatingStrategy,
-    RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack,
-    SavedPart, SelectContest, SelectionEnd, SettingsFailed, SettingsQuestion, SettingsRefused,
-    SettingsTaken, SplitOperation, StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile,
-    UpdateEntry, UpdateMostWanted, UseShippedContests, WantedEntry, WorkingFrequency,
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
+    DeleteEntry, DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode,
+    OperatingStrategy, RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies,
+    RunDirectory, SaveShack, SavedPart, SelectContest, SelectionEnd, SettingsFailed,
+    SettingsQuestion, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
+    StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
+    UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,

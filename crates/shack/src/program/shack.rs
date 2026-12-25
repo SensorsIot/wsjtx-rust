@@ -544,17 +544,16 @@ impl crate::shack::SettingsSeam for Ends {
             .is_some_and(ShackSettings::saving)
     }
 
-<<<<<<< HEAD
     fn callsign(&self) -> String {
         let settings = self.0.settings.borrow();
         let values = settings.as_ref().expect(SETTINGS_THERE).values();
         values.callsign.clone()
-=======
+    }
+
     fn settings_question(&self) -> SettingsQuestion {
         let settings = self.0.settings.borrow();
         let settings = settings.as_ref().expect(SETTINGS_THERE);
         settings.values().settings_question
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     }
 }
 

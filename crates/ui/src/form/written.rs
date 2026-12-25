@@ -27,16 +27,11 @@ use wsjt_rust_receive::{
 use wsjt_rust_settings::{
     Activity, AudioDirection, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower,
     CabrilloHeader, CatPlace, Contest, Continent, CountryFileSource, CountryFileStatus,
-<<<<<<< HEAD
     DecodeDepth, DisplaySettings, Json, LoTWStationLocation, OperatingMode, OperatingStrategy,
     RadioChoice, RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed,
-    SettingsFailure, SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation,
-=======
-    DecodeDepth, DisplaySettings, Json, OperatingMode, OperatingStrategy, RadioChoice,
-    RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure,
-    SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation,
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
-    StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
+    SettingsFailure, SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken,
+    SplitOperation, StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns,
+    WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, CallsignLogCount,

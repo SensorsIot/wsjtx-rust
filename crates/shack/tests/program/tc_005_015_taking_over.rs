@@ -246,17 +246,13 @@ fn started_and_held(start: &mut Start) -> TestProgram {
 /// ('CL-005-24'), the operator creates them.
 #[track_caller]
 fn goes_on(program: &TestProgram) {
-<<<<<<< HEAD
     program.pace.release_all();
-=======
-    program.pace.release(ShackThread::Shack);
     program.run_until("the start over", |p| p.life() != ShackLife::Startup);
     if program.life() == ShackLife::AwaitingSettings {
         program.wait_asking();
         let answer = program.create_settings();
         assert!(taken(&answer), "the settings created: {answer:?}");
     }
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     program.wait_in_service();
 }
 
@@ -454,7 +450,7 @@ fn without_a_file_anywhere_the_shack_starts_empty() {
     let mut start = new_start(&folder);
     let program = started_and_held(&mut start);
     assert_eq!(tree(&start.data_directory), only_logs());
-    program.pace.release(ShackThread::Shack);
+    program.pace.release_all();
     let asked = program.wait_asking();
     assert_eq!(Some(asked.as_str()), start.data_directory.to_str());
     let answer = program.create_settings();
