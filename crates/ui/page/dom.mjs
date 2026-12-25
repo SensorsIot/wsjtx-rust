@@ -218,8 +218,11 @@ export function keepRows(place, members, keyOf, build) {
  * @param {() => string} own the text of its owner's value
  * @param {(text: string) => boolean|void} give false where the field itself refuses the text, which is
  *   then not given
+ * @param {boolean} [isAtOnce] the field shows the owner's value after Enter too, whether the text is
+ *   given or refused; else a text given stays until the owner gives another value, and one refused
+ *   until the field is left
  * @returns {() => void} shows the owner's value as it is now */
-export function keepField(input, own, give) {
+export function keepField(input, own, give, isAtOnce = false) {
   let last;
   const show = () => {
     const text = own();
@@ -229,19 +232,23 @@ export function keepField(input, own, give) {
     if (input.value !== text) input.value = text;
     last = text;
   };
+  const drop = () => {
+    input.wsjtRustTyped = false;
+    last = own();
+    // Also where it seems the same: a number field whose text is no number has the value "".
+    input.value = last;
+  };
   input.wsjtRustTyped = false;
   input.addEventListener("input", () => {
     input.wsjtRustTyped = true;
   });
   input.addEventListener("change", () => {
+    const text = input.value.trim();
     input.wsjtRustTyped = false;
-    if (give(input.value.trim()) === false) input.wsjtRustTyped = true;
+    if (isAtOnce) drop();
+    if (give(text) === false && !isAtOnce) input.wsjtRustTyped = true;
   });
-  input.addEventListener("blur", () => {
-    input.wsjtRustTyped = false;
-    last = undefined;
-    show();
-  });
+  input.addEventListener("blur", drop);
   show();
   return show;
 }

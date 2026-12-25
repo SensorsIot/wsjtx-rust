@@ -659,11 +659,11 @@ export function buildShackUI(place, act, now) {
 
       const isStale = (...names) => names.some((name) => shown?.stale.has(name));
       /** Marks what shows the values of these names; a control whose value is not known takes no
-       * change. */
-      const markControl = (control, name, isKnown = value(name) !== undefined) => {
+       * change, nor one that is held, for the reason `held`. */
+      const markControl = (control, name, isKnown = value(name) !== undefined, held = null) => {
         setMark(control, "data-stale", isStale(name));
         setMark(control, "data-unknown", !isKnown);
-        setDisabled(control, isKnown ? null : "Its value is not known yet");
+        setDisabled(control, isKnown ? held : "Its value is not known yet");
       };
 
       /** A control of one value. */
@@ -792,7 +792,7 @@ export function buildShackUI(place, act, now) {
         const radioSelect = el("select", { "data-setting": "radio", "aria-label": "Radio" });
         setHelp(radioSelect, "The radio of the shack: Hamlib's rigs and the FlexRadio models.");
         const radioRefusal = refusalAt("radio");
-        const NO_LIST = "The list of radios could not be read. Open another tab and then this one again.";
+        const NO_LIST = "The list of radios could not be read. Open another tab and then Radio again.";
         let radioList = null;
         let isListLost = false;
         let listsAsked = 0;
@@ -839,37 +839,61 @@ export function buildShackUI(place, act, now) {
         const levelRows = el("div", { class: "table" });
         const levelsUnknown = el("p", { class: "value-line", text: `Levels ${NOT_KNOWN}` });
         const LEVEL_LISTS = ["tx_levels", "tx_powers", "tune_levels"];
-        /** The field of a level or a power of a band. */
-        const levelField = (list, member, label, act, band, name, help) => {
+        const DRIVE = Object.freeze({
+          list: "tx_levels", member: "drive_db", act: "set_tx_level", min: -40, max: 0,
+          label: "Drive", name: "Audio drive (dB)", help: "below full scale",
+        });
+        const POWER = Object.freeze({
+          list: "tx_powers", member: "power_pct", act: "set_tx_power", min: 1, max: 100,
+          label: "Power", name: "Output power (%)", help: "of the radio's highest",
+        });
+        /** The field of the drive or the power of a band. After Enter and once left it shows the value
+         * in use, never the text typed. */
+        const levelField = (band, { list, member, act, min, max, label, name, help }) => {
           const path = `${list}.${band}`;
-          const input = el("input", { type: "text", inputmode: "numeric", size: "5", "data-setting": path, "aria-label": `${name} on ${band}` });
+          const input = el("input", { type: "number", min: String(min), max: String(max), size: "5", "data-setting": path, "aria-label": `${name} on ${band}` });
           setHelp(input, `${name} on ${band}, ${help}.`);
           const own = () => String((value(list) ?? []).find((one) => one.band === band)?.[member] ?? "");
-          const show = keepField(input, own, (text) => {
-            const number = numberOf(text, label, path);
-            if (number === undefined) return false;
-            change(act, { band, [member]: number }, path);
-            return true;
+          // A text that is no number has the value "": where the field showed no value, the browser
+          // tells of no change.
+          const tellNoNumber = () => {
+            if (input.validity.badInput) input.dispatchEvent(new document.defaultView.Event("change"));
+          };
+          input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") tellNoNumber();
           });
+          input.addEventListener("blur", tellNoNumber);
+          const give = (text) => {
+            const number = text === "" ? NaN : Number(text);
+            if (Number.isInteger(number)) change(act, { band, [member]: number }, path);
+            else refuseOwn(`${label} must be a whole number`, path);
+          };
+          const show = keepField(input, own, give, true);
           return {
             label: el("label", {}, `${label} `, input),
             refusal: refusalAt(path),
-            show() {
+            /** `held` is why the field takes no change, else null; a text typed is then not given. */
+            show(held) {
+              if (held !== null) {
+                input.wsjtRustTyped = false;
+                input.value = own();
+              }
               show();
-              markControl(input, list);
+              markControl(input, list, undefined, held);
             },
           };
         };
         const levelRow = (band) => {
-          const drive = levelField("tx_levels", "drive_db", "Drive", "set_tx_level", band, "Audio drive (dB)", "below full scale");
-          const power = levelField("tx_powers", "power_pct", "Power", "set_tx_power", band, "Output power (%)", "of the radio's highest");
+          const drive = levelField(band, DRIVE);
+          const power = levelField(band, POWER);
           const tuneLevel = el("span");
           const element = el("div", { class: "table-row", "data-band": band }, el("span", { class: "mono", text: band }), drive.label, power.label, tuneLevel, drive.refusal, power.refusal);
           return {
             element,
             show() {
-              drive.show();
-              power.show();
+              const isAutomatic = value("level_mode") === "automatic";
+              drive.show(isAutomatic ? `The shack sets the audio drive on ${band} itself while the levels are set automatically.` : null);
+              power.show(null);
               const level = (value("tune_levels") ?? []).find((one) => one.band === band)?.drive_db;
               setText(tuneLevel, Number.isFinite(level) ? `Tune ${level} dB` : "");
             },
@@ -1178,7 +1202,7 @@ export function buildShackUI(place, act, now) {
           textOf("web_origin", "Origin", (origin) => `Origin ${origin ?? "that of the listener"}`),
           el("h4", { text: "Settings directory" }),
           setting("settings_directory", "Settings directory", "text", { nullable: true, size: "40" }),
-          el("p", { class: "note", text: "Takes effect at the next start of the program." }),
+          el("p", { class: "note", text: "Takes effect at the next start of the server." }),
           el("h4", { text: "Upload to LoTW" }),
           setting("tqsl_path", "TQSL path", "text", { nullable: true, size: "40" }),
           setting("lotw_station_location", "Station location", "text", { nullable: true }),
