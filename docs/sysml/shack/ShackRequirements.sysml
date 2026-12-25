@@ -772,10 +772,10 @@ package WsjtRustShackRequirements {
              what became of it shows in the values he gives (bandRefusal, refusal). By v alone are
              answered too a StationChosen and a StartCQ while Auto is on; they change nothing,
              since the manual selector is not there ('CL-119-09').
-             A refusal or a failure carries its code, the field where it has one, and its message
-             (CL-003-12). One whose item has neither a code nor a reason has as its code the
-             item's name with a small first letter (operatingModeRefused), and carries the item's
-             features as an answer does.
+             A refusal or a failure carries its code, that of a StartRefused its reason, the field
+             where it has one, and its message (CL-003-12). One whose item has neither a code nor
+             a reason has as its code the item's name with a small first letter
+             (operatingModeRefused), and carries the item's features as an answer does.
              At the opening of its socket a BrowserPage is given every value whole, and so these
              events, in this order: for each station the periods Band Activity shows (CL-057-03)
              and the one whose RankedList has not come yet, of each its RankedMessages as ranking

@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wsjt_rust_qso::{QSOEnded, StartCQ};
+use wsjt_rust_qso::{QSOEnded, StartCQ, StartRefusal, StartRefused};
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, FreeTextFields, PayloadFields, StandardFields,
 };
@@ -13,23 +13,33 @@ use wsjt_rust_ranking::RankedMessage;
 
 use super::{ManualSelector, ManualSelectorSeams};
 use crate::port::{NotForStation, StationChosen};
-use crate::seams::{ManualChoiceSeam, QsoSeam};
+use crate::seams::{ManualCQSeam, ManualChoiceSeam, QsoSeam};
 
 #[derive(Default)]
 struct Qso {
     active: bool,
     other: Option<String>,
     given: Vec<String>,
+    /// What the QSO answers every start with, and what the lists and the controls were answered.
+    refuses: Option<StartRefusal>,
+    refused: Vec<StartRefusal>,
+}
+
+impl Qso {
+    fn take(&mut self, start: String) -> Option<StartRefused> {
+        self.given.push(start);
+        self.refuses.map(|reason| StartRefused { reason })
+    }
 }
 
 struct QsoFake(Rc<RefCell<Qso>>);
 
 impl QsoSeam for QsoFake {
-    fn call_station(&mut self, received_message: DecodedMessage) {
-        self.0.borrow_mut().given.push(received_message.content);
+    fn call_station(&mut self, received_message: DecodedMessage) -> Option<StartRefused> {
+        self.0.borrow_mut().take(received_message.content)
     }
-    fn start_cq(&mut self, _start_cq: StartCQ) {
-        self.0.borrow_mut().given.push("StartCQ".to_owned());
+    fn start_cq(&mut self, _start_cq: StartCQ) -> Option<StartRefused> {
+        self.0.borrow_mut().take("StartCQ".to_owned())
     }
     fn qso_active(&self) -> bool {
         self.0.borrow().active
@@ -39,11 +49,18 @@ impl QsoSeam for QsoFake {
     }
 }
 
-struct NoAnswer;
-
-impl ManualChoiceSeam for NoAnswer {
+impl ManualChoiceSeam for QsoFake {
     fn not_for_station(&mut self, _not_for_station: NotForStation) {
         panic!("the choice is asked back");
+    }
+    fn start_refused(&mut self, start_refused: StartRefused) {
+        self.0.borrow_mut().refused.push(start_refused.reason);
+    }
+}
+
+impl ManualCQSeam for QsoFake {
+    fn start_refused(&mut self, start_refused: StartRefused) {
+        self.0.borrow_mut().refused.push(start_refused.reason);
     }
 }
 
@@ -51,8 +68,9 @@ fn selector() -> (ManualSelector, Rc<RefCell<Qso>>) {
     let qso = Rc::new(RefCell::new(Qso::default()));
     let selector = ManualSelector::new(ManualSelectorSeams {
         qso: Box::new(QsoFake(qso.clone())),
-        manual_choice: Box::new(NoAnswer),
-        rx_frequency_choice: Box::new(NoAnswer),
+        manual_choice: Box::new(QsoFake(qso.clone())),
+        rx_frequency_choice: Box::new(QsoFake(qso.clone())),
+        manual_cq: Box::new(QsoFake(qso.clone())),
     });
     (selector, qso)
 }
@@ -140,4 +158,24 @@ fn a_message_that_names_no_station_leaves_the_start_held() {
     selector.station_chosen(chosen("TNX BOB", free_text));
     let waiting = selector.waiting_start().expect("a start is held");
     assert_eq!(waiting.other_callsign.as_deref(), Some("W9XYZ"));
+    assert_eq!(qso.borrow().refused, [StartRefusal::StationNotCallable]);
+}
+
+#[test]
+fn a_start_cq_that_changes_nothing_ends_the_held_start_refused() {
+    let (mut selector, qso) = selector();
+    with_station(&qso, true);
+    selector.station_chosen(cq_of("W9XYZ"));
+    with_station(&qso, false);
+    qso.borrow_mut().refuses = Some(StartRefusal::SliceNotLive);
+    selector.qso_ended(QSOEnded { was_logged: false });
+    let refused = selector.held_start_refused().expect("the held start");
+    assert_eq!(refused.other_callsign.as_deref(), Some("W9XYZ"));
+    assert_eq!(refused.reason, StartRefusal::SliceNotLive);
+
+    qso.borrow_mut().active = true;
+    selector.start_cq(StartCQ);
+    assert_eq!(selector.held_start_refused(), None);
+    assert_eq!(qso.borrow().given, ["CQ W9XYZ"]);
+    assert_eq!(qso.borrow().refused, []);
 }

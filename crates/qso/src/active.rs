@@ -140,42 +140,15 @@ pub struct OtherStation {
     pub grid: Option<String>,
     /// The frequency of his newest decoded message.
     pub signal_hz: i64,
-    /// The frequencies of his messages decoded in his newest period ('CL-039-09').
-    pub signals_hz: Vec<i64>,
-    /// The start of his newest period.
-    newest_period_ms: i64,
 }
 
 impl OtherStation {
-    /// The station that sends a message; `signals_hz`: those of his other messages decoded in its
-    /// period.
-    pub fn of(
-        callsign: &str,
-        message: &DecodedMessage,
-        reading: &Reading,
-        signals_hz: &[i64],
-    ) -> Self {
-        let mut other = Self {
+    /// The station that sends a message.
+    pub fn of(callsign: &str, message: &DecodedMessage, reading: &Reading) -> Self {
+        Self {
             callsign: callsign.to_string(),
             grid: reading.to.iter().find_map(|(_, said)| valid_grid(said)),
-            signal_hz: 0,
-            signals_hz: signals_hz.to_vec(),
-            newest_period_ms: message.period_start_ms,
-        };
-        other.hear(message);
-        other
-    }
-
-    /// Takes the frequency of a decoded message of his.
-    fn hear(&mut self, message: &DecodedMessage) {
-        let hz = message.frequency_hz.round() as i64;
-        self.signal_hz = hz;
-        if message.period_start_ms > self.newest_period_ms {
-            self.newest_period_ms = message.period_start_ms;
-            self.signals_hz.clear();
-        }
-        if message.period_start_ms == self.newest_period_ms && !self.signals_hz.contains(&hz) {
-            self.signals_hz.push(hz);
+            signal_hz: message.frequency_hz.round() as i64,
         }
     }
 }
@@ -423,14 +396,14 @@ impl Active {
         }
     }
 
-    /// Takes a message of the other station into his signals and into what its period says of his
-    /// other QSO ('CL-010-28'), which its PeriodDecoded settles.
+    /// Takes the frequency of a message of the other station, and what it says of his other QSO
+    /// into its period ('CL-010-28'), which its PeriodDecoded settles.
     pub fn follow_busy(&mut self, message: &DecodedMessage, reading: &Reading) {
         let said_to_shack = reading.said_to(&self.own.callsign).is_some();
         let Some(other) = &mut self.other else {
             return;
         };
-        other.hear(message);
+        other.signal_hz = message.frequency_hz.round() as i64;
         let period = self.busy_period(message.period_start_ms);
         if said_to_shack {
             period.to_shack = true;

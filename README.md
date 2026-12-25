@@ -10,8 +10,9 @@ What the product does is stated in its model, `docs/sysml/`, and only there: the
 the shack, and the words of the domain ([ontology.yaml](docs/sysml/ontology.yaml)). This README
 gives orientation and licensing.
 
-No software is built: every element of the model is `planned`. The software is built from the
-model; an earlier software stands under the tag `old-software`.
+The software in `crates/` is built from the model; an earlier software stands under the tag
+`old-software`. How to install, start and uninstall the program is in
+[Installing and starting wsjt-rust](docs/user/installing.md).
 
 ## Where the program keeps its files
 
@@ -20,10 +21,10 @@ byte log in the folder `Logs` in it. Every version of the program uses this fold
 own file stands. A settings directory named in the settings holds the settings and the shack log
 instead. Add or replace files in the data folder only while the program is ended.
 
-**Files of a version that kept them beside the program.** Put the new program into the folder of the
-old one before you start it for the first time. While the data folder holds no settings and no
-shack log, a start copies those that stand beside the program there and leaves the originals as
-they are. A first start from an empty folder begins with an empty data folder, and once that holds
+**Files of a version that kept them beside the program.** The installed program stands in a folder of
+its own and does not find them: copy them into the data folder before the first install. Only a
+program that stands beside them takes them itself: while the data folder holds no settings and no
+shack log, a start copies them there and leaves the originals as they are. A first start from an empty folder begins with an empty data folder, and once that holds
 a file, nothing is copied. A TLS file that `WSJT_RUST_TLS_CERT` or `WSJT_RUST_TLS_KEY` names
 by a relative path is not copied: move it to the data folder yourself, or the program does not
 start.
@@ -43,10 +44,12 @@ you moved away; the QSOs can be brought back by exporting the log before and imp
 
 | Path | Contents |
 | --- | --- |
+| `crates/` | The software, one crate for each part. |
 | `docs/sysml/` | The model: needs, parts, connections, requirements, behaviour and verification, and the ontology. |
+| `docs/user/` | The user guide. |
 | `fixtures/` | The protocol data and WSJT-X's worked values that [Protocol.md](docs/sysml/shared/Protocol.md) names. |
 | `tools/` | What the check of the model compares with: the architecture oracle and the comment exceptions. |
-| `project-settings/` | How the factory builds and tests this product: its settings, its TestSuites, its simulators. The factory itself is [SensorsIot/harness](https://github.com/SensorsIot/harness). |
+| `project-settings/` | How the factory builds, tests and installs this product: its settings, its TestSuites, its simulators, its install tool. The factory itself is [SensorsIot/harness](https://github.com/SensorsIot/harness). |
 | `AGENTS.md`, `CLAUDE.md` | How an agent begins here. |
 | `.github/` | The issue templates. |
 | `.gitignore`, `.gitattributes` | The Git settings. |

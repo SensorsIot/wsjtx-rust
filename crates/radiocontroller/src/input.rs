@@ -44,11 +44,11 @@ impl Input {
         matches!(self.state, State::Opening(_))
     }
 
-    pub(crate) fn is_refused(&self) -> bool {
+    fn is_refused(&self) -> bool {
         matches!(self.state, State::Refused)
     }
 
-    fn is_open(&self) -> bool {
+    pub(crate) fn is_open(&self) -> bool {
         matches!(self.state, State::Open(..))
     }
 }
@@ -75,6 +75,18 @@ impl Core {
             Stream::Opening => AudioCondition::AudioOpening,
             Stream::There => AudioCondition::AudioRunning,
         }
+    }
+
+    /// audioInputMissing, but for the radio link: a radio through CAT whose slice hears nothing,
+    /// where that is no fault ('CL-009-09').
+    pub(crate) fn audio_input_missing(&self) -> bool {
+        self.on_cat()
+            && match self.audio_condition(CAT_SLICE) {
+                AudioCondition::AudioMissing
+                | AudioCondition::AudioOpening
+                | AudioCondition::NoAudioEndpoint => true,
+                AudioCondition::AudioRunning | AudioCondition::AudioRefused => false,
+            }
     }
 
     fn slice_audio_values(&self, letter: StationLetter) -> SliceAudioValues {
@@ -138,8 +150,10 @@ impl Core {
     }
 
     /// Opens an input AudioEndpoint again whose format was refused.
-    pub(crate) fn reopen_refused_input(&mut self) -> bool {
-        self.input.is_refused() && self.open_input()
+    pub(crate) fn reopen_refused_input(&mut self) {
+        if self.input.is_refused() {
+            self.open_input();
+        }
     }
 
     pub(crate) fn close_input(&mut self) {
