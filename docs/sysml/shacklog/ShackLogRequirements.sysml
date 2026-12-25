@@ -455,24 +455,20 @@ package WsjtRustShackLogRequirements {
              ('CL-010-23').
              A log import is refused whole and changes nothing (ImportRefused), by the first of
              these that applies, and the order counts: shackClosing when it comes after ShackEnds,
-             whatever else applies; autoOn while Auto is on at a station of the shack
-             (autoOnAtStations, 'CL-119-09'); notADIF when the file has neither an "<eoh>" nor an
-             "<eor>", an empty file among them; cutOff when after its last end tag stands a field's
-             tag, a malformed tag or a "<" without a ">" after it, or when in a header stands one of
-             the four with a value that is not empty, which is a QSO without its end;
-             qsoUnreadable; writeError when its change meets a write error ('CL-010-23'). autoOn can
-             apply with notADIF, cutOff and qsoUnreadable, and cutOff with qsoUnreadable; notADIF
-             applies with neither of these two, since such a file has no end tag, and writeError
-             with none, since only a file taken is written. A file with a header and no record is
-             taken, and every count of its ImportResult is 0. autoOn is judged when the import's
-             turn comes, after the changes before it, and not again while its own write waits. */
+             whatever else applies; notADIF when the file has neither an "<eoh>" nor an "<eor>", an
+             empty file among them; cutOff when after its last end tag stands a field's tag, a
+             malformed tag or a "<" without a ">" after it, or when in a header stands one of the
+             four with a value that is not empty, which is a QSO without its end; qsoUnreadable;
+             writeError when its change meets a write error ('CL-010-23'). cutOff can apply with
+             qsoUnreadable; notADIF applies with neither of these two, since such a file has no end
+             tag, and writeError with none, since only a file taken is written. A file with a header
+             and no record is taken, and every count of its ImportResult is 0. */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @DiffersFromSource {
             what = "ADIF 3.1.8 allows only ASCII in an ADI file; a log import also takes UTF-8 and "
                 + "Windows-1252, lengths counted in bytes or in characters, and values that it "
                 + "can correct, as other log programs write them ('CL-010-18').";
         }
-        @CoderChoice { what = "when autoOn is judged"; }
         @CoderChoice {
             what = "the value of a faulty programid of a header: the one corrections 1 to 3 give "
                 + "it; white space around a value that a count gives stays, so ' LoTW' is not "
@@ -492,7 +488,7 @@ package WsjtRustShackLogRequirements {
             what = "several tabs or line ends one after the other: each becomes one blank, a "
                 + "carriage return with its line feed being one line end";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -526,8 +522,6 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.records; }
         in idGiven : IdGiven default IdGiven::idAbsent {
             ref :> shackLog.logFilePort.logImport; }
-        in autoOnAtAStation : Boolean default false {
-            ref :> shackLog.autoOnAtStations; ref :> shackLog.logFilePort.importRefused; }
         objective { verify 'CL-010-18'; }
     }
 

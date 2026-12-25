@@ -508,7 +508,6 @@ package WsjtRustShackLog {
     enum def ImportRefusalReason {
         doc /* Why a LogImport was refused ('CL-010-18'). */
         enum shackClosing { doc /* It came after ShackEnds. */ }
-        enum autoOn { doc /* Auto is on at a station ('CL-119-09'). */ }
         enum notADIF { doc /* Its file has neither an "<eoh>" nor an "<eor>". */ }
         enum cutOff { doc /* Its file has a QSO or a tag without its end. */ }
         enum qsoUnreadable { doc /* What defines a QSO of its file cannot be read. */ }
