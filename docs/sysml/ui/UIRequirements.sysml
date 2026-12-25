@@ -284,17 +284,19 @@ package WsjtRustUIRequirements {
         doc /* The StationUI MUST offer the help: the pointer's acts, the keys, the program's
              version, the notice, the licence and the sources.
              Help in the controls opens it over the screen. It shows the keys of CL-010-08 and
-             what the pointer does in the waterfall, in Band Activity and in Rx Frequency; the
-             program's version and build; the notice that this program is an independent port of
-             WSJT-X, not made or endorsed by its authors; its licence, GPL-3.0-only, with its
-             text; the sources it uses: WSJT-X, AD1C's country file, Club Log's most-wanted list
-             and PSK Reporter; links to WSJT-X's online User Guide.
+             what the pointer, a touch included, does in the waterfall, in Band Activity and in Rx
+             Frequency; the program's version and build; the notice that this program is an
+             independent port of WSJT-X, not made or endorsed by its authors; its licence,
+             GPL-3.0-only, with its text; the sources it uses: WSJT-X, AD1C's country file, Club
+             Log's most-wanted list and PSK Reporter; links to WSJT-X's online User Guide.
+             For the two choices on a row of Band Activity (CL-037-05) it names both ways, the
+             other button and the long press, the long press as one that only some browsers give.
              A control of a function the radio cannot do over its link (missing from
              bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
              each offer is disabled by its own outsideRadio alone, its help 'The radio cannot
              transmit on <the entry as it shows>' (CL-010-16). Each change of either enables or
              disables them anew. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-017-001'> 'Help, notices and what the radio cannot do' {
