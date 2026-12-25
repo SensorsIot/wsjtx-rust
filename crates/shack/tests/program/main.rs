@@ -11,6 +11,7 @@ mod common;
 
 mod operators_start;
 mod simulators;
+mod simulators_port_first;
 /// This test program as another one: a program without a console window, or one that such a program
 /// starts.
 mod stand_in;

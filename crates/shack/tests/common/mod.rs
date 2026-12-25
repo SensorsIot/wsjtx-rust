@@ -7,6 +7,7 @@
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
 //! - `link`: an operator link that listens, over `uis`.
 //! - `mcp`: an agent of the tests' own, and an agent link over `uis`.
+//! - `port_first`: that a test on the simulators judges its serial port before all else.
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
 //! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
 
@@ -20,6 +21,7 @@ pub mod gzip;
 pub mod json;
 pub mod link;
 pub mod mcp;
+pub mod port_first;
 pub mod program;
 /// The FT8 and FT4 coder of the receive tests, so that the product's audio is judged by another.
 #[path = "../../../receive/tests/common/signal.rs"]

@@ -1,8 +1,8 @@
 """project-settings/tools/band_simulator.py, the FT-8 Band Simulator around a suite's tests: each
 test runs with the band in its mode, the band is stopped after each run, also after an error, a
 band that cannot be prepared makes the run INCONCLUSIVE (77), a test that fails stays a FAIL, and
-a loss in the band's sound fails a run whose tests passed, and an error of the simulator in its
-sound makes the run INCONCLUSIVE.
+a loss in the band's sound fails a run whose tests passed, an error of the simulator in its
+sound makes the run INCONCLUSIVE, and each run has a folder of its own for the simulator's records.
 
 The test programs are Python scripts that list and run nothing; a stand-in of the band simulator's
 module records the calls, and settings files stand in a temporary folder. The run through cargo's
@@ -271,6 +271,51 @@ class Simulator(unittest.TestCase):
             server = {"args": [str(Path(folder) / "simulator.py")], "env": {"FT8_SIM_TEST": "given"}}
             with mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)), mock.patch.dict(sys.modules):
                 self.assertEqual(tool.simulator(server).SEEN, "given")
+
+    # A run is a process of its own. It asks for the simulator twice, as for tests in two modes, writes a
+    # record and stays until it is told to end; the second one ends by an error.
+    RUN = """import importlib.util, json, os, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("band_simulator", sys.argv[1])
+tool = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tool)
+server = json.loads(sys.argv[2])
+seen = {tool.simulator(server).SEEN, os.environ["FT8_SIM_ARTIFACTS"], tool.simulator(server).SEEN, os.environ["FT8_SIM_ARTIFACTS"]}
+Path(min(seen), sys.argv[3]).write_text("a record")
+print(json.dumps(sorted(seen)), flush=True)
+input()
+if sys.argv[3] == "second":
+    raise RuntimeError("an error of the run")
+"""
+
+    def test_two_runs_at_once_have_a_folder_each_for_the_records_that_goes_with_the_run(self):
+        with tempfile.TemporaryDirectory(prefix="band-simulator-") as folder:
+            named = Path(folder) / "artifacts"      # the one folder the settings name for every run
+            named.mkdir()
+            (Path(folder) / "band_runtime.py").write_text("import os\nSEEN = os.environ['FT8_SIM_ARTIFACTS']\n", encoding="utf-8")
+            server = {"args": [str(Path(folder) / "simulator.py")], "env": {"FT8_SIM_ARTIFACTS": str(named)}}
+            runs, folders = [], []
+            for name in ("first", "second"):
+                run = subprocess.Popen([*python(self.RUN), str(TOOL), json.dumps(server), name],
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                self.addCleanup(run.communicate)
+                self.addCleanup(run.kill)
+                runs.append(run)
+            for run in runs:
+                line = run.stdout.readline()
+                self.assertTrue(line, "the run ended early")
+                seen = json.loads(line)
+                self.assertEqual(len(seen), 1, "one folder for the whole run, set before the module is loaded")
+                folders.append(Path(seen[0]))
+            self.assertEqual(len({*folders, named}), 3, folders)
+            for own, name in zip(folders, ("first", "second")):
+                self.assertEqual([p.name for p in own.iterdir()], [name])
+            runs[0].communicate("\n", timeout=60)
+            self.assertFalse(folders[0].exists(), "the first run's folder stays")
+            self.assertTrue((folders[1] / "second").exists(), "the other run's records are gone")
+            runs[1].communicate("\n", timeout=60)
+            self.assertFalse(folders[1].exists(), "the second run's folder stays")
+            self.assertEqual(list(named.iterdir()), [])
 
 
 class Command(unittest.TestCase):
