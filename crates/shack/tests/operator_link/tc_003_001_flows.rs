@@ -227,7 +227,6 @@ fn a_refused_entry_of_the_wanted_list_carries_its_code_to_the_station_ui() {
     }
 }
 
-<<<<<<< HEAD
 /// The value as the link writes it, without its member `highlights`.
 #[track_caller]
 fn without_highlights(value: &impl ToJson) -> String {
@@ -324,7 +323,9 @@ fn a_request_without_highlights_goes_to_the_settings_with_the_shipped_ones() {
         let link = TestLink::start();
         assert_v_alone(&link.post(&format!("/shack/{name}"), &body));
         assert_eq!(link.uis.request(), UiAct::Shack(act), "{name}");
-=======
+    }
+}
+
 /// Its code is its reason, each with a message of its own.
 // Proves: TC-003-001-N
 // Factor: refused=true
@@ -398,7 +399,6 @@ fn a_refusal_of_the_link_itself_calls_the_program_the_server() {
             code != "forbiddenOrigin" || lower.contains("server"),
             "{code}: {message}"
         );
->>>>>>> f878d8abf8185715f015de946d0c3c33a7252319
     }
 }
 
