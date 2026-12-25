@@ -4,6 +4,11 @@
 // scripts the answers. No DOM of the page is touched here.
 "use strict";
 (function () {
+  // The names the window and the document have before the fakes and any test.
+  const namesOf = (object) => Object.getOwnPropertyNames(object);
+  const windowNames = new Set(namesOf(window));
+  const documentNames = new Set(namesOf(document));
+
   const records = {
     sockets: [],
     sent: [],
@@ -319,6 +324,35 @@
     scrollsDown() {
       const e = document.scrollingElement;
       return e.scrollHeight > e.clientHeight;
+    },
+    // All of this document and these fakes that a test can leave behind, by its name; but for
+    // the listeners, which only the DevTools' command line tells.
+    state() {
+      const e = document.scrollingElement;
+      return {
+        address: location.href,
+        history: history.length,
+        window_name: window.name,
+        document: document.documentElement.outerHTML,
+        typed: fakes.all("input, select, textarea").map((field) => [field.value, field.checked === true]),
+        focus: document.activeElement ? document.activeElement.tagName : null,
+        frames: window.length,
+        variables: [
+          ...namesOf(window).filter((name) => !windowNames.has(name)),
+          ...namesOf(document).filter((name) => !documentNames.has(name)),
+        ],
+        local_storage: Object.entries(localStorage),
+        session_storage: Object.entries(sessionStorage),
+        size: [innerWidth, innerHeight, devicePixelRatio],
+        scroll: [scrollX, scrollY, e.scrollLeft, e.scrollTop],
+        touch: [navigator.maxTouchPoints, "ontouchstart" in window],
+        hovered: fakes.all(":hover").map((one) => one.tagName),
+        records: Object.entries(records).map(([name, all]) => [name, all.length ?? all]),
+        clock: [clock.now, clock.timers.size],
+        answers: [...answers].filter(([, queue]) => queue.length > 0).map(([name]) => name),
+        held_answers: held.length,
+        fakes: [fakes.radioList, fakes.refuseWindows, fakes.closesLate, fakes.page !== null],
+      };
     },
     // Settles the page: its promises, and two frames of the browser.
     settle() {

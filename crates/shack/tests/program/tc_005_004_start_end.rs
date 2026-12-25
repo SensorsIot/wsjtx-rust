@@ -12,7 +12,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -122,9 +122,11 @@ fn six_slices_give_six_stations_at_most() {
 /// The name of the test that stands in for another shack's process.
 const OTHER_PROCESS: &str = "tc_005_004_start_end::another_process_holds_the_claim";
 const CLAIM_FILE: &str = "WSJT_RUST_TEST_CLAIM_FILE";
+/// The origin the other process gives. Nothing listens there: no page is opened by a test.
+pub(super) const OTHER_ORIGIN: &str = "http://127.0.0.1:1";
 
-/// Not a test of its own: the other process of `another_shack_on_the_pc_ends_the_start_at_once`.
-/// It claims the PC by the file the variable names, says so, and holds it until told.
+/// Not a test of its own: the process of `OtherProcess`. It claims the PC by the file the variable
+/// names, gives OTHER_ORIGIN, says so, and holds both until told.
 #[test]
 fn another_process_holds_the_claim() {
     let Some(file) = std::env::var_os(CLAIM_FILE).map(PathBuf::from) else {
@@ -132,6 +134,7 @@ fn another_process_holds_the_claim() {
     };
     let mut claim = OperatingSystemOtherShack::at(file.clone());
     assert!(claim.claim(), "the other process claims the PC first");
+    claim.give_origin(Some(OTHER_ORIGIN));
     fs::write(file.with_extension("claimed"), b"").expect("the sign of the claim");
     let done = file.with_extension("done");
     let start = Instant::now();
@@ -140,9 +143,29 @@ fn another_process_holds_the_claim() {
     }
 }
 
-/// The other process, ended when dropped, also where the test fails: it holds the claim file in
-/// the test's folder, which goes only after it.
-struct OtherProcess(std::process::Child);
+/// Another process that holds the PC as a shack in service does, ended by force when dropped, also
+/// where the test fails: it holds the claim file in the test's folder, which goes only after it.
+pub(super) struct OtherProcess(std::process::Child);
+
+impl OtherProcess {
+    /// Returns once the process holds the PC of this start and gives its origin.
+    #[track_caller]
+    pub(super) fn holds_the_pc_of(start: &Start) -> Self {
+        let me = std::env::current_exe().expect("this test program");
+        let other = OtherProcess(
+            Command::new(me)
+                .args(["--exact", OTHER_PROCESS, "--test-threads=1"])
+                .env(CLAIM_FILE, &start.lock_file)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("the other process"),
+        );
+        let claimed = start.lock_file.with_extension("claimed");
+        wait_until("the other process's claim", || claimed.exists());
+        other
+    }
+}
 
 impl Drop for OtherProcess {
     fn drop(&mut self) {
@@ -175,9 +198,7 @@ fn another_shack_decides_before_a_data_directory_that_is_not_ready() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     fs::write(&start.data_directory, "a file, no folder").expect("a file in its place");
-    let happened = another_shack_ends(&start);
-    let told = |h: &Happened| matches!(h, Happened::DataFolderNotReady(_));
-    assert!(!happened.iter().any(told), "{happened:?}");
+    another_shack_ends(&start);
 }
 
 /// A dataDirectory that cannot be created: a file stands in its place. The text names the folder.
@@ -218,30 +239,23 @@ fn a_data_directory_that_is_not_ready_decides_before_the_listener_and_the_log() 
     );
 }
 
-/// A start while another process runs a shack: it ends as otherShack, without a station. What
-/// happened.
+/// A start while another process runs a shack, which holds the PC until the start has ended: it ends
+/// at once as otherShack, the clock standing still. It opens that shack's page, without a station,
+/// a key or a text.
 #[track_caller]
-fn another_shack_ends(start: &Start) -> Vec<Happened> {
-    let me = std::env::current_exe().expect("this test program");
-    let mut other = OtherProcess(
-        Command::new(me)
-            .args(["--exact", OTHER_PROCESS, "--test-threads=1"])
-            .env(CLAIM_FILE, &start.lock_file)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("the other process"),
-    );
-    let claimed = start.lock_file.with_extension("claimed");
-    wait_until("the other process's claim", || claimed.exists());
+fn another_shack_ends(start: &Start) {
+    let mut other = OtherProcess::holds_the_pc_of(start);
     let program = TestProgram::start(start);
-    program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
+    wait_until("the start ended", || program.life() == ShackLife::Ended);
     assert_eq!(program.start_refusal(), Some(ShackStartRefusal::OtherShack));
     assert!(program.stations().is_empty(), "no station started");
-    assert_eq!(program.record.first(is_key), None, "nothing keyed");
+    let holds_on = other.0.try_wait().expect("the other process").is_none();
+    assert!(holds_on, "the other shack still holds the PC");
     fs::write(start.lock_file.with_extension("done"), b"").expect("the end of the other");
     let _ = other.0.wait();
-    program.record.all()
+    let mut happened = program.record.all();
+    happened.retain(|h| *h != Happened::PcReleased);
+    assert_eq!(happened, [Happened::AppWindow(OTHER_ORIGIN.into())]);
 }
 
 /// A start with a log file that cannot be read, `held` held from its first moment. `before_the_end`
@@ -264,11 +278,12 @@ fn unreadable_log_ends_the_start(held: ShackThread, before_the_end: impl FnOnce(
         Some(ShackStartRefusal::ShackLogUnusable)
     );
     // Every thread has ended: nothing is keyed after what is read here.
-    program.run_to_end();
+    let ended = program.run_to_end();
+    assert_eq!(ended, ExitCode::FAILURE, "it ends with an error");
     let all = program.record.all();
-    let told = program
-        .record
-        .first(|h| *h == Happened::ReadError(log.clone()));
+    let text = format!("Log file read error \u{b7} {}", log.display());
+    assert_eq!(program.texts(), [text.as_str()], "told once");
+    let told = program.record.first(|h| *h == Happened::Told(text.clone()));
     let ended = program.record.first(|h| *h == Happened::PcReleased);
     assert!(
         told.is_some(),
@@ -314,13 +329,15 @@ fn a_listener_that_cannot_listen_ends_the_start_at_once() {
     let mut start = Start::in_folder(&folder, RadioSetup::Cat);
     start.web_bind = Some(taken_port.local_addr().expect("its address").to_string());
     start.hold_at_start = vec![ShackThread::Log];
-    let program = TestProgram::start(&start);
+    let mut program = TestProgram::start(&start);
     program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
     assert_eq!(
         program.start_refusal(),
         Some(ShackStartRefusal::ListenerRefused)
     );
     assert!(program.stations().is_empty());
+    let ended = program.run_to_end();
+    assert_eq!(ended, ExitCode::FAILURE, "it ends with an error");
     assert_eq!(program.record.first(is_key), None);
 }
 
@@ -974,7 +991,7 @@ fn a_close_request_to_the_session_window_while_the_settings_ask_changes_nothing(
 
 /// A BrowserPage of the program, open: its socket has the whole opening.
 #[track_caller]
-fn page(program: &TestProgram) -> Socket {
+pub(super) fn page(program: &TestProgram) -> Socket {
     let origin = program.program().origin().expect("the origin");
     let address = origin.trim_start_matches("http://").to_owned();
     let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
@@ -985,7 +1002,7 @@ fn page(program: &TestProgram) -> Socket {
 
 /// The shack is in service and shows no closing.
 #[track_caller]
-fn in_service(program: &TestProgram) {
+pub(super) fn in_service(program: &TestProgram) {
     assert_eq!(program.life(), ShackLife::InService);
     assert_eq!(
         program.shack_value(ShackValueName::ShackClosing),
