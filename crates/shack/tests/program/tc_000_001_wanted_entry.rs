@@ -25,7 +25,7 @@ fn wanted_patterns(program: &TestProgram) -> Vec<String> {
 fn qso_logged_with_an_entry_added_in_it(folder: &TestFolder, pattern: &str) -> TestProgram {
     let program = TestProgram::start_active(&Start::in_folder(folder, RadioSetup::Cat));
     program.qso_started(A);
-    program.run_until("our report on the air", |p| p.on_air(A));
+    program.report_on_air(A);
     // Clearly after the second in which the QSO started, and still in the same transmission.
     program.run(PERIOD_MS / 5);
     let create = CreateEntry {
