@@ -496,7 +496,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         assert_ne!(
             wait,
             QsoWait::HaltedByLimit,
-            "no QSO logged: the repetition limit halted the sending; {prepare}"
+            "no QSO logged: the repetition limit halted the sending"
         );
         wait != QsoWait::GoesOn
     });
