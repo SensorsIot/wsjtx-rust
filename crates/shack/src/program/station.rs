@@ -597,9 +597,10 @@ impl StationThread {
         self.at_own(OwnStation::run);
     }
 
-    fn at_qso(&mut self, call: impl FnOnce(&mut QSO)) {
-        Context::call(&self.ctx.qso, call);
+    fn at_qso<V>(&mut self, call: impl FnOnce(&mut QSO) -> V) -> V {
+        let given = Context::call(&self.ctx.qso, call);
         self.follow_qso();
+        given
     }
 
     fn at_band_picture(&mut self, call: impl FnOnce(&mut BandPicture)) {
@@ -978,6 +979,10 @@ impl StationThread {
                     .to_transmit(TransmitEvent::SetTxOffsetByWaterfall(set_tx_offset));
                 None
             }
+            StationAct::MoveToFreeSlot(move_to_free_slot) => self
+                .at_qso(|qso| qso.move_to_free_slot(move_to_free_slot))
+                .err()
+                .map(AnswerItem::NoFreeSlot),
             StationAct::HaltQso(halt_qso) => {
                 self.at_qso(|qso| qso.halt_qso(halt_qso));
                 None

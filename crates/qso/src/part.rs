@@ -1,6 +1,6 @@
 //! WsjtRustQSO::QSO: the part, its CodeSeams filled, its values and the items it takes.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use wsjt_rust_bandpicture::{DecodedMessage, PayloadFields, PeriodDecoded, QSOExchange};
 use wsjt_rust_receive::{operating_mode_figures, APrioriContext, PeriodParity, SetRxOffset};
@@ -12,8 +12,9 @@ use crate::fox_code::FoxChecks;
 use crate::limits::tu_window;
 use crate::messages::{self, Basis, Own, Text, Tx4Form};
 use crate::port::{
-    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, QSOEnded, RepetitionCount,
-    SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionStarted,
+    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, MoveToFreeSlot, NoFreeSlot,
+    QSOEnded, RepetitionCount, SetTxOffset, StartCQ, StartRefusal, StartRefused,
+    TransmissionStarted,
 };
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
 use crate::record::{allows_callsign, band, completed_qso, Completion};
@@ -83,10 +84,20 @@ pub struct QSO {
     /// The newest decoded messages, also while no QSO is active: period start, callsign of the
     /// sender and frequency. A start takes the signals of its station from them ('CL-010-11').
     recent: VecDeque<(i64, String, i64)>,
+    /// The signals of each callsign heard, also while no QSO is active: Free keeps clear of those
+    /// of the other station, however long ago he was heard ('CL-010-35'). It grows only with the
+    /// callsigns, not with the messages.
+    newest_signals: HashMap<String, NewestSignals>,
 }
 
 /// The decoded messages `recent` keeps: more than one period brings.
 const RECENT_MESSAGES: usize = 256;
+
+/// The signals of one station in the newest period with a message of his.
+struct NewestSignals {
+    period_start_ms: i64,
+    signals_hz: Vec<i64>,
+}
 
 impl QSO {
     /// The longest time between two calls of `run`, in ms.
@@ -105,6 +116,7 @@ impl QSO {
             given_to_receive: context_of(None),
             last_message: None,
             recent: VecDeque::new(),
+            newest_signals: HashMap::new(),
         }
     }
 
@@ -161,6 +173,39 @@ impl QSO {
         if self.active.is_some() {
             self.end(false);
         }
+    }
+
+    /// FreeSlotMovePort::moveToFreeSlot. Ok: transmit is asked, or Auto is on and nothing is done.
+    pub fn move_to_free_slot(
+        &mut self,
+        move_to_free_slot: MoveToFreeSlot,
+    ) -> Result<(), NoFreeSlot> {
+        self.take_activity();
+        if self.seams.station.auto_on() {
+            return Ok(());
+        }
+        let other = self
+            .active
+            .as_ref()
+            .and_then(|active| active.other.as_ref());
+        let his_signals_hz = other
+            .and_then(|other| self.newest_signals.get(&other.callsign))
+            .map_or(&[][..], |newest| &newest.signals_hz);
+        let choice = tx_offset_choice(
+            self.seams.receive.free_slot_status().as_ref(),
+            self.seams.station.operating_mode(),
+            self.seams.transmit.tx_offset_hz(),
+            his_signals_hz,
+            ChoicePurpose::ForFreeSlot,
+        )
+        .ok_or(NoFreeSlot { move_to_free_slot })?;
+        let offset_hz = choice.tx_offset_hz as f64;
+        if let Some(active) = &mut self.active {
+            // It replaces an offset the Hound has asked for and transmit has not shown yet.
+            active.hound_offset_asked = offset_hz >= HOUND_LOWEST_HZ;
+        }
+        self.ask_tx_offset(offset_hz);
+        Ok(())
     }
 
     /// DecodedMessagePort::decodedMessage, in the band picture's order.
@@ -425,6 +470,8 @@ impl QSO {
 
         let mut active = Active::new(step, own, basis, texts, now_ms);
         let his_signals_hz = self.signals_of(callsign, message);
+        // The received message counts also where the QSO has not had it as a decoded one.
+        self.follow_signals(callsign, message);
         active.other = Some(OtherStation::of(callsign, message, &reading));
         if let Some(earlier) = alike.and_then(|alike| self.unlogged.take(&alike, now_ms)) {
             active.go_on_as(earlier);
@@ -485,6 +532,28 @@ impl QSO {
         let hz = message.frequency_hz.round() as i64;
         self.recent
             .push_back((message.period_start_ms, callsign.to_string(), hz));
+        self.follow_signals(callsign, message);
+    }
+
+    /// Takes a message of a station into the signals of his newest period.
+    fn follow_signals(&mut self, callsign: &str, message: &DecodedMessage) {
+        let hz = message.frequency_hz.round() as i64;
+        let period_start_ms = message.period_start_ms;
+        match self.newest_signals.get_mut(callsign) {
+            Some(newest) if newest.period_start_ms > period_start_ms => {}
+            Some(newest) if newest.period_start_ms == period_start_ms => {
+                if !newest.signals_hz.contains(&hz) {
+                    newest.signals_hz.push(hz);
+                }
+            }
+            _ => {
+                let newest = NewestSignals {
+                    period_start_ms,
+                    signals_hz: vec![hz],
+                };
+                self.newest_signals.insert(callsign.to_string(), newest);
+            }
+        }
     }
 
     /// The Tx offset of a start with a station, clear of his signals ('CL-010-11'); `to_shack`:
