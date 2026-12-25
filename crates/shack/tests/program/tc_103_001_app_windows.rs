@@ -3,43 +3,42 @@
 //! a PC whose programs the test gives. `detached` is in tests/page_link; `otherPC`, `phone` and
 //! `reopened` are manual, as they need another device or a visible desktop.
 
-use crate::common::program::{Happened, RadioSetup, Start, TestProgram, NEW_CALLSIGN};
+use super::tc_005_004_start_end::in_service;
+use crate::common::program::{Browser, Happened, RadioSetup, Start, TestProgram, NEW_CALLSIGN};
 use crate::common::TestFolder;
 
-fn started(program: &TestProgram) -> Vec<(String, Vec<String>)> {
-    program
-        .record
-        .all()
-        .into_iter()
-        .filter_map(|h| match h {
-            Happened::ProgramStarted(name, arguments) => Some((name, arguments)),
-            _ => None,
-        })
-        .collect()
-}
-
-fn opens_window(edge_missing: bool) -> (String, Vec<(String, Vec<String>)>) {
-    let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
-    start.edge_missing = Some(edge_missing);
+/// A start on a PC with these browsers, in service and some time on: the program, its origin and
+/// what opened or was told.
+fn started_with(folder: &TestFolder, browser: Browser) -> (TestProgram, String, Vec<Happened>) {
+    let mut start = Start::in_folder(folder, RadioSetup::Cat);
+    start.browser = browser;
     let program = TestProgram::start(&start);
     program.wait_in_service();
     let origin = program.program().origin().expect("the origin");
-    program.run_until("a window opened", |p| !started(p).is_empty());
     program.run(1000);
-    (origin, started(&program))
+    let happened = opened_or_told(&program);
+    (program, origin, happened)
+}
+
+fn opened_or_told(program: &TestProgram) -> Vec<Happened> {
+    let mut happened = program.record.all();
+    happened.retain(|h| {
+        matches!(
+            h,
+            Happened::ProgramStarted(..) | Happened::DefaultBrowser(_) | Happened::Told(_)
+        )
+    });
+    happened
 }
 
 // Proves: TC-103-001-P
 // Factor: device=shacksPC
 #[test]
 fn the_shack_opens_its_origin_as_an_edge_app_once_it_listens() {
-    let (origin, started) = opens_window(false);
-    assert_eq!(
-        started,
-        vec![("msedge".to_owned(), vec![format!("--app={origin}")])],
-        "one app window of the origin"
-    );
+    let folder = TestFolder::new();
+    let (_program, origin, happened) = started_with(&folder, Browser::Edge);
+    let edge = Happened::ProgramStarted("msedge".into(), vec![format!("--app={origin}")]);
+    assert_eq!(happened, [edge], "one app window of the origin");
 }
 
 /// A change of the callsign starts the shack again: the window stands already, and its origin is
@@ -49,29 +48,33 @@ fn the_shack_opens_its_origin_as_an_edge_app_once_it_listens() {
 #[test]
 fn the_new_start_after_a_change_of_the_callsign_opens_no_window() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
-    start.edge_missing = Some(false);
-    let mut program = TestProgram::start(&start);
-    program.wait_in_service();
-    program.run_until("a window opened", |p| !started(p).is_empty());
-    let origin = program.program().origin();
+    let (mut program, origin, opened) = started_with(&folder, Browser::Edge);
+    assert_eq!(opened.len(), 1, "the one of the first start: {opened:?}");
     program.callsign_changed(NEW_CALLSIGN);
     program.wait_in_service();
     program.run(1000);
     assert_eq!(program.callsign().as_deref(), Some(NEW_CALLSIGN));
-    assert_eq!(program.program().origin(), origin);
-    let started = started(&program);
-    assert_eq!(started.len(), 1, "the one of the first start: {started:?}");
+    assert_eq!(program.program().origin(), Some(origin));
+    assert_eq!(opened_or_told(&program), opened, "nothing more");
 }
 
 // Proves: TC-103-001-P
 // Factor: device=shacksPCWithoutEdge
 #[test]
 fn without_edge_the_shack_opens_its_origin_in_the_default_browser() {
-    let (origin, started) = opens_window(true);
-    assert_eq!(
-        started,
-        vec![("explorer".to_owned(), vec![origin])],
-        "the origin in the default browser"
-    );
+    let folder = TestFolder::new();
+    let (_program, origin, happened) = started_with(&folder, Browser::NoEdge);
+    assert_eq!(happened, [Happened::DefaultBrowser(origin)]);
+}
+
+// Proves: TC-103-001-N
+// Factor: device=shacksPCWithoutBrowser
+#[test]
+fn without_a_browser_the_operator_is_told_the_origin_and_the_shack_goes_on() {
+    let folder = TestFolder::new();
+    let (program, origin, happened) = started_with(&folder, Browser::Neither);
+    let text = format!("Page not opened \u{b7} {origin}");
+    assert_eq!(happened, [Happened::Told(text)], "told once");
+    in_service(&program);
+    assert_eq!(program.start_refusal(), None);
 }

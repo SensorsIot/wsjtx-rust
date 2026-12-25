@@ -389,10 +389,12 @@ package WsjtRustShack {
             }
             entry; then startup;
             state startup {
-                doc /* The shack finds whether another shack runs on the PC ('CL-005-09'), makes the
-                       dataDirectory ready ('CL-005-19', 'CL-005-20') and waits for the shack log's
-                       read at its start. The shack and its stations take up the state they kept
-                       ('CL-045-04'). */
+                doc /* The starting shack finds whether another shack holds the PC. While one does,
+                       the starting shack waits, and ends once it has opened that shack's page for
+                       the operator or told him why not ('CL-005-22'). Once it holds the PC itself,
+                       it makes the dataDirectory ready ('CL-005-19', 'CL-005-20'), then waits for
+                       the shack log's read at its start ('CL-005-09'), and it and its stations take
+                       up the state they kept ('CL-045-04'). */
             }
             state inService {
                 doc /* The shack works with its stations: the radio controller finds the radio and
@@ -512,7 +514,8 @@ package WsjtRustShack {
     enum def ShackStartRefusal {
         doc /* Why a start of the shack ended. */
         enum otherShack {
-            doc /* Another shack runs on the PC. */
+            doc /* Another shack holds the PC: the program started second ends once it has opened
+                   the page of that other shack, or has told the operator why not ('CL-005-22'). */
         }
         enum dataDirectoryNotReady {
             doc /* The dataDirectory could not be created ('CL-005-19') or is not ready for one of

@@ -84,15 +84,14 @@ pub struct ProgramSeams {
     pub thread_pace: Arc<dyn ThreadPaceSeam>,
     /// The pace of the decoder of every station; in the product OperatingSystemDecoderPace.
     pub decoder_pace: Arc<dyn DecoderPaceSeam>,
-    /// Whether another shack runs on the PC; in the product OperatingSystemOtherShack. Made once,
-    /// as are the next two: every run of the shack has the same (PcSeams).
+    /// The one shack that holds the PC; in the product OperatingSystemOtherShack. Made once, as are
+    /// the next three: every run of the shack has the same (PcSeams).
     pub other_shack: Filler<dyn OtherShackSeam>,
     /// The end of the PC's session; in the product OperatingSystemPcSession.
     pub pc_session: Filler<dyn PcSessionSeam>,
-    /// Where the operator is told why the start ended.
+    /// Where the operator is told what failed at the start.
     pub start_error: Filler<dyn StartErrorSeam>,
-    /// The BrowserPage opened on the PC; in the product OperatingSystemAppWindow. Made at the
-    /// program's start alone: a new start after a change of the callsign opens none ('CL-103-01').
+    /// The BrowserPage opened on the PC; in the product OperatingSystemAppWindow.
     pub app_window: Filler<dyn AppWindowSeam>,
     /// The settings' timer; in the product OperatingSystemTimer.
     pub settings_timer: AnsweringFiller<dyn TimerSeam, TimerId>,
@@ -135,7 +134,8 @@ pub struct ProgramSeams {
 pub struct ShackProgram {
     /// The run that goes on now.
     run: Published<Arc<Shared>>,
-    shack: JoinHandle<()>,
+    /// Gives whether the program ends with an error, as far as the start of the last run decides it.
+    shack: JoinHandle<bool>,
 }
 
 /// What each run is made from, whoever takes its fillers.
@@ -183,6 +183,7 @@ impl ShackProgram {
                 other_shack: seams.other_shack,
                 pc_session: seams.pc_session,
                 start_error: seams.start_error,
+                app_window: seams.app_window,
                 program_directory: seams.program_directory,
                 file_move: seams.file_move,
             },
@@ -213,7 +214,6 @@ impl ShackProgram {
             tls_key: seams.tls_key,
             standard_output: seams.standard_output,
             standard_error: seams.standard_error,
-            app_window: seams.app_window,
         };
         let (shared, mut queued) = run_seams.begin();
         let run = Published::new(Arc::clone(&shared));
@@ -226,6 +226,7 @@ impl ShackProgram {
                     (shared, queued) = run_seams.begin();
                     run.publish(Arc::clone(&shared));
                 }
+                runs.ends_with_error()
             }
         });
         Self { run, shack }
@@ -259,12 +260,11 @@ impl ShackProgram {
 
     /// Waits until the shack has ended and starts no more, every thread of it has ended, and what
     /// they held of the PC is given back. A call of Hamlib that has not returned is not waited for,
-    /// nor is what it holds ('CL-005-09'). A failure where the last start was refused.
+    /// nor is what it holds ('CL-005-09'). A failure where the last start was refused, but not where
+    /// it opened the page of the shack that holds the PC ('CL-005-22').
     pub fn wait(self) -> ExitCode {
-        let panicked = self.shack.join().is_err();
-        let shared = Arc::clone(&self.run.read());
-        let (_, start_refusal) = *shared.life.read();
-        if panicked || shared.failed() || start_refusal.is_some() {
+        let ends_with_error = self.shack.join().unwrap_or(true);
+        if ends_with_error || self.run.read().failed() {
             ExitCode::FAILURE
         } else {
             ExitCode::SUCCESS

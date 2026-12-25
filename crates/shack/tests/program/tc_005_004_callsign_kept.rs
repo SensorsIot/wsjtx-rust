@@ -373,9 +373,9 @@ fn a_new_start_that_cannot_read_the_log_of_the_new_callsign_ends_and_names_its_p
         Some(ShackStartRefusal::ShackLogUnusable)
     );
     assert_eq!(program.run_to_end(), ExitCode::FAILURE);
-    let told = program
-        .record
-        .first(|h| *h == Happened::ReadError(log.clone()));
+    let text = format!("Log file read error \u{b7} {}", log.display());
+    assert_eq!(program.texts(), [text.as_str()], "told once");
+    let told = program.record.first(|h| *h == Happened::Told(text.clone()));
     let ended = program.record.first(|h| *h == Happened::PcReleased);
     let all = program.record.all();
     assert!(
@@ -406,8 +406,8 @@ fn a_new_start_whose_data_directory_is_not_ready_ends_and_names_its_path() {
     );
     assert_eq!(program.run_to_end(), ExitCode::FAILURE);
     drop(held);
-    let told = |h: &Happened| *h == Happened::DataFolderNotReady(files.clone());
-    assert_eq!(program.record.count(told), 1);
+    let text = format!("Data folder not ready \u{b7} {}", files.display());
+    assert_eq!(program.texts(), [text], "told once");
     assert_eq!(announced(&program).len(), 1, "it did not listen again");
 }
 
@@ -427,6 +427,5 @@ fn an_unreadable_log_of_another_callsign_ends_no_start_and_is_shown() {
         let path = log.to_string_lossy().into_owned();
         shown == Some(ShackValue::UnreadableCallsignLogs(vec![path]))
     });
-    let told = |h: &Happened| matches!(h, Happened::ReadError(_));
-    assert_eq!(program.record.first(told), None, "nothing told on the PC");
+    assert!(program.texts().is_empty(), "nothing told on the PC");
 }

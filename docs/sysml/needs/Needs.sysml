@@ -33,10 +33,15 @@ package WsjtRustNeeds {
              and connected anew after a change of the radio settings, without an act of the
              operator ('CL-008-04'). The shack ends when the operator confirms its closing in the
              ShackUI; at a change of its callsign it ends by itself and starts again ('FR-039',
-             'CL-005-09'). In both every station is shut down.
-             A second start of the program on the same PC ends at once (otherShack); the shack
-             that runs goes on. */
+             'CL-005-09'). In both every station is shut down. No console window offers another
+             end ('CL-005-23').
+             When the program is started a second time on the same PC, the program started second
+             opens the page of the first shack, or tells the operator why not, and ends
+             (otherShack); the first shack goes on. Where the first shack has gone before that,
+             the program started second goes on as an ordinary start ('CL-005-22'). */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-22' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-23' { in :>> shack = shack; }
         require WsjtRustRadioControllerRequirements::'CL-009-17' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @DiffersFromSource {

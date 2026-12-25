@@ -69,8 +69,9 @@ pub(super) struct Runs {
     fillers: Fillers,
     /// The PC, for the next run; none once no run follows.
     pc: Option<PcSeams>,
-    /// Whether the BrowserPage on the PC is still to be opened: at the program's start alone.
-    opens_window: bool,
+    /// Whether the next run opens the BrowserPage on the PC: the first alone does.
+    opens_page: bool,
+    ends_with_error: bool,
 }
 
 impl Runs {
@@ -79,12 +80,19 @@ impl Runs {
             other_shack: (fillers.shack.other_shack)(),
             pc_session: (fillers.shack.pc_session)(),
             start_error: (fillers.shack.start_error)(),
+            app_window: (fillers.shack.app_window)(),
         };
         Self {
             fillers,
             pc: Some(pc),
-            opens_window: true,
+            opens_page: true,
+            ends_with_error: false,
         }
+    }
+
+    /// Whether the program ends with an error, as far as the start of the last run decides it.
+    pub fn ends_with_error(&self) -> bool {
+        self.ends_with_error
     }
 
     /// One run, until the shack has ended and every other thread of the run has; gives whether
@@ -93,8 +101,9 @@ impl Runs {
         let Some(pc) = self.pc.take() else {
             return false;
         };
-        let shack = run(&shared, queued, &mut self.fillers, pc, self.opens_window);
-        self.opens_window = false;
+        let shack = run(&shared, queued, &mut self.fillers, pc, self.opens_page);
+        self.opens_page = false;
+        self.ends_with_error = shack.ends_with_error();
         if shack.starts_again() && !shared.failed() {
             self.pc = Some(shack.into_pc());
         }
@@ -108,7 +117,7 @@ fn run(
     queued: Queued,
     fillers: &mut Fillers,
     pc: PcSeams,
-    opens_window: bool,
+    opens_page: bool,
 ) -> Shack {
     let _ends_all = EndsAllAtPanic(Arc::clone(shared));
     let Queued {
@@ -125,6 +134,10 @@ fn run(
         pc,
         passed_time: Box::new(shared.clock.clone()),
     });
+    while shack.waits_for_pc() {
+        std::thread::sleep(PAUSE);
+        shared.thread_pace.before_events(ShackThread::Shack);
+    }
     // Nothing reads the dataDirectory before it is ready, and no other shack works on it.
     if shack.life() != ShackLife::Ended {
         let ready = data_directory::make_ready(
@@ -158,13 +171,12 @@ fn run(
     thread.show();
 
     let tls = (fillers.tls_cert.clone(), fillers.tls_key.clone());
-    let link = match listen(shared, &shared.settings().values, tls) {
+    let settings = shared.settings();
+    let link = match listen(shared, &settings.values, tls) {
         Ok(link) => {
             shared.origin.publish(Some(link.origin().to_owned()));
             announce(&link, fillers.standard_output.as_mut());
-            if opens_window {
-                (fillers.app_window)().open(link.origin());
-            }
+            thread.shack.listens(link.origin(), opens_page);
             let others = [
                 spawn("radio", {
                     let shared = Arc::clone(shared);
@@ -185,7 +197,9 @@ fn run(
             // Where nobody reads it, the exit code still tells.
             let _ = writeln!(standard_error, "{}", code_name(code));
             let _ = standard_error.flush();
-            thread.shack.listener_refused();
+            thread
+                .shack
+                .listener_refused(code, &settings.values.web_bind);
             None
         }
     };
@@ -195,6 +209,7 @@ fn run(
     shared.end();
     shared.hub.end();
     if let Some(link) = link {
+        thread.shack.listens_no_longer();
         link.end();
     }
     let stations = ctx.station_threads.take().into_iter();
@@ -218,13 +233,13 @@ pub(super) struct Fillers {
     pub tls_key: Option<OsString>,
     pub standard_output: Box<dyn Write + Send>,
     pub standard_error: Box<dyn Write + Send>,
-    pub app_window: Filler<dyn AppWindowSeam>,
 }
 
 pub(super) struct ShackFillers {
     pub other_shack: Filler<dyn OtherShackSeam>,
     pub pc_session: Filler<dyn PcSessionSeam>,
     pub start_error: Filler<dyn StartErrorSeam>,
+    pub app_window: Filler<dyn AppWindowSeam>,
     pub program_directory: PathBuf,
     pub file_move: Filler<dyn FileMoveSeam>,
 }
@@ -244,7 +259,10 @@ pub(super) struct StationFillers {
     pub fox_verification: Filler<dyn FoxVerificationSeam>,
 }
 
-pub(super) fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> JoinHandle<()> {
+pub(super) fn spawn<T: Send + 'static>(
+    name: &str,
+    run: impl FnOnce() -> T + Send + 'static,
+) -> JoinHandle<T> {
     std::thread::Builder::new()
         .name(name.to_owned())
         .spawn(run)
@@ -290,7 +308,7 @@ fn listen(
 
 /// The two lines of 'CL-003-07'.
 fn announce(link: &OperatorLink, standard_output: &mut dyn Write) {
-    // A program without a console has nobody who reads them.
+    // Without a reader they are lost ('CL-005-23').
     let _ = writeln!(standard_output, "wsjt-rust address {}", link.address());
     let _ = writeln!(standard_output, "wsjt-rust listening {}", link.origin());
     let _ = standard_output.flush();
