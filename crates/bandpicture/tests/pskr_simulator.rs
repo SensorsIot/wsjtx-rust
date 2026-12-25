@@ -13,8 +13,9 @@
 //! A witness, a plain MQTT subscriber of the tests at the simulator itself, tells whether the
 //! simulator did a step: a spot it published, or its stop, which ends the witness's session.
 //! A session the witness does not get, or a step the simulator did not do, within TESTER_HANGS
-//! makes the run INCONCLUSIVE (exit 77); a step it did that the product does not follow fails. Without the simulator the suite does not
-//! start its tests: the VerificationCase is inconclusive then.
+//! makes the run INCONCLUSIVE (exit 77); a step it did that the product does not follow fails.
+//! Without the simulator the suite does not start its tests: the VerificationCase is
+//! inconclusive then.
 
 mod common;
 
