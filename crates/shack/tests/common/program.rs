@@ -2017,21 +2017,28 @@ pub enum Browser {
     Neither,
 }
 
-/// A stop of a shack that holds the PC and has its dataDirectory ready, before it reads its settings
-/// and listens.
+/// A stop of the shack at one place of its way, passed anew by each of its runs.
 #[derive(Default)]
-pub struct ListenGate {
+pub struct Gate {
     held: AtomicBool,
     reached: AtomicBool,
+    waiting: AtomicBool,
 }
 
-impl ListenGate {
+impl Gate {
     /// Waits here while the gate is held.
     pub fn pass(&self) {
         self.reached.store(true, Ordering::SeqCst);
         while self.held.load(Ordering::SeqCst) {
+            self.waiting.store(true, Ordering::SeqCst);
             thread::sleep(Duration::from_millis(5));
         }
+        self.waiting.store(false, Ordering::SeqCst);
+    }
+
+    /// Whether a shack stands at it now, held.
+    pub fn is_waiting(&self) -> bool {
+        self.waiting.load(Ordering::SeqCst)
     }
 
     pub fn hold(&self) {
@@ -2042,7 +2049,7 @@ impl ListenGate {
         self.held.store(false, Ordering::SeqCst);
     }
 
-    /// Whether a shack has come to it.
+    /// Whether a shack has come to it, in any of its runs.
     pub fn is_reached(&self) -> bool {
         self.reached.load(Ordering::SeqCst)
     }
@@ -2067,7 +2074,7 @@ pub struct Start {
     /// WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY as the environment gives them.
     pub tls: Option<(OsString, OsString)>,
     pub browser: Browser,
-    /// The shack waits at its 'ListenGate' until the test releases it.
+    /// The shack waits at 'TestProgram::listen_gate' until the test releases it.
     pub hold_before_listening: bool,
     /// The lines go to the standard output and error of this process, in place of a Text.
     pub process_output: bool,
@@ -2157,7 +2164,12 @@ pub struct TestProgram {
     /// The ends of keepings that waited for `storage_hold`, so far.
     pub storage_ends_held: Arc<AtomicUsize>,
     pub keepings: Arc<Keepings>,
-    pub listen_gate: Arc<ListenGate>,
+    /// Where the shack holds the PC and has its dataDirectory ready, before it reads its settings and
+    /// listens.
+    pub listen_gate: Arc<Gate>,
+    /// Between two runs: the run before has ended with its threads, and nothing of the new one has
+    /// begun. The first start passes it before the test can hold it.
+    pub restart_gate: Arc<Gate>,
     pub standard_output: Text,
     pub standard_error: Text,
     pub data_directory: PathBuf,
@@ -2245,7 +2257,8 @@ impl TestProgram {
         let storage_hold: Arc<AtomicBool> = Arc::default();
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
         let keepings: Arc<Keepings> = Arc::default();
-        let listen_gate: Arc<ListenGate> = Arc::default();
+        let listen_gate: Arc<Gate> = Arc::default();
+        let restart_gate: Arc<Gate> = Arc::default();
         if start.hold_before_listening {
             listen_gate.hold();
         }
@@ -2275,7 +2288,7 @@ impl TestProgram {
                 None => (None, None),
             };
             let browser = start.browser;
-            let gate = listen_gate.clone();
+            let (gate, between_runs) = (listen_gate.clone(), restart_gate.clone());
             let (product_session, made) = (start.product_session, window.clone());
             let (output, error): (Box<dyn Write + Send>, Box<dyn Write + Send>) =
                 match start.process_output {
@@ -2293,7 +2306,11 @@ impl TestProgram {
                 tls_key,
                 standard_output: output,
                 standard_error: error,
-                pc_time: Arc::new(move || Box::new(pc_time.clone())),
+                // The first that a new run is made of.
+                pc_time: Arc::new(move || {
+                    between_runs.pass();
+                    Box::new(pc_time.clone())
+                }),
                 passed_time: Arc::new(clock.clone()),
                 thread_pace: pace.clone(),
                 decoder_pace: pace.clone(),
@@ -2367,6 +2384,7 @@ impl TestProgram {
             storage_ends_held,
             keepings,
             listen_gate,
+            restart_gate,
             standard_output,
             standard_error,
             data_directory: directory,
@@ -3246,6 +3264,19 @@ impl TestProgram {
         self.runs_again();
     }
 
+    /// Another callsign is kept, and the shack stands between its two runs until `restart_gate` is
+    /// released.
+    #[track_caller]
+    pub fn stops_between_two_runs(&self, callsign: &str) {
+        self.restart_gate.hold();
+        let answer = self.save(vec![SettingChange::Callsign(callsign.into())]);
+        assert!(taken(&answer), "the callsign {callsign:?}: {answer:?}");
+        self.run_until("the end of the run before", |p| p.run_ended());
+        wait_until("the shack between its runs", || {
+            self.restart_gate.is_waiting()
+        });
+    }
+
     /// The callsign the UIs show.
     pub fn callsign(&self) -> Option<String> {
         match self.shack_value(ShackValueName::Callsign) {
@@ -3259,6 +3290,7 @@ impl TestProgram {
     fn end_what_runs(&self, ended: &Receiver<ExitCode>) {
         self.pace.release_all();
         self.listen_gate.release();
+        self.restart_gate.release();
         self.session.ends.store(true, Ordering::SeqCst);
         self.tqsl.ends.store(true, Ordering::SeqCst);
         self.storage_hold.store(false, Ordering::SeqCst);
@@ -3352,6 +3384,7 @@ impl Drop for TestProgram {
         // when it failed goes on, else the program could not end.
         self.pace.release_all();
         self.listen_gate.release();
+        self.restart_gate.release();
         if let Some(program) = self.program.take() {
             self.end_what_runs(&waited_for(program));
         }

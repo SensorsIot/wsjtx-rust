@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort,
-    RadioSetup, Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStartProgram,
-    TestStorage, WrittenDown,
+    self, Band, CatRadio, FileMoves, FlexStandIn, Gate, Happened, Keepings, OnlyPort, RadioSetup,
+    Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStartProgram, TestStorage,
+    WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -960,20 +960,49 @@ fn the_programs_of_the_pc_start_where_the_test_has_them_and_are_recorded() {
 }
 
 #[test]
-fn the_listen_gate_stops_a_shack_until_released() {
-    let gate = Arc::new(ListenGate::default());
+fn a_gate_stops_a_shack_until_released() {
+    let gate = Arc::new(Gate::default());
     assert!(!gate.is_reached());
+    // An earlier run went through: reached, and nobody stands there.
+    gate.pass();
+    assert!(gate.is_reached() && !gate.is_waiting());
     gate.hold();
+    assert!(!gate.is_waiting());
     let (went, gone) = std::sync::mpsc::channel();
     let passed = Arc::clone(&gate);
     thread::spawn(move || {
         passed.pass();
         let _ = went.send(());
     });
-    common::wait_until("the gate reached", || gate.is_reached());
+    common::wait_until("a shack at the gate", || gate.is_waiting());
     assert!(gone.recv_timeout(Duration::from_millis(100)).is_err());
     gate.release();
     gone.recv_timeout(common::HANGS).expect("it goes on");
+    assert!(!gate.is_waiting());
+}
+
+/// First between the runs, then, held anew, before the new run listens.
+#[test]
+fn a_test_program_stops_between_its_runs_and_before_the_new_one_listens() {
+    let folder = TestFolder::new();
+    let mut program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    program.wait_in_service();
+    let address = program.program().origin().expect("the origin");
+    let address = address.trim_start_matches("http://").to_owned();
+    program.listen_gate.hold();
+    program.stops_between_two_runs(program::NEW_CALLSIGN);
+    assert!(program.run_ended());
+    assert!(!program.listen_gate.is_waiting(), "no new run yet");
+    drop(TcpListener::bind(&address).expect("nothing listens"));
+    program.restart_gate.release();
+    common::wait_until("the new run before it listens", || {
+        program.listen_gate.is_waiting()
+    });
+    assert_eq!(program.program().origin(), None);
+    program.listen_gate.release();
+    program.runs_again();
+    program.wait_in_service();
+    assert_eq!(program.callsign().as_deref(), Some(program::NEW_CALLSIGN));
 }
 
 #[test]
