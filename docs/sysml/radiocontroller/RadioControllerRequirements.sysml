@@ -2880,7 +2880,7 @@ package WsjtRustRadioControllerRequirements {
              blockSamplesMax samples; none is given while audioReady is false.
              The samples of a gap are left out, and the next block gives their number
              (AudioBlock::gapSamples); the samples made of the frames before the gap are given
-             first.
+             first. A new start has no gap before it, also when a loss is reported before it.
              The frames of a packet marked silent stand as zeros in their place.
              The gap before a packet is the first of these that applies; the first two can both
              apply, so the order counts:
@@ -2889,13 +2889,15 @@ package WsjtRustRadioControllerRequirements {
              - a loss is reported before it, and its arrival time lies more than glitchToleranceMs
                after the time expected: that difference in time, rounded to whole samples of the
                slice audio;
-             - otherwise there is no gap, and the packet goes on from the one before.
+             - otherwise there is no gap, and the packet goes on from the one before; a loss before
+               it is given without a mark.
              A loss is reported before a packet that is marked as a discontinuity, before one
              whose first frame lies before the one expected, and before one that follows a packet
              dropped because the slice twin could not take it within queueMs.
-             The time expected is the arrival time of the packet before plus that packet's length;
-             a packet without an arrival time counts there with its own time expected, and is by
-             itself no loss.
+             The time expected is the arrival time of the packet before plus that packet's length.
+             A packet without an arrival time is by itself no loss; its arrival time counts there
+             as its own time expected plus the gap before it, and for the first packet of a new
+             start as the time CL-007-11 gives it.
              After a packet whose first frame lies before the one expected, the frames are counted
              on from that packet.
              A later arrival without a reported loss, as after a move of the PC clock, is no loss
@@ -2903,7 +2905,7 @@ package WsjtRustRadioControllerRequirements {
         require 'CL-007-11' { in :>> sliceTwin = sliceTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Audio/soundin.cpp, SoundInput::reset "
-                + "reports lost samples, and the audio input goes on";
+                + "logs lost samples, and the audio input goes on";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
