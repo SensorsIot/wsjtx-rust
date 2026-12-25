@@ -130,10 +130,11 @@ The simulators of this project:
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
 - A live run writes only under `machine:scratch/live/<issue>/`, removed when the issue closes.
 - The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
-  reservation `live-service`. A TestSuite that reaches one names `reservations: live-service`
-  and runs only on the principal's request, between `capacity.py device live-service on` and
-  `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
-  ProductChangeRequest whose diff selects such a suite asks the principal for that run.
+  reservation `live-service`, which stays switched on. A TestSuite that reaches one names
+  `reservations: live-service` and runs by `gate.py --suite <name> --device live-service`.
+  `settings-live` runs wherever a change selects it, without asking the principal. A TestRun of it
+  makes one download each from Club Log and country-files.com, read-only and without an account.
+  This permits no other service and no other RealDevice.
 
 ## prototype
 
