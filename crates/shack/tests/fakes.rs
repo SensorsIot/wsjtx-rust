@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, Calls, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, OnlyPort, RadioSetup,
-    Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStorage, WrittenDown,
-    PERIOD_MS,
+    self, Band, Calls, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort,
+    RadioSetup, Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStartProgram,
+    TestStorage, WrittenDown, PERIOD_MS,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -26,8 +26,8 @@ use wsjt_rust_radiocontroller::{
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackLife, ShackThread, ThreadPaceSeam, UiAct,
-    UiChange, UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackLife, ShackThread, StartProgramSeam,
+    ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
@@ -958,6 +958,83 @@ fn the_moves_of_files_are_made_fail_or_end_the_program_where_the_test_says() {
     let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(ends));
     assert!(ended.is_err());
     assert_eq!(record.all(), [Happened::ProgramEndsInMiddle]);
+}
+
+#[test]
+fn the_programs_of_the_pc_start_where_the_test_has_them_and_are_recorded() {
+    let start = |edge, default_browser| {
+        let record = Record::default();
+        let mut programs = TestStartProgram {
+            edge,
+            default_browser,
+            record: record.clone(),
+        };
+        let started = [
+            programs.start("msedge", &["a".into()]).is_ok(),
+            programs.open_in_default_browser("http://a").is_ok(),
+        ];
+        assert_eq!(started, [edge, default_browser]);
+        record.all()
+    };
+    let by_edge = Happened::ProgramStarted("msedge".into(), vec!["a".into()]);
+    let by_default = Happened::DefaultBrowser("http://a".into());
+    assert_eq!(start(true, false), [by_edge]);
+    assert_eq!(start(false, true), [by_default]);
+    assert_eq!(start(false, false), []);
+}
+
+#[test]
+fn the_listen_gate_stops_a_shack_until_released() {
+    let gate = Arc::new(ListenGate::default());
+    assert!(!gate.is_reached());
+    gate.hold();
+    let (went, gone) = std::sync::mpsc::channel();
+    let passed = Arc::clone(&gate);
+    thread::spawn(move || {
+        passed.pass();
+        let _ = went.send(());
+    });
+    common::wait_until("the gate reached", || gate.is_reached());
+    assert!(gone.recv_timeout(Duration::from_millis(100)).is_err());
+    gate.release();
+    gone.recv_timeout(common::HANGS).expect("it goes on");
+}
+
+#[test]
+fn settings_files_are_untouched_until_one_is_read_or_kept() {
+    let folder = TestFolder::new();
+    let touched_by = |touch: &dyn Fn(&mut TestStorage)| {
+        let keepings: Arc<Keepings> = Arc::default();
+        let mut storage = TestStorage::new(
+            folder.path().to_owned(),
+            std::sync::mpsc::channel().0,
+            Arc::default(),
+            Arc::default(),
+            Arc::clone(&keepings),
+            None,
+        );
+        assert!(keepings.untouched());
+        touch(&mut storage);
+        !keepings.untouched()
+    };
+    assert!(touched_by(&|s| {
+        let _ = s.named_directory();
+    }));
+    assert!(touched_by(&|s| {
+        let _ = s.holds_settings(None);
+    }));
+    assert!(touched_by(&|s| {
+        let _ = s.read(None, KeptPartKind::ShackSettings);
+    }));
+    let nothing = || wsjt_rust_settings::KeepStep::Parts {
+        directory: None,
+        set_aside: Vec::new(),
+        removed: Vec::new(),
+        parts: Vec::new(),
+    };
+    assert!(touched_by(
+        &|s| s.keep(wsjt_rust_settings::KeepingId(1), nothing())
+    ));
 }
 
 #[test]

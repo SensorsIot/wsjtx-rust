@@ -1,6 +1,6 @@
 //! The PC's Edge without a window, worked over its DevTools protocol: one Edge for all tests of the
-//! test process, and for each test a browser context of its own, reached by a WebSocket client of
-//! RFC 6455 written here, since the crate has no client of its own.
+//! test process, and for each test a browser context that no other test uses at the same time, reached
+//! by a WebSocket client of RFC 6455 written here, since the crate has no client of its own.
 //!
 //! The browser is found at WSJT_RUST_BROWSER, else where Edge stands on Windows. The first test that
 //! needs it starts it. It keeps its profile in a folder of the test process, and its temporary files
@@ -8,12 +8,14 @@
 //! ends. Where the test process ends by itself, passed or failed, the folder goes too; after a kill
 //! the folder stays, and the next run removes it.
 //!
-//! A test's context, with its storage and every window its page opens, goes with the test. At most
-//! AT_ONCE contexts are open in the test process at once: a test waits for its turn before it makes
-//! its own, and gives the turn back once that is removed. Where Edge ends unexpectedly, or leaves a
-//! command or the opening of its socket without an answer until the time limit, the tests that use it
-//! fail and the next one starts a new Edge. Where a tab's render process ends, its test fails at
-//! once; only while the context is still being made is all made once more.
+//! A test's context, with its storage and every window its page opens, goes with the test, unless the
+//! test lays it idle for the next one. At most AT_ONCE contexts are open in the test process at once,
+//! idle ones included: a test waits for its turn before it makes its own, and gives the turn back once
+//! that is removed; where no turn is left an idle context is closed for it. Where Edge ends
+//! unexpectedly, or leaves a command or the opening of its socket without an answer until the time
+//! limit, the tests that use it fail, its idle contexts go with it, and the next test starts a new Edge.
+//! Where a tab's render process ends, its test fails at once; only while the context is still being
+//! made is all made once more, and an idle context whose tab ended goes and fails no test.
 //!
 //! Each wait ends on the condition it waits for; its limit is a last resort. A failure that is not
 //! the page's begins with HELPER.
@@ -28,7 +30,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, Once, PoisonError, TryLockError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Once, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 use std::{env, fs, mem, ptr, thread};
 
@@ -129,52 +131,145 @@ const EDGE: [&str; 2] = [
 /// The most contexts that are open at once in one test process, whatever its threads.
 pub const AT_ONCE: usize = 4;
 
-/// The turns of this process.
+/// The variable that hands the turns out in the reversed order of the tests' names, where it is
+/// `reversed` and all tests start at once.
+pub const ORDER: &str = "WSJT_RUST_UI_PAGES";
+
+/// How long no further test may have come, in the reversed order, before the first turn is given.
+const ALL_CAME: Duration = Duration::from_secs(2);
+
+/// The turns of this process. Whoever holds SHARED may lock them, never the other way round.
 struct Turns {
-    /// The contexts that hold one.
+    /// The contexts that hold one, the idle ones too.
     held: usize,
-    /// How many were given back so far.
+    /// How many were given back or laid idle so far.
     given_back: u64,
+    /// The contexts no test uses, each with its turn.
+    idle: Vec<Browser>,
+    /// The names of the tests that wait.
+    waiting: Vec<String>,
+    /// When the last test came, until all have come. For the reversed order.
+    last_came: Option<Instant>,
+    all_came: bool,
 }
 
-/// The turns, and the signal that one was given back.
+impl Turns {
+    fn lock() -> MutexGuard<'static, Turns> {
+        TURNS.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the test of this name gets one now.
+    fn has_one_for(&self, name: &str) -> bool {
+        let is_next = !is_reversed() || self.waiting.iter().all(|other| other.as_str() <= name);
+        is_next && (self.held < AT_ONCE || !self.idle.is_empty())
+    }
+
+    fn stops_waiting(&mut self, name: &str) {
+        if let Some(at) = self.waiting.iter().position(|other| other == name) {
+            self.waiting.swap_remove(at);
+        }
+    }
+}
+
+/// The turns, and the signal that one was given back or another test is the next.
 static TURNS: Mutex<Turns> = Mutex::new(Turns {
     held: 0,
     given_back: 0,
+    idle: Vec::new(),
+    waiting: Vec::new(),
+    last_came: None,
+    all_came: false,
 });
 static FREED: Condvar = Condvar::new();
+
+fn is_reversed() -> bool {
+    static REVERSED: OnceLock<bool> = OnceLock::new();
+    *REVERSED.get_or_init(|| env::var_os(ORDER).is_some_and(|order| order == "reversed"))
+}
+
+/// The name of the test that runs in this thread.
+pub fn test_name() -> String {
+    thread::current().name().unwrap_or("a test").to_owned()
+}
+
+/// How many tests wait for a turn. For the self-tests.
+pub fn waiting() -> usize {
+    Turns::lock().waiting.len()
+}
 
 /// One of the AT_ONCE turns, given back when it is dropped.
 struct Turn;
 
+/// What a test that waited gets.
+enum Free {
+    Turn(Turn),
+    Idle(Box<Browser>),
+}
+
 impl Turn {
-    /// Waits until fewer than AT_ONCE contexts hold a turn, and takes one. Many tests may wait for
-    /// few turns, so the wait gives up only where none is given back for NO_TURN.
+    /// Waits for a turn and takes it, that of an idle context where no other is left.
     fn take() -> Self {
-        let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
-        while turns.held >= AT_ONCE {
+        match Turn::wait(false) {
+            Free::Turn(turn) => turn,
+            Free::Idle(mut idle) => {
+                let turn = idle.turn.take();
+                drop(idle);
+                turn.expect("an idle context has its turn")
+            }
+        }
+    }
+
+    /// Waits until fewer than AT_ONCE contexts hold a turn or one is idle. A test that can use an
+    /// idle context gets it first. Many tests may wait for few turns, so the wait gives up only where
+    /// none is given back for NO_TURN.
+    fn wait(uses_idle: bool) -> Free {
+        let name = test_name();
+        let mut turns = Turns::lock();
+        turns.waiting.push(name.clone());
+        turns.last_came = Some(Instant::now());
+        while is_reversed() && !turns.all_came {
+            if turns.last_came.is_some_and(|at| at.elapsed() >= ALL_CAME) {
+                turns.all_came = true;
+                FREED.notify_all();
+                break;
+            }
+            turns = FREED
+                .wait_timeout(turns, Duration::from_millis(100))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        while !turns.has_one_for(&name) {
             let seen = turns.given_back;
             let (now, waited) = FREED
                 .wait_timeout(turns, NO_TURN)
                 .unwrap_or_else(PoisonError::into_inner);
             turns = now;
-            if waited.timed_out() && turns.given_back == seen && turns.held >= AT_ONCE {
+            if waited.timed_out() && turns.given_back == seen && !turns.has_one_for(&name) {
+                turns.stops_waiting(&name);
                 let last = format!("{} contexts hold a turn", turns.held);
                 drop(turns);
                 panic!("{}", gave_up("a turn for a context", NO_TURN, &last));
             }
         }
+        turns.stops_waiting(&name);
+        // Another may be the next now, and more than one may be free.
+        FREED.notify_all();
+        if uses_idle || turns.held >= AT_ONCE {
+            if let Some(idle) = turns.idle.pop() {
+                return Free::Idle(Box::new(idle));
+            }
+        }
         turns.held += 1;
-        Turn
+        Free::Turn(Turn)
     }
 }
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        let mut turns = TURNS.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut turns = Turns::lock();
         turns.held -= 1;
         turns.given_back += 1;
-        FREED.notify_one();
+        FREED.notify_all();
     }
 }
 
@@ -486,7 +581,8 @@ impl Edge {
         if let Some(edge) = shared.as_ref().filter(|edge| !edge.ended()) {
             return edge.clone();
         }
-        _ended = shared.take();
+        let ended = shared.take();
+        _ended = (ended.as_ref().map(Edge::take_idle), ended);
         CLEARED.call_once(|| {
             for failure in remove_aborted(&env::temp_dir(), ENDS) {
                 report(Err(failure));
@@ -559,12 +655,29 @@ impl Edge {
         .is_ok()
     }
 
-    /// No new context is made in this one.
+    /// No new context is made in this one, and its idle ones go.
     fn retire(self: &Arc<Self>) {
+        // Dropped after the lock is given back.
+        let _idle;
         let mut shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
         if shared.as_ref().is_some_and(|edge| Arc::ptr_eq(edge, self)) {
             *shared = None;
         }
+        _idle = self.take_idle();
+    }
+
+    /// The idle contexts of this Edge, which ended or hangs. Each goes with its socket, without a
+    /// command that nobody would answer.
+    fn take_idle(self: &Arc<Self>) -> Vec<Browser> {
+        let mut turns = Turns::lock();
+        let (mut own, others): (Vec<_>, Vec<_>) = mem::take(&mut turns.idle)
+            .into_iter()
+            .partition(|idle| Arc::ptr_eq(&idle.edge, self));
+        turns.idle = others;
+        for idle in &mut own {
+            idle.context.clear();
+        }
+        own
     }
 
     /// Ends its first process alone, as a crash does. For the self-tests.
@@ -617,10 +730,79 @@ unsafe extern "system" fn at_loader(_: *mut c_void, reason: u32, _: *mut c_void)
 #[link_section = ".CRT$XLB"]
 static AT_LOADER: unsafe extern "system" fn(*mut c_void, u32, *mut c_void) = at_loader;
 
-/// A browser context of the test's own in the shared Edge, with one tab attached.
+/// What a test gets for a page that tests use one after another.
+pub enum Place {
+    /// An idle context, with what it was laid idle with.
+    Idle(Browser),
+    /// A new context, its tab at `about:blank`.
+    New(Browser),
+}
+
+/// What the test did with the pointer, the keys and the touches of the tab and has not undone.
+#[derive(Default)]
+struct Input {
+    /// What is held: its name, and the command that lets it go.
+    held: Vec<(String, &'static str, Json)>,
+    /// Whether the pointer is in the window.
+    has_pointer: bool,
+}
+
+impl Input {
+    /// Takes note of a command to the tab.
+    fn note(&mut self, method: &str, params: &Json) {
+        let text = |name| match member(params, name) {
+            Some(Json::String(text)) => text.as_str(),
+            _ => "",
+        };
+        let kind = text("type");
+        let (method, thing, release) = match method {
+            "Input.dispatchMouseEvent" => {
+                self.has_pointer = true;
+                let thing = format!("the {} mouse button", text("button"));
+                ("Input.dispatchMouseEvent", thing, "mouseReleased")
+            }
+            "Input.dispatchKeyEvent" => {
+                let thing = format!("the key {:?}", text("key"));
+                ("Input.dispatchKeyEvent", thing, "keyUp")
+            }
+            "Input.dispatchTouchEvent" => {
+                ("Input.dispatchTouchEvent", "a touch".into(), "touchCancel")
+            }
+            _ => return,
+        };
+        match kind {
+            "mousePressed" | "keyDown" | "rawKeyDown" | "touchStart" => {
+                let Json::Object(members) = params else {
+                    return;
+                };
+                let undone = members
+                    .iter()
+                    .filter(|(name, _)| name != "text")
+                    .map(|(name, value)| match name.as_str() {
+                        "type" => (name.clone(), string(release)),
+                        "buttons" => (name.clone(), Json::Number("0".into())),
+                        "touchPoints" => (name.clone(), Json::Array(Vec::new())),
+                        _ => (name.clone(), value.clone()),
+                    })
+                    .collect();
+                self.held.retain(|(held, _, _)| *held != thing);
+                self.held.push((thing, method, Json::Object(undone)));
+            }
+            "mouseReleased" | "keyUp" | "touchEnd" | "touchCancel" => {
+                self.held.retain(|(held, _, _)| *held != thing);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A browser context in the shared Edge, with one tab attached: a test's own, or one that tests use
+/// one after another.
 pub struct Browser {
     socket: Socket,
     session: String,
+    /// The browser's name of the tab.
+    target: String,
     /// The browser's name of the context; empty until it is made.
     context: String,
     next_id: u64,
@@ -632,9 +814,16 @@ pub struct Browser {
     tab_gone: Option<String>,
     /// Whether the last command got no answer within its limit.
     unanswered: bool,
+    /// The size of the tab at its opening, in CSS pixels.
+    size: (u32, u32),
+    input: Input,
+    /// Whether every question of the browser, such as the one before leaving, is answered with yes.
+    says_yes: bool,
+    /// The state at the first opening of a page that tests use one after another.
+    pub first: Option<Json>,
     edge: Arc<Edge>,
     /// Dropped last: the turn is given back once the context is removed.
-    _turn: Turn,
+    turn: Option<Turn>,
 }
 
 /// Removes the context and every window in it with the test, also while the test unwinds.
@@ -675,8 +864,8 @@ pub enum TabEnd {
 }
 
 /// Why the browser gave no result.
-struct Failure {
-    message: String,
+pub struct Failure {
+    pub message: String,
     cause: Cause,
 }
 
@@ -745,10 +934,17 @@ impl Browser {
     /// The same; `during` is called at each moment of Making. No page has been in the tab yet, so
     /// what ends here is no page's doing: all is made once more where Edge goes, in a new one, and
     /// once more where the tab's render process ends. Neither uses up the other's attempt.
-    pub fn made(width: u32, height: u32, mut during: impl FnMut(Making)) -> Self {
+    pub fn made(width: u32, height: u32, during: impl FnMut(Making)) -> Self {
+        Browser::made_with(Turn::take(), width, height, during)
+    }
+
+    /// The same with a turn the test has already. It goes with an attempt that fails, and the next
+    /// attempt waits for another.
+    fn made_with(turn: Turn, width: u32, height: u32, mut during: impl FnMut(Making)) -> Self {
+        let mut turn = Some(turn);
         let (mut edge_went, mut tab_went) = (false, false);
         loop {
-            let turn = Turn::take();
+            let turn = turn.take().unwrap_or_else(Turn::take);
             let edge = Edge::shared();
             let failure = match Browser::set_up(&edge, turn, width, height, &mut during) {
                 Ok(browser) => return browser,
@@ -768,6 +964,223 @@ impl Browser {
             // At the end of the round the test holds this Edge no more: the folder of one that is
             // gone goes before the new one starts, where no other test uses it.
         }
+    }
+
+    /// An idle context, set to this size, else a new one of this size.
+    pub fn idle_or_new(width: u32, height: u32) -> Place {
+        loop {
+            let turn = match Turn::wait(true) {
+                Free::Turn(turn) => turn,
+                Free::Idle(mut idle) => match idle.show_size(width, height) {
+                    Ok(()) => return Place::Idle(*idle),
+                    // Its tab ended while it was idle, which is no doing of this test: it goes.
+                    Err(failure) if failure.cause == Cause::TabGone => continue,
+                    // Its Edge ended while it was idle.
+                    Err(failure) if idle.is_gone_after(&failure) => {
+                        idle.edge.retire();
+                        continue;
+                    }
+                    Err(failure) => panic!("{}", failure.message),
+                },
+            };
+            return Place::New(Browser::made_with(turn, width, height, |_| ()));
+        }
+    }
+
+    /// Lays the context idle for the next test. One whose Edge is given to no further test goes.
+    pub fn lay_idle(self) {
+        // Locked until it is idle, so that the end of its Edge does not miss it.
+        let shared = SHARED.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_shared = shared
+            .as_ref()
+            .is_some_and(|edge| Arc::ptr_eq(edge, &self.edge) && !edge.ended());
+        if is_shared {
+            let mut turns = Turns::lock();
+            turns.idle.push(self);
+            turns.given_back += 1;
+            FREED.notify_all();
+        } else {
+            drop(shared);
+            drop(self);
+        }
+    }
+
+    /// Whether this failure came from the end of the Edge.
+    pub fn is_gone_after(&self, failure: &Failure) -> bool {
+        failure.cause != Cause::TimedOut && self.edge.gone()
+    }
+
+    /// Gives the window of the tab this size, in CSS pixels, and waits until the page has it.
+    fn show_size(&mut self, width: u32, height: u32) -> Result<(), Failure> {
+        let session = self.session.clone();
+        let params = metrics(width, height);
+        self.ask("Emulation.setDeviceMetricsOverride", params, Some(&session))?;
+        let shown = "new Promise((done) => { const look = () => \
+                     innerWidth === WIDTH && innerHeight === HEIGHT ? done(true) : setTimeout(look, 5); look(); })";
+        let shown = shown
+            .replace("WIDTH", &width.to_string())
+            .replace("HEIGHT", &height.to_string());
+        self.evaluate(&shown, false).map(|_| ())
+    }
+
+    /// Puts the tab back to what it was at its opening and loads the page at `url` anew. A test may
+    /// have left a question of the browser open, and the page may ask before it is left: both are
+    /// answered with yes.
+    pub fn restore(&mut self, url: &str) -> Result<(), Failure> {
+        self.limit = HANGS;
+        self.says_yes = true;
+        let restored = self.restore_tab(url);
+        self.says_yes = false;
+        restored
+    }
+
+    fn restore_tab(&mut self, url: &str) -> Result<(), Failure> {
+        // Where none is open the browser refuses it, which nobody reads.
+        self.say_yes();
+        let session = self.session.clone();
+        let session = Some(session.as_str());
+        for (_, method, release) in mem::take(&mut self.input.held) {
+            self.ask(method, release, session)?;
+        }
+        let outside = object(vec![
+            ("type", string("mouseMoved")),
+            ("x", Json::Number("-100".into())),
+            ("y", Json::Number("-100".into())),
+        ]);
+        self.ask("Input.dispatchMouseEvent", outside, session)?;
+        self.input.has_pointer = false;
+        let off = object(vec![("enabled", Json::Bool(false))]);
+        self.ask("Emulation.setTouchEmulationEnabled", off, session)?;
+        self.close_other_windows()?;
+        let (width, height) = self.size;
+        let size = metrics(width, height);
+        self.ask("Emulation.setDeviceMetricsOverride", size, session)?;
+        let load = self.go(url)?;
+        self.loaded(&load)?;
+        // Of the page that is there now, since the one before could write until it went.
+        let clear = "localStorage.clear(); sessionStorage.clear(); window.name = ''";
+        self.evaluate(clear, false)?;
+        let context = object(vec![("browserContextId", string(&self.context))]);
+        self.ask("Storage.clearCookies", context, None)?;
+        self.forget_history()?;
+        self.events.clear();
+        Ok(())
+    }
+
+    /// The tab's history holds the page it shows alone.
+    pub fn forget_history(&mut self) -> Result<(), Failure> {
+        let session = self.session.clone();
+        self.ask(
+            "Page.resetNavigationHistory",
+            object(vec![]),
+            Some(&session),
+        )?;
+        Ok(())
+    }
+
+    /// Closes every window of the context but the tab.
+    fn close_other_windows(&mut self) -> Result<(), Failure> {
+        let started = Instant::now();
+        loop {
+            let others = self.other_windows()?;
+            if others.is_empty() {
+                return Ok(());
+            }
+            if started.elapsed() > self.limit {
+                let last = format!("{} windows", others.len());
+                return Err(Failure {
+                    message: gave_up("the end of the page's windows", started.elapsed(), &last),
+                    cause: Cause::Other,
+                });
+            }
+            for other in others {
+                // One that closes already is not found.
+                let closed = object(vec![("targetId", string(&other))]);
+                if let Err(failure) = self.ask("Target.closeTarget", closed, None) {
+                    if failure.cause == Cause::TimedOut {
+                        return Err(failure);
+                    }
+                }
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The windows of the context that show a page, without the tab.
+    fn other_windows(&mut self) -> Result<Vec<String>, Failure> {
+        let targets = self.ask("Target.getTargets", object(vec![]), None)?;
+        let own = [string(&self.context), string(&self.target)];
+        let Some(Json::Array(infos)) = member(&targets, "targetInfos") else {
+            panic!("{HELPER} the browser's targets: {}", targets.text());
+        };
+        Ok(infos
+            .iter()
+            .filter(|info| {
+                member(info, "type") == Some(&string("page"))
+                    && member(info, "browserContextId") == Some(&own[0])
+                    && member(info, "targetId") != Some(&own[1])
+            })
+            .map(|info| text_of(info, "targetId"))
+            .collect())
+    }
+
+    /// Whether a question of the browser is open, as its events told so far.
+    pub fn has_question(&self) -> bool {
+        let told = self.events.iter().rev().find_map(|event| {
+            let method = member(event, "method")?;
+            if *method == string("Page.javascriptDialogOpening") {
+                Some(true)
+            } else if *method == string("Page.javascriptDialogClosed") {
+                Some(false)
+            } else {
+                None
+            }
+        });
+        told == Some(true)
+    }
+
+    /// Answers the question of the browser that is open. No wait takes the result; where the socket
+    /// is broken, the next command says so.
+    fn say_yes(&mut self) {
+        let command = object(vec![
+            ("id", Json::Number(self.next_id.to_string())),
+            ("method", string("Page.handleJavaScriptDialog")),
+            ("params", object(vec![("accept", Json::Bool(true))])),
+            ("sessionId", string(&self.session)),
+        ]);
+        self.next_id += 1;
+        let _ = self.socket.send(&command.text());
+    }
+
+    /// The part of the state a test can leave that the page itself cannot tell: what is held, the
+    /// pointer, the other windows, every cookie of the context, the errors not caught and the limit.
+    pub fn state(&mut self) -> Result<Vec<(String, Json)>, Failure> {
+        let limit = self.limit;
+        let context = object(vec![("browserContextId", string(&self.context))]);
+        let cookies = self.ask("Storage.getCookies", context, None)?;
+        let windows = self.other_windows()?.len();
+        let held = self.input.held.iter().map(|(name, _, _)| string(name));
+        Ok(vec![
+            ("held".into(), Json::Array(held.collect())),
+            ("pointer".into(), Json::Bool(self.input.has_pointer)),
+            ("windows".into(), Json::Number(windows.to_string())),
+            (
+                "cookies".into(),
+                member(&cookies, "cookies").cloned().unwrap_or(Json::Null),
+            ),
+            ("uncaught".into(), Json::Array(self.uncaught())),
+            ("limit".into(), string(&format!("{limit:?}"))),
+        ])
+    }
+
+    /// The events of the errors nothing in the page caught, as the browser told them so far.
+    pub fn uncaught(&self) -> Vec<Json> {
+        let thrown = string("Runtime.exceptionThrown");
+        self.events
+            .iter()
+            .filter(|event| member(event, "method") == Some(&thrown))
+            .cloned()
+            .collect()
     }
 
     /// Makes the context and its tab in this Edge.
@@ -792,14 +1205,19 @@ impl Browser {
         let mut browser = Browser {
             socket,
             session: String::new(),
+            target: String::new(),
             context: String::new(),
             next_id: 1,
             limit: HANGS,
             events: Vec::new(),
             tab_gone: None,
             unanswered: false,
+            size: (width, height),
+            input: Input::default(),
+            says_yes: false,
+            first: None,
             edge: edge.clone(),
-            _turn: turn,
+            turn: Some(turn),
         };
         // Where the test cannot remove it, it goes with the socket.
         let detached = object(vec![("disposeOnDetach", Json::Bool(true))]);
@@ -811,7 +1229,8 @@ impl Browser {
             ("browserContextId", string(&browser.context)),
         ]);
         let target = browser.ask("Target.createTarget", tab, None)?;
-        let target = Json::String(text_of(&target, "targetId"));
+        browser.target = text_of(&target, "targetId");
+        let target = string(&browser.target);
         let attached = browser.ask(
             "Target.attachToTarget",
             object(vec![("targetId", target), ("flatten", Json::Bool(true))]),
@@ -820,7 +1239,6 @@ impl Browser {
         let session = text_of(&attached, "sessionId");
         browser.session = session.clone();
         during(Making::Tab(&mut browser));
-        let number = |n: u32| Json::Number(n.to_string());
         for (method, params) in [
             ("Page.enable", object(vec![])),
             ("Runtime.enable", object(vec![])),
@@ -828,16 +1246,7 @@ impl Browser {
                 "Page.setLifecycleEventsEnabled",
                 object(vec![("enabled", Json::Bool(true))]),
             ),
-            // In CSS pixels.
-            (
-                "Emulation.setDeviceMetricsOverride",
-                object(vec![
-                    ("width", number(width)),
-                    ("height", number(height)),
-                    ("deviceScaleFactor", number(1)),
-                    ("mobile", Json::Bool(false)),
-                ]),
-            ),
+            ("Emulation.setDeviceMetricsOverride", metrics(width, height)),
         ] {
             browser.ask(method, params, Some(&session))?;
         }
@@ -846,34 +1255,46 @@ impl Browser {
 
     /// Sends the tab to `url`. A browser that cannot go there fails the test at once with its reason.
     pub fn navigate(&mut self, url: &str) -> Load {
+        self.go(url)
+            .unwrap_or_else(|failure| panic!("{}", failure.message))
+    }
+
+    fn go(&mut self, url: &str) -> Result<Load, Failure> {
         let started = Instant::now();
         let what = format!("the page {url}");
         let session = self.session.clone();
         let params = object(vec![("url", string(url))]);
-        let answer = self
-            .send(&what, "Page.navigate", params, Some(&session))
-            .unwrap_or_else(|failure| panic!("{}", failure.message));
+        let answer = self.send(&what, "Page.navigate", params, Some(&session))?;
         if let Some(Json::String(reason)) = member(&answer, "errorText") {
             let last = self.with_last_event(reason);
-            panic!("{}", gave_up(&what, started.elapsed(), &last));
+            return Err(Failure {
+                message: gave_up(&what, started.elapsed(), &last),
+                cause: Cause::Other,
+            });
         }
-        Load {
+        Ok(Load {
             url: url.to_owned(),
             loader: text_of(&answer, "loaderId"),
-        }
+        })
     }
 
     /// Waits until this load is done. The load event of another document, such as the tab's first
     /// `about:blank`, does not end the wait.
     pub fn wait_loaded(&mut self, load: &Load) {
-        self.wait_event(&format!("the load of {}", load.url), |event| {
+        self.loaded(load)
+            .unwrap_or_else(|failure| panic!("{}", failure.message));
+    }
+
+    fn loaded(&mut self, load: &Load) -> Result<(), Failure> {
+        self.next_event(&format!("the load of {}", load.url), |event| {
             let Some(params) = member(event, "params") else {
                 return false;
             };
             member(event, "method") == Some(&string("Page.lifecycleEvent"))
                 && member(params, "name") == Some(&string("load"))
                 && member(params, "loaderId") == Some(&string(&load.loader))
-        });
+        })
+        .map(|_| ())
     }
 
     /// The folder of the shared Edge's profile, which every process of that Edge names.
@@ -989,6 +1410,7 @@ impl Browser {
         params: Json,
         session: Option<&str>,
     ) -> Result<Json, Failure> {
+        self.input.note(method, &params);
         let result = self.exchange(what, method, params, session);
         self.unanswered = result
             .as_ref()
@@ -1098,22 +1520,30 @@ impl Browser {
             // The first one names the cause.
             self.tab_gone.get_or_insert(gone);
         }
-        if member(&message, "method").is_some() {
-            self.events.push(message);
+        let Some(method) = member(&message, "method") else {
+            return;
+        };
+        let asks = *method == string("Page.javascriptDialogOpening");
+        self.events.push(message);
+        if asks && self.says_yes {
+            self.say_yes();
         }
     }
 
     /// Waits for an event of the tab and takes it out of `events`.
     pub fn wait_event(&mut self, what: &str, is_it: impl Fn(&Json) -> bool) -> Json {
+        self.next_event(what, is_it)
+            .unwrap_or_else(|failure| panic!("{}", failure.message))
+    }
+
+    fn next_event(&mut self, what: &str, is_it: impl Fn(&Json) -> bool) -> Result<Json, Failure> {
         let started = Instant::now();
         loop {
             if let Some(at) = self.events.iter().position(&is_it) {
-                return self.events.remove(at);
+                return Ok(self.events.remove(at));
             }
-            let message = self
-                .tab_there(what, started)
-                .and_then(|()| self.receive(what, started))
-                .unwrap_or_else(|failure| panic!("{}", failure.message));
+            self.tab_there(what, started)?;
+            let message = self.receive(what, started)?;
             self.keep(message);
         }
     }
@@ -1131,7 +1561,7 @@ impl Browser {
     pub fn read(&mut self, script: &str) -> Json {
         let started = Instant::now();
         loop {
-            match self.evaluate(script) {
+            match self.evaluate(script, false) {
                 Ok(value) => return value,
                 Err(failure)
                     if failure.cause == Cause::PageLeft && started.elapsed() < self.limit => {}
@@ -1142,10 +1572,13 @@ impl Browser {
 
     /// As `eval`, but a failure is given as its message, for a caller that must not panic.
     pub fn try_eval(&mut self, script: &str) -> Result<Json, String> {
-        self.evaluate(script).map_err(|failure| failure.message)
+        self.evaluate(script, false)
+            .map_err(|failure| failure.message)
     }
 
-    fn evaluate(&mut self, script: &str) -> Result<Json, Failure> {
+    /// The same with the whole failure; `has_tools` gives the script the functions of the DevTools'
+    /// command line, such as `getEventListeners`.
+    pub fn evaluate(&mut self, script: &str, has_tools: bool) -> Result<Json, Failure> {
         let session = self.session.clone();
         let what = format!("the answer to the script `{script}`");
         let params = object(vec![
@@ -1153,6 +1586,7 @@ impl Browser {
             ("awaitPromise", Json::Bool(true)),
             ("returnByValue", Json::Bool(true)),
             ("userGesture", Json::Bool(true)),
+            ("includeCommandLineAPI", Json::Bool(has_tools)),
         ]);
         let result = self.send(&what, "Runtime.evaluate", params, Some(&session))?;
         if let Some(thrown) = member(&result, "exceptionDetails") {
@@ -1166,6 +1600,17 @@ impl Browser {
             .cloned()
             .unwrap_or(Json::Null))
     }
+}
+
+/// The size of a tab, in CSS pixels, as a command takes it.
+fn metrics(width: u32, height: u32) -> Json {
+    let number = |n: u32| Json::Number(n.to_string());
+    object(vec![
+        ("width", number(width)),
+        ("height", number(height)),
+        ("deviceScaleFactor", number(1)),
+        ("mobile", Json::Bool(false)),
+    ])
 }
 
 /// A text the browser's answer must hold.
