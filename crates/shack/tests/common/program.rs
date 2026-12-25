@@ -2482,7 +2482,9 @@ impl TestProgram {
             false => "closed",
         };
         let waits_for = match (self.life(), self.keepings.open()) {
-            (ShackLife::Finishing, 0) => "it waits for the radio link".to_owned(),
+            (ShackLife::Finishing, 0) => {
+                "it waits for the radio link or an upload to LoTW".to_owned()
+            }
             (ShackLife::Finishing, open) => format!("it waits for {open} open keepings"),
             (life, open) => format!("it is in {life:?}, with {open} open keepings"),
         };

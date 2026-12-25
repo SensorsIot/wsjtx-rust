@@ -392,8 +392,10 @@ fn a_page_that_takes_nothing_loses_its_socket_and_delays_no_other() {
         wait_let_go("the slow page's thread does not go on", &nothing);
         is_sent
     };
-    // Its thread reads the time between two changes, so with the second one it has followed the last
-    // step. Where that ended it, the third is refused.
+    // Its thread reads the time before it waits for a change, so with the second one it has mostly
+    // followed the last step; where that ended it, the third is refused. A change that comes while it
+    // still takes the one before is taken without a new reading: that step is followed with a later
+    // one, and OUTPUT_MS is thousands of steps before the last.
     let is_open = || (0..3).all(|_| takes_one());
     while is_open() {
         let now = setup.time.0.load(Ordering::SeqCst);

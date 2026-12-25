@@ -1477,7 +1477,7 @@ fn the_clock_stands_while_the_settings_are_being_kept_but_not_while_an_end_is_he
     use wsjt_rust_settings::KeepingId;
     const MANY: u64 = 50;
     let folder = TestFolder::new();
-    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
     program.wait_in_service();
     let (ends, ended) = std::sync::mpsc::channel();
     let mut storage = TestStorage::new(
