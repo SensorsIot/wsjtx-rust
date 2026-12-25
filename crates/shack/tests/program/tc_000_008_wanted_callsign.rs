@@ -5,15 +5,20 @@
 //! Two stations hear the same band: that both rank OTHER as wanted shows the change of one
 //! station's StationUI at every station ('CL-005-07', 'CL-124-02').
 
+use std::sync::atomic::Ordering;
+
 use wsjt_rust_ranking::RankingResultKind;
 use wsjt_rust_settings::OperatingMode::Ft8;
 use wsjt_rust_settings::StationLetter::{self, A, B};
-use wsjt_rust_settings::{CreateEntry, SettingsCollection, SettingsQuestion, WantedEntry};
-use wsjt_rust_shack::{socket_protocol, UiChange};
-use wsjt_rust_ui::{StationAct, StationItem};
+use wsjt_rust_settings::{
+    CreateEntry, CreateSettings, SettingsCollection, SettingsQuestion, WantedEntry,
+};
+use wsjt_rust_shack::{socket_protocol, UiAct, UiChange};
+use wsjt_rust_ui::{ShackAct, StationAct, StationItem};
 
 use crate::common::program::{
-    kept_settings, taken, Happened, RadioSetup, Start, TestProgram, OTHER, OTHER_GRID, PERIOD_MS,
+    kept_settings, taken, wait_answer, Happened, RadioSetup, Start, TestProgram, OTHER, OTHER_GRID,
+    PERIOD_MS,
 };
 use crate::common::web::{self, Socket};
 use crate::common::{signal, TestFolder};
@@ -97,9 +102,21 @@ fn a_start_without_settings_asks_on_the_page_and_searches_a_radio_only_once_they
     assert!(!all.iter().any(of_the_radio), "{all:?}");
     assert!(kept_settings(&start.data_directory).is_none());
 
-    assert!(taken(&program.create_settings()));
+    // Read once the creation has kept and before the settings are told so: until then they keep
+    // nothing else. Later the program keeps its settings again by itself, which takes the file away
+    // for a moment, and which would hide a creation that kept none.
+    program.storage_hold.store(true, Ordering::SeqCst);
+    let create = ShackAct::CreateSettings(CreateSettings);
+    let created = program.act_later(UiAct::Shack(create));
+    program.run_until("the creation's keeping ended", |p| {
+        p.storage_ends_held.load(Ordering::SeqCst) > 0
+    });
+    let read = || kept_settings(&start.data_directory).is_some();
+    let holds_settings = program.keepings.read_between(read);
+    assert_eq!(holds_settings, Some(true), "the settings created are kept");
+    program.storage_hold.store(false, Ordering::SeqCst);
+    assert!(taken(&wait_answer(&program, &created)));
     program.wait_in_service();
-    assert!(kept_settings(&start.data_directory).is_some());
     program.run_until("a radio searched", |p| {
         p.record.first(of_the_radio).is_some()
     });
