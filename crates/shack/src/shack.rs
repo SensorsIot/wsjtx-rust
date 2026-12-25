@@ -336,7 +336,6 @@ impl Shack {
         self.start_refusal
     }
 
-<<<<<<< HEAD
     /// Whether its stations follow the slices and are halted: until its end begins.
     fn has_stations(&self) -> bool {
         self.life == ShackLife::Startup || self.closes_when_confirmed()
@@ -347,7 +346,8 @@ impl Shack {
             self.life,
             ShackLife::AwaitingSettings | ShackLife::InService
         )
-=======
+    }
+
     /// Whether the program ends with an error because of how its start ended ('CL-005-09',
     /// 'CL-005-22').
     pub fn ends_with_error(&self) -> bool {
@@ -362,11 +362,6 @@ impl Shack {
             self.seams.start_error.tell(&text);
         }
         opened
-    }
-
-    fn halts(&self) -> bool {
-        matches!(self.life, ShackLife::Startup | ShackLife::InService)
->>>>>>> cd0bae3f1a4d3c57ef7423acdc8115047792ba19
     }
 
     fn run_startup(&mut self) {

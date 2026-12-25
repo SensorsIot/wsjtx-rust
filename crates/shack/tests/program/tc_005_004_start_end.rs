@@ -941,9 +941,8 @@ fn settings_created_while_the_log_is_read_do_not_save_a_start_whose_log_cannot_b
     assert_eq!(refusal, Some(ShackStartRefusal::ShackLogUnusable));
     nothing_reached_a_radio(&program);
     program.run_to_end();
-    let told = program
-        .record
-        .first(|h| *h == Happened::ReadError(log.clone()));
+    let text = format!("Log file read error \u{b7} {}", log.display());
+    let told = program.record.first(|h| *h == Happened::Told(text.clone()));
     assert!(told.is_some(), "{:?}", program.record.all());
     let kept = kept_settings(&start.data_directory);
     assert!(kept.is_some(), "the settings created stay");

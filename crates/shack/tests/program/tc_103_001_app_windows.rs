@@ -7,30 +7,11 @@ use super::tc_005_004_start_end::in_service;
 use crate::common::program::{Browser, Happened, RadioSetup, Start, TestProgram};
 use crate::common::TestFolder;
 
-<<<<<<< HEAD
-fn started(program: &TestProgram) -> Vec<(String, Vec<String>)> {
-    program
-        .record
-        .all()
-        .into_iter()
-        .filter_map(|h| match h {
-            Happened::ProgramStarted(name, arguments) => Some((name, arguments)),
-            _ => None,
-        })
-        .collect()
-}
-
-fn opens_window(edge_missing: bool) -> (String, Vec<(String, Vec<String>)>) {
-    let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
-    start.edge_missing = Some(edge_missing);
-=======
 /// A start on a PC with these browsers, in service and some time on: the program, its origin and
 /// what opened or was told.
 fn started_with(folder: &TestFolder, browser: Browser) -> (TestProgram, String, Vec<Happened>) {
-    let mut start = Start::in_folder(folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(folder, RadioSetup::Cat).with_settings();
     start.browser = browser;
->>>>>>> cd0bae3f1a4d3c57ef7423acdc8115047792ba19
     let program = TestProgram::start(&start);
     program.wait_in_service();
     let origin = program.program().origin().expect("the origin");
