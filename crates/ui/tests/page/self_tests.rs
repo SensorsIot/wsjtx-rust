@@ -5,18 +5,22 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentThread, GetProcessAffinityMask, SetThreadAffinityMask,
+    SetThreadPriority, THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_LOWEST, THREAD_PRIORITY_NORMAL,
+};
 use wsjt_rust_ranking::band_picture::{MessageFamily, PayloadFields};
 use wsjt_rust_ranking::qso::QSOExchangeKind;
 use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{
-    member, object, remove, remove_aborted, string, test_name, wait_until, waiting, Browser,
-    Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
+    member, object, prioritize, remove, remove_aborted, string, test_name, wait_until, waiting,
+    Browser, Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
 use crate::page::{
@@ -653,7 +657,8 @@ impl Waiting {
         panic!("the child's browser starts");
     }
 
-    /// Kills the child, which so does not unwind, and waits until its browser has ended.
+    /// Kills the child, which so does not unwind, and waits until its browser has ended. The killed
+    /// child cannot see to it that the end of its browser gets the processor.
     fn kill(mut self) {
         let name = name_of(&self.profile);
         let before = processes_naming(&name);
@@ -663,6 +668,12 @@ impl Waiting {
             !before.is_empty(),
             "the browser of {name} runs before the kill"
         );
+        let ending: Vec<u32> = before
+            .iter()
+            .filter_map(|process| process.split(' ').next()?.parse().ok())
+            .collect();
+        prioritize(|process| ending.contains(&process), THREAD_PRIORITY_NORMAL)
+            .expect("the end of the browser gets the processor");
         wait_for_no_process_of(&self.profile);
     }
 
@@ -1149,6 +1160,92 @@ fn edge_hangs_in_a_child_process() {
 fn after_edge_hangs_the_next_test_has_a_new_one() {
     let temporary = OwnDirectory::new("temp");
     child_ends("edge_hangs_in_a_child_process", &temporary, "1 passed");
+    assert_nothing_left(&temporary);
+}
+
+/// Keeps the processors of this mask, one of them at a time, from every thread of a lower priority,
+/// until it is dropped.
+struct Busy {
+    ends: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Busy {
+    fn keep(processors: usize) -> Self {
+        let ends = Arc::new(AtomicBool::new(false));
+        let (tell, told) = mpsc::channel();
+        let until = ends.clone();
+        let thread = std::thread::spawn(move || {
+            // SAFETY: the calls change this thread alone.
+            let set = unsafe {
+                SetThreadAffinityMask(GetCurrentThread(), processors) != 0
+                    && SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) != 0
+            };
+            tell.send(set).expect("the test waits");
+            while !until.load(Ordering::Relaxed) {
+                std::hint::spin_loop();
+            }
+        });
+        assert_eq!(told.recv(), Ok(true), "a busy processor");
+        Busy {
+            ends,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.ends.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// One processor this process may use, as a mask.
+fn one_processor() -> usize {
+    let (mut own, mut all) = (0, 0);
+    // SAFETY: both masks are written into values of their own type.
+    let told = unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut own, &mut all) };
+    assert!(told != 0 && own != 0, "the processors of this process");
+    1 << own.ilog2()
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of an_edge_ends_also_where_its_processor_is_busy"]
+fn edge_ends_on_a_busy_processor_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let browser = Browser::blank(800, 600);
+    let folder = browser.profile().to_path_buf();
+    let edge = browser.edge();
+    drop(browser);
+    let processor = one_processor();
+    edge.confine(processor, THREAD_PRIORITY_LOWEST);
+    let busy = Busy::keep(processor);
+
+    edge.end().expect("its end begins");
+    let left = edge.priorities();
+    assert!(
+        left.iter()
+            .all(|&priority| priority == THREAD_PRIORITY_NORMAL),
+        "a thread that ends waits behind all others: {left:?}"
+    );
+    remove(&folder, HANGS).expect("its files are let go");
+    drop(busy);
+}
+
+/// Where other work keeps the processor busy, the threads of an Edge that ends still get it, whatever
+/// their priority was: its folder is let go, and nothing is left.
+#[test]
+fn an_edge_ends_also_where_its_processor_is_busy() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "edge_ends_on_a_busy_processor_in_a_child_process";
+    let told = child_ends(test, &temporary, "1 passed");
+    assert!(!told.contains(HELPER), "a clean-up failed:\n{told}");
     assert_nothing_left(&temporary);
 }
 

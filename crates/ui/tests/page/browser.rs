@@ -51,8 +51,8 @@ use windows_sys::Win32::System::Threading::{
     GetProcessTimes, GetThreadPriority, OpenProcess, OpenThread, ResumeThread, SetThreadPriority,
     SuspendThread, TerminateProcess, WaitForSingleObject, CREATE_SUSPENDED,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-    THREAD_QUERY_LIMITED_INFORMATION, THREAD_SET_LIMITED_INFORMATION, THREAD_SUSPEND_RESUME,
-    THREAD_SYNCHRONIZE,
+    THREAD_PRIORITY_NORMAL, THREAD_QUERY_LIMITED_INFORMATION, THREAD_SET_LIMITED_INFORMATION,
+    THREAD_SUSPEND_RESUME, THREAD_SYNCHRONIZE,
 };
 use wsjt_rust_settings::Json;
 
@@ -1754,8 +1754,9 @@ impl Job {
     }
 
     /// Ends every process in the job and waits until the job counts none. It counts a process no
-    /// more as soon as its end begins, on a busy PC many seconds before it has ended and let go its
-    /// files: who removes its folder tries again until then.
+    /// more as soon as its end begins, before it has ended and let go its files: who removes its
+    /// folder tries again until then. A thread needs the processor to end, and one of a low priority
+    /// gets none while the PC is busy, for minutes: so each gets the normal one of its class.
     fn end(&self, limit: Duration) -> Result<(), String> {
         let what = "the end of the browser's processes";
         // SAFETY: the handle is open as long as the job is.
@@ -1763,6 +1764,8 @@ impl Job {
             let error = io::Error::last_os_error();
             return Err(format!("{HELPER} {what}: {error}"));
         }
+        self.prioritize(THREAD_PRIORITY_NORMAL)
+            .map_err(|error| format!("{HELPER} {what}, their priority: {error}"))?;
         wait_until(what, limit, Duration::from_millis(50), || {
             // SAFETY: the information is written into a value of its own type and size.
             let (read, information) = unsafe {
