@@ -1930,7 +1930,7 @@ package WsjtRustUIRequirements {
                 + "press on a bar released where no bar is, in the waterfall too; a press on one "
                 + "bar released on another is a click on the bar of the release";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-008'> 'The offsets from the pointer and the strip' {
