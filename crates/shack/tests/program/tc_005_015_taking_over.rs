@@ -20,7 +20,7 @@ use wsjt_rust_shacklog::log_limits::FILE_WAIT_SECONDS;
 use wsjt_rust_shacklog::ExportLog;
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, ShackValueName};
 
-use crate::common::json::{beside, quoted, write_record, Changed, LEFT_RECORD, OPEN_RECORD};
+use crate::common::json::{beside, quoted, write_record, Changed, Json, LEFT_RECORD, OPEN_RECORD};
 use crate::common::program::{
     first_settings, is_key, kept_settings, put_settings, taken, FileMoves, Happened, RadioSetup,
     Start, TestProgram, CALLSIGN,
@@ -84,9 +84,17 @@ fn put_settings_of(directory: &Path, callsign: &str) {
     put_settings(directory, settings);
     let file = directory.join(SHACK_SETTINGS);
     let text = fs::read_to_string(&file).expect("the settings of the test");
-    let form_1 = text.replace(r#""form_number":2,"#, "");
-    assert_ne!(form_1, text, "{text}");
-    fs::write(&file, form_1).expect("a file of the test");
+    let mut form_1 = Json::read(&text);
+    let members = form_1.members();
+    members.remove("form_number").expect("the form number");
+    for (present, former) in [
+        ("kept_audio_drives", "kept_tx_levels"),
+        ("kept_common_audio_drive", "kept_common_tx_level"),
+    ] {
+        let value = members.remove(present).expect("a kept audio drive");
+        members.insert(former.into(), value);
+    }
+    fs::write(&file, form_1.write()).expect("a file of the test");
 }
 
 /// The text of a file of the settings with this callsign.

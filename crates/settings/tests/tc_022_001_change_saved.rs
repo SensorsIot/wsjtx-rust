@@ -1169,7 +1169,19 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
             .map(|i| udp("127.0.0.1", 2237 + i as i64))
             .collect::<Vec<_>>()
     };
+    let drive = |band: &str| BandLevel {
+        band: band.into(),
+        drive_db: audio_drive::LEVEL_MIN_DB,
+    };
     let rows: Vec<Row> = vec![
+        (
+            SettingChange::KeptAudioDrives(vec![drive("40m"), drive("20m")]),
+            None,
+        ),
+        (
+            SettingChange::KeptAudioDrives(vec![drive("20m"), drive("20m")]),
+            Some("keptAudioDrives[2].band"),
+        ),
         (SettingChange::RepetitionLimit(1), None),
         (SettingChange::RepetitionLimit(99), None),
         (SettingChange::RepetitionLimit(0), Some("repetitionLimit")),

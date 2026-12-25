@@ -313,7 +313,13 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
                     assert!(station.contains(&format!("\"{letter}\"")), "{station}");
                 }
                 let view = input.at(&["properties", "view"]).clone().write();
-                for value in ["callsign", "auto_on", "ranked_list", "radio_list"] {
+                for value in [
+                    "callsign",
+                    "auto_on",
+                    "ranked_list",
+                    "radio_list",
+                    "audio_drives",
+                ] {
                     assert!(view.contains(&format!("\"{value}\"")), "{value}");
                 }
             }
@@ -322,6 +328,7 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
                 assert_eq!(required, ["body", "request"]);
                 let request = input.at(&["properties", "request"]).clone().write();
                 assert!(request.contains("\"log_import\""), "{request}");
+                assert!(request.contains("\"set_audio_drive\""), "{request}");
                 assert!(!request.contains("\"set_auto\""), "{request}");
             }
             _ => {

@@ -3169,8 +3169,8 @@ pub fn on_the_pc_at(
 
 /// `TestProgram::save` in the PC's own time: the changes saved against the revision shown,
 /// read anew and given again after a revisionConflict. The radio controller saves its Radio choice
-/// ('CL-044-15') and the transmitter twin its audioDrives ('CL-044-12') on their own, so the revision
-/// read right after the start may be gone by the save.
+/// ('CL-044-15') and the transmitter twin its audioDrives ('CL-044-12') on their own, so the
+/// revision read right after the start may be gone by the save.
 #[track_caller]
 pub fn save_anew_on_the_pc(
     revision: impl Fn() -> Option<i64>,
