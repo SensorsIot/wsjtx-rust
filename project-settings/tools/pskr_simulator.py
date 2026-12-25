@@ -25,8 +25,8 @@ refuses is written to stderr with its reason; the test that misses the step judg
 line `INCONCLUSIVE:` is repeated at the end. A `pskr_stop` without an answer ends the server, and
 the next `pskr_start` has a new one.
 
-At the end, also after an error or Ctrl-C, COMMAND and all it started are ended, then the server;
-the port is closed. When this tool is killed, the server ends as its standard input closes.
+At the end, also after an error or Ctrl-C, a COMMAND that still runs is ended with all it started,
+then the server; the port is closed. When this tool is killed, the server ends as its standard input closes.
 Exit: COMMAND's exit code; 77 (INCONCLUSIVE, gate.py) when the simulator cannot be started, or
 started again (COMMAND is ended then), does not answer, or its port is held by another process,
 which is left alone, and when the port is still open after a COMMAND that did not fail; 2 for a

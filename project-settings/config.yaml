@@ -24,9 +24,9 @@ simulator_answers:
   # The PSK Reporter simulator of the band simulator, which project-settings/tools/pskr_simulator.py
   # starts and checks, MQTT without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
   pskreporter: {tcp: 127.0.0.1:1883, send: "101100044d5154540402003c00057265616479", expect: "2002"}
-# The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py and
-# band_simulator.py), and the environment each gives the tests. `machine:NAME` is a value of the PC
-# (~/.harness/machine.yaml), `../` a folder beside the main checkout.
+# The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py,
+# band_simulator.py and pskr_simulator.py), and the environment the first two give the tests.
+# `machine:NAME` is a value of the PC (~/.harness/machine.yaml), `../` a folder beside the main checkout.
 simulator_runs:
   ic7300:
     folder: ../IC-7300 simulator
