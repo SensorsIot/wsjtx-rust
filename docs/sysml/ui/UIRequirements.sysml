@@ -1110,6 +1110,9 @@ package WsjtRustUIRequirements {
              settings for each change.
              Settings on the bar opens the drawer over the screen; the stations keep running and
              Emergency halt stays on screen; its close control or a click outside closes it.
+             Over a new socket and a new start of the shack ('CL-003-04', 'CL-005-09') an open
+             drawer stays open, and a typed change not yet given stays in its field, to be given
+             once the operator has finished it.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1249,6 +1252,12 @@ package WsjtRustUIRequirements {
                        one SaveShack with the whole list; its run: section files */
             }
             enum typedNotGiven;
+            enum typedOverNewStart {
+                doc /* The callsign is given, and while the operator types his grid locator the
+                       socket is lost and a new one opens after the new start of the shack: the
+                       drawer is still open, the typed text stands in its field, and once finished
+                       it gives one SaveShack of the grid locator; its run: section shack. */
+            }
             enum notAFrequency { doc /* its run: section radio */ }
             enum powerZeroTyped {
                 doc /* An output power of 0 is typed: the field shows the value in use again; its

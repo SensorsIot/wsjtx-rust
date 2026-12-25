@@ -219,12 +219,12 @@ package WsjtRustShackRequirements {
              the operator's, or the end of the PC's session; and in service also, to start again, at
              a change of its callsign. An end of the process by force is not covered: this rule
              promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
-             browser, also the last one open, never ends the shack: it stays in service, and its
-             stations go on with what they do, a QSO, a transmission and Auto included. The shack
-             follows the end of the PC's session by a window the program never shows. A close
-             request of the PC to that window changes nothing, in every state of life: the shack
-             goes on as it was, asks nothing, and still follows the end of the PC's session after
-             it, which closes it as ever. No other window of the program is meant.
+             browser, also the last one open, never ends the shack: it stays in the state it is in,
+             and in service its stations go on with what they do, a QSO, a transmission and Auto
+             included. The shack follows the end of the PC's session by a window the program never
+             shows. A close request of the PC to that window changes nothing, in every state of
+             life: the shack goes on as it was, asks nothing, and still follows the end of the PC's
+             session after it, which closes it as ever. No other window of the program is meant.
              The ShackUI asks the operator to confirm the closing ('CL-010-31'); the shack takes
              only a confirmed one (ShackCloseAnswer). The shack then closes: it gives every
              station ShutDownStation, so that every transmission and Tune ends at once and every
@@ -1313,8 +1313,8 @@ package WsjtRustShackRequirements {
              itself, one attempt at a time, as long as it is open.
              At each opening the shack gives every value whole ('CL-003-08'): the BrowserPage
              drops every value and every event it shows, stale or not, and shows those of the new
-             socket, so that after a new start of the program it equals a freshly loaded one,
-             without a reload.
+             socket, so that after a new start of the program it equals a freshly loaded one, but
+             for what CL-227-01 keeps, without a reload.
              The operator's acts go as requests, not on the socket, and their answers come
              whatever the socket does ('CL-073-01'). */
         @LeftOpen {

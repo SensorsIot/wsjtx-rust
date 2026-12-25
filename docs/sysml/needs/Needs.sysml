@@ -412,11 +412,11 @@ package WsjtRustNeeds {
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
              choice of a band, change of the OperatingMode or change of the radio settings
              ('CL-008-11'). A change of the settings directory takes effect at the next start of
-             the program. A change of the shack's callsign starts the shack again, and it works with
-             that callsign from the new start on ('FR-039'). At a start without settings the
-             operator says first whether new ones are written or which directory holds his, and
-             until then no setting is kept, the settingsDirectory excepted ('CL-005-24',
-             'CL-010-40').
+             the program. A change of the shack's callsign starts the shack again, and it works from
+             the new start on with the callsign the settings then hold ('FR-039'). At a start
+             without settings the operator says first whether new ones are written or which
+             directory holds his, and until then no setting is kept, the settingsDirectory excepted
+             ('CL-005-24', 'CL-010-40').
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): the settings with the contest selected, and
              a station with the band, OperatingMode, operating strategy, special activity and
@@ -660,10 +660,12 @@ package WsjtRustNeeds {
              with the log of that callsign alone, so that a station worked under one callsign only
              is WorkedBefore under that one alone, and lose no QSO of any callsign.
              The settings hold the callsign ('CL-005-07'); once they have kept another one the
-             shack ends in its order and starts again ('CL-005-09'); the shack log keeps a log for
-             each callsign and gives that of the one it starts with ('CL-010-37'), and ranking
-             judges by its records ('CL-010-13'). A log file that serves every callsign is taken
-             apart into those logs at the shack's start ('CL-010-38'). */
+             shack ends in its order and starts again ('CL-005-09'). Where the operator has named
+             another settings directory in that run, the new start takes the settings of that
+             directory, its callsign among them ('CL-005-02'). The shack log keeps a log for each
+             callsign and gives that of the one it starts with ('CL-010-37'), and ranking judges by
+             its records ('CL-010-13'). A log file that serves every callsign is taken apart into
+             those logs at the shack's start ('CL-010-38'). */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
         require WsjtRustShackLogRequirements::'CL-010-37' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-38' { in :>> shackLog = shack.shackLog; }
