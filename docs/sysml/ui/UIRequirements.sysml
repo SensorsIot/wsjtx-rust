@@ -1154,9 +1154,10 @@ package WsjtRustUIRequirements {
              neither gives anything, and the field keeps its text. Another tab asked for, by a click
              or by the ShackUI itself (CL-010-31, CL-010-40), leaves the field too; the last one
              asked for opens once every change of a value or a member still waiting for its answer
-             has been answered without a refusal or a failure, a level or a power also where the
-             transmitter twin did not take it ('CL-044-12'); an Update, the Reset of the working
-             frequencies, a Refresh and a file chosen hold back no tab. After a refusal, the field's
+             has been answered without a refusal or a failure, an audio drive or an output power
+             also where the transmitter twin did not take it ('CL-044-12'); an Update, the Reset of
+             the working frequencies, a Refresh and a file chosen hold back no tab. After a
+             refusal, the field's
              own among them, or a failure, or without an answer (CL-073-01), the tab shown stays; a
              setting's field left, not one of that editor, shows its owner's value again, so the
              next click opens the other tab.
@@ -1174,16 +1175,16 @@ package WsjtRustUIRequirements {
              no number, or empty, says 'Frequency must be a number in MHz'.
              While a typed change has not been given, a close or a reload of the window brings
              the browser's own question whether to leave the page; none comes otherwise.
-             The levels, the Tune levels, the output powers and the LevelMode show as the
-             transmitter twin gives them; a level or a power changed gives it SetTxLevel or
-             SetTxPower. The field of a band's output power offers 1 to 100. While levelMode is
-             automatic the field of each band's audio drive is disabled and shows the level in
-             use, and its help says that the shack sets the drive itself. Either field emptied, or
-             without a whole number, gives no request, and its refusal says '<label> must be a
-             whole number'. A value out of range is given as typed; the twin does not take it
-             ('CL-044-12'), nor a level once levelMode has become automatic. After Enter or on
-             leaving, whether a request is given or the field itself refuses, both fields show at
-             once the value the transmitter twin gives, never the typed one. A refusal of the
+             The audio drives, the Tune levels, the output powers and the LevelMode show as the
+             transmitter twin gives them; an audio drive or an output power changed gives it
+             SetTxLevel or SetTxPower. The field of a band's output power offers 1 to 100. While
+             levelMode is automatic the field of each band's audio drive is disabled and shows the
+             one in use, and its help says that the shack sets the drive itself. Either field
+             emptied, or without a whole number, gives no request, and its refusal says '<label>
+             must be a whole number'. A value out of range is given as typed; the twin does not take
+             it ('CL-044-12'), nor an audio drive once levelMode has become automatic. After Enter
+             or on leaving, whether a request is given or the field itself refuses, both fields show
+             at once the value the transmitter twin gives, never the typed one. A refusal of the
              request itself shows at the field.
              The display settings count for every StationUI; the operating
              strategies and the contests' keys are edited in the editor of CL-097-12. */
@@ -1791,11 +1792,15 @@ package WsjtRustUIRequirements {
     requirement <'CL-073-01'> 'A request given once' {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST give each request of the operator once, take its owner's answer as its
-             outcome, and never give a request again by itself.
+             outcome, and never give a request again by itself, but for the upload of a log file.
              A value the request changes shows as changed only once its owner gives it; a refusal
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
              answer from the server' where a refusal in its answer would show; whether it was taken
-             shows in the values its owner gives. */
+             shows in the values its owner gives.
+             When the answer to a reservation or a part of an upload ('CL-003-13') is lost, the
+             BrowserPage reserves the upload again by itself, with the same id and size, and goes
+             on at the bytes taken. At the fifth answer lost in a row it gives up, and the upload
+             shows 'No answer from the server'. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1810,8 +1815,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST offer an editor of the operating strategies of the settings and of
-             the contests' keys over the screen, whose save selects nothing.
-             It opens from the shack's Settings (CL-227-01); the stations keep running. It lists
+             the contests' keys, whose save selects nothing.
+             It is the content of its section of the shack's Settings (CL-227-01,
+             ShackSettingsSection::strategies); the stations keep running. It lists
              the operating strategies, Default first, the built-ins and then the operator's own,
              and after them the contests of the file in use (settingsPort::contests).
              A new operating strategy is made only as a copy of another, '<name> copy'. A
@@ -2031,8 +2037,8 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset,
-             from the waterfall and from the strip, and the QSO for a Tx offset in the quietest
-             free slot, from the strip alone, by one request each, on one frequency scale.
+             from the waterfall and from the strip, and give the QSO Free, from the strip alone, by
+             one request each, on one frequency scale.
              In the waterfall a click gives receive a SetRxOffset of the frequency under the
              pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
              click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
@@ -2042,7 +2048,7 @@ package WsjtRustUIRequirements {
              The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
              +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
              Tx offset).
-             A press of Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and
+             Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and
              transmit nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx
              stays. Press Free again later or set Tx by hand.'; a move taken shows only in the Tx
              offset as transmit gives it ('CL-073-01').
@@ -2076,7 +2082,7 @@ package WsjtRustUIRequirements {
             enum click; enum shiftClick; enum otherButtonOrKey; enum typed; enum stepped;
             enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
             enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
-            enum freeWithNoneFree { doc /* A press of Free that the QSO answers by NoFreeSlot. */ }
+            enum freeWithNoneFree { doc /* Free, which the QSO answers by NoFreeSlot. */ }
         }
         in input : OffsetInput default OffsetInput::click {
             ref :> waterfall.receiveWaterfallPort.setRxOffset;

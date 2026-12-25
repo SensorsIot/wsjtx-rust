@@ -261,9 +261,11 @@ package WsjtRustQSO {
             transition nextAfterLogged first logged then starting;
             transition nextAfterHalted first halted then starting;
 
-            transition cqStarted first starting accept StartCQ via startPort then active.calling;
+            transition cqStarted first starting accept cq : StartCQ via startPort
+                if StartBegins(cq) then active.calling;
             transition stationCalled first starting accept cs : CallStation via startPort
-                if not tx1Skip and not (cs.receivedMessage istype SignalReportReceived)
+                if StartBegins(cs) and not tx1Skip
+                    and not (cs.receivedMessage istype SignalReportReceived)
                     and (activityInForce == Activity::hound
                         or not (cs.receivedMessage istype GridReceived
                             or cs.receivedMessage istype RogerSignalReportReceived
@@ -271,56 +273,57 @@ package WsjtRustQSO {
                             or cs.receivedMessage istype SignoffReceived))
                 do send new SetRxOffset() via qsoReceivePort then active.replying;
             transition stationCalledSkippingTx1 first starting accept cs : CallStation via startPort
-                if tx1Skip and not (cs.receivedMessage istype GridReceived
+                if StartBegins(cs) and tx1Skip and not (cs.receivedMessage istype GridReceived
                     or cs.receivedMessage istype SignalReportReceived
                     or cs.receivedMessage istype RogerSignalReportReceived
                     or cs.receivedMessage istype RogersReceived
                     or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.signalReport;
             transition stationCalledWithGrid first starting accept cs : CallStation via startPort
-                if activityInForce != Activity::hound and cs.receivedMessage istype GridReceived
+                if StartBegins(cs) and activityInForce != Activity::hound
+                    and cs.receivedMessage istype GridReceived
                 do send new SetRxOffset() via qsoReceivePort then active.signalReport;
             transition stationCalledWithReport first starting accept cs : CallStation via startPort
-                if cs.receivedMessage istype SignalReportReceived
+                if StartBegins(cs) and cs.receivedMessage istype SignalReportReceived
                 do send new SetRxOffset() via qsoReceivePort then active.rogerSignalReport;
             transition stationCalledWithRogerReport first starting accept cs : CallStation
                 via startPort
-                if activityInForce != Activity::hound
+                if StartBegins(cs) and activityInForce != Activity::hound
                     and cs.receivedMessage istype RogerSignalReportReceived
                 do send new SetRxOffset() via qsoReceivePort then active.rogers;
             transition stationCalledWithRogers first starting accept cs : CallStation via startPort
-                if activityInForce != Activity::hound
+                if StartBegins(cs) and activityInForce != Activity::hound
                     and (cs.receivedMessage istype RogersReceived
                         or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.signoff;
 
             transition cqCall first active.calling accept cs : CallStation via startPort
-                if not tx1Skip and not (cs.receivedMessage istype GridReceived
+                if StartBegins(cs) and not tx1Skip and not (cs.receivedMessage istype GridReceived
                     or cs.receivedMessage istype SignalReportReceived
                     or cs.receivedMessage istype RogerSignalReportReceived
                     or cs.receivedMessage istype RogersReceived
                     or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.replying;
             transition cqCallSkippingTx1 first active.calling accept cs : CallStation via startPort
-                if tx1Skip and not (cs.receivedMessage istype GridReceived
+                if StartBegins(cs) and tx1Skip and not (cs.receivedMessage istype GridReceived
                     or cs.receivedMessage istype SignalReportReceived
                     or cs.receivedMessage istype RogerSignalReportReceived
                     or cs.receivedMessage istype RogersReceived
                     or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.signalReport;
             transition cqCallWithGrid first active.calling accept cs : CallStation via startPort
-                if cs.receivedMessage istype GridReceived
+                if StartBegins(cs) and cs.receivedMessage istype GridReceived
                 do send new SetRxOffset() via qsoReceivePort then active.signalReport;
             transition cqCallWithReport first active.calling accept cs : CallStation via startPort
-                if cs.receivedMessage istype SignalReportReceived
+                if StartBegins(cs) and cs.receivedMessage istype SignalReportReceived
                 do send new SetRxOffset() via qsoReceivePort then active.rogerSignalReport;
             transition cqCallWithRogerReport first active.calling accept cs : CallStation
                 via startPort
-                if cs.receivedMessage istype RogerSignalReportReceived
+                if StartBegins(cs) and cs.receivedMessage istype RogerSignalReportReceived
                 do send new SetRxOffset() via qsoReceivePort then active.rogers;
             transition cqCallWithRogers first active.calling accept cs : CallStation via startPort
-                if cs.receivedMessage istype RogersReceived or cs.receivedMessage istype
-                    SignoffReceived
+                if StartBegins(cs) and (cs.receivedMessage istype RogersReceived
+                    or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.signoff;
 
             transition answered first active.calling accept GridReceived via decodedMessagePort
@@ -546,6 +549,15 @@ package WsjtRustQSO {
         enum odd;
     }
 
+    calc def StartBegins {
+        doc /* Whether a start begins the CQ or the QSO it asks for; 'CL-111-02' says when it begins
+               nothing. */
+        in item start {
+            doc /* The StartCQ or the CallStation. */
+        }
+        return : Boolean;
+    }
+
     calc def EarlierQSOGoesOn {
         doc /* Whether a kept unlogged QSO with the station that sends the message goes on at it, at
                Call 1st or in a new QSO with him ('CL-010-34'). */
@@ -555,16 +567,16 @@ package WsjtRustQSO {
 
     calc def TxOffsetChoice {
         doc /* The Tx offset the choice takes from the free slots, by Auto's 'CL-039-09', for a
-               call, a CQ, a move, a call from a CQ or the operator's free slot ('CL-010-35'); none
-               for a move with no candidate left, and none for the free slot with no free one left.
+               call, a CQ, a move, a call from a CQ or Free ('CL-010-35'); none for a move with no
+               candidate left, and none for Free with no free slot left.
                Auto and the QSO ('CL-010-11', 'CL-010-35') take it. */
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
         in otherSignalsHz : Integer[0..*] {
             doc /* The signals of the other station: for Auto those 'CL-039-09' names, for the
-                   QSO's start with a station those of 'CL-010-11', for the operator's free slot
-                   those of 'CL-010-35'; none: no clearance kept. */
+                   QSO's start with a station those of 'CL-010-11', for Free those of 'CL-010-35';
+                   none: no clearance kept. */
         }
         in purpose : ChoicePurpose;
         in limits : FreeSlotChoiceLimits;
@@ -578,7 +590,7 @@ package WsjtRustQSO {
         enum forMove;
         enum forCallFromCQ;
         enum forFreeSlot {
-            doc /* The move to the quietest free slot the operator asks for ('CL-010-35'). */
+            doc /* The move at Free ('CL-010-35'). */
             @BuildStatus { build = BuildProgress::built; }
         }
     }
@@ -687,19 +699,16 @@ package WsjtRustQSO {
     item def HaltQSO;
 
     port def FreeSlotMovePort {
-        doc /* Written from the waterfall's side: the operator's request for the quietest free slot
-               goes out, and NoFreeSlot comes back. The QSO uses the conjugate and takes each
-               request to its end before the next; without a NoFreeSlot it has asked transmit, or
-               Auto is on ('CL-010-35'). A NoFreeSlot names, by its ref item, the request it
-               refuses. */
+        doc /* Written from the waterfall's side: Free goes out, and NoFreeSlot comes back. The QSO
+               uses the conjugate and takes each request to its end before the next; without a
+               NoFreeSlot it has asked transmit, or Auto is on ('CL-010-35'). */
         @BuildStatus { build = BuildProgress::built; }
         out item moveToFreeSlot : MoveToFreeSlot;
         in item noFreeSlot : NoFreeSlot;
     }
 
     item def MoveToFreeSlot {
-        doc /* The operator's request to the QSO to move the Tx offset to the quietest free slot
-               ('CL-010-35'). */
+        doc /* Free: the QSO is to move the Tx offset to the quietest free slot ('CL-010-35'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 

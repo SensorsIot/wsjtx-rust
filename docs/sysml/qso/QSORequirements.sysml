@@ -1132,9 +1132,8 @@ package WsjtRustQSORequirements {
              While autoOn is true a start moves no Tx offset, whatever holdTx is: Auto chose it
              clear of him ('CL-039-09'). Under the Hound its rules hold (CL-024-04). StartCQ moves
              no offset.
-             Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so, to
-             the free slot the operator asks for ('CL-010-35') and under the Hound by its rules
-             (CL-024-04).
+             Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so, at
+             Free ('CL-010-35') and under the Hound by its rules (CL-024-04).
              When the other station becomes busy, or busy with another callsign (busyWith,
              CL-010-28), the QSO asks for no offset, with holdTx on or off, with autoOn true or
              false, and also where his signal is within the clearance of the Tx offset
@@ -1218,10 +1217,9 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-35'> 'The Tx offset moved to the quietest free slot' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* When the operator asks for it at the waterfall (MoveToFreeSlot via
-             freeSlotMovePort), the QSO MUST move the Tx offset to the quietest free place that the
-             signal of the current Tx offset does not overlap, or answer that there is none and
-             move nothing (NoFreeSlot).
+        doc /* At Free (MoveToFreeSlot via freeSlotMovePort), the QSO MUST move the Tx offset to the
+             quietest free place that the signal of the current Tx offset does not overlap, or
+             answer that there is none and move nothing (NoFreeSlot).
              The offset is the one TxOffsetChoice takes for it (forFreeSlot): the choice for a move
              ('CL-039-09'), in which a candidate counts only when its whole signal lies within one
              free slot (FreeSlotStatus::slots, 'CL-065-01'). So this choice never falls back to a

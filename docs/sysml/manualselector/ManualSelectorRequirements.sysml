@@ -41,7 +41,10 @@ package WsjtRustManualSelectorRequirements {
              ('CL-039-03') is given on only with cqDirectiveConfirmed true. Without it the manual
              selector starts nothing and answers NotForStation with that StationChosen over the
              port it came by, so that the list it came from asks the operator, whose yes gives
-             the StationChosen again with cqDirectiveConfirmed true.
+             the StationChosen again with cqDirectiveConfirmed true. The grey that decides is that
+             of the RankedMessage ranking gave last under the source, messageNumber and
+             dxpeditionAddressee the StationChosen names ('CL-003-08'), by itself or in a
+             RankedList.
              What a start does at the QSO is the QSO's ('CL-010-01', 'CL-111-02'). */
         @DiffersFromSource {
             what = "WSJT-X's double-click on a message during a QSO leaves that QSO for the "
@@ -57,7 +60,10 @@ package WsjtRustManualSelectorRequirements {
         enum def OperatorChoice { enum doubleClick; enum doubleClickRxFrequency; enum cqButton; }
         enum def QSOAtChoice { enum notActive; enum callingCQ; enum withStation; }
         enum def HeldEnd {
-            enum endLogged; enum endHalted; enum emergencyHalt; enum laterChoiceFirst;
+            enum endLogged;
+            enum endHalted { doc /* its run: qsoAtChoice withStation */ }
+            enum emergencyHalt { doc /* its run: qsoAtChoice withStation */ }
+            enum laterChoiceFirst { doc /* its run: qsoAtChoice withStation */ }
         }
         enum def DirectedCQ { enum forStation; enum notForStation; enum notForStationConfirmed; }
         enum def ChoiceOutcome {

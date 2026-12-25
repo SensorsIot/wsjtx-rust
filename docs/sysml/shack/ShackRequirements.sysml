@@ -699,7 +699,7 @@ package WsjtRustShackRequirements {
              SetOperatingStrategy ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
              SetLogFields; transmit a Tune that switches on and a level finding ('CL-111-06'),
              and the waterfall's request for a Tx offset; receive the waterfall's request for an
-             Rx offset; the QSO the waterfall's request for a free slot ('CL-010-35'); ranking a
+             Rx offset; the QSO Free ('CL-010-35'); ranking a
              change of its ignore list and the clearing of its alerts ('CL-042-02', 'CL-042-04');
              the station's slice twin a ChooseBand ('CL-008-11').
              The manual selector is not there while Auto is on (autoOrManual), so a double-click
@@ -717,7 +717,8 @@ package WsjtRustShackRequirements {
              selection, 'CL-039-01'); a selected contest uses the contest file, which is not
              replaced while one is selected ('CL-005-18'); the radio settings ('CL-005-02') are
              refused while at any station Auto is on, a QSO is active, a transmission is on the air
-             or a Tune, a level finding among them, runs, since each of them ends when the radio
+             or a Tune, a level finding among them, runs, since the QSO, the transmission and the
+             Tune end, and Auto stays on without a live slice, when the radio
              controller connects anew ('CL-008-04'); the callsign is refused while any station has
              Auto on or a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
@@ -910,8 +911,10 @@ package WsjtRustShackRequirements {
              (notFound). Steps 6 and 7 cannot both apply. Every other
              two neighbouring steps can both apply, and the first decides. A refused request
              changes nothing.
-             Every request that passes goes to its owner as the operator's request, and the
-             answer that names it is its answer.
+             Every request that passes goes to its owner as the operator's request. An answer with a
+             ref item answers the request it refers to; its owner gives one without a ref item at
+             once, before it takes the next request over that port, and it answers the request just
+             given.
              The BrowserPage, the operator link and the agent link take their names from one rule.
              An act is an item that a port of the ShackUI, or of a part of a StationUI, gives its
              owner; an answer is an item with which the owner answers it. A value is an attribute
@@ -1244,7 +1247,9 @@ package WsjtRustShackRequirements {
              200, a part that is not the last 202, each with v, id, total_bytes and taken, the
              bytes taken so far. The last part is answered 201 with the ImportResult, or with the
              ImportRefused as a refusal (StatusRule); the upload's own id with its size, reserved
-             again after it, is answered with that result again. */
+             again after it, is answered with that result again.
+             The BrowserPage reserves the upload again by itself when an answer is lost, the one
+             exception 'CL-073-01' makes. */
         @FollowsSource { reference = "RFC 9562 section 5.4; RFC 4648 section 4"; }
         @BuildStatus { build = BuildProgress::built; }
     }

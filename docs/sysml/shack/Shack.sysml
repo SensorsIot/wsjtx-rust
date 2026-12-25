@@ -83,7 +83,7 @@ package WsjtRustShack {
                 + "crates/shack/src/shack.rs; crates/shack/src/limits.rs; "
                 + "crates/shack/src/convert.rs; crates/shack/src/operating_system.rs; "
                 + "crates/shack/src/data_directory.rs; crates/shack/src/threads.rs; "
-                + "crates/shack/src/program.rs;crates/shack/src/program/shared.rs; "
+                + "crates/shack/src/program.rs; crates/shack/src/program/shared.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/program/radio.rs; "
                 + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
                 + "crates/shack/src/program/uis.rs";
@@ -1218,9 +1218,8 @@ package WsjtRustShack {
         }
         connection freeSlotMove connect [1] ui.waterfall.freeSlotMovePort
             to [1] qso.freeSlotMovePort {
-            doc /* The operator's press of Free in the waterfall's strip asks the QSO to move the Tx
-                   offset to the quietest free slot; the QSO answers NoFreeSlot when there is none.
-                   It flows both ways. */
+            doc /* Free goes from the waterfall's strip to the QSO, which answers NoFreeSlot when
+                   there is no free slot to move to. It flows both ways. */
             @BuildStatus { build = BuildProgress::built; }
         }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {
