@@ -628,6 +628,7 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
         "choose_band",
         "set_operating_mode",
         "set_tx_offset",
+        "move_to_free_slot",
     ] {
         let selector = a(&act(refused));
         assert_eq!(page.disabled(&selector), Some(true), "{refused} disabled");

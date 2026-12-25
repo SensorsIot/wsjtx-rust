@@ -424,7 +424,8 @@
       ["ui.controls.operatingModePort", "operatingModePort"],
       ["ui.controls.strategySelectionPort", "strategySelectionPort"],
       ["ui.controls.tunePort", "transmit.tunePort"],
-      ["ui.rxFrequency.manualChoicePort", "manualSelector.rxFrequencyChoicePort"]
+      ["ui.rxFrequency.manualChoicePort", "manualSelector.rxFrequencyChoicePort"],
+      ["ui.waterfall.freeSlotMovePort", "qso.freeSlotMovePort"]
     ]
   },
   "contracts": {
@@ -440,6 +441,7 @@
     "WsjtRustPCClock::PCTimePort": {"items": {}},
     "WsjtRustQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WsjtRustQSO::CompletedQSO"], "contestSerialSent": ["out", "WsjtRustQSO::ContestSerialSent"]}},
     "WsjtRustQSO::FoxVerificationPort": {"items": {"answer": ["in", "WsjtRustQSO::FoxVerificationAnswer"], "query": ["out", "WsjtRustQSO::FoxVerificationQuery"]}},
+    "WsjtRustQSO::FreeSlotMovePort": {"items": {"moveToFreeSlot": ["out", "WsjtRustQSO::MoveToFreeSlot"], "noFreeSlot": ["in", "WsjtRustQSO::NoFreeSlot"]}},
     "WsjtRustQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WsjtRustQSO::HaltQSO"]}},
     "WsjtRustQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WsjtRustTransmit::SetTxOffset"], "transmissionStarted": ["in", "WsjtRustQSO::TransmissionStarted"]}},
     "WsjtRustQSO::StartPort": {"items": {"callStation": ["out", "WsjtRustQSO::CallStation"], "haltQSO": ["out", "WsjtRustQSO::HaltQSO"], "qsoEnded": ["in", "WsjtRustQSO::QSOEnded"], "startCQ": ["out", "WsjtRustQSO::StartCQ"], "startRefused": ["in", "WsjtRustQSO::StartRefused"]}},
@@ -611,6 +613,7 @@
     "ShackEnvironment.shack.stations.qso.completedQSOPort": "WsjtRustQSO::CompletedQSOPort",
     "ShackEnvironment.shack.stations.qso.decodedMessagePort": "~WsjtRustBandPicture::DecodedMessagePort",
     "ShackEnvironment.shack.stations.qso.foxVerificationPort": "WsjtRustQSO::FoxVerificationPort",
+    "ShackEnvironment.shack.stations.qso.freeSlotMovePort": "~WsjtRustQSO::FreeSlotMovePort",
     "ShackEnvironment.shack.stations.qso.haltQSOPort": "~WsjtRustQSO::HaltQSOPort",
     "ShackEnvironment.shack.stations.qso.messageToSendPort": "WsjtRustQSO::MessageToSendPort",
     "ShackEnvironment.shack.stations.qso.qsoReceivePort": "~WsjtRustReceive::QSOReceivePort",
@@ -662,6 +665,7 @@
     "ShackEnvironment.shack.stations.ui.rxFrequency.rxFrequencyPort": "~WsjtRustBandPicture::RxFrequencyPort",
     "ShackEnvironment.shack.stations.ui.rxFrequency.sentMessagePort": "~WsjtRustTransmit::SentMessagePort",
     "ShackEnvironment.shack.stations.ui.uiPort": "WsjtRustUI::UIPort",
+    "ShackEnvironment.shack.stations.ui.waterfall.freeSlotMovePort": "WsjtRustQSO::FreeSlotMovePort",
     "ShackEnvironment.shack.stations.ui.waterfall.receiveWaterfallPort": "~WsjtRustReceive::ReceiveWaterfallPort",
     "ShackEnvironment.shack.stations.ui.waterfall.txOffsetPort": "~WsjtRustTransmit::TxOffsetPort"
   },

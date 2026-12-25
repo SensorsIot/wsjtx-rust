@@ -4,7 +4,7 @@ use std::rc::Rc;
 use wsjt_rust_bandpicture::{
     CallsignField, CallsignFieldKind, FreeTextFields, QSOExchangeKind, StandardFields,
 };
-use wsjt_rust_receive::FreeSlotStatus;
+use wsjt_rust_receive::{FreeSlot, FreeSlotGridOffset, FreeSlotStatus};
 use wsjt_rust_settings::{contest_table, Contest};
 use wsjt_rust_shacklog::CompletedQSO;
 use wsjt_rust_shacktime::CurrentTimeMs;
@@ -37,6 +37,7 @@ struct State {
     fox_verified_minute_ms: Option<i64>,
     repetition_limit: i64,
     tx_offset_hz: f64,
+    free_slot_status: Option<FreeSlotStatus>,
     contest_serial: i64,
     qso_exchange: Option<String>,
     answers: Vec<FoxVerificationAnswer>,
@@ -172,7 +173,7 @@ impl ReceiveSeam for World {
         Some(14_074_000.0)
     }
     fn free_slot_status(&self) -> Option<FreeSlotStatus> {
-        None
+        self.0.borrow().free_slot_status.clone()
     }
     fn set_rx_offset(&mut self, set_rx_offset: SetRxOffset) {
         self.give(Out::RxOffset(set_rx_offset.frequency_hz));
@@ -230,6 +231,7 @@ fn qso(activity: Activity) -> (QSO, World) {
         fox_verified_minute_ms: None,
         repetition_limit: 3,
         tx_offset_hz: 1500.0,
+        free_slot_status: None,
         contest_serial: 7,
         qso_exchange: None,
         answers: Vec::new(),
@@ -793,6 +795,37 @@ fn a_hound_is_moved_up_once_for_each_time_it_is_low() {
     qso.run();
     let moved: Vec<Out> = moves(&world);
     assert_eq!(moved, [Out::TxOffset(1007.0)]);
+}
+
+/// Free pressed after the Hound has asked for an offset and before transmit shows it.
+#[test]
+fn a_free_slot_taken_after_the_hounds_own_offset_replaces_it() {
+    for (free_hz, moved_again) in [(600, true), (1700, false)] {
+        let (mut qso, world) = qso(Activity::Hound);
+        world.set().tx_offset_hz = 700.0;
+        call(&mut qso, "CQ KH7Z BL11", 0);
+        world.taken();
+        world.set().free_slot_status = Some(FreeSlotStatus {
+            slots: vec![FreeSlot {
+                lo_hz: free_hz,
+                hi_hz: free_hz + 50,
+            }],
+            grid_offsets: vec![FreeSlotGridOffset {
+                tx_offset_hz: free_hz,
+                level_db: Some(0),
+                decoded: false,
+            }],
+        });
+        assert_eq!(qso.move_to_free_slot(MoveToFreeSlot), Ok(()));
+        assert_eq!(world.taken(), [Out::TxOffset(free_hz as f64)]);
+        qso.run();
+        let expected: &[Out] = if moved_again {
+            &[Out::TxOffset(1007.0)]
+        } else {
+            &[]
+        };
+        assert_eq!(world.taken(), expected, "{free_hz} Hz");
+    }
 }
 
 #[test]

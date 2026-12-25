@@ -3,8 +3,9 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,7 @@ use wsjt_rust_radiocontroller::{
     RadioMode, RigModel, Sideband,
 };
 
-use crate::{exchange_end, ffi, rig, LinkedHamlib};
+use crate::{exchange_end, ffi, rig, Call, LinkedHamlib};
 
 const DUMMY: RigModel = RigModel(1);
 const NET_RIGCTL: RigModel = RigModel(2);
@@ -25,6 +26,54 @@ const DATA_USB: RadioMode = RadioMode {
     sideband: Some(Sideband::Usb),
     data: true,
 };
+
+/// A LinkedHamlib that has Hamlib to itself: the next one is made when the thread of this one has made
+/// its last call and closed its rig.
+struct HamlibTurn {
+    /// None once it is dropped.
+    hamlib: Option<LinkedHamlib>,
+    /// The thread of the LinkedHamlib holds it until its rig is gone.
+    call: Weak<Mutex<Call>>,
+    _turn: MutexGuard<'static, ()>,
+}
+
+impl HamlibTurn {
+    fn new() -> Self {
+        static TURN: Mutex<()> = Mutex::new(());
+        // A test that failed in its turn has ended it like any other.
+        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+        let hamlib = LinkedHamlib::new();
+        HamlibTurn {
+            call: Arc::downgrade(&hamlib.call),
+            hamlib: Some(hamlib),
+            _turn: turn,
+        }
+    }
+}
+
+impl Deref for HamlibTurn {
+    type Target = LinkedHamlib;
+
+    fn deref(&self) -> &LinkedHamlib {
+        self.hamlib.as_ref().expect("not dropped yet")
+    }
+}
+
+impl DerefMut for HamlibTurn {
+    fn deref_mut(&mut self) -> &mut LinkedHamlib {
+        self.hamlib.as_mut().expect("not dropped yet")
+    }
+}
+
+impl Drop for HamlibTurn {
+    fn drop(&mut self) {
+        drop(self.hamlib.take());
+        // Without a limit: beside a call that still runs the next test could get a wrong value.
+        while self.call.strong_count() > 0 {
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
 
 fn open(model: RigModel, serial_port: &str) -> HamlibExchange {
     HamlibExchange::Open {
@@ -66,13 +115,14 @@ fn exchange(
     }
 }
 
+/// An exchange whose end is judged and not its time: a listener of these tests may answer late.
 fn quick(hamlib: &mut LinkedHamlib, next: HamlibExchange) -> Result<HamlibAnswer, ExchangeFailure> {
-    exchange(hamlib, next, 1000, 15_000)
+    exchange(hamlib, next, 10_000, 15_000)
 }
 
 #[test]
 fn the_registered_rigs_have_their_names_ports_rates_and_times() {
-    let hamlib = LinkedHamlib::new();
+    let hamlib = HamlibTurn::new();
     let rigs = hamlib.rigs();
     let of = |model| rigs.iter().find(|r| r.model == model).expect("registered");
     let icom = of(IC_7300);
@@ -92,7 +142,7 @@ fn the_registered_rigs_have_their_names_ports_rates_and_times() {
 
 #[test]
 fn the_dummy_radio_takes_and_gives_each_value() {
-    let mut hamlib = LinkedHamlib::new();
+    let mut hamlib = HamlibTurn::new();
     let hamlib = &mut hamlib;
     let HamlibAnswer::Opened(can) = quick(hamlib, open(DUMMY, "none")).expect("opened") else {
         panic!("Open gives the capabilities");
@@ -253,7 +303,7 @@ impl Listener {
 #[test]
 fn a_radio_that_falls_silent_ends_the_exchange_with_timeout() {
     let radio = Listener::new(false);
-    let mut hamlib = LinkedHamlib::new();
+    let mut hamlib = HamlibTurn::new();
     let hamlib = &mut hamlib;
     assert!(matches!(
         quick(hamlib, open(NET_RIGCTL, &radio.address)),
@@ -274,7 +324,7 @@ fn a_radio_that_falls_silent_ends_the_exchange_with_timeout() {
 #[test]
 fn the_exchange_ends_at_its_latest_end_while_the_call_still_runs() {
     let radio = Listener::new(false);
-    let mut hamlib = LinkedHamlib::new();
+    let mut hamlib = HamlibTurn::new();
     let hamlib = &mut hamlib;
     assert!(quick(hamlib, open(NET_RIGCTL, &radio.address)).is_ok());
     radio.silent.store(true, Ordering::SeqCst);
@@ -291,7 +341,7 @@ fn the_exchange_ends_at_its_latest_end_while_the_call_still_runs() {
 #[test]
 fn a_command_the_radio_did_not_carry_out_is_read_so() {
     let radio = Listener::new(false);
-    let mut hamlib = LinkedHamlib::new();
+    let mut hamlib = HamlibTurn::new();
     let hamlib = &mut hamlib;
     assert!(quick(hamlib, open(NET_RIGCTL, &radio.address)).is_ok());
     for _ in 0..50 {
@@ -313,7 +363,7 @@ fn a_command_the_radio_did_not_carry_out_is_read_so() {
 #[test]
 fn dropping_it_waits_for_no_call() {
     let radio = Listener::new(true);
-    let mut hamlib = LinkedHamlib::new();
+    let mut hamlib = HamlibTurn::new();
     hamlib.begin(
         open(NET_RIGCTL, &radio.address),
         ExchangeTimes {
@@ -322,13 +372,16 @@ fn dropping_it_waits_for_no_call() {
         },
     );
     let start = Instant::now();
-    drop(hamlib);
+    drop(hamlib.hamlib.take());
     assert!(start.elapsed() < Duration::from_millis(1000));
+    let call = Weak::clone(&hamlib.call);
+    drop(hamlib);
+    assert_eq!(call.strong_count(), 0, "the turn lasts as long as the call");
 }
 
 #[test]
 fn a_port_that_cannot_be_opened_fails_and_is_closed() {
-    let mut hamlib = LinkedHamlib::new();
+    let mut hamlib = HamlibTurn::new();
     // Port 1 of this PC: nothing listens there.
     let end = quick(&mut hamlib, open(NET_RIGCTL, "127.0.0.1:1"));
     assert!(matches!(
