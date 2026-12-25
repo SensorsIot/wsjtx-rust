@@ -2097,10 +2097,10 @@ package WsjtRustRadioControllerRequirements {
              has no band, or its band no dial frequency for the OperatingMode, the slice twin keeps
              the desired dial frequency it has, as at a change of the OperatingMode.
              Then the slice is live once the radio has reported its dial frequency and the setting
-             of it to desiredDialFrequency has ended. On a FlexRadio each slice of the shack is opened and
-             brought to that dial frequency in the session's setup, and is live at its end
-             (CL-013-02, steps 7, 11 and 12). On a radio over CAT the first poll of the new link
-             sets the dial to it (CL-044-10), and the slice is live once that poll and its
+             of it to desiredDialFrequency has ended. On a FlexRadio each slice of the shack is
+             opened and brought to that dial frequency in the session's setup, and is live at its
+             end (CL-013-02, steps 7, 11 and 12). On a radio over CAT the first poll of the new
+             link sets the dial to it (CL-044-10), and the slice is live once that poll and its
              settings back have ended. A dial the radio had before is set back as any difference.
              On a radio over CAT a dial the radio does not take does not hold the slice back: the
              fault valueNotSetBack refuses the transmitter (CL-009-09). Giving the dial keys

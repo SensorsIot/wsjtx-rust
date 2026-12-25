@@ -1574,7 +1574,7 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.strategySelectionPort.propagationMode; }
         objective {
             verify 'CL-073-01';
-            verify 'CL-227-02' { in :>> controls = ui.controls; }
+            verify 'CL-227-02' { subject :>> controls = ui.controls; }
         }
     }
 
