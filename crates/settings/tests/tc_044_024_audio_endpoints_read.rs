@@ -14,11 +14,9 @@
 
 mod common;
 
-use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Lines};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::rc::Rc;
 use std::sync::mpsc::channel;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -212,7 +210,7 @@ fn the_pcs_active_endpoints_are_listed_in_time_and_none_is_opened() {
         start_endpoints: None,
         ..Setup::default()
     };
-    let storage = Rc::new(RefCell::new(StorageState::default()));
+    let storage = StorageState::with_first_values();
     let asked = Instant::now();
     let mut bench = Bench::start_filled(setup, storage, |seams| {
         seams.pc_audio = Box::new(OperatingSystemPcAudio::new(sender))

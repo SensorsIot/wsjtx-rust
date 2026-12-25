@@ -82,12 +82,12 @@ program name:
 
 shackInService:
   group: value
-  is: "Whether the shack is in service: from the end of its start without a refusal until it has
-    ended."
+  is: "Whether the shack is in service: from the end of its start without a refusal, once the
+    settings ask nothing (settingsQuestion), until it has ended."
   for: "A part that acts only for a shack that started without a refusal begins and ends with it,
     and a start that ends refused gives it nothing to do."
-  limits: "The shack stays in service through its closing. The shack's run is longer: it holds the
-    start too."
+  limits: "The shack stays in service through its closing, but one closed while the settings ask
+    never came into service. The shack's run is longer: it holds the start too."
   not: [life]
   replaces: ["the shack runs (in the narrow sense, from the end of a start without a refusal; the
     words keep their wide sense, the whole run)"]
@@ -162,10 +162,11 @@ UI:
   for: "The operator sees each owner's values as the owner gives them, and each of his actions
     reaches the owner as a request; so no rule and no value lives where its owner does not
     control it."
-  limits: "A view: it computes nothing, owns no rule and no value and keeps no copy; it shows
-    what each owner gives it and turns the operator's actions into requests to that owner, which
-    takes or refuses them. The owner of anything the operator must see has a connection to a
-    UI."
+  limits: "A view: it computes nothing but the seconds it counts between two values of their
+    owner, and checks nothing but the form of a typed text or a chosen file; it owns no rule and
+    no value and keeps no copy; it shows what each owner gives it and turns the operator's actions
+    into requests to that owner, which takes or refuses them. The owner of anything the operator
+    must see has a connection to a UI."
   not: [Operator]
   replaces: [frontend, screen (as a part), view (as a part)]
   source: "ours: WSJT-X's main window, which computes much itself"
@@ -390,8 +391,8 @@ ShackTime:
   for: "All stations cut, decode and send their periods on the time the band keeps, also when
     the PC clock is off, without ever setting the PC clock."
   limits: "One for the shack: every reader gets the same time at once and keeps no time of its
-    own. The shack time is given also while not synchronized; whether to act on it is the
-    reader's rule."
+    own; only a UI counts its seconds on for show. The shack time is given also while not
+    synchronized; whether to act on it is the reader's rule."
   specializes: [twin]
   has: [clockCorrection, ShackTimeCondition]
   not: [PCClock]
@@ -484,9 +485,10 @@ settingsDirectory:
     the dataDirectory."
   for: "The operator keeps his settings where he wants and can switch between setups."
   limits: "A change takes effect at the next start of the program. Settings found there are taken
-    then; where it holds none, the change itself writes the settings there. In a run whose
-    runDirectory is missing a change of the directory itself is still kept, and naming that same
-    directory again writes no settings there."
+    then; where it holds none, the change itself writes the settings there, but not while the
+    settings ask for new ones (settingsQuestion). In a run whose runDirectory is missing a change
+    of the directory itself is still kept, and naming that same directory again writes no settings
+    there."
   not: [runDirectory, dataDirectory]
   source: "ours: WSJT-X keeps its settings in the user's application data, where ours stand while
     the operator names no directory"
@@ -501,6 +503,30 @@ runDirectory:
     start and it did not exist or could not be read then. The settings keep nothing in a missing
     directory for the whole run, also once it is there again."
   not: [settingsDirectory, dataDirectory]
+  source: "ours"
+
+settingsQuestion:
+  group: value
+  is: "What the settings ask at a start whose runDirectory holds no settings: nothing, whether to
+    write new settings, or nothing more because the operator has named another settingsDirectory
+    for the next start."
+  for: "The operator knows that he starts anew, and settings that are lost are seen before anything
+    is transmitted with first values."
+  limits: "The settings own it. It is asked only where the directory is there and holds no
+    settings; settings that cannot be used and a missing directory ask nothing. The answer is new
+    settings or another directory; without one the next start asks again. Until new settings are
+    written the shack is not in service, and no setting is kept, the settingsDirectory excepted."
+  not: [setting]
+  source: "ours"
+
+questionDirectory:
+  group: value
+  is: "The directory the settingsQuestion speaks of: the one searched for settings at this start, or,
+    once the operator has named another, the one the next start uses."
+  for: "The operator who misses his settings sees where they were looked for."
+  limits: "Always an absolute path, also where no settingsDirectory is named; absent while nothing
+    is asked."
+  not: [settingsDirectory, runDirectory, dataDirectory]
   source: "ours"
 
 ShackLog:

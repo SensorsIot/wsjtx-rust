@@ -18,6 +18,10 @@ const WAIT_STEP: Duration = Duration::from_millis(100);
 const LINGER_MAX: Duration = Duration::from_secs(3);
 /// The most reads without a wait, so that a client that never stops sending holds nothing up.
 const MAX_READS: usize = 16;
+/// The most bytes of one write that does not wait. Windows takes a write whole once its send buffer
+/// has room, however large the write is, and then nothing until most of it has gone: a client that
+/// takes a long message slowly would seem to take nothing.
+const PIECE_BYTES: usize = 1024;
 
 /// One connection. `read` and `write` wait for the client; after `stop_waiting` only `take`,
 /// `queue` and `flush` are used, and none of them waits.
@@ -48,6 +52,19 @@ impl Read for Waiting<'_> {
 impl Write for Waiting<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         self.0.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+/// The connection as it is written without a wait, in pieces of PIECE_BYTES.
+struct Pieces<'a>(&'a mut TcpStream);
+
+impl Write for Pieces<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write(&bytes[..bytes.len().min(PIECE_BYTES)])
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -174,7 +191,7 @@ impl Wire {
         let mut some = false;
         let all = loop {
             let sent = match &mut self.tls {
-                Some(tls) if tls.wants_write() => tls.write_tls(&mut self.tcp),
+                Some(tls) if tls.wants_write() => tls.write_tls(&mut Pieces(&mut self.tcp)),
                 _ if self.sent == self.queued.len() => break true,
                 Some(tls) => {
                     let taken = tls.writer().write(&self.queued[self.sent..]);
@@ -184,7 +201,7 @@ impl Wire {
                     taken
                 }
                 None => {
-                    let sent = self.tcp.write(&self.queued[self.sent..]);
+                    let sent = Pieces(&mut self.tcp).write(&self.queued[self.sent..]);
                     if let Ok(count) = sent {
                         self.sent += count;
                     }

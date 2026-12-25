@@ -19,7 +19,8 @@ fn lines(text: &str) -> Vec<String> {
 #[test]
 fn a_plain_listener_writes_its_address_and_its_origin() {
     let folder = TestFolder::new();
-    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let program = TestProgram::start(&start);
     program.wait_in_service();
     let origin = program.program().origin().expect("the origin");
     let address = origin.trim_start_matches("http://");
@@ -41,7 +42,7 @@ fn a_plain_listener_writes_its_address_and_its_origin() {
 #[test]
 fn a_listener_over_tls_writes_its_https_address() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let cert = start.program_directory.join("cert.pem");
     let key = start.program_directory.join("key.pem");
     tls::certificate(&cert, &key);

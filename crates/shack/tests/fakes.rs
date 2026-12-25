@@ -12,11 +12,13 @@ use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, Calls, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort,
-    RadioSetup, Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStartProgram,
-    TestStorage, WrittenDown, PERIOD_MS,
+    self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Happened, Keepings,
+    ListenGate, OnlyPort, RadioSetup, Record, SessionWindow, Start, TestAudio, TestDownload,
+    TestFileMove, TestPace, TestProgram, TestStartProgram, TestStorage, WrittenDown, PERIOD_MS,
 };
+use common::relay::Relay;
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
+use common::values::{opening_values, tab_values};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket, ThinLink};
 use common::{signal, TestClock, TestFolder, T0};
 use wsjt_rust_radiocontroller::{
@@ -25,13 +27,16 @@ use wsjt_rust_radiocontroller::{
     HamlibAnswer, HamlibExchange, HamlibSeam, NativeBuffer, RadioAbility, SerialPortsSeam,
 };
 use wsjt_rust_settings::StationLetter::{A, B};
-use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
+use wsjt_rust_settings::{
+    CountryFileQuery, CountryFileQueryId, CountryFileSeam, KeptPart, KeptPartKind, KeptRead,
+    OperatingMode, StorageSeam,
+};
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackLife, ShackThread, StartProgramSeam,
-    ThreadPaceSeam, UiAct, UiChange, UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
-use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
+use wsjt_rust_ui::{ActAnswer, SetAuto, ShackValue, ShackValueName, StationAct, StationValue};
 
 /// A wire whose far end has already said everything; what goes out is kept.
 struct Script(Cursor<Vec<u8>>, Arc<Mutex<Vec<u8>>>);
@@ -344,6 +349,69 @@ fn a_stuck_socket_returns_once_its_message_is_taken() {
     assert!(socket.drains_to_a_close_message(), "the rest is unread");
 }
 
+/// It takes as much as it is told and no more; then the messages come whole, and a ping before
+/// them is answered.
+#[test]
+fn a_stuck_socket_takes_some_and_then_its_messages_whole() {
+    let address = socket_server(|mut stream| {
+        let texts = [r#"{"type":"a","n":1}"#, r#"{"type":"b","n":2}"#];
+        let frame = |text: &str| [&[0x81, text.len() as u8], text.as_bytes()].concat();
+        stream.write_all(&frame(texts[0])).unwrap();
+        stream.write_all(&[0x89, 1, b'p']).unwrap();
+        let mut pong = [0; 7];
+        stream.read_exact(&mut pong).unwrap();
+        assert_eq!(pong[..2], [0x8A, 0x81], "a masked pong of one byte");
+        stream.write_all(&frame(texts[1])).unwrap();
+    });
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let mut socket = StuckSocket::open(&address, &opening);
+    socket.take_some(5);
+    let mut second = socket.message_of("b");
+    assert_eq!(second.at(&["n"]).write(), "2", "the first is passed over");
+}
+
+#[test]
+fn values_that_belong_together_reach_a_follower_together() {
+    let uis = TestUis::new(&[A]);
+    let (give, changes) = std::sync::mpsc::channel();
+    uis.follow(give);
+    let giving = uis.clone();
+    let giver = thread::spawn(move || {
+        for revision in 0..200 {
+            giving.shack_values(vec![
+                ShackValue::HoldTx(revision % 2 == 0),
+                ShackValue::Revision(revision),
+            ]);
+        }
+    });
+    let mut taken = 0;
+    while taken < 400 {
+        let mut count = 0;
+        uis.between_changes(&mut || count += changes.try_iter().count());
+        assert_eq!(count % 2, 0, "a setting without its revision");
+        taken += count;
+    }
+    giver.join().unwrap();
+}
+
+/// Each name of the ShackUI's values stands once, at a tab or at the opening, with its own value.
+#[test]
+fn the_values_of_the_tabs_and_of_the_opening_are_every_value_of_the_shack_ui() {
+    let mut names = Vec::new();
+    for (name, value) in opening_values() {
+        assert_eq!(value.name().as_str(), name);
+        names.push(name);
+    }
+    for (name, value, _) in tab_values().into_iter().flat_map(|(_, values)| values) {
+        assert_eq!(value.name().as_str(), name);
+        names.push(name);
+    }
+    names.sort();
+    let mut all: Vec<_> = ShackValueName::ALL.iter().map(|n| n.as_str()).collect();
+    all.sort();
+    assert_eq!(names, all);
+}
+
 #[test]
 fn a_stuck_socket_sees_the_end_and_no_close_message() {
     let address = socket_server(drop);
@@ -351,6 +419,54 @@ fn a_stuck_socket_sees_the_end_and_no_close_message() {
     let mut socket = StuckSocket::open(&address, &opening);
     common::wait_until("the end", || socket.ended());
     assert!(!socket.drains_to_a_close_message());
+}
+
+/// A socket through a relay that holds back from the message `b` on; the far end gives `a`, `b` and
+/// `c` in one piece.
+fn held_socket() -> (Relay, Socket) {
+    let address = socket_server(|mut stream| {
+        let frames = ["a", "b", "c"].map(|kind| {
+            let text = format!(r#"{{"type":"{kind}"}}"#);
+            [&[0x81, text.len() as u8], text.as_bytes()].concat()
+        });
+        stream.write_all(&frames.concat()).unwrap();
+        // Open until the page's end goes.
+        let _ = stream.read(&mut [0]);
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let (relay, address) = Relay::to(listener, &address);
+    relay.hold_from("b");
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let socket = Socket::open(&address, &opening).unwrap_or_else(|a| panic!("{a:?}"));
+    common::wait_until("the socket is held back", || relay.held().is_some());
+    assert_eq!(relay.held(), Some(1), "one message went before");
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"a"}"#.into()));
+    (relay, socket)
+}
+
+#[test]
+fn a_relay_holds_back_from_a_message_on_until_released() {
+    let (relay, socket) = held_socket();
+    let is_released = Arc::new(Mutex::new(false));
+    let (releases, set) = (relay.clone(), is_released.clone());
+    let releaser = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(200));
+        *set.lock().unwrap() = true;
+        releases.release();
+    });
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"b"}"#.into()));
+    assert!(*is_released.lock().unwrap(), "nothing before the release");
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"c"}"#.into()));
+    releaser.join().unwrap();
+    assert_eq!(relay.held(), None);
+}
+
+#[test]
+fn a_relay_cuts_a_socket_it_holds_back() {
+    let (relay, socket) = held_socket();
+    relay.cut_all();
+    assert_eq!(socket.next(), Arrived::Ended, "what was held back is gone");
+    assert_eq!(relay.held(), None);
 }
 
 /// A thin link of 80 000 bits a second, 10 bytes a ms, and 100 ms on each way, with where it leads.
@@ -756,14 +872,14 @@ fn the_session_end_sent_to_the_products_window_ends_the_program_and_the_window_g
     let folder = TestFolder::new();
     let mut program = TestProgram::start(&Start {
         product_session: true,
-        ..Start::in_folder(&folder, RadioSetup::Cat)
+        ..Start::in_folder(&folder, RadioSetup::Cat).with_settings()
     });
     program.wait_in_service();
     let window = program.session_window();
     assert!(window.is_there());
     program.run(PERIOD_MS);
     assert_eq!(program.life(), ShackLife::InService, "it runs on");
-    let returned = window.session_ends();
+    let returned = program.session_ends();
     program.run_to_end();
     returned
         .recv_timeout(common::HANGS)
@@ -1195,6 +1311,37 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     assert_eq!(flex.reports(), vec![FlexReport::SliceGone('B')]);
 }
 
+/// A reader that is held up gets the audio that waited, stamped with the moment its first frame
+/// came and not with that of the read.
+#[test]
+fn an_audio_packet_of_the_flex_read_late_is_stamped_with_the_moment_of_its_first_frame() {
+    let clock = TestClock::at(T0);
+    let mut flex = FlexStandIn::new(2, clock.clone(), Band::default(), Record::default());
+    flex.begin_attempt(FlexSetup {
+        place: FlexPlace {
+            flex_radio_address: None,
+            flex_discovery_address: None,
+        },
+        flex_register_port: None,
+        gui_client: None,
+        slices_before: Vec::new(),
+    });
+    flex.begin_command(FlexCommand::OpenSlice);
+    flex.begin_command(FlexCommand::OpenAudioStreams);
+    // The wait before each read, the first frame read and its moment after the opening.
+    for (waited_ms, first_frame, came_ms) in [(100, 0, 0), (2500, 4800, 100), (20, 124_800, 2600)] {
+        clock.step(waited_ms);
+        let packets = flex.audio_packets('A', TimeOfDayMs(clock.now()));
+        let [packet] = &packets[..] else {
+            panic!("one packet: {}", packets.len());
+        };
+        assert_eq!(packet.first_frame, first_frame);
+        // Two channels at 48 000 frames a second.
+        assert_eq!(packet.samples.len(), waited_ms as usize * 48 * 2);
+        assert_eq!(packet.arrival_time_ms, Some((T0 + came_ms) as f64));
+    }
+}
+
 #[test]
 fn a_flex_slice_that_keeps_its_dial_ends_a_tuning_with_readback_mismatch() {
     let clock = TestClock::at(T0);
@@ -1267,6 +1414,29 @@ fn a_flex_search_that_takes_time_answers_at_its_time_and_not_after_a_close() {
     assert_eq!(flex.reports(), vec![FlexReport::Closed]);
     clock.step(2000);
     assert!(flex.reports().is_empty(), "a closed search does not answer");
+}
+
+#[test]
+fn a_download_gives_the_tests_file_and_without_one_no_connection() {
+    let (answers, answered) = std::sync::mpsc::channel();
+    let file = FileToFetch::default();
+    let mut download = TestDownload::new(answers, file.clone());
+    let mut asked = |id: u64| {
+        download.country_file_query(CountryFileQuery {
+            query: CountryFileQueryId(id),
+            source_url: CountryFileQuery::SOURCE_URL.into(),
+            answer_max_seconds: 1,
+        });
+        answered.try_recv().expect("an answer at once")
+    };
+    let without = asked(1);
+    assert_eq!(without.query, CountryFileQueryId(1));
+    assert_eq!((without.status, without.body), (None, None));
+    file.is("a file");
+    let with = asked(2);
+    assert_eq!(with.query, CountryFileQueryId(2));
+    assert_eq!(with.status, Some(200));
+    assert_eq!(with.body.expect("a body").bytes, b"a file");
 }
 
 #[test]
@@ -1427,6 +1597,62 @@ fn settings_files_are_untouched_until_one_is_read_or_kept() {
     ));
 }
 
+/// A keeping of the first settings of a test.
+fn first_settings_kept() -> wsjt_rust_settings::KeepStep {
+    let first = program::first_settings("127.0.0.1:8080".into());
+    wsjt_rust_settings::KeepStep::Parts {
+        directory: None,
+        set_aside: Vec::new(),
+        removed: Vec::new(),
+        parts: vec![KeptPart::ShackSettings(Box::new(first))],
+    }
+}
+
+/// The keepings are those of a storage beside the program's, counted and held with them. Written one
+/// after the other, so many take the PC far longer than the threads need to follow a step.
+#[test]
+fn the_clock_stands_while_the_settings_are_being_kept_but_not_while_an_end_is_held() {
+    use std::sync::atomic::Ordering;
+    use wsjt_rust_settings::KeepingId;
+    const MANY: u64 = 50;
+    let folder = TestFolder::new();
+    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
+    program.wait_in_service();
+    let (ends, ended) = std::sync::mpsc::channel();
+    let mut storage = TestStorage::new(
+        folder.join("beside"),
+        ends,
+        Arc::clone(&program.storage_hold),
+        Arc::clone(&program.storage_ends_held),
+        Arc::clone(&program.keepings),
+        None,
+    );
+    for id in 1..=MANY {
+        storage.keep(KeepingId(id), first_settings_kept());
+    }
+    program.run(1);
+    let ends_given = ended.try_iter().count() as u64;
+    assert_eq!(ends_given, MANY, "the step waits for each");
+
+    program.storage_hold.store(true, Ordering::SeqCst);
+    let held = program.storage_ends_held.load(Ordering::SeqCst);
+    // The second one waits behind the end held.
+    for id in [MANY + 1, MANY + 2] {
+        storage.keep(KeepingId(id), first_settings_kept());
+    }
+    common::wait_until("the end held", || {
+        program.storage_ends_held.load(Ordering::SeqCst) > held
+    });
+    let before = program.clock.now();
+    program.run(program::STEP_MS);
+    assert_eq!(program.clock.now(), before + program::STEP_MS);
+    assert!(ended.try_recv().is_err(), "still held");
+
+    program.storage_hold.store(false, Ordering::SeqCst);
+    program.run(1);
+    assert_eq!(ended.try_iter().count(), 2, "let go, both are waited for");
+}
+
 #[test]
 fn a_keeping_end_waits_while_held_and_is_counted() {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -1443,18 +1669,13 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
         Arc::clone(&keepings),
         None,
     );
+    // It gives the path of its directory, so that the settings can ask.
+    let path = storage.absolute_path(None);
+    assert_eq!(Some(path.as_str()), folder.path().to_str());
     let kept = || program::kept_settings(folder.path()).is_some();
     assert_eq!(keepings.read_between(kept), Some(false), "none asked for");
-    let step = wsjt_rust_settings::KeepStep::Parts {
-        directory: None,
-        set_aside: Vec::new(),
-        removed: Vec::new(),
-        parts: vec![KeptPart::ShackSettings(Box::new(program::first_settings(
-            "127.0.0.1:8080".into(),
-        )))],
-    };
-    let again = step.clone();
-    storage.keep(wsjt_rust_settings::KeepingId(1), step);
+    let again = first_settings_kept();
+    storage.keep(wsjt_rust_settings::KeepingId(1), first_settings_kept());
     common::wait_until("the end held", || ends_held.load(Ordering::SeqCst) == 1);
     assert_eq!(keepings.read_between(kept), Some(true), "it has ended");
     let read_while_one_begins =
@@ -1468,6 +1689,25 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
     let (id, _) = ended.recv_timeout(common::HANGS).expect("the end given on");
     assert_eq!(id, wsjt_rust_settings::KeepingId(1));
     assert_eq!(ends_held.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_pcs_end_has_reached_the_session_window_and_its_call_waits_for_the_release() {
+    let (session, window) = SessionWindow::made_by_the_product();
+    let session = Mutex::new(session);
+    assert!(!session.lock().unwrap().ends());
+    let returned = window.session_ends(&session);
+    assert!(session.lock().unwrap().ends(), "the end has reached it");
+    assert!(
+        returned.recv_timeout(Duration::from_millis(100)).is_err(),
+        "the PC's call waits"
+    );
+    session.lock().unwrap().released();
+    returned
+        .recv_timeout(common::HANGS)
+        .expect("the PC's call returns");
+    drop(session);
+    assert!(!window.is_there(), "the window goes with its session");
 }
 
 #[test]

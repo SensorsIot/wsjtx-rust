@@ -10,7 +10,7 @@ use crate::common::TestFolder;
 /// A start on a PC with these browsers, in service and some time on: the program, its origin and
 /// what opened or was told.
 fn started_with(folder: &TestFolder, browser: Browser) -> (TestProgram, String, Vec<Happened>) {
-    let mut start = Start::in_folder(folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(folder, RadioSetup::Cat).with_settings();
     start.browser = browser;
     let program = TestProgram::start(&start);
     program.wait_in_service();

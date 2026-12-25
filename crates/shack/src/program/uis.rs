@@ -115,6 +115,12 @@ impl Hub {
         state.followers.push(changes);
         shown
     }
+
+    /// The changes of one call are given under the lock.
+    fn between_changes(&self, take: &mut dyn FnMut()) {
+        let _state = self.lock();
+        take();
+    }
 }
 
 /// Keeps the value in the place of the one of its name, in the order of the list of names.
@@ -175,6 +181,10 @@ impl UisSeam for Uis {
 
     fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>> {
         self.0.hub.follow(changes)
+    }
+
+    fn between_changes(&self, take: &mut dyn FnMut()) {
+        self.0.hub.between_changes(take);
     }
 }
 
