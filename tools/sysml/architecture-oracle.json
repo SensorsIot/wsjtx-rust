@@ -278,11 +278,13 @@
       ["stationStatus.stationLetter", "stationLetter"]
     ],
     "ShackEnvironment.shack.stations.manualSelector": [
+      ["manualCQPort.heldStartRefused", "heldStartRefused"],
       ["manualCQPort.waitingStart", "waitingStart"]
     ],
     "ShackEnvironment.shack.stations.qso": [
       ["completedQSOPort.stationLetter", "stationLetter"],
       ["haltQSOPort.busyWith", "busyWith"],
+      ["haltQSOPort.houndLimitReached", "houndLimitReached"],
       ["haltQSOPort.messageToSend", "messageToSend"],
       ["haltQSOPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["haltQSOPort.repetitionCount", "repetitionCount"],
@@ -433,14 +435,14 @@
     "WsjtRustBandPicture::ReceptionReportPort": {"items": {"receptionReport": ["out", "WsjtRustBandPicture::ReceptionReport"]}},
     "WsjtRustBandPicture::RxFrequencyPort": {"items": {"decodedMessage": ["out", "WsjtRustBandPicture::DecodedMessage"], "newSource": ["out", "WsjtRustReceive::NewSource"]}},
     "WsjtRustBandPicture::StationReportsPort": {"items": {"decodesCleared": ["out", "WsjtRustBandPicture::DecodesCleared"], "stationDecode": ["out", "WsjtRustBandPicture::StationDecode"]}},
-    "WsjtRustManualSelector::ManualCQPort": {"items": {"startCQ": ["out", "WsjtRustQSO::StartCQ"]}},
-    "WsjtRustManualSelector::ManualChoicePort": {"items": {"notForStation": ["in", "WsjtRustManualSelector::NotForStation"], "stationChosen": ["out", "WsjtRustManualSelector::StationChosen"]}},
+    "WsjtRustManualSelector::ManualCQPort": {"items": {"startCQ": ["out", "WsjtRustQSO::StartCQ"], "startRefused": ["in", "WsjtRustQSO::StartRefused"]}},
+    "WsjtRustManualSelector::ManualChoicePort": {"items": {"notForStation": ["in", "WsjtRustManualSelector::NotForStation"], "startRefused": ["in", "WsjtRustQSO::StartRefused"], "stationChosen": ["out", "WsjtRustManualSelector::StationChosen"]}},
     "WsjtRustPCClock::PCTimePort": {"items": {}},
     "WsjtRustQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WsjtRustQSO::CompletedQSO"], "contestSerialSent": ["out", "WsjtRustQSO::ContestSerialSent"]}},
     "WsjtRustQSO::FoxVerificationPort": {"items": {"answer": ["in", "WsjtRustQSO::FoxVerificationAnswer"], "query": ["out", "WsjtRustQSO::FoxVerificationQuery"]}},
     "WsjtRustQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WsjtRustQSO::HaltQSO"]}},
     "WsjtRustQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WsjtRustTransmit::SetTxOffset"], "transmissionStarted": ["in", "WsjtRustQSO::TransmissionStarted"]}},
-    "WsjtRustQSO::StartPort": {"items": {"callStation": ["out", "WsjtRustQSO::CallStation"], "haltQSO": ["out", "WsjtRustQSO::HaltQSO"], "qsoEnded": ["in", "WsjtRustQSO::QSOEnded"], "startCQ": ["out", "WsjtRustQSO::StartCQ"]}},
+    "WsjtRustQSO::StartPort": {"items": {"callStation": ["out", "WsjtRustQSO::CallStation"], "haltQSO": ["out", "WsjtRustQSO::HaltQSO"], "qsoEnded": ["in", "WsjtRustQSO::QSOEnded"], "startCQ": ["out", "WsjtRustQSO::StartCQ"], "startRefused": ["in", "WsjtRustQSO::StartRefused"]}},
     "WsjtRustRadioController::AudioFramePort": {"items": {"audioFrames": ["out", "WsjtRustRadioController::AudioFrames"]}},
     "WsjtRustRadioController::AudioPacketPort": {"items": {"audioPacket": ["out", "WsjtRustRadioController::AudioPacket"]}},
     "WsjtRustRadioController::BandChoicePort": {"items": {"chooseBand": ["in", "WsjtRustRadioController::ChooseBand"]}},

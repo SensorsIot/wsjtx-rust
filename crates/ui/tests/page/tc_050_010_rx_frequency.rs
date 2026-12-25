@@ -6,9 +6,9 @@
 
 use crate::prelude::*;
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, HearingCondition, OtherStationHearing};
-use wsjt_rust_qso::Message;
+use wsjt_rust_qso::{Message, StartRefusal, StartRefused};
 use wsjt_rust_ui::{
-    rx_frequency_rows, ActAnswer, ActId, LinksSeam, StationAct, StationLinksSeam,
+    rx_frequency_rows, ActAnswer, ActId, AnswerItem, LinksSeam, StationAct, StationLinksSeam,
     StationOwnersSeam, StationUI, StationUISeams,
 };
 
@@ -138,7 +138,7 @@ fn in_qso_heard_by_two() -> Vec<StationValue> {
             snr_db: None,
         })),
         StationValue::HeardBy(vec!["W1AW".into(), "JA1AAA".into()]),
-        StationValue::HeardByCount(2),
+        StationValue::HeardByCount(Some(2)),
         StationValue::FeedCondition(FeedCondition::Connected),
     ] {
         values = with_station(values, value);
@@ -349,6 +349,21 @@ fn a_double_click_on_a_marked_row_gives_station_chosen_alone() {
 }
 
 // Proves: TC-050-010-N
+// Factor: doubleClick=true; the start refused, from the requirement
+#[test]
+fn a_double_click_refused_shows_its_reason_in_the_result_line() {
+    let mut page = with_items(station_base(A), shack_base(), a_call());
+    let refused = AnswerItem::StartRefused(StartRefused {
+        reason: StartRefusal::CallsignsNotSendable,
+    });
+    answer_with(&mut page, "station_chosen", &refused);
+    page.double_click(&row(7));
+    page.one_post();
+    let shown = page.shown_text(&result_a());
+    assert_eq!(Some(shown.as_str()), refused.message());
+}
+
+// Proves: TC-050-010-N
 // Factor: doubleClick=true
 #[test]
 fn while_auto_is_on_a_double_click_gives_nothing() {
@@ -360,6 +375,29 @@ fn while_auto_is_on_a_double_click_gives_nothing() {
     page.double_click(&row(7));
     page.double_tap(&row(7));
     page.assert_no_post();
+}
+
+/// The line of who hears the station, with this count of the band picture and no callsign.
+fn heard_by(count: Option<usize>) -> String {
+    let mut page = open(base_with(StationValue::HeardByCount(count)));
+    page.shown_text(&a(&line("heard")))
+}
+
+// Proves: TC-050-010-E
+// Factor: heardByShown=zero
+#[test]
+fn heard_by_nobody_shows_zero() {
+    let line = heard_by(Some(0));
+    assert!(line.contains("Heard by 0"), "{line}");
+    assert!(!line.contains('—'), "{line}");
+}
+
+// Proves: TC-050-010-P
+// Factor: heardByShown=absent
+#[test]
+fn without_a_count_who_hears_the_station_is_not_known() {
+    let line = heard_by(None);
+    assert!(line.contains("Heard by —"), "{line}");
 }
 
 /// The line of who hears the station, while K1ABC is in a QSO with it.
