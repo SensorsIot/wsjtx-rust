@@ -194,7 +194,9 @@ package WsjtRustUIRequirements {
         doc /* Each UI MUST let the operator press each of its controls by keyboard with the keys of
              a browser page alone, and offer no shortcut key.
              Calling a station from a row and ignoring one by the other button are acts of the
-             pointer only, as in WSJT-X, and so are 'Wanted' and 'Not wanted' by the other button;
+             pointer and of no key, as in WSJT-X; so are 'Wanted' and 'Not wanted' by the other
+             button and, a touch being the pointer here, each of these choices by a long press
+             (CL-037-05);
              by keyboard Enter on a row of Band Activity gives the DX call (CL-037-05), an entry is
              put on the ignore list in the opened list (CL-039-04), and the wanted list is changed
              in the ShackUI's Settings (CL-227-01).
