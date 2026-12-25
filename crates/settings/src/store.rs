@@ -14,7 +14,9 @@ use crate::port::{SelectionEnd, SettingsValues};
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::storage::{KeptPart, KeptPartKind, KeptRead, KeptShackSettings};
 use crate::strategy::{builtin_operating_strategies, strategy_limits, OperatingStrategy};
-use crate::values::{CabrilloHeader, RenamedStrategy, RunDirectory, SavedPart, WantedEntry};
+use crate::values::{
+    CabrilloHeader, RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, WantedEntry,
+};
 
 /// What the settings hold: the values of the port and what they are made of.
 #[derive(Debug, Clone)]
@@ -84,6 +86,8 @@ impl Store {
                 path: None,
                 missing: false,
             },
+            settings_question: SettingsQuestion::None,
+            question_directory: None,
             display_settings: defaults::display_settings(),
             psk_spots_read: ShackSettings::PSK_SPOTS_READ,
             psk_spots_used: ShackSettings::PSK_SPOTS_USED,
@@ -214,7 +218,7 @@ impl Store {
         Store::first_start(String::new(), &[]).kept_shack_settings()
     }
 
-    fn kept_shack_settings(&self) -> KeptShackSettings {
+    pub(crate) fn kept_shack_settings(&self) -> KeptShackSettings {
         let v = self.values.clone();
         KeptShackSettings {
             callsign: v.callsign,

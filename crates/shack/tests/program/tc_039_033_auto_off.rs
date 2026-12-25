@@ -130,13 +130,10 @@ fn the_controls_are_given_the_count_the_limit_and_whom_he_works() {
     assert_eq!(program.repetition_count(A), count(0));
     assert_eq!(program.busy_with(A), None);
     program.run_until("our report counted", |p| p.repetition_count(A) == count(1));
-    // In his next period he sends a report to another station.
-    let his_period = program.period_start() + PERIOD_MS;
+    // From his next period on he sends a report to another station.
     let report = signal::signal(&format!("DL1XYZ {OTHER} -10"), 1200.0);
-    program
-        .band
-        .put(his_period, OperatingMode::Ft8, &[report.snr(-5.0)]);
-    program.run_until("whom he works", |p| {
+    let report = [report.snr(-5.0)];
+    program.called_until("whom he works", OperatingMode::Ft8, &report, |p, _| {
         p.busy_with(A).as_deref() == Some("DL1XYZ")
     });
     assert_eq!(program.other_callsign(A).as_deref(), Some(OTHER));

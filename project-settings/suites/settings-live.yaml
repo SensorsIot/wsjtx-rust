@@ -16,4 +16,4 @@
   - crates/settings/src/json.rs
   - crates/settings/tests/live_services.rs
   - docs/sysml/settings/dxcc-entity-numbers.json
-  needs: "Rust (cargo) on the Windows PC, its curl.exe and the internet. TC-039-055 and TC-055-009 at CaseLevel 3: one download each from Club Log and country-files.com, read-only, without an account. Runs only on the principal's request (project-settings/docs/Skills.md, outside-thing-testing)."
+  needs: "Rust (cargo) on the Windows PC, its curl.exe and the internet. TC-039-055 and TC-055-009 at CaseLevel 3: one download each from Club Log and country-files.com, read-only, without an account. Runs wherever a change selects it, without asking the principal (project-settings/docs/Skills.md, outside-thing-testing)."

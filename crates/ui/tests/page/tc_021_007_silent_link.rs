@@ -4,6 +4,7 @@
 //! are in crates/shack/tests/page_link.
 
 use crate::prelude::*;
+use crate::tc_039_021_shack_settings::{setting, shack_with};
 use wsjt_rust_settings::OperatingMode;
 
 /// How many sockets the page has begun.
@@ -222,6 +223,129 @@ fn the_first_attempt_at_the_load_is_given_up_at_silent_ms() {
     page.advance(1);
     assert_given_up(&mut page, 0);
     connects_again(&mut page);
+}
+
+/// Still lost, with the old values, while the socket of this number, its last, is kept.
+#[track_caller]
+fn assert_waits(page: &mut Page, n: usize) {
+    assert_eq!(sockets(page), n + 1, "no other socket begun");
+    assert!(!has_closed(page, n), "the socket is kept");
+    assert_lost(page);
+    assert_eq!(mode(page).as_deref(), Some("ft8"), "the old value");
+}
+
+/// One new socket is lost before its opening is whole. That of the next takes several times silentMs,
+/// each message just within silentMs of the one before.
+// Proves: TC-021-007-E
+// Factor: openingSlow=true
+#[test]
+fn a_slow_opening_longer_than_silent_ms_keeps_the_socket_and_shows_once_whole() {
+    let mut page = open_base();
+    page.eval("__wsjtRust.lose()");
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    page.push(&status_message(crate::server::PAGE_BUILD));
+    page.station(A, base_with(ft4()));
+    page.settle();
+    assert_waits(&mut page, 1);
+    page.eval("__wsjtRust.lose()");
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    let messages: [fn(&mut Page); 4] = [
+        |page| page.push(&status_message(crate::server::PAGE_BUILD)),
+        |page| page.shack(shack_base()),
+        |page| page.station(A, base_with(ft4())),
+        |page| page.push(&bare_message("heartbeat")),
+    ];
+    for message in messages {
+        page.advance(silent_ms() - 1);
+        assert_waits(&mut page, 2);
+        message(&mut page);
+        page.settle();
+        assert_waits(&mut page, 2);
+    }
+    page.advance(silent_ms() - 1);
+    assert_waits(&mut page, 2);
+    page.push(&bare_message("values.whole"));
+    page.settle();
+    assert_kept(&mut page, 3);
+    assert_eq!(mode(&mut page).as_deref(), Some("ft4"), "the new value");
+}
+
+/// The time runs from the station.status, which comes late itself.
+// Proves: TC-021-007-E
+// Factor: loss=silent
+#[test]
+fn after_a_loss_silence_from_station_status_on_gives_the_new_socket_up() {
+    let mut page = open_base();
+    page.advance(silent_ms());
+    assert_given_up(&mut page, 0);
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    page.advance(silent_ms() - 1);
+    page.push(&status_message(crate::server::PAGE_BUILD));
+    page.advance(silent_ms() - 1);
+    assert_waits(&mut page, 1);
+    page.advance(1);
+    assert_given_up(&mut page, 1);
+    late_values(&mut page, 1);
+    assert_given_up(&mut page, 1);
+    assert_eq!(mode(&mut page).as_deref(), Some("ft8"), "the old value");
+    connects_again(&mut page);
+}
+
+/// The answer comes late twice: on the socket just given up, and while the next one waits for its own.
+// Proves: TC-021-007-E
+// Factor: loss=silent, settingsOpen=true
+#[test]
+fn an_answer_with_a_tabs_values_later_than_silent_ms_shows_nothing_and_the_tab_is_asked_again() {
+    let callsign = setting("callsign");
+    #[track_caller]
+    fn assert_unknown(page: &mut Page, callsign: &str) {
+        assert!(page.attr(callsign, "data-unknown").is_some(), "not known");
+        assert_eq!(control_value(page, callsign).as_deref(), Some(""));
+    }
+    let mut page = open_shack(shack_base());
+    page.hold_tabs(true);
+    open_tab(&mut page, "shack");
+    assert_eq!(page.tabs_asked(), ["settings.shack"]);
+    let id = page.eval(
+        "__wsjtRust.records.sent.map(s => JSON.parse(s.text)) \
+         .find(m => m.type === 'settings.shack').id",
+    );
+    let late = object(vec![
+        ("v", Json::Number("1".into())),
+        ("type", string("settings.subscription")),
+        ("id", id),
+        ("section", string("shack")),
+        ("values", object(vec![("callsign", string("K1ABC"))])),
+    ]);
+    page.advance(silent_ms() - 1);
+    assert_kept(&mut page, 1);
+    page.advance(1);
+    assert_given_up(&mut page, 0);
+    push_to(&mut page, 0, &late);
+    page.settle();
+    assert_given_up(&mut page, 0);
+    assert_unknown(&mut page, &callsign);
+
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    let shack = shack_with(vec![ShackValue::Callsign("HB9XYZ".into())]);
+    page.give_opening(&Opening::new(shack, station_base(A)));
+    assert_kept(&mut page, 2);
+    assert_eq!(page.tabs_asked(), ["settings.shack", "settings.shack"]);
+    push_to(&mut page, 0, &late);
+    page.settle();
+    assert_unknown(&mut page, &callsign);
+    page.answer_tab();
+    assert_eq!(
+        control_value(&mut page, &callsign).as_deref(),
+        Some("HB9XYZ")
+    );
+    assert!(page.attr(&callsign, "data-unknown").is_none(), "known");
+    assert_eq!(page.count("[data-stale]"), 0);
+    assert_kept(&mut page, 2);
 }
 
 /// When the browser tells the end of a socket the page has given up.

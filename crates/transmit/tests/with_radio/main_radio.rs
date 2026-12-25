@@ -3,11 +3,15 @@
 //!
 //! They run in the suite `hamlib-simulator`, from a [[test]] entry with this path in
 //! crates/hamlib/Cargo.toml, whose crate links Hamlib and has the dev-dependencies they need.
-//! What must be prepared stands at `bench::PREPARE`. In a TestRun on the real IC-7300 (`real`,
+//! What must be prepared stands at `bench`. In a TestRun on the real IC-7300 (`real`,
 //! crates/hamlib/tests/common/real.rs) every test skips: the audio is played to a TestFake at
 //! AudioOutputSeam and reaches no radio.
 
 mod bench;
+// The tests of Transmit use its look at the simulator alone.
+#[allow(dead_code)]
+#[path = "../../../hamlib/tests/common/civ.rs"]
+mod civ;
 #[path = "../common/mod.rs"]
 mod common;
 mod ear;

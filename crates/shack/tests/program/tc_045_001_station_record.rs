@@ -10,13 +10,12 @@ use wsjt_rust_ui::{SetLogFields, ShackAct, StationAct, StationValue, StationValu
 
 use crate::common::program::{
     kept_record, kept_settings, put_settings, taken, RadioSetup, Start, TestProgram, DIAL_20M_FT8,
-    PERIOD_MS,
+    DIAL_40M_FT4, PERIOD_MS,
 };
 use crate::common::{TestClock, TestFolder};
 
 const DEFAULT: &str = wsjt_rust_settings::builtin_operating_strategies::DEFAULT_NAME;
 const MINE: &str = "Mine";
-const FT4_40M: f64 = 7_047_500.0;
 
 fn rx_offset(program: &TestProgram, letter: StationLetter) -> Option<i64> {
     match program.station_value(letter, StationValueName::RxOffset) {
@@ -132,7 +131,7 @@ fn the_record_of_its_letter_is_taken_up() {
         p.band_of(A).as_deref() == Some("40m")
     });
     program.run_until("the dial on 40 m FT4", |p| {
-        p.cat.get(|c| c.dial_hz) == FT4_40M
+        p.cat.get(|c| c.dial_hz) == DIAL_40M_FT4
     });
     assert!(!program.keyed(), "taking up keys nothing");
     assert_eq!(program.message_to_send(A), None);

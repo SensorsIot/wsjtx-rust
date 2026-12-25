@@ -24,6 +24,31 @@ fn answered() -> (Answered, std::sync::mpsc::Receiver<ActAnswer>) {
     (answered, answers)
 }
 
+/// The changes of one call are all in the channel when another thread takes them between changes.
+#[test]
+fn changes_that_belong_together_are_taken_together() {
+    let hub = Hub::default();
+    let (to_test, changes) = channel();
+    hub.follow(to_test);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for revision in 0..500 {
+                hub.shack_changed(vec![
+                    ShackValue::HoldTx(revision % 2 == 0),
+                    ShackValue::Revision(revision),
+                ]);
+            }
+        });
+        let mut taken = 0;
+        while taken < 1000 {
+            let mut count = 0;
+            hub.between_changes(&mut || count += changes.try_iter().count());
+            assert_eq!(count % 2, 0);
+            taken += count;
+        }
+    });
+}
+
 #[test]
 fn a_follower_gets_each_value_once_as_last_given_and_then_each_change() {
     let (hub, (place, _events)) = (Hub::default(), place());

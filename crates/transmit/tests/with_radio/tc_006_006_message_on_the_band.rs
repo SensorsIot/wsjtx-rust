@@ -56,7 +56,7 @@ fn on_the_band(split: SplitOperation, shift_hz: i64) {
 
 // Proves: TC-006-006-P
 #[test]
-#[ignore = "needs the IC-7300 simulator on COM5; see bench::PREPARE"]
+#[ignore = "needs the IC-7300 simulator on COM5; see bench"]
 fn a_message_goes_out_at_the_dial_and_its_tx_offset() {
     on_the_band(SplitOperation::NoSplit, 0);
 }
@@ -64,7 +64,7 @@ fn a_message_goes_out_at_the_dial_and_its_tx_offset() {
 // Factor: splitChosen=rig
 // Proves: TC-006-006-P
 #[test]
-#[ignore = "needs the IC-7300 simulator on COM5; see bench::PREPARE"]
+#[ignore = "needs the IC-7300 simulator on COM5; see bench"]
 fn with_rig_it_goes_out_at_the_same_place_from_the_second_vfo() {
     on_the_band(SplitOperation::Rig, split_rule::SHIFT_STEP_HZ);
 }
@@ -72,7 +72,7 @@ fn with_rig_it_goes_out_at_the_same_place_from_the_second_vfo() {
 // Factor: splitChosen=fakeIt
 // Proves: TC-006-006-P
 #[test]
-#[ignore = "needs the IC-7300 simulator on COM5; see bench::PREPARE"]
+#[ignore = "needs the IC-7300 simulator on COM5; see bench"]
 fn with_fake_it_it_goes_out_at_the_same_place_from_the_moved_dial() {
     on_the_band(SplitOperation::FakeIt, split_rule::SHIFT_STEP_HZ);
 }

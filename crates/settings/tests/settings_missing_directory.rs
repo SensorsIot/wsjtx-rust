@@ -54,7 +54,7 @@ fn run_with_missing(missing: Missing) -> (Directories, Bench) {
     there.run_directory = run_in(Some(text_of(&named)), false);
     let files = settings_files(&named);
 
-    let mut bench = start(&program);
+    let mut bench = start_new(&program);
     assert_taken(&bench.save(vec![callsign("DL1ABC")]));
     assert_taken(&bench.save(vec![to_directory(&named)]));
 
@@ -204,6 +204,9 @@ fn named_directory_that_is_missing_counts_as_never_kept_and_is_named_until_it_is
         expected.settings_directory = Some(text_of(&directories.named));
         expected.unusable_saved = vec![SavedPart::SettingsDirectory];
         expected.run_directory = run_in(Some(text_of(&directories.named)), true);
+        // Nobody can tell that it holds none, so nothing is asked ('CL-005-24').
+        expected.settings_question = SettingsQuestion::None;
+        expected.question_directory = None;
         assert_eq!(v, expected, "{missing:?}: not the dataDirectory");
 
         // A run without a change leaves what the directory holds.
@@ -231,6 +234,16 @@ fn save_shack_fails_while_missing_and_once_back_also_with_the_value_held() {
             bench.save_view(vec![SettingChange::StationUIShown(Some("B".into()))])
         }),
     ]);
+}
+
+// Factor: directoryHolds=missing, answer=noneGiven, a CreateSettings all the same
+// Proves: TC-022-015-N
+#[test]
+fn new_settings_are_not_created_in_a_run_whose_directory_is_missing() {
+    assert_each_fails(&[("CreateSettings", |bench, _| {
+        assert_eq!(bench.values().settings_question, SettingsQuestion::None);
+        create_settings(bench)
+    })]);
 }
 
 // Factor: directoryNamed=namedAndMissing, changedAfter=otherWhileMissing, the change refused
@@ -463,6 +476,7 @@ fn missing_directory_back_and_empty_gets_no_settings_when_named_again() {
         }
         let next = bench.next_start().values();
         assert_eq!(next.unusable_saved, vec![], "{missing:?}: it is there");
+        assert_eq!(next.settings_question, SettingsQuestion::Open);
         assert_eq!(next.revision, ShackSettings::REVISION, "none kept");
         assert_eq!(next.callsign, ShackSettings::CALLSIGN);
     }
@@ -552,7 +566,7 @@ fn change_to_absent_names_the_missing_data_directory_and_takes_the_small_file_aw
     let folder = TestFolder::new();
     let program = folder.join("program");
     let small = program.join(SMALL_FILE);
-    let mut bench = start(&program);
+    let mut bench = start_new(&program);
     assert_taken(&bench.save(vec![callsign("DL1ABC")]));
     let kept = bench.values();
     fs::write(&small, small_file_naming(&text_of(&program)).write()).unwrap();
@@ -636,7 +650,7 @@ fn another_directory_with_settings_stays_as_it_is_and_the_next_start_takes_those
             directories.back();
         }
         let other = directories.folder.join("other");
-        let mut theirs = start(&other);
+        let mut theirs = start_new(&other);
         for of in ["HB9BLA", "DL3ABC", "DL4ABC"] {
             assert_taken(&theirs.save(vec![callsign(of)]));
         }
@@ -693,7 +707,7 @@ fn change_to_absent_names_the_data_directory_with_and_without_settings() {
         let (program, gone) = (folder.join("program"), folder.join("gone"));
         let mut kept = None;
         if holds_settings {
-            let mut bench = start(&program);
+            let mut bench = start_new(&program);
             assert_taken(&bench.save(vec![callsign("DL1ABC")]));
             kept = Some(bench.values());
         } else {

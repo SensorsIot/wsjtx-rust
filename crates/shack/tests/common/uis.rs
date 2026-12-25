@@ -243,7 +243,17 @@ impl TestUis {
 
     /// An owner gives a value of the ShackUI.
     pub fn shack_value(&self, value: ShackValue) {
-        self.ask(move |held| held.shack.value(value));
+        self.shack_values(vec![value]);
+    }
+
+    /// The owners give values of the ShackUI that belong together, such as a setting and the
+    /// revision that counts it.
+    pub fn shack_values(&self, values: Vec<ShackValue>) {
+        self.ask(move |held| {
+            for value in values {
+                held.shack.value(value);
+            }
+        });
     }
 
     /// An owner gives a value of a StationUI.
@@ -348,6 +358,20 @@ impl UisSeam for TestUis {
             held.shared.followers.borrow_mut().push(changes);
             shown.into_iter().map(Arc::new).collect()
         })
+    }
+
+    /// The UIs' thread stands between two tasks while `take` runs.
+    fn between_changes(&self, take: &mut dyn FnMut()) {
+        let (stands, standing) = channel();
+        let (go_on, goes_on) = channel::<()>();
+        self.give(move |_| {
+            let _ = stands.send(());
+            // Also when the taker has ended without a word.
+            let _ = goes_on.recv();
+        });
+        standing.recv_timeout(HANGS).expect("the UIs' thread");
+        take();
+        drop(go_on);
     }
 }
 

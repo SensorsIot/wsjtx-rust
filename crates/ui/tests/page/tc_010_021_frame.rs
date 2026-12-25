@@ -156,7 +156,7 @@ fn windows(page: &mut Page) -> Vec<Json> {
 }
 
 /// A script that finds an element inside A's window.
-fn in_window(selector: &str) -> String {
+pub fn in_window(selector: &str) -> String {
     format!(
         "document.querySelector('[data-test-window=\"A\"]').contentDocument.querySelector({})",
         quoted(selector)
@@ -300,7 +300,7 @@ fn the_text_on_refused_pop_ups_ends_when_the_window_opens() {
 }
 
 /// The page after the detach, its SaveShack given and taken.
-fn detached_and_kept() -> Page {
+pub fn detached_and_kept() -> Page {
     let mut page = detached();
     page.one_post();
     page.shack(vec![ShackValue::StationUIPlaces(vec![place_a(

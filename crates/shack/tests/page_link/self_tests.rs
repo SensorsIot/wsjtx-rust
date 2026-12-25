@@ -1,12 +1,13 @@
-//! The self-tests of the relay's hold and of the running clock: each does what these tests rely on.
+//! The self-tests of the relay's silence and of the running clock: each does what these tests rely
+//! on.
 
 use std::io::{self, Read, Write};
 use std::net::TcpListener;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::common::relay::Relay;
 use crate::common::{wait_until, web, TestClock, T0};
-use crate::relay::Relay;
 use crate::running_clock::run_on;
 
 /// Whether nothing comes on the stream for a moment, neither a byte nor its end.
@@ -20,13 +21,16 @@ fn is_silent(stream: &mut std::net::TcpStream) -> bool {
     matches!(read, Err(e) if silent.contains(&e.kind()))
 }
 
-/// Held, the relay takes connections and shows what a page asks, and gives neither side a byte or
-/// the other's end; released, all of it goes on in its order.
+/// Silent, the relay takes connections and shows what a page asks, and gives neither side a byte or
+/// the other's end; the silence ended, all of it goes on in its order.
 #[test]
-fn a_held_relay_gives_no_byte_and_no_end_until_it_is_released() {
+fn a_silent_relay_gives_no_byte_and_no_end_until_the_silence_ends() {
     const OPENING: &[u8] = b"GET /ws HTTP/1.1\r\nUpgrade: websocket\r\n\r\n";
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let (relay, address) = Relay::to(&listener.local_addr().unwrap().to_string());
+    let (relay, address) = Relay::to(
+        TcpListener::bind("127.0.0.1:0").unwrap(),
+        &listener.local_addr().unwrap().to_string(),
+    );
     let read = |stream: &mut std::net::TcpStream, length: usize| {
         let mut bytes = vec![0; length];
         stream.read_exact(&mut bytes).unwrap();
@@ -39,7 +43,7 @@ fn a_held_relay_gives_no_byte_and_no_end_until_it_is_released() {
     assert_eq!(read(&mut far, 2), b"ab");
     assert_eq!(read(&mut near, 2), b"cd");
 
-    relay.hold();
+    relay.go_silent();
     near.write_all(b"ef").unwrap();
     far.write_all(b"gh").unwrap();
     assert!(is_silent(&mut far) && is_silent(&mut near));
@@ -53,7 +57,7 @@ fn a_held_relay_gives_no_byte_and_no_end_until_it_is_released() {
     assert!(is_silent(&mut far) && is_silent(&mut near));
     assert!(is_silent(&mut later_far) && is_silent(&mut later));
 
-    relay.release();
+    relay.end_silence();
     let mut rest = Vec::new();
     far.read_to_end(&mut rest).unwrap();
     assert_eq!(rest, b"ef", "and then its end");
@@ -62,7 +66,7 @@ fn a_held_relay_gives_no_byte_and_no_end_until_it_is_released() {
     let (mut again_far, _) = listener.accept().unwrap();
     again.write_all(b"ij").unwrap();
     assert_eq!(read(&mut again_far, 2), b"ij", "nothing is held any more");
-    relay.hold();
+    relay.go_silent();
     relay.cut_all();
     assert_eq!(again.read(&mut [0]).unwrap_or(0), 0, "a cut closes at once");
 }

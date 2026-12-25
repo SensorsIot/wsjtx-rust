@@ -2,7 +2,7 @@
 //! SocketProtocol, its refusals, and a socket that is silent or does not take its output
 //! ('CL-003-02').
 
-use std::thread;
+use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::StationLetter::{A, B};
@@ -11,13 +11,14 @@ use wsjt_rust_shack::socket_protocol::{
     COUNTDOWN_THIN_MS, EVENT_DELAY_MS, HEARTBEAT_MS, OUTPUT_MS, SILENT_MS, SOCKETS_MAX,
     THIN_ROW_MS, TICK_DETAIL_MS, TICK_THIN_MS,
 };
-use wsjt_rust_ui::{StationItem, StationValue};
+use wsjt_rust_ui::{ShackValue, StationItem, StationValue};
 
 use crate::common::json::Json;
-use crate::common::link::{spectrum, TestLink};
+use crate::common::link::{settings, spectrum, TestLink};
 use crate::common::uis::{detailed_row, thin_row};
+use crate::common::values::{own_strategy, tab_values};
 use crate::common::web::{Arrived, Socket, StuckSocket};
-use crate::common::{wait_until, HANGS};
+use crate::common::{wait_for, wait_until, HANGS};
 
 fn number(n: u64) -> Json {
     Json::Number(n.to_string())
@@ -296,6 +297,197 @@ fn a_change_of_on_air_is_carried() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The tabs of Settings.
+
+/// A link whose settings stand at revision 1, with one socket whose opening is over.
+fn opened_with_settings() -> (TestLink, Socket) {
+    let link = TestLink::start();
+    let values = tab_values().into_iter().flat_map(|(_, values)| values);
+    let mut values: Vec<_> = values.map(|(_, value, _)| value).collect();
+    values.push(ShackValue::Revision(1));
+    link.uis.shack_values(values);
+    let (socket, _) = link.opened();
+    (link, socket)
+}
+
+/// The values of the ShackUI in every message that comes after these are given, each message as
+/// JSON.
+#[track_caller]
+fn values_after(link: &TestLink, socket: &Socket, given: Vec<ShackValue>) -> Vec<String> {
+    link.uis.shack_values(given);
+    link.pass(EVENT_DELAY_MS);
+    let mut messages = of_type(socket, "values");
+    messages.retain_mut(|m| !m.members().contains_key("station"));
+    messages
+        .iter_mut()
+        .map(|m| m.at(&["values"]).write())
+        .collect()
+}
+
+/// The tab is answered with the id of its message, its section and its values, and with nothing
+/// else; from then on a change of one of them goes in one message with the revision that counts it.
+// Proves: TC-007-005-P
+// Factor: settingsTab=changeInOpenTab
+#[test]
+fn an_open_tab_is_answered_whole_and_gets_its_changes_with_their_revision() {
+    let (link, socket) = opened_with_settings();
+    let answer = link.open_tab(&socket, "psk_reporter", 4);
+    let expected = r#"{"v":1,"type":"settings.subscription","id":4,"section":"psk_reporter",
+        "values":{"psk_spots_read":true,"psk_spots_used":false,
+        "psk_spots_broker":"broker.example","reception_reports_sent":true}}"#;
+    assert_eq!(answer, Json::read(expected));
+    let given = vec![ShackValue::PskSpotsUsed(true), ShackValue::Revision(2)];
+    let came = values_after(&link, &socket, given);
+    assert_eq!(came, [r#"{"psk_spots_used":true,"revision":2}"#]);
+    // The strategies have a revision of their own, which goes with them.
+    link.open_tab(&socket, "strategies", 5);
+    let given = vec![
+        ShackValue::OperatingStrategies(vec![own_strategy("Mine")]),
+        ShackValue::StrategiesRevision(13),
+    ];
+    let came = values_after(&link, &socket, given);
+    assert_eq!(came.len(), 1, "one message: {came:?}");
+    let mut came = Json::read(&came[0]);
+    let names: Vec<&String> = came.members().keys().collect();
+    let expected = [
+        "operating_strategies",
+        "strategies_revision",
+        "strategy_names",
+    ];
+    assert_eq!(names, expected);
+}
+
+/// The open tab is the socket's: another socket gets none of its values.
+// Proves: TC-007-005-N
+// Factor: settingsTab=changeInOpenTab
+#[test]
+fn the_tab_of_one_socket_is_not_anothers() {
+    let (link, socket) = opened_with_settings();
+    let (other, _) = link.opened();
+    link.open_tab(&socket, "operating", 1);
+    link.open_tab(&other, "shack", 1);
+    let given = vec![ShackValue::HoldTx(true), ShackValue::Revision(2)];
+    link.uis.shack_values(given);
+    link.pass(EVENT_DELAY_MS);
+    let came = |socket: &Socket| -> Vec<String> {
+        let mut messages = of_type(socket, "values");
+        let values = messages.iter_mut().map(|m| m.at(&["values"]).write());
+        values.collect()
+    };
+    assert_eq!(came(&socket), [r#"{"hold_tx":true,"revision":2}"#]);
+    assert_eq!(came(&other), [r#"{"revision":2}"#]);
+}
+
+/// A second tab opened in place of the first: a change of the first goes not at all, but the
+/// revision that counts it, and one of the second goes.
+// Proves: TC-007-005-P
+// Factor: settingsTab=replacedByOther
+#[test]
+fn a_tab_opened_in_place_of_another_ends_the_changes_of_the_first() {
+    let (link, socket) = opened_with_settings();
+    link.open_tab(&socket, "shack", 1);
+    let mut second = link.open_tab(&socket, "operating", 2);
+    let second = second.at(&["values"]).members();
+    assert!(!second.contains_key("callsign"), "{second:?}");
+    let of_the_first = vec![
+        ShackValue::Callsign("W9XYZ".into()),
+        ShackValue::Revision(2),
+    ];
+    let came = values_after(&link, &socket, of_the_first);
+    assert_eq!(came, [r#"{"revision":2}"#]);
+    let of_the_second = vec![ShackValue::RepetitionLimit(8), ShackValue::Revision(3)];
+    let came = values_after(&link, &socket, of_the_second);
+    assert_eq!(came, [r#"{"repetition_limit":8,"revision":3}"#]);
+    // Opened again, the first has the value changed meanwhile.
+    let mut again = link.open_tab(&socket, "shack", 3);
+    let callsign = again.at(&["values", "callsign"]).clone();
+    assert_eq!(callsign, Json::text("W9XYZ"));
+}
+
+/// The tab closed is answered with its id and the section off, and with nothing else; then a
+/// change of its values goes not at all.
+// Proves: TC-007-005-P
+// Factor: settingsTab=closed
+#[test]
+fn a_closed_tab_gets_no_change() {
+    let (link, socket) = opened_with_settings();
+    link.open_tab(&socket, "strategies", 1);
+    let answer = link.open_tab(&socket, "off", 2);
+    let expected = r#"{"v":1,"type":"settings.subscription","id":2,"section":"off"}"#;
+    assert_eq!(answer, Json::read(expected));
+    let given = vec![ShackValue::StrategiesRevision(13), ShackValue::HoldTx(true)];
+    let came = values_after(&link, &socket, given);
+    assert!(came.is_empty(), "{came:?}");
+}
+
+/// The checks of a settings message, each alone and each two neighbouring ones that both apply:
+/// the first decides, and neither the socket nor the open tab ends by it.
+// Proves: TC-007-005-N
+// Factor: settingsTab=unknownSection
+#[test]
+fn a_settings_message_is_refused_by_the_first_check_and_the_open_tab_stays() {
+    let (link, socket) = opened_with_settings();
+    link.open_tab(&socket, "psk_reporter", 1);
+    let rows = [
+        (r#"{"v":1,"type":"settings.radio""#, "invalidJSON"),
+        (r#"{"v":1,"type":"settings.radio"}"#, "invalidRequest"),
+        (
+            r#"{"v":1,"type":"settings.radio","id":4,"station":"A"}"#,
+            "invalidRequest",
+        ),
+        (
+            r#"{"v":1,"type":"settings.off","id":4,"x":1}"#,
+            "invalidRequest",
+        ),
+        (
+            r#"{"v":1,"type":"settings.radio","id":-1}"#,
+            "invalidRequest",
+        ),
+        (
+            r#"{"v":2,"type":"settings.radio","id":4}"#,
+            "unsupportedVersion",
+        ),
+        (
+            r#"{"v":1,"type":"settings.nothing","id":4}"#,
+            "unknownCommand",
+        ),
+        (r#"{"v":1,"type":"settings.","id":4}"#, "unknownCommand"),
+        (
+            r#"{"v":1,"type":"settings.Radio","id":4}"#,
+            "unknownCommand",
+        ),
+        // Pairs: a member too many and v, v and the section.
+        (
+            r#"{"v":2,"type":"settings.radio","id":4,"station":"A"}"#,
+            "invalidRequest",
+        ),
+        (
+            r#"{"v":2,"type":"settings.nothing","id":4}"#,
+            "unsupportedVersion",
+        ),
+        // A type with one more station: that no station of the shack has the letter is not checked.
+        (
+            r#"{"v":1,"type":"settings.nothing","id":4,"station":"Z"}"#,
+            "invalidRequest",
+        ),
+    ];
+    for (text, code) in rows {
+        socket.send(text);
+        let mut refusal = socket.message_of("refusal");
+        assert_eq!(refusal.at(&["code"]).clone(), Json::text(code), "{text}");
+        if text.ends_with('}') && text.contains(r#""id":4"#) {
+            assert_eq!(refusal.at(&["id"]).clone(), number(4), "{text}");
+        }
+    }
+    let given = vec![ShackValue::PskSpotsUsed(true), ShackValue::Revision(2)];
+    let came = values_after(&link, &socket, given);
+    assert_eq!(came, [r#"{"psk_spots_used":true,"revision":2}"#]);
+    // The id at its edges.
+    link.open_tab(&socket, "radio", MAX_COUNT);
+    link.open_tab(&socket, "off", 0);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Heartbeat, silence and tick.
 
 // Proves: TC-007-005-P
@@ -400,25 +592,102 @@ fn a_tick_goes_once_per_tick_thin_ms_at_off() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A socket that does not take its output.
+// A socket that does not take its output, or takes it slowly.
+
+/// A socket at the detail of station A that takes nothing by itself, the thread of the link that
+/// runs it, and its number.
+#[track_caller]
+fn stuck_at_detail(link: &TestLink) -> (StuckSocket, ThreadId, u64) {
+    let (before, page_before) = (link.clock.readers(), link.newest_page());
+    let mut stuck = StuckSocket::open(&link.address(), &link.opening());
+    stuck.send_taken(&spectrum("detail", 1, "A"));
+    let page = wait_for("a message to the stuck socket", || {
+        link.newest_page().filter(|page| Some(*page) > page_before)
+    });
+    let threads: Vec<_> = link.clock.readers().difference(&before).copied().collect();
+    let [thread] = threads[..] else {
+        panic!("the one thread of the stuck socket: {threads:?}");
+    };
+    (stuck, thread, page)
+}
+
+/// The tab's values go out for longer than silentMs, and the page takes some of them within each
+/// outputMs: they come whole, with nothing between them, and the socket stays and goes on with the
+/// changes of the tab.
+// Proves: TC-007-005-P
+// Factor: settingsTab=changeInOpenTab, slowSocket=takesSome
+#[test]
+fn a_tab_taken_slowly_comes_whole_after_silent_ms_and_the_socket_stays() {
+    // Far more than the buffers of the connection hold and the page takes in the steps: a text of
+    // eight digits for each number.
+    const NUMBERS: usize = 1_500_000;
+    const TAKEN_BYTES: usize = 128 * 1024;
+    let step = OUTPUT_MS - 1;
+    let link = TestLink::start();
+    let long: String = (0..NUMBERS).map(|n| format!("{n:08}")).collect();
+    link.uis.shack_values(vec![
+        ShackValue::TqslPath(Some(long.clone())),
+        ShackValue::Revision(1),
+    ]);
+    let (mut slow, thread, page) = stuck_at_detail(&link);
+    // Nothing more goes out: the opening is over.
+    link.wait_output_held(thread, page);
+    let before = link.messages_to(page);
+    slow.send(&settings("files", 4));
+    wait_until("the tab's values go out", || {
+        link.messages_to(page) > before
+    });
+    link.wait_output_held(thread, page);
+    link.uis.shack_values(vec![
+        ShackValue::LotwStationLocation(Some("Home".into())),
+        ShackValue::Revision(2),
+    ]);
+
+    let (mut gone, mut taken) = (0, 0);
+    while gone <= SILENT_MS {
+        link.clock.step(step);
+        gone += step;
+        wait_until("the socket at this time", || {
+            link.clock.reads_now(thread) > 0
+        });
+        slow.take_some(TAKEN_BYTES);
+        taken += TAKEN_BYTES;
+        // The socket looks often enough to see that some was taken.
+        let looks = link.clock.reads_now(thread) + 20;
+        wait_until("the socket has seen it", || {
+            slow.ended() || link.clock.reads_now(thread) >= looks
+        });
+        assert!(
+            !slow.ended(),
+            "closed after {gone} ms, {taken} bytes taken of {}",
+            long.len()
+        );
+    }
+    assert!(taken < long.len(), "the page has not taken all of it");
+    let mut tab = slow.message_of("settings.subscription");
+    let came = *tab.at(&["values", "tqsl_path"]) == Json::Text(long);
+    assert!(came, "the tab's values whole");
+
+    // What waited goes now, and the socket is no silent one at the next heartbeats.
+    let mut change = slow.message_of("values");
+    let expected = Json::read(r#"{"lotw_station_location":"Home","revision":2}"#);
+    assert_eq!(change.at(&["values"]).clone(), expected);
+    for _ in 0..2 {
+        link.clock.step(HEARTBEAT_MS);
+        slow.message_of("heartbeat");
+    }
+}
 
 /// Closed outputMs after its output stopped being taken, not before, without a close message;
 /// the other socket goes on meanwhile.
 // Proves: TC-007-005-N
-// Factor: slowSocket=true
+// Factor: slowSocket=takesNothing
 #[test]
 fn a_socket_that_takes_nothing_is_closed_at_output_ms_and_delays_no_other() {
     // Far more than the buffers of the connection hold.
     const ROWS: u64 = 3000;
     let (link, other) = opened();
-    let before = link.clock.readers();
-    let mut stuck = StuckSocket::open(&link.address(), &link.opening());
-    stuck.send_taken(&spectrum("detail", 1, "A"));
-    let threads: Vec<_> = link.clock.readers().difference(&before).copied().collect();
-    let [stuck_thread] = threads[..] else {
-        panic!("the one thread of the stuck socket: {threads:?}");
-    };
-    let stuck_page = link.last_page();
+    let (mut stuck, stuck_thread, stuck_page) = stuck_at_detail(&link);
     link.subscribe(&other, "detail", 1, "B");
     for row in 0..ROWS {
         link.uis.item(A, detailed_row(row * 512));
