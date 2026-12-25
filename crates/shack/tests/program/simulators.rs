@@ -26,6 +26,7 @@ use wsjt_rust_ui::{
     StationItem, StationValue, StationValueName,
 };
 
+use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
     first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken,
 };
@@ -40,14 +41,23 @@ fn prepare(mode: OperatingMode) -> String {
     format!(
         "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator on COM5 of \
          the com0com pair COM4/COM5 at 115200 baud and CI-V address 94; the FT-8 Band Simulator \
-         in {band_mode} with the callsign K1ABC and one station that answers a CQ, started on two \
-         virtual audio cables; and the AudioEndpoint ids the product uses: WSJT_RUST_TEST_BAND_RECORD, \
-         from which it records the band, and WSJT_RUST_TEST_BAND_PLAY, to which it plays"
+         in {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
+         its sound in {ADDRESS_VARIABLE}, as project-settings/tools/band_simulator.py gives it"
     )
 }
 
-fn prepared(name: &str, prepare: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("{prepare}. Missing: {name}"))
+/// The band's sound, as the tool that plays the band offers it.
+fn joined(prepare: &str) -> BandSound {
+    let address = std::env::var(ADDRESS_VARIABLE)
+        .unwrap_or_else(|_| panic!("{prepare}. Missing: {ADDRESS_VARIABLE}"));
+    BandSound::join(&address).unwrap_or_else(|e| panic!("{prepare}. No sound at {address}: {e}"))
+}
+
+/// Fails the test where a block of the sound was lost on its way.
+#[track_caller]
+fn assert_whole(sound: &BandSound) {
+    let lost = sound.lost();
+    assert_eq!(lost, None, "the sound between the band and the program");
 }
 
 /// The time the band simulator and the IC-7300 simulator take at most to answer for a step.
@@ -358,22 +368,23 @@ pub struct RunOnSimulators {
 /// the CQ; `None` leaves the one the settings start with.
 pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators {
     let prepare = prepare(set_mode.unwrap_or(OperatingMode::Ft8));
+    let sound = joined(&prepare);
     let until = |what: &str, max: Duration, holds: &dyn Fn() -> bool| {
-        holds_within(what, max, &prepare, holds);
+        holds_within(what, max, &prepare, || {
+            assert_whole(&sound);
+            holds()
+        });
     };
-    let record_from = prepared("WSJT_RUST_TEST_BAND_RECORD", &prepare);
-    let play_to = prepared("WSJT_RUST_TEST_BAND_PLAY", &prepare);
     let folder = TestFolder::new();
     let directory = folder.join("data");
     // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW station location.
-    let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
-    settings.input_audio_endpoint = Some(record_from);
-    settings.output_audio_endpoint = Some(play_to);
+    let settings = first_settings(format!("127.0.0.1:{}", free_port()));
     assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
     assert!(settings.udp_targets.is_empty() && settings.lotw_station_location.is_none());
     put_settings(&directory, settings);
 
-    let on = on_the_pc(directory.clone(), folder.join("shack.lock"), || {
+    let lock_file = folder.join("shack.lock");
+    let on = on_the_pc(&sound, directory.clone(), lock_file, || {
         Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
     let ends = Arc::clone(&on.hamlib_ends);
@@ -453,6 +464,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         program.life() == ShackLife::Ended
     });
     let _ = program.wait();
+    assert_whole(&sound);
     let ends = ends.lock().expect("the exchanges").clone();
     let keyed = ends
         .iter()
