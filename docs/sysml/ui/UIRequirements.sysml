@@ -201,7 +201,8 @@ package WsjtRustUIRequirements {
              Tab moves the focus from control to control, with the focus visible; Enter and Space
              press the control that has the focus; the arrow keys step an offset field that has
              the focus (CL-050-01); Esc closes the open question, else the open overlay, and does
-             nothing else. Every other key does what the browser does with it; no key gives a
+             nothing else; it closes neither the question for new settings nor anything behind it
+             (CL-010-40). Every other key does what the browser does with it; no key gives a
              request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
@@ -562,8 +563,12 @@ package WsjtRustUIRequirements {
              The other button on a row offers two choices, 'Ignore <callsign>', and 'Wanted
              <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that transmitted the
              row's message; a row offers nothing else.
-             On a touch screen a long press counts as the other button where the browser reports
-             it as such; where it does not, a touch has no way to the two choices.
+             A long press by touch on a row offers the same two choices in every browser that tells
+             the page of it as a request for the row's menu, also where it names no button with
+             it, as in Chromium browsers; where the browser tells the page nothing of it, a touch
+             has no way to the two choices. What is said here of the other button holds for the
+             long press too. A key by which a browser asks for that menu offers neither choice
+             (CL-010-08).
              'Ignore' gives ranking an IgnoreCommand with that callsign and ignore true.
              The second choice is 'Not wanted' when an entry of wantedList has a pattern
              (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
@@ -590,7 +595,7 @@ package WsjtRustUIRequirements {
                 + "single click gives nothing; here a double-click waits for the QSO's end and "
                 + "every click gives the DX call, the rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-037-004'> 'A row\'s actions' {
@@ -1419,7 +1424,8 @@ package WsjtRustUIRequirements {
              While the shack log's read has not ended (logFilePort::logFileRead absent) the bar
              shows 'Starting', and while the shack closes (shackLifePort::shackClosing) 'Stopping',
              and in both not the closing; while the shack closes no page shows the closing's
-             question.
+             question. The question for new settings (CL-010-40) offers the closing too, with the
+             same button and question.
              Every text the ShackUI shows about the end of the shack says that the server stops,
              never that a program or the shack closes: also the help of the button and of Yes, why
              a control is disabled meanwhile, and the message of the refusal shackClosing of a log
@@ -1514,8 +1520,13 @@ package WsjtRustUIRequirements {
         doc /* The ShackUI MUST ask the operator for the radio while none is named and none is
              found, warn while the radio found is another than the one named, and ask him whether
              to open a new slice for each slice of the shack lost from outside it.
-             While radioControllerPort::noRadio is true, and so not before the first search for
-             the radio has ended, the ShackUI opens Settings at radio with 'Choose the radio'. The
+             When radioControllerPort::noRadio turns true, or is true when the page first shows its
+             values after its load, and so not before the first search for the radio has ended, the
+             ShackUI opens Settings at radio with 'Choose the radio'. At no other moment does
+             noRadio open it, a new socket without a load among them: once the operator has closed
+             Settings, it stays closed while noRadio is still true.
+             Where Settings is open already when noRadio turns true, it only shows that line there
+             and moves neither the section nor the focus, since the operator may be typing. The
              radio is chosen from the list of radios, Hamlib's rigs and the FlexRadio models, each
              with the slices it offers; a choice gives the settings a SaveShack of radio, and the
              radio controller connects to it by itself ('CL-008-04').
@@ -1540,6 +1551,11 @@ package WsjtRustUIRequirements {
         enum def RadioState {
             enum named; enum noneNamedNoneFound; enum chosen; enum differs;
             enum searchNotEnded { doc /* None is named and the first search has not ended. */ }
+            enum noneFoundWhileSettingsOpen {
+                doc /* The operator is typing in the section shack of Settings when noRadio turns
+                       true: 'Choose the radio' shows, and the section, the focus and the text
+                       stay. */
+            }
         }
         enum def SliceLost {
             enum 'none'; enum answeredYes; enum answeredNo; enum two; enum answeredOnOtherPage;
@@ -1552,6 +1568,108 @@ package WsjtRustUIRequirements {
             ref :> shackUI.radioControllerPort.slicesLost;
             ref :> shackUI.radioControllerPort.sliceLostAnswer; }
         objective { verify 'CL-010-32'; }
+    }
+
+    requirement <'CL-010-40'> 'The question for new settings' {
+        subject shackUI : WsjtRustUI::ShackUI;
+        doc /* While settingsPort::settingsQuestion is not none ('CL-005-24'), the ShackUI MUST show
+             the question for new settings over the screen on every open page.
+             While it is open the question reads 'No settings found in <directory>. Create new
+             settings?', with two answers, 'Create new settings' and 'Use another directory'.
+             'Create new settings' gives the settings one CreateSettings. When it is taken,
+             Settings opens at the section shack on the page that gave it, so that the operator
+             enters his callsign, his grid locator, his radio and the output power of his bands.
+             'Use another directory' shows a field for the path and its confirmation, which gives
+             one SaveShack of settingsDirectory with the revision; an empty path is not given. A
+             path typed and not confirmed is dropped when the question closes or has no answer to
+             give any more.
+             A refusal, a failure or no answer (CL-073-01) shows in words in the question, which
+             stays, and not in the result line (CL-010-16); one that comes when the question is
+             gone already, answered on another page, shows in the result line.
+             While it is otherDirectoryNamed the question reads 'Settings directory <directory> is
+             used from the next start. Stop the server and start it again.' and has no answer to
+             give.
+             In both texts <directory> is settingsPort::questionDirectory.
+             In both the question offers the closing, 'Stop server' with its own question, where
+             the bar offers it (CL-010-31), and an Emergency halt (CL-037-03).
+             Only the value closes the question, on every page at once: not Esc (CL-010-08), a
+             click outside, a reload or a new socket. By itself it does not hold the load of a new
+             build ('CL-051-02'), but a path typed in it and not yet given does, as a typed change
+             of the settings, and the closing's question over it does, as a confirmation.
+             Nothing else of the page takes an act meanwhile. While the shack closes
+             (shackLifePort::shackClosing) the question does not show. */
+        @CoderChoice { what = "the confirmation of the path reads 'Use this directory'"; }
+        @CoderChoice {
+            what = "a path given and not taken, or left without an answer, stays in the field and "
+                + "counts as given, so the load of a new build does not wait for it";
+        }
+        @CoderChoice {
+            what = "the path is given without the blanks at its ends, and one of blanks only, like "
+                + "an empty one, is not given";
+        }
+        @CoderChoice {
+            what = "while the answer to 'Create new settings' or to the confirmation of the path "
+                + "is awaited, pressing either gives nothing; the closing and the Emergency halt "
+                + "act as ever";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-027'> 'The question for new settings, shown and answered' {
+        subject shackUI : WsjtRustUI::ShackUI;
+        @CaseLevel { level = 3; }
+        enum def QuestionShown {
+            enum open;
+            enum notAsked { doc /* No question shows; its run: course reloaded. */ }
+            enum otherDirectoryNamed {
+                doc /* The text shows without an answer to give; its run: course reloaded. */
+            }
+        }
+        enum def QuestionCourse {
+            enum created {
+                doc /* One CreateSettings; once the value goes to none, the question goes and
+                       Settings opens at shack. */
+            }
+            enum createFails { doc /* The failure shows in the question, which stays. */ }
+            enum directoryGiven {
+                doc /* One SaveShack of the path with the revision; an empty path gives none. */
+            }
+            enum directoryRefused { doc /* The reason shows in the question, which stays. */ }
+            enum answeredOnOtherPage {
+                doc /* The question goes, and Settings does not open. */
+            }
+            enum directoryGivenAfterOtherPageCreated {
+                doc /* The path is confirmed just as another page has created the settings: the
+                       question is gone, the refusal revisionConflict shows in the result line, and
+                       Settings does not open. */
+            }
+            enum reloaded;
+            enum escPressed { doc /* The question stays, and so does what is behind it. */ }
+            enum closingAsked {
+                doc /* The closing's question stands over it; No leads back to it, and Yes gives the
+                       ShackCloseAnswer and takes it away. */
+            }
+            enum newBuildSeen {
+                doc /* The page loads itself again, and the question shows after it. */
+            }
+            enum newBuildWhileTyped {
+                doc /* A path is typed and not given: the page loads itself only once it is given.
+                       */
+            }
+        }
+        in question : QuestionShown default QuestionShown::open {
+            ref :> shackUI.settingsPort.settingsQuestion;
+            ref :> shackUI.settingsPort.questionDirectory; }
+        in course : QuestionCourse default QuestionCourse::created {
+            ref :> shackUI.settingsPort.createSettings; ref :> shackUI.settingsPort.saveShack;
+            ref :> shackUI.settingsPort.settingsFailed;
+            ref :> shackUI.settingsPort.settingsRefused;
+            ref :> shackUI.shackLifePort.shackCloseAnswer; }
+        assert constraint answerNeedsQuestion {
+            question == QuestionShown::open or course == QuestionCourse::reloaded
+                or course == QuestionCourse::escPressed or course == QuestionCourse::closingAsked
+                or course == QuestionCourse::newBuildSeen }
+        objective { verify 'CL-010-40'; }
     }
 
     requirement <'CL-073-01'> 'A request given once' {

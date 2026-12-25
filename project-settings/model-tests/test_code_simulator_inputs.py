@@ -1,4 +1,5 @@
-"""The entries of the simulator TestSuites name what their test targets are built from.
+"""The entries of the TestSuites on a simulator or on the real IC-7300 name what their test targets are
+built from, and every target of their crates with an ignored test is run by one of them.
 
 `cargo metadata` gives the crates and the targets. From the root of each target the test follows the
 `mod` lines with their `#[path]`, and takes the files of the `include*!` lines and of the
@@ -22,7 +23,9 @@ import checkout
 ROOT = checkout.ROOT
 # {suite: (the crate, the test targets its run builds beside those it names)}.
 SUITES = {"shack-simulator": ("wsjt-rust-shack", ()), "install-simulator": ("wsjt-rust-shack", ("installed_program",)),
-          "hamlib-simulator": ("wsjt-rust-hamlib", ())}
+          "hamlib-simulator": ("wsjt-rust-hamlib", ()), "hamlib-ic7300": ("wsjt-rust-hamlib", ())}
+# Suites that select less than they are built from: a run of theirs keys a real radio.
+SELECTS_LESS = {"hamlib-ic7300"}
 # The prefixes of an entry this test can judge; the others name tools and what the tests read.
 JUDGED = ("crates/", "docs/", "Cargo.")
 
@@ -134,13 +137,25 @@ def with_ignored(package):
             if any(IGNORED.search(code(p)) for p in compiled(Path(t["src_path"]), test=True) if p.suffix == ".rs")}
 
 
+def judged_whole(row):
+    """The lists of the entry that name all its test targets are built from."""
+    return ("paths",) if row["suite"] in SELECTS_LESS else ("paths", "select")
+
+
+def left_to(suite, rows, ignored):
+    """The targets with an ignored test that no other suite of the same crate runs."""
+    others = [rows[s] for s, (crate, _) in SUITES.items() if s != suite and crate == SUITES[suite][0]]
+    return ignored - {name for row in others for name in named_targets(row["run"])}
+
+
 def findings(row, built, ignored):
     """What the entry leaves out, names too much, or does not run."""
     found = [f"run leaves out {name}" for name in sorted(ignored - named_targets(row["run"]))]
     of_tests = {p.relative_to(ROOT).as_posix() for p in ROOT.glob("crates/*/tests/**/*") if p.is_file()}
     for key in ("paths", "select"):
         prefixes = tuple(row[key])
-        found += [f"{key} leaves out {p}" for p in sorted(built) if not p.startswith(prefixes)]
+        if key in judged_whole(row):
+            found += [f"{key} leaves out {p}" for p in sorted(built) if not p.startswith(prefixes)]
         found += [f"{key} covers {p}, which is not compiled" for p in sorted(of_tests - built) if p.startswith(prefixes)]
         found += [f"{key} names {start}, of which nothing is compiled" for start in prefixes
                   if start.startswith(JUDGED) and not any(p.startswith(start) for p in built)]
@@ -153,14 +168,9 @@ class SimulatorInputs(unittest.TestCase):
         known = packages()
         rows = {suite: yaml.safe_load((ROOT / "project-settings/suites" / f"{suite}.yaml").read_text(encoding="utf-8"))[0]
                 for suite in SUITES}
-        cls.judged = {}
-        for suite, (crate, built_too) in SUITES.items():
-            named = named_targets(rows[suite]["run"])
-            # A target with an ignored test is run by one of the suites of its crate.
-            elsewhere = {name for other, (of, _) in SUITES.items() if of == crate and other != suite
-                         for name in named_targets(rows[other]["run"])}
-            cls.judged[suite] = (rows[suite], inputs(crate, named | set(built_too), known),
-                                 with_ignored(known[crate]) - (elsewhere - named))
+        cls.judged = {suite: (rows[suite], inputs(crate, named_targets(rows[suite]["run"]) | set(built_too), known),
+                              left_to(suite, rows, with_ignored(known[crate])))
+                      for suite, (crate, built_too) in SUITES.items()}
 
     def each(self):
         for row, built, ignored in self.judged.values():
@@ -173,7 +183,7 @@ class SimulatorInputs(unittest.TestCase):
 
     def test_a_prefix_left_out_of_an_entry_is_found(self):
         for row, built, ignored in self.each():
-            for key in ("paths", "select"):
+            for key in judged_whole(row):
                 for start in [p for p in row[key] if p.startswith(JUDGED)]:
                     less = {**row, key: [p for p in row[key] if p != start]}
                     self.assertTrue(any(f.startswith(f"{key} leaves out {start}") for f in findings(less, built, ignored)),
@@ -191,6 +201,15 @@ class SimulatorInputs(unittest.TestCase):
             for name in ignored:
                 less = {**row, "run": row["run"].replace(f"--test {name}", "")}
                 self.assertEqual(findings(less, built, ignored), [f"run leaves out {name}"])
+
+    def test_a_target_another_suite_of_its_crate_runs_is_left_to_that_suite(self):
+        rows = {"shack-simulator": {"run": "--test a"}, "install-simulator": {"run": "--test e"},
+                "hamlib-simulator": {"run": "--test b"}, "hamlib-ic7300": {"run": "--test c"}}
+        ignored = {"a", "b", "c", "d", "e"}
+        self.assertEqual(left_to("hamlib-simulator", rows, ignored), {"a", "b", "d", "e"})
+        self.assertEqual(left_to("hamlib-ic7300", rows, ignored), {"a", "c", "d", "e"})
+        self.assertEqual(left_to("shack-simulator", rows, ignored), {"a", "b", "c", "d"})
+        self.assertEqual(left_to("install-simulator", rows, ignored), {"b", "c", "d", "e"})
 
     def test_a_dependency_is_followed_without_its_unit_tests(self):
         for _, built, _ in self.each():

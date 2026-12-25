@@ -46,9 +46,9 @@ const UNFINISHED: &str = "Q2ABC";
 
 /// The files below a directory by their paths in it, "/" between two names, with their bytes; a
 /// directory ends with "/" and has none.
-type Tree = BTreeMap<String, Vec<u8>>;
+pub(super) type Tree = BTreeMap<String, Vec<u8>>;
 
-fn tree(directory: &Path) -> Tree {
+pub(super) fn tree(directory: &Path) -> Tree {
     let mut tree = Tree::new();
     add_to(&mut tree, directory, "");
     tree
@@ -168,7 +168,7 @@ pub(super) fn hold(path: &Path) -> File {
 }
 
 /// Another program reads the file: everybody reads it, and nobody renames or removes it.
-fn hold_against_renaming(path: &Path) -> File {
+pub(super) fn hold_against_renaming(path: &Path) -> File {
     const FILE_SHARE_READ: u32 = 1;
     OpenOptions::new()
         .read(true)
@@ -186,7 +186,7 @@ fn new_start(folder: &TestFolder) -> Start {
 }
 
 /// A start with everything of an earlier version in the program's directory.
-fn start_with_every_file(folder: &TestFolder) -> Start {
+pub(super) fn start_with_every_file(folder: &TestFolder) -> Start {
     let start = new_start(folder);
     put_every_file(&start);
     start
@@ -212,10 +212,17 @@ fn started_and_held(start: &mut Start) -> TestProgram {
     program
 }
 
-/// The held program goes on until it is in service.
+/// The held program goes on until it is in service; where the settings ask, for want of any
+/// ('CL-005-24'), the operator creates them.
 #[track_caller]
 fn goes_on(program: &TestProgram) {
     program.pace.release(ShackThread::Shack);
+    program.run_until("the start over", |p| p.life() != ShackLife::Startup);
+    if program.life() == ShackLife::AwaitingSettings {
+        program.wait_asking();
+        let answer = program.create_settings();
+        assert!(taken(&answer), "the settings created: {answer:?}");
+    }
     program.wait_in_service();
 }
 
@@ -249,19 +256,20 @@ pub(super) fn not_ready(start: &Start) -> PathBuf {
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
     let ended = program.record.first(|h| *h == Happened::PcReleased);
     let mut told = all.iter().enumerate().filter_map(|(at, h)| match h {
-        Happened::DataFolderNotReady(path) => Some((at, path.clone())),
+        Happened::Told(text) => Some((at, text.clone())),
         _ => None,
     });
-    let (at, path) = told.next().expect("the operator is told");
+    let (at, text) = told.next().expect("the operator is told");
     assert!(told.next().is_none(), "told once: {all:?}");
     let ended = ended.expect("the PC released at the end");
     assert!(at < ended, "told before the end: {all:?}");
-    path
+    let path = text.strip_prefix("Data folder not ready \u{b7} ");
+    path.unwrap_or_else(|| panic!("{text}")).into()
 }
 
 /// The program ends in the middle of the taking over, once `after` files are moved.
 #[track_caller]
-fn ends_in_the_middle(start: &mut Start, after: usize) {
+pub(super) fn ends_in_the_middle(start: &mut Start, after: usize) {
     start.file_moves = FileMoves::ProgramEnds { after };
     let mut program = TestProgram::start(start);
     // A program that does not end there runs on, so its end is waited for only once it has come.
@@ -344,7 +352,7 @@ fn calls(program: &TestProgram) -> Vec<String> {
 
 /// The shack works on with the settings and the QSOs of the earlier version, in the dataDirectory.
 #[track_caller]
-fn works_on_with_every_file(program: &TestProgram) {
+pub(super) fn works_on_with_every_file(program: &TestProgram) {
     assert_eq!(callsign(program), EARLIER);
     assert_eq!(wanted(program), ["Q3ABC", "Q4*"]);
     let strategies = program.strategies();
@@ -391,8 +399,14 @@ fn takes_everything_over(start: &mut Start, more: &[(&str, &str)]) {
 fn without_a_file_anywhere_the_shack_starts_empty() {
     let folder = TestFolder::new();
     let mut start = new_start(&folder);
-    let (program, data) = in_service(&mut start);
-    assert_eq!(data, only_logs());
+    let program = started_and_held(&mut start);
+    assert_eq!(tree(&start.data_directory), only_logs());
+    program.pace.release(ShackThread::Shack);
+    let asked = program.wait_asking();
+    assert_eq!(Some(asked.as_str()), start.data_directory.to_str());
+    let answer = program.create_settings();
+    assert!(taken(&answer), "{answer:?}");
+    program.wait_in_service();
     started_empty(&program);
     assert!(tree(&start.program_directory).is_empty());
 }
@@ -449,6 +463,21 @@ fn files_of_an_unfinished_change_are_taken_over_as_before_it() {
     assert_eq!(tree(&program_directory), earlier, "unchanged");
 }
 
+/// The settings before the change are not in their place yet, and what the change wrote is lost
+/// nowhere: it stands there still or is kept aside ('CL-005-02').
+#[track_caller]
+fn assert_not_put_back(settings: &Path) {
+    let before = fs::read(beside(settings, "before-1")).expect("the settings before the change");
+    assert_ne!(fs::read(settings).ok(), Some(before), "not put back yet");
+    let there = tree(settings.parent().expect("its directory"));
+    let unfinished = settings_text(UNFINISHED);
+    assert!(
+        there.values().any(|bytes| bytes == unfinished.as_bytes()),
+        "what the change wrote is kept: {:?}",
+        there.keys()
+    );
+}
+
 /// The settings stand in a directory elsewhere, which the small file of this directory names, and
 /// a change there ended in the middle, its record in this directory. The directory elsewhere.
 fn unfinished_elsewhere(directory: &Path) -> PathBuf {
@@ -478,11 +507,7 @@ fn settings_elsewhere_count_as_before_an_unfinished_change_at_this_start_and_the
     assert_eq!(data[SMALL_FILE], earlier[SMALL_FILE]);
     assert_eq!(callsign(&program), EARLIER);
     program.close();
-    assert_eq!(
-        fs::read_to_string(&settings).expect("the settings there"),
-        settings_text(UNFINISHED),
-        "not put back yet"
-    );
+    assert_not_put_back(&settings);
     assert!(!elsewhere.join(LEFT_RECORD).exists() && !elsewhere.join(OPEN_RECORD).exists());
 
     let (program, _) = in_service(&mut start);
@@ -854,10 +879,7 @@ fn an_unfinished_change_in_a_program_directory_the_small_file_names_is_put_back_
     want_callsign(&program, "Q7ABC");
     assert!(directory.join(WANTED_LIST).is_file(), "kept there");
     assert!(!directory.join(CONTEST_FILE).exists(), "this one put back");
-    assert_eq!(
-        fs::read_to_string(&settings).unwrap(),
-        settings_text(UNFINISHED)
-    );
+    assert_not_put_back(&settings);
     drop(held);
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");

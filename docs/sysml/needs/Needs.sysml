@@ -31,11 +31,17 @@ package WsjtRustNeeds {
              slice changes nothing in another station.
              The stations start by themselves at the program's start, and the radio is connected,
              and connected anew after a change of the radio settings, without an act of the
-             operator ('CL-008-04'). The shack ends when the operator confirms its closing in the
-             ShackUI; every station is then shut down.
-             A second start of the program on the same PC ends at once (otherShack); the shack
-             that runs goes on. */
+             operator ('CL-008-04'), but for his answer at a start without settings
+             ('CL-005-24'). The shack ends when the operator confirms its closing in the
+             ShackUI; every station is then shut down. No console window offers another end
+             ('CL-005-23').
+             When the program is started again on the same PC, the program started second opens
+             the page of the first shack, or tells the operator why not, and ends (otherShack);
+             the first shack goes on. Where the first shack has gone before that, the program
+             started second goes on as an ordinary start ('CL-005-22'). */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-22' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-23' { in :>> shack = shack; }
         require WsjtRustRadioControllerRequirements::'CL-009-17' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @DiffersFromSource {
@@ -148,7 +154,7 @@ package WsjtRustNeeds {
     requirement <'FR-030'> 'The radio connected' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
-             or a FlexRadio's own API, while the shack runs: keep every slice at the
+             or a FlexRadio's own API, while the shack is in service: keep every slice at the
              dial frequency and RadioMode its slice twin keeps and the transmitter as the
              transmitter twin keeps it, and set back whatever differs, whoever changed it, the
              dial too ('CL-044-10', 'CL-008-11'); make the radio link
@@ -407,7 +413,9 @@ package WsjtRustNeeds {
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
              choice of a band, change of the OperatingMode or change of the radio settings
              ('CL-008-11', 'CL-005-15'). A change of the settings directory takes effect at the
-             next start of the program.
+             next start of the program. At a start without settings the operator says first whether
+             new ones are written or which directory holds his, and until then no setting is kept,
+             the settingsDirectory excepted ('CL-005-24', 'CL-010-40').
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): the settings with the contest selected, and
              a station with the band, OperatingMode, operating strategy, special activity and
@@ -431,11 +439,13 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         require WsjtRustSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-005-21' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-005-24' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-063-10' { in :>> settings = shack.settings; }
         require WsjtRustUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
         require WsjtRustUIRequirements::'CL-227-02' { in :>> controls = shack.stations.ui.controls; }
         require WsjtRustUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
+        require WsjtRustUIRequirements::'CL-010-40' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -454,6 +464,12 @@ package WsjtRustNeeds {
                        every station. */
             }
             enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
+            enum createdAtStart {
+                doc /* The program starts with an empty directory: the page shows the question, and
+                       nothing has reached the radio. After the CreateSettings the file is there,
+                       the shack is in service and the radio is searched; the next start asks
+                       nothing. */
+            }
         }
         in change : Change default Change::bandOrOperatingMode {
             ref :> shack.stations.operatingModePort.setOperatingMode;
@@ -465,9 +481,13 @@ package WsjtRustNeeds {
             ref :> shack.settings.settingsPort.createEntry; ref :> shack.settings.wantedList;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.radio; }
+            ref :> shack.settings.radio;
+            ref :> shack.settings.settingsPort.createSettings;
+            ref :> shack.settings.settingsQuestion; ref :> shack.shackInService; }
         in refused : Boolean default false {
             ref :> shack.stations.autoOn; }
+        assert constraint nothingRunsAtACreatedStart {
+            change != Change::createdAtStart or not refused }
         objective { verify 'FR-033'; }
     }
 

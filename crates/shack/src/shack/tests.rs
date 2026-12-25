@@ -21,10 +21,14 @@ struct Parts {
     link_closed: Cell<bool>,
     all_in_shutdown: Cell<bool>,
     saving: Cell<bool>,
+    asks: Cell<bool>,
     log_file_read: Cell<Option<LogFileRead>>,
     lotw_upload_done: Cell<bool>,
     session_ends: Cell<bool>,
     other_shack: Cell<bool>,
+    /// The origin the other shack gives.
+    origin: RefCell<Option<String>>,
+    no_browser: Cell<bool>,
 }
 
 struct Fake(Rc<Parts>);
@@ -72,6 +76,12 @@ impl SettingsSeam for Fake {
     fn saving(&self) -> bool {
         self.0.saving.get()
     }
+    fn settings_question(&self) -> SettingsQuestion {
+        match self.0.asks.get() {
+            true => SettingsQuestion::Open,
+            false => SettingsQuestion::None,
+        }
+    }
 }
 
 impl ShackLogSeam for Fake {
@@ -93,6 +103,19 @@ impl OtherShackSeam for Fake {
     fn claim(&mut self) -> bool {
         !self.0.other_shack.get()
     }
+    fn origin(&self) -> Option<String> {
+        self.0.origin.borrow().clone()
+    }
+    fn give_origin(&mut self, origin: Option<&str>) {
+        self.told(format!("origin {origin:?}"));
+    }
+}
+
+impl AppWindowSeam for Fake {
+    fn open(&mut self, origin: &str) -> bool {
+        self.told(format!("page {origin}"));
+        !self.0.no_browser.get()
+    }
 }
 
 impl PcSessionSeam for Fake {
@@ -105,11 +128,8 @@ impl PcSessionSeam for Fake {
 }
 
 impl StartErrorSeam for Fake {
-    fn log_file_read_error(&mut self, log_file: &Path) {
-        self.told(format!("read error {}", log_file.display()));
-    }
-    fn data_folder_not_ready(&mut self, path: &Path) {
-        self.told(format!("not ready {}", path.display()));
+    fn tell(&mut self, text: &str) {
+        self.told(text);
     }
 }
 
@@ -121,7 +141,15 @@ impl PassedTimeSeam for FakeTime {
     }
 }
 
+/// A shack that holds the PC.
 fn shack(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
+    let (mut shack, time) = start(parts);
+    assert!(!shack.waits_for_pc());
+    assert_eq!(shack.life(), ShackLife::Startup);
+    (shack, time)
+}
+
+fn start(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
     let time = Arc::new(AtomicI64::new(0));
     let fake = || Box::new(Fake(Rc::clone(parts)));
     let shack = Shack::new(ShackSeams {
@@ -132,6 +160,7 @@ fn shack(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
         other_shack: fake(),
         pc_session: fake(),
         start_error: fake(),
+        app_window: fake(),
         passed_time: Box::new(FakeTime(Arc::clone(&time))),
     });
     (shack, time)
@@ -169,6 +198,41 @@ fn a_session_end_seen_in_startup_closes_in_the_call_that_leaves_startup() {
 }
 
 #[test]
+fn a_session_end_seen_in_startup_closes_a_shack_that_asks_without_service() {
+    let parts = Rc::new(Parts::default());
+    parts.session_ends.set(true);
+    parts.asks.set(true);
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    parts.log_file_read.set(Some(LogFileRead::NoLogFile));
+    assert_eq!(shack.run(), [ShackValue::ShackClosing(true)]);
+    parts.all_in_shutdown.set(true);
+    parts.link_closed.set(true);
+    parts.lotw_upload_done.set(true);
+    assert!(shack.run().is_empty(), "it was never in service");
+    assert_eq!(shack.life(), ShackLife::Ended);
+}
+
+#[test]
+fn a_shack_that_asks_halts_and_comes_into_service_once_the_settings_ask_nothing() {
+    let parts = Rc::new(Parts::default());
+    parts.asks.set(true);
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::AwaitingSettings);
+    shack.emergency_halt_request();
+    shack.halt_cause_seen(HaltCause::RadioError);
+    assert_eq!(
+        *parts.told.borrow(),
+        ["haltTransmitter", "halt OperatorAsked", "halt RadioError"]
+    );
+    parts.asks.set(false);
+    assert_eq!(shack.run(), [ShackValue::ShackInService(true)]);
+    assert_eq!(shack.life(), ShackLife::InService);
+}
+
+#[test]
 fn the_stations_start_in_startup_while_the_read_waits() {
     let parts = Rc::new(Parts::default());
     parts.slices_offered.set(2);
@@ -176,6 +240,20 @@ fn the_stations_start_in_startup_while_the_read_waits() {
     assert!(shack.run().is_empty());
     assert_eq!(shack.life(), ShackLife::Startup);
     assert_eq!(*parts.told.borrow(), ["add A", "add B"]);
+}
+
+/// The slices may be offered only after the read has ended ('CL-005-09', stationsAsSlices).
+#[test]
+fn the_stations_start_also_while_the_settings_ask() {
+    let parts = Rc::new(Parts::default());
+    parts.asks.set(true);
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    parts.slices_offered.set(1);
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::AwaitingSettings);
+    assert_eq!(*parts.told.borrow(), ["add A"]);
 }
 
 #[test]
@@ -198,12 +276,13 @@ fn a_start_ended_at_once_starts_no_station() {
     let parts = Rc::new(Parts::default());
     parts.slices_offered.set(2);
     let (mut shack, _) = shack(&parts);
-    shack.listener_refused();
+    shack.listener_refused(ListenRefusalCode::EndpointInUse, "127.0.0.1:1");
     shack.run();
     parts.log_file_read.set(Some(LogFileRead::RecordsRead));
     assert!(shack.run().is_empty());
     assert_eq!(shack.life(), ShackLife::Ended);
-    assert_eq!(*parts.told.borrow(), ["released"]);
+    let text = "Page not served \u{b7} another program uses the address \u{b7} 127.0.0.1:1";
+    assert_eq!(*parts.told.borrow(), [text, "released"]);
 }
 
 #[test]
@@ -217,7 +296,10 @@ fn a_data_directory_not_ready_is_told_once_and_ends_the_start() {
         shack.start_refusal(),
         Some(ShackStartRefusal::DataDirectoryNotReady)
     );
-    assert_eq!(*parts.told.borrow(), ["not ready data", "released"]);
+    assert_eq!(
+        *parts.told.borrow(),
+        ["Data folder not ready \u{b7} data", "released"]
+    );
 }
 
 #[test]
@@ -242,13 +324,61 @@ fn the_shack_finishes_at_the_close_wait_and_not_before() {
 }
 
 #[test]
-fn another_shack_ends_the_start_in_new_and_a_read_error_is_told_once() {
+fn a_second_start_opens_the_page_once_and_ends_without_an_error() {
     let parts = Rc::new(Parts::default());
     parts.other_shack.set(true);
-    let (other, _) = shack(&parts);
-    assert_eq!(other.life(), ShackLife::Ended);
-    assert_eq!(other.start_refusal(), Some(ShackStartRefusal::OtherShack));
+    let (mut second, _) = start(&parts);
+    assert!(second.waits_for_pc());
+    parts.origin.replace(Some("http://a".to_owned()));
+    assert!(!second.waits_for_pc());
+    assert!(!second.waits_for_pc());
+    assert_eq!(second.life(), ShackLife::Ended);
+    assert_eq!(second.start_refusal(), Some(ShackStartRefusal::OtherShack));
+    assert!(!second.ends_with_error());
+    assert_eq!(*parts.told.borrow(), ["page http://a", "released"]);
+}
 
+#[test]
+fn a_second_start_gives_up_at_its_limit_and_not_before() {
+    let parts = Rc::new(Parts::default());
+    parts.other_shack.set(true);
+    let (mut second, time) = start(&parts);
+    time.store(Shack::ORIGIN_WAIT_MS - 1, Ordering::Relaxed);
+    assert!(second.waits_for_pc());
+    time.store(Shack::ORIGIN_WAIT_MS, Ordering::Relaxed);
+    assert!(!second.waits_for_pc());
+    assert!(second.ends_with_error());
+    assert_eq!(*parts.told.borrow(), [NO_ADDRESS, "released"]);
+}
+
+#[test]
+fn a_pc_that_is_free_at_the_limit_is_taken() {
+    let parts = Rc::new(Parts::default());
+    parts.other_shack.set(true);
+    let (mut second, time) = start(&parts);
+    assert!(second.waits_for_pc());
+    time.store(Shack::ORIGIN_WAIT_MS, Ordering::Relaxed);
+    parts.other_shack.set(false);
+    assert!(!second.waits_for_pc());
+    assert_eq!(second.life(), ShackLife::Startup);
+    assert!(parts.told.borrow().is_empty());
+}
+
+#[test]
+fn a_shack_whose_page_does_not_open_gives_its_origin_and_goes_on() {
+    let parts = Rc::new(Parts::default());
+    parts.no_browser.set(true);
+    let (mut shack, _) = shack(&parts);
+    shack.listens("http://a");
+    assert_eq!(shack.life(), ShackLife::Startup);
+    assert!(!shack.ends_with_error());
+    let given = r#"origin Some("http://a")"#;
+    let text = "Page not opened \u{b7} http://a";
+    assert_eq!(*parts.told.borrow(), [given, "page http://a", text]);
+}
+
+#[test]
+fn a_read_error_is_told_once() {
     let parts = Rc::new(Parts::default());
     parts.log_file_read.set(Some(LogFileRead::ReadError));
     let (mut unusable, _) = shack(&parts);
@@ -260,6 +390,6 @@ fn another_shack_ends_the_start_in_new_and_a_read_error_is_told_once() {
     );
     assert_eq!(
         *parts.told.borrow(),
-        ["read error wsjt-rust_log.adi", "released"]
+        ["Log file read error \u{b7} wsjt-rust_log.adi", "released"]
     );
 }

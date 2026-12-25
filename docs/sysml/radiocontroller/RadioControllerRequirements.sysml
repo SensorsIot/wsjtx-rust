@@ -2111,8 +2111,9 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-005-15'> 'The radio given the wanted dial' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        doc /* At the program's start and at each change of the radio settings ('CL-005-02'), the
-             slice twin MUST give the radio its desired dial frequency on its station's band
+        doc /* When the shack comes into service and at each change of the radio settings
+             ('CL-005-02') after that, the slice twin MUST give the radio its desired dial
+             frequency on its station's band
              (desiredDialFrequency) before its slice is live, for a
              FlexRadio and for a radio over CAT alike, and not take the dial the radio has then as
              the station's band.
