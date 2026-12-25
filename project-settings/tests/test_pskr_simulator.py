@@ -522,6 +522,29 @@ say("TESTER: spot seen")
 
         self.rows((("mute", 0), ("mute", 101), ("silent", 0), ("dies", 0)), check)
 
+    def test_a_spot_after_a_stop_without_an_answer_is_refused_and_leaves_the_exit_code_of_the_tests(self):
+        # No server is there to note the call, so the program waits for the tool's own line in err.txt.
+        body = '''
+def refused():
+    with open(os.path.join(here, "err.txt"), encoding="utf-8", errors="replace") as f:
+        return any(line.startswith("pskr_simulator: ") and "pskr_spot" in line for line in f)
+
+begin()
+stop()
+say("TESTER: pskr_spot")
+until("the refused spot", refused)
+'''
+
+        def check(self, rc):
+            r = self.run_tool(self.config({"pskr_stop": "mute"}), self.program(body + f"sys.exit({rc})\n"),
+                              limits={"CALL_SECONDS": 2})
+            self.assertEqual(r.returncode, rc, r.err)
+            self.assertRegex(self.own_lines(r.err), r"refused: pskr_spot: \S")
+            self.assertEqual([name for name, _ in self.calls()], ["pskr_start", "pskr_stop"])
+            self.assert_ended()
+
+        self.rows(((0,), (101,)), check)
+
     def test_a_simulator_that_refuses_the_stop_goes_on_running(self):
         body = ("begin()\nsay('TESTER: pskr_stop')\nuntil('the stop', lambda: calls('pskr_stop'))\n"
                 "say('TESTER: pskr_start')\nspots()\nsay('TESTER: spot seen')\nsys.exit(0 if answers() else 5)\n")
