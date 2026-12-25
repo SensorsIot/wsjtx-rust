@@ -1,6 +1,6 @@
 // WsjtRustUI::ShackUI on the page: the bar, the tabs and the shack's overlays.
 
-import { buildAsking, buildProblems, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
+import { buildAsking, buildProblems, haltButton, NO_ANSWER, openQuestion, withLinkEntries } from "./asking.mjs";
 import {
   answerTo,
   ask,
@@ -640,7 +640,7 @@ export function buildShackUI(place, act) {
         progress: (taken) => setText(importResult, `Importing… ${Math.round((100 * taken) / Math.max(1, file.size))} %`),
       });
     } catch {
-      answer = { taken: false, message: "No answer from the shack" };
+      answer = { taken: false, message: NO_ANSWER };
     }
     setDisabled(importFile, null);
     if (!answer.taken) {
@@ -822,6 +822,64 @@ export function buildShackUI(place, act) {
     });
     loadRadios();
     const levelRows = el("div", { class: "table" });
+    /** The field of a level or a power of a band. It stays while its value changes, so that what the
+     * operator types is not lost; what he gives shows only once the transmitter twin gives it. */
+    const levelField = (name, band, label, help, [min, max], request) => {
+      const path = `${name}.${band}`;
+      const input = el("input", { type: "number", min: String(min), max: String(max), size: "5", "data-setting": path, "aria-label": `${label} on ${band}` });
+      setHelp(input, help);
+      let inUse = "";
+      input.addEventListener("change", () => {
+        const text = input.value;
+        input.value = inUse;
+        input.wsjtRustShown = inUse;
+        const number = Number(text);
+        if (text === "" || !Number.isInteger(number) || input.disabled) return;
+        const [act, features] = request(number);
+        giveRequest(act, features, path);
+      });
+      return {
+        input,
+        /** Shows the value in use; `held` is why the field cannot be changed, else null. */
+        show(given, held) {
+          inUse = given === undefined ? "" : String(given);
+          const isTyping = document.activeElement === input && input.value !== input.wsjtRustShown;
+          setDisabled(input, held);
+          if (isTyping && held === null) return;
+          input.wsjtRustShown = inUse;
+          if (input.value !== inUse) input.value = inUse;
+        },
+      };
+    };
+    /** What shows the values of each band's row, by the band. */
+    const levelShows = new Map();
+    const levelRow = (band) => {
+      const drive = levelField("tx_levels", band, "Audio drive (dB)", `The audio drive on ${band}, in dB below full scale.`, [-40, 0], (driveDb) => [
+        "set_tx_level",
+        { band, drive_db: driveDb },
+      ]);
+      const power = levelField("tx_powers", band, "Output power (%)", `The output power on ${band}, in % of the radio's highest.`, [1, 100], (powerPct) => [
+        "set_tx_power",
+        { band, power_pct: powerPct },
+      ]);
+      const tune = el("span");
+      levelShows.set(band, (driveDb, powerPct, tuneDb) => {
+        const isAutomatic = value("level_mode") === "automatic";
+        drive.show(driveDb, isAutomatic ? `The shack sets the audio drive on ${band} itself while the levels are set automatically.` : null);
+        power.show(powerPct, null);
+        setText(tune, Number.isFinite(tuneDb) ? `Tune ${tuneDb} dB` : "");
+      });
+      return el(
+        "div",
+        { class: "table-row", "data-band": band },
+        el("span", { class: "mono", text: band }),
+        el("label", {}, "Drive ", drive.input),
+        el("label", {}, "Power ", power.input),
+        tune,
+        refusalAt(`tx_levels.${band}`),
+        refusalAt(`tx_powers.${band}`),
+      );
+    };
     fields.push(() => {
       const levels = value("tx_levels") ?? [];
       const powers = value("tx_powers") ?? [];
@@ -829,45 +887,12 @@ export function buildShackUI(place, act) {
       const bands = [...new Set([...powers.map((one) => one.band), ...levels.map((one) => one.band), ...tunes.map((one) => one.band)])];
       setRows(
         levelRows,
-        bands.map((band) => {
-          const drive = levels.find((one) => one.band === band)?.drive_db;
-          const power = powers.find((one) => one.band === band)?.power_pct;
-          const tuneLevel = tunes.find((one) => one.band === band)?.drive_db;
-          return {
-            key: band,
-            content: [drive, power, tuneLevel],
-            build: () => {
-              const number = (name, given, min, max, give_) => {
-                const input = el("input", { type: "number", min: String(min), max: String(max), size: "5", "data-setting": `${name}.${band}` });
-                input.value = given ?? "";
-                input.setAttribute("aria-label", `${name === "tx_powers" ? "Output power (%)" : "Audio drive (dB)"} on ${band}`);
-                input.addEventListener("change", () => {
-                  if (input.value !== "") give_(Number(input.value));
-                });
-                return input;
-              };
-              const drive_ = number("tx_levels", drive, -40, 0, (driveDb) =>
-                giveRequest("set_tx_level", { band, drive_db: driveDb }, `tx_levels.${band}`),
-              );
-              const power_ = number("tx_powers", power, 0, 100, (powerPct) =>
-                giveRequest("set_tx_power", { band, power_pct: powerPct }, `tx_powers.${band}`),
-              );
-              setHelp(drive_, `The audio drive on ${band}, in dB below full scale.`);
-              setHelp(power_, `The output power on ${band}, in % of the radio's highest.`);
-              return el(
-                "div",
-                { class: "table-row", "data-band": band },
-                el("span", { class: "mono", text: band }),
-                el("label", {}, "Drive ", drive_),
-                el("label", {}, "Power ", power_),
-                el("span", { text: Number.isFinite(tuneLevel) ? `Tune ${tuneLevel} dB` : "" }),
-                refusalAt(`tx_levels.${band}`),
-                refusalAt(`tx_powers.${band}`),
-              );
-            },
-          };
-        }),
+        bands.map((band) => ({ key: band, content: band, build: () => levelRow(band) })),
       );
+      for (const band of bands) {
+        const of = (list) => list.find((one) => one.band === band);
+        levelShows.get(band)(of(levels)?.drive_db, of(powers)?.power_pct, of(tunes)?.drive_db);
+      }
     });
     const frequencyRows = el("div", { class: "table" });
     const keyOf = (row) => `${row.operating_mode.toUpperCase()} ${row.band} ${row.dial_frequency}`;
@@ -1208,7 +1233,7 @@ export function buildShackUI(place, act) {
       textOf("web_origin", () => `Origin ${value("web_origin") ?? "that of the listener"}`),
       el("h4", { text: "Settings directory" }),
       setting("settings_directory", "Settings directory", "text", { nullable: true, size: "40" }),
-      el("p", { class: "note", text: "Takes effect at the next start of the program." }),
+      el("p", { class: "note", text: "Takes effect at the next start of the server." }),
       el("h4", { text: "Upload to LoTW" }),
       setting("tqsl_path", "TQSL path", "text", { nullable: true, size: "40" }),
       setting("lotw_station_location", "Station location", "text", { nullable: true }),

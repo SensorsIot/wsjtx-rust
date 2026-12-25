@@ -1,10 +1,11 @@
 //! TC-007-002 'The operating screen and its readinesses' (CL-010-16, CL-010-07), on the page.
 
 use crate::prelude::*;
+use wsjt_rust_qso::{StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
 use wsjt_rust_receive::ReceiveNotReady;
 use wsjt_rust_settings::{OperatingMode, Theme};
-use wsjt_rust_ui::{StationAct, StationItem, StationValueName, TransmitCondition};
+use wsjt_rust_ui::{AnswerItem, StationAct, StationItem, StationValueName, TransmitCondition};
 
 /// The four parts stand where CL-010-16 puts them: the waterfall across the top, Band Activity
 /// below it with Rx Frequency to its right, the controls below the two lists.
@@ -356,6 +357,241 @@ fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
     );
 }
 
+/// The operator chooses this band in the StationUI of the station.
+fn choose_band(page: &mut Page, station: StationLetter, band: &str) {
+    page.choose(&at(station, &act("choose_band")), band);
+}
+
+/// The result line of a station's StationUI, empty where it shows nothing.
+fn result_of(page: &mut Page, station: StationLetter) -> String {
+    page.text(&at(station, &line("result"))).unwrap_or_default()
+}
+
+/// The slice twin of the station gives its refusal, or none.
+fn give_refusal(page: &mut Page, station: StationLetter, refusal: Option<BandRefusal>) {
+    page.station(station, vec![StationValue::BandRefusal(refusal)]);
+    page.settle();
+}
+
+fn refusal_words(page: &mut Page, literal: &str) -> String {
+    in_words(page, "band_refusal", literal)
+}
+
+/// The slice twin gives nothing at the second refusal, since its value has not changed.
+// Proves: TC-007-002-N
+// Factor: selection=bandRefusedAgain
+#[test]
+fn a_band_refused_again_for_the_same_reason_shows_it_again() {
+    let mut page = open_base();
+    let words = refusal_words(&mut page, "qso_active");
+    choose_band(&mut page, A, "40m");
+    give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
+    assert_eq!(result_of(&mut page, A), words);
+    page.eval("__wsjtRust.answer('choose_band', { hold: true })");
+    choose_band(&mut page, A, "15m");
+    assert_eq!(result_of(&mut page, A), "", "the next request empties it");
+    release(&mut page);
+    assert_eq!(result_of(&mut page, A), words, "shown again");
+    assert_eq!(page.posts().len(), 2);
+}
+
+// Proves: TC-007-002-P
+// Factor: selection=bandTakenAfterRefusal
+#[test]
+fn a_band_taken_after_a_refusal_leaves_the_result_line_empty() {
+    let mut page = open_base();
+    choose_band(&mut page, A, "40m");
+    give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
+    assert_ne!(result_of(&mut page, A), "");
+    choose_band(&mut page, A, "15m");
+    let taken = vec![
+        StationValue::BandRefusal(None),
+        StationValue::Band(Some("15m".into())),
+    ];
+    page.station(A, taken);
+    page.settle();
+    assert_eq!(result_of(&mut page, A), "");
+}
+
+/// Also a refusal that follows an absent one, until the next request; a change after that request
+/// shows nothing.
+// Proves: TC-007-002-P
+// Factor: selection=bandRefused; the changes of the refusal, from the requirement
+#[test]
+fn the_result_line_follows_the_band_refusal_until_the_next_request() {
+    let mut page = open_base();
+    choose_band(&mut page, A, "40m");
+    let changes = [
+        (Some(BandRefusal::QsoActive), "qso_active"),
+        (Some(BandRefusal::OutsideRadio), "outside_radio"),
+        (None, ""),
+        (
+            Some(BandRefusal::NoWorkingFrequency),
+            "no_working_frequency",
+        ),
+    ];
+    for (refusal, literal) in changes {
+        give_refusal(&mut page, A, refusal);
+        let expected = match refusal {
+            Some(_) => refusal_words(&mut page, literal),
+            None => String::new(),
+        };
+        assert_eq!(result_of(&mut page, A), expected, "{literal}");
+    }
+    page.click(&a(&act("start_cq")));
+    assert_eq!(result_of(&mut page, A), "", "gone at the next request");
+    give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
+    assert_eq!(result_of(&mut page, A), "", "no answer to a ChooseBand");
+}
+
+/// Another page chose the band.
+// Proves: TC-007-002-N
+// Factor: selection=bandRefused; no request in this StationUI, from the requirement
+#[test]
+fn a_band_refusal_without_a_band_chosen_here_shows_nothing() {
+    let mut page = open_base();
+    give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
+    assert_eq!(result_of(&mut page, A), "");
+}
+
+// Proves: TC-007-002-N
+// Factor: selection=bandRefused; the link does not take the request, from the requirement
+#[test]
+fn a_choose_band_the_link_refuses_shows_the_links_message_and_no_band_refusal() {
+    let refusal = StationValue::BandRefusal(Some(BandRefusal::QsoActive));
+    let mut page = open(base_with(refusal));
+    page.refuse("choose_band", 404, "notFound", "Look and choose again");
+    choose_band(&mut page, A, "40m");
+    assert_eq!(result_of(&mut page, A), "Look and choose again");
+    give_refusal(&mut page, A, Some(BandRefusal::OutsideRadio));
+    assert_eq!(result_of(&mut page, A), "Look and choose again");
+}
+
+/// The page loses its socket, opens a new one and is given this opening on it.
+fn on_a_new_socket(page: &mut Page, opening: &Opening) {
+    page.eval("__wsjtRust.lose()");
+    page.advance(60_000);
+    let opened = "__wsjtRust.records.sockets.length >= 2";
+    page.wait(opened, "the page opens a new socket");
+    page.eval("__wsjtRust.open()");
+    page.give_opening(opening);
+}
+
+// Proves: TC-007-002-N
+// Factor: selection=bandRefused; the page's new socket, from the requirement
+#[test]
+fn at_a_new_socket_the_line_is_empty_until_the_next_band_chosen_there() {
+    let mut page = open_base();
+    let words = refusal_words(&mut page, "qso_active");
+    let stands = StationValue::BandRefusal(Some(BandRefusal::QsoActive));
+    choose_band(&mut page, A, "40m");
+    page.station(A, vec![stands.clone()]);
+    page.settle();
+    assert_eq!(result_of(&mut page, A), words);
+    let opening = Opening::new(shack_base(), base_with(stands));
+    on_a_new_socket(&mut page, &opening);
+    assert_eq!(result_of(&mut page, A), "", "though the refusal stands");
+    give_refusal(&mut page, A, Some(BandRefusal::OutsideRadio));
+    assert_eq!(result_of(&mut page, A), "");
+    choose_band(&mut page, A, "15m");
+    let words = refusal_words(&mut page, "outside_radio");
+    assert_eq!(result_of(&mut page, A), words);
+}
+
+/// Each line is of its own StationUI alone: its refusal, and the request that empties it.
+// Proves: TC-007-002-P
+// Factor: selection=bandRefused; two StationUIs on the page, from the requirement
+#[test]
+fn two_station_uis_on_a_page_have_each_its_own_result_line() {
+    const B: StationLetter = StationLetter::B;
+    let letters = ShackValue::AttachedLetters(vec!["A".into(), "B".into()]);
+    let mut opening = Opening::new(with_shack(shack_base(), letters), station_base(A));
+    opening.stations.push((B, station_base(B), Vec::new()));
+    let mut page = Page::open(opening);
+    let of_a = refusal_words(&mut page, "qso_active");
+    let of_b = refusal_words(&mut page, "outside_radio");
+    choose_band(&mut page, A, "40m");
+    give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
+    give_refusal(&mut page, B, Some(BandRefusal::OutsideRadio));
+    assert_eq!(result_of(&mut page, A), of_a);
+    assert_eq!(result_of(&mut page, B), "", "nothing was asked in B");
+    choose_band(&mut page, B, "40m");
+    assert_eq!(result_of(&mut page, B), of_b);
+    assert_eq!(result_of(&mut page, A), of_a, "a request in B is none of A");
+    choose_band(&mut page, B, "15m");
+    give_refusal(&mut page, B, None);
+    assert_eq!(result_of(&mut page, B), "");
+    assert_eq!(result_of(&mut page, A), of_a);
+}
+
+fn start_refused(reason: StartRefusal) -> AnswerItem {
+    AnswerItem::StartRefused(StartRefused { reason })
+}
+
+/// The first received row of Band Activity.
+fn first_row() -> String {
+    let rows = rows_of("received");
+    a(&format!(
+        "{} {rows}[data-message=\"1\"]",
+        part("band_activity")
+    ))
+}
+
+/// The page with a period of CQs; asks for a start by CQ, or by a double-click in Band Activity.
+fn start_page() -> Page {
+    let cqs = three_cqs(T0, 1);
+    Page::open(Opening::new(shack_base(), station_base(A)).items(period(T0, cqs)))
+}
+
+fn press_cq(page: &mut Page) {
+    page.click(&a(&act("start_cq")));
+}
+
+fn double_click_row(page: &mut Page) {
+    page.double_click(&first_row());
+}
+
+/// The name of an act, and the operator's way to give it.
+type Start = (&'static str, fn(&mut Page));
+
+const STARTS: [Start; 2] = [("start_cq", press_cq), ("station_chosen", double_click_row)];
+
+// Proves: TC-007-002-N
+// Factor: startAsked=refused
+#[test]
+fn a_start_refused_shows_its_reason_in_words_in_the_result_line() {
+    for (name, start) in STARTS {
+        let mut page = start_page();
+        let refused = start_refused(StartRefusal::NoQsoExchange);
+        answer_with(&mut page, name, &refused);
+        start(&mut page);
+        let shown = result_of(&mut page, A);
+        assert_eq!(Some(shown.as_str()), refused.message(), "{name}");
+        assert!(shown.contains(' ') && !shown.contains("noQSOExchange"));
+        choose_band(&mut page, A, "40m");
+        assert_eq!(result_of(&mut page, A), "", "until the next request");
+    }
+}
+
+// Proves: TC-007-002-N
+// Factor: startAsked=refusedAgain
+#[test]
+fn a_start_refused_again_for_the_same_reason_shows_it_again() {
+    for (name, start) in STARTS {
+        let mut page = start_page();
+        let refused = start_refused(StartRefusal::SliceNotLive);
+        answer_with(&mut page, name, &refused);
+        start(&mut page);
+        let message = refused.message().expect("its words");
+        assert_eq!(result_of(&mut page, A), message, "{name}");
+        hold_with(&mut page, name, &refused);
+        start(&mut page);
+        assert_eq!(result_of(&mut page, A), "", "{name}: at the request");
+        release(&mut page);
+        assert_eq!(result_of(&mut page, A), message, "{name}: shown again");
+    }
+}
+
 // Proves: TC-007-002-N
 // Factor: selection=modeRefused
 #[test]
@@ -392,6 +628,7 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
         "choose_band",
         "set_operating_mode",
         "set_tx_offset",
+        "move_to_free_slot",
     ] {
         let selector = a(&act(refused));
         assert_eq!(page.disabled(&selector), Some(true), "{refused} disabled");

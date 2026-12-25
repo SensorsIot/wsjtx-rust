@@ -230,8 +230,8 @@ Waterfall:
   for: "The operator sees where the band is busy and where his offsets stand, and moves them by
     a click."
   limits: "A view of receive's and transmit's values. A click asks receive for a new Rx offset,
-    a Shift-click asks transmit for a new Tx offset; the owner takes or refuses. It may leave
-    rows out."
+    a Shift-click asks transmit for a new Tx offset, a press of Free asks the QSO to move the Tx
+    offset to the quietest free slot; the owner takes or refuses. It may leave rows out."
   source: "WSJT-X (Wide Graph); its clicks differ"
 
 Controls:
@@ -245,8 +245,9 @@ Controls:
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
     station's settings and the contests offered, what Auto does, the message to send with its
-    repetitionCount, or that the repetitionLimit is reached, whom the other station works
-    (busyWith), and each QSO of the station logged."
+    repetitionCount, or that the repetitionLimit or a Hound's limit is reached, the start that
+    waits or why it began nothing, whom the other station works (busyWith), and each QSO of the
+    station logged."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---
@@ -1296,17 +1297,18 @@ txOffset:
   for: "The station transmits where the band is free or where its QSO needs, and stays there
     until it is moved."
   limits: "Transmit owns it; each station has its own, kept in its StationRecord. The QSO
-    (a start with a station, with Hold Tx on only off his signals; the Hound), the waterfall's
-    Shift-click and Auto ask for a change; transmit takes it within its range. Under Auto, Auto
-    chooses it among the free slots and a start does not move it."
+    (a start with a station, with Hold Tx on only off his signals; the Hound; the operator's press
+    of Free), the waterfall's Shift-click and Auto ask for a change; transmit takes it within its
+    range. Under Auto, Auto chooses it among the free slots, and neither a start nor Free moves
+    it."
   source: "WSJT-X (Tx frequency)"
 
 FreeSlot:
   group: value
   is: "A stretch of a station's slice audio where no station was decoded in the last periods of
     the parity the station receives in, and where the level is near the passband floor."
-  for: "Auto and a start with a station put the Tx offset where it disturbs no one, by the one
-    judgement the waterfall shows too."
+  for: "Auto, a start with a station and the operator's press of Free put the Tx offset where it
+    disturbs no one, by the one judgement the waterfall shows too."
   limits: "Receive finds them, with or without a QSO; every reader takes receive's judgement and
     judges nothing again."
   source: "ours: WSJT-X leaves the Tx offset to the operator"
@@ -1398,8 +1400,9 @@ holdTx:
   group: value
   is: "A setting: a start with a station keeps the Tx offset while it is clear of his signals."
   for: "The operator keeps his Tx offset where he put it, never on the station he calls."
-  limits: "One for the shack, off at first. A start moves the Tx offset off his signals all the
-    same. Under Auto a start moves it in no case: Auto chooses it, whatever holdTx is."
+  limits: "One for the shack, off at first. A start moves the Tx offset off his signals, and a
+    press of Free moves it, all the same. Under Auto a start moves it in no case: Auto chooses
+    it, whatever holdTx is."
   also: Hold Tx
   source: "ours: WSJT-X's Hold Tx Freq keeps the Tx frequency also on his signal"
 
@@ -1847,8 +1850,8 @@ closing:
     confirmed closing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; how long the shack waits before it ends, the
     shack's life says. Closing a BrowserPage, its tab, its window or the browser is none and ends
-    nothing. Where he stops it the operator reads the shack as the server: his word in the texts
-    shown to him, no second term."
+    nothing. The texts shown to the operator call the program the server at its stop, link,
+    answers, build and start: his word, no second term."
   not: [EmergencyHalt, HaltQSO]
   source: "WSJT-X, which ends when its main window is closed; ours does not, and asks to confirm"
 

@@ -12,10 +12,9 @@ use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_shack::socket_protocol::{HEARTBEAT_MS, SILENT_MS, TICK_THIN_MS};
 use wsjt_rust_ui::StationValue;
 
-use crate::browser::Browser;
 use crate::common::{wait_until, HANGS};
 use crate::{
-    attached, listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR,
+    attached, listen, meters, open_page, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR,
     SHACK_TIME_SHOWN,
 };
 
@@ -87,6 +86,7 @@ fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
     let openings = page.relay.socket_openings();
     page.relay.hold();
     page.link.uis.shack_value(meters(CHANGED_SWR));
+    page.silence_passes();
     assert_lost(&mut page);
     page.relay.release();
     assert_back(&mut page, CHANGED_SWR);
@@ -101,6 +101,7 @@ fn a_socket_gone_silent_is_lost_and_the_page_comes_back_once_bytes_pass() {
 #[test]
 fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
     let mut page = LinkedPage::open();
+    page.stop_clock();
     page.mark();
     let openings = page.relay.socket_openings();
     page.relay.hold();
@@ -111,6 +112,7 @@ fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
     wait_until("the attempt that is held", || {
         relay.socket_openings() == openings + 1
     });
+    page.silence_passes();
     wait_until("the attempt after it", || {
         relay.socket_openings() == openings + 2
     });
@@ -125,19 +127,23 @@ fn an_attempt_that_brings_no_station_status_is_given_up_for_another() {
     assert!(page.marked(), "no reload");
 }
 
-/// Nothing changes in the shack for longer than silentMs: what it sends by itself keeps the socket.
-/// Then the socket is lost and comes back as in the base run.
+/// Nothing changes in the shack for longer than silentMs: what it sends by itself has the page begin
+/// its wait anew in each heartbeatMs, which keeps the socket. Then the socket is lost and comes back
+/// as in the base run.
 // Proves: TC-021-007-P
 // Factor: quietShack=true
 #[test]
 fn a_quiet_shack_loses_no_socket() {
     let mut page = LinkedPage::open();
     let openings = page.relay.socket_openings();
-    let quiet = Duration::from_millis((SILENT_MS + HEARTBEAT_MS) as u64);
-    let start = Instant::now();
-    while start.elapsed() < quiet {
+    page.stop_clock();
+    let from = page.clock.now();
+    while page.clock.now() - from < SILENT_MS + HEARTBEAT_MS {
+        let begun = page.silences_begun().text();
+        page.clock.step(HEARTBEAT_MS);
+        let again = format!("wsjtRustTestSilence.begun() > {begun}");
+        page.wait("a message in each heartbeatMs", &again);
         assert_eq!(page.eval(STALE), Json::Number("0".into()), "never stale");
-        std::thread::sleep(Duration::from_millis(50));
     }
     assert_eq!(page.relay.socket_openings(), openings, "the same socket");
     page.relay.refuse_next(usize::MAX);
@@ -154,6 +160,7 @@ fn a_quiet_shack_loses_no_socket() {
 #[test]
 fn the_page_tries_again_until_a_socket_opens() {
     let mut page = LinkedPage::open();
+    page.stop_clock();
     let before = page.relay.socket_openings();
     page.relay.refuse_next(3);
     page.relay.cut_all();
@@ -187,7 +194,7 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
     page.relay.refuse_next(0);
     assert_back(&mut page, CHANGED_SWR);
     assert!(page.marked(), "no reload");
-    let mut fresh = Browser::start(&format!("{}/", page.origin), 1280, 800);
+    let mut fresh = open_page(&format!("{}/", page.origin));
     wait(&mut fresh, "the fresh page", SHACK_TIME_SHOWN);
     wait(
         &mut fresh,

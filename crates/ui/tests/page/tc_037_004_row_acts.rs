@@ -394,7 +394,7 @@ fn a_wanted_choice_without_an_answer_shows_so_in_the_result_line() {
     page.right_click(&row(1));
     page.click(&choice("create_entry"));
     page.one_post();
-    assert_eq!(page.shown_text(&result_a()), "No answer from the shack");
+    assert_eq!(page.shown_text(&result_a()), "No answer from the server");
 }
 
 /// A row whose message has this text in place of the callsign that transmitted it.

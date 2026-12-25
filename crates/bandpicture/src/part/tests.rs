@@ -303,7 +303,7 @@ fn spots_the_feed_gives_with_a_change_meet_the_new_values() {
     seam.0.borrow_mut().callsign = "HB9XYZ";
     seam.0.borrow_mut().spots = vec![spot("HB9ABC")];
     part.settings_changed(SettingsAttribute::Callsign);
-    assert_eq!(part.heard_by_count(), 0);
+    assert_eq!(part.heard_by_count(), Some(0));
     let hearing = part.other_station_hearing().unwrap();
     assert_eq!(hearing.condition, HearingCondition::No);
 
@@ -312,7 +312,7 @@ fn spots_the_feed_gives_with_a_change_meet_the_new_values() {
     part.settings_changed(SettingsAttribute::PskSpotsRead);
     seam.0.borrow_mut().read = true;
     part.settings_changed(SettingsAttribute::PskSpotsRead);
-    assert_eq!(part.heard_by_count(), 0);
+    assert_eq!(part.heard_by_count(), Some(0));
 }
 
 #[test]

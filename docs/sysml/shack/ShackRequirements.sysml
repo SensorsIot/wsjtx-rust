@@ -580,8 +580,8 @@ package WsjtRustShackRequirements {
              and a contest selected, for the contest file. A refused change takes nothing half-way
              and changes nothing, so that a transmission on the air runs on, and its refusal names
              what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
-             offset is told by no item, since the StationUI gives no such request while Auto is on
-             ('CL-010-16').
+             offset or for a free slot is told by no item, since the StationUI gives no such
+             request while Auto is on ('CL-010-16').
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
              What uses a value is decided value by value:
@@ -590,8 +590,9 @@ package WsjtRustShackRequirements {
              SetOperatingStrategy ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
              SetLogFields; transmit a Tune that switches on and a level finding ('CL-111-06'),
              and the waterfall's request for a Tx offset; receive the waterfall's request for an
-             Rx offset; ranking a change of its ignore list and the clearing of its alerts
-             ('CL-042-02', 'CL-042-04'); the station's slice twin a ChooseBand ('CL-008-11').
+             Rx offset; the QSO the waterfall's request for a free slot ('CL-010-35'); ranking a
+             change of its ignore list and the clearing of its alerts ('CL-042-02', 'CL-042-04');
+             the station's slice twin a ChooseBand ('CL-008-11').
              The manual selector is not there while Auto is on (autoOrManual), so a double-click
              and CQ start nothing.
              A station's band and its OperatingMode are refused only by that station's Auto, QSO
@@ -821,10 +822,10 @@ package WsjtRustShackRequirements {
              what became of it shows in the values he gives (bandRefusal, refusal). By v alone are
              answered too a StationChosen and a StartCQ while Auto is on; they change nothing,
              since the manual selector is not there ('CL-119-09').
-             A refusal or a failure carries its code, the field where it has one, and its message
-             (CL-003-12). One whose item has neither a code nor a reason has as its code the
-             item's name with a small first letter (operatingModeRefused), and carries the item's
-             features as an answer does.
+             A refusal or a failure carries its code, that of a StartRefused its reason, the field
+             where it has one, and its message (CL-003-12). One whose item has neither a code nor
+             a reason has as its code the item's name with a small first letter
+             (operatingModeRefused), and carries the item's features as an answer does.
              At the opening of its socket a BrowserPage is given every value whole, and so these
              events, in this order: for each station the periods Band Activity shows (CL-057-03)
              and the one whose RankedList has not come yet, of each its RankedMessages as ranking

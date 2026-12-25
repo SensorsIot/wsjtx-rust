@@ -689,18 +689,31 @@ impl Page {
         );
     }
 
-    /// A double tap on the element.
+    /// A double tap on the element. The page's `performance.now` stands still from before the first
+    /// tap until the page has had the click of the second: a page that measures the time between
+    /// them finds none, however slow the PC is.
     pub fn double_tap(&mut self, selector: &str) {
         self.browser.page(
             "Emulation.setTouchEmulationEnabled",
             object(vec![("enabled", Json::Bool(true))]),
         );
         let (x, y) = self.centre(selector);
+        self.eval(
+            "(() => { const at = performance.now(); performance.now = () => at; \
+             window.wsjtRustTestTaps = 0; \
+             window.wsjtRustTestTap = () => { window.wsjtRustTestTaps += 1; }; \
+             window.addEventListener('click', window.wsjtRustTestTap, true); })()",
+        );
         for _ in 0..2 {
             self.touch("touchStart", x, y);
             self.touch("touchEnd", x, y);
         }
+        self.wait("window.wsjtRustTestTaps === 2", "the click of each tap");
         self.settle();
+        self.eval(
+            "window.removeEventListener('click', window.wsjtRustTestTap, true); \
+             delete performance.now",
+        );
     }
 
     /// A turn of the wheel over the element: up is negative.

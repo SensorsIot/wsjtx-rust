@@ -182,8 +182,8 @@ pub(crate) fn status(code: &str) -> u16 {
 pub(crate) fn message(code: &str) -> &'static str {
     match code {
         FORBIDDEN_ORIGIN => {
-            "The request came from another address than the shack's; open the shack at its own \
-             address."
+            "The request came from another address than the server's; open the page at the \
+             server's own address."
         }
         INVALID_JSON => "The message is not JSON.",
         INVALID_REQUEST => {
@@ -192,13 +192,13 @@ pub(crate) fn message(code: &str) -> &'static str {
         NOT_FOUND => {
             "There is nothing under this name now; look at what is shown and choose again."
         }
-        REQUEST_TOO_LARGE => "The request is larger than the shack takes; give less at once.",
+        REQUEST_TOO_LARGE => "The request is larger than the server takes; give less at once.",
         UNKNOWN_COMMAND => "The socket does not know this type of message.",
         UNSUPPORTED_MEDIA_TYPE => {
             "The request is not given as JSON; give it as application/json without a coding."
         }
         UNSUPPORTED_VERSION => {
-            "The request is of another version than the shack's; load the page again."
+            "The request is of another version than the server's; load the page again."
         }
         BUSY => "Another log file is being uploaded; wait until it has ended and try again.",
         OUT_OF_RANGE => "The file is empty; choose a file with QSOs in it.",

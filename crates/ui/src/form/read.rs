@@ -6,7 +6,7 @@ use crate::neighbours::{SetLogFields, SetOperatingMode, SetOperatingStrategy, Se
 use crate::port::{
     EmergencyHaltRequest, RankedMessageRef, SetAuto, ShackCloseAnswer, StationChosen,
 };
-use wsjt_rust_qso::{HaltQSO, SetTxOffset, StartCQ};
+use wsjt_rust_qso::{HaltQSO, MoveToFreeSlot, SetTxOffset, StartCQ};
 use wsjt_rust_radiocontroller::{ChooseBand, SetTxLevel, SetTxPower, SliceLostAnswer};
 use wsjt_rust_ranking::{ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand};
 use wsjt_rust_receive::SetRxOffset;
@@ -309,6 +309,10 @@ pub(super) fn station_act(
             StationAct::SetTxOffset(SetTxOffset {
                 frequency_hz: body.with("frequency", hz)?,
             })
+        }
+        StationActName::MoveToFreeSlot => {
+            none(given)?;
+            StationAct::MoveToFreeSlot(MoveToFreeSlot)
         }
         StationActName::HaltQso => {
             none(given)?;
