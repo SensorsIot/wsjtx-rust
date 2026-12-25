@@ -1110,9 +1110,19 @@ package WsjtRustUIRequirements {
              settings for each change.
              Settings on the bar opens the drawer over the screen; the stations keep running and
              Emergency halt stays on screen; its close control or a click outside closes it.
-             Over a new socket and a new start of the shack ('CL-003-04', 'CL-005-09') an open
-             drawer stays open, and a typed change not yet given stays in its field, to be given
-             once the operator has finished it.
+             An open drawer stays open while the shack closes (shackLifePort::shackClosing), over a
+             new socket and over a new start of the shack ('CL-003-04', 'CL-005-09').
+             From shackClosing true until the ShackUI is given it as false, also while the socket
+             is lost in between, every control of the drawer that changes, imports or exports
+             something is disabled and gives nothing, and its help says why ('CL-010-31'); the
+             Emergency halt, the way to the sections and the close control stay usable. Once
+             shackClosing is given as false, every control can be used again, except one that
+             another rule disables (the audio drive while levelMode is automatic, the import while
+             one runs).
+             Every typed change of the drawer not yet given stays in its field through all of this,
+             whether or not the field has the focus: neither the closing nor a loss of the focus
+             meanwhile nor the new start gives it. After the new start the operator finishes the
+             change, also without typing anything more, and only then is it given.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1253,10 +1263,14 @@ package WsjtRustUIRequirements {
             }
             enum typedNotGiven;
             enum typedOverNewStart {
-                doc /* The callsign is given, and while the operator types his grid locator the
-                       socket is lost and a new one opens after the new start of the shack: the
-                       drawer is still open, the typed text stands in its field, and once finished
-                       it gives one SaveShack of the grid locator; its run: section shack. */
+                doc /* In this order: the callsign is given, and the operator begins to type his
+                       grid locator; shackClosing turns true: the typed text stands in its field,
+                       that field and another one are disabled, and nothing is given; the socket is
+                       lost, and a new one opens after the new start with shackClosing false: the
+                       drawer is still open, and the typed text still stands in its field; finished
+                       without more typing, it gives exactly one SaveShack, of the grid locator;
+                       another field can be changed, and its change is given; its run: section
+                       shack. */
             }
             enum notAFrequency { doc /* its run: section radio */ }
             enum powerZeroTyped {
@@ -1295,7 +1309,8 @@ package WsjtRustUIRequirements {
             ref :> shackUI.transmitterStatusPort.setTxLevel;
             ref :> shackUI.transmitterStatusPort.setTxPower;
             ref :> shackUI.transmitterStatusPort.txLevels;
-            ref :> shackUI.transmitterStatusPort.txPowers; }
+            ref :> shackUI.transmitterStatusPort.txPowers;
+            ref :> shackUI.shackLifePort.shackClosing; }
         in levelMode : LevelModeShown default LevelModeShown::automatic {
             ref :> shackUI.transmitterStatusPort.levelMode; }
         in logFile : LogFileUse default LogFileUse::'none' { ref :> shackUI.logFilePort; }
