@@ -4,6 +4,8 @@ use wsjt_rust_bandpicture::{QSOExchange, QSOExchangeKind};
 use wsjt_rust_receive::{pack_text, HashedCallsignTable, MessageFamily};
 use wsjt_rust_settings::Activity;
 
+use crate::port::StartRefusal;
+
 #[cfg(test)]
 mod tests;
 
@@ -122,6 +124,45 @@ pub fn qso_exchange_sendable(activity: Activity, qso_exchange: Option<&str>) -> 
         with_thanks: false,
     };
     with_station(&own, STAND_IN_CALLSIGN, &basis).is_some()
+}
+
+/// Whether the shack's callsign and grid locator, each long enough for a message, are also what the
+/// messages of `activity` need of them, whatever the other station.
+pub fn own_usable(activity: Activity, own: &Own) -> bool {
+    activity != Activity::EuVhf
+        || (own.grid_locator.len() == EU_VHF_LOCATOR_CHARACTERS
+            && own.callsign.len() <= EU_VHF_LONGEST_CALLSIGN)
+}
+
+/// Why messages of this basis cannot be made, where `own_usable` holds ('CL-111-02').
+pub fn why_not_made(basis: &Basis) -> StartRefusal {
+    if !qso_exchange_sendable(basis.activity, basis.qso_exchange.as_deref()) {
+        return StartRefusal::NoQsoExchange;
+    }
+    let highest_serial = match basis.activity {
+        Activity::EuVhf => Some(EU_VHF_HIGHEST_SERIAL),
+        Activity::Rtty if written_exchange(basis).is_some_and(|text| is_serial_word(&text)) => {
+            Some(RTTY_HIGHEST_SERIAL)
+        }
+        _ => None,
+    };
+    if highest_serial.is_some_and(|highest| basis.contest_serial > highest) {
+        StartRefusal::ContestSerialTooHigh
+    } else {
+        StartRefusal::CallsignsNotSendable
+    }
+}
+
+/// The station's qsoExchange as a message writes it: in capitals with one space.
+fn written_exchange(basis: &Basis) -> Option<String> {
+    let words = basis.qso_exchange.as_deref()?.to_ascii_uppercase();
+    let words: Vec<&str> = words.split_whitespace().collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+/// Whether a qsoExchange under rtty stands for the contest serial.
+fn is_serial_word(written: &str) -> bool {
+    matches!(written, "DX" | "#")
 }
 
 /// A signal report as a message writes it.
@@ -281,11 +322,6 @@ fn exchange(own: &Own, basis: &Basis) -> Option<Sent> {
         is_contest_serial,
     };
     let strength = ((basis.report_db + 36) / 6).clamp(2, 9);
-    let written = || {
-        let words = basis.qso_exchange.as_deref()?.to_ascii_uppercase();
-        let words: Vec<&str> = words.split_whitespace().collect();
-        (!words.is_empty()).then(|| words.join(" "))
-    };
     Some(match basis.activity {
         Activity::None | Activity::Hound => Sent {
             exchange: QSOExchange {
@@ -298,10 +334,15 @@ fn exchange(own: &Own, basis: &Basis) -> Option<Sent> {
         Activity::NaVhf | Activity::WwDigi | Activity::ArrlDigi => {
             sent(QSOExchangeKind::Grid, own.grid().to_string(), None, false)
         }
-        Activity::FieldDay => sent(QSOExchangeKind::StateOrProvince, written()?, None, false),
+        Activity::FieldDay => sent(
+            QSOExchangeKind::StateOrProvince,
+            written_exchange(basis)?,
+            None,
+            false,
+        ),
         Activity::Rtty => {
-            let written = written()?;
-            let (serial, is_contest_serial) = if written == "DX" || written == "#" {
+            let written = written_exchange(basis)?;
+            let (serial, is_contest_serial) = if is_serial_word(&written) {
                 (Some(basis.contest_serial), true)
             } else if written.len() == 4 && written.bytes().all(|c| c.is_ascii_digit()) {
                 (written.parse().ok(), false)

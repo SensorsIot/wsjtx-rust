@@ -13,7 +13,8 @@ use crate::limits::tu_window;
 use crate::messages::{self, Basis, Own, Text, Tx4Form};
 use crate::port::{
     CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, MoveToFreeSlot, NoFreeSlot,
-    QSOEnded, RepetitionCount, SetTxOffset, StartCQ, TransmissionStarted,
+    QSOEnded, RepetitionCount, SetTxOffset, StartCQ, StartRefusal, StartRefused,
+    TransmissionStarted,
 };
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
 use crate::record::{allows_callsign, band, completed_qso, Completion};
@@ -142,36 +143,29 @@ impl QSO {
         self.publish();
     }
 
-    /// StartPort::callStation.
-    pub fn call_station(&mut self, call_station: CallStation) {
+    /// StartPort::callStation; gives its startRefused where it begins nothing, which leaves
+    /// everything as it is ('CL-111-02').
+    pub fn call_station(&mut self, call_station: CallStation) -> Option<StartRefused> {
         self.take_activity();
-        let is_free = self
+        let is_with_station = self
             .active
             .as_ref()
-            .map_or(true, |active| active.other.is_none());
-        if is_free && self.seams.receive.slice_live() {
-            // A start that is not possible leaves everything as it is.
-            let _ = self.start_with(&call_station.received_message);
+            .is_some_and(|active| active.other.is_some());
+        if is_with_station {
+            return None;
         }
+        let begun = self.start_with(&call_station.received_message);
+        begun.err().map(|reason| StartRefused { reason })
     }
 
-    /// StartPort::startCQ.
-    pub fn start_cq(&mut self, _start_cq: StartCQ) {
+    /// StartPort::startCQ; gives its startRefused where it begins nothing ('CL-111-02'), and none
+    /// where the QSO is active already.
+    pub fn start_cq(&mut self, _start_cq: StartCQ) -> Option<StartRefused> {
         self.take_activity();
-        if self.active.is_some() || !self.seams.receive.slice_live() {
-            return;
+        if self.active.is_some() {
+            return None;
         }
-        let Some(own) = self.own() else {
-            return;
-        };
-        let basis = self.basis_of_start(0, false);
-        let Some(cq) = messages::cq(&own, &basis) else {
-            return;
-        };
-        let now_ms = self.now_ms();
-        self.active = Some(Active::new(Step::Calling, own, basis, vec![cq], now_ms));
-        self.last_message = None;
-        self.publish();
+        self.begin_cq().err().map(|reason| StartRefused { reason })
     }
 
     /// StartPort::haltQSO, HaltQSOPort::haltQSO and the station's own HaltQSO.
@@ -356,6 +350,13 @@ impl QSO {
             .is_some_and(|active| active.halted_by == Some(SendingLimit::Repetition))
     }
 
+    /// QSO::houndLimitReached.
+    pub fn hound_limit_reached(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|active| active.halted_by == Some(SendingLimit::Hound))
+    }
+
     /// QSO::busyWith.
     pub fn busy_with(&self) -> Option<&str> {
         self.active.as_ref()?.busy_with.as_deref()
@@ -417,19 +418,46 @@ impl QSO {
 
 // The starts.
 impl QSO {
-    /// Starts the QSO with the station of a received message, in place of a CQ where one runs; None
-    /// where it cannot.
-    fn start_with(&mut self, message: &DecodedMessage) -> Option<()> {
-        let own = self.own()?;
-        let reading = Reading::of(message).filter(|reading| !reading.multi_message)?;
-        let callsign = reading.from.callsign()?;
-        if callsign == own.callsign || !allows_callsign(callsign) {
-            return None;
+    /// The shack's side of the messages of a start, else what refuses every start.
+    fn own_of_start(&self) -> Result<Own, StartRefusal> {
+        if !self.seams.receive.slice_live() {
+            return Err(StartRefusal::SliceNotLive);
         }
+        self.own()
+            .filter(|own| messages::own_usable(self.activity, own))
+            .ok_or(StartRefusal::CallsignOrGridUnusable)
+    }
+
+    /// Starts calling CQ.
+    fn begin_cq(&mut self) -> Result<(), StartRefusal> {
+        let own = self.own_of_start()?;
+        if self.activity == Activity::Hound {
+            return Err(StartRefusal::HoundCallsNoCq);
+        }
+        let basis = self.basis_of_start(0, false);
+        let cq = messages::cq(&own, &basis).ok_or_else(|| messages::why_not_made(&basis))?;
+        let now_ms = self.now_ms();
+        self.active = Some(Active::new(Step::Calling, own, basis, vec![cq], now_ms));
+        self.last_message = None;
+        self.publish();
+        Ok(())
+    }
+
+    /// Starts the QSO with the station of a received message, in place of a CQ where one runs.
+    fn start_with(&mut self, message: &DecodedMessage) -> Result<(), StartRefusal> {
+        let own = self.own_of_start()?;
+        let reading = Reading::of(message)
+            .filter(|reading| !reading.multi_message)
+            .ok_or(StartRefusal::StationNotCallable)?;
+        let callsign = reading
+            .from
+            .callsign()
+            .filter(|callsign| *callsign != own.callsign && allows_callsign(callsign))
+            .ok_or(StartRefusal::StationNotCallable)?;
         let is_hound = self.activity == Activity::Hound;
         let parity = self.parity_of(message.period_start_ms);
         if is_hound && (parity == PeriodParity::Odd || is_of_a_hound(&reading)) {
-            return None;
+            return Err(StartRefusal::StationNotCallable);
         }
         let said = reading.said_to(&own.callsign);
         let step = Step::of_start(self.activity, said);
@@ -437,7 +465,8 @@ impl QSO {
         let alike = said.and_then(|_| self.alike_now(callsign, &own.callsign));
         let mut basis = self.basis_of_start(message.snr_db, true);
         self.keep_serial_sent(&mut basis, alike.as_ref(), now_ms);
-        let texts = messages::with_station(&own, callsign, &basis)?;
+        let texts = messages::with_station(&own, callsign, &basis)
+            .ok_or_else(|| messages::why_not_made(&basis))?;
 
         let mut active = Active::new(step, own, basis, texts, now_ms);
         let his_signals_hz = self.signals_of(callsign, message);
@@ -474,7 +503,7 @@ impl QSO {
             self.take_tx_offset_clear_of(&his_signals_hz, said.is_some());
         }
         self.publish();
-        Some(())
+        Ok(())
     }
 
     /// The signals of a station in the period of a message of his: the frequencies of his messages

@@ -5,9 +5,10 @@ use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
 use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
-use wsjt_rust_manualselector::{NotForStation, WaitingStart};
+use wsjt_rust_manualselector::{HeldStartRefused, NotForStation, WaitingStart};
 use wsjt_rust_qso::{
-    FoxCheckResult, FoxVerificationResult, Message, NoFreeSlot, RepetitionCount, TxChoice,
+    FoxCheckResult, FoxVerificationResult, Message, NoFreeSlot, RepetitionCount, StartRefusal,
+    StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
@@ -367,6 +368,19 @@ item!(RepetitionCount {
     limit
 });
 item!(WaitingStart { other_callsign });
+item!(HeldStartRefused {
+    other_callsign,
+    reason
+});
+choice!(StartRefusal {
+    SliceNotLive,
+    CallsignOrGridUnusable,
+    HoundCallsNoCq,
+    StationNotCallable,
+    NoQsoExchange,
+    ContestSerialTooHigh,
+    CallsignsNotSendable,
+});
 item!(OperatorAlertEntry {
     id,
     period_start_ms,
@@ -887,6 +901,7 @@ choice!(RankingRefusalReason {
 });
 item!(NotForStation {});
 item!(NoFreeSlot {});
+item!(StartRefused { reason });
 item!(OperatingModeRefused { what_runs });
 item!(StrategySelectionRefused { what_runs });
 item!(LogAgainAnswer { given });

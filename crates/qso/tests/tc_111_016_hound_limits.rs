@@ -21,15 +21,18 @@ fn calling() -> Bench {
 fn halts_after(b: &mut Bench, from: i64, limit_ms: i64, state: State) {
     b.to(from + limit_ms - 1);
     assert!(b.text().is_some(), "1 ms before the limit");
+    assert!(!b.hound_limit_reached(), "1 ms before the limit");
     b.to(from + limit_ms);
     assert_halted_by_the_hound(b, state);
 }
 
-/// A Hound's limit has halted the sending in this state; the repetition limit is not reached.
+/// A Hound's limit has halted the sending in this state, and the controls are given that; the
+/// repetition limit is not reached.
 #[track_caller]
 fn assert_halted_by_the_hound(b: &Bench, state: State) {
     assert_eq!(b.text(), None);
     assert_eq!(b.count(), None);
+    assert!(b.hound_limit_reached());
     assert!(!b.limit_reached());
     assert!(b.active());
     assert_eq!(b.step(), state.step());
@@ -77,6 +80,7 @@ fn tx3_halts_at_the_reply_limit_which_each_report_starts_again() {
     halts_after(&mut b, counted, limit, State::RogerSignalReport);
     b.hear(to_me("-10"));
     assert!(b.text().is_some(), "a report after the limit");
+    assert!(!b.hound_limit_reached(), "a report after the limit");
     let counted = b.now();
     halts_after(&mut b, counted, limit, State::RogerSignalReport);
 }
@@ -135,8 +139,10 @@ fn a_new_qso_runs_a_calling_limit_of_its_own() {
     let start = b.now();
     halts_after(&mut b, start, CALLING_MS, State::Replying);
     b.halt();
+    assert!(!b.hound_limit_reached(), "the QSO ended");
     b.call(his_cq());
     assert!(b.text().is_some(), "a start after the limit");
+    assert!(!b.hound_limit_reached(), "a start after the limit");
 }
 
 // Factor: trigger=repetitionLimit
@@ -158,6 +164,7 @@ fn at_the_repetition_limit_of_tx3_the_hound_waits_in_replying_for_the_next_repor
     b.to(b.now() + MINUTE_MS);
     assert_eq!(b.text(), None, "no Tx1 either");
     assert!(b.limit_reached());
+    assert!(!b.hound_limit_reached(), "not the Hound's limit");
     b.hear(to_me("-12"));
     assert_eq!(b.count(), Some((0, 2)), "a new count");
     assert!(!b.limit_reached());
@@ -191,9 +198,26 @@ fn a_calling_limit_that_passes_after_the_repetition_limit_leaves_it_reached() {
         assert!(b.limit_reached(), "{text}");
         b.to(started + CALLING_MS + MINUTE_MS);
         assert!(b.limit_reached(), "{text}: after the calling limit");
+        assert!(!b.hound_limit_reached(), "{text}: the first is the cause");
         assert_eq!((b.text(), b.step()), (None, State::Replying.step()));
         assert!(b.active());
     }
+}
+
+// Factor: trigger=houndAfterStart; the sending halted by the repetition limit before, from the requirement
+// Proves: TC-111-016-N
+#[test]
+fn a_hound_that_comes_into_force_after_the_repetition_limit_reaches_no_limit_of_its_own() {
+    let mut b = Bench::in_state_with(State::Replying, |s| {
+        s.settings.push(SettingChange::RepetitionLimit(1));
+    });
+    b.transmit();
+    assert!(b.limit_reached());
+    b.set_activity(Activity::Hound);
+    b.to(b.now() + CALLING_MS + MINUTE_MS);
+    assert_eq!(b.text(), None);
+    assert!(b.limit_reached(), "the limit that halted first");
+    assert!(!b.hound_limit_reached());
 }
 
 // Factor: trigger=houndAfterStart
@@ -219,4 +243,21 @@ fn a_report_after_the_calling_limit_goes_on_with_tx3() {
     assert_eq!(b.step(), State::RogerSignalReport.step());
     assert_eq!(b.count(), Some((0, b.repetition_limit())));
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    assert!(!b.hound_limit_reached(), "a message to send again");
+}
+
+// Factor: trigger=houndEndsAfterLimit
+// Proves: TC-111-016-P
+#[test]
+fn a_sending_a_limit_of_the_hound_halted_stays_halted_by_it_when_the_hound_ends() {
+    let mut b = calling();
+    b.to(b.now() + CALLING_MS);
+    assert_halted_by_the_hound(&b, State::Replying);
+    b.set_activity(Activity::None);
+    b.to(b.now() + MINUTE_MS);
+    assert_eq!(b.text(), None);
+    assert!(b.hound_limit_reached());
+    b.halt();
+    assert!(!b.active());
+    assert!(!b.hound_limit_reached(), "the QSO ended");
 }

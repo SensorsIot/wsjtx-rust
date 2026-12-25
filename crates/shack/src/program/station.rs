@@ -19,7 +19,7 @@ use wsjt_rust_auto::{Auto, AutoSeams};
 use wsjt_rust_bandpicture::{
     BandPicture, BandPictureSeams, BuiltInRoots, NameResolutionSeam, PSKSpotLink,
 };
-use wsjt_rust_manualselector::{ManualSelector, ManualSelectorSeams, NotForStation, StationChosen};
+use wsjt_rust_manualselector::{ManualSelector, ManualSelectorSeams, StationChosen};
 use wsjt_rust_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, QSO};
 use wsjt_rust_radiocontroller::{HaltCause, SliceAudioValues};
 use wsjt_rust_ranking::{Ranking, RankingRefused, RankingSeams};
@@ -217,7 +217,8 @@ struct Context {
     qso: RefCell<Option<QSO>>,
     band_picture: RefCell<Option<BandPicture>>,
     ranking: RefCell<Option<Ranking>>,
-    not_for_station: RefCell<Option<NotForStation>>,
+    /// What the manual selector answered the operator's choice with, until the act is answered.
+    choice_answer: RefCell<Option<AnswerItem>>,
     steps: RefCell<VecDeque<Step>>,
     set_by_qso: RefCell<Vec<SetByQso>>,
     leaving: RefCell<Vec<Leaving>>,
@@ -352,7 +353,7 @@ impl StationThread {
             qso: RefCell::default(),
             band_picture: RefCell::default(),
             ranking: RefCell::default(),
-            not_for_station: RefCell::default(),
+            choice_answer: RefCell::default(),
             steps: RefCell::default(),
             set_by_qso: RefCell::default(),
             leaving: RefCell::default(),
@@ -1016,7 +1017,7 @@ impl StationThread {
             StationAct::EmergencyHaltRequest(_) => None,
             StationAct::StartCq(start_cq) => {
                 self.at_manual_selector(|manual_selector| manual_selector.start_cq(start_cq));
-                None
+                self.ctx.choice_answer.take()
             }
             StationAct::SetAuto(set_auto) => {
                 self.at_own(|own| own.set_auto(set_auto));
@@ -1080,10 +1081,8 @@ impl StationThread {
             cq_directive_confirmed: chosen.cq_directive_confirmed,
         };
         self.at_manual_selector(|manual_selector| manual_selector.station_chosen(station_chosen));
-        match self.ctx.not_for_station.take() {
-            Some(refused) => {
-                ActAnswer::Item(Box::new(AnswerItem::NotForStation(Box::new(refused))))
-            }
+        match self.ctx.choice_answer.take() {
+            Some(item) => ActAnswer::Item(Box::new(item)),
             None => ActAnswer::Given,
         }
     }
@@ -1212,6 +1211,7 @@ impl StationThread {
                 UiValue::BusyWith(qso.busy_with().map(str::to_owned)),
                 UiValue::RepetitionCount(qso.repetition_count()),
                 UiValue::RepetitionLimitReached(qso.repetition_limit_reached()),
+                UiValue::HoundLimitReached(qso.hound_limit_reached()),
                 UiValue::HoundVerified(qso.hound_verified()),
                 UiValue::FoxVerificationResult(qso.fox_verification_result().to_vec()),
             ]);
@@ -1230,7 +1230,7 @@ impl StationThread {
             let mut heard_by = band_picture.heard_by();
             heard_by.sort_unstable();
             values.extend([
-                UiValue::HeardByCount(heard_by.len()),
+                UiValue::HeardByCount(band_picture.psk_spots_in_use().then_some(heard_by.len())),
                 UiValue::HeardBy(heard_by),
                 UiValue::OtherStationHearing(band_picture.other_station_hearing()),
                 UiValue::FeedCondition(band_picture.feed_condition()),
@@ -1248,12 +1248,21 @@ impl StationThread {
             Selector::Auto(auto) => Some(&**auto),
             Selector::Manual(_) | Selector::None => None,
         };
-        let waiting_start = match &self.selector {
-            Selector::Manual(manual_selector) => manual_selector.waiting_start().cloned(),
+        let manual_selector = match &self.selector {
+            Selector::Manual(manual_selector) => Some(manual_selector),
             Selector::Auto(_) | Selector::None => None,
         };
         values.extend([
-            UiValue::WaitingStart(waiting_start),
+            UiValue::WaitingStart(
+                manual_selector
+                    .and_then(ManualSelector::waiting_start)
+                    .cloned(),
+            ),
+            UiValue::HeldStartRefused(
+                manual_selector
+                    .and_then(ManualSelector::held_start_refused)
+                    .cloned(),
+            ),
             UiValue::WaitReason(auto.and_then(Auto::wait_reason)),
             UiValue::Left(auto.and_then(Auto::left).cloned()),
             UiValue::RetryPauses(auto.map_or_else(Vec::new, |auto| auto.retry_pauses().to_vec())),
@@ -1270,6 +1279,7 @@ fn new_manual_selector(ctx: &Rc<Context>) -> ManualSelector {
         qso: Ends::of(ctx),
         manual_choice: Ends::of(ctx),
         rx_frequency_choice: Ends::of(ctx),
+        manual_cq: Ends::of(ctx),
     })
 }
 

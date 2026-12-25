@@ -42,7 +42,7 @@ pub use part::{QSOSeams, QSO};
 pub use port::{
     CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
     FoxVerificationResult, HaltQSO, Message, MoveToFreeSlot, NoFreeSlot, QSOEnded, RepetitionCount,
-    SetTxOffset, StartCQ, TransmissionStarted,
+    SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionStarted,
 };
 pub use seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,

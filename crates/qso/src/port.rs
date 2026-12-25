@@ -13,6 +13,32 @@ pub struct CallStation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StartCQ;
 
+/// WsjtRustQSO::StartRefused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StartRefused {
+    /// reason.
+    pub reason: StartRefusal,
+}
+
+/// WsjtRustQSO::StartRefusal; 'CL-111-02' says when each applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StartRefusal {
+    /// sliceNotLive.
+    SliceNotLive,
+    /// callsignOrGridUnusable.
+    CallsignOrGridUnusable,
+    /// houndCallsNoCQ.
+    HoundCallsNoCq,
+    /// stationNotCallable.
+    StationNotCallable,
+    /// noQSOExchange.
+    NoQsoExchange,
+    /// contestSerialTooHigh.
+    ContestSerialTooHigh,
+    /// callsignsNotSendable.
+    CallsignsNotSendable,
+}
+
 /// WsjtRustQSO::HaltQSO.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltQSO;
