@@ -1619,13 +1619,12 @@ package WsjtRustUIRequirements {
         doc /* The ShackUI MUST ask the operator for the radio while none is named and none is
              found, warn while the radio found is another than the one named, and ask him whether
              to open a new slice for each slice of the shack lost from outside it.
-             When radioControllerPort::noRadio turns true, or is true when the page first shows its
-             values after its load, and so not before the first search for the radio has ended, the
-             ShackUI opens Settings at the tab radio. At no other moment does noRadio open it, a
-             new socket without a load among them: once the operator has closed Settings, it stays
-             closed while noRadio is still true.
-             Where Settings is open already when noRadio turns true, neither the tab nor the focus
-             moves, since the operator may be typing.
+             When radioControllerPort::noRadio comes as true, and so not before the first search for
+             the radio has ended, and the last value the page had was false or it had none, the
+             ShackUI opens Settings at the tab radio, also when it comes with a new socket's
+             opening ('CL-003-04'); where Settings is open already, neither the tab nor the focus
+             moves, since the operator may be typing. At no other moment does noRadio open it: once
+             the operator has closed Settings, it stays closed while noRadio is still true.
              While Settings is open and noRadio is true, Settings shows 'Choose the radio' above
              the content of whichever tab is shown; the line goes when noRadio turns false.
              The radio is chosen from the list of radios, Hamlib's rigs and the FlexRadio models,
@@ -1657,6 +1656,10 @@ package WsjtRustUIRequirements {
                        'Choose the radio' shows above the tab's content, and the tab, the focus and
                        the text stay. */
             }
+            enum noneFoundOverLoss {
+                doc /* Settings is closed, and noRadio is false when the socket is lost and true in
+                       the new opening: Settings opens at the tab radio. */
+            }
         }
         enum def SliceLost {
             enum 'none'; enum answeredYes; enum answeredNo; enum two; enum answeredOnOtherPage;
@@ -1677,9 +1680,10 @@ package WsjtRustUIRequirements {
              the question for new settings over the screen on every open page.
              While it is open the question reads 'No settings found in <directory>. Create new
              settings?', with two answers, 'Create new settings' and 'Use another directory'.
-             'Create new settings' gives the settings one CreateSettings. When it is taken,
-             Settings opens at the tab shack on the page that gave it, so that the operator
-             enters his callsign, his grid locator, his radio and the output power of his bands.
+             'Create new settings' gives the settings one CreateSettings. Once its answer says that
+             it is taken and settingsQuestion is none, Settings opens at the tab shack on the page
+             that gave it, so that the operator enters his callsign, his grid locator, his radio
+             and the output power of his bands.
              'Use another directory' shows a field for the path and its confirmation, which gives
              one SaveShack of settingsDirectory with the revision; unlike in the field of a setting
              in Settings (CL-227-01), neither Enter in this field nor leaving it gives anything. An
@@ -1700,9 +1704,9 @@ package WsjtRustUIRequirements {
              build ('CL-051-02'), but a path typed in it and not yet given does, as a typed change
              of the settings, and the closing's question over it does, as a confirmation.
              Nothing else of the page takes an act meanwhile. What was typed or edited in Settings
-             and not given (CL-227-01) is dropped when the question shows, and is given neither
-             then nor after the answer, since it belonged to settings that are gone; Settings
-             itself stays open behind the question. While the shack closes
+             (CL-227-01) or in a station's Settings (CL-227-02) and not given is dropped when the
+             question shows, and is given neither then nor after the answer, since it belonged to
+             settings that are gone; either stays open behind the question. While the shack closes
              (shackLifePort::shackClosing) the question does not show. */
         @CoderChoice { what = "the confirmation of the path reads 'Use this directory'"; }
         @CoderChoice {
@@ -1733,8 +1737,8 @@ package WsjtRustUIRequirements {
         }
         enum def QuestionCourse {
             enum created {
-                doc /* One CreateSettings; once the value goes to none, the question goes and
-                       Settings opens at the tab shack. */
+                doc /* One CreateSettings; the question goes once settingsQuestion is none, and
+                       Settings opens at the tab shack once the answer says too that it is taken. */
             }
             enum createFails { doc /* The failure shows in the question, which stays. */ }
             enum directoryGiven {
@@ -1759,8 +1763,8 @@ package WsjtRustUIRequirements {
                 doc /* The page loads itself again, and the question shows after it. */
             }
             enum newBuildWhileTyped {
-                doc /* A path is typed and not given: the page loads itself only once it is given.
-                       */
+                doc /* A path is typed and not given: the page loads itself only once it is given or
+                       dropped. */
             }
             enum settingsTypedBefore {
                 doc /* A text is typed in the tab shack of Settings and not given when the page's
