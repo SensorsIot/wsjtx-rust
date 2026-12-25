@@ -131,7 +131,6 @@ package WsjtRustShack {
         }
         bind settings.selectedStrategies = stations.selectedStrategy;
         bind stations.operatingStrategies = settings.operatingStrategies;
-        bind shackLog.autoOnAtStations = stations.autoOn;
         connection sliceAudio connect [1] radioController.sliceTwins.sliceAudioPort
             to [1] stations.receive.sliceAudioPort {
             doc /* A slice twin gives its station's receive the slice audio, whether the slice is

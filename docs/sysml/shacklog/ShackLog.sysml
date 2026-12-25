@@ -67,10 +67,6 @@ package WsjtRustShackLog {
                    The shack log owns it and keeps it from one run to the next with its
                    records. */
         }
-        attribute autoOnAtStations : Boolean[0..6] {
-            doc /* Whether Auto is on, of each station ('CL-010-18'). The stations own it; the
-                   shack binds the shack log to it. */
-        }
         attribute udpConditions : UDPTargetCondition[0..*] {
             doc /* Each UDPTarget whose link cannot be opened or whose last datagram could not be
                    sent ('CL-040-01'); empty while there is none. The shack log owns it; each

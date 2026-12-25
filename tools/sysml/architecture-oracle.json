@@ -12,7 +12,6 @@
       ["settings.slicesOffered", "radioController.slicesOffered"],
       ["settings.tuneOnAtStations", "stations.transmit.tuneOn"],
       ["shackLifePort.shackClosing", "shackClosing"],
-      ["shackLog.autoOnAtStations", "stations.autoOn"],
       ["shackLog.shackInService", "shackInService"],
       ["stations.operatingStrategies", "settings.operatingStrategies"]
     ],
