@@ -125,6 +125,21 @@ fn settings_failed(reason: SettingsFailure) -> (&'static str, &'static str) {
             "invalidCountryFile",
             "The file that came is no country file, and the one in use stays. Try again later.",
         ),
+        SettingsFailure::SettingsNotCreated => (
+            "settingsNotCreated",
+            "There are no settings yet, so nothing can be saved. Create new settings, or start the \
+             server again if another directory is named.",
+        ),
+        SettingsFailure::SettingsFound => (
+            "settingsFound",
+            "The directory holds settings by now, so no new ones were written. Stop the server \
+             and start it again to use them.",
+        ),
+        SettingsFailure::DirectoryNotFound => (
+            "directoryNotFound",
+            "The directory does not exist or cannot be read, so it was not taken. Check the path, \
+             or make the directory first.",
+        ),
     }
 }
 

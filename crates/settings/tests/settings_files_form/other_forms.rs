@@ -114,7 +114,10 @@ impl Set {
     fn change(&self, bench: &mut Bench, file: &str, n: i64) -> SettingsAnswer {
         let part = match file {
             SMALL_FILE => {
+                // It is there: a small file that cannot be used leaves the dataDirectory without
+                // settings, and then a directory that is not there fails the change ('CL-005-24').
                 let other = self.folder.join(&format!("other-{n}"));
+                fs::create_dir_all(&other).unwrap();
                 return bench.save(vec![to_directory(&other)]);
             }
             AUDIO_LAST_NAMES => return bench.list(vec![output("out-1", &format!("Boxen {n}"))]),

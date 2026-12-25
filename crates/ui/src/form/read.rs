@@ -11,7 +11,7 @@ use wsjt_rust_radiocontroller::{ChooseBand, SetAudioDrive, SetTxPower, SliceLost
 use wsjt_rust_ranking::{ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand};
 use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::{
-    CreateEntry, DeleteEntry, DisplaySettingChange, FaultyField, FromJson, Json,
+    CreateEntry, CreateSettings, DeleteEntry, DisplaySettingChange, FaultyField, FromJson, Json,
     ListAudioEndpoints, ReplaceContestFile, ResetFrequencies, SaveShack, SelectContest,
     SettingChange, SettingsCollection, StationLetter, ToJson, UpdateCountryFile, UpdateEntry,
     UpdateMostWanted, UseShippedContests,
@@ -202,6 +202,10 @@ pub(super) fn shack_act(name: ShackActName, given: Features) -> Read<ShackAct> {
         ShackActName::ListAudioEndpoints => {
             none(given)?;
             ShackAct::ListAudioEndpoints(ListAudioEndpoints)
+        }
+        ShackActName::CreateSettings => {
+            none(given)?;
+            ShackAct::CreateSettings(CreateSettings)
         }
         ShackActName::SaveShack => ShackAct::SaveShack(save_shack(given)?),
         ShackActName::CreateEntry => ShackAct::CreateEntry(Box::new(create_entry(given)?)),

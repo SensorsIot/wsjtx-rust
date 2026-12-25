@@ -62,8 +62,7 @@ fn the_shack_in_another_working_directory() {
         tls: Some(("cert.pem".into(), "key.pem".into())),
         ..Start::in_folder_at(&folder, RadioSetup::Cat)
     };
-    let mut program = TestProgram::start(&start);
-    program.wait_in_service();
+    let mut program = TestProgram::start_new(&start);
     let origin = program.program().origin().expect("the origin");
     assert!(
         origin.starts_with("https://"),
@@ -71,7 +70,6 @@ fn the_shack_in_another_working_directory() {
     );
     let answer = tls::over_tls(&tls::port_of(&origin), &pem).ask(&Request::get("/"));
     assert_eq!(answer.status, 200, "an answer over TLS");
-    program.wait_audio_drives_kept();
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");
     assert!(!program.settings_kept().call_first);
@@ -140,8 +138,7 @@ fn a_shack_whose_folder_logs_cannot_be_created_starts() {
     fs::create_dir(&start.data_directory).expect("the dataDirectory");
     let logs = start.data_directory.join("Logs");
     fs::write(&logs, "a file, no folder").expect("a file in its place");
-    let program = TestProgram::start(&start);
-    program.wait_in_service();
+    let program = TestProgram::start_new(&start);
     page_opened(&program);
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");
@@ -162,8 +159,7 @@ fn a_program_that_stands_in_the_data_directory_takes_nothing_over() {
     fs::create_dir(&start.data_directory).expect("the dataDirectory");
     let log = start.data_directory.join(link_traffic_log::FILE_NAME);
     fs::write(&log, "1 1 1\n").expect("a file of the test");
-    let mut program = TestProgram::start(&start);
-    program.wait_in_service();
+    let mut program = TestProgram::start_new(&start);
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");
     program.close();
