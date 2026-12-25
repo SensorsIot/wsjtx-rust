@@ -218,21 +218,15 @@ export function keepRows(place, members, keyOf, build) {
  * @param {() => string} own the text of its owner's value
  * @param {(text: string) => boolean|void} give false where the field itself refuses the text, which is
  *   then not given
- * @param {boolean} [isAtOnce] after Enter too the field shows the owner's value again at once, also
- *   where it refuses the text
- * @returns {(isDropped?: boolean) => void} shows the owner's value as it is now; a text typed or given
- *   stays, but where it is dropped */
-export function keepField(input, own, give, isAtOnce = false) {
+ * @returns {() => void} shows the owner's value as it is now */
+export function keepField(input, own, give) {
   let last;
-  const show = (isDropped = false) => {
+  const show = () => {
     const text = own();
     // A text given with Enter stays until its owner gives another value or the field is left.
     const isGiven = input.ownerDocument.activeElement === input && input.value !== text && text === last;
-    if (!isDropped && (input.wsjtRustTyped || isGiven)) return;
-    input.wsjtRustTyped = false;
-    // Dropped, it is set also where it seems the same: a number field whose text is no number has the
-    // value "".
-    if (isDropped || input.value !== text) input.value = text;
+    if (input.wsjtRustTyped || isGiven) return;
+    if (input.value !== text) input.value = text;
     last = text;
   };
   input.wsjtRustTyped = false;
@@ -240,12 +234,14 @@ export function keepField(input, own, give, isAtOnce = false) {
     input.wsjtRustTyped = true;
   });
   input.addEventListener("change", () => {
-    const text = input.value.trim();
     input.wsjtRustTyped = false;
-    if (isAtOnce) show(true);
-    if (give(text) === false && !isAtOnce) input.wsjtRustTyped = true;
+    if (give(input.value.trim()) === false) input.wsjtRustTyped = true;
   });
-  input.addEventListener("blur", () => show(true));
+  input.addEventListener("blur", () => {
+    input.wsjtRustTyped = false;
+    last = undefined;
+    show();
+  });
   show();
   return show;
 }

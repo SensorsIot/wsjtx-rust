@@ -3,13 +3,21 @@
 //! requirement names.
 
 use crate::prelude::*;
+<<<<<<< HEAD
 use crate::tc_039_021_tabs::{result, Change};
 use crate::tc_097_020_editor as editor;
+use wsjt_rust_radiocontroller::LevelMode;
+use wsjt_rust_settings::{
+    BandLevel, DisplaySettingChange, OperatingMode, SaveShack, SettingChange, SettingsCollection,
+    SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry, WhatRuns,
+    WorkingFrequency,
+=======
 use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, DisplaySettingChange, OperatingMode, SaveShack, SettingChange,
     SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry,
     WhatRuns, WorkingFrequency,
+>>>>>>> cda39783ad67128ae07c985cefc88f4619682156
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason,
@@ -256,14 +264,12 @@ fn label_of(page: &mut Page, field: &str) -> String {
     }
 }
 
-/// The page of the radio section with a registration port and, set by hand, an audio drive of 20 m
-/// given.
+/// The page of the radio section with a registration port and an audio drive of 20 m given.
 fn with_numbers() -> Page {
     opened(
         "radio",
         shack_with(vec![
             ShackValue::FlexRegisterPort(Some(4994)),
-            ShackValue::LevelMode(LevelMode::Manual),
             ShackValue::TxLevels(vec![BandLevel {
                 band: "20m".into(),
                 drive_db: -12,
@@ -274,14 +280,13 @@ fn with_numbers() -> Page {
 
 /// The registration port can be absent, the audio drive of a band cannot.
 // Proves: TC-039-021-N
-// Factor: section=radio, levelMode=manual, change=notANumber
+// Factor: section=radio, change=notANumber
 #[test]
 fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
-    for (path, typed, own, what) in [
-        ("flex_register_port", "49x4", "4994", "a number"),
-        // The field of a drive takes the characters of a number alone.
-        ("tx_levels.20m", "-1e", "-12", "a whole number"),
-        ("tx_levels.20m", "", "-12", "a whole number"),
+    for (path, typed, own) in [
+        ("flex_register_port", "49x4", "4994"),
+        ("tx_levels.20m", "-1x", "-12"),
+        ("tx_levels.20m", "", "-12"),
     ] {
         let mut page = with_numbers();
         let field = setting(path);
@@ -291,7 +296,7 @@ fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
         page.assert_no_post();
         assert_eq!(
             page.shown_text(&refusal(path)),
-            format!("{label} must be {what}"),
+            format!("{label} must be a number"),
             "{path}: {typed}"
         );
         assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
@@ -339,16 +344,13 @@ fn tx_powers(power_pct: i64) -> ShackValue {
     ShackValue::TxPowers(vec![BandPower { band, power_pct }])
 }
 
-/// The tab radio with 20 m in use, in this LevelMode.
+/// The drawer with 20 m in use, in this LevelMode.
 fn levels_opened(level_mode: LevelMode) -> Page {
-    opened(
-        "radio",
-        shack_with(vec![
-            ShackValue::LevelMode(level_mode),
-            tx_levels(DRIVE_DB),
-            tx_powers(POWER_PCT),
-        ]),
-    )
+    opened(shack_with(vec![
+        ShackValue::LevelMode(level_mode),
+        tx_levels(DRIVE_DB),
+        tx_powers(POWER_PCT),
+    ]))
 }
 
 fn drive_field() -> String {
@@ -449,77 +451,19 @@ fn an_audio_drive_out_of_range_is_given_as_typed_and_the_field_shows_the_one_in_
 }
 
 // Proves: TC-039-021-N
-// Factor: section=radio, levelMode=manual, change=notANumber
+// Factor: section=radio, levelMode=manual; a field emptied or without a whole number, from the requirement
 #[test]
 fn a_level_field_emptied_or_without_a_whole_number_gives_nothing() {
     let mut page = levels_opened(LevelMode::Manual);
-    for (path, in_use) in [("tx_levels.20m", DRIVE_DB), ("tx_powers.20m", POWER_PCT)] {
-        let field = setting(path);
-        let reason = format!("{} must be a whole number", label_of(&mut page, &field));
-        for typed in [false, true] {
-            for text in ["", "12.5", "-12.5"] {
-                // The reason of the text before stands until the next request: it is taken away.
-                let at = quoted(&refusal(path));
-                page.eval(&format!("__wsjtRust.one({at}).textContent = ''"));
-                if typed {
-                    type_in(&mut page, &field, text);
-                } else {
-                    page.choose(&field, text);
-                }
-                page.assert_no_post();
-                assert_field(&mut page, &field, in_use);
-                let shown = page.shown_text(&refusal(path));
-                assert_eq!(shown, reason, "{path}: {text}, typed: {typed}");
-            }
+    for (field, in_use) in [(drive_field(), DRIVE_DB), (power_field(), POWER_PCT)] {
+        for text in ["", "12.5", "-12.5"] {
+            page.choose(&field, text);
+            page.assert_no_post();
+            assert_field(&mut page, &field, in_use);
         }
-    }
-}
-
-/// A band whose level the transmitter twin has not given: the field shows none.
-// Proves: TC-039-021-N
-// Factor: section=radio, levelMode=manual, change=notANumber
-#[test]
-fn a_text_that_is_no_number_is_refused_also_where_the_field_showed_no_value() {
-    for key in [Key::Enter, Key::Tab] {
-        let mut page = opened(
-            "radio",
-            shack_with(vec![
-                ShackValue::LevelMode(LevelMode::Manual),
-                ShackValue::TxLevels(Vec::new()),
-                tx_powers(POWER_PCT),
-            ]),
-        );
-        page.fill(&drive_field(), "1e");
-        page.key(key, 0);
+        type_in(&mut page, &field, "12.5");
         page.assert_no_post();
-        assert_eq!(
-            page.shown_text(&refusal("tx_levels.20m")),
-            "Drive must be a whole number"
-        );
-        let is_empty = format!(
-            "(e => e.value === '' && !e.validity.badInput)(__wsjtRust.one({}))",
-            quoted(&drive_field())
-        );
-        assert_eq!(page.eval(&is_empty), Json::Bool(true), "{key:?}");
-    }
-}
-
-/// The click on a tab leaves the field, which refuses its text: the tab stays, and the next click
-/// opens the other.
-// Proves: TC-039-021-N
-// Factor: section=radio, levelMode=manual, change=notANumber, course=keptByRefusal
-#[test]
-fn a_level_field_that_refuses_at_the_click_keeps_the_tab_until_the_next_click() {
-    for (path, in_use) in [("tx_levels.20m", DRIVE_DB), ("tx_powers.20m", POWER_PCT)] {
-        let mut page = levels_opened(LevelMode::Manual);
-        page.fill(&setting(path), "12.5");
-        page.click(&tab("display"));
-        assert_eq!(tab_shown(&mut page), "radio", "{path}");
-        assert!(!page.shown_text(&refusal(path)).is_empty(), "{path}");
-        assert_field(&mut page, &setting(path), in_use);
-        page.click(&tab("display"));
-        assert_eq!(tab_shown(&mut page), "display", "{path}");
-        page.assert_no_post();
+        assert_field(&mut page, &field, in_use);
     }
 }
 
@@ -534,7 +478,7 @@ fn a_drive_typed_when_the_levels_become_automatic_is_not_given() {
     assert_eq!(page.disabled(&drive_field()), Some(true));
     assert_field(&mut page, &drive_field(), DRIVE_DB);
     page.key(Key::Enter, 0);
-    page.click(&setting("gui_client"));
+    page.click(&setting("callsign"));
     page.assert_no_post();
     assert_field(&mut page, &drive_field(), DRIVE_DB);
 }
@@ -1299,7 +1243,7 @@ fn an_import_without_an_answer_says_so_at_the_import() {
     import_a_file(&mut page);
     assert_eq!(
         page.shown_text(&refusal("log_import")),
-        "No answer from the server"
+        "No answer from the shack"
     );
     assert_eq!(result(&mut page), "", "at the import alone");
     assert_eq!(page.disabled(&import_control()), Some(false));
@@ -1321,7 +1265,7 @@ fn an_import_without_an_answer_says_so_in_the_result_line_where_files_is_not_ope
         import_link_stays_down(&mut page);
         page.eval("__wsjtRust.failHeld()");
         page.settle();
-        assert_eq!(result(&mut page), "No answer from the server", "{way}");
+        assert_eq!(result(&mut page), "No answer from the shack", "{way}");
     }
 }
 

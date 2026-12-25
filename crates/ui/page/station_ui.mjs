@@ -89,10 +89,15 @@ const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
  * @param {(name: string, features: object) => Promise<object>} act
  * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
  * @returns {{show(shown: import("./link.mjs").Shown, shack: import("./link.mjs").Shown,
- *   names: string[]): void, tick(): void, say(text: string): void, stale(stale: boolean): void}}
- *   tick shows the seconds that have passed since the last value ('CL-010-16'), say shows a text in
- *   the result line */
+<<<<<<< HEAD
+ *   names: string[]): void, tick(): void, stale(stale: boolean): void}} tick shows the seconds that
+ *   have passed since the last value ('CL-010-16') */
 export function buildStationUI(place, letter, act, now) {
+=======
+ *   names: string[]): void, say(text: string): void, stale(stale: boolean): void}} say shows a text
+ *   in the result line */
+export function buildStationUI(place, letter, act) {
+>>>>>>> cda39783ad67128ae07c985cefc88f4619682156
   const document = place.ownerDocument;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
   const asking = buildAsking(document, act);
@@ -977,10 +982,13 @@ export function buildStationUI(place, letter, act, now) {
       shack = nextShack;
       showAll(names);
     },
+<<<<<<< HEAD
     tick() {
       if (shown) showTune();
     },
+=======
     say: asking.say,
+>>>>>>> cda39783ad67128ae07c985cefc88f4619682156
     stale(stale) {
       link.isStale = stale;
       setMark(ui, "data-stale", stale);
