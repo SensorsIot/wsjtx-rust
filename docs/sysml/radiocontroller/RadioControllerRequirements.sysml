@@ -1131,7 +1131,9 @@ package WsjtRustRadioControllerRequirements {
              fails ends the check, and no later step is taken:
              1. without a link, also after linkError, one attempt at once: while waiting at
              once, while connecting the attempt in work, and then the first reading of whether
-             the radio transmits or the release in its place (CL-008-09).
+             the radio transmits or the release in its place (CL-008-09). Where that reading fails
+             and the link stays (CL-008-06), the check waits for the reading made anew, and for
+             these readings the step fails only when the link goes missing.
              The step fails too while the radio cannot be keyed over its link
              (cannotKey, CL-009-09), and while on a radio through CAT the output AudioEndpoint is
              not open after one attempt to open it at once ('CL-009-14') or the input
@@ -1166,7 +1168,7 @@ package WsjtRustRadioControllerRequirements {
         require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-009-011'> 'The Tune check on request' {
