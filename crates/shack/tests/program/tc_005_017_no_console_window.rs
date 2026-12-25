@@ -203,7 +203,7 @@ const GO: &str = "go";
 /// The program on the host's own standard output and error, in service and closed.
 fn listens(folder: &Path) {
     wait_until("the go", || folder.join(GO).exists());
-    let mut start = Start::in_folder_at(&folder.join("listens"), RadioSetup::Cat);
+    let mut start = Start::in_folder_at(&folder.join("listens"), RadioSetup::Cat).with_settings();
     start.process_output = true;
     let mut program = TestProgram::start(&start);
     program.wait_in_service();

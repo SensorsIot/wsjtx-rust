@@ -72,7 +72,8 @@ struct Station {
 // ---------------------------------------------------------------------------------------------
 // Settings.
 
-/// The files of the settings: empty, and each keeping ends Kept.
+/// The files of the settings: only the operating strategies are kept, with none of the operator's,
+/// so every value is that of new settings; and each keeping ends Kept.
 #[derive(Clone, Default)]
 struct Files(Queue<st::KeepingId>);
 
@@ -81,10 +82,21 @@ impl st::StorageSeam for Files {
         st::NamedDirectory::NoneNamed
     }
     fn holds_settings(&self, _: Option<&str>) -> bool {
-        false
+        true
     }
-    fn read(&self, _: Option<&str>, _: st::KeptPartKind) -> st::KeptRead {
-        st::KeptRead::Absent
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        directory.unwrap_or("D:/data").to_owned()
+    }
+    fn read(&self, _: Option<&str>, part: st::KeptPartKind) -> st::KeptRead {
+        match part {
+            st::KeptPartKind::OperatingStrategies => {
+                st::KeptRead::Read(st::KeptPart::OperatingStrategies {
+                    strategies: Vec::new(),
+                    strategies_revision: 0,
+                })
+            }
+            _ => st::KeptRead::Absent,
+        }
     }
     fn keep(&mut self, keeping: st::KeepingId, _: st::KeepStep) {
         self.0.borrow_mut().push_back(keeping);
@@ -178,7 +190,7 @@ struct Settings {
 }
 
 impl Settings {
-    /// The first start of the shack; then the operator gives his values.
+    /// A start of the shack with the values of new settings; then the operator gives his values.
     fn start(clock: Clock, values: Vec<st::SettingChange>) -> Rc<Settings> {
         let (files, outside) = (Files::default(), Outside::default());
         let part = st::ShackSettings::new(st::SettingsSeams {

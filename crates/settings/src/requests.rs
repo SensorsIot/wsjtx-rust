@@ -66,6 +66,8 @@ pub(crate) enum Action {
     },
     /// Read the AudioEndpoints anew.
     List,
+    /// Answer the question for new settings ('CL-005-24').
+    Create,
     /// Fetch the MostWantedList.
     FetchMostWanted,
     /// Fetch the CountryFile.
@@ -95,6 +97,7 @@ pub(crate) fn decide(
     let operator_only = |action: Action| operator_connection(connection).map(|()| action);
     match request {
         SettingsRequest::ListAudioEndpoints(_) => operator_only(Action::List),
+        SettingsRequest::CreateSettings(_) => operator_only(Action::Create),
         SettingsRequest::UpdateMostWanted(_) => operator_only(Action::FetchMostWanted),
         SettingsRequest::UpdateCountryFile(_) => operator_only(Action::FetchCountryFile),
         SettingsRequest::SaveShack(save) => save_shack(ctx, connection, save),

@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use wsjt_rust_radiocontroller::HaltCause;
-use wsjt_rust_settings::StationLetter;
+use wsjt_rust_settings::{SettingsQuestion, StationLetter};
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_ui::ShackCloseAnswer;
 
@@ -73,6 +73,8 @@ pub trait StationsSeam {
 pub trait SettingsSeam {
     /// ShackSettings::saving.
     fn saving(&self) -> bool;
+    /// ShackSettings::settingsQuestion.
+    fn settings_question(&self) -> SettingsQuestion;
 }
 
 /// WsjtRustShackLog::ShackLog, as the shack uses it.
@@ -130,6 +132,8 @@ pub trait PassedTimeSeam: Send + Sync {
 pub enum ShackLife {
     /// startup.
     Startup,
+    /// awaitingSettings.
+    AwaitingSettings,
     /// inService.
     InService,
     /// ending.
@@ -185,6 +189,8 @@ pub struct Shack {
     stations: usize,
     /// The passed time of its order to the radio controller to end.
     ends_since: PassedTimeMs,
+    /// shackInService.
+    in_service: bool,
     /// The values that changed since the last `run` gave them.
     changed: Vec<ShackValue>,
 }
@@ -206,6 +212,7 @@ impl Shack {
             ends_with_error: false,
             stations: 0,
             ends_since: PassedTimeMs(0),
+            in_service: false,
             changed: Vec::new(),
         }
     }
@@ -241,10 +248,13 @@ impl Shack {
         if self.life == ShackLife::Startup {
             self.run_startup();
         }
-        if matches!(self.life, ShackLife::Startup | ShackLife::InService) {
+        if self.life == ShackLife::AwaitingSettings {
+            self.await_settings();
+        }
+        if self.has_stations() {
             self.follow_slices();
         }
-        if self.life == ShackLife::InService && self.seams.pc_session.ends() {
+        if self.closes_when_confirmed() && self.seams.pc_session.ends() {
             self.close();
         }
         if self.life == ShackLife::Ending && self.seams.stations.all_in_shutdown() {
@@ -252,7 +262,10 @@ impl Shack {
             self.life = ShackLife::Finishing;
         }
         if self.life == ShackLife::Finishing && self.all_finished() {
-            self.changed.push(ShackValue::ShackInService(false));
+            if self.in_service {
+                self.in_service = false;
+                self.changed.push(ShackValue::ShackInService(false));
+            }
             self.end();
         }
         std::mem::take(&mut self.changed)
@@ -293,7 +306,7 @@ impl Shack {
 
     /// HaltRequestPort::emergencyHaltRequest, from the ShackUI or a StationUI.
     pub fn emergency_halt_request(&mut self) {
-        if self.halts() {
+        if self.has_stations() {
             self.seams.radio_controller.halt_transmitter();
             self.seams.stations.emergency_halt(HaltCause::OperatorAsked);
         }
@@ -301,14 +314,14 @@ impl Shack {
 
     /// RadioHaltPort::haltCauseSeen.
     pub fn halt_cause_seen(&mut self, halt_cause: HaltCause) {
-        if self.halts() {
+        if self.has_stations() {
             self.seams.stations.emergency_halt(halt_cause);
         }
     }
 
     /// ShackLifePort::shackCloseAnswer: the closing is confirmed.
     pub fn shack_close_answer(&mut self, _shack_close_answer: ShackCloseAnswer) {
-        if self.life == ShackLife::InService {
+        if self.closes_when_confirmed() {
             self.close();
         }
     }
@@ -321,6 +334,18 @@ impl Shack {
     /// startRefusal.
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
         self.start_refusal
+    }
+
+    /// Whether its stations follow the slices and are halted: until its end begins.
+    fn has_stations(&self) -> bool {
+        self.life == ShackLife::Startup || self.closes_when_confirmed()
+    }
+
+    fn closes_when_confirmed(&self) -> bool {
+        matches!(
+            self.life,
+            ShackLife::AwaitingSettings | ShackLife::InService
+        )
     }
 
     /// Whether the program ends with an error because of how its start ended ('CL-005-09',
@@ -339,16 +364,11 @@ impl Shack {
         opened
     }
 
-    fn halts(&self) -> bool {
-        matches!(self.life, ShackLife::Startup | ShackLife::InService)
-    }
-
     fn run_startup(&mut self) {
         match self.seams.shack_log.log_file_read() {
             None => {}
             Some(LogFileRead::RecordsRead | LogFileRead::NoLogFile) => {
-                self.life = ShackLife::InService;
-                self.changed.push(ShackValue::ShackInService(true));
+                self.life = ShackLife::AwaitingSettings;
             }
             Some(LogFileRead::ReadError) => {
                 let log_file = self.seams.shack_log.log_file();
@@ -359,7 +379,17 @@ impl Shack {
         }
     }
 
-    /// stationsAsSlices, in startup and in service: a start ended at once, before the first run,
+    /// Into service once the settings ask nothing; where they never asked, in the call that leaves
+    /// startup.
+    fn await_settings(&mut self) {
+        if self.seams.settings.settings_question() == SettingsQuestion::None {
+            self.life = ShackLife::InService;
+            self.in_service = true;
+            self.changed.push(ShackValue::ShackInService(true));
+        }
+    }
+
+    /// stationsAsSlices, until the end begins: a start ended at once, before the first run,
     /// starts no station ('CL-005-09').
     fn follow_slices(&mut self) {
         let offered = usize::try_from(self.seams.radio_controller.slices_offered())
