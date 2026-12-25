@@ -17,7 +17,8 @@
 //!   Only the ReceptionReports have a way out, to a collector of the test on the loopback, where
 //!   the test gives one ('Start::reports_to').
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
-//!   step waits for the shack's threads to follow it.
+//!   step waits for the shack's threads to follow it. It stands while the settings' files are being
+//!   written, which takes the PC's own time.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1852,16 +1853,32 @@ pub struct TestStorage {
     keepings: Arc<Keepings>,
 }
 
-/// How many keepings the settings have asked for, how many of them the files have ended, and how
-/// often anything was read of the files.
+/// How many keepings the settings have asked for, how many of them the files have ended, the ends of
+/// how many the settings were given, and how often anything was read of the files.
 #[derive(Default)]
 pub struct Keepings {
     begun: AtomicUsize,
     ended: AtomicUsize,
+    given: AtomicUsize,
     read: AtomicUsize,
 }
 
 impl Keepings {
+    /// The keepings whose end the settings were not given yet.
+    pub fn open(&self) -> usize {
+        // Read in this order, so that one that goes on meanwhile never counts below none.
+        let given = self.given.load(Ordering::SeqCst);
+        self.begun.load(Ordering::SeqCst) - given
+    }
+
+    /// Whether the PC is still at a keeping. None is under way while the test holds an end back
+    /// (`hold`): that one, and what waits behind it, goes on only when the test says so.
+    pub fn under_way(&self, hold: bool) -> bool {
+        let given = self.given.load(Ordering::SeqCst);
+        let is_held = hold && self.ended.load(Ordering::SeqCst) > given;
+        self.begun.load(Ordering::SeqCst) > given && !is_held
+    }
+
     /// Whether the settings files were neither read nor asked to keep anything so far.
     pub fn untouched(&self) -> bool {
         self.begun.load(Ordering::SeqCst) == 0 && self.read.load(Ordering::SeqCst) == 0
@@ -1903,7 +1920,9 @@ impl TestStorage {
                     }
                     thread::sleep(Duration::from_millis(5));
                 }
-                if ends.send(end).is_err() {
+                let is_taken = ends.send(end).is_ok();
+                counted.given.fetch_add(1, Ordering::SeqCst);
+                if !is_taken {
                     return;
                 }
             }
@@ -2500,12 +2519,18 @@ impl TestProgram {
 
     /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
     /// shack has begun a round after it ('TestPace'). The threads wait in real time between their
-    /// rounds, so a wait of the product in real time stays shorter than a step on the clock.
+    /// rounds, so a wait of the product in real time stays shorter than a step on the clock. Before
+    /// each step the clock stands until no keeping of the settings is under way
+    /// ('Keepings::under_way'), as long as the shack has not ended.
     #[track_caller]
     pub fn run(&self, ms: i64) {
         let over = || self.life() == ShackLife::Ended;
         let mut left = ms;
         while left > 0 {
+            wait_until("the end of the settings' keeping under way", || {
+                let hold = self.storage_hold.load(Ordering::SeqCst);
+                !self.keepings.under_way(hold) || over()
+            });
             let step = left.min(STEP_MS);
             self.pace.follow(step, || self.clock.step(step), over);
             left -= step;
@@ -2520,6 +2545,23 @@ impl TestProgram {
             assert!(self.clock.now() < limit, "{what} did not come");
             self.run(STEP_MS);
         }
+    }
+
+    /// What the end of the shack waits for now, of the radio over CAT and the settings, for the
+    /// message of a test that fails.
+    pub fn waits_for(&self) -> String {
+        let link = match self.cat.open() {
+            true => "open",
+            false => "closed",
+        };
+        let waits_for = match (self.life(), self.keepings.open()) {
+            (ShackLife::Finishing, 0) => {
+                "it waits for the radio link or an upload to LoTW".to_owned()
+            }
+            (ShackLife::Finishing, open) => format!("it waits for {open} open keepings"),
+            (life, open) => format!("it is in {life:?}, with {open} open keepings"),
+        };
+        format!("{waits_for}; the radio has the link {link}")
     }
 
     /// Another station gives these signals from the next period on ('Calls'), and the clock goes on
