@@ -49,7 +49,7 @@ pub use shack::{
     Shack, ShackLife, ShackLogSeam, ShackSeams, ShackStartRefusal, ShackValue, StartErrorSeam,
     StationsSeam,
 };
-pub use socket::{ClientMessage, ServerMessage, SpectrumDetail};
+pub use socket::{ClientMessage, ClientRequest, ServerMessage, SettingsSection, SpectrumDetail};
 pub use station::{
     OwnStation, ReceiveSeam, StationLife, StationQsoSeam, StationReadersSeam, StationSeams,
     StationSettingsSeam, StationValue, TransmitSeam,

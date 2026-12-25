@@ -10,7 +10,7 @@ use wsjt_rust_settings::{
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// The operator's own strategy beside the built-ins.
-const OWN: &str = "My DX";
+pub const OWN: &str = "My DX";
 
 /// The editor.
 fn editor() -> String {
@@ -21,12 +21,12 @@ fn editor() -> String {
 }
 
 /// A control of the editor.
-fn editor_control(name: &str) -> String {
+pub fn editor_control(name: &str) -> String {
     format!("{} {}", editor(), control(name))
 }
 
 /// The page with the editor open, the built-ins and the operator's own strategy given.
-fn opened() -> Page {
+pub fn opened() -> Page {
     let mut strategies = builtin_operating_strategies();
     let mut own = strategies[0].clone();
     own.name = OWN.into();
@@ -35,12 +35,12 @@ fn opened() -> Page {
         shack_base(),
         ShackValue::OperatingStrategies(strategies),
     ));
-    page.click(&shack_at(&control("settings")));
+    open_tab(&mut page, "strategies");
     page
 }
 
 /// The entry of the editor whose text is this name is chosen.
-fn choose_entry(page: &mut Page, name: &str) {
+pub fn choose_entry(page: &mut Page, name: &str) {
     let found = page.eval(&format!(
         "(() => {{ const e = [...__wsjtRust.one({}).querySelectorAll('*')].find(x => \
          x.children.length === 0 && x.textContent.trim() === {}); \

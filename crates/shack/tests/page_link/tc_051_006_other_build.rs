@@ -8,8 +8,9 @@ use std::time::Instant;
 
 use wsjt_rust_settings::Json;
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_ui::StationValue;
+use wsjt_rust_ui::{ShackValue, StationValue};
 
+use crate::common::values::own_strategy;
 use crate::common::HANGS;
 use crate::{meters, shows, swr_text, LinkedPage, CHANGED_SWR, FIRST_SWR, SHACK_TIME_SHOWN};
 
@@ -52,17 +53,27 @@ fn socket_lost(page: &mut LinkedPage, swr_times_ten: i64) {
 /// passes, as the program's clock does.
 const TIME_STEP_MS: i64 = 5_000;
 
-/// The shack's time goes on by a step, and the page has worked off the station.tick of it: the bar
-/// shows another time, or the page has loaded itself again. The page looks whether it loads itself
-/// again in the same piece of work in which it shows the time (page.mjs, `changed`).
+/// The shack's time goes on by a step, and the page has worked off a station.tick: the time in the
+/// bar has moved otherwise than by the seconds the page counts by itself, or the page has loaded
+/// itself again. The page looks whether it loads itself again in the same piece of work in which it
+/// takes the station.tick (page.mjs, `changed`).
 fn time_goes_on(page: &mut LinkedPage) {
-    const SHOWN: &str = "document.querySelector('[data-ui=\"shack\"] \
-         [data-value=\"current_time_ms\"]')?.textContent ?? ''";
+    const SHOWN: &str = "(document.querySelector('[data-ui=\"shack\"] \
+         [data-value=\"current_time_ms\"]')?.textContent ?? '').trim()";
     let Json::String(before) = page.read(SHOWN) else {
         panic!("the time's text");
     };
     page.clock.step(TIME_STEP_MS);
-    page.wait("the next shack time", &format!("({SHOWN}) !== '{before}'"));
+    // Before its first station.tick, also after it has loaded itself again, a page says that the time
+    // is not known: no number, and only a station.tick or a load changes it.
+    let went_on = format!(
+        "(() => {{ const shown = {SHOWN}; const before = '{before}';\
+         const seconds = (text) => text.split(':').reduce((sum, part) => 60 * sum + Number(part), 0);\
+         const passed = (seconds(shown) - seconds(before) + 86400) % 86400;\
+         return Number.isNaN(passed) ? shown !== before : passed >= {}; }})()",
+        TIME_STEP_MS / 1000
+    );
+    page.wait("the next shack time", &went_on);
 }
 
 /// Not reloaded, and no reload begun, as the shack's time goes on.
@@ -250,6 +261,159 @@ fn a_typed_setting_not_given_holds_the_reload() {
             page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"close\"]').click()");
         },
     );
+}
+
+/// An edit in the strategies' editor is a typed change until it is saved ('CL-227-01').
+// Proves: TC-051-006-P
+// Factor: build=other, hold=settingsTyped
+#[test]
+fn an_edit_of_a_strategy_not_saved_holds_the_reload() {
+    const EDITOR: &str = "document.querySelector('[data-section=\"strategies\"]')";
+    waits_for_the_act(
+        |page| {
+            page.link.uis.shack_values(vec![
+                ShackValue::OperatingStrategies(vec![
+                    own_strategy("Default"),
+                    own_strategy("My DX"),
+                ]),
+                ShackValue::Contests(Vec::new()),
+                ShackValue::StrategiesRevision(1),
+            ]);
+            page.eval(
+                "document.querySelector('[data-ui=\"shack\"] [data-control=\"settings\"]').click()",
+            );
+            page.wait(
+                "the tabs",
+                "document.querySelector('[data-control=\"section\"]') !== null",
+            );
+            page.eval(
+                "document.querySelector('[data-control=\"section\"][data-choice=\"strategies\"]').click()",
+            );
+            let entry = format!(
+                "[...({EDITOR}?.querySelectorAll('*') ?? [])]\
+                 .find((e) => e.children.length === 0 && e.textContent.trim() === 'My DX')"
+            );
+            page.wait("the strategy", &format!("({entry}) !== undefined"));
+            page.eval(&format!("({entry}).click()"));
+            page.wait(
+                "its name",
+                &format!("{EDITOR}.querySelector('[data-setting=\"name\"]')?.value === 'My DX'"),
+            );
+            page.eval(&format!(
+                "(() => {{ const field = {EDITOR}.querySelector('[data-setting=\"name\"]');\
+                 field.value = 'My DX hunt';\
+                 field.dispatchEvent(new Event('input', {{bubbles: true}}));\
+                 field.dispatchEvent(new Event('change', {{bubbles: true}})); }})()"
+            ));
+        },
+        |page| {
+            page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"close\"]').click()");
+        },
+    );
+}
+
+/// The socket is lost, the station's message to send changes meanwhile, and the new opening, which
+/// names the other build, is held back before it is whole. Nothing has loaded by then, and the page
+/// shows linkLost alone.
+fn opening_of_another_build_held(page: &mut LinkedPage, message: Option<&str>) {
+    let (own, other) = builds(page);
+    page.relay.swap_on_sockets(&own, &other);
+    page.mark();
+    page.keep_messages();
+    page.relay.hold_from("values.whole");
+    let message = message.map(String::from);
+    page.lose_while(|page| {
+        page.link.uis.value(A, StationValue::MessageToSend(message));
+        page.link.uis.shack_value(meters(CHANGED_SWR));
+    });
+    page.opening_held();
+    assert!(page.marked(), "no reload before the opening is whole");
+    let entries = page.entries();
+    assert!(entries.split(',').all(|e| e == "link_lost"), "{entries}");
+}
+
+/// The page with station A shown and this message to send.
+fn page_with_message(message: Option<&str>) -> LinkedPage {
+    const LINE: &str = "document.querySelector('[data-ui=\"station\"][data-station=\"A\"] \
+         [data-text=\"message_to_send\"]')";
+    let mut page = LinkedPage::open();
+    page.wait("station A", &format!("{LINE} !== null"));
+    if let Some(message) = message {
+        let shown = StationValue::MessageToSend(Some(message.into()));
+        page.link.uis.value(A, shown);
+        page.wait(
+            "the message to send",
+            &format!("{LINE}.textContent.includes('{message}')"),
+        );
+    }
+    page
+}
+
+const MESSAGE: &str = "W9XYZ K1ABC FN42";
+
+/// A QSO began while the socket was lost: the page knows of it only by the new opening.
+// Proves: TC-051-006-P
+// Factor: build=other, changeOverLoss=qsoBegan
+#[test]
+fn a_qso_begun_while_the_socket_was_lost_holds_the_reload() {
+    let mut page = page_with_message(None);
+    opening_of_another_build_held(&mut page, Some(MESSAGE));
+    page.relay.release();
+    connected(&mut page, CHANGED_SWR);
+    page.wait("the entry shackUpdated", UPDATED);
+    stays(&mut page);
+    assert_eq!(page.eval(UPDATED), Json::Bool(true));
+}
+
+/// A QSO ended while the socket was lost: it holds the reload no more once the opening is whole.
+// Proves: TC-051-006-P
+// Factor: build=other, changeOverLoss=qsoEnded
+#[test]
+fn a_qso_ended_while_the_socket_was_lost_lets_the_page_load_once_the_opening_is_whole() {
+    let mut page = page_with_message(Some(MESSAGE));
+    opening_of_another_build_held(&mut page, None);
+    page.relay.release();
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
+    connected(&mut page, CHANGED_SWR);
+}
+
+/// The act that held the reload ends while the socket is lost: nothing loads until the whole opening
+/// of the next one.
+// Proves: TC-051-006-N
+// Factor: build=other, hold=confirmationOpen
+#[test]
+fn nothing_loads_while_the_socket_is_lost() {
+    let mut page = LinkedPage::open();
+    page.eval("document.querySelector('[data-control=\"close\"]').click()");
+    page.wait(
+        "the question",
+        "document.querySelector('[data-overlay=\"shack_close\"]') !== null",
+    );
+    page.mark();
+    other_build_seen(&mut page);
+    connected(&mut page, CHANGED_SWR);
+    page.wait("the entry shackUpdated", UPDATED);
+    page.keep_messages();
+    page.relay.hold_from("values.whole");
+    page.lose_while(|page| {
+        page.link.uis.shack_value(meters(FIRST_SWR));
+        page.wait(
+            "lost",
+            "document.querySelectorAll('[data-ui][data-stale]').length > 0",
+        );
+        page.eval(
+            "document.querySelector('[data-overlay=\"shack_close\"] [data-control=\"no\"]').click()",
+        );
+        page.wait(
+            "the question answered",
+            "document.querySelector('[data-overlay=\"shack_close\"]') === null",
+        );
+        assert!(page.marked(), "no reload while the socket is lost");
+    });
+    page.opening_held();
+    assert!(page.marked(), "no reload before the opening is whole");
+    page.relay.release();
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
 }
 
 /// A click on the entry loads the page again at once.

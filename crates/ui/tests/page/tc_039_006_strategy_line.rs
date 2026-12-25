@@ -106,6 +106,11 @@ fn under_contest() -> Vec<ShackValue> {
 #[test]
 fn a_strategy_chosen_without_a_contest_gives_set_operating_strategy_alone() {
     let mut page = open_base();
+    assert_eq!(
+        page.tabs_asked(),
+        Vec::<String>::new(),
+        "no tab of Settings"
+    );
     let offered = options(&mut page);
     let strategies = builtin_operating_strategies();
     let contests = contest_table();
@@ -143,6 +148,25 @@ fn a_strategy_chosen_without_a_contest_gives_set_operating_strategy_alone() {
         contest_line.trim().is_empty(),
         "no contest shows: {contest_line}"
     );
+}
+
+/// A strategy another page made is offered too, while Settings was not opened on this one.
+// Proves: TC-039-006-P
+#[test]
+fn a_new_strategy_is_offered_while_settings_is_closed() {
+    let mut page = open_base();
+    let mut strategies = builtin_operating_strategies();
+    let mut own = strategies[0].clone();
+    own.name = "My DX".into();
+    strategies.push(own);
+    page.shack(vec![ShackValue::OperatingStrategies(strategies)]);
+    page.settle();
+    let offered = options(&mut page);
+    assert!(
+        offered.contains(&("Strategy".to_owned(), "My DX".to_owned())),
+        "{offered:?}"
+    );
+    assert_eq!(page.tabs_asked(), Vec::<String>::new());
 }
 
 // Proves: TC-039-006-P
@@ -317,11 +341,8 @@ fn clear_gives_clear_ignore_list() {
     assert_eq!(page.one_post().name, "clear_ignore_list");
 }
 
-// Proves: TC-039-006-N
-// Factor: ignore=refused
-#[test]
-fn a_refused_entry_shows_its_reason() {
-    let mut page = ignored(&[]);
+/// The refusal of the entry K1A?C** by ranking, and its reason in words.
+fn entry_refused() -> (AnswerItem, String) {
     let refused = AnswerItem::RankingRefused(RankingRefused {
         request: RankingRequest::IgnoreCommand(IgnoreCommand {
             ignore_entry: "K1A?C**".into(),
@@ -329,15 +350,45 @@ fn a_refused_entry_shows_its_reason() {
         }),
         refusal_reason: RankingRefusalReason::InvalidEntry,
     });
+    let reason = refused.message().expect("its reason").to_owned();
+    (refused, reason)
+}
+
+/// The reason shows in the list, not in the result line, until the next request given in the list.
+// Proves: TC-039-006-N
+// Factor: ignore=refused
+#[test]
+fn a_refused_entry_shows_its_reason_in_the_list_until_the_next_request_there() {
+    let mut page = ignored(&["K1ABC"]);
+    let (refused, reason) = entry_refused();
     answer_with(&mut page, "ignore_command", &refused);
-    let before = page.shown_text(&ignore_list());
     page.fill(&format!("{} input", ignore_list()), "K1A?C**");
     page.key(Key::Enter, 0);
     page.one_post();
     page.settle();
-    let after = page.shown_text(&ignore_list());
-    assert_ne!(after, before, "the reason shows");
-    assert!(!after.contains("K1A?C**\n"), "not listed: {after}");
+    let text = page.shown_text(&ignore_list());
+    assert!(text.contains(&reason), "{text}");
+    assert_eq!(page.text(&result_a()).unwrap_or_default(), "");
+
+    page.click(&format!("{} {}", ignore_list(), act("clear_ignore_list")));
+    let text = page.shown_text(&ignore_list());
+    assert!(!text.contains(&reason), "{text}");
+}
+
+// Proves: TC-039-006-N
+// Factor: ignore=refused
+#[test]
+fn an_entry_refused_after_the_list_is_closed_shows_its_reason_in_the_result_line() {
+    let mut page = ignored(&[]);
+    let (refused, reason) = entry_refused();
+    hold_with(&mut page, "ignore_command", &refused);
+    page.fill(&format!("{} input", ignore_list()), "K1A?C**");
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.click(&format!("{} {}", ignore_list(), control("close")));
+    assert!(!page.exists(&ignore_list()), "closed");
+    release(&mut page);
+    assert_eq!(page.shown_text(&result_a()), reason);
 }
 
 // Proves: TC-039-006-P
