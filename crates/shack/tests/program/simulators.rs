@@ -1,12 +1,13 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
-//! Simulator, in the PC's own time: the program started on COM4, the radio named, station A on
-//! 20 m in the OperatingMode asked for, one QSO from StartCQ until it is kept, then the close with
-//! the release before it and COM4 free. Its output shows what station A receives and sends.
+//! Simulator, in the PC's own time. `OnSimulators` starts the program on COM4 with the radio named
+//! and station A on 20 m, and closes it with COM4 free and the simulator receiving; a loss of the
+//! band's sound on its way fails the test. `qso_on_the_simulators` puts one whole QSO between the
+//! two, from StartCQ until it is kept. The output shows what station A receives and sends.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{stderr, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
@@ -24,13 +25,14 @@ use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
 use wsjt_rust_shacklog::{LogQSO, QSOKept};
 use wsjt_rust_ui::{
-    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, SourcedItem, StationAct,
-    StationItem, StationValue, StationValueName,
+    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, ShackValueName,
+    SourcedItem, StationAct, StationItem, StationValue, StationValueName,
 };
 
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
-    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken, INPUT,
+    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken, HamlibEnd,
+    INPUT,
 };
 use crate::common::TestFolder;
 
@@ -64,7 +66,7 @@ fn assert_whole(sound: &BandSound) {
 }
 
 /// The time the band simulator and the IC-7300 simulator take at most to answer for a step.
-const STEP_MAX: Duration = Duration::from_secs(180);
+pub const STEP_MAX: Duration = Duration::from_secs(180);
 /// A QSO with one answer: CQ, report, RRR and the 73 heard, with periods of FT8 missed; a period
 /// of FT4 is shorter.
 const QSO_MAX: Duration = Duration::from_secs(8 * 60);
@@ -171,7 +173,8 @@ impl Printed {
     }
 }
 
-struct Shown(Arc<Mutex<Vec<Arc<UiChange>>>>);
+/// Everything the UIs were given, in order.
+pub struct Shown(Arc<Mutex<Vec<Arc<UiChange>>>>);
 
 impl Shown {
     fn follow(uis: &Arc<dyn UisSeam>) -> Shown {
@@ -191,15 +194,22 @@ impl Shown {
         Shown(shown)
     }
 
-    fn any(&self, matches: impl Fn(&UiChange) -> bool) -> bool {
-        self.0.lock().expect("shown").iter().any(|c| matches(c))
+    /// How many changes were shown: the place from which a test looks on.
+    pub fn mark(&self) -> usize {
+        self.0.lock().expect("shown").len()
+    }
+
+    /// What `found` takes of each change from the mark on, in order.
+    pub fn all_from<T>(&self, mark: usize, found: impl Fn(&UiChange) -> Option<T>) -> Vec<T> {
+        let shown = self.0.lock().expect("shown");
+        shown[mark..].iter().filter_map(|c| found(c)).collect()
     }
 
     fn find<T>(&self, found: impl Fn(&UiChange) -> Option<T>) -> Option<T> {
         self.0.lock().expect("shown").iter().find_map(|c| found(c))
     }
 
-    fn last_station_value(&self, name: StationValueName) -> Option<StationValue> {
+    pub fn last_station_value(&self, name: StationValueName) -> Option<StationValue> {
         let shown = self.0.lock().expect("shown");
         shown.iter().rev().find_map(|change| match &**change {
             UiChange::StationValue(A, value) if value.name() == name => Some(value.clone()),
@@ -207,12 +217,19 @@ impl Shown {
         })
     }
 
-    fn revision(&self) -> Option<i64> {
+    pub fn last_shack_value(&self, name: ShackValueName) -> Option<ShackValue> {
         let shown = self.0.lock().expect("shown");
         shown.iter().rev().find_map(|change| match &**change {
-            UiChange::ShackValue(ShackValue::Revision(revision)) => Some(*revision),
+            UiChange::ShackValue(value) if value.name() == name => Some(value.clone()),
             _ => None,
         })
+    }
+
+    fn revision(&self) -> Option<i64> {
+        match self.last_shack_value(ShackValueName::Revision)? {
+            ShackValue::Revision(revision) => Some(revision),
+            _ => None,
+        }
     }
 }
 
@@ -320,7 +337,7 @@ extern "system" {
 }
 
 /// The test's own end of COM4, open for nobody else; a reading ends after 50 ms with nothing.
-/// It opens only where no other holds the port.
+/// It opens only where no other holds the port: before the program starts and once it has ended.
 fn open_com4() -> std::io::Result<File> {
     let options = &mut OpenOptions::new();
     let options = options.read(true).write(true).share_mode(0);
@@ -338,12 +355,14 @@ fn open_com4() -> std::io::Result<File> {
     Ok(port)
 }
 
-/// The IC-7300 simulator's own answer to CI-V 1C 00, asked by the test at COM4: whether it
-/// transmits. It is asked `tries` times for 1 s each; a failed write or read is no answer.
-fn simulator_transmits(port: &mut File, tries: u64) -> Option<bool> {
-    const ASK: [u8; 7] = [0xFE, 0xFE, 0x94, 0xE0, 0x1C, 0x00, 0xFD];
+/// The IC-7300 simulator's own answer to a CI-V command, asked by the test at COM4: the data after
+/// the command, empty for a command taken. It is asked `tries` times for 1 s each; a failed write
+/// or read is no answer.
+#[track_caller]
+fn answer_within(port: &mut File, command: &[u8], tries: u64) -> Option<Vec<u8>> {
+    let ask = [&[0xFE, 0xFE, 0x94, 0xE0], command, &[0xFD]].concat();
     for _ in 0..tries {
-        let _ = port.write_all(&ASK);
+        let _ = port.write_all(&ask);
         let until = Instant::now() + Duration::from_secs(1);
         let mut frame = Vec::new();
         let mut byte = [0];
@@ -360,8 +379,14 @@ fn simulator_transmits(port: &mut File, tries: u64) -> Option<bool> {
             if byte[0] != 0xFD {
                 continue;
             }
-            if let [0xFE, 0xFE, 0xE0, 0x94, 0x1C, 0x00, on, 0xFD] = frame[..] {
-                return Some(on == 1);
+            if let [0xFE, 0xFE, 0xE0, 0x94, body @ .., 0xFD] = &frame[..] {
+                if body == [0xFB] {
+                    return Some(Vec::new());
+                }
+                assert_ne!(body, [0xFA], "the simulator refused {command:02X?}");
+                if let Some(data) = body.strip_prefix(command) {
+                    return Some(data.to_vec());
+                }
             }
             frame.clear();
         }
@@ -387,21 +412,200 @@ fn band_heard(sound: &BandSound) -> bool {
     })
 }
 
-/// The looks at the simulators before the program starts: without them the TestRun can judge
-/// nothing.
+/// CI-V 1C 00: whether the radio transmits.
+const TRANSMITS: [u8; 2] = [0x1C, 0x00];
+
+/// The test's own end of COM4 before the program starts, where the IC-7300 simulator answers:
+/// without it the TestRun can judge nothing.
 #[track_caller]
-fn simulators_answer_before_the_start(sound: &BandSound, prepare: &str) {
+pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> File {
+    let prepare = prepare(band_mode);
     let mut port =
         open_com4().unwrap_or_else(|e| panic!("{prepare}. COM4 is not there or not free: {e}"));
     assert!(
-        simulator_transmits(&mut port, STEP_MAX.as_secs()).is_some(),
+        answer_within(&mut port, &TRANSMITS, STEP_MAX.as_secs()).is_some(),
         "{prepare}. The IC-7300 simulator did not answer at COM4 within {STEP_MAX:?}"
     );
-    drop(port);
-    assert!(
-        band_heard(sound),
-        "{prepare}. The band gave nothing but silence for {STEP_MAX:?}"
-    );
+    port
+}
+
+/// The simulator's answer to a CI-V command; where it gives none, the TestRun can judge nothing.
+#[track_caller]
+pub fn simulator_answers(port: &mut File, command: &[u8]) -> Vec<u8> {
+    answer_within(port, command, 10).unwrap_or_else(|| {
+        panic!("inconclusive: the IC-7300 simulator did not answer {command:02X?} at COM4")
+    })
+}
+
+/// Whether the simulator transmits, by its own answer.
+#[track_caller]
+pub fn simulator_transmits(port: &mut File) -> bool {
+    match simulator_answers(port, &TRANSMITS)[..] {
+        [on] => on == 1,
+        ref other => panic!("whether the simulator transmits: {other:02X?}"),
+    }
+}
+
+/// An order to the simulator, in the words `ic7300_simulator.py` (class Tester) knows. The line
+/// goes past the capture of the test's output, in one piece.
+pub fn tester(does: &str) {
+    let _ = stderr().write_all(format!("TESTER: {does}\n").as_bytes());
+}
+
+/// The program in service on the simulators, with the IC-7300 named and station A on 20 m. One
+/// that is dropped without `close`, by a test that fails, is closed then, so that the next test
+/// finds COM4 free.
+pub struct OnSimulators {
+    program: Option<ShackProgram>,
+    uis: Arc<dyn UisSeam>,
+    ends: Arc<Mutex<Vec<HamlibEnd>>>,
+    sound: BandSound,
+    pub shown: Shown,
+    pub data_directory: PathBuf,
+    folder: Option<TestFolder>,
+}
+
+impl OnSimulators {
+    /// `band_mode` is the OperatingMode of the band simulator. Both simulators are looked at before
+    /// the program starts.
+    #[track_caller]
+    pub fn start(band_mode: OperatingMode) -> OnSimulators {
+        let prepare = prepare(band_mode);
+        let sound = joined(&prepare);
+        drop(ic_7300_before_the_start(band_mode));
+        assert!(
+            band_heard(&sound),
+            "{prepare}. The band gave nothing but silence for {STEP_MAX:?}"
+        );
+        let folder = TestFolder::new();
+        let directory = folder.join("data");
+        // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW station location.
+        let settings = first_settings(format!("127.0.0.1:{}", free_port()));
+        assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
+        assert!(settings.udp_targets.is_empty() && settings.lotw_station_location.is_none());
+        put_settings(&directory, settings);
+
+        let lock_file = folder.join("shack.lock");
+        let on = on_the_pc(&sound, directory.clone(), lock_file, || {
+            Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
+        });
+        let ends = Arc::clone(&on.hamlib_ends);
+        let program = ShackProgram::start(on.seams);
+        let uis = program.uis();
+        let shown = Shown::follow(&uis);
+        let run = OnSimulators {
+            program: Some(program),
+            uis,
+            ends,
+            sound,
+            shown,
+            data_directory: directory,
+            folder: Some(folder),
+        };
+        run.until("the shack in service", Duration::from_secs(60), || {
+            run.life() == ShackLife::InService
+        });
+
+        // The link comes up: the IC-7300 named as the radio list offers it.
+        let ic_7300 = || {
+            let list = run.uis.radio_list();
+            list.into_iter()
+                .find(|c| c.kind == RadioKind::Cat && c.model.contains("IC-7300"))
+        };
+        run.until("the IC-7300 in the radio list", STEP_MAX, || {
+            ic_7300().is_some()
+        });
+        let choice = ic_7300();
+        let answer = save_anew_on_the_pc(
+            || run.shown.revision(),
+            |save| run.act(UiAct::Shack(ShackAct::SaveShack(save))),
+            vec![SettingChange::Radio(choice), SettingChange::SliceCount(1)],
+        );
+        assert!(taken(&answer), "the radio named: {answer:?}");
+        run.until("the link up and station A active", STEP_MAX, || {
+            run.slice_live()
+        });
+        let choose = StationAct::ChooseBand(ChooseBand {
+            band: "20m".into(),
+            dial_frequency_hz: None,
+        });
+        assert!(taken(&run.act(UiAct::Station(A, choose))));
+        run
+    }
+
+    fn life(&self) -> ShackLife {
+        self.program.as_ref().expect("the program runs").life()
+    }
+
+    #[track_caller]
+    pub fn until(&self, what: &str, max: Duration, holds: impl Fn() -> bool) {
+        holds_within(what, max, || {
+            assert_whole(&self.sound);
+            holds()
+        });
+    }
+
+    #[track_caller]
+    pub fn act(&self, asked: UiAct) -> ActAnswer {
+        act(&self.uis, asked)
+    }
+
+    pub fn slice_live(&self) -> bool {
+        self.shown.last_station_value(StationValueName::SliceLive)
+            == Some(StationValue::SliceLive(true))
+    }
+
+    /// A message of the band simulator decoded and ranked at station A since the mark.
+    pub fn decoded_since(&self, mark: usize) -> bool {
+        let decoded = |c: &UiChange| match c {
+            UiChange::StationItem(A, sourced)
+                if matches!(sourced.item, StationItem::RankedMessage(_)) =>
+            {
+                Some(())
+            }
+            _ => None,
+        };
+        !self.shown.all_from(mark, decoded).is_empty()
+    }
+
+    /// Every exchange with the radio that has ended, in order.
+    pub fn exchanges(&self) -> Vec<HamlibEnd> {
+        self.ends.lock().expect("the exchanges").clone()
+    }
+
+    /// The close: the program ends, COM4 is free and the simulator receives. The port is the
+    /// test's then.
+    #[track_caller]
+    pub fn close(&mut self) -> File {
+        let _closing = self.act(UiAct::Shack(ShackAct::ShackCloseAnswer(ShackCloseAnswer)));
+        self.until("the shack ended", Duration::from_secs(60), || {
+            self.life() == ShackLife::Ended
+        });
+        let _ = self.program.take().expect("the program").wait();
+        assert_whole(&self.sound);
+        let mut port = open_com4().expect("COM4 is free once the program has ended");
+        let transmits = simulator_transmits(&mut port);
+        assert!(!transmits, "the simulator still transmits");
+        port
+    }
+}
+
+impl Drop for OnSimulators {
+    fn drop(&mut self) {
+        let Some(program) = self.program.take() else {
+            return;
+        };
+        let close = UiAct::Shack(ShackAct::ShackCloseAnswer(ShackCloseAnswer));
+        self.uis.act(close, Box::new(|_| {}));
+        let end = Instant::now() + Duration::from_secs(60);
+        while program.life() != ShackLife::Ended {
+            if Instant::now() > end {
+                return;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let _ = program.wait();
+    }
 }
 
 /// What a run on the simulators leaves for its test: the dataDirectory, in a folder kept
@@ -412,87 +616,33 @@ pub struct RunOnSimulators {
     pub call: String,
 }
 
-/// One run of the frame. `set_mode` is the OperatingMode the operator sets at station A before
-/// the CQ; `None` leaves the one the settings start with.
+/// One run of the frame with a QSO. `set_mode` is the OperatingMode the operator sets at station A
+/// before the CQ; `None` leaves the one the settings start with.
 pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators {
-    let prepare = prepare(set_mode.unwrap_or(OperatingMode::Ft8));
-    let sound = joined(&prepare);
-    let until = |what: &str, max: Duration, holds: &dyn Fn() -> bool| {
-        holds_within(what, max, || {
-            assert_whole(&sound);
-            holds()
-        });
-    };
-    simulators_answer_before_the_start(&sound, &prepare);
-    let folder = TestFolder::new();
-    let directory = folder.join("data");
-    // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW station location.
-    let settings = first_settings(format!("127.0.0.1:{}", free_port()));
-    assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
-    assert!(settings.udp_targets.is_empty() && settings.lotw_station_location.is_none());
-    put_settings(&directory, settings);
-
-    let lock_file = folder.join("shack.lock");
-    let on = on_the_pc(&sound, directory.clone(), lock_file, || {
-        Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
-    });
-    let ends = Arc::clone(&on.hamlib_ends);
-    let program = ShackProgram::start(on.seams);
-    let uis = program.uis();
-    let shown = Shown::follow(&uis);
-    until("the shack in service", Duration::from_secs(60), &|| {
-        program.life() == ShackLife::InService
-    });
-
-    // The link comes up: the IC-7300 named as the radio list offers it.
-    let ic_7300 = || {
-        let list = uis.radio_list();
-        list.into_iter()
-            .find(|c| c.kind == RadioKind::Cat && c.model.contains("IC-7300"))
-    };
-    until("the IC-7300 in the radio list", STEP_MAX, &|| {
-        ic_7300().is_some()
-    });
-    let choice = ic_7300();
-    let answer = save_anew_on_the_pc(
-        || shown.revision(),
-        |save| act(&uis, UiAct::Shack(ShackAct::SaveShack(save))),
-        vec![SettingChange::Radio(choice), SettingChange::SliceCount(1)],
-    );
-    assert!(taken(&answer), "the radio named: {answer:?}");
-    until("the link up and station A active", STEP_MAX, &|| {
-        shown.last_station_value(StationValueName::SliceLive) == Some(StationValue::SliceLive(true))
-    });
-    let choose = StationAct::ChooseBand(ChooseBand {
-        band: "20m".into(),
-        dial_frequency_hz: None,
-    });
-    assert!(taken(&act(&uis, UiAct::Station(A, choose))));
+    let mut run = OnSimulators::start(set_mode.unwrap_or(OperatingMode::Ft8));
 
     // The operator sets the OperatingMode, which the station shows.
     if let Some(operating_mode) = set_mode {
         let set = StationAct::SetOperatingMode(SetOperatingMode { operating_mode });
-        let answer = act(&uis, UiAct::Station(A, set));
+        let answer = run.act(UiAct::Station(A, set));
         assert!(taken(&answer), "the OperatingMode set: {answer:?}");
-        until("the OperatingMode shown", STEP_MAX, &|| {
-            shown.last_station_value(StationValueName::OperatingMode)
+        run.until("the OperatingMode shown", STEP_MAX, || {
+            run.shown
+                .last_station_value(StationValueName::OperatingMode)
                 == Some(StationValue::OperatingMode(operating_mode))
         });
     }
 
     // Receive decodes the band.
-    until("a message of the band decoded", STEP_MAX, &|| {
-        shown.any(|c| {
-            matches!(c, UiChange::StationItem(A, sourced)
-                if matches!(sourced.item, StationItem::RankedMessage(_)))
-        })
+    run.until("a message of the band decoded", STEP_MAX, || {
+        run.decoded_since(0)
     });
 
     // One QSO runs: the CQ, the answer of the band simulator's station, and the QSO logged.
-    let cq = act(&uis, UiAct::Station(A, StationAct::StartCq(StartCQ)));
+    let cq = run.act(UiAct::Station(A, StationAct::StartCq(StartCQ)));
     assert!(taken(&cq), "StartCQ: {cq:?}");
-    until("the QSO logged", QSO_MAX, &|| {
-        let wait = qso_wait(&shown);
+    run.until("the QSO logged", QSO_MAX, || {
+        let wait = qso_wait(&run.shown);
         assert_ne!(
             wait,
             QsoWait::HaltedByLimit,
@@ -500,21 +650,13 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         );
         wait != QsoWait::GoesOn
     });
-    let QsoWait::Kept(call) = qso_wait(&shown) else {
+    let QsoWait::Kept(call) = qso_wait(&run.shown) else {
         panic!("the QSO kept");
     };
 
     // The end: the release before the close, and the port free.
-    let _closing = act(
-        &uis,
-        UiAct::Shack(ShackAct::ShackCloseAnswer(ShackCloseAnswer)),
-    );
-    until("the shack ended", Duration::from_secs(60), &|| {
-        program.life() == ShackLife::Ended
-    });
-    let _ = program.wait();
-    assert_whole(&sound);
-    let ends = ends.lock().expect("the exchanges").clone();
+    let _port = run.close();
+    let ends = run.exchanges();
     let keyed = ends
         .iter()
         .rposition(|(x, a)| matches!(x, HamlibExchange::Key { .. }) && a.is_ok());
@@ -526,13 +668,9 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         panic!("keyed, released and closed: {ends:?}");
     };
     assert!(keyed < released && released < closed, "{ends:?}");
-    let mut port = open_com4().expect("COM4 is free once the program has ended");
-    let transmits = simulator_transmits(&mut port, 10)
-        .expect("inconclusive: the IC-7300 simulator did not answer at COM4 after the program");
-    assert!(!transmits, "the simulator still transmits");
     RunOnSimulators {
-        _folder: folder,
-        data_directory: directory,
+        _folder: run.folder.take().expect("the folder"),
+        data_directory: run.data_directory.clone(),
         call,
     }
 }
