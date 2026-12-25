@@ -1198,6 +1198,37 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     assert_eq!(flex.reports(), vec![FlexReport::SliceGone('B')]);
 }
 
+/// A reader that is held up gets the audio that waited, stamped with the moment its first frame
+/// came and not with that of the read.
+#[test]
+fn an_audio_packet_of_the_flex_read_late_is_stamped_with_the_moment_of_its_first_frame() {
+    let clock = TestClock::at(T0);
+    let mut flex = FlexStandIn::new(2, clock.clone(), Band::default(), Record::default());
+    flex.begin_attempt(FlexSetup {
+        place: FlexPlace {
+            flex_radio_address: None,
+            flex_discovery_address: None,
+        },
+        flex_register_port: None,
+        gui_client: None,
+        slices_before: Vec::new(),
+    });
+    flex.begin_command(FlexCommand::OpenSlice);
+    flex.begin_command(FlexCommand::OpenAudioStreams);
+    // The wait before each read, the first frame read and its moment after the opening.
+    for (waited_ms, first_frame, came_ms) in [(100, 0, 0), (2500, 4800, 100), (20, 124_800, 2600)] {
+        clock.step(waited_ms);
+        let packets = flex.audio_packets('A', TimeOfDayMs(clock.now()));
+        let [packet] = &packets[..] else {
+            panic!("one packet: {}", packets.len());
+        };
+        assert_eq!(packet.first_frame, first_frame);
+        // Two channels at 48 000 frames a second.
+        assert_eq!(packet.samples.len(), waited_ms as usize * 48 * 2);
+        assert_eq!(packet.arrival_time_ms, Some((T0 + came_ms) as f64));
+    }
+}
+
 #[test]
 fn a_flex_slice_that_keeps_its_dial_ends_a_tuning_with_readback_mismatch() {
     let clock = TestClock::at(T0);
