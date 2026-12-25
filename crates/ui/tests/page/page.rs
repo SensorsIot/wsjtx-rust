@@ -269,6 +269,10 @@ pub fn item_message(station: StationLetter, item: &SourcedItem) -> Json {
     ])
 }
 
+/// How long the finger of a long press stays, in the browser's own time: well above the 500 ms
+/// after which Chromium counts a touch as a long press.
+const HELD: Duration = Duration::from_millis(1500);
+
 /// The BrowserPage, started. A test that fails while it has one tells what the page shows.
 pub struct Page {
     pub browser: Browser,
@@ -714,6 +718,52 @@ impl Page {
             "window.removeEventListener('click', window.wsjtRustTestTap, true); \
              delete performance.now",
         );
+    }
+
+    /// A long press by touch in the middle of the element: the finger goes down, stays for HELD and
+    /// goes up. The browser itself reports it as the other button, with a `contextmenu` of its own;
+    /// it does so for a touch it makes of the mouse, and for none of `Input.dispatchTouchEvent`.
+    pub fn long_press(&mut self, selector: &str) {
+        let (x, y) = self.centre(selector);
+        let number = |n: f64| Json::Number(format!("{n}"));
+        let emulated = |page: &mut Page, on: bool| {
+            for method in [
+                "Emulation.setTouchEmulationEnabled",
+                "Emulation.setEmitTouchEventsForMouse",
+            ] {
+                let enabled = object(vec![("enabled", Json::Bool(on))]);
+                page.browser.page(method, enabled);
+            }
+        };
+        self.eval(
+            "(() => { window.wsjtRustTestHeld = null; \
+             window.addEventListener('contextmenu', (e) => { window.wsjtRustTestHeld = \
+               `${e.pointerType} ${e.isTrusted}`; }, { capture: true, once: true }); })()",
+        );
+        emulated(self, true);
+        for kind in ["mousePressed", "mouseReleased"] {
+            self.browser.page(
+                "Input.emulateTouchFromMouseEvent",
+                object(vec![
+                    ("type", string(kind)),
+                    // Whole numbers alone.
+                    ("x", number(x.round())),
+                    ("y", number(y.round())),
+                    ("button", string("left")),
+                    ("clickCount", number(1.0)),
+                ]),
+            );
+            if kind == "mousePressed" {
+                std::thread::sleep(HELD);
+            }
+        }
+        self.wait(
+            "window.wsjtRustTestHeld !== null",
+            "the browser reports the long press as the other button",
+        );
+        assert_eq!(self.eval("window.wsjtRustTestHeld"), string("touch true"));
+        emulated(self, false);
+        self.settle();
     }
 
     /// A turn of the wheel over the element: up is negative.
