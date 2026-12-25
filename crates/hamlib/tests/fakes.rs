@@ -1,8 +1,8 @@
-//! The own tests of what the tests with the simulator and the cables measure with.
+//! The own tests of what the tests with a radio measure with.
 
 mod common;
 
-use common::{cables, civ, real};
+use common::{civ, heard, real};
 
 #[test]
 fn the_frames_of_the_tests_own_ci_v_are_right() {
@@ -10,13 +10,18 @@ fn the_frames_of_the_tests_own_ci_v_are_right() {
 }
 
 #[test]
-fn the_measures_of_a_tone_are_right() {
-    cables::a_tone_in_silence_is_measured();
+fn the_higher_rf_power_is_for_the_tests_of_windows_output_alone() {
+    civ::the_higher_power_is_for_its_own_tests_alone();
 }
 
 #[test]
-fn the_flaws_of_a_recording_of_a_tone_are_found() {
-    cables::the_flaws_of_a_recording_are_found();
+fn the_audio_endpoints_of_the_radio_are_found_by_the_name_of_its_codec() {
+    heard::the_codec_is_found_by_its_name();
+}
+
+#[test]
+fn a_free_frequency_is_told_from_a_used_one() {
+    heard::a_free_frequency_is_told_from_a_used_one();
 }
 
 /// The edges of the bands a test may key the real radio on.
