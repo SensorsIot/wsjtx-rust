@@ -2,31 +2,27 @@
   reservations: simulator
   real_time: true
   run: >-
-    python project-settings/tools/ic7300_simulator.py -- python project-settings/tools/band_simulator.py tone --
+    python project-settings/tools/ic7300_simulator.py --
     cargo test --locked -p wsjt-rust-hamlib
-    --test tc_002_002_input_endpoint --test tc_008_006_output_endpoint --test tc_009_019_exchanges
-    --test tc_044_025_ports_read --test tc_044_028_level_found --test transmit_on_the_radio
+    --test tc_009_019_exchanges --test tc_044_025_ports_read --test tc_044_028_level_found
+    --test transmit_on_the_radio
     -- --ignored --show-output --test-threads=1
   filter: >-
-    python project-settings/tools/ic7300_simulator.py -- python project-settings/tools/band_simulator.py tone --
+    python project-settings/tools/ic7300_simulator.py --
     python $HARNESS_PATH/core/tools/filter_run.py hamlib-simulator {filter}
     @libtest cargo test --locked -p wsjt-rust-hamlib
-    --test tc_002_002_input_endpoint --test tc_008_006_output_endpoint --test tc_009_019_exchanges
-    --test tc_044_025_ports_read --test tc_044_028_level_found --test transmit_on_the_radio
+    --test tc_009_019_exchanges --test tc_044_025_ports_read --test tc_044_028_level_found
+    --test transmit_on_the_radio
     -- --ignored --show-output --test-threads=1
-  # What the six test targets are built from, and what their tests read.
+  # What the four test targets are built from, and what their tests read.
   # project-settings/model-tests/test_code_simulator_inputs.py compares both lists with the code.
   paths: &inputs
   - project-settings/tools/ic7300_simulator.py
-  - project-settings/tools/band_simulator.py
-  - project-settings/mcp/station.json
   - crates/hamlib/Cargo.toml
   - crates/hamlib/build.rs
   - crates/hamlib/src/
   - crates/hamlib/vendor/
   - crates/hamlib/tests/common/
-  - crates/hamlib/tests/tc_002_002_input_endpoint.rs
-  - crates/hamlib/tests/tc_008_006_output_endpoint.rs
   - crates/hamlib/tests/tc_009_019_exchanges.rs
   - crates/hamlib/tests/tc_044_025_ports_read.rs
   - crates/hamlib/tests/tc_044_028_level_found.rs
@@ -58,4 +54,4 @@
   - Cargo.toml
   - Cargo.lock
   select: *inputs
-  needs: "Rust (cargo) with the MSVC tools on the Windows PC; the IC-7300 simulator and the FT-8 Band Simulator with their Pythons, the com0com pair COM4/COM5 and the virtual audio cables, as `simulator_runs:` of project-settings/config.yaml names them. The tests that carry #[ignore] in the test targets of wsjt-rust-hamlib and no others: only the six targets that hold one are built, among them transmit_on_the_radio (crates/transmit/tests/with_radio/), inside ic7300_simulator.py, which serves COM5 at 115200 baud and does their TESTER lines, and band_simulator.py tone, which plays the steady tone on CABLE Input. Selected only by a file those targets are built from, by fixtures/transmit/, which their tests read, and by the two simulator tools with station.json. The product gets a list of serial ports that holds COM4 alone; no variable of the real IC-7300 reaches the tests, and no real radio is reached. A simulator the tools cannot prepare makes the run INCONCLUSIVE."
+  needs: "Rust (cargo) with the MSVC tools on the Windows PC; the IC-7300 simulator with its Python and the com0com pair COM4/COM5, as `simulator_runs:` of project-settings/config.yaml names them. The tests that carry #[ignore] in the test targets of wsjt-rust-hamlib but those of the suite hamlib-ic7300: only the four targets that hold one are built, among them transmit_on_the_radio (crates/transmit/tests/with_radio/), inside ic7300_simulator.py, which serves COM5 at 115200 baud and does their TESTER lines. What the product plays is taken at AudioOutputSeam; no sound device is opened. Selected only by a file those targets are built from, by fixtures/transmit/, which their tests read, and by the simulator tool. The product gets a list of serial ports that holds COM4 alone; no variable of the real IC-7300 reaches the tests, and no real radio is reached. A simulator the tool cannot prepare makes the run INCONCLUSIVE."

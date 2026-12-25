@@ -157,8 +157,8 @@ pub trait TrafficLogSeam: Send {
 
 /// The BrowserPage opened on the PC at the start ('CL-103-01').
 pub trait AppWindowSeam {
-    /// Opens it as an app window, else in the default browser.
-    fn open(&mut self, origin: &str);
+    /// Opens it as an app window, else in the default browser; false: neither can be started.
+    fn open(&mut self, origin: &str) -> bool;
 }
 
 /// The programs of the PC, as OperatingSystemAppWindow starts them.
@@ -166,6 +166,8 @@ pub trait StartProgramSeam {
     /// Starts the program of that name and returns without waiting for its end; an error where the
     /// PC has no such program or cannot start it.
     fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()>;
+    /// Opens the origin in the default browser; an error where the PC reports that it cannot.
+    fn open_in_default_browser(&mut self, origin: &str) -> io::Result<()>;
 }
 
 /// What the listener listens with ('CL-003-07').

@@ -7,9 +7,9 @@ use wsjt_rust_transmit::{
     TransmitterRefused, TransmitterUse,
 };
 
-use crate::core::{index, Core, Fault, Life, LinkPart, LETTERS};
+use crate::core::{index, Core, Fault, Life, LETTERS};
 use crate::levels::ToneGoes;
-use crate::limits::{level_finding, split_rule, tx_level};
+use crate::limits::{level_finding, output_limits, split_rule, tx_level};
 use crate::port::{HaltCause, HaltCauseSeen};
 use crate::values::{
     LevelMode, LevelResult, MeterReadings, RadioAbility, RadioNotReady, TransmitterTwinValues,
@@ -93,8 +93,8 @@ pub(crate) struct Check {
     pub(crate) link_checked: bool,
     /// The output AudioEndpoint was opened for it.
     output_opened: bool,
-    /// The input AudioEndpoint, refused before, was opened for it at this time.
-    input_opened_ms: Option<i64>,
+    /// From when it waits for the opening of the input AudioEndpoint.
+    input_awaited_ms: Option<i64>,
 }
 
 /// The next reading of the meters.
@@ -133,6 +133,10 @@ impl Core {
                 linked && !self.can(RadioAbility::KeyOverLink),
             ),
             (
+                RadioNotReady::AudioInputMissing,
+                linked && self.audio_input_missing(),
+            ),
+            (
                 RadioNotReady::KeyNotConfirmed,
                 transmitter.key_not_confirmed,
             ),
@@ -150,9 +154,20 @@ impl Core {
         .collect()
     }
 
-    fn ready_for(&self, letter: StationLetter) -> bool {
+    /// The radio can go on transmitting for the station: a missing input AudioEndpoint alone takes
+    /// no approval back ('CL-009-09').
+    fn stays_ready_for(&self, letter: StationLetter) -> bool {
         let slice = self.slice_of(letter);
-        self.radio_not_ready().is_empty() && slice.attached && slice.fault.is_none()
+        let reasons = self.radio_not_ready();
+        let input_alone = reasons
+            .iter()
+            .all(|r| *r == RadioNotReady::AudioInputMissing);
+        input_alone && slice.attached && slice.fault.is_none()
+    }
+
+    /// The radio can begin to transmit a message for the station.
+    fn ready_for(&self, letter: StationLetter) -> bool {
+        self.stays_ready_for(letter) && self.radio_not_ready().is_empty()
     }
 
     fn refuse(&mut self, letter: StationLetter, reason: TransmitterRefusal) {
@@ -327,7 +342,7 @@ impl Core {
     /// An approval the radio cannot transmit for now is taken back.
     pub(crate) fn follow_approval(&mut self) {
         let approval = self.transmitter.approval.as_ref();
-        if approval.is_some_and(|a| !self.ready_for(a.letter)) {
+        if approval.is_some_and(|a| !self.stays_ready_for(a.letter)) {
             self.take_approval_back(TransmitterRefusal::RadioNotReady);
         }
     }
@@ -346,19 +361,12 @@ impl Core {
             letter,
             link_checked: false,
             output_opened: false,
-            input_opened_ms: None,
+            input_awaited_ms: None,
         });
         if self.life == Life::Waiting {
             self.attempt_now = true;
         }
-        if self.transmitter.link_errors[LinkPart::Input as usize].is_some()
-            && self.reopen_refused_input()
-        {
-            let now = self.now();
-            if let Some(check) = &mut self.transmitter.check {
-                check.input_opened_ms = Some(now);
-            }
-        }
+        self.reopen_refused_input();
     }
 
     pub(crate) fn check_fails(&mut self, reason: TransmitterRefusal) {
@@ -409,19 +417,11 @@ impl Core {
                 }
                 return;
             }
-            let since = self
-                .transmitter
-                .check
-                .as_ref()
-                .and_then(|c| c.input_opened_ms);
-            if let Some(since) = since {
-                if self.input.is_refused() {
-                    return self.check_fails(TransmitterRefusal::RadioNotReady);
-                }
-                let waits = self.now() - since < crate::limits::output_limits::OPEN_MAX_MS;
-                if self.input.is_opening() && waits {
+            if !self.input.is_open() {
+                if self.input.is_opening() && self.awaits_input() {
                     return;
                 }
+                return self.check_fails(TransmitterRefusal::RadioNotReady);
             }
         }
         self.transmitter.link_errors = [None; 3];
@@ -430,8 +430,21 @@ impl Core {
         }
     }
 
+    /// The check may still wait for the opening of the input AudioEndpoint.
+    fn awaits_input(&mut self) -> bool {
+        let now = self.now();
+        self.transmitter.check.as_mut().is_some_and(|check| {
+            let since = *check.input_awaited_ms.get_or_insert(now);
+            now - since < output_limits::OPEN_MAX_MS
+        })
+    }
+
     /// Every step of the check has passed.
     pub(crate) fn check_passed(&mut self) {
+        // The input AudioEndpoint may have been lost since step 1.
+        if self.on_cat() && !self.input.is_open() {
+            return self.check_fails(TransmitterRefusal::RadioNotReady);
+        }
         let Some(check) = self.transmitter.check.take() else {
             return;
         };

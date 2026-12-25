@@ -18,7 +18,7 @@
 //!   step waits for the shack's threads to follow it.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -80,6 +80,7 @@ use wsjt_rust_ui::{
     ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
+use super::band_sound::BandSound;
 use super::signal::{self, Signal, RATE};
 use super::{wait_for, wait_until, web, TestClock, TestFolder, HANGS, T0};
 
@@ -144,13 +145,15 @@ pub enum Happened {
     OutputDropped,
     OutputClosed(String),
     PcReleased,
-    ReadError(PathBuf),
-    DataFolderNotReady(PathBuf),
+    /// A text the operator is shown on the PC ('StartErrorSeam').
+    Told(String),
     /// The program ended in the middle of a taking over ('FileMoves::ProgramEnds').
     ProgramEndsInMiddle,
     AppWindow(String),
     /// A program of the PC started, with its arguments.
     ProgramStarted(String, Vec<String>),
+    /// The default browser of the PC opened this origin.
+    DefaultBrowser(String),
     TqslStarted,
     TqslEnded,
 }
@@ -604,6 +607,8 @@ pub struct TestAudio {
     pub output_refuses: Arc<AtomicBool>,
     /// The frames written to an output, in all.
     written: Arc<Mutex<u64>>,
+    /// What an output has played since `listen`, of its first channel; none while nobody listens.
+    heard: Arc<Mutex<Option<Vec<f32>>>>,
 }
 
 impl TestAudio {
@@ -614,11 +619,24 @@ impl TestAudio {
             record,
             output_refuses: Arc::default(),
             written: Arc::default(),
+            heard: Arc::default(),
         }
     }
 
     pub fn frames_written(&self) -> u64 {
         *lock(&self.written)
+    }
+
+    /// Listens to the output from now on.
+    pub fn listen(&self) {
+        *lock(&self.heard) = Some(Vec::new());
+    }
+
+    /// What the output has played since `listen`, which ends here: the samples of its first
+    /// channel, at 48000 Hz. What was written and dropped before it played is not among them.
+    #[track_caller]
+    pub fn heard(&self) -> Vec<f32> {
+        lock(&self.heard).take().expect("listened before")
     }
 }
 
@@ -693,6 +711,8 @@ struct OutputHandle {
     written: u64,
     played: u64,
     tick_ms: i64,
+    /// The samples written and not yet played, of the first channel.
+    unplayed: VecDeque<f32>,
 }
 
 impl AudioOutputSeam for TestAudio {
@@ -713,6 +733,7 @@ impl AudioOutputSeam for TestAudio {
             written: 0,
             played: 0,
             tick_ms: self.clock.now(),
+            unplayed: VecDeque::new(),
         })
     }
 }
@@ -722,7 +743,12 @@ impl OutputHandle {
         let now = self.audio.clock.now();
         let due = ((now - self.tick_ms).max(0) * 48) as u64;
         self.tick_ms = now;
-        self.played = (self.played + due).min(self.written);
+        let played = (self.played + due).min(self.written);
+        let samples = self.unplayed.drain(..(played - self.played) as usize);
+        if let Some(heard) = &mut *lock(&self.audio.heard) {
+            heard.extend(samples);
+        }
+        self.played = played;
     }
 }
 
@@ -738,6 +764,8 @@ impl AudioOutputStream for OutputHandle {
             self.tick_ms = self.audio.clock.now();
         }
         let frames = (data.len() / 8) as u64;
+        let first_channel = data.chunks_exact(8).map(|f| [f[0], f[1], f[2], f[3]]);
+        self.unplayed.extend(first_channel.map(f32::from_le_bytes));
         self.written += frames;
         *lock(&self.audio.written) += frames;
     }
@@ -750,6 +778,7 @@ impl AudioOutputStream for OutputHandle {
     fn drop_unplayed(&mut self) {
         self.play();
         self.written = self.played;
+        self.unplayed.clear();
         self.audio.record.push(Happened::OutputDropped);
     }
 }
@@ -1415,12 +1444,8 @@ type MadeSession = (SessionWindow, Weak<Mutex<OperatingSystemPcSession>>);
 struct TestStartError(Record);
 
 impl StartErrorSeam for TestStartError {
-    fn log_file_read_error(&mut self, log_file: &Path) {
-        self.0.push(Happened::ReadError(log_file.to_owned()));
-    }
-
-    fn data_folder_not_ready(&mut self, path: &Path) {
-        self.0.push(Happened::DataFolderNotReady(path.to_owned()));
+    fn tell(&mut self, text: &str) {
+        self.0.push(Happened::Told(text.to_owned()));
     }
 }
 
@@ -1489,8 +1514,9 @@ impl FileMoveSeam for TestFileMove {
 struct TestAppWindow(Record);
 
 impl AppWindowSeam for TestAppWindow {
-    fn open(&mut self, origin: &str) {
+    fn open(&mut self, origin: &str) -> bool {
         self.0.push(Happened::AppWindow(origin.into()));
+        true
     }
 }
 
@@ -1814,14 +1840,21 @@ pub struct TestStorage {
     keepings: Arc<Keepings>,
 }
 
-/// How many keepings the settings have asked for, and how many of them the files have ended.
+/// How many keepings the settings have asked for, how many of them the files have ended, and how
+/// often anything was read of the files.
 #[derive(Default)]
 pub struct Keepings {
     begun: AtomicUsize,
     ended: AtomicUsize,
+    read: AtomicUsize,
 }
 
 impl Keepings {
+    /// Whether the settings files were neither read nor asked to keep anything so far.
+    pub fn untouched(&self) -> bool {
+        self.begun.load(Ordering::SeqCst) == 0 && self.read.load(Ordering::SeqCst) == 0
+    }
+
     /// What `read` gives of the files where no keeping ran from its beginning to its end; none
     /// where one did.
     pub fn read_between<T>(&self, read: impl FnOnce() -> T) -> Option<T> {
@@ -1874,14 +1907,17 @@ impl TestStorage {
 
 impl StorageSeam for TestStorage {
     fn named_directory(&self) -> NamedDirectory {
+        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         self.files.named_directory()
     }
 
     fn holds_settings(&self, directory: Option<&str>) -> bool {
+        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         self.files.holds_settings(directory)
     }
 
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
+        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         let read = self.files.read(directory, part);
         if part != KeptPartKind::ShackSettings {
             return read;
@@ -1952,6 +1988,51 @@ pub enum RadioSetup {
     Flex(i64),
 }
 
+/// By what the PC of the test opens a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Browser {
+    /// A TestFake at AppWindowSeam, which opens every page ('Happened::AppWindow').
+    #[default]
+    AppWindow,
+    /// The product's OperatingSystemAppWindow on a PC with Edge.
+    Edge,
+    /// The same on a PC without Edge, which has a default browser.
+    NoEdge,
+    /// The same on a PC where neither can be started.
+    Neither,
+}
+
+/// A stop of a shack that holds the PC and has its dataDirectory ready, before it reads its settings
+/// and listens.
+#[derive(Default)]
+pub struct ListenGate {
+    held: AtomicBool,
+    reached: AtomicBool,
+}
+
+impl ListenGate {
+    /// Waits here while the gate is held.
+    pub fn pass(&self) {
+        self.reached.store(true, Ordering::SeqCst);
+        while self.held.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    pub fn hold(&self) {
+        self.held.store(true, Ordering::SeqCst);
+    }
+
+    pub fn release(&self) {
+        self.held.store(false, Ordering::SeqCst);
+    }
+
+    /// Whether a shack has come to it.
+    pub fn is_reached(&self) -> bool {
+        self.reached.load(Ordering::SeqCst)
+    }
+}
+
 /// What a test starts the program with; the folder and the lock file outlive a start, so that a
 /// second start meets the first's files.
 pub struct Start {
@@ -1970,9 +2051,11 @@ pub struct Start {
     pub web_bind: Option<String>,
     /// WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY as the environment gives them.
     pub tls: Option<(OsString, OsString)>,
-    /// The app window is the product's OperatingSystemAppWindow over a PC whose programs the test
-    /// gives: Some(true) a PC without Edge. None: a TestFake at AppWindowSeam.
-    pub edge_missing: Option<bool>,
+    pub browser: Browser,
+    /// The shack waits at its 'ListenGate' until the test releases it.
+    pub hold_before_listening: bool,
+    /// The lines go to the standard output and error of this process, in place of a Text.
+    pub process_output: bool,
     /// The end of the PC's session comes by the product's own window
     /// ('TestProgram::session_window'), in place of the TestSession.
     pub product_session: bool,
@@ -1997,26 +2080,38 @@ impl Start {
             hold_at_start: Vec::new(),
             web_bind: None,
             tls: None,
-            edge_missing: None,
+            browser: Browser::AppWindow,
+            hold_before_listening: false,
+            process_output: false,
             product_session: false,
         }
     }
 }
 
-/// The programs of the PC as OperatingSystemAppWindow starts them: each start is recorded; Edge
-/// cannot be started where it is missing.
+/// The programs of the PC as OperatingSystemAppWindow starts them: each that starts is recorded.
 pub struct TestStartProgram {
-    pub edge_missing: bool,
+    /// Edge can be started.
+    pub edge: bool,
+    /// The default browser can be started.
+    pub default_browser: bool,
     pub record: Record,
 }
 
 impl StartProgramSeam for TestStartProgram {
     fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()> {
-        if self.edge_missing && program == "msedge" {
+        if !self.edge && program == "msedge" {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no Edge"));
         }
         let started = Happened::ProgramStarted(program.into(), arguments.to_vec());
         self.record.push(started);
+        Ok(())
+    }
+
+    fn open_in_default_browser(&mut self, origin: &str) -> io::Result<()> {
+        if !self.default_browser {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no browser"));
+        }
+        self.record.push(Happened::DefaultBrowser(origin.into()));
         Ok(())
     }
 }
@@ -2046,10 +2141,11 @@ pub struct TestProgram {
     pub storage_hold: Arc<AtomicBool>,
     /// The ends of keepings that waited for `storage_hold`, so far.
     pub storage_ends_held: Arc<AtomicUsize>,
-    keepings: Arc<Keepings>,
     /// What the download of the MostWantedList gives, and that of the CountryFile.
     pub most_wanted_file: FileToFetch,
     pub country_file: FileToFetch,
+    pub keepings: Arc<Keepings>,
+    pub listen_gate: Arc<ListenGate>,
     pub standard_output: Text,
     pub standard_error: Text,
     pub data_directory: PathBuf,
@@ -2120,6 +2216,10 @@ impl TestProgram {
         let keepings: Arc<Keepings> = Arc::default();
         let most_wanted_file = FileToFetch::default();
         let country_file = FileToFetch::default();
+        let listen_gate: Arc<ListenGate> = Arc::default();
+        if start.hold_before_listening {
+            listen_gate.hold();
+        }
         let standard_output = Text::default();
         let standard_error = Text::default();
         let directory = start.data_directory.clone();
@@ -2143,17 +2243,26 @@ impl TestProgram {
                 Some((cert, key)) => (Some(cert), Some(key)),
                 None => (None, None),
             };
-            let edge_missing = start.edge_missing;
             let (most_wanted, country) = (most_wanted_file.clone(), country_file.clone());
+            let browser = start.browser;
+            let gate = listen_gate.clone();
             let (product_session, made) = (start.product_session, window.clone());
+            let (output, error): (Box<dyn Write + Send>, Box<dyn Write + Send>) =
+                match start.process_output {
+                    true => (Box::new(io::stdout()), Box::new(io::stderr())),
+                    false => (
+                        Box::new(standard_output.clone()),
+                        Box::new(standard_error.clone()),
+                    ),
+                };
             ProgramSeams {
                 data_directory: directory.clone(),
                 program_directory,
                 file_move: Box::new(move || Box::new(TestFileMove::new(file_moves, moves_record))),
                 tls_cert,
                 tls_key,
-                standard_output: Box::new(standard_output.clone()),
-                standard_error: Box::new(standard_error.clone()),
+                standard_output: output,
+                standard_error: error,
                 pc_time: Box::new(clock.clone()),
                 passed_time: Arc::new(clock.clone()),
                 thread_pace: pace.clone(),
@@ -2170,19 +2279,19 @@ impl TestProgram {
                 }),
                 start_error: Box::new(move || Box::new(TestStartError(r1))),
                 app_window: Box::new(move || -> Box<dyn AppWindowSeam> {
-                    match edge_missing {
-                        None => Box::new(TestAppWindow(r2)),
-                        Some(edge_missing) => {
-                            let programs = TestStartProgram {
-                                edge_missing,
-                                record: r2,
-                            };
-                            Box::new(OperatingSystemAppWindow::new(Box::new(programs)))
-                        }
+                    if browser == Browser::AppWindow {
+                        return Box::new(TestAppWindow(r2));
                     }
+                    let programs = TestStartProgram {
+                        edge: browser == Browser::Edge,
+                        default_browser: browser != Browser::Neither,
+                        record: r2,
+                    };
+                    Box::new(OperatingSystemAppWindow::new(Box::new(programs)))
                 }),
                 settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
                 settings_storage: Box::new(move |ends| {
+                    gate.pass();
                     Box::new(TestStorage::new(
                         storage_directory,
                         ends,
@@ -2247,6 +2356,7 @@ impl TestProgram {
             keepings,
             most_wanted_file,
             country_file,
+            listen_gate,
             standard_output,
             standard_error,
             data_directory: directory,
@@ -2295,6 +2405,37 @@ impl TestProgram {
 
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
         self.program().start_refusal()
+    }
+
+    /// The texts the operator was shown on the PC so far.
+    pub fn texts(&self) -> Vec<String> {
+        let all = self.record.all().into_iter();
+        all.filter_map(|h| match h {
+            Happened::Told(text) => Some(text),
+            _ => None,
+        })
+        .collect()
+    }
+
+    /// Waits until this second start has looked at the shack that holds the PC, the clock as it is
+    /// now, and waits on ('CL-005-22').
+    #[track_caller]
+    pub fn waits_for_the_pc(&self) {
+        let before = self.pace.rounds(ShackThread::Shack);
+        // A round begins before its look: the second one says that the look of the first is over.
+        wait_until("another look of the second start", || {
+            assert_eq!(self.life(), ShackLife::Startup, "{:?}", self.record.all());
+            self.pace.rounds(ShackThread::Shack) >= before + 2
+        });
+        assert_eq!(self.life(), ShackLife::Startup);
+    }
+
+    /// Waits until the start has ended, the clock standing still; then waits for the program's
+    /// threads.
+    #[track_caller]
+    pub fn ends_at_once(&mut self) -> ExitCode {
+        wait_until("the start ended", || self.life() == ShackLife::Ended);
+        self.run_to_end()
     }
 
     /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
@@ -3158,6 +3299,7 @@ impl Drop for TestProgram {
         // its folder can go. Each step lets the threads see the time go on. A thread the test held
         // when it failed goes on, else the program could not end and the wait would not return.
         self.pace.release_all();
+        self.listen_gate.release();
         let Some(program) = self.program.take() else {
             return;
         };
@@ -3244,19 +3386,27 @@ pub struct OnThePc {
     pub pc_session_ends: Arc<AtomicBool>,
 }
 
-/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
-/// `hamlib` and written down, and the list of serial ports that holds COM4 alone. Nothing reaches
-/// the network, and the settings are the product's files in the dataDirectory, which the test
-/// fills before; the program's directory is an empty folder beside it.
+/// The seams of `on_the_pc_at` at COM4, with the band simulator's `sound` in place of the PC's
+/// audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
 pub fn on_the_pc(
+    sound: &BandSound,
     data_directory: PathBuf,
     lock_file: PathBuf,
     hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
 ) -> OnThePc {
-    on_the_pc_at(COM4, data_directory, lock_file, hamlib)
+    let mut on = on_the_pc_at(COM4, data_directory, lock_file, hamlib);
+    let (input, output) = (sound.clone(), sound.clone());
+    on.seams.pc_audio = Box::new(|answers| Box::new(PcAudio(answers)));
+    on.seams.audio_input = Box::new(move || Box::new(input));
+    on.seams.audio_output = Box::new(move || Box::new(output));
+    on
 }
 
-/// `on_the_pc` with the list of serial ports holding `port` alone, the one port Hamlib may open.
+/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
+/// `hamlib` and written down, and the list of serial ports that holds `port` alone, the one port
+/// Hamlib may open. Nothing reaches the network, and the settings are the product's files in the
+/// dataDirectory, which the test fills before; the program's directory is an empty folder beside
+/// it.
 pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,

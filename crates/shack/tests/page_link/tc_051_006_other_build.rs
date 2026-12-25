@@ -58,7 +58,7 @@ const TIME_STEP_MS: i64 = 5_000;
 fn time_goes_on(page: &mut LinkedPage) {
     const SHOWN: &str = "document.querySelector('[data-ui=\"shack\"] \
          [data-value=\"current_time_ms\"]')?.textContent ?? ''";
-    let Json::String(before) = page.eval(SHOWN) else {
+    let Json::String(before) = page.read(SHOWN) else {
         panic!("the time's text");
     };
     page.clock.step(TIME_STEP_MS);
@@ -76,7 +76,7 @@ fn stays(page: &mut LinkedPage) {
 /// Waits for the reload as the shack's time goes on.
 fn reloads(page: &mut LinkedPage, what: &str) {
     let start = Instant::now();
-    while page.eval("window.wsjtRustTestMark === undefined") != Json::Bool(true) {
+    while page.read("window.wsjtRustTestMark === undefined") != Json::Bool(true) {
         assert!(start.elapsed() < HANGS, "{what}");
         time_goes_on(page);
     }

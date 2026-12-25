@@ -108,7 +108,8 @@ fn read(ports: &mut WindowsSerialPorts) -> Vec<PcSerialPort> {
             eprintln!("read in {:?}", begun.elapsed());
             return in_order(reading.expect("readable ports"));
         }
-        assert!(begun.elapsed() < Duration::from_secs(60), "no end");
+        // Twice what the product gives a reading (READ_MAX of windows_serial_ports).
+        assert!(begun.elapsed() < Duration::from_secs(120), "no end");
         thread::sleep(Duration::from_millis(10));
     }
 }

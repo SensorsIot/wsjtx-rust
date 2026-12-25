@@ -5,8 +5,8 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::common::relay::Relay;
 use crate::common::{wait_until, web, TestClock, T0};
+use crate::relay::Relay;
 use crate::running_clock::run_on;
 
 /// Whether nothing comes on the stream for a moment, neither a byte nor its end.
