@@ -351,6 +351,7 @@ export function buildWaterfall(place, act) {
         bar.style.left = `calc(${hzToX(lo, 100)}% + 0.5px)`;
         bar.style.width = `calc(${hzToX(hi - lo, 100)}% - 1px)`;
         bar.style.height = `${FREE_SLOT_MARKS.BAR_HEIGHT_PX}px`;
+        bar.wsjtRustLoHz = lo;
         return bar;
       }),
     );
@@ -374,6 +375,27 @@ export function buildWaterfall(place, act) {
     }
     wasReady = ready !== false;
   }
+
+  // The browser gives no click when the pressed bar is redrawn before the release, so the press and
+  // the release are taken themselves.
+  slots.addEventListener("pointerdown", (pressed) => {
+    if (!isPlainPress(pressed) || !pressed.target.closest(".slot")) return;
+    // A touch holds the element it pressed; let go, its release is given where the finger is.
+    if (pressed.target.hasPointerCapture(pressed.pointerId)) {
+      pressed.target.releasePointerCapture(pressed.pointerId);
+    }
+    const view = here();
+    const end = (ended) => {
+      if (ended.pointerId !== pressed.pointerId) return;
+      view.removeEventListener("pointerup", end);
+      view.removeEventListener("pointercancel", end);
+      if (ended.type !== "pointerup" || auto || !isPlainPress(ended)) return;
+      const bar = ended.target.closest?.(".slot");
+      if (bar && slots.contains(bar)) act("set_tx_offset", { frequency: bar.wsjtRustLoHz });
+    };
+    view.addEventListener("pointerup", end);
+    view.addEventListener("pointercancel", end);
+  });
 
   // A click counts whole pixels; the press before it has the place of the pointer to the fraction.
   let pressedX = null;
@@ -575,11 +597,16 @@ export function buildWaterfall(place, act) {
       showReceive(values);
       strip.show();
       stage.classList.toggle("held", auto);
+      slots.classList.toggle("held", auto);
       const isRedrawn = isEmptied || JSON.stringify(before) !== JSON.stringify(settings);
       if (isRedrawn || names.includes("redraw")) redraw();
     },
   };
 }
+
+/** Whether the first button acts with no key held. */
+const isPlainPress = (event) =>
+  event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
 
 const stringsOf = (range) =>
   Object.fromEntries(Object.entries(range).map(([name, value]) => [name, String(value)]));
