@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use crate::serial_ports::{PcSerialPort, SerialPortsUnreadable};
 
-/// Without an end by then the ports count as unreadable.
-const READ_MAX: Duration = Duration::from_secs(10);
+/// Without an end by then the ports count as unreadable. A PC with much to do took 15.5 s.
+const READ_MAX: Duration = Duration::from_secs(60);
 
 /// CREATE_NO_WINDOW of Windows' process creation flags.
 const NO_WINDOW: u32 = 0x0800_0000;

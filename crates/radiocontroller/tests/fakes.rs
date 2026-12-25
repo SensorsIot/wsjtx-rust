@@ -8,7 +8,7 @@ use common::radio::{
     rig, set_radio_mode, set_second_vfo_radio_mode, Does, FakeRadio, COM4, LSB, OWN_WIDTH_HZ,
     USB_DATA, X,
 };
-use common::sound::{FakeOutput, Opens};
+use common::sound::{same, scale, FakeOutput, Opens};
 use common::{waveform_of, Clock, Events, OUT};
 use wsjt_rust_radiocontroller::{
     output_limits, AudioOutputSeam, AudioOutputState, ExchangeFailure, ExchangeTimes, FlexCommand,
@@ -213,6 +213,29 @@ fn the_output_plays_at_its_rate_and_drops_only_what_it_has_not_played() {
     assert_eq!(output.last(|s| s.starved), 480);
     drop(stream);
     assert!(output.held().is_empty());
+}
+
+/// `same` takes the sound at its scale, and neither one with a sample lost nor one altered.
+#[test]
+fn the_sound_an_output_played_is_compared_sample_by_sample() {
+    let mut output = FakeOutput::new(Events::new(Clock::new()));
+    let mut stream = output.open(OUT, output_limits::SAMPLE_RATE_HZ);
+    let samples = waveform_of(10);
+    let frames = samples.iter().flat_map(|s| [s * scale(-6), s * scale(-6)]);
+    stream.write(&[0; 80]);
+    stream.write(&frames.flat_map(f32::to_le_bytes).collect::<Vec<u8>>());
+    output.plays(20);
+    let heard = output.sound(0, 0);
+    assert_eq!(heard.len(), samples.len(), "without the silence before");
+    same(&heard, &samples, scale(-6));
+    assert!((scale(-6) - 0.2506).abs() < 1e-4 && scale(0) == 0.5);
+    let lost = [&heard[..200], &heard[201..]].concat();
+    let mut altered = heard.clone();
+    altered[200] += 1e-4;
+    for wrong in [lost, altered] {
+        let judged = std::panic::catch_unwind(|| same(&wrong, &samples, scale(-6)));
+        assert!(judged.is_err());
+    }
 }
 
 #[test]

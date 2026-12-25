@@ -5,12 +5,14 @@
 //! address is https and its certificate checked against the PC's certificate store.
 
 use std::io::Read;
+use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
 use std::thread;
 
 use crate::country::{AnswerBody, CountryFileDownload, CountryFileQuery};
 use crate::most_wanted::{MostWantedDownload, MostWantedQuery};
+use crate::operating_system::NO_WINDOW;
 use crate::seams::{CountryFileSeam, MostWantedListSeam};
 
 /// The filler of MostWantedListSeam: each query is fetched on a thread of its own, and its
@@ -110,6 +112,7 @@ pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .creation_flags(NO_WINDOW)
         .spawn();
     let Ok(mut child) = child else {
         return none;

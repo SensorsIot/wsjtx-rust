@@ -11,6 +11,11 @@ use crate::operator_link::answers::{
 };
 use crate::operator_link::requests::{letter, letter_text};
 
+mod section;
+
+pub use section::SettingsSection;
+pub(crate) use section::{names_in, CONTEST_NAMES, STRATEGY_NAMES};
+
 /// How much of a station's waterfall a socket gets. A socket has one for each station, and what
 /// follows of a station goes by that station's: its rows, its Tune's seconds and its
 /// `station.tick`.
@@ -24,15 +29,25 @@ pub enum SpectrumDetail {
     Detail,
 }
 
-/// What a BrowserPage sends: `{"v":1,"type":"spectrum.thin","id":4,"station":"A"}`.
+/// What a BrowserPage sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClientMessage {
-    /// type: spectrum.off, spectrum.thin or spectrum.detail.
-    pub spectrum: SpectrumDetail,
     /// id, from 0 to LinkLimits::maxCount.
     pub id: u64,
-    /// station: the station whose detail it sets; every other station keeps its own.
-    pub station: StationLetter,
+    /// type, with the station where it is of one.
+    pub request: ClientRequest,
+}
+
+/// What a ClientMessage asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClientRequest {
+    /// spectrum.off, spectrum.thin or spectrum.detail:
+    /// `{"v":1,"type":"spectrum.thin","id":4,"station":"A"}`. It sets the detail of that station;
+    /// every other station keeps its own.
+    Spectrum(StationLetter, SpectrumDetail),
+    /// `{"v":1,"type":"settings.radio","id":4}` opens that tab of Settings in place of the one
+    /// before; settings.off, here without a section, closes it.
+    Settings(Option<SettingsSection>),
 }
 
 /// What the shack sends.
@@ -71,7 +86,7 @@ pub enum ServerMessage {
     /// `values.whole`: every value and every item of the opening has been sent; a page shows the
     /// new socket's from here on.
     Whole,
-    /// `spectrum.subscription`, the answer to a ClientMessage.
+    /// `spectrum.subscription`, the answer to a ClientRequest::Spectrum.
     SpectrumSubscription {
         /// The id of the ClientMessage.
         id: u64,
@@ -79,6 +94,16 @@ pub enum ServerMessage {
         station: StationLetter,
         /// What the socket gets of this station from now on.
         spectrum: SpectrumDetail,
+    },
+    /// `settings.subscription`, the answer to a ClientRequest::Settings:
+    /// `{"v":1,"type":"settings.subscription","id":4,"section":"radio","values":{"split":"none"}}`
+    /// for a tab opened, `{"v":1,"type":"settings.subscription","id":4,"section":"off"}` for
+    /// settings.off. From then on a change of one of these values goes as a `values`.
+    SettingsSubscription {
+        /// The id of the ClientMessage.
+        id: u64,
+        /// The tab opened with each of its values that is given; absent where it was closed.
+        tab: Option<(SettingsSection, Vec<(&'static str, Json)>)>,
     },
     /// `station.tick`: current_time_ms of the shack and period_gone_pct of each station whose
     /// detail has it due. Neither goes as a `values` after the opening.
@@ -127,10 +152,14 @@ impl ClientMessage {
             Some((_, Json::Number(id))) => id.parse().ok().filter(|&id| id <= MAX_COUNT),
             _ => None,
         };
-        let (Some((_, v)), Some((_, Json::String(kind))), Some((_, Json::String(station))), 4) =
-            (of("v"), of("type"), of("station"), members.len())
-        else {
+        let (Some((_, v)), Some((_, Json::String(kind)))) = (of("v"), of("type")) else {
             return Err(refusal(id, INVALID_REQUEST));
+        };
+        let settings = kind.strip_prefix(SETTINGS);
+        let station = match (settings, of("station"), members.len()) {
+            (Some(_), None, 3) => None,
+            (None, Some((_, Json::String(station))), 4) => Some(station),
+            _ => return Err(refusal(id, INVALID_REQUEST)),
         };
         let Some(id) = id else {
             return Err(refusal(None, INVALID_REQUEST));
@@ -138,36 +167,44 @@ impl ClientMessage {
         if !matches!(v, Json::Number(v) if v == "1") {
             return Err(refusal(Some(id), UNSUPPORTED_VERSION));
         }
-        let spectrum = kind.strip_prefix("spectrum.").and_then(|given| {
-            DETAILS
-                .iter()
-                .find(|(name, _)| *name == given)
-                .map(|(_, detail)| *detail)
-        });
-        let Some(spectrum) = spectrum else {
-            return Err(refusal(Some(id), UNKNOWN_COMMAND));
+        let unknown = || refusal(Some(id), UNKNOWN_COMMAND);
+        let request = match (settings, station) {
+            (Some(OFF), _) => ClientRequest::Settings(None),
+            (Some(section), _) => {
+                let section = SettingsSection::from_link(section).ok_or_else(unknown)?;
+                ClientRequest::Settings(Some(section))
+            }
+            (None, station) => {
+                let spectrum = kind
+                    .strip_prefix("spectrum.")
+                    .and_then(|given| DETAILS.iter().find(|(name, _)| *name == given))
+                    .map(|(_, detail)| *detail)
+                    .ok_or_else(unknown)?;
+                let station = station
+                    .and_then(|station| letter(station))
+                    .ok_or_else(|| refusal(Some(id), NOT_FOUND))?;
+                ClientRequest::Spectrum(station, spectrum)
+            }
         };
-        let Some(station) = letter(station) else {
-            return Err(refusal(Some(id), NOT_FOUND));
-        };
-        Ok(ClientMessage {
-            spectrum,
-            id,
-            station,
-        })
+        Ok(ClientMessage { id, request })
     }
 }
 
+/// How the type of each message about the tabs of Settings begins.
+const SETTINGS: &str = "settings.";
+/// The name for no tab and for no rows.
+const OFF: &str = "off";
+
 /// Each detail with its name on the socket.
 const DETAILS: [(&str, SpectrumDetail); 3] = [
-    ("off", SpectrumDetail::Off),
+    (OFF, SpectrumDetail::Off),
     ("thin", SpectrumDetail::Thin),
     ("detail", SpectrumDetail::Detail),
 ];
 
 fn detail_text(detail: SpectrumDetail) -> &'static str {
     match detail {
-        SpectrumDetail::Off => "off",
+        SpectrumDetail::Off => OFF,
         SpectrumDetail::Thin => "thin",
         SpectrumDetail::Detail => "detail",
     }
@@ -178,16 +215,19 @@ impl ServerMessage {
     pub fn text(&self) -> String {
         let mut members = vec![("v", number(1)), ("type", string(self.kind()))];
         let station_of = |station: &StationLetter| ("station", string(letter_text(*station)));
+        let values_of = |values: &[(&'static str, Json)]| {
+            let values = values
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), value.clone()));
+            ("values", Json::Object(values.collect()))
+        };
         match self {
             ServerMessage::StationStatus { version, build } => {
                 members.extend([("version", string(version)), ("build", string(build))]);
             }
             ServerMessage::Values { station, values } => {
                 members.extend(station.as_ref().map(station_of));
-                let values = values
-                    .iter()
-                    .map(|(name, value)| ((*name).to_owned(), value.clone()));
-                members.push(("values", Json::Object(values.collect())));
+                members.push(values_of(values));
             }
             ServerMessage::Item {
                 station,
@@ -208,6 +248,11 @@ impl ServerMessage {
                 station_of(station),
                 ("spectrum", string(detail_text(*spectrum))),
             ]),
+            ServerMessage::SettingsSubscription { id, tab } => {
+                let section = tab.as_ref().map_or(OFF, |(section, _)| section.as_str());
+                members.extend([("id", number(id)), ("section", string(section))]);
+                members.extend(tab.as_ref().map(|(_, values)| values_of(values)));
+            }
             ServerMessage::StationTick {
                 current_time_ms,
                 period_gone_pct,
@@ -238,6 +283,7 @@ impl ServerMessage {
             ServerMessage::Item { .. } => "item",
             ServerMessage::Whole => "values.whole",
             ServerMessage::SpectrumSubscription { .. } => "spectrum.subscription",
+            ServerMessage::SettingsSubscription { .. } => "settings.subscription",
             ServerMessage::StationTick { .. } => "station.tick",
             ServerMessage::Heartbeat => "heartbeat",
             ServerMessage::Refusal { .. } => "refusal",

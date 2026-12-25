@@ -6,7 +6,6 @@
 
 mod common;
 
-use std::rc::Rc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
@@ -153,7 +152,8 @@ fn reading_fails_once_the_seconds_have_passed_on_the_pcs_own_clock_and_not_befor
         ..Setup::default()
     };
     let begun = Instant::now();
-    let mut bench = Bench::start_filled(setup, Rc::default(), |seams| {
+    let storage = StorageState::with_first_values();
+    let mut bench = Bench::start_filled(setup, storage, |seams| {
         seams.timer = Box::new(OperatingSystemTimer::new(elapsed));
     });
     let limit = Duration::from_secs(ReadAudioEndpoints::ANSWER_MAX_SECONDS as u64);

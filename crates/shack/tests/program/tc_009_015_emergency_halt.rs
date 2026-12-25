@@ -41,7 +41,7 @@ fn operator_halts(program: &TestProgram) -> usize {
 
 /// Every station of the shack shows the cause.
 #[track_caller]
-fn every_station_shows(program: &TestProgram, cause: HaltCause) {
+pub fn every_station_shows(program: &TestProgram, cause: HaltCause) {
     program.run_until("the cause at every station", |p| {
         p.stations().iter().all(|&l| p.halt_cause(l) == Some(cause))
     });
@@ -60,7 +60,7 @@ fn released_after(program: &TestProgram, from: usize) {
 
 /// The clock goes on two periods, and nothing is keyed from `from` on.
 #[track_caller]
-fn nothing_keyed_from(program: &TestProgram, from: usize) {
+pub fn nothing_keyed_from(program: &TestProgram, from: usize) {
     program.run(2 * PERIOD_MS);
     assert_eq!(
         program.record.first_from(from, is_key),
@@ -115,7 +115,8 @@ fn the_operator_halts_a_qso_in_progress_and_nothing_of_it_is_sent_or_logged() {
 #[test]
 fn a_station_in_startup_takes_the_halt_at_once() {
     let folder = TestFolder::new();
-    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let program = TestProgram::start(&start);
     program.wait_in_service();
     program.run_until("station A there", |p| p.stations().contains(&A));
     assert!(!program.slice_live(A), "no radio named: in startup");
@@ -194,7 +195,7 @@ const LSB: RadioMode = RadioMode {
 
 /// The radio keeps a difference that cannot be set back: the RadioMode or another value is
 /// changed at the radio, and the radio takes the setting back without any effect.
-fn difference_kept(program: &TestProgram, at: &str) {
+pub fn difference_kept(program: &TestProgram, at: &str) {
     program.cat.set(|c| match at {
         "radioMode" => {
             c.takes_only
@@ -435,7 +436,7 @@ fn halted_in_startup_then_attached() -> (TestFolder, TestProgram) {
 #[test]
 fn the_operators_halt_in_the_shacks_startup_switches_auto_off() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     start.hold_at_start = vec![ShackThread::Log];
     let program = TestProgram::start(&start);
     program.name_radio();

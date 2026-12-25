@@ -11,9 +11,8 @@ Used by: gate, tester, TestWriter
 names the simulator's checkout (`folder`) and its Python (`python`), the serial port the
 simulator serves (`port`, its end of the com0com pair, never COM3 of the real IC-7300 nor COM4,
 which the product's tests open)
-at `baud`, and the `environment` COMMAND gets: the AudioEndpoint ids of the virtual cable. COMMAND
-never gets a variable of WITHHELD, which would point a test at the
-real IC-7300, and the setting may not give one.
+at `baud`. COMMAND never gets a variable of WITHHELD, which would point a test at the
+real IC-7300.
 
 The simulator runs in this tool's own process under its Python, with its own classes; nothing of
 its checkout changes, and its records go to a temporary folder removed at the end. There it also
@@ -79,20 +78,12 @@ def settings(config):
         raise Fault(f"simulator_runs: ic7300: port {entry['port']} is one of not_ports: the real radio's or the product's")
     if not isinstance(entry.get("baud"), int):
         raise Fault("simulator_runs: ic7300: baud is not a number")
-    given = entry.get("environment") or {}
-    if not isinstance(given, dict) or not all(isinstance(v, str) for v in given.values()):
-        raise Fault("simulator_runs: ic7300: environment is not a map of texts")
-    refused = [k for k in given if str(k).upper().startswith(WITHHELD)]
-    if refused:
-        raise Fault(f"simulator_runs: ic7300: environment may not give {', '.join(refused)}")
-    return {**entry, "environment": given}
+    return entry
 
 
-def environment(base, given):
-    """The environment of COMMAND: `base` without the variables of the real radio, and `given`."""
-    env = {k: v for k, v in base.items() if not k.upper().startswith(WITHHELD)}
-    env.update(given)
-    return env
+def environment(base):
+    """The environment of COMMAND: `base` without the variables of the real radio."""
+    return {k: v for k, v in base.items() if not k.upper().startswith(WITHHELD)}
 
 
 def resolved(command):
@@ -137,8 +128,6 @@ class Tester:
             # A test before may have left it silent; a key it takes stays so until its test says.
             self.sim.clear_fault("civ_timeout")
             return "runs already, answering"
-        elif "signal_start" in text:
-            return "not mine: band_simulator.py tone plays it"
         else:
             return "NOT KNOWN"
         return "done"
@@ -320,7 +309,7 @@ def main(argv=None):
               file=sys.stderr, flush=True)
         return INCONCLUSIVE
     child = subprocess.Popen([s["python"], str(Path(__file__).resolve()), "--serve", s["folder"], s["port"],
-                              str(s["baud"]), "--", *command], env=environment(os.environ, s["environment"]))
+                              str(s["baud"]), "--", *command], env=environment(os.environ))
     return wait_for(child)
 
 

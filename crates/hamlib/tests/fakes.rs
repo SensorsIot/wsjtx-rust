@@ -1,8 +1,8 @@
-//! The own tests of what the tests with the simulator and the cables measure with.
+//! The own tests of what the tests with a radio measure and judge with.
 
 mod common;
 
-use common::{cables, civ, real};
+use common::{civ, heard, real, steps};
 
 #[test]
 fn the_frames_of_the_tests_own_ci_v_are_right() {
@@ -10,13 +10,49 @@ fn the_frames_of_the_tests_own_ci_v_are_right() {
 }
 
 #[test]
-fn the_measures_of_a_tone_are_right() {
-    cables::a_tone_in_silence_is_measured();
+fn the_higher_rf_power_is_for_the_tests_of_windows_output_alone() {
+    civ::the_higher_power_is_for_its_own_tests_alone();
 }
 
 #[test]
-fn the_flaws_of_a_recording_of_a_tone_are_found() {
-    cables::the_flaws_of_a_recording_are_found();
+fn the_audio_endpoints_of_the_radio_are_found_by_the_name_of_its_codec() {
+    heard::the_codec_is_found_by_its_name();
+}
+
+#[test]
+fn a_free_frequency_is_told_from_a_used_one() {
+    heard::a_free_frequency_is_told_from_a_used_one();
+}
+
+/// What a wait that ran out proves, by the test's own look at the simulator.
+#[test]
+fn a_step_the_simulator_did_not_do_judges_nothing_and_one_it_did_fails_the_product() {
+    let (asked, other) = (14_076_500.0, 14_074_000.0);
+    for (what, message, judges_nothing) in [
+        (
+            "not turned",
+            steps::dial_not_read(asked, other, false),
+            true,
+        ),
+        ("turned", steps::dial_not_read(asked, asked, false), false),
+        ("set back", steps::dial_not_read(asked, other, true), false),
+        ("set", steps::dial_not_read(asked, asked, true), false),
+        ("not silenced", steps::link_not_missing(true).into(), true),
+        ("silent", steps::link_not_missing(false).into(), false),
+        ("still silent", steps::link_not_back(false).into(), true),
+        ("answers again", steps::link_not_back(true).into(), false),
+    ] {
+        assert_eq!(
+            message.starts_with("inconclusive: "),
+            judges_nothing,
+            "{what}: {message}"
+        );
+        assert_eq!(
+            message.contains("inconclusive"),
+            judges_nothing,
+            "{what}: {message}"
+        );
+    }
 }
 
 /// The edges of the bands a test may key the real radio on.

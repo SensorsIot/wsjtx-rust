@@ -80,6 +80,40 @@ fn a_changed_tx_power_gives_the_station_set_log_fields() {
     );
 }
 
+// Proves: TC-010-024-N
+// Factor: logFields=true
+#[test]
+fn a_refused_tx_power_shows_its_reason_at_its_field_and_the_stations_value_again() {
+    let mut page = opened();
+    page.refuse("set_log_fields", 409, "inUse", "Auto uses it");
+    page.fill(&setting("tx_power"), "50");
+    page.key(Key::Tab, 0);
+    page.one_post();
+    page.settle();
+    let reason = format!("{} [data-refusal=\"tx_power\"]", drawer());
+    assert_eq!(page.shown_text(&reason), "Auto uses it");
+    assert_eq!(
+        control_value(&mut page, &setting("tx_power")).as_deref(),
+        Some("100")
+    );
+    assert_eq!(page.text(&result_a()).unwrap_or_default(), "");
+}
+
+/// The click that closes the drawer leaves the field, which gives its text; the reason comes when
+/// the drawer is closed.
+// Proves: TC-010-024-N
+// Factor: logFields=true
+#[test]
+fn a_tx_power_refused_after_the_drawer_is_closed_shows_in_the_result_line() {
+    let mut page = opened();
+    page.refuse("set_log_fields", 409, "inUse", "Auto uses it");
+    page.fill(&setting("tx_power"), "50");
+    page.click(&format!("{} {}", drawer(), control("close")));
+    page.one_post();
+    assert!(!page.exists(&drawer()), "closed");
+    assert_eq!(page.shown_text(&result_a()), "Auto uses it");
+}
+
 // Proves: TC-010-024-P
 // Factor: section=level, level=asked
 #[test]

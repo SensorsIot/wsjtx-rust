@@ -193,6 +193,9 @@ fn text(chars: &mut Input) -> Option<String> {
 pub const OPEN_RECORD: &str = "settings_step.open.json";
 /// The record of the files of unfinished changes that could not be put back yet.
 pub const LEFT_RECORD: &str = "settings_step.left.json";
+/// The name the open record gets as the last act of a change: a directory of this name fails each
+/// change there after its files are written.
+pub const ENDED_RECORD: &str = "settings_step.ended.json";
 
 /// The change of one file.
 #[derive(Debug, Clone, Default)]
@@ -204,6 +207,9 @@ pub struct Changed {
     pub aside: bool,
     /// Where its new text waited; none: the file is taken away.
     pub after: Option<PathBuf>,
+    /// The text the change writes; none beside an `after`: the record does not say it, as that of
+    /// an earlier version.
+    pub written: Option<String>,
 }
 
 impl Changed {
@@ -222,15 +228,35 @@ impl Changed {
             before: None,
             aside: false,
             after: Some(beside(file, "after-1")),
+            written: None,
         }
     }
 
-    /// Does what the run did before it ended in the middle: the file away, and `text` in its place.
+    /// The same change, whose record says that it writes this text.
+    pub fn writing(self, text: &str) -> Self {
+        Changed {
+            written: Some(text.into()),
+            ..self
+        }
+    }
+
+    /// Does what the run did before it ended in the middle: the file away, and the text the
+    /// record says in its place.
+    pub fn done(&self) {
+        self.done_with(self.written.as_ref().expect("the text the record says"));
+    }
+
+    /// The same with this text.
     pub fn done_with(&self, text: &str) {
+        self.moved_away();
+        fs::write(&self.file, text).expect("the new text in its place");
+    }
+
+    /// Does the first half alone: the file away, nothing in its place.
+    pub fn moved_away(&self) {
         if let Some(before) = &self.before {
             fs::rename(&self.file, before).expect("the file moved away");
         }
-        fs::write(&self.file, text).expect("the new text in its place");
     }
 }
 
@@ -252,6 +278,9 @@ pub fn record_text(changes: &[Changed]) -> String {
         members.push(format!("\"aside\":{}", change.aside));
         if let Some(after) = &change.after {
             members.push(format!("\"after\":{}", path(after)));
+        }
+        if let Some(written) = &change.written {
+            members.push(format!("\"written\":{}", quoted(written)));
         }
         format!("{{{}}}", members.join(","))
     };

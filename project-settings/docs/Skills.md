@@ -79,7 +79,7 @@ The simulators of this project:
 | OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
 |---|---|---|---|---|
 | the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
-| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
 
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
@@ -96,19 +96,26 @@ The simulators of this project:
 - The band simulator's manual is `../FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
   no role changes the simulator projects. A run on a simulator never touches the principal's
   logbook.
-- A TestSuite whose tests need a simulator they do not start themselves begins, in `run:` and in its
-  filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`; `NAME` stands
-  in `simulator_answers:` of `project-settings/config.yaml`. A simulator that does not answer makes
-  the run INCONCLUSIVE, not a FAIL.
+- A TestSuite whose tests need a simulator that neither they nor a tool around them starts begins, in
+  `run:` and in its filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`;
+  `NAME` stands in `simulator_answers:` of `project-settings/config.yaml`. A simulator that does not
+  answer makes the run INCONCLUSIVE, not a FAIL.
+- A TestSuite whose tests need the PSK Reporter simulator runs them, in `run:` and in its filter form
+  alike, inside `python project-settings/tools/pskr_simulator.py --`: it starts the simulator, makes the
+  check of `simulator_ready.py`, does the tests' lines `TESTER:` and ends the simulator.
 - A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form
   alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves its end of the
   com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
   also need the FT-8 Band Simulator run inside it with `python project-settings/tools/band_simulator.py
   band --`, which plays the band in each test's mode (FT4 for a test whose name holds `ft4`, else
-  FT8) and stops it after; those that need its steady tone on CABLE Input with `tone --`. The
-  tools' paths, devices and the AudioEndpoint ids the tests get stand in `simulator_runs:` of
+  FT8) and stops it after. Its sound reaches the program over a socket (`band_sound.py`), and a
+  block lost on the way fails the run; no test with a simulator opens a sound device. The
+  tools' paths and ports stand in `simulator_runs:` of
   `project-settings/config.yaml`. The tests open COM4 alone: no variable of the real IC-7300
-  reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
+  reaches them. A simulator a tool cannot prepare, or an error of the band simulator in its sound,
+  makes the run INCONCLUSIVE.
+- Windows' sound is tested on the USB Audio CODEC of the real IC-7300, by the TestSuite
+  `hamlib-ic7300`: `gate.py --suite hamlib-ic7300 --device IC-7300`. Its tests carry no TestTag.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> --minutes <N> -- <command>`).
@@ -130,10 +137,11 @@ The simulators of this project:
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
 - A live run writes only under `machine:scratch/live/<issue>/`, removed when the issue closes.
 - The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
-  reservation `live-service`. A TestSuite that reaches one names `reservations: live-service`
-  and runs only on the principal's request, between `capacity.py device live-service on` and
-  `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
-  ProductChangeRequest whose diff selects such a suite asks the principal for that run.
+  reservation `live-service`, which stays switched on. A TestSuite that reaches one names
+  `reservations: live-service` and runs by `gate.py --suite <name> --device live-service`.
+  `settings-live` runs wherever a change selects it, without asking the principal. A TestRun of it
+  makes one download each from Club Log and country-files.com, read-only and without an account.
+  This permits no other service and no other RealDevice.
 
 ## prototype
 

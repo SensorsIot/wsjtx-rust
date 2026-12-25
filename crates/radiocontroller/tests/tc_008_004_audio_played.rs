@@ -3,7 +3,7 @@
 mod common;
 
 use common::radio::{Does, X};
-use common::sound::{FakeOutput, Opens, FLOAT_STEREO};
+use common::sound::{same, scale, FakeOutput, Opens, FLOAT_STEREO};
 use common::{waveform_of, Clock, Event, Events, Setup, World, A, OUT, TRANSMISSION_MS};
 use wsjt_rust_radiocontroller::{
     keying_limits, output_limits, tx_level, AudioOutputSeam, AudioOutputState, HamlibAnswer,
@@ -19,10 +19,6 @@ const MONO: NativeFormat = NativeFormat {
     ..FLOAT_STEREO
 };
 
-fn scale(drive_db: i64) -> f32 {
-    (tx_level::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)) as f32
-}
-
 /// A station approved for a message, its radio keyed.
 #[track_caller]
 fn keyed() -> World {
@@ -31,20 +27,8 @@ fn keyed() -> World {
     w
 }
 
-/// What an opening played on a channel but its silence. No sample of common::waveform_of is 0.
 fn sound(w: &World, opening: usize, channel: usize) -> Vec<f32> {
-    let mut heard = w.output.at(opening, |s| s.heard(channel));
-    heard.retain(|s| *s != 0.0);
-    heard
-}
-
-#[track_caller]
-fn same(heard: &[f32], samples: &[f32], scale: f32) {
-    assert_eq!(heard.len(), samples.len());
-    for (n, (heard, sample)) in heard.iter().zip(samples).enumerate() {
-        let off = (heard - sample * scale).abs();
-        assert!(off < 1e-6, "sample {n}: {heard}, not {}", sample * scale);
-    }
+    w.output.sound(opening, channel)
 }
 
 #[track_caller]

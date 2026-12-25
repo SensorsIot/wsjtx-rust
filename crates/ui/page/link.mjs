@@ -7,6 +7,11 @@
  * @typedef {object} Shown
  * @property {Map<string, unknown>} values each value by its name; a name not in it is not given yet,
  *   null is an absent value
+ * @property {Map<string, number>} came when each value came, on the clock of `now`
+ * @property {number|null} lost_at when the socket was lost whose values these are; null while it is
+ *   open
+ * @property {Set<string>} stale the values of the open tab of Settings that were given for an earlier
+ *   opening of it and wait for its answer
  * @property {Map<string, object>} messages the decoded messages, whole, by
  *   "<source>/<message_number>", each with its ranked_messages: one, or two that differ in
  *   dxpedition_addressee
@@ -45,7 +50,24 @@ const MESSAGES_KEPT_MS = 60000;
 
 /** @returns {Shown} */
 function nothingShown() {
-  return { values: new Map(), messages: new Map(), ranked_lists: [], rx_frequency: [] };
+  return {
+    values: new Map(),
+    came: new Map(),
+    lost_at: null,
+    stale: new Set(),
+    messages: new Map(),
+    ranked_lists: [],
+    rx_frequency: [],
+  };
+}
+
+/** The ms that have passed since a value came; a value whose socket is lost stands still
+ * ('CL-010-16').
+ * @param {Shown} shown
+ * @param {string} name
+ * @param {number} now */
+export function passedSince(shown, name, now) {
+  return Math.max(0, (shown.lost_at ?? now) - (shown.came.get(name) ?? now));
 }
 
 /** The key of a decoded message in Shown.messages. */
@@ -58,18 +80,25 @@ export function messageKey(source, number) {
  * @param {() => WebSocket} with_.openSocket
  * @param {(call: () => void, ms: number) => () => void} with_.after calls once after the time; what
  *   it returns cancels the call
+ * @param {() => number} with_.now the time that passes, in ms
  * @param {(change: {station: string|null, names: string[], item?: object}) => void} with_.changed
- * @param {(connected: boolean) => void} with_.connected
- * @param {(status: {version: string, build: string}) => void} with_.status
+ * @param {(connected: boolean) => void} with_.connected true once the whole opening has come, before
+ *   its values are given to `changed`; false when the socket is lost
+ * @param {(status: {version: string, build: string}) => void} with_.opened the whole opening has
+ *   come and its values have been given
  * @returns {{shown(station: string|null): Shown,
- *   spectrum(station: string, detail: "off"|"thin"|"detail"): void, close(): void}} spectrum asks
- *   for the rows of the station of that letter ('CL-006-08'), off until it is called; each new
- *   socket asks again for every station what was last asked for it */
-export function openLink({ openSocket, after, changed, connected, status }) {
+ *   spectrum(station: string, detail: "off"|"thin"|"detail"): void,
+ *   settings(section: string|null): void, close(): void}} spectrum asks for the rows of the station
+ *   of that letter ('CL-006-08'), off until it is called; settings asks for the values of a tab of
+ *   Settings by its section, in place of those of the one before, and closes it at null
+ *   ('CL-003-08'). Each new socket asks again what was last asked */
+export function openLink({ openSocket, after, now, changed, connected, opened }) {
   let uis = new Map();
   /** What the new socket has given before its values.whole; null once they are shown. */
   let opening = null;
-  /** The station.status of the open socket has come. */
+  /** The station.status of `socket`; null until it has come. */
+  let status = null;
+  /** The whole opening of the open socket has come. */
   let isConnected = false;
   let saidLost = false;
   let closed = false;
@@ -79,6 +108,11 @@ export function openLink({ openSocket, after, changed, connected, status }) {
   let cancelTimer = () => {};
   let nextId = 0;
   const details = new Map();
+  /** The open tab of Settings, and the id under which it was asked for last. */
+  let tab = null;
+  let tabId = null;
+  /** The names of the values given with each tab on this socket. */
+  let ofTabs = new Map();
 
   function uiOf(all, station) {
     let ui = all.get(station);
@@ -89,9 +123,74 @@ export function openLink({ openSocket, after, changed, connected, status }) {
     return ui;
   }
 
-  function ask(station, detail) {
-    socket.send(JSON.stringify({ v: VERSION, type: `spectrum.${detail}`, id: nextId, station }));
+  function ask(type, of = {}) {
+    const id = nextId;
     nextId += 1;
+    socket.send(JSON.stringify({ v: VERSION, type, id, ...of }));
+    return id;
+  }
+
+  const askRows = (station, detail) => ask(`spectrum.${detail}`, { station });
+  const askTab = () => {
+    tabId = ask(`settings.${tab ?? "off"}`);
+  };
+
+  /** Takes the values of the tab that is open now; an answer for a tab left meanwhile is none. */
+  function takeTab({ id, section, values }) {
+    if (id !== tabId || section !== tab) return;
+    const ui = uiOf(uis, null);
+    const before = ofTabs.get(section) ?? [];
+    for (const name of before) ui.values.delete(name);
+    ui.stale.clear();
+    const names = takeValues(ui, values);
+    ofTabs.set(section, names);
+    changed({ station: null, names: [...new Set([...before, ...names])] });
+  }
+
+  /** Shows the values of the new socket in place of all before, but for those of the open tab. */
+  function takeOpening() {
+    const before = uis;
+    uis = opening;
+    opening = null;
+    for (const letter of before.keys()) uiOf(uis, letter);
+    const shack = uiOf(uis, null);
+    const kept = before.get(null);
+    const ofTab = tab === null ? [] : (ofTabs.get(tab) ?? []);
+    for (const name of ofTab) {
+      if (!kept?.values.has(name) || shack.values.has(name)) continue;
+      shack.values.set(name, kept.values.get(name));
+      shack.stale.add(name);
+    }
+    ofTabs = new Map(ofTab.length > 0 ? [[tab, ofTab]] : []);
+    isConnected = true;
+    saidLost = false;
+    connected(true);
+    for (const [letter, detail] of details) askRows(letter, detail);
+    if (tab !== null) askTab();
+    // The ShackUI first: the stations read the settings there.
+    const letters = [...uis.keys()].sort((a, b) => (a ?? "").localeCompare(b ?? ""));
+    for (const letter of letters) {
+      const ui = uis.get(letter);
+      const names = [...ui.values.keys()];
+      if (ui.messages.size > 0) names.push("ranked_message");
+      if (ui.ranked_lists.length > 0) names.push("ranked_list");
+      if (ui.rx_frequency.length > 0) names.push("decoded_message", "sent_message");
+      changed({ station: letter, names });
+    }
+    opened(status);
+  }
+
+  /** Sets a value that goes apart from `values`. */
+  function set(ui, name, value) {
+    ui.values.set(name, value);
+    ui.came.set(name, now());
+  }
+
+  function takeValues(ui, values) {
+    if (values === null || typeof values !== "object") return [];
+    const names = Object.keys(values);
+    for (const name of names) set(ui, name, values[name]);
+    return names;
   }
 
   function take(message) {
@@ -100,13 +199,9 @@ export function openLink({ openSocket, after, changed, connected, status }) {
     switch (message.type) {
       case "station.status":
         attempts = 0;
-        isConnected = true;
-        awaitMessage();
-        saidLost = false;
         opening = new Map();
-        status({ version: String(message.version), build: String(message.build) });
-        connected(true);
-        for (const [letter, detail] of details) ask(letter, detail);
+        status = { version: String(message.version), build: String(message.build) };
+        awaitMessage();
         break;
       case "values": {
         const names = takeValues(uiOf(into, station), message.values);
@@ -119,32 +214,19 @@ export function openLink({ openSocket, after, changed, connected, status }) {
         if (!opening) changed({ station, names: [message.name], item: message.item });
         break;
       }
-      case "values.whole": {
-        if (!opening) break;
-        const before = uis;
-        uis = opening;
-        opening = null;
-        for (const letter of before.keys()) uiOf(uis, letter);
-        uiOf(uis, null);
-        // The ShackUI first: the stations read the settings there.
-        const letters = [...uis.keys()].sort((a, b) => (a ?? "").localeCompare(b ?? ""));
-        for (const letter of letters) {
-          const ui = uis.get(letter);
-          const names = [...ui.values.keys()];
-          if (ui.messages.size > 0) names.push("ranked_message");
-          if (ui.ranked_lists.length > 0) names.push("ranked_list");
-          if (ui.rx_frequency.length > 0) names.push("decoded_message", "sent_message");
-          changed({ station: letter, names });
-        }
+      case "values.whole":
+        if (opening) takeOpening();
         break;
-      }
+      case "settings.subscription":
+        if (!opening) takeTab(message);
+        break;
       case "station.tick": {
         if (Number.isFinite(message.current_time_ms)) {
-          uiOf(into, null).values.set("current_time_ms", message.current_time_ms);
+          set(uiOf(into, null), "current_time_ms", message.current_time_ms);
           if (!opening) changed({ station: null, names: ["current_time_ms"] });
         }
         for (const [letter, gone] of byLetter(message.period_gone_pct)) {
-          uiOf(into, letter).values.set("period_gone_pct", gone);
+          set(uiOf(into, letter), "period_gone_pct", gone);
           if (!opening) changed({ station: letter, names: ["period_gone_pct"] });
         }
         break;
@@ -170,10 +252,12 @@ export function openLink({ openSocket, after, changed, connected, status }) {
     if (of !== socket || closed) return;
     cancelTimer();
     socket = null;
+    status = null;
     isConnected = false;
     opening = null;
     if (!saidLost) {
       saidLost = true;
+      for (const ui of uis.values()) ui.lost_at = now();
       connected(false);
     }
     const wait = RETRY_MS[Math.min(attempts, RETRY_MS.length - 1)];
@@ -183,23 +267,23 @@ export function openLink({ openSocket, after, changed, connected, status }) {
 
   function attempt() {
     if (closed || socket) return;
-    let opened;
+    let next;
     try {
-      opened = openSocket();
+      next = openSocket();
     } catch {
       socket = undefined;
       lost(undefined);
       return;
     }
-    socket = opened;
-    listen(opened, "message", (event) => {
-      if (opened !== socket) return;
+    socket = next;
+    listen(next, "message", (event) => {
+      if (next !== socket) return;
       // Until station.status the time runs from the beginning of the attempt.
-      if (isConnected) awaitMessage();
+      if (status !== null) awaitMessage();
       const message = objectOf(event.data);
       if (message && message.v === VERSION) take(message);
     });
-    listen(opened, "close", () => lost(opened));
+    listen(next, "close", () => lost(next));
     awaitMessage();
   }
 
@@ -210,7 +294,13 @@ export function openLink({ openSocket, after, changed, connected, status }) {
       if (details.get(station) === detail) return;
       if (!details.has(station) && detail === "off") return;
       details.set(station, detail);
-      if (isConnected) ask(station, detail);
+      if (isConnected) askRows(station, detail);
+    },
+    settings(section) {
+      tab = section;
+      const shack = uiOf(uis, null);
+      shack.stale = new Set(section === null ? [] : ofTabs.get(section));
+      if (isConnected) askTab();
     },
     close() {
       closed = true;
@@ -243,13 +333,6 @@ function byLetter(given) {
     return given.map((one) => (Array.isArray(one) ? one : [one.station, one.period_gone_pct]));
   }
   return given !== null && typeof given === "object" ? Object.entries(given) : [];
-}
-
-function takeValues(ui, values) {
-  if (values === null || typeof values !== "object") return [];
-  const names = Object.keys(values);
-  for (const name of names) ui.values.set(name, values[name]);
-  return names;
 }
 
 function takeItem(ui, name, item) {
@@ -368,8 +451,8 @@ export function giveAct(fetch, station, name, features) {
   return post(fetch, path, features);
 }
 
-/** The radios the operator chooses from: the GET of /shack/radio_list, when the ShackUI opens
- * Settings at radio ('CL-003-08').
+/** The radios the operator chooses from: the GET of /shack/radio_list, at each opening of the tab
+ * radio of Settings ('CL-003-08').
  * @param {typeof fetch} fetch
  * @returns {Promise<object[]>} radio_list */
 export async function getRadioList(fetch) {
