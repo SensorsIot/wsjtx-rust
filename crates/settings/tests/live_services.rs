@@ -12,8 +12,6 @@
 
 mod common;
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
@@ -36,7 +34,7 @@ fn before_the_limit<T>(downloads: &Receiver<T>, max_seconds: i64) -> T {
 #[ignore = "reaches the live Club Log; runs in the TestSuite settings-live"]
 fn most_wanted_list_is_fetched_from_club_log_and_taken() {
     let (sender, downloads) = channel();
-    let storage = Rc::new(RefCell::new(StorageState::default()));
+    let storage = StorageState::with_first_values();
     let mut bench = Bench::start_filled(Setup::default(), storage, |seams| {
         seams.most_wanted_list = Box::new(HttpMostWantedList::new(sender))
     });
@@ -73,7 +71,7 @@ fn most_wanted_list_is_fetched_from_club_log_and_taken() {
 #[ignore = "reaches the live country-files.com; runs in the TestSuite settings-live"]
 fn country_file_is_fetched_from_country_files_and_in_use() {
     let (sender, downloads) = channel();
-    let storage = Rc::new(RefCell::new(StorageState::default()));
+    let storage = StorageState::with_first_values();
     let mut bench = Bench::start_filled(Setup::default(), storage, |seams| {
         seams.country_file = Box::new(HttpCountryFile::new(sender))
     });

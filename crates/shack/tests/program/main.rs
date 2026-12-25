@@ -16,7 +16,10 @@ mod stand_in;
 mod tls;
 
 mod tc_000_001_ft4_simulator;
+mod tc_000_001_started_and_ended;
 mod tc_000_001_wanted_entry;
+mod tc_000_004_problem_shown;
+mod tc_000_007_auto_works;
 mod tc_000_008_wanted_callsign;
 mod tc_003_002_lines;
 mod tc_005_004_start_end;
@@ -31,6 +34,7 @@ mod tc_009_005_band_mode;
 mod tc_009_015_emergency_halt;
 mod tc_010_026_free_slot;
 mod tc_011_008_tqsl_file;
+mod tc_022_015_levels_meanwhile;
 mod tc_024_015_activity;
 mod tc_039_032_strategy;
 mod tc_039_033_auto_off;
