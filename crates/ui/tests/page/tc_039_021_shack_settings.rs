@@ -5,13 +5,9 @@
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
 use wsjt_rust_settings::{
-<<<<<<< HEAD
-    DisplaySettingChange, LoTWStationLocation, OperatingMode, SaveShack, SettingChange,
-=======
-    BandLevel, BandPower, DisplaySettingChange, OperatingMode, SaveShack, SettingChange,
->>>>>>> f878d8abf8185715f015de946d0c3c33a7252319
-    SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry,
-    WhatRuns, WorkingFrequency,
+    BandLevel, BandPower, DisplaySettingChange, LoTWStationLocation, OperatingMode, SaveShack,
+    SettingChange, SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme,
+    WantedEntry, WhatRuns, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CallsignLogCount, ExportCabrillo, ExportLog,
