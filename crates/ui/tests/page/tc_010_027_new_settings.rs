@@ -356,7 +356,7 @@ fn create_settings_without_an_answer_shows_so_in_the_question_and_is_not_given_a
     page.no_answer("create_settings");
     page.click(&inside(&act("create_settings")));
     page.one_post();
-    assert_told_in_the_question(&mut page, "No answer from the shack");
+    assert_told_in_the_question(&mut page, "No answer from the server");
     new_socket(
         &mut page,
         &opening(asking(SettingsQuestion::Open, DIRECTORY)),
@@ -443,12 +443,12 @@ fn a_directory_given_without_an_answer_shows_so_in_the_question() {
     type_path(&mut page, OTHER);
     confirm(&mut page);
     page.one_post();
-    assert_told_in_the_question(&mut page, "No answer from the shack");
+    assert_told_in_the_question(&mut page, "No answer from the server");
     // The wait for the answer is over, so the operator can give the path again.
     page.no_answer("save_shack");
     confirm(&mut page);
     assert_posts(&mut page, &["save_shack", "save_shack"]);
-    assert_told_in_the_question(&mut page, "No answer from the shack");
+    assert_told_in_the_question(&mut page, "No answer from the server");
     assert_path_stays_and_holds_no_load(&mut page);
     assert_posts(&mut page, &["save_shack", "save_shack"]);
 }
