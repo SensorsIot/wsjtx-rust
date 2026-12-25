@@ -7,7 +7,10 @@ last, and the simulator is gone and its port closed at every end.
 A Python script stands in for the simulator's MCP server on a free port of 127.0.0.1, and Python
 scripts are the test programs; all of them stand in a temporary folder. Each of these processes holds
 a file `alive-*` open, which Windows deletes only once the process is gone. The limits of the tool are
-lowered by a script that imports it and calls its main. No simulator, station, radio or network.
+changed by a script that imports it and calls its main. No simulator, station, radio or network.
+
+A loaded PC changes no result: a limit is short only where the test wants it to run out, and only when
+it binds no wait that must succeed. Every other wait ends as soon as what it waits for is there.
 """
 import collections
 import concurrent.futures
@@ -35,7 +38,13 @@ SPOT = {"sender_call": "HB9BLA", "sender_grid": "JN37VL", "receiver_call": "K1AB
         "frequency_hz": 14_075_500, "snr_db": -12, "mode": "FT8", "band": "20m"}
 INCONCLUSIVE = 77
 REASON = "the stand-in is out of order"
-HANG = 40       # seconds after which a run of the tool counts as hung; no test waits for it
+# Seconds, each used up only by a failure. The tool's own limits allow about 125 s for one step (a stop
+# without an answer, then the start of a new server) and about 240 s for the longest run here.
+WAIT = 180      # for what a step brings about
+HANG = 600      # for a run of the tool; also how long a process stays that only the tool ends, so that
+                # one left behind is still there when WAIT or GONE is over
+GONE = 60       # for a process that was ended to be gone
+ONE_SPOT = {"SPOT_SECONDS": 10 * HANG}      # no second spot, however slow the test program is
 
 # The stand-in of the MCP server. STAND_IN in its environment says what it does otherwise than a
 # simulator in order:
@@ -45,7 +54,7 @@ HANG = 40       # seconds after which a run of the tool counts as hung; no test 
 #   CALL: refused | mute | dies       for pskr_spot and pskr_stop; pskr_stop also: late, and
 #                                     silent (the port closes, no answer comes)
 #   linger, chatty: true              it stays after its input is closed; it writes much beside its answers
-SERVER = '''import json, os, socket, sys, threading, time
+SERVER = f"WAIT, HANG = {WAIT}, {HANG}\n" + '''import json, os, socket, sys, threading, time
 here = os.path.dirname(os.path.abspath(__file__))
 does = json.loads(os.environ["STAND_IN"])
 alive = open(os.path.join(here, f"alive-server-{os.getpid()}"), "w")
@@ -65,7 +74,7 @@ class Port:
             except OSError:
                 continue
             with conn:
-                conn.settimeout(2)
+                conn.settimeout(WAIT)
                 try:
                     if conn.recv(64):
                         conn.sendall(self.answer)
@@ -149,7 +158,7 @@ for line in sys.stdin:
 if does.get("linger"):
     time.sleep(HANG)
 os._exit(0)
-'''.replace("HANG", str(HANG))
+'''
 
 # As a venv's python.exe does: a process of its own that waits for the server's.
 LAUNCHER = """import os, subprocess, sys
@@ -159,7 +168,7 @@ sys.exit(subprocess.call([sys.executable, os.path.join(here, "server.py")]))
 """
 
 # What each test program begins with. One that waits in vain ends with 9.
-STEPS = '''import json, os, socket, subprocess, sys, time
+STEPS = f"WAIT, HANG = {WAIT}, {HANG}\n" + '''import json, os, socket, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 alive = open(os.path.join(here, f"alive-program-{os.getpid()}"), "w")
 PORT = int(open(os.path.join(here, "port.txt")).read())
@@ -168,7 +177,7 @@ def say(line, stream=sys.stderr):
     stream.write(line + "\\n")
     stream.flush()
 
-def until(what, done, seconds=20):
+def until(what, done, seconds=WAIT):
     end = time.monotonic() + seconds
     while not done():
         if time.monotonic() > end:
@@ -188,12 +197,13 @@ def is_open():
         s.close()
     return bool(s)
 
-def answers():
+def answers(seconds=5):
+    """One try. `until` tries again; a test that tries only once gives it WAIT seconds."""
     s = connected()
     if not s:
         return False
     with s:
-        s.settimeout(5)
+        s.settimeout(seconds)
         try:
             s.sendall(bytes.fromhex("101100044d5154540402003c00057265616479"))
             return s.recv(4) == bytes.fromhex("20020000")
@@ -208,13 +218,14 @@ def calls(name):
         return 0
 
 def quiet():
-    """No spot comes any more: none for a second, five times the lowered SPOT_SECONDS."""
+    """No spot comes any more: none for a second, five times the lowered SPOT_SECONDS. A spot that
+    comes late only begins the second anew."""
     seen = [calls("pskr_spot"), time.monotonic()]
     def still():
         if calls("pskr_spot") != seen[0]:
             seen[:] = [calls("pskr_spot"), time.monotonic()]
         return time.monotonic() - seen[1] > 1
-    until("no more spots", still, 6)
+    until("no more spots", still)
 
 def begin():
     say("TESTER: pskr_start")
@@ -232,8 +243,8 @@ def stop():
 def marker(name):
     open(os.path.join(here, name), "w").close()
 
-def waits_for(name):
-    until(name, lambda: os.path.exists(os.path.join(here, name)), 30)
+def waits_for(name, seconds=WAIT):
+    until(name, lambda: os.path.exists(os.path.join(here, name)), seconds)
 
 def program(path):
     return subprocess.call([sys.executable, path])
@@ -241,7 +252,7 @@ def program(path):
 marker("ran")
 '''
 
-# The tool's own main with its limits lowered, and with Ctrl-C once the file INTERRUPT is there.
+# The tool's own main with the limits a test sets, and with Ctrl-C once the file INTERRUPT is there.
 DRIVER = """import _thread, json, os, sys, threading, time
 folder, limits, interrupt = sys.argv[1], json.loads(sys.argv[2]), sys.argv[3]
 sys.path.insert(0, folder)
@@ -354,7 +365,7 @@ class Tool(unittest.TestCase):
     def ran(self):
         return (self.here / "ran").exists()
 
-    def left(self, who="*", seconds=2):
+    def left(self, who="*", seconds=GONE):
         """The processes that still run. Windows may keep the file of an ended one for a moment."""
         end = time.monotonic() + seconds
         while True:
@@ -411,20 +422,20 @@ class StandIns(Tool):
             self.assertTrue(refused("pskr_start", port=self.port), "the second start")
             self.assertEqual(len(self.left(seconds=0)), 1)
             server.stdin.close()
-            self.assertEqual(server.wait(10), 0)
+            self.assertEqual(server.wait(GONE), 0)
         self.assert_ended()
 
 
 class Steps(Tool):
     def test_the_command_runs_only_once_the_simulator_answers(self):
-        r = self.run_tool(self.config({"start": {"1": "late"}}), self.program("sys.exit(0 if answers() else 5)"))
+        r = self.run_tool(self.config({"start": {"1": "late"}}), self.program("sys.exit(0 if answers(WAIT) else 5)"))
         self.assertEqual(r.returncode, 0, r.err)
         self.assertEqual(self.calls()[0], ["pskr_start", {"port": self.port}])
         self.assert_ended()
 
     def test_the_spot_is_published_at_once_and_not_again_before_its_time(self):
         body = "begin()\nspots()\ntime.sleep(1)\nsys.exit(calls('pskr_spot') - 1)"
-        r = self.run_tool(self.config(), self.program(body), limits={"SPOT_SECONDS": 60})
+        r = self.run_tool(self.config(), self.program(body), limits=ONE_SPOT)
         self.assertEqual(r.returncode, 0, r.err)
         self.assertEqual([values for name, values in self.calls() if name == "pskr_spot"], [SPOT])
         self.assert_ended()
@@ -461,7 +472,7 @@ class Steps(Tool):
             first = self.program("begin()\nstop()\n", "first.py")
             second = self.program("begin()\nspots()\nsay('TESTER: spot seen')\n", "second.py")
             both = self.program(f"sys.exit(program({first[1]!r}) or program({second[1]!r}))\n")
-            r = self.run_tool(self.config({"pskr_stop": late, "start": {"2": late}}), both)
+            r = self.run_tool(self.config({"pskr_stop": late, "start": {"2": late}}), both, limits=ONE_SPOT)
             self.assertEqual(r.returncode, 0, r.err)
             self.assertEqual(self.steps(), ["pskr_start", "pskr_stop", "pskr_start", "pskr_spot"])
             self.assertEqual([v for n, v in self.calls() if n == "pskr_start"], [{"port": self.port}] * 2)
@@ -478,7 +489,7 @@ class Steps(Tool):
         def check(self, step, how):
             # As the witness of the real tests: it ends with 77 when its step has no effect.
             body = f"begin()\nsay('TESTER: {step}')\nuntil('the call', lambda: calls({step!r}))\nsys.exit(77)"
-            r = self.run_tool(self.config({step: how}), self.program(body), limits={"CALL_SECONDS": 2})
+            r = self.run_tool(self.config({step: how}), self.program(body))
             self.assertEqual(r.returncode, INCONCLUSIVE, r.err)
             self.assertIn(step, self.own_lines(r.err))
             if how == "refused":
@@ -511,8 +522,9 @@ say("TESTER: spot seen")
             first = self.program("begin()\nstop()\n", "first.py")
             second = self.program(servers + f"sys.exit({rc})\n", "second.py")
             both = self.program(f"sys.exit(program({first[1]!r}) or program({second[1]!r}))\n")
+            # END_SECONDS binds only the wait for a server that lingers.
             r = self.run_tool(self.config({"pskr_stop": how, "linger": True}, script="launcher.py"), both,
-                              limits={"CALL_SECONDS": 2, "END_SECONDS": 0.5})
+                              limits={**ONE_SPOT, "END_SECONDS": 0.5})
             self.assertEqual(r.returncode, rc, r.err)
             self.assertEqual(self.steps(), ["pskr_start", "pskr_stop", "pskr_start", "pskr_spot"])
             self.assertEqual([v for n, v in self.calls() if n == "pskr_start"], [{"port": self.port}] * 2)
@@ -536,8 +548,7 @@ until("the refused spot", refused)
 '''
 
         def check(self, rc):
-            r = self.run_tool(self.config({"pskr_stop": "mute"}), self.program(body + f"sys.exit({rc})\n"),
-                              limits={"CALL_SECONDS": 2})
+            r = self.run_tool(self.config({"pskr_stop": "mute"}), self.program(body + f"sys.exit({rc})\n"))
             self.assertEqual(r.returncode, rc, r.err)
             self.assertRegex(self.own_lines(r.err), r"refused: pskr_spot: \S")
             self.assertEqual([name for name, _ in self.calls()], ["pskr_start", "pskr_stop"])
@@ -547,8 +558,8 @@ until("the refused spot", refused)
 
     def test_a_simulator_that_refuses_the_stop_goes_on_running(self):
         body = ("begin()\nsay('TESTER: pskr_stop')\nuntil('the stop', lambda: calls('pskr_stop'))\n"
-                "say('TESTER: pskr_start')\nspots()\nsay('TESTER: spot seen')\nsys.exit(0 if answers() else 5)\n")
-        r = self.run_tool(self.config({"pskr_stop": "refused"}), self.program(body))
+                "say('TESTER: pskr_start')\nspots()\nsay('TESTER: spot seen')\nsys.exit(0 if answers(WAIT) else 5)\n")
+        r = self.run_tool(self.config({"pskr_stop": "refused"}), self.program(body), limits=ONE_SPOT)
         self.assertEqual(r.returncode, 0, r.err)
         self.assertEqual(self.steps(), ["pskr_start", "pskr_stop", "pskr_spot"])
         self.assertIn(REASON, self.own_lines(r.err))
@@ -612,10 +623,10 @@ class ExitCode(Tool):
 
     def test_a_simulator_that_cannot_be_started_again_is_inconclusive_and_ends_the_command_with_its_tests(self):
         def check(self, how, stop):
-            test = self.program("begin()\nstop()\nsay('TESTER: pskr_start')\nwaits_for('never')\n", "test.py")
+            test = self.program("begin()\nstop()\nsay('TESTER: pskr_start')\nwaits_for('never', HANG)\n",
+                                "test.py")
             r = self.run_tool(self.config({"start": {"2": how}, "pskr_stop": stop}),
-                              self.program(f"sys.exit(program({test[1]!r}))"),
-                              limits={"PORT_SECONDS": 1, "CALL_SECONDS": 2})
+                              self.program(f"sys.exit(program({test[1]!r}))"))
             self.assertEqual(r.returncode, INCONCLUSIVE, r.err)
             self.assertRegex(r.err, r"INCONCLUSIVE: \S")
             self.assertEqual(self.steps().count("pskr_start"), 2)
@@ -632,12 +643,12 @@ class ExitCode(Tool):
                         while True:
                             conn, _ = other.accept()
                             with conn, contextlib.suppress(OSError):
-                                conn.settimeout(2)
+                                conn.settimeout(WAIT)
                                 if conn.recv(64) and speaks:
                                     conn.sendall(CONNACK)
 
                 threading.Thread(target=serve, daemon=True).start()
-                r = self.run_tool(self.config(), self.program(""), limits={"PORT_SECONDS": 1})
+                r = self.run_tool(self.config(), self.program(""))
                 self.assertEqual(r.returncode, INCONCLUSIVE, r.err)
                 self.assertRegex(r.err, rf"INCONCLUSIVE: .*{self.port}")
                 self.assertFalse(self.ran())
@@ -661,7 +672,7 @@ class ExitCode(Tool):
             holder.start()
             body = f"begin()\nstop()\nmarker('closed')\nwaits_for('held')\nsys.exit({rc})"
             try:
-                r = self.run_tool(self.config(), self.program(body), limits={"PORT_SECONDS": 1})
+                r = self.run_tool(self.config(), self.program(body))
             finally:
                 for s in held:
                     s.close()
@@ -738,7 +749,7 @@ class End(Tool):
         self.assertEqual(self.left("server*"), [])
 
     def test_ctrl_c_ends_the_simulator_and_the_command_with_its_tests(self):
-        test = "begin()\nspots()\nmarker('at work')\nwaits_for('never')\n"
+        test = "begin()\nspots()\nmarker('at work')\nwaits_for('never', HANG)\n"
         def check(self, does, moment):
             inner = self.program(test, "test.py")
             r = self.run_tool(self.config(does), self.program(f"sys.exit(program({inner[1]!r}))"), interrupt=moment)
@@ -758,11 +769,11 @@ class End(Tool):
                 time.sleep(0.02)
             child.kill()
             child.wait()
-            self.assertEqual(self.left("server*", seconds=10), [], "the simulator still runs")
+            self.assertEqual(self.left("server*"), [], "the simulator still runs")
             self.assertFalse(is_open(self.port))
         finally:
             (self.here / "end").touch()
-        self.assertEqual(self.left(seconds=10), [])
+        self.assertEqual(self.left(), [])
 
 
 if __name__ == "__main__":
