@@ -726,8 +726,33 @@ impl Page {
 
     /// A click at a place of the window, with these modifiers (8 Shift, 2 Ctrl, 1 Alt).
     pub fn click_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
+        self.press_at(x, y, button, modifiers);
+        self.release_at(x, y, button, modifiers);
+    }
+
+    /// The pointer moves to a place of the window and the button goes down there; `release_at`
+    /// completes the click, there or at another place.
+    pub fn press_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
         self.mouse("mouseMoved", x, y, "none", 0, modifiers);
         self.mouse("mousePressed", x, y, button, 1, modifiers);
+    }
+
+    /// The pointer moves to a place of the window with the first button held down.
+    pub fn move_held_to(&mut self, x: f64, y: f64) {
+        self.browser.page(
+            "Input.dispatchMouseEvent",
+            object(vec![
+                ("type", string("mouseMoved")),
+                ("x", Json::Number(format!("{x}"))),
+                ("y", Json::Number(format!("{y}"))),
+                ("button", string("left")),
+                ("buttons", Json::Number("1".into())),
+            ]),
+        );
+    }
+
+    /// The button that `press_at` pressed goes up at a place of the window.
+    pub fn release_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
         self.mouse("mouseReleased", x, y, button, 1, modifiers);
         self.settle();
     }
@@ -791,14 +816,32 @@ impl Page {
         );
     }
 
-    /// A double tap on the element. The page's `performance.now` stands still from before the first
-    /// tap until the page has had the click of the second: a page that measures the time between
-    /// them finds none, however slow the PC is.
-    pub fn double_tap(&mut self, selector: &str) {
+    /// The tab takes touches.
+    fn take_touches(&mut self) {
         self.browser.page(
             "Emulation.setTouchEmulationEnabled",
             object(vec![("enabled", Json::Bool(true))]),
         );
+    }
+
+    /// A finger comes down at a place of the window; `touch_end` completes the tap. The browser
+    /// takes a finger held for about half a second for a long press, so little may stand between.
+    pub fn touch_start(&mut self, x: f64, y: f64) {
+        self.take_touches();
+        self.touch("touchStart", x, y);
+    }
+
+    /// The finger that `touch_start` put down goes up. The browser makes the click of a tap only
+    /// afterwards: the test waits for what the click gives.
+    pub fn touch_end(&mut self) {
+        self.touch("touchEnd", 0.0, 0.0);
+    }
+
+    /// A double tap on the element. The page's `performance.now` stands still from before the first
+    /// tap until the page has had the click of the second: a page that measures the time between
+    /// them finds none, however slow the PC is.
+    pub fn double_tap(&mut self, selector: &str) {
+        self.take_touches();
         let (x, y) = self.centre(selector);
         self.eval(
             "(() => { const at = performance.now(); performance.now = () => at; \
@@ -843,16 +886,7 @@ impl Page {
         self.mouse("mousePressed", x, y, "left", 1, 0);
         for step in 1..=4 {
             let at = y + down * f64::from(step) / 4.0;
-            self.browser.page(
-                "Input.dispatchMouseEvent",
-                object(vec![
-                    ("type", string("mouseMoved")),
-                    ("x", Json::Number(format!("{x}"))),
-                    ("y", Json::Number(format!("{at}"))),
-                    ("button", string("left")),
-                    ("buttons", Json::Number("1".into())),
-                ]),
-            );
+            self.move_held_to(x, at);
         }
         self.mouse("mouseReleased", x, y + down, "left", 1, 0);
         self.settle();

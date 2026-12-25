@@ -9,8 +9,9 @@ use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_ui::{AnswerItem, StationAct};
 
-/// 8 Shift, 2 Ctrl, 1 Alt, as the DevTools protocol counts them.
+/// 8 Shift, 4 the Windows key, 2 Ctrl, 1 Alt, as the DevTools protocol counts them.
 const SHIFT: u32 = 8;
+const META: u32 = 4;
 const CTRL: u32 = 2;
 const ALT: u32 = 1;
 
@@ -339,4 +340,332 @@ fn under_ft4_the_brackets_span_the_width_of_an_ft4_signal() {
     let (x, y, hz) = spot(&mut page, 0.4);
     page.click_at(x, y, "left", 0);
     assert_eq!(acts(&mut page), vec![rx(hz)]);
+}
+
+/// A place of the window.
+type Spot = (f64, f64);
+
+/// The left and the right end of a bar, just inside it: the one near its top, the other near its
+/// bottom.
+fn ends(page: &mut Page, (lo, hi): (i64, i64)) -> [Spot; 2] {
+    let [left, top, right, bottom] = place(page, &slot(lo, hi));
+    [(left + 1.5, top + 1.5), (right - 1.5, bottom - 1.5)]
+}
+
+/// The middle of a bar.
+fn middle(page: &mut Page, (lo, hi): (i64, i64)) -> Spot {
+    let [left, top, right, bottom] = place(page, &slot(lo, hi));
+    ((left + right) / 2.0, (top + bottom) / 2.0)
+}
+
+/// The first whole pixel in the gap between the bars of two touching slots: a mouse stands on whole
+/// pixels.
+fn gap(page: &mut Page, first: (i64, i64), second: (i64, i64)) -> Spot {
+    let [_, top, first_right, bottom] = place(page, &slot(first.0, first.1));
+    let [second_left, _, _, _] = place(page, &slot(second.0, second.1));
+    let x = first_right.ceil();
+    assert!(
+        x < second_left,
+        "a whole pixel between the bars: {first_right} to {second_left}"
+    );
+    (x, (top + bottom) / 2.0)
+}
+
+/// A click of the first button, without a key.
+fn click(page: &mut Page, (x, y): Spot) {
+    page.click_at(x, y, "left", 0);
+}
+
+/// The first button goes down at one place and up at another, without a key.
+fn press_and_release(page: &mut Page, from: Spot, to: Spot) {
+    page.press_at(from.0, from.1, "left", 0);
+    page.move_held_to(to.0, to.1);
+    page.release_at(to.0, to.1, "left", 0);
+}
+
+/// A new freeSlotStatus has redrawn the bars: this bar is there. It takes no longer than it must,
+/// as a finger may be down.
+fn redraw(page: &mut Page, slots: &[(i64, i64)], shown: (i64, i64)) {
+    page.station(A, vec![free_slots(slots)]);
+    page.wait(
+        &format!("__wsjtRust.one({})", quoted(&slot(shown.0, shown.1))),
+        "the bars of the new status",
+    );
+}
+
+/// At the left and at the right end of a bar, a click gives one SetTxOffset of the slot's lo_hz,
+/// not of the frequency under the pointer, and nothing else; the Tx offset shows only as transmit
+/// gives it.
+// Proves: TC-010-008-P
+// Factor: input=slotClicked
+#[test]
+fn a_click_at_either_end_of_a_bar_gives_one_set_tx_offset_of_its_low_end() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let [left, right] = ends(&mut page, (800, 1000));
+    click(&mut page, left);
+    assert_eq!(acts(&mut page), vec![tx(800.0)], "at the left end");
+    click(&mut page, right);
+    assert_eq!(
+        acts(&mut page),
+        vec![tx(800.0), tx(800.0)],
+        "at the right end"
+    );
+    let field = a(&control("tx_offset"));
+    assert_eq!(control_value(&mut page, &field).as_deref(), Some("1500"));
+}
+
+/// With Auto off again the same click gives its request: it was Auto that kept it back.
+// Proves: TC-010-008-N
+// Factor: input=slotClicked, autoOn=true
+#[test]
+fn with_auto_on_a_click_on_a_bar_gives_nothing_until_auto_is_off() {
+    let mut page = open(with_station(
+        base_with(free_slots(&[(800, 1000)])),
+        StationValue::AutoOn(true),
+    ));
+    let [left, right] = ends(&mut page, (800, 1000));
+    for end in [left, right] {
+        click(&mut page, end);
+        page.assert_no_post();
+    }
+    page.station(A, vec![StationValue::AutoOn(false)]);
+    page.settle();
+    click(&mut page, left);
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+/// Auto goes on between the press and the release: the click would give its request while Auto is
+/// on.
+// Proves: TC-010-008-E
+// Factor: input=slotClicked, autoOn=true
+#[test]
+fn auto_going_on_between_press_and_release_on_a_bar_gives_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let (x, y) = middle(&mut page, (800, 1000));
+    page.press_at(x, y, "left", 0);
+    page.station(A, vec![StationValue::AutoOn(true)]);
+    page.settle();
+    page.release_at(x, y, "left", 0);
+    page.assert_no_post();
+    page.station(A, vec![StationValue::AutoOn(false)]);
+    page.settle();
+    click(&mut page, (x, y));
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+/// The two bars are clicked where they meet, on either side of the gap.
+// Proves: TC-010-008-P
+// Factor: input=touchingSlotsClicked
+#[test]
+fn each_of_two_touching_bars_gives_the_low_end_of_its_own_slot() {
+    let mut page = open(base_with(free_slots(&[(800, 900), (900, 1000)])));
+    let [_, first] = ends(&mut page, (800, 900));
+    let [second, _] = ends(&mut page, (900, 1000));
+    click(&mut page, first);
+    click(&mut page, second);
+    assert_eq!(acts(&mut page), vec![tx(800.0), tx(900.0)]);
+}
+
+// Proves: TC-010-008-N
+// Factor: input=touchingSlotsClicked
+#[test]
+fn a_click_in_the_gap_between_two_touching_bars_gives_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 900), (900, 1000)])));
+    let between = gap(&mut page, (800, 900), (900, 1000));
+    click(&mut page, between);
+    page.assert_no_post();
+    let on = middle(&mut page, (900, 1000));
+    click(&mut page, on);
+    assert_eq!(acts(&mut page), vec![tx(900.0)]);
+}
+
+/// Left of the bar, right of it and above it; a click on the bar then gives its request.
+// Proves: TC-010-008-N
+// Factor: input=besideSlotClicked
+#[test]
+fn a_click_in_the_ruler_beside_a_bar_gives_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let [left, top, right, _] = place(&mut page, &slot(800, 1000));
+    let (x, y) = middle(&mut page, (800, 1000));
+    for (side, at) in [
+        ("left", (left - 2.0, y)),
+        ("right", (right + 2.0, y)),
+        ("above", (x, top - 2.0)),
+    ] {
+        click(&mut page, at);
+        let given = page.posts();
+        assert!(given.is_empty(), "{side} of the bar: {given:?}");
+    }
+    click(&mut page, (x, y));
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+/// The new status puts the bar of another slot under the pointer while the button is down.
+// Proves: TC-010-008-E
+// Factor: input=slotClicked
+#[test]
+fn a_redraw_between_press_and_release_gives_the_slot_under_the_release() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let (x, y) = middle(&mut page, (800, 1000));
+    page.press_at(x, y, "left", 0);
+    redraw(&mut page, &[(700, 1100)], (700, 1100));
+    page.release_at(x, y, "left", 0);
+    assert_eq!(acts(&mut page), vec![tx(700.0)]);
+}
+
+/// The new status takes the bar away from under the pointer, or puts one there only after the
+/// press: a click on a bar begins and ends on a bar.
+// Proves: TC-010-008-E
+// Factor: input=slotClicked
+#[test]
+fn a_redraw_that_leaves_only_the_press_or_the_release_on_a_bar_gives_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let (x, y) = middle(&mut page, (800, 1000));
+    page.press_at(x, y, "left", 0);
+    redraw(&mut page, &[(2000, 2200)], (2000, 2200));
+    page.release_at(x, y, "left", 0);
+    page.assert_no_post();
+
+    page.press_at(x, y, "left", 0);
+    redraw(&mut page, &[(800, 1000)], (800, 1000));
+    page.release_at(x, y, "left", 0);
+    page.assert_no_post();
+
+    click(&mut page, (x, y));
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+/// Presses on the bar and releases beside it, then presses there and releases on the bar: neither
+/// gives anything, nor does a press the page had not forgotten show.
+#[track_caller]
+fn assert_one_end_on_a_bar_gives_nothing(page: &mut Page, bar: Spot, name: &str, beside: Spot) {
+    press_and_release(page, bar, beside);
+    let given = page.posts();
+    assert!(given.is_empty(), "from the bar to {name}: {given:?}");
+    press_and_release(page, beside, bar);
+    let given = page.posts();
+    assert!(given.is_empty(), "from {name} to the bar: {given:?}");
+}
+
+/// In the ruler and in the waterfall, both ways; a click on the bar then gives its request.
+// Proves: TC-010-008-N
+// Factor: input=slotClicked
+#[test]
+fn a_press_and_a_release_of_which_one_alone_is_on_a_bar_give_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let bar = middle(&mut page, (800, 1000));
+    let [left, _, _, _] = place(&mut page, &slot(800, 1000));
+    let ruler = (left - 10.0, bar.1);
+    let (x, y, _) = spot(&mut page, 0.4);
+    assert_one_end_on_a_bar_gives_nothing(&mut page, bar, "the ruler", ruler);
+    assert_one_end_on_a_bar_gives_nothing(&mut page, bar, "the waterfall", (x, y));
+    click(&mut page, bar);
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+// Proves: TC-010-008-N
+// Factor: input=touchingSlotsClicked
+#[test]
+fn a_press_or_a_release_in_the_gap_with_the_other_on_a_bar_gives_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 900), (900, 1000)])));
+    let bar = middle(&mut page, (800, 900));
+    let between = gap(&mut page, (800, 900), (900, 1000));
+    assert_one_end_on_a_bar_gives_nothing(&mut page, bar, "the gap", between);
+    click(&mut page, bar);
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+// Proves: TC-010-008-E
+// Factor: input=slotClicked
+#[test]
+fn a_press_on_one_bar_released_on_another_gives_the_slot_of_the_release() {
+    let mut page = open(base_with(free_slots(&[(800, 1000), (2000, 2200)])));
+    let from = middle(&mut page, (800, 1000));
+    let to = middle(&mut page, (2000, 2200));
+    press_and_release(&mut page, from, to);
+    assert_eq!(acts(&mut page), vec![tx(2000.0)]);
+}
+
+/// One way for each: Shift, Ctrl, Alt and the Windows key held, the other button and the middle
+/// one. A click without them then gives its request.
+// Proves: TC-010-008-N
+// Factor: input=slotClicked
+#[test]
+fn a_key_held_or_the_other_button_on_a_bar_gives_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let (x, y) = middle(&mut page, (800, 1000));
+    for (button, modifiers) in [
+        ("left", SHIFT),
+        ("left", CTRL),
+        ("left", ALT),
+        ("left", META),
+        ("right", 0),
+        ("middle", 0),
+    ] {
+        page.click_at(x, y, button, modifiers);
+        let given = page.posts();
+        assert!(given.is_empty(), "{button} with {modifiers}: {given:?}");
+    }
+    click(&mut page, (x, y));
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+// Proves: TC-010-008-P
+// Factor: input=slotClicked
+#[test]
+fn a_tap_on_a_bar_gives_one_set_tx_offset_of_its_low_end() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let (x, y) = middle(&mut page, (800, 1000));
+    page.touch_start(x, y);
+    page.touch_end();
+    assert_eq!(page.one_post().station_act(), tx(800.0));
+}
+
+// Proves: TC-010-008-E
+// Factor: input=slotClicked
+#[test]
+fn a_redraw_during_a_tap_gives_the_slot_under_its_end() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let (x, y) = middle(&mut page, (800, 1000));
+    page.touch_start(x, y);
+    redraw(&mut page, &[(700, 1100)], (700, 1100));
+    page.touch_end();
+    assert_eq!(page.one_post().station_act(), tx(700.0));
+}
+
+/// The pointer over a bar with Auto on, off and on again.
+// Proves: TC-010-008-P
+// Factor: input=slotClicked, autoOn=true
+#[test]
+fn the_pointer_over_a_bar_is_the_hand_only_while_auto_is_off() {
+    let mut page = open(with_station(
+        base_with(free_slots(&[(800, 1000)])),
+        StationValue::AutoOn(true),
+    ));
+    let (x, y) = middle(&mut page, (800, 1000));
+    for auto_on in [true, false, true] {
+        page.station(A, vec![StationValue::AutoOn(auto_on)]);
+        page.settle();
+        let shape = pointer_shape(&mut page, x, y);
+        assert_eq!(shape == "pointer", !auto_on, "Auto {auto_on}: {shape}");
+    }
+}
+
+/// By keyboard the Tx offset is typed in the strip: the bar is no Tab stop, and it shows no help,
+/// neither its own nor one of what it lies in.
+// Proves: TC-010-008-N
+// Factor: input=slotClicked
+#[test]
+fn a_bar_has_no_tab_stop_and_no_help() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let bar = quoted(&slot(800, 1000));
+    let stops = page.eval(&format!(
+        "(() => {{ const e = __wsjtRust.one({bar}); \
+         return [e, ...e.querySelectorAll('*')].filter(one => one.tabIndex >= 0).length; }})()"
+    ));
+    assert_eq!(number(&stops), 0.0, "Tab stops of the bar");
+    let help = page.eval(&format!(
+        "__wsjtRust.one({bar}).closest('[title]')?.title ?? null"
+    ));
+    assert_eq!(help, Json::Null, "the help of the bar");
 }
