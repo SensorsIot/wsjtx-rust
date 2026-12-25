@@ -2,9 +2,10 @@
 
 - **2.1** The to-do list is the GitHub issues of `SensorsIot/wsjtx-rust`. The MainBranch is
   `main` on the remote `origin`; the gate compares against `origin/main`.
-- **2.3** The factory runs on one Windows PC, HB9BLA: the transceiver, the test inputs and the
-  gate. Fortran is never installed on it.
-- **2.4** The ShipBay installs a shipped version on this PC with `project-settings/tools/install.py`
+- **2.3** The factory and its gate run on the Windows PC `RadioPC`. At the Windows PC `HB9BLA` are the
+  transceiver, the TestRuns with a simulator or a RealDevice, the test inputs of these TestRuns, and the
+  installed program. Fortran is never installed on either PC.
+- **2.4** The ShipBay installs a shipped version at `HB9BLA` with `project-settings/tools/install.py`
   (`factory: install:` in `config.yaml`): it builds the commit, closes the running program in order, puts
   the new version in its place and starts it. The version comes up receiving only, with Auto and CQ off.
   The install waits (exit 3) while a station has Auto on, transmits, tunes, or has a QSO or a message to

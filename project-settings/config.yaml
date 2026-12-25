@@ -123,6 +123,7 @@ gate:
   parallel: 3
   timing_alone: false
   min_free_gb: 20
+  max_factory_gb: 150
   tools:
     - {name: gh logged in, run: gh auth status}
     # The fixtures of harness-tests build a Cargo crate and run node.
@@ -134,7 +135,7 @@ factory:
   experiments: machine:scratch/experiments
   launcher: {command: claude, permission_mode: auto, mcp: {tester: project-settings/mcp/station.json, test-writer: project-settings/mcp/station.json}}
   trailer: "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-  # How the ShipBay installs a shipped version on this PC (rule 2.4 of docs/2-factory.project.md).
+  # How the ShipBay installs a shipped version at `HB9BLA` (rule 2.4 of docs/2-factory.project.md).
   install:
     command: [python, project-settings/tools/install.py, install, "{commit}"]
     startup: [python, project-settings/tools/install.py, startup, "{commit}"]
