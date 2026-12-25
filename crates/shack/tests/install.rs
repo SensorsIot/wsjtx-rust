@@ -49,5 +49,5 @@ fn an_install_replaces_a_program_that_receives() {
 /// No simulator is needed: the child stops at the port.
 #[test]
 fn the_install_judges_its_port_before_the_sound_and_the_driver() {
-    common::port_first::judges_its_port_first("an_install_replaces_a_program_that_receives");
+    common::program::judges_its_port_first("an_install_replaces_a_program_that_receives");
 }

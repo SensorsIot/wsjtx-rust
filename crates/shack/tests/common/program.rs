@@ -23,7 +23,7 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
@@ -80,7 +80,7 @@ use wsjt_rust_ui::{
     ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
-use super::band_sound::BandSound;
+use super::band_sound::{BandSound, ADDRESS_VARIABLE};
 use super::signal::{self, Signal, RATE};
 use super::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
 
@@ -3226,6 +3226,33 @@ pub fn simulator_port_given() -> String {
     let read = |name| std::env::var(name).ok();
     let (simulator, radio) = (read(SIMULATOR_PORT_VARIABLE), read(RADIO_PORT_VARIABLE));
     simulator_port(simulator.as_deref(), radio.as_deref()).unwrap_or_else(|why| panic!("{why}"))
+}
+
+/// That a test on the simulators judges its serial port before it joins the band's sound, opens a
+/// port or starts a program or a driver. Runs the ignored test of this name in a child of this test
+/// program, with the real radio's port named, and neither the simulator's nor the band's sound. It
+/// must fail for the port: a test that joined the sound first would fail for the sound.
+#[track_caller]
+pub fn judges_its_port_first(test: &str) {
+    // The names project-settings/tools/ gives the ports in, and a port that exists on no PC.
+    const SIMULATOR: &str = "WSJT_RUST_TEST_SIMULATOR_PORT";
+    const RADIO: &str = "WSJT_RUST_TEST_RADIO_PORT";
+    const NO_PORT: &str = "COM-OF-NO-PC";
+    let me = std::env::current_exe().expect("this test program");
+    let run = Command::new(me)
+        .args(["--exact", test, "--ignored", "--test-threads=1"])
+        .env(RADIO, NO_PORT)
+        .env_remove(SIMULATOR)
+        .env_remove(ADDRESS_VARIABLE)
+        .output()
+        .expect("the child");
+    let said = [run.stdout, run.stderr].concat();
+    let said = String::from_utf8_lossy(&said);
+    assert!(said.contains("0 passed; 1 failed"), "{test}: {said}");
+    let why = said.lines().find(|line| line.starts_with("inconclusive:"));
+    let why = why.unwrap_or_else(|| panic!("{test} is not inconclusive: {said}"));
+    assert!(why.contains(SIMULATOR) && why.contains(RADIO), "{why}");
+    assert!(!said.contains(ADDRESS_VARIABLE), "the sound first: {said}");
 }
 
 /// The seams of `on_the_pc_at` at the simulator's port, with the band simulator's `sound` in place

@@ -650,7 +650,7 @@ fn only_the_simulators_port_alone_is_a_port_for_a_qso() {
 #[test]
 #[should_panic(expected = "no_such_test: ")]
 fn the_order_of_a_test_that_is_not_there_is_not_proven() {
-    common::port_first::judges_its_port_first("no_such_test");
+    program::judges_its_port_first("no_such_test");
 }
 
 #[test]

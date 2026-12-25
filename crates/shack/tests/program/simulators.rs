@@ -28,8 +28,8 @@ use wsjt_rust_ui::{
 
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
-    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, simulator_port_given,
-    taken, SIMULATOR_PORT_VARIABLE,
+    first_settings, free_port, judges_its_port_first, on_the_pc, put_settings, save_anew_on_the_pc,
+    simulator_port_given, taken, SIMULATOR_PORT_VARIABLE,
 };
 use crate::common::TestFolder;
 
@@ -436,4 +436,22 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         call,
         prepare,
     }
+}
+
+// Each test of this program that uses the frame judges its serial port before all else, so that its
+// CQ never reaches the real IC-7300. No simulator is needed: the child stops at the port.
+
+#[test]
+fn the_qso_on_the_simulators_judges_its_port_before_the_sound() {
+    judges_its_port_first(
+        "tc_005_008_simulator::the_program_on_the_simulators_runs_a_qso_and_frees_the_port",
+    );
+}
+
+#[test]
+fn the_ft4_qso_on_the_simulators_judges_its_port_before_the_sound() {
+    judges_its_port_first(
+        "tc_000_001_ft4_simulator::\
+         an_ft4_qso_started_on_the_simulators_is_carried_on_and_in_the_shack_log",
+    );
 }
