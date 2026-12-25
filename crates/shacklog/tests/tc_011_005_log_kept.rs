@@ -310,7 +310,8 @@ fn start_without_a_log_file_begins_empty_and_creates_the_file_without_a_record()
     assert_eq!(b.log().unusable_log_file(), None);
     assert!(b.records().is_empty());
     let created = fs::read_to_string(b.log_file()).expect("created at the start");
-    assert!(created.contains(&field("app_wsjtrust_form_number", "3")));
+    let form = field("app_wsjtrust_form_number", &PRESENT_FORM.to_string());
+    assert!(created.contains(&form), "{created}");
     assert!(!created.contains("<eor>"), "without a record: {created}");
     b.restart();
     assert_eq!(b.log().log_file_read(), Some(LogFileRead::RecordsRead));

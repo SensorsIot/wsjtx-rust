@@ -308,7 +308,8 @@ fn records_for_a_damaged_log_wait_in_a_file_of_their_own_until_it_can_be_read() 
     let waiting = fs::read_to_string(b.file_without_callsign()).expect("the waiting records");
     let (header, records) = waiting.split_once("<eoh>\n").expect("its header");
     assert_eq!(records, divided().1.map(|r| record_line(&r)).concat());
-    assert!(header.contains(&field("app_wsjtrust_form_number", "3")));
+    let form = field("app_wsjtrust_form_number", &PRESENT_FORM.to_string());
+    assert!(header.contains(&form), "{header}");
     for name in ["selection", "next_contest_serial", "lotw_failure"] {
         assert!(!header.contains(&format!("app_wsjtrust_{name}")), "{name}");
     }

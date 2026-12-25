@@ -391,7 +391,8 @@ fn operators_file_where_the_change_wrote_none_stays() {
 #[test]
 fn earlier_file_is_not_kept_aside_where_its_form_copy_is_kept() {
     let lists = wanted_lists();
-    let of_form_1 = lists.before.replacen("\"form_number\":2,", "", 1);
+    let number = format!("\"{FORM_NUMBER_MEMBER}\":{FORM_NUMBER},");
+    let of_form_1 = lists.before.replacen(&number, "", 1);
     assert_ne!(
         of_form_1, lists.before,
         "inconclusive: no form number found"

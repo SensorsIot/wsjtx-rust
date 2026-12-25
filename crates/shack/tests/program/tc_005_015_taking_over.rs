@@ -22,7 +22,8 @@ use wsjt_rust_shacklog::log_limits::FILE_WAIT_SECONDS;
 use wsjt_rust_shacklog::ExportLog;
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, ShackValueName};
 
-use crate::common::json::{beside, quoted, write_record, Changed, LEFT_RECORD, OPEN_RECORD};
+use crate::common::json::{beside, quoted, write_record, Changed, Json, LEFT_RECORD, OPEN_RECORD};
+use crate::common::log_form::PRESENT_FORM;
 use crate::common::program::{
     first_settings, is_key, kept_settings, put_settings, taken, FileMoves, Happened, RadioSetup,
     Start, TestProgram, CALLSIGN,
@@ -95,12 +96,12 @@ fn put_settings_of(directory: &Path, callsign: &str) {
     let text = fs::read_to_string(&file).expect("the settings of the test");
     // Form 1 has no form number, and no list of station locations but one of them, absent here
     // ('CL-005-21').
-    let mut form_1 = text;
-    for present in [r#""form_number":3,"#, r#""lotw_station_locations":[],"#] {
-        assert!(form_1.contains(present), "{present} in {form_1}");
-        form_1 = form_1.replace(present, "");
-    }
-    fs::write(&file, form_1).expect("a file of the test");
+    let mut json = Json::read(&text);
+    let number = json.members().remove("form_number");
+    assert!(matches!(number, Some(Json::Number(_))), "{number:?}");
+    let locations = json.members().remove("lotw_station_locations");
+    assert_eq!(locations, Some(Json::Array(Vec::new())));
+    fs::write(&file, json.write()).expect("a file of the test");
 }
 
 /// A callsign log of Q0SHK with one record, of Q7ABC: the last record of LOG_FILE under another call
@@ -110,9 +111,10 @@ pub(super) fn callsign_log() -> Vec<u8> {
     let last = earlier.lines().last().expect("its last record");
     let record = last.replace("Q6ABC", "Q7ABC").replace("0006 ", "0007 ");
     assert!(record.contains("<call:5>Q7ABC") && !record.contains("0006 "));
-    let head = "wsjt-rust shack log\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n\
-                <app_wsjtrust_form_number:1>3\n<eoh>\n";
-    format!("{head}{record}\n").into_bytes()
+    let form = PRESENT_FORM.to_string();
+    let length = form.len();
+    let head = "wsjt-rust shack log\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n";
+    format!("{head}<app_wsjtrust_form_number:{length}>{form}\n<eoh>\n{record}\n").into_bytes()
 }
 
 /// The text of a file of the settings with this callsign.

@@ -28,8 +28,8 @@ const OTHER: &str = "Q1XYZ";
 const LOG_FILE: &str = "wsjt-rust-shacklog-Q0SHK.adi";
 const WITHOUT_CALLSIGN: &str = "wsjt-rust-shacklog.adi";
 const ASIDE: &str = "wsjt-rust-shacklog.aside-1.adi";
-/// The field of the form number in the header, as form 3 writes it.
-const FORM_FIELD: &str = "<app_wsjtrust_form_number:1>3\n";
+/// The first form a callsign log was in use with.
+const FIRST_OF_CALLSIGN_LOGS: i64 = 3;
 const NEXT_SERIAL: i64 = 42;
 
 /// The nth copy of the file of the present callsign log in this form.
@@ -118,20 +118,32 @@ fn text_of_form(form: i64) -> String {
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// The file of form 3 with this text as its form number, or without the field.
-fn with_form_number(number: Option<&str>) -> String {
-    let text = text_of_form(3);
-    assert!(text.contains(FORM_FIELD), "{text}");
-    let field = number.map(|n| field("app_wsjtrust_form_number", n) + "\n");
-    text.replace(FORM_FIELD, &field.unwrap_or_default())
+/// The field of the form number in the header.
+fn form_field(number: &str) -> String {
+    field("app_wsjtrust_form_number", number) + "\n"
+}
+
+/// The file of this form with this text as its form number, or without the field.
+fn renumbered(form: i64, number: Option<&str>) -> String {
+    let (text, own) = (text_of_form(form), form_field(&form.to_string()));
+    assert!(text.contains(&own), "{text}");
+    text.replace(&own, &number.map(form_field).unwrap_or_default())
+}
+
+/// The file of the present form with this text as its form number.
+fn with_form_number(number: &str) -> String {
+    renumbered(PRESENT_FORM, Some(number))
+}
+
+/// The number of the form after the present one.
+fn newer_form() -> String {
+    (PRESENT_FORM + 1).to_string()
 }
 
 /// A made-up file of the present callsign log in form 1 or 2.
 fn callsign_file(form: i64) -> String {
-    match form {
-        1 => with_form_number(None),
-        n => with_form_number(Some(&n.to_string())),
-    }
+    let number = (form != 1).then(|| form.to_string());
+    renumbered(FIRST_OF_CALLSIGN_LOGS, number.as_deref())
 }
 
 /// The shack log started as OWN_CALL with these files, the second contest still selected.
@@ -228,13 +240,13 @@ fn assert_read_error(what: &str, name: &str, text: &str) {
 /// files.
 fn present_with(qsos: &[CompletedQSO]) -> String {
     let added = qsos.iter().map(|q| record_line(&record_of(q)));
-    text_of_form(3) + &added.collect::<String>()
+    text_of_form(PRESENT_FORM) + &added.collect::<String>()
 }
 
 // Proves: TC-011-033-P
 #[test]
 fn log_file_of_the_present_form_is_taken_with_each_value_it_holds() {
-    let file = text_of_form(3);
+    let file = text_of_form(PRESENT_FORM);
     let mut b = started_with(&[(LOG_FILE, &file)]);
     assert_values_taken(&mut b, &[]);
     b.stop();
@@ -258,7 +270,8 @@ fn log_file_of_an_earlier_form_is_taken_with_each_value_it_holds_and_stays_as_it
 // Proves: TC-011-033-N
 #[test]
 fn log_file_of_a_newer_form_is_a_read_error_and_is_left() {
-    assert_read_error("form 4", LOG_FILE, &with_form_number(Some("4")));
+    let newer = newer_form();
+    assert_read_error(&newer, LOG_FILE, &with_form_number(&newer));
 }
 
 /// Kept aside byte for byte, it is its own copy: no other is made.
@@ -285,8 +298,8 @@ fn file_without_a_callsign_of_each_earlier_version_is_taken_over_and_kept_aside(
 // Proves: TC-011-033-N
 #[test]
 fn log_file_of_another_callsign_in_a_newer_form_is_named_and_left() {
-    let own_file = text_of_form(3);
-    let newer = kept_text(Some(4), "", &[]);
+    let own_file = text_of_form(PRESENT_FORM);
+    let newer = kept_text(Some(PRESENT_FORM + 1), "", &[]);
     let name = "wsjt-rust-shacklog-Q1XYZ.adi";
     let mut b = started_with(&[(LOG_FILE, &own_file), (name, &newer)]);
     assert_values_taken(&mut b, &[]);
@@ -394,7 +407,7 @@ fn file_without_a_callsign_that_cannot_be_converted_is_a_read_error_and_is_left(
 #[test]
 fn form_number_that_is_no_integer_from_1_on_is_a_read_error() {
     for number in ["0", "-1", "", "x", "2.0"] {
-        assert_read_error(number, LOG_FILE, &with_form_number(Some(number)));
+        assert_read_error(number, LOG_FILE, &with_form_number(number));
     }
 }
 
@@ -402,8 +415,8 @@ fn form_number_that_is_no_integer_from_1_on_is_a_read_error() {
 // Proves: TC-011-033-N
 #[test]
 fn file_without_a_callsign_newer_or_without_a_valid_form_number_is_a_read_error() {
-    for number in ["4", "0", "-1", "", "x", "2.0"] {
-        let text = with_form_number(Some(number));
+    for number in [newer_form().as_str(), "0", "-1", "", "x", "2.0"] {
+        let text = with_form_number(number);
         assert_read_error(number, WITHOUT_CALLSIGN, &text);
     }
 }
@@ -414,13 +427,13 @@ fn file_without_a_callsign_newer_or_without_a_valid_form_number_is_a_read_error(
 fn form_number_1_is_an_earlier_form_and_the_present_one_leaves_no_copy() {
     let new = own("Q7ABC", qso(7));
     let present = present_with(std::slice::from_ref(&new));
-    let form_1 = with_form_number(Some("1"));
+    let form_1 = renumbered(FIRST_OF_CALLSIGN_LOGS, Some("1"));
     let mut b = started_with(&[(LOG_FILE, &form_1)]);
     assert_values_taken(&mut b, &[]);
     b.complete("A", new.clone());
     assert_files(&b, &[(LOG_FILE, &present), (&copy(1, 1), &form_1)]);
 
-    let mut b = started_with(&[(LOG_FILE, &text_of_form(3))]);
+    let mut b = started_with(&[(LOG_FILE, &text_of_form(PRESENT_FORM))]);
     b.complete("A", new);
     assert_files(&b, &[(LOG_FILE, &present)]);
 }
@@ -496,7 +509,7 @@ fn first_change_that_waits_for_the_log_file_leaves_one_copy() {
 // Proves: TC-011-033-E
 #[test]
 fn export_carries_no_form_number() {
-    let mut b = started_with(&[(LOG_FILE, &text_of_form(3))]);
+    let mut b = started_with(&[(LOG_FILE, &text_of_form(PRESENT_FORM))]);
     let at = b.clock.0.get();
     let text = b.export_text();
     assert_eq!(text, export_text(&created(at), &records()));
@@ -531,5 +544,5 @@ fn newest_file_written_again_is_the_same_byte_for_byte() {
     assert_eq!(b.records(), records());
 
     let written = fs::read_to_string(b.file_of(OWN_CALL)).expect("the log file");
-    assert_eq!(written, text_of_form(3));
+    assert_eq!(written, text_of_form(PRESENT_FORM));
 }
