@@ -363,7 +363,7 @@ fn stops_at_question(name: &str, answer: &str) -> (Page, String, Option<String>)
 }
 
 /// The answer is disabled over the lost socket too; a click on it gives nothing and leaves the
-/// question open. The Emergency halt is given meanwhile. After the new start the answer is used.
+/// question open. After the new start the answer is used.
 // Proves: TC-039-021-N, TC-039-021-E
 // Factor: section=strategies; a question of the editor is open when the shack closes, from the requirement
 #[test]
