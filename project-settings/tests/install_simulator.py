@@ -4,7 +4,7 @@
 
 The test target `install` of crates/shack runs it, inside ic7300_simulator.py and band_simulator.py, with
 a FOLDER whose dataDirectory holds the settings, and the serial PORT of the IC-7300 simulator, which it has
-judged and which the programs open alone.The install tool is the real one: its procedure, its start of
+judged and which the programs open alone. The install tool is the real one: its procedure, its start of
 a program and its MCP session. The program is the test target `installed_program`, built twice with another
 commit. Stand-ins: the Start menu, "Installed apps", the scheduled task, and a process list that holds only
 the programs of FOLDER, since an installed wsjt-rust may run on this PC. Each program joins the band's sound
