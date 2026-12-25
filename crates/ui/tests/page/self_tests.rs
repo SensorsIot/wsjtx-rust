@@ -15,8 +15,8 @@ use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{
-    member, remove, remove_aborted, string, wait_until, Browser, Missing, OwnDirectory, AT_ONCE,
-    HANGS, HELPER,
+    member, remove, remove_aborted, string, wait_until, Browser, Making, Missing, OwnDirectory,
+    TabEnd, AT_ONCE, HANGS, HELPER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
 use crate::page::{layout, model_integer, page_constant, values_message, Opening, Page};
@@ -928,18 +928,117 @@ fn edge_is_killed_in_a_child_process() {
 
     // Edge goes while a context is made: once, and also the second time.
     let mut kills = 0;
-    let mut browser = Browser::made(800, 600, |edge| {
-        kills += 1;
-        if kills == 1 {
-            edge.crash();
+    let mut browser = Browser::made(800, 600, |making| {
+        if let Making::Context(edge) = making {
+            kills += 1;
+            if kills == 1 {
+                edge.crash();
+            }
         }
     });
     assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
     drop(browser);
     assert_eq!(kills, 2, "all is made once more");
-    let message = failure_of(|| Browser::made(800, 600, |edge| edge.crash()));
+    let message = failure_of(|| {
+        Browser::made(800, 600, |making| {
+            if let Making::Context(edge) = making {
+                edge.crash();
+            }
+        })
+    });
     assert!(message.starts_with(HELPER), "{message}");
     drop(next_test());
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of a_render_process_that_ends_is_told_at_once"]
+fn a_render_process_ends_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let server = crate::server::Server::start();
+    for (how, cause) in [
+        (TabEnd::Crash, "the tab's render process has crashed"),
+        (TabEnd::Exit, "the tab is detached: Render process gone."),
+    ] {
+        println!("{how:?}: once while the context is made");
+        let mut tabs = 0;
+        let mut browser = Browser::made(800, 600, |making| {
+            if let Making::Tab(browser) = making {
+                tabs += 1;
+                if tabs == 1 {
+                    browser.end_tab(how);
+                }
+            }
+        });
+        assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
+        assert_eq!(tabs, 2, "all is made once more");
+        drop(browser);
+
+        println!("{how:?}: each time while the context is made");
+        let mut tabs = 0;
+        let message = failure_of(|| {
+            Browser::made(800, 600, |making| {
+                if let Making::Tab(browser) = making {
+                    tabs += 1;
+                    browser.end_tab(how);
+                }
+            })
+        });
+        assert!(message.starts_with(HELPER), "{message}");
+        assert!(message.contains(cause), "{message}");
+        assert_eq!(tabs, 2, "once more and no further");
+
+        println!("{how:?}: after Edge was killed while the same context was made");
+        let (mut contexts, mut tabs) = (0, 0);
+        let mut browser = Browser::made(800, 600, |making| match making {
+            Making::Context(edge) => {
+                contexts += 1;
+                if contexts == 1 {
+                    edge.crash();
+                }
+            }
+            Making::Tab(browser) => {
+                tabs += 1;
+                if tabs == 1 {
+                    browser.end_tab(how);
+                }
+            }
+        });
+        assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
+        assert_eq!((contexts, tabs), (3, 2), "each has its own attempt");
+        drop(browser);
+
+        println!("{how:?}: once a page is open");
+        let mut browser = Browser::start(&server.url(), 800, 600);
+        browser.end_tab(how);
+        let script = "new Promise(() => {})";
+        let answer = failure_of(|| browser.eval(script));
+        let event = failure_of(|| browser.wait_event("an event of the tab", |_| false));
+        for (message, what) in [(answer, script), (event, "an event of the tab")] {
+            assert!(message.starts_with(HELPER), "{message}");
+            assert!(message.contains(what), "{message}");
+            assert!(message.contains(cause), "{message}");
+        }
+        // Edge itself goes on, and the context is removed.
+        let context = browser.context().to_owned();
+        assert_eq!(browser.contexts(), [context]);
+        drop(browser);
+        let mut next = Browser::blank(800, 600);
+        assert_eq!(next.contexts(), [next.context()]);
+    }
+}
+
+/// A wait for a tab whose render process has ended fails with that cause, whether the browser tells
+/// a crash or detaches the tab. While the context is made, all is made once more, also where Edge
+/// was killed before; an open page is not opened again. Nothing is left.
+#[test]
+fn a_render_process_that_ends_is_told_at_once() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "a_render_process_ends_in_a_child_process";
+    child_ends(test, &temporary, "1 passed");
+    assert_nothing_left(&temporary);
 }
 
 /// A test whose Edge is killed fails as the helper; the next one passes with a new Edge, also where
