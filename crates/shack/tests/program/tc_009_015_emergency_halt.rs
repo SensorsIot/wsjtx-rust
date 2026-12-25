@@ -41,7 +41,7 @@ fn operator_halts(program: &TestProgram) -> usize {
 
 /// Every station of the shack shows the cause.
 #[track_caller]
-fn every_station_shows(program: &TestProgram, cause: HaltCause) {
+pub fn every_station_shows(program: &TestProgram, cause: HaltCause) {
     program.run_until("the cause at every station", |p| {
         p.stations().iter().all(|&l| p.halt_cause(l) == Some(cause))
     });
@@ -60,7 +60,7 @@ fn released_after(program: &TestProgram, from: usize) {
 
 /// The clock goes on two periods, and nothing is keyed from `from` on.
 #[track_caller]
-fn nothing_keyed_from(program: &TestProgram, from: usize) {
+pub fn nothing_keyed_from(program: &TestProgram, from: usize) {
     program.run(2 * PERIOD_MS);
     assert_eq!(
         program.record.first_from(from, is_key),
@@ -195,7 +195,7 @@ const LSB: RadioMode = RadioMode {
 
 /// The radio keeps a difference that cannot be set back: the RadioMode or another value is
 /// changed at the radio, and the radio takes the setting back without any effect.
-fn difference_kept(program: &TestProgram, at: &str) {
+pub fn difference_kept(program: &TestProgram, at: &str) {
     program.cat.set(|c| match at {
         "radioMode" => {
             c.takes_only

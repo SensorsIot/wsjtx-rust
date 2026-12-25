@@ -20,6 +20,7 @@ use wsjt_rust_radiocontroller::{ChooseBand, HamlibAnswer, HamlibExchange};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
+use wsjt_rust_shacklog::{LogQSO, QSOKept};
 use wsjt_rust_ui::{
     ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, SourcedItem, StationAct,
     StationItem, StationValue, StationValueName,
@@ -221,6 +222,61 @@ fn holds_within(what: &str, max: Duration, prepare: &str, holds: impl Fn() -> bo
     }
 }
 
+/// How the wait for the logged QSO stands.
+#[derive(Debug, PartialEq, Eq)]
+enum QsoWait {
+    GoesOn,
+    /// The QSO with this callsign is kept.
+    Kept(String),
+    /// The repetition limit has halted the sending, and no QSO is kept.
+    HaltedByLimit,
+}
+
+/// A limit reached that is gone again, as after an answer that came late, ends nothing.
+fn qso_wait(shown: &Shown) -> QsoWait {
+    let limit = shown.last_station_value(StationValueName::RepetitionLimitReached);
+    let kept = shown.find(|c| match c {
+        UiChange::StationItem(A, sourced) => match &sourced.item {
+            StationItem::QsoKept(kept) => Some(kept.qso.call.clone()),
+            _ => None,
+        },
+        _ => None,
+    });
+    match kept {
+        Some(call) => QsoWait::Kept(call),
+        None if limit == Some(StationValue::RepetitionLimitReached(true)) => QsoWait::HaltedByLimit,
+        None => QsoWait::GoesOn,
+    }
+}
+
+#[test]
+fn the_wait_for_the_logged_qso_ends_at_the_repetition_limit_that_stands() {
+    let limit = |reached| UiChange::StationValue(A, StationValue::RepetitionLimitReached(reached));
+    let kept = || {
+        let qso = LogQSO {
+            contact_id: "c-0001".into(),
+            station_letter: "A".into(),
+            call: "W9XYZ".into(),
+            qso_date: "20261220".into(),
+            time_on: "120130".into(),
+        };
+        let item = StationItem::QsoKept(QSOKept { qso });
+        UiChange::StationItem(A, SourcedItem { source: None, item })
+    };
+    let waits = |changes: Vec<UiChange>| {
+        let changes = changes.into_iter().map(Arc::new).collect();
+        qso_wait(&Shown(Arc::new(Mutex::new(changes))))
+    };
+    assert_eq!(waits(vec![]), QsoWait::GoesOn);
+    assert_eq!(waits(vec![limit(false)]), QsoWait::GoesOn);
+    let reached = vec![limit(false), limit(true)];
+    assert_eq!(waits(reached), QsoWait::HaltedByLimit);
+    let gone = vec![limit(true), limit(false)];
+    assert_eq!(waits(gone), QsoWait::GoesOn, "the last one counts");
+    let logged = vec![limit(true), kept()];
+    assert_eq!(waits(logged), QsoWait::Kept("W9XYZ".into()));
+}
+
 #[track_caller]
 fn act(uis: &Arc<dyn UisSeam>, act: UiAct) -> ActAnswer {
     let (answer, answered) = mpsc::channel();
@@ -386,17 +442,18 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     // One QSO runs: the CQ, the answer of the band simulator's station, and the QSO logged.
     let cq = act(&uis, UiAct::Station(A, StationAct::StartCq(StartCQ)));
     assert!(taken(&cq), "StartCQ: {cq:?}");
-    let kept_call = || {
-        shown.find(|c| match c {
-            UiChange::StationItem(A, sourced) => match &sourced.item {
-                StationItem::QsoKept(kept) => Some(kept.qso.call.clone()),
-                _ => None,
-            },
-            _ => None,
-        })
+    until("the QSO logged", QSO_MAX, &|| {
+        let wait = qso_wait(&shown);
+        assert_ne!(
+            wait,
+            QsoWait::HaltedByLimit,
+            "no QSO logged: the repetition limit halted the sending; {prepare}"
+        );
+        wait != QsoWait::GoesOn
+    });
+    let QsoWait::Kept(call) = qso_wait(&shown) else {
+        panic!("the QSO kept");
     };
-    until("the QSO logged", QSO_MAX, &|| kept_call().is_some());
-    let call = kept_call().expect("the QSO kept");
 
     // The end: the release before the close, and the port free.
     let _closing = act(
