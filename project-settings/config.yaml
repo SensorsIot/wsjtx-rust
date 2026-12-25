@@ -18,6 +18,8 @@ outside_names: [Log4OM, WireGuard, SmartSDR, FlexLib]
 reservations: [simulator, IC-7300, live-service]
 # The identity of each simulator, for the reuse of a TestRun on it.
 simulators: {simulator: {identity: python project-settings/tools/simulator_identity.py}}
+# What says whether a RealDevice is there; the factory asks it by itself.
+real_devices: {IC-7300: {there: python project-settings/tools/ic7300_radio.py --there}}
 # How each simulator a suite needs is reached and what counts as its answer, checked before the
 # suite's tests (project-settings/tools/simulator_ready.py).
 simulator_answers:
