@@ -3,13 +3,14 @@
 //! in the envelope of WsjtRustShack's socket; the pointer, the keys and the touches are real input
 //! events of the DevTools protocol.
 
+use std::mem::ManuallyDrop;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, ShackValueName, SourcedItem, StationValue};
 
-use crate::browser::{member, object, string, Browser, HANGS};
+use crate::browser::{member, object, string, test_name, Browser, Failure, Place, HANGS, HELPER};
 use crate::server::{Server, PAGE_BUILD};
 
 /// A constant of the page, as `words.mjs` states it for the SysmlModel's value:
@@ -357,10 +358,83 @@ pub fn item_message(station: StationLetter, item: &SourcedItem) -> Json {
     ])
 }
 
-/// The BrowserPage, started. A test that fails while it has one tells what the page shows.
+/// The BrowserPage, started. A test that fails while it has one tells what the page shows, and the
+/// page is removed. Else a page of `open` is put back to its first state and laid idle for the next
+/// test, and one of `open_own` is removed.
 pub struct Page {
-    pub browser: Browser,
-    _server: Server,
+    /// Taken once, by the `Drop`.
+    pub browser: ManuallyDrop<Browser>,
+    /// Whether the page is put back before it is compared with its first state. A self-test leaves it
+    /// out.
+    pub is_restored: bool,
+}
+
+/// The address of the server of all pages, which runs as long as the test process.
+fn address() -> String {
+    static SERVER: OnceLock<Server> = OnceLock::new();
+    SERVER.get_or_init(Server::start).url()
+}
+
+/// The listeners of the page's own objects, by their types. A script with the DevTools' command line
+/// has names in the window that are not the page's, so the rest of the state is read by another.
+const LISTENERS: &str = "[window, document, document.documentElement, document.body].map((target) => \
+    Object.entries(getEventListeners(target)).map(([type, all]) => `${type} ${all.length}`).sort())";
+
+/// All of a page that is loaded and not started that a test can leave behind, by its name.
+pub fn state_of(browser: &mut Browser) -> Result<Json, Failure> {
+    let mut state = browser.state()?;
+    let has_question = browser.has_question();
+    state.push(("question".to_owned(), Json::Bool(has_question)));
+    // Where the browser asks something, the page answers no script.
+    if has_question {
+        return Ok(Json::Object(state));
+    }
+    if let Json::Object(of_page) = browser.evaluate("__wsjtRust.state()", false)? {
+        state.extend(of_page);
+    }
+    let listeners = browser.evaluate(LISTENERS, true)?;
+    state.push(("listeners".to_owned(), listeners));
+    Ok(Json::Object(state))
+}
+
+/// What a state has otherwise than the first one: each by its name, as it was and as it is.
+fn differences(first: &Json, now: &Json) -> Vec<String> {
+    const SHOWN_CHARS: usize = 300;
+    let Json::Object(members) = now else {
+        panic!("{HELPER} the state of a page: {}", now.text());
+    };
+    let short = |value: &Json| value.text().chars().take(SHOWN_CHARS).collect::<String>();
+    members
+        .iter()
+        .filter(|(name, value)| member(first, name) != Some(value))
+        .map(|(name, value)| {
+            let was = member(first, name).map_or_else(|| "none".into(), short);
+            format!("{name}: {}, at first {was}", short(value))
+        })
+        .collect()
+}
+
+/// Puts the page of a test that passed back to its first state and lays it idle. One that is not as at
+/// first fails that test and is removed; one whose Edge has ended is removed.
+fn give_back(mut browser: Browser, first: Json, is_restored: bool) {
+    let restored = if is_restored {
+        browser.restore(&address())
+    } else {
+        Ok(())
+    };
+    let left = match restored.and_then(|()| state_of(&mut browser)) {
+        Ok(now) => differences(&first, &now),
+        Err(failure) if browser.is_gone_after(&failure) => return,
+        Err(failure) => vec![format!("it cannot be put back: {}", failure.message)],
+    };
+    assert!(
+        left.is_empty(),
+        "{HELPER} {} left its page not as at first:\n{}",
+        test_name(),
+        left.join("\n")
+    );
+    browser.first = Some(first);
+    browser.lay_idle();
 }
 
 /// All that the page shows, for a failure: its text, and each field with its choices, its value and
@@ -376,9 +450,11 @@ const SHOWN: &str = "(() => ({ \
         disabled: e.disabled, shown: e.getClientRects().length > 0 })) }))()";
 
 impl Drop for Page {
-    /// Goes to the output of the failing test, after the message of its failure, and never panics.
+    /// What the page shows goes to the output of the failing test, after the message of its failure.
+    /// Where the test fails it never panics.
     fn drop(&mut self) {
-        if std::thread::panicking() {
+        let is_failing = std::thread::panicking();
+        if is_failing {
             let shown = match self.browser.try_eval(SHOWN) {
                 Ok(shown) => shown.text(),
                 Err(message) => format!("not known: {message}"),
@@ -386,29 +462,60 @@ impl Drop for Page {
             let uncaught = self.uncaught();
             eprintln!("the page at the failure: {shown}; errors not caught: {uncaught:?}");
         }
+        // SAFETY: it is taken here alone, and nothing uses it after.
+        let mut browser = unsafe { ManuallyDrop::take(&mut self.browser) };
+        match browser.first.take() {
+            Some(first) if !is_failing => give_back(browser, first, self.is_restored),
+            _ => drop(browser),
+        }
     }
 }
 
 impl Page {
-    /// Loads the BrowserPage, starts it with the TestFakes, opens its socket and gives it the
-    /// opening.
+    /// The BrowserPage as `load` gives it, its socket opened and given the opening.
     pub fn open(opening: Opening) -> Self {
-        let mut page = Page::load(opening.width, opening.height);
-        page.eval("__wsjtRust.open()");
-        page.give_opening(&opening);
-        page
+        Page::load(opening.width, opening.height).opened(&opening)
     }
 
-    /// Loads the BrowserPage and starts it with the TestFakes: it has begun its first socket.
+    /// The same in a context of the test's own, which is removed at its end: for a test about the
+    /// opening, the closing or the reload of the page itself.
+    pub fn open_own(opening: Opening) -> Self {
+        let browser = Browser::start(&address(), opening.width, opening.height);
+        Page::started(browser).opened(&opening)
+    }
+
+    /// The BrowserPage in an idle page, else in a new one that is laid idle at the end of the test;
+    /// started with the TestFakes: it has begun its first socket.
     pub fn load(width: u32, height: u32) -> Self {
-        let server = Server::start();
-        let browser = Browser::start(&server.url(), width, height);
+        let browser = match Browser::idle_or_new(width, height) {
+            Place::Idle(browser) => browser,
+            Place::New(mut browser) => {
+                let load = browser.navigate(&address());
+                browser.wait_loaded(&load);
+                let first = browser
+                    .forget_history()
+                    .and_then(|()| state_of(&mut browser))
+                    .unwrap_or_else(|failure| panic!("{}", failure.message));
+                browser.first = Some(first);
+                browser
+            }
+        };
+        Page::started(browser)
+    }
+
+    fn started(browser: Browser) -> Self {
         let mut page = Page {
-            browser,
-            _server: server,
+            browser: ManuallyDrop::new(browser),
+            is_restored: true,
         };
         page.eval("__wsjtRust.start()");
         page
+    }
+
+    fn opened(mut self, opening: &Opening) -> Self {
+        self.eval("__wsjtRust.open()");
+        self.give_opening(opening);
+        self
     }
 
     /// Gives the opening on the socket that is open: station.status, every value but those of a tab
@@ -525,13 +632,7 @@ impl Page {
     /// The errors nothing in the page caught, as the browser told them so far. One thrown while the
     /// page takes a message is among them: it does not reach the script that pushed the message.
     pub fn uncaught(&self) -> Vec<String> {
-        let thrown = string("Runtime.exceptionThrown");
-        self.browser
-            .events
-            .iter()
-            .filter(|event| member(event, "method") == Some(&thrown))
-            .map(Json::text)
-            .collect()
+        self.browser.uncaught().iter().map(Json::text).collect()
     }
 
     /// The page's promises and two frames of the browser have run.

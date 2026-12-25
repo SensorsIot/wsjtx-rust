@@ -273,7 +273,7 @@ fn a_refused_change_keeps_the_tab_with_its_reason_at_the_field() {
 fn a_change_without_an_answer_keeps_the_tab_and_says_so_at_the_field() {
     let mut page = callsign_typed();
     page.no_answer("save_shack");
-    assert_kept(&mut page, "No answer from the shack");
+    assert_kept(&mut page, "No answer from the server");
 }
 
 /// The refusal of a new member shows at its list, that of a member's change at the member's field.

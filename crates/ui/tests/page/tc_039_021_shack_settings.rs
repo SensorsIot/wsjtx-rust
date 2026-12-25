@@ -3,21 +3,13 @@
 //! requirement names.
 
 use crate::prelude::*;
-<<<<<<< HEAD
 use crate::tc_039_021_tabs::{result, Change};
 use crate::tc_097_020_editor as editor;
-use wsjt_rust_radiocontroller::LevelMode;
-use wsjt_rust_settings::{
-    BandLevel, DisplaySettingChange, OperatingMode, SaveShack, SettingChange, SettingsCollection,
-    SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry, WhatRuns,
-    WorkingFrequency,
-=======
 use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, DisplaySettingChange, OperatingMode, SaveShack, SettingChange,
     SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry,
     WhatRuns, WorkingFrequency,
->>>>>>> cda39783ad67128ae07c985cefc88f4619682156
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason,
@@ -42,7 +34,11 @@ pub fn refusal(path: &str) -> String {
 
 /// The page of a shack with these values, its drawer open at the tab of this section.
 pub fn opened(section: &str, shack: Vec<ShackValue>) -> Page {
-    let mut page = open_shack(shack);
+    at_tab(open_shack(shack), section)
+}
+
+/// This page with its drawer open at the tab of this section.
+fn at_tab(mut page: Page, section: &str) -> Page {
     open_tab(&mut page, section);
     page
 }
@@ -344,13 +340,16 @@ fn tx_powers(power_pct: i64) -> ShackValue {
     ShackValue::TxPowers(vec![BandPower { band, power_pct }])
 }
 
-/// The drawer with 20 m in use, in this LevelMode.
+/// The tab radio with 20 m in use, in this LevelMode.
 fn levels_opened(level_mode: LevelMode) -> Page {
-    opened(shack_with(vec![
-        ShackValue::LevelMode(level_mode),
-        tx_levels(DRIVE_DB),
-        tx_powers(POWER_PCT),
-    ]))
+    opened(
+        "radio",
+        shack_with(vec![
+            ShackValue::LevelMode(level_mode),
+            tx_levels(DRIVE_DB),
+            tx_powers(POWER_PCT),
+        ]),
+    )
 }
 
 fn drive_field() -> String {
@@ -478,7 +477,7 @@ fn a_drive_typed_when_the_levels_become_automatic_is_not_given() {
     assert_eq!(page.disabled(&drive_field()), Some(true));
     assert_field(&mut page, &drive_field(), DRIVE_DB);
     page.key(Key::Enter, 0);
-    page.click(&setting("callsign"));
+    page.click(&setting("gui_client"));
     page.assert_no_post();
     assert_field(&mut page, &drive_field(), DRIVE_DB);
 }
@@ -647,7 +646,8 @@ fn a_change_refused_while_its_value_is_used_says_what_runs() {
 // Factor: change=typedNotGiven
 #[test]
 fn a_typed_change_not_given_brings_the_question_before_leaving() {
-    let mut page = opened("shack", shack_base());
+    let page = Page::open_own(Opening::new(shack_base(), station_base(A)));
+    let mut page = at_tab(page, "shack");
     page.eval(&format!(
         "(() => {{ const e = __wsjtRust.one({}); e.focus(); e.value = 'HB9X'; \
          e.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()",
@@ -1243,7 +1243,7 @@ fn an_import_without_an_answer_says_so_at_the_import() {
     import_a_file(&mut page);
     assert_eq!(
         page.shown_text(&refusal("log_import")),
-        "No answer from the shack"
+        "No answer from the server"
     );
     assert_eq!(result(&mut page), "", "at the import alone");
     assert_eq!(page.disabled(&import_control()), Some(false));
@@ -1265,7 +1265,7 @@ fn an_import_without_an_answer_says_so_in_the_result_line_where_files_is_not_ope
         import_link_stays_down(&mut page);
         page.eval("__wsjtRust.failHeld()");
         page.settle();
-        assert_eq!(result(&mut page), "No answer from the shack", "{way}");
+        assert_eq!(result(&mut page), "No answer from the server", "{way}");
     }
 }
 
