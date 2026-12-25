@@ -26,6 +26,10 @@ export const SUBPROTOCOL = "wsjt-rust.v1";
  * moment, then longer, and never given up. */
 const RETRY_MS = Object.freeze([500, 1000, 2000, 5000]);
 
+/** How long the open socket may bring no whole message, and an attempt no station.status, in ms
+ * (WsjtRustShack::SocketProtocol::silentMs). */
+const SILENT_MS = 15000;
+
 /** The bytes of a part of a log file (WsjtRustShack::LinkLimits::uploadChunkBytes). */
 const UPLOAD_CHUNK_BYTES = 16384;
 
@@ -52,7 +56,8 @@ export function messageKey(source, number) {
 /** Opens the socket and keeps it open ('CL-003-04').
  * @param {object} with_
  * @param {() => WebSocket} with_.openSocket
- * @param {(call: () => void, ms: number) => unknown} with_.after
+ * @param {(call: () => void, ms: number) => () => void} with_.after calls once after the time; what
+ *   it returns cancels the call
  * @param {(change: {station: string|null, names: string[], item?: object}) => void} with_.changed
  * @param {(connected: boolean) => void} with_.connected
  * @param {(status: {version: string, build: string}) => void} with_.status
@@ -70,6 +75,8 @@ export function openLink({ openSocket, after, changed, connected, status }) {
   let closed = false;
   let socket = null;
   let attempts = 0;
+  /** Cancels the link's one timer: the silence of `socket`, or without one the wait before the next. */
+  let cancelTimer = () => {};
   let nextId = 0;
   const details = new Map();
 
@@ -94,6 +101,7 @@ export function openLink({ openSocket, after, changed, connected, status }) {
       case "station.status":
         attempts = 0;
         isConnected = true;
+        awaitMessage();
         saidLost = false;
         opening = new Map();
         status({ version: String(message.version), build: String(message.build) });
@@ -147,8 +155,20 @@ export function openLink({ openSocket, after, changed, connected, status }) {
     }
   }
 
+  /** Begins the time `socket` may be silent anew. */
+  function awaitMessage() {
+    cancelTimer();
+    const silent = socket;
+    cancelTimer = after(() => {
+      // Lost first: its own close event, also one fired at once, then finds another socket or none.
+      lost(silent);
+      silent.close();
+    }, SILENT_MS);
+  }
+
   function lost(of) {
     if (of !== socket || closed) return;
+    cancelTimer();
     socket = null;
     isConnected = false;
     opening = null;
@@ -158,7 +178,7 @@ export function openLink({ openSocket, after, changed, connected, status }) {
     }
     const wait = RETRY_MS[Math.min(attempts, RETRY_MS.length - 1)];
     attempts += 1;
-    after(attempt, wait);
+    cancelTimer = after(attempt, wait);
   }
 
   function attempt() {
@@ -174,10 +194,13 @@ export function openLink({ openSocket, after, changed, connected, status }) {
     socket = opened;
     listen(opened, "message", (event) => {
       if (opened !== socket) return;
+      // Until station.status the time runs from the beginning of the attempt.
+      if (isConnected) awaitMessage();
       const message = objectOf(event.data);
       if (message && message.v === VERSION) take(message);
     });
     listen(opened, "close", () => lost(opened));
+    awaitMessage();
   }
 
   attempt();
@@ -191,6 +214,7 @@ export function openLink({ openSocket, after, changed, connected, status }) {
     },
     close() {
       closed = true;
+      cancelTimer();
       const open = socket;
       socket = null;
       open?.close();
@@ -315,7 +339,7 @@ async function answerOf(response) {
     features,
     code: code ?? `http${response.status}`,
     field,
-    message: message ?? `The shack refused the request (${response.status}). Load the page again.`,
+    message: message ?? `The server refused the request (${response.status}). Load the page again.`,
   };
 }
 

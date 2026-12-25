@@ -23,10 +23,11 @@ fn own_contests() -> Vec<Contest> {
 
 // ---------------------------------------------------------------------------------------------
 // TC-022-003 'One run of the shack for its settings' ('CL-005-01'). The files' form and what a
-// start takes from them: settings_files_form.rs. A run with a missing directory:
-// settings_missing_directory.rs.
+// start takes from them, and files of another form: settings_files_form. A run with a missing
+// directory: settings_missing_directory.rs. A change that ended in the middle:
+// settings_unfinished_change.rs.
 
-// Factor: kept=false, the program's directory not there yet
+// Factor: kept=false, the dataDirectory not there yet
 // Proves: TC-022-003-P
 #[test]
 fn shack_id_is_drawn_at_the_first_start_and_stays_once_kept() {
@@ -192,10 +193,10 @@ fn part_alone_in_its_directory_whose_file_cannot_be_read_is_named() {
     }
 }
 
-// Factor: unusablePart=wantedList, the program's directory cannot be read
+// Factor: unusablePart=wantedList, the dataDirectory cannot be read
 // Proves: TC-022-003-E
 #[test]
-fn each_part_counts_by_itself_in_a_programs_directory_that_cannot_be_read() {
+fn each_part_counts_by_itself_in_a_data_directory_that_cannot_be_read() {
     let folder = TestFolder::new();
     let bench = run_that_keeps_every_part(folder.path());
     let mut expected = bench.values();
@@ -264,7 +265,7 @@ fn small_file_that_cannot_be_used_is_named_and_its_next_change_takes_its_place()
             let mut bench = bench.next_start();
             drop(held);
             expected.unusable_saved = vec![SavedPart::SettingsDirectory];
-            assert_eq!(bench.values(), expected, "{small}: the program's directory");
+            assert_eq!(bench.values(), expected, "{small}: the dataDirectory");
 
             // The change of another part leaves it as it is.
             assert_taken(&bench.save(vec![callsign("DL1ABC")]));
@@ -313,7 +314,7 @@ fn small_file_with_another_member_names_its_directory_and_loses_the_member_when_
     fs::create_dir(&program).unwrap();
     let only_member = |directory: &Path| {
         let directory = quoted(&text_of(directory));
-        format!("{{\"settings_directory\":{directory}}}")
+        in_present_form(&format!("{{\"settings_directory\":{directory}}}"))
     };
     let small = only_member(&named).replacen('{', "{\"other\":{\"callsign\":[1]},", 1);
     fs::write(program.join(SMALL_FILE), small).unwrap();
@@ -344,11 +345,10 @@ fn next_start_takes_every_part_from_the_new_directory_and_a_return_those_of_the_
     let new = folder.join("shack").join("settings");
     let mut bench = run_that_keeps_every_part(&program);
     assert_taken(&bench.save(vec![to_directory(&new)]));
-    let mut small = read_json(&program.join(SMALL_FILE));
-    assert_eq!(small.members().len(), 1);
+    let small = format!("{{\"settings_directory\":{}}}", quoted(&text_of(&new)));
     assert_eq!(
-        small.at(&["settings_directory"]),
-        &Json::text(&text_of(&new))
+        read_json(&program.join(SMALL_FILE)),
+        Json::read(&in_present_form(&small))
     );
     let moved = bench.values();
 
@@ -363,7 +363,7 @@ fn next_start_takes_every_part_from_the_new_directory_and_a_return_those_of_the_
     moved.run_directory = run_in(Some(text_of(&new)), false);
     assert_eq!(bench.values(), moved, "as they were at the change");
 
-    // Back to absent: the small file is taken away, and the program's directory holds settings.
+    // Back to absent: the small file is taken away, and the dataDirectory holds settings.
     let before = files_but_the_small_one(&program);
     assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(None)]));
     assert_eq!(bench.values().settings_directory, None);
@@ -477,6 +477,7 @@ fn directory_holds_settings_by_the_file_of_one_saved_part_only() {
         (AUDIO_LAST_NAMES, false),
         (SMALL_FILE, false),
         ("shack_settings.aside-1.json", false),
+        ("shack_settings.form-1-1.json", false),
         ("notes.json", false),
     ];
     for (file, holds) in rows {
@@ -618,7 +619,7 @@ fn directory_is_not_changed_where_the_other_value_cannot_be_kept() {
 
 // Proves: TC-022-001-N
 #[test]
-fn change_fails_where_the_programs_directory_cannot_be_written() {
+fn change_fails_where_the_data_directory_cannot_be_written() {
     let folder = TestFolder::new();
     fs::write(folder.join("file"), "a file, no directory").unwrap();
     let mut bench = start(&folder.join("file").join("program"));
@@ -953,7 +954,7 @@ fn list_taken_is_kept_with_its_date_and_each_number_as_text() {
     assert_taken(&bench.fetch_most_wanted(Some(200), Some(reply)));
     let rows = r#"[{"most_wanted_rank":"1","adif_number":"246"},
         {"most_wanted_rank":"2","adif_number":"518"}]"#;
-    let expected = format!(r#"{{"date":"{T0_DATE}","rows":{rows}}}"#);
+    let expected = in_present_form(&format!(r#"{{"date":"{T0_DATE}","rows":{rows}}}"#));
     assert_eq!(
         read_json(&folder.join(MOST_WANTED_LIST)),
         Json::read(&expected)

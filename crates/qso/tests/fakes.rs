@@ -57,6 +57,26 @@ fn the_hashes_of_made_messages_are_those_of_receive() {
     );
 }
 
+/// Overlapping free signals join, touching ones stay apart, and a loud offset or one on a decoded
+/// station is not free ('CL-065-01').
+#[test]
+fn the_judged_slots_join_overlapping_signals_and_keep_touching_ones_apart() {
+    let free = [600, 640, 1000, 1050, 1500];
+    let level = |hz: i64| if free.contains(&hz) { 1 } else { 2 };
+    let bounds = |mode| {
+        let status = judged_slots(mode, level, &[1549]);
+        let slots = status.slots.iter().map(|s| (s.lo_hz, s.hi_hz));
+        slots.collect::<Vec<_>>()
+    };
+    assert_eq!(bounds(Ft8), [(600, 690), (1000, 1050), (1050, 1100)]);
+    assert_eq!(bounds(Ft4), [(600, 730), (1000, 1140)]);
+    let status = judged_slots(Ft8, level, &[1549]);
+    let judged = |hz| status.grid_offsets.iter().find(|g| g.tx_offset_hz == hz);
+    assert!(judged(1500).expect("on the grid").decoded, "49 Hz apart");
+    assert!(!judged(1600).expect("on the grid").decoded, "51 Hz apart");
+    assert_eq!(status.grid_offsets.len(), 236, "300 to 2650 Hz by 10 Hz");
+}
+
 #[test]
 fn the_start_of_the_bench_is_an_even_period_of_both_modes() {
     for length in [

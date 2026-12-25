@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
@@ -32,8 +33,8 @@ impl LogFolder {
     /// The new content, beside the log file until it takes its place.
     const NEW_FILE: &'static str = "wsjt-rust-shacklog.adi.new";
 
-    /// The folder `folder`: the path of SettingsPort::runDirectory, or the program's directory
-    /// where it has none, as the entry point takes it at the shack's start.
+    /// The folder `folder`: the path of SettingsPort::runDirectory, or the dataDirectory where it
+    /// has none, as the entry point takes it at the shack's start.
     pub fn new(folder: PathBuf) -> Self {
         Self { folder }
     }
@@ -54,6 +55,23 @@ impl LogFolder {
                 let _ = fs::remove_file(&new);
                 store_error(error)
             })
+    }
+
+    /// Writes a copy of the log file, one of form `form`, under the first free name of its copies
+    /// and gives its path; absent without a log file.
+    fn keep_copy(&self, form: i64) -> io::Result<Option<PathBuf>> {
+        let content = match fs::read(self.log_file()) {
+            Err(error) if does_not_exist(&error) => return Ok(None),
+            content => content?,
+        };
+        let mut number = 1u64;
+        loop {
+            let copy = self.folder.join(copy_name(form, number));
+            match write_new(&copy, &content) {
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
+                written => return written.map(|()| Some(copy)),
+            }
+        }
     }
 
     /// An error where the log file stands there and cannot be replaced now. Its rename alone
@@ -77,6 +95,49 @@ impl LogFolder {
             _ => Ok(()),
         }
     }
+}
+
+/// Writes a file that is not there yet; it stands whole, or an error leaves none.
+fn write_new(path: &Path, content: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let written = file.write_all(content).and_then(|()| file.sync_all());
+    drop(file);
+    if written.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    written
+}
+
+/// The name of the copy of a log file of form `form`, the `number`th.
+fn copy_name(form: i64, number: u64) -> String {
+    let (stem, ending) = name_pieces();
+    format!("{stem}.{COPY_WORD}{form}-{number}.{ending}")
+}
+
+/// What stands before the form number in the name of a copy.
+const COPY_WORD: &str = "form-";
+
+/// The name of the log file before and after its last full stop.
+fn name_pieces() -> (&'static str, &'static str) {
+    FILE_NAME
+        .rsplit_once('.')
+        .expect("the log file has an ending")
+}
+
+/// Whether a file of this name is the log file or one of its copies: with one in the dataDirectory
+/// no file of an earlier version is taken over ('CL-005-20').
+pub fn is_log_file(file_name: &str) -> bool {
+    let name = file_name.to_lowercase();
+    let (stem, ending) = name_pieces();
+    let numbers = name
+        .strip_prefix(stem)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .and_then(|rest| rest.strip_prefix(COPY_WORD))
+        .and_then(|rest| rest.strip_suffix(ending))
+        .and_then(|rest| rest.strip_suffix('.'))
+        .and_then(|numbers| numbers.split_once('-'));
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    name == FILE_NAME || numbers.is_some_and(|(form, n)| is_number(form) && is_number(n))
 }
 
 /// Whether the PC's operating system answers that the file or its directory does not exist: on
@@ -118,6 +179,17 @@ impl StoreSeam for LogFolder {
         // A file locked since the check is told by a second one.
         self.put(content)
             .map_err(|error| self.check_free().err().unwrap_or(error))
+    }
+
+    fn replace_with_copy(&mut self, content: &[u8], form: i64) -> Result<(), StoreError> {
+        // A log file held against its change costs no copy.
+        self.check_free()?;
+        let copy = self.keep_copy(form).map_err(store_error)?;
+        let replaced = self.replace(content);
+        if let (Err(_), Some(copy)) = (&replaced, copy) {
+            let _ = fs::remove_file(copy);
+        }
+        replaced
     }
 }
 
@@ -271,6 +343,9 @@ impl UdpLink for OperatingSystemLink {
     }
 }
 
+/// CREATE_NO_WINDOW of Windows' process creation flags ('CL-005-23').
+const NO_WINDOW: u32 = 0x0800_0000;
+
 /// TqslSeam on the PC's processes.
 pub struct OperatingSystemTqsl {
     _private: (),
@@ -300,6 +375,7 @@ impl TqslSeam for OperatingSystemTqsl {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
+            .creation_flags(NO_WINDOW)
             .spawn()?;
         Ok(Box::new(OperatingSystemTqslProcess {
             child,

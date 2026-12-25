@@ -1,12 +1,14 @@
 """project-settings/tools/band_simulator.py, the FT-8 Band Simulator around a suite's tests: each
 test runs with the band in its mode, the band is stopped after each run, also after an error, a
-band that cannot be prepared makes the run INCONCLUSIVE (77) and a test that fails stays a FAIL. The
-PSK Reporter simulator does the command's lines `TESTER:` and is stopped at the end.
+band that cannot be prepared makes the run INCONCLUSIVE (77), a test that fails stays a FAIL, and
+a loss in the band's sound fails a run whose tests passed, and an error of the simulator in its
+sound makes the run INCONCLUSIVE. The PSK Reporter simulator does the command's lines `TESTER:` and
+is stopped at the end.
 
-The test programs are Python scripts that list and run nothing; a stand-in of the band
-simulator's MCP session records the calls, and settings files stand in a temporary folder. The
-run through cargo's runner variable needs rustc. No simulator, audio device, station, radio or
-network.
+The test programs are Python scripts that list and run nothing; a stand-in of the band simulator's
+module, or of its MCP session, records the calls, and settings files stand in a temporary folder. The run through cargo's
+runner variable needs rustc. No simulator, audio device, station, radio or network but a listener
+on 127.0.0.1. The sound itself is tested in test_band_sound.py.
 """
 import asyncio
 import contextlib
@@ -20,9 +22,9 @@ import sys
 import tempfile
 import threading
 import time
-import types
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import yaml
@@ -35,10 +37,8 @@ spec.loader.exec_module(tool)
 
 FT8 = "program::tc_005_008_simulator::the_program_on_the_simulators"
 FT4 = "program::tc_000_001_ft4_simulator::a_qso_in_ft4"
-DEVICES = {"inputs": [{"device_key": "in", "host_api": "Windows WASAPI", "name": "hears"}],
-           "outputs": [{"device_key": "out", "host_api": "Windows WASAPI", "name": "plays"},
-                       {"device_key": "mme", "host_api": "MME", "name": "plays"}]}
-SETTING = {"hears": "hears", "plays": "plays", "prepare": {"dut_call": "K1ABC"}, "server": {"command": "x"}}
+SETTING = {"prepare": {"dut_call": "K1ABC"}, "server": {"command": "x", "args": ["x/simulator.py"]}}
+RUN = ["prepare", "start", "stop", "close"]
 # A test program that selects its tests as libtest does: a name filter or a --skip matches a
 # substring of a test's path, or the whole path under --exact, given once. It lists them at
 # --list, else writes the tests it ran; a test whose name holds `fails` fails.
@@ -68,28 +68,49 @@ def python(code):
     return [sys.executable, "-c", code]
 
 
-class Session:
-    """A stand-in of the MCP session: records each call; `devices` is what band_devices gives,
-    `stations` the frequency of each station band_prepare gives, by its call."""
+class Band:
+    """A stand-in of the simulator's module band_runtime and of its one band: records each call.
+    `stations` is the frequency of each station by its call; `takes` is what becomes of the
+    stations given back to it; `lost` is why its sound is lost, `fault` its own error in it."""
 
-    def __init__(self, devices=DEVICES, events=(), stations=None):
-        self.calls, self.devices, self.events = [], devices, list(events)
+    def __init__(self, events=(), stations=None, takes=lambda stations: stations, lost=None, fault=None,
+                 starts=True):
+        self.calls, self.records, self.takes, self.starts = [], list(events), takes, starts
+        self.lost, self.fault = lost, fault
         self.stations = [{"call": c, "frequency_hz": f} for c, f in (stations or {}).items()]
 
-    @contextlib.asynccontextmanager
-    async def opened(self, server):
-        async def call(name, **values):
-            self.calls.append((name, values))
-            if name == "band_events":     # one event a call, as if the band made one at a time
-                cursor = values["cursor"]
-                return {"records": self.events[cursor:cursor + 1], "next": cursor + 1}
-            if name == "band_prepare":
-                return {"band": {"stations": self.stations}}
-            return self.devices if name == "band_devices" else {}
-        yield call
+    def BandRuntime(self, root, audio):     # noqa: N802 (the simulator's name)
+        self.root, self.audio = root, audio
+        return self
+
+    def devices(self, audio):
+        assert audio is self.audio
+        return {"inputs": [{"device_key": "in"}], "outputs": [{"device_key": "out"}]}
+
+    def prepare(self, **values):
+        self.calls.append(("prepare", values))
+        return {"band": {"stations": self.takes(values["stations"]) if "stations" in values else self.stations}}
+
+    def start(self, *keys):
+        self.calls.append(("start", keys))
+        if not self.starts:
+            raise RuntimeError("no start")
+
+    def events(self, cursor, _limit):     # one event a call, as if the band made one at a time
+        return {"records": self.records[cursor:cursor + 1], "next": cursor + 1}
+
+    def stop(self):
+        self.calls.append(("stop", None))
+        self.audio.lost, self.audio.fault = self.lost, self.fault
+
+    def close(self):
+        self.calls.append(("close", None))
 
     def names(self):
-        return [name for name, _ in self.calls if name not in ("band_devices", "band_events")]
+        return [name for name, _ in self.calls]
+
+    def prepared(self):
+        return [values for name, values in self.calls if name == "prepare"]
 
 
 class Runner(unittest.TestCase):
@@ -106,38 +127,52 @@ class Runner(unittest.TestCase):
     def ran(self):
         return [json.loads(line) for line in self.runs.read_text().splitlines()] if self.runs.exists() else []
 
-    def modes(self, session):
-        return [values["mode"] for name, values in session.calls if name == "band_prepare"]
+    def run_with(self, band, argv):
+        with mock.patch.object(tool, "simulator", lambda _server: band):
+            return tool.runner(SETTING, argv)
+
+    def modes(self, band):
+        return [values["mode"] for values in band.prepared()]
 
     def test_each_test_runs_with_the_band_in_its_mode_and_the_band_stops_after_each(self):
-        session = Session()
-        rc = tool.runner(SETTING, self.argv([FT8, FT4], "--ignored"), session.opened)
-        self.assertEqual(rc, 0)
+        band = Band()
+        self.assertEqual(self.run_with(band, self.argv([FT8, FT4], "--ignored")), 0)
         self.assertEqual(self.ran(), [[FT8], [FT4]])
-        self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"] * 2)
-        self.assertEqual(self.modes(session), ["FT8", "FT4"])
-        self.assertIn(("band_prepare", {"dut_call": "K1ABC", "mode": "FT8"}), session.calls)
-        self.assertIn(("band_start", {"input_device_key": "in", "output_device_key": "out"}), session.calls)
+        self.assertEqual(band.names(), RUN * 2)
+        self.assertEqual(self.modes(band), ["FT8", "FT4"])
+        self.assertEqual(band.prepared()[0], {"dut_call": "K1ABC", "mode": "FT8"})
+        self.assertIn(("start", ("in", "out")), band.calls)
+        self.assertFalse(band.root.exists(), "the band's own files are gone")
 
-    def test_a_station_below_the_lowest_frequency_moves_to_it_before_the_band_starts_and_no_other(self):
-        session = Session(stations={"XF4TMJ": 200, "W1AW": 299.9, "A2XAA": 300, "D2UY": 450})
-        self.assertEqual(tool.runner(SETTING, self.argv([FT4]), session.opened), 0)
-        self.assertEqual(session.names(), ["band_prepare", "station_configure", "station_configure",
-                                           "band_start", "band_stop"])
-        self.assertEqual([values for name, values in session.calls if name == "station_configure"],
-                         [{"call": c, "fields": {"frequency_hz": 300}} for c in ("XF4TMJ", "W1AW")])
+    def test_a_station_below_the_lowest_frequency_is_prepared_anew_at_it_and_no_other_moves(self):
+        band = Band(stations={"XF4TMJ": 200, "W1AW": 299.9, "A2XAA": 300, "D2UY": 450})
+        self.assertEqual(self.run_with(band, self.argv([FT4])), 0)
+        self.assertEqual(band.names(), ["prepare", *RUN])
+        self.assertEqual({s["call"]: s["frequency_hz"] for s in band.prepared()[1]["stations"]},
+                         {"XF4TMJ": 300, "W1AW": 300, "A2XAA": 300, "D2UY": 450})
+        self.assertEqual({k: v for k, v in band.prepared()[1].items() if k != "stations"}, band.prepared()[0])
+
+    def test_stations_the_simulator_does_not_take_back_stay_as_it_makes_them(self):
+        def refuses(_stations):
+            raise ValueError("no stations")
+        for takes in (refuses, lambda _s: [{"call": "XF4TMJ", "frequency_hz": 200}], lambda _s: [{"call": "W1AW", "frequency_hz": 300}]):
+            band, err = Band(stations={"XF4TMJ": 200}, takes=takes), io.StringIO()
+            with contextlib.redirect_stderr(err):
+                self.assertEqual(self.run_with(band, self.argv([FT4])), 0)
+            self.assertEqual(band.names(), ["prepare", "prepare", *RUN])
+            self.assertEqual(band.prepared()[2], band.prepared()[0])
+            self.assertIn("the stations stay below 300 Hz", err.getvalue())
 
     def test_a_test_whose_name_holds_another_modes_test_name_runs_in_its_own_mode(self):
-        session, ft8, ft4 = Session(), "m::a_qso", "m::a_qso_in_ft4"
-        self.assertEqual(tool.runner(SETTING, self.argv([ft8, ft4], "--ignored"), session.opened), 0)
+        band, ft8, ft4 = Band(), "m::a_qso", "m::a_qso_in_ft4"
+        self.assertEqual(self.run_with(band, self.argv([ft8, ft4], "--ignored")), 0)
         self.assertEqual(self.ran(), [[ft8], [ft4]])
-        self.assertEqual(self.modes(session), ["FT8", "FT4"])
+        self.assertEqual(self.modes(band), ["FT8", "FT4"])
 
     def test_a_name_filter_of_the_command_narrows_each_mode_and_an_exact_one_holds(self):
-        session = Session()
-        self.assertEqual(tool.runner(SETTING, self.argv([FT8, FT4, "m::other"], "tc_"), session.opened), 0)
+        self.assertEqual(self.run_with(Band(), self.argv([FT8, FT4, "m::other"], "tc_")), 0)
         self.assertEqual(self.ran(), [[FT8], [FT4]])
-        self.assertEqual(tool.runner(SETTING, self.argv([FT8, FT4], "--exact", FT4), session.opened), 0)
+        self.assertEqual(self.run_with(Band(), self.argv([FT8, FT4], "--exact", FT4)), 0)
         self.assertEqual(self.ran()[2:], [[FT4]])
 
     def test_a_test_whose_name_holds_ft4_in_any_case_runs_in_ft4(self):
@@ -146,66 +181,101 @@ class Runner(unittest.TestCase):
         self.assertEqual(tool.mode_of(FT8), "FT8")
 
     def test_a_listing_and_a_program_without_tests_run_without_a_band(self):
-        session = Session()
-        self.assertEqual(tool.runner(SETTING, self.argv([FT8], "--list"), session.opened), 0)
-        self.assertEqual(tool.runner(SETTING, self.argv([], "--ignored"), session.opened), 0)
-        self.assertEqual(session.calls, [])
+        band = Band()
+        self.assertEqual(self.run_with(band, self.argv([FT8], "--list")), 0)
+        self.assertEqual(self.run_with(band, self.argv([], "--ignored")), 0)
+        self.assertEqual(band.calls, [])
         self.assertEqual(self.ran(), [[]])
 
     def test_a_failing_test_fails_the_run_is_reported_and_the_other_mode_still_runs(self):
-        session, said = Session(), Path(self.dir.name) / "report.txt"
+        band, said = Band(), Path(self.dir.name) / "report.txt"
         with mock.patch.dict(os.environ, {tool.REPORT: str(said)}):
-            rc = tool.runner(SETTING, self.argv([FT8 + "_fails", FT4 + "_fails"]), session.opened)
+            rc = self.run_with(band, self.argv([FT8 + "_fails", FT4 + "_fails"]))
         self.assertEqual(rc, 101)
         self.assertEqual(len(self.ran()), 2)
-        self.assertEqual(session.names().count("band_stop"), 2)
+        self.assertEqual(band.names().count("stop"), 2)
         self.assertEqual(said.read_text().splitlines(), [f"failed: {sys.executable} exit 101"] * 2)
 
     def test_a_mode_that_fails_before_one_that_passes_fails_the_run(self):
-        session = Session()
-        self.assertEqual(tool.runner(SETTING, self.argv([FT8 + "_fails", FT4]), session.opened), 101)
+        self.assertEqual(self.run_with(Band(), self.argv([FT8 + "_fails", FT4])), 101)
         self.assertEqual(self.ran(), [[FT8 + "_fails"], [FT4]])
 
-    def test_each_event_of_the_band_is_written_once_in_order_while_the_tests_run(self):
-        session = Session(events=[{"kind": "transcript", "text": f"K1ABC W{i}XYZ"} for i in range(3)])
+    def test_a_loss_in_the_sound_fails_a_run_whose_tests_passed_and_is_reported(self):
+        said, err = Path(self.dir.name) / "report.txt", io.StringIO()
+        with mock.patch.dict(os.environ, {tool.REPORT: str(said)}), contextlib.redirect_stderr(err):
+            self.assertEqual(self.run_with(Band(lost="block 7 came changed"), self.argv([FT8])), 1)
+        self.assertEqual(said.read_text().splitlines(), [f"failed: {sys.executable} exit 1"])
+        self.assertIn("block 7 came changed", err.getvalue())
+
+    # The program loses the band's sound with it, so its tests may fail for no fault of their own.
+    def test_an_error_of_the_simulator_in_its_sound_makes_passed_and_failed_tests_inconclusive(self):
+        said = Path(self.dir.name) / "report.txt"
+        for name in (FT8, FT8 + "_fails"):
+            with self.subTest(name=name), mock.patch.dict(os.environ, {tool.REPORT: str(said)}):
+                band = Band(fault="RuntimeError('no band')")
+                with self.assertRaisesRegex(tool.Unprepared, "the sound of the band in FT8.*no band"):
+                    self.run_with(band, self.argv([name]))
+                self.assertEqual(band.names(), RUN)
+        self.assertFalse(said.exists(), "no test program is reported as failed")
+
+    def test_a_band_that_does_not_start_leaves_the_tests_unrun_and_is_closed(self):
+        band = Band(starts=False)
+        with self.assertRaisesRegex(tool.Unprepared, "the band in FT8.*no start"):
+            self.run_with(band, self.argv([FT8]))
+        self.assertEqual(band.names(), ["prepare", "start", "close"])
+        self.assertEqual(self.ran(), [])
+
+
+class WithBand(unittest.TestCase):
+    def with_band(self, band, argv):
         err = io.StringIO()
-        with mock.patch.object(tool, "EVENT_SECONDS", 0.05), contextlib.redirect_stderr(err):
-            rc = asyncio.run(tool.with_band(SETTING, "FT4", python("import time; time.sleep(0.5)"), session.opened))
+        with mock.patch.object(tool, "simulator", lambda _server: band), contextlib.redirect_stderr(err):
+            return tool.with_band(SETTING, "FT4", argv), err.getvalue()
+
+    def test_each_event_of_the_band_is_written_once_in_order_while_the_tests_run(self):
+        band = Band(events=[{"kind": "transcript", "text": f"K1ABC W{i}XYZ"} for i in range(3)])
+        with mock.patch.object(tool, "EVENT_SECONDS", 0.05):
+            rc, err = self.with_band(band, python("import time; time.sleep(0.5)"))
         self.assertEqual(rc, 0)
-        lines = [line for line in err.getvalue().splitlines() if line.startswith("band_simulator: event ")]
+        lines = [line for line in err.splitlines() if line.startswith("band_simulator: event ")]
         self.assertEqual([json.loads(line.split(" ", 2)[2])["text"] for line in lines],
                          ["K1ABC W0XYZ", "K1ABC W1XYZ", "K1ABC W2XYZ"])
-        self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"])
+        self.assertEqual(band.names(), RUN)
 
     def test_events_that_cannot_be_read_leave_the_run_and_its_exit_code(self):
-        session = Session()
-        async def failing(name, **values):
-            raise RuntimeError("no events")
-        @contextlib.asynccontextmanager
-        async def opened(server):
-            async with session.opened(server) as call:
-                yield lambda name, **values: failing(name) if name == "band_events" else call(name, **values)
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            rc = asyncio.run(tool.with_band(SETTING, "FT8", python("import sys; sys.exit(5)"), opened))
+        band = Band()
+        band.events = mock.Mock(side_effect=RuntimeError("no events"))
+        rc, err = self.with_band(band, python("import sys; sys.exit(5)"))
         self.assertEqual(rc, 5)
-        self.assertIn("events cannot be read: no events", err.getvalue())
-        self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"])
+        self.assertIn("events cannot be read: no events", err)
+        self.assertEqual(band.names(), RUN)
 
     def test_the_band_stops_after_an_error_of_the_run(self):
-        session = Session()
+        band = Band()
         with self.assertRaises(OSError):
-            asyncio.run(tool.with_band(SETTING, "FT8", [str(Path(self.dir.name) / "missing.exe")], session.opened))
-        self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"])
+            self.with_band(band, [str(Path(tempfile.gettempdir()) / "missing-program.exe")])
+        self.assertEqual(band.names(), RUN)
 
-    def test_a_device_that_is_not_there_leaves_the_band_unprepared_and_the_tests_unrun(self):
-        for devices in ({"inputs": [], "outputs": DEVICES["outputs"]},
-                        {"inputs": DEVICES["inputs"], "outputs": [d for d in DEVICES["outputs"] if d["host_api"] == "MME"]}):
-            session = Session(devices)
-            with self.assertRaises(tool.Unprepared):
-                tool.runner(SETTING, self.argv([FT8]), session.opened)
-            self.assertNotIn("band_start", session.names())
-            self.assertEqual(self.ran(), [])
+    def test_the_program_gets_the_address_of_the_sound_and_nothing_of_the_simulators_environment(self):
+        code = (f"import os, socket; host, port = os.environ[{tool.SOUND!r}].split(':');"
+                " socket.create_connection((host, int(port)), 5).close();"
+                " assert 'FT8_SIM_TEST' not in os.environ")
+        band = Band()
+
+        def simulator(_server):
+            os.environ["FT8_SIM_TEST"] = "x"
+            return band
+        with mock.patch.dict(os.environ), mock.patch.object(tool, "simulator", simulator):
+            self.assertEqual(tool.with_band(SETTING, "FT8", python(code)), 0)
+
+
+class Simulator(unittest.TestCase):
+    def test_the_module_comes_from_the_folder_of_the_servers_program_with_its_environment(self):
+        with tempfile.TemporaryDirectory(prefix="band-simulator-") as folder:
+            (Path(folder) / "band_runtime.py").write_text("import os\nSEEN = os.environ['FT8_SIM_TEST']\n", encoding="utf-8")
+            server = {"args": [str(Path(folder) / "simulator.py")], "env": {"FT8_SIM_TEST": "given"}}
+            with mock.patch.dict(os.environ), mock.patch.object(sys, "path", list(sys.path)), mock.patch.dict(sys.modules):
+                self.assertEqual(tool.simulator(server).SEEN, "given")
 
 
 class Command(unittest.TestCase):
@@ -215,50 +285,44 @@ class Command(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory(prefix="band-simulator-")
         self.addCleanup(self.dir.cleanup)
 
-    def config(self, folder=None, command=sys.executable, script="import sys; sys.exit(1)",
-               environment=(("WSJT_RUST_TEST_BAND_PLAY", "{play}"),)):
+    def config(self, folder=None, command=sys.executable):
         folder = Path(folder or self.dir.name)
         folder.mkdir(exist_ok=True)
-        server = folder / "server.py"
-        server.write_text(script, encoding="utf-8")
         mcp = folder / "station.json"
-        mcp.write_text(json.dumps({"mcpServers": {"band": {"command": command, "args": [str(server)]}}}), encoding="utf-8")
+        server = {"command": command, "args": [str(folder / "simulator.py")]}
+        mcp.write_text(json.dumps({"mcpServers": {"band": server}}), encoding="utf-8")
         config = folder / "config.yaml"
-        config.write_text(yaml.safe_dump({"simulator_runs": {"band": {
-            "mcp": str(mcp), "server": "band", "hears": "h", "plays": "p", "tone": "t",
-            "prepare": {}, "environment": dict(environment)}}}), encoding="utf-8")
+        config.write_text(yaml.safe_dump({"simulator_runs": {"band": {"mcp": str(mcp), "server": "band", "prepare": {}}}}),
+                          encoding="utf-8")
         return config
 
-    def run_tool(self, config, *argv):
+    def run_tool(self, config, *argv, **env):
         return subprocess.run([sys.executable, str(TOOL), "--config", str(config), *argv],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, timeout=120, env={**os.environ, **env})
 
-    def test_a_band_server_that_does_not_start_is_inconclusive_and_the_report_names_it(self):
+    def test_a_simulator_that_cannot_be_loaded_is_inconclusive_and_the_report_names_it(self):
         marker = Path(self.dir.name) / "report.txt"
-        program = [sys.executable, "-c", "print('program::one_test: test')"]
-        r = subprocess.run([sys.executable, str(TOOL), "--config", str(self.config()), "runner", *program,
-                            "--ignored"], capture_output=True, text=True, timeout=120,
-                           env={**os.environ, tool.REPORT: str(marker)})
+        r = self.run_tool(self.config(), "runner", sys.executable, "-c", "print('program::one_test: test')", "--ignored",
+                          **{tool.REPORT: str(marker)})
         self.assertEqual(r.returncode, tool.INCONCLUSIVE, r.stderr)
         self.assertIn("unprepared: the band in FT8", marker.read_text(encoding="utf-8"))
 
     def reporting(self, *lines):
         """A command that checks it has cargo's runner, writes these lines to the report and fails."""
-        return ("import os, sys; print(os.environ['WSJT_RUST_TEST_BAND_PLAY']); runner = [v for k, v in os.environ.items()"
+        return ("import os, sys; runner = [v for k, v in os.environ.items()"
                 " if k.startswith('CARGO_TARGET_') and k.endswith('_RUNNER')]; assert runner, 'no runner';"
                 f" open(os.environ[{tool.REPORT!r}], 'a').write({''.join(line + chr(10) for line in lines)!r});"
                 " sys.exit(101)")
 
     def test_a_run_whose_runner_could_not_prepare_its_band_is_inconclusive(self):
         r = self.run_tool(self.config(), "band", "--", sys.executable, "-c",
-                          self.reporting("unprepared: the band in FT8: no device"))
+                          self.reporting("unprepared: the band in FT8: no simulator"))
         self.assertEqual(r.returncode, tool.INCONCLUSIVE, r.stderr)
-        self.assertIn("{play}", r.stdout)
-        self.assertIn("no device", r.stderr)
+        self.assertIn("no simulator", r.stderr)
 
     def test_a_test_program_that_failed_stays_a_fail_beside_an_unprepared_band(self):
         r = self.run_tool(self.config(), "band", "--", sys.executable, "-c",
-                          self.reporting("failed: program.exe exit 101", "unprepared: the band in FT4: no device"))
+                          self.reporting("failed: program.exe exit 101", "unprepared: the band in FT4: no simulator"))
         self.assertEqual(r.returncode, 101, r.stderr)
 
     def test_a_run_that_fails_with_its_bands_prepared_stays_a_fail(self):
@@ -283,64 +347,12 @@ class Command(unittest.TestCase):
         r = self.run_tool(config, "band", "--", sys.executable, "-c", "pass")
         self.assertEqual(r.returncode, 2, r.stderr)
 
-
-class RealRadio(Command):
-    def test_a_setting_that_points_the_tests_at_the_real_radio_is_refused(self):
-        marker = Path(self.dir.name) / "ran.txt"
-        for name in ("WSJT_RUST_TEST_RADIO_PORT", "WSJT_RUST_TEST_IC7300_PLAY", "wsjt_rust_test_radio_baud"):
-            with self.subTest(name=name):
-                config = self.config(environment=((name, "COM3"),))
-                r = self.run_tool(config, "band", "--", sys.executable, "-c", f"open({str(marker)!r}, 'w')")
-                self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn(name, r.stderr)
-                self.assertFalse(marker.exists())
-
     def test_the_command_gets_no_variable_of_the_real_radio(self):
         code = "import os; print(sorted(k for k in os.environ if 'TEST_RADIO' in k.upper() or 'TEST_IC7300' in k.upper()))"
-        r = subprocess.run([sys.executable, str(TOOL), "--config", str(self.config()), "band", "--", sys.executable, "-c", code],
-                           capture_output=True, text=True, timeout=120,
-                           env={**os.environ, "WSJT_RUST_TEST_RADIO_PORT": "COM3", "WSJT_RUST_TEST_IC7300_PLAY": "{codec}"})
+        r = self.run_tool(self.config(), "band", "--", sys.executable, "-c", code,
+                          WSJT_RUST_TEST_RADIO_PORT="COM3", WSJT_RUST_TEST_IC7300_PLAY="{codec}")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("[]", r.stdout)
-
-
-class Tone(unittest.TestCase):
-    """The tone with a stand-in of sounddevice: its stream is closed after the command."""
-
-    def setUp(self):
-        self.streams = []
-        test = self
-
-        class Stream:
-            def __init__(self, **kwargs):
-                self.kwargs, self.started, self.closed = kwargs, False, False
-                test.streams.append(self)
-
-            def start(self):
-                self.started = True
-
-            def close(self):
-                self.closed = True
-
-        self.sd = types.SimpleNamespace(
-            query_hostapis=lambda: [{"name": "MME"}, {"name": "Windows WASAPI"}],
-            query_devices=lambda: [{"hostapi": 0, "max_output_channels": 2, "name": "t"},
-                                   {"hostapi": 1, "max_output_channels": 2, "name": "t"}],
-            OutputStream=Stream, PortAudioError=OSError)
-        patcher = mock.patch.dict(sys.modules, {"sounddevice": self.sd, "numpy": types.ModuleType("numpy")})
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_the_tone_plays_on_the_wasapi_device_while_the_command_runs_and_stops_after(self):
-        self.assertEqual(tool.tone("t", [sys.executable, "-c", "import sys; sys.exit(3)"], dict(os.environ)), 3)
-        [stream] = self.streams
-        self.assertEqual(stream.kwargs["device"], 1)
-        self.assertTrue(stream.started and stream.closed)
-
-    def test_the_tone_stops_after_an_error_of_the_command(self):
-        with self.assertRaises(OSError):
-            tool.tone("t", [str(Path(tempfile.gettempdir()) / "missing-program.exe")], dict(os.environ))
-        self.assertTrue(self.streams[0].closed)
 
 
 class Pskr(unittest.TestCase):
@@ -506,7 +518,7 @@ class Pskr(unittest.TestCase):
             config = Path(folder) / "config.yaml"
             config.write_text(yaml.safe_dump({"simulator_answers": {tool.PSKR: {
                 "tcp": f"127.0.0.1:{port}", "send": "10", "expect": "20"}}}), encoding="utf-8")
-            setting = {**SETTING, "server": {"command": sys.executable}, "environment": {}}
+            setting = {**SETTING, "server": {"command": sys.executable}}
             with (mock.patch.object(tool, "settings", lambda config: setting), mock.patch.object(tool, "PROBE_SECONDS", 0.1),
                   mock.patch.object(tool.pskr, "__defaults__", (self.opened,)), contextlib.redirect_stderr(self.err)):
                 rc = tool.main(["--config", str(config), "pskr", "--", sys.executable, "-c", "pass"])

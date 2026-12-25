@@ -1,5 +1,5 @@
-//! TC-080-001: one line of the link byte log for each message pushed, the file in the program's
-//! directory and its rotation ('CL-003-05').
+//! TC-080-001: one line of the link byte log for each message pushed, the file in its folder
+//! and its rotation ('CL-003-05').
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -7,7 +7,7 @@ use std::fs;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_shack::link_traffic_log::{FILE_NAME, ROTATE_BYTES};
 use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;
-use wsjt_rust_shack::{ProgramDirectoryLog, TrafficLine, TrafficLogSeam};
+use wsjt_rust_shack::{TrafficLine, TrafficLogFolder, TrafficLogSeam};
 use wsjt_rust_shacktime::CurrentTimeMs;
 use wsjt_rust_ui::StationValue;
 
@@ -98,9 +98,9 @@ fn every_message_pushed_is_one_line_of_its_page() {
 /// The file holds each line given, in order, with a line feed, once the log is dropped.
 // Proves: TC-080-001-P
 #[test]
-fn the_file_in_the_programs_directory_holds_each_line() {
+fn the_file_in_its_folder_holds_each_line() {
     let folder = TestFolder::new();
-    let mut log = ProgramDirectoryLog::new(folder.path().into());
+    let mut log = TrafficLogFolder::new(folder.path().into());
     let given = [line(T0, 1, 300), line(T0 + 20, 2, 45), line(T0 + 40, 1, 9)];
     for line in given {
         log.line(line);
@@ -117,7 +117,7 @@ fn the_file_in_the_programs_directory_holds_each_line() {
 fn a_file_already_there_is_written_on() {
     let folder = TestFolder::new();
     fs::write(folder.join(FILE_NAME), "1 1 1\n").expect("a file");
-    let mut log = ProgramDirectoryLog::new(folder.path().into());
+    let mut log = TrafficLogFolder::new(folder.path().into());
     log.line(line(T0, 1, 5));
     drop(log);
     let text = fs::read_to_string(folder.join(FILE_NAME)).expect("the log's file");
@@ -138,7 +138,7 @@ fn just_below_its_size_the_file_stays() {
     let next = line(T0, 1, 5);
     let length = next.text().len() as u64 + 1;
     earlier(&folder, ROTATE_BYTES - 1 - length);
-    let mut log = ProgramDirectoryLog::new(folder.path().into());
+    let mut log = TrafficLogFolder::new(folder.path().into());
     log.line(next);
     drop(log);
     assert!(!folder.join(OLDER).exists());
@@ -158,7 +158,7 @@ fn at_its_size_the_file_moves_in_the_place_of_the_older() {
     let next = line(T0, 1, 5);
     let length = next.text().len() as u64 + 1;
     earlier(&folder, ROTATE_BYTES - length);
-    let mut log = ProgramDirectoryLog::new(folder.path().into());
+    let mut log = TrafficLogFolder::new(folder.path().into());
     log.line(next);
     log.line(line(T0 + 1, 1, 6));
     drop(log);
@@ -182,7 +182,7 @@ fn a_line_that_cannot_be_written_changes_nothing_else() {
     // A folder in the place of the file.
     fs::create_dir(folder.join(FILE_NAME)).expect("a folder");
     let mut setup = Setup::plain(&folder);
-    setup.traffic_log = Some(Box::new(ProgramDirectoryLog::new(folder.path().into())));
+    setup.traffic_log = Some(Box::new(TrafficLogFolder::new(folder.path().into())));
     let link: TestLink = setup.listen(&TestClock::at(T0)).expect("the link listens");
     let (socket, opening) = link.opened();
     assert!(!opening.is_empty());

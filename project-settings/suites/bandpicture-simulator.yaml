@@ -9,6 +9,7 @@
     @libtest cargo test --locked -p wsjt-rust-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
   paths:
   - project-settings/tools/band_simulator.py
+  - project-settings/tools/band_sound.py
   - project-settings/tools/ic7300_simulator.py
   - project-settings/tools/simulator_ready.py
   - project-settings/mcp/station.json
@@ -17,6 +18,7 @@
   - Cargo.lock
   select:
   - project-settings/tools/band_simulator.py
+  - project-settings/tools/band_sound.py
   - project-settings/tools/ic7300_simulator.py
   - project-settings/tools/simulator_ready.py
   - project-settings/mcp/station.json

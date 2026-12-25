@@ -1,44 +1,41 @@
 #!/usr/bin/env python3
-"""Run one command with the FT-8 Band Simulator: a band in the OperatingMode of each test, a
-steady tone on a cable, or its PSK Reporter simulator.
+"""Run one command with the FT-8 Band Simulator: a band in the OperatingMode of each test, its sound
+joined to the program under test without a sound device, or its PSK Reporter simulator.
 
 Task: prepare the FT-8 Band Simulator around a simulator suite's tests and stop it after
 Used by: gate, tester, TestWriter
 
     python project-settings/tools/band_simulator.py [--config FILE] band -- COMMAND...
-    python project-settings/tools/band_simulator.py [--config FILE] tone -- COMMAND...
     python project-settings/tools/band_simulator.py [--config FILE] pskr -- COMMAND...
 
 `simulator_runs: band` of the project's settings (FILE, default project-settings/config.yaml)
-names the MCP settings file (`mcp`) and its server (`server`) that start the band simulator,
-whose Python runs this tool too; the WASAPI devices by name: the one the band hears (`hears`),
-the one it plays to (`plays`) and the one the tone plays to (`tone`); the arguments of
-`band_prepare` (`prepare`) but the mode; and the `environment` COMMAND gets: the AudioEndpoint ids
-of the band's cables.
+names the MCP settings file (`mcp`) and its server (`server`), whose Python runs this tool too,
+whose program stands in the simulator's folder and whose `env` the band gets; and the arguments of
+the band's `prepare` (`prepare`) but the mode.
 
 band: COMMAND's test programs run through this tool as their cargo runner
 (CARGO_TARGET_<host>_RUNNER). For each program it lists the tests the program would run; a test
 whose name holds `ft4` runs with the band in FT4, every other in FT8. For each mode that has a test,
-the band is prepared, with each station below LOWEST_HZ moved up to it, and started, the program
-runs those tests by their exact names, and the band is stopped. While they run, each event of the band (band_events) is written to stderr as a line
-`band_simulator: event JSON`. A program with no test to run, and a listing (`--list`), run without
-a band. COMMAND
-gets no variable of WITHHELD (ic7300_simulator.py), and the setting may not give one.
-tone: a tone of 1000 Hz at -24 dBFS plays on the `tone` device while COMMAND runs.
-pskr: the PSK Reporter simulator runs while COMMAND does, at the port of `pskreporter` in
-`simulator_answers:` of the settings, whose probe (simulator_ready.py) it has to answer before
-COMMAND starts. Each line of COMMAND's output passes through as it comes, and each line `TESTER:` is
-done and answered by a line `band_simulator:`:
+the band is prepared, with each station below LOWEST_HZ moved up to it where the simulator takes
+that, and started, the program runs those tests by their exact names, and the band is stopped. The
+program gets the address of the band's sound (band_sound.py) in SOUND. While it runs, each event of
+the band is written to stderr as a line `band_simulator: event JSON`. A program with no test to run,
+and a listing (`--list`), run without a band.
+pskr: the PSK Reporter simulator runs, through the MCP server, while COMMAND does, at the port of
+`pskreporter` in `simulator_answers:` of the settings, whose probe (simulator_ready.py) it has to
+answer before COMMAND starts. Each line of COMMAND's output passes through as it comes, and each
+line `TESTER:` is done and answered by a line `band_simulator:`:
     TESTER: pskr_start    ends a repeated spot, and starts the simulator if it does not run
     TESTER: pskr_spot     publishes SPOT at once and again, until the next line `TESTER:`
     TESTER: pskr_stop     ends a repeated spot and stops the simulator
-A step the simulator refuses is said on the error stream, and COMMAND goes on. COMMAND gets no
-variable of WITHHELD and none of `environment`.
+A step the simulator refuses is said on the error stream, and COMMAND goes on.
 
-At the end, also after an error or Ctrl-C, the band or the PSK Reporter simulator is stopped and its
-server ended, or the tone stops. Exit: COMMAND's exit code; 77 (INCONCLUSIVE, gate.py) when a band,
-the tone or the PSK Reporter simulator could not be prepared and no test program failed; 2 for a
-setting it cannot read.
+COMMAND gets no variable of WITHHELD (ic7300_simulator.py). At the end, also after an error or
+Ctrl-C, the band or the PSK Reporter simulator is stopped. Exit: COMMAND's exit code; 1 when the
+tests passed and the band's end of the sound saw a loss; 77 (INCONCLUSIVE, gate.py) when a band or
+the PSK Reporter simulator could not be prepared, or the band's sound ended by an error of the
+simulator, whatever the tests under it gave, and no other test program failed; 2 for a setting it
+cannot read.
 """
 import argparse
 import asyncio
@@ -56,20 +53,20 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ic7300_simulator import WITHHELD, environment, machine, wait_for   # noqa: E402
+import band_sound   # noqa: E402
+from ic7300_simulator import environment, machine, wait_for   # noqa: E402
 from processes import end_tree   # noqa: E402    (found where ic7300_simulator finds machine)
 
 INCONCLUSIVE = 77      # the suite's exit code that gate.py reads as INCONCLUSIVE
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "project-settings" / "config.yaml"
 TOOL = Path(__file__).resolve()
-HOST_API = "Windows WASAPI"
 MODES = (("ft4", "FT4"),)     # a word of a test's name, and the band's mode for it
 OTHER_MODE = "FT8"
-TONE_HZ, TONE_DBFS, RATE = 1000, -24, 48000
 LOWEST_HZ = 300        # noise moves a signal at 200 Hz, where the FT4 search begins, out of the search
 EVENT_SECONDS = 2      # how often the band's events are read while the tests run
 REPORT = "BAND_SIMULATOR_REPORT"   # the file the runners write a failed program and an unprepared band to
+SOUND = "WSJT_RUST_TEST_BAND_SOUND"   # the address of the band's sound, for the test program
 PSKR = "pskreporter"       # the PSK Reporter simulator's name in simulator_answers:
 # The spot crates/bandpicture/tests/pskr_simulator.rs asks for.
 SPOT = {"sender_call": "HB9BLA", "sender_grid": "JN37VL", "receiver_call": "K1ABC", "receiver_grid": "FN42",
@@ -84,7 +81,8 @@ class Fault(Exception):
 
 
 class Unprepared(Exception):
-    """A band, a tone or a PSK Reporter simulator that could not be prepared (exit 77)."""
+    """A band or a PSK Reporter simulator that could not be prepared, or a band that failed while the
+    tests ran (exit 77)."""
 
 
 def settings(config):
@@ -101,22 +99,16 @@ def checked(runs):
     entry = runs.get("band") if isinstance(runs, dict) else None
     if not isinstance(entry, dict):
         raise Fault("simulator_runs: band is not described")
-    for key in ("mcp", "server", "hears", "plays", "tone"):
+    for key in ("mcp", "server"):
         if not isinstance(entry.get(key), str) or not entry[key]:
             raise Fault(f"simulator_runs: band: {key} is not a text")
     if not isinstance(entry.get("prepare") or {}, dict):
         raise Fault("simulator_runs: band: prepare is not a map")
-    given = entry.get("environment") or {}
-    if not isinstance(given, dict) or not all(isinstance(v, str) for v in given.values()):
-        raise Fault("simulator_runs: band: environment is not a map of texts")
-    refused = [k for k in given if str(k).upper().startswith(WITHHELD)]
-    if refused:
-        raise Fault(f"simulator_runs: band: environment may not give {', '.join(refused)}")
     mcp = machine.filled(json.loads((ROOT / entry["mcp"]).read_text(encoding="utf-8")), machine.main_checkout(ROOT))
     server = (mcp.get("mcpServers") or {}).get(entry["server"])
-    if not isinstance(server, dict) or not isinstance(server.get("command"), str):
-        raise Fault(f"{entry['mcp']}: no server {entry['server']} with a command")
-    return {**entry, "prepare": entry.get("prepare") or {}, "environment": given, "server": server}
+    if not isinstance(server, dict) or not isinstance(server.get("command"), str) or not server.get("args"):
+        raise Fault(f"{entry['mcp']}: no server {entry['server']} with a command and its program")
+    return {**entry, "prepare": entry.get("prepare") or {}, "server": server}
 
 
 def mode_of(name):
@@ -141,6 +133,134 @@ def runner_variable():
     return "CARGO_TARGET_" + host.upper().replace("-", "_").replace(".", "_") + "_RUNNER"
 
 
+def simulator(server):
+    """The module band_runtime of the simulator, loaded in this process with its environment."""
+    os.environ.update(server.get("env") or {})
+    sys.path.insert(0, str(Path(server["args"][0]).parent))
+    import band_runtime
+    return band_runtime
+
+
+def prepared(band, values):
+    """Prepares the band, each station at LOWEST_HZ or above where the simulator takes its own
+    stations back with another frequency; else as it makes them."""
+    stations = band.prepare(**values)["band"]["stations"]
+    if all(s["frequency_hz"] >= LOWEST_HZ for s in stations):
+        return
+    raised = [{**s, "frequency_hz": max(s["frequency_hz"], LOWEST_HZ)} for s in stations]
+    try:
+        got = band.prepare(**values, stations=raised)["band"]["stations"]
+        if [s["call"] for s in got] == [s["call"] for s in stations] and all(s["frequency_hz"] >= LOWEST_HZ for s in got):
+            return
+        why = f"it gave {[(s['call'], s['frequency_hz']) for s in got]}"
+    except Exception as e:      # the simulator's own refusal, of whatever kind
+        why = repr(e)
+    print(f"band_simulator: the stations stay below {LOWEST_HZ} Hz: {why}", file=sys.stderr, flush=True)
+    band.prepare(**values)
+
+
+@contextlib.contextmanager
+def playing(s, mode):
+    """The band in `mode` with its joined sound, stopped at the end."""
+    runtime = simulator(s["server"])
+    sound = band_sound.Joined()
+    with contextlib.ExitStack() as ends:
+        ends.callback(sound.close)
+        folder = tempfile.TemporaryDirectory(prefix="band-simulator-", ignore_cleanup_errors=True)
+        ends.enter_context(folder)
+        band = runtime.BandRuntime(Path(folder.name), audio=sound)
+        ends.callback(band.close)
+        prepared(band, {**s["prepare"], "mode": mode})
+        keys = runtime.devices(sound)
+        band.start(keys["inputs"][0]["device_key"], keys["outputs"][0]["device_key"])
+        ends.callback(lambda: print(f"band_simulator: the band in {mode} stopped", flush=True))
+        ends.callback(band.stop)
+        print(f"band_simulator: the band plays in {mode}", flush=True)
+        yield band, sound
+
+
+def events(band, cursor):
+    """Write the band's events from `cursor` to stderr; the cursor after them."""
+    while True:
+        got = band.events(cursor, 256)
+        for event in got.get("records") or []:
+            print(f"band_simulator: event {json.dumps(event)}", file=sys.stderr, flush=True)
+        if not got.get("records"):
+            return cursor
+        cursor = got["next"]
+
+
+def with_band(s, mode, argv):
+    """argv's exit code, run while the band plays in `mode`; 1 where it is 0 and the sound was
+    lost. Unprepared when the band could not start or its sound ended by an error of its own."""
+    env = dict(os.environ)      # without what the simulator's own environment adds
+    with contextlib.ExitStack() as ends:
+        try:
+            band, sound = ends.enter_context(playing(s, mode))
+        except Exception as e:
+            raise Unprepared(f"the band in {mode}: {e!r}") from e
+        child = subprocess.Popen(argv, env={**env, SOUND: sound.address})
+        ends.callback(ended, child)
+        cursor, rc = 0, None
+        while rc is None:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                rc = child.wait(EVENT_SECONDS)
+            if cursor is not None:
+                try:
+                    cursor = events(band, cursor)
+                except Exception as e:      # the run goes on without them
+                    print(f"band_simulator: the band's events cannot be read: {e}", file=sys.stderr, flush=True)
+                    cursor = None
+    # Both are read once the sound has ended.
+    if sound.fault:
+        raise Unprepared(f"the sound of the band in {mode} ended: {sound.fault}")
+    if sound.lost:
+        print(f"band_simulator: FAIL: the sound of the band in {mode} is lost: {sound.lost}", file=sys.stderr, flush=True)
+        return rc or 1
+    return rc
+
+
+def ended(child):
+    """Ends the test program where an error or Ctrl-C left it running."""
+    if child.poll() is None:
+        child.kill()
+        child.wait()
+
+
+def report(line):
+    """Write a line to the run's report, where the tool that set the runner reads it."""
+    if os.environ.get(REPORT):
+        with open(os.environ[REPORT], "a", encoding="utf-8") as out:
+            out.write(line + "\n")
+
+
+def ran(rc, argv):
+    """rc of the test program argv[0], reported when it failed."""
+    if rc:
+        report(f"failed: {argv[0]} exit {rc}")
+    return rc
+
+
+def runner(s, argv):
+    """cargo's runner: the exit code of the test program argv[0] with its arguments argv[1:]."""
+    if "--list" in argv[1:]:
+        return ran(subprocess.call(argv), argv)
+    listing = subprocess.run([*argv, "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    names = [line[:-len(": test")] for line in listing.stdout.splitlines() if line.endswith(": test")]
+    if listing.returncode or not names:
+        return ran(subprocess.call(argv), argv)
+    modes = {}
+    for name in names:
+        modes.setdefault(mode_of(name), []).append(name)
+    rc = 0
+    for mode, chosen in modes.items():
+        # By their exact names: a name filter and --skip are substrings without --exact.
+        skipped = [x for name in names if name not in chosen for x in ("--skip", name)]
+        exact = [*argv, *([] if "--exact" in argv else ["--exact"]), *chosen, *skipped]
+        rc = ran(with_band(s, mode, exact), argv) or rc
+    return rc
+
+
 @contextlib.asynccontextmanager
 async def session(server):
     """A call(tool, **values) of the band simulator's MCP server, started for the session."""
@@ -158,129 +278,6 @@ async def session(server):
             return result.structuredContent
 
         yield call
-
-
-@contextlib.asynccontextmanager
-async def band(call, s, mode):
-    """The band in `mode`, playing and hearing on the devices of the setting, stopped at the end."""
-    devices = await call("band_devices")
-    keys = {}
-    for direction, name in (("inputs", s["hears"]), ("outputs", s["plays"])):
-        found = [d["device_key"] for d in devices.get(direction, [])
-                 if d.get("host_api") == HOST_API and d.get("name") == name]
-        if len(found) != 1:
-            raise RuntimeError(f"{len(found)} {HOST_API} {direction} named {name}")
-        keys[direction] = found[0]
-    prepared = await call("band_prepare", **{**s["prepare"], "mode": mode})
-    for station in prepared["band"]["stations"]:
-        if station["frequency_hz"] < LOWEST_HZ:
-            await call("station_configure", call=station["call"], fields={"frequency_hz": LOWEST_HZ})
-    await call("band_start", input_device_key=keys["inputs"], output_device_key=keys["outputs"])
-    print(f"band_simulator: the band plays in {mode}", flush=True)
-    try:
-        yield
-    finally:
-        await call("band_stop")
-        print(f"band_simulator: the band in {mode} stopped", flush=True)
-
-
-async def events(call, cursor):
-    """Write the band's events from `cursor` to stderr; the cursor after them."""
-    while True:
-        got = await call("band_events", cursor=cursor, limit=256)
-        for event in got.get("records") or []:
-            print(f"band_simulator: event {json.dumps(event)}", file=sys.stderr, flush=True)
-        if not got.get("records"):
-            return cursor
-        cursor = got["next"]
-
-
-async def with_band(s, mode, argv, opened=session):
-    """argv's exit code, run while the band plays in `mode`; Unprepared when it could not start."""
-    ran = False
-    try:
-        async with opened(s["server"]) as call, band(call, s, mode):
-            ran = True
-            run = asyncio.ensure_future(asyncio.to_thread(subprocess.call, argv))
-            cursor, reading = 0, True
-            while reading:
-                reading = not run.done()
-                await asyncio.wait({run}, timeout=EVENT_SECONDS)
-                try:
-                    cursor = await events(call, cursor)
-                except Exception as e:      # the run goes on without them
-                    print(f"band_simulator: the band's events cannot be read: {e}", file=sys.stderr, flush=True)
-                    reading = False
-            return await run
-    except Exception as e:
-        if ran:
-            raise
-        raise Unprepared(f"the band in {mode}: {e}") from e
-
-
-def report(line):
-    """Write a line to the run's report, where the tool that set the runner reads it."""
-    if os.environ.get(REPORT):
-        with open(os.environ[REPORT], "a", encoding="utf-8") as out:
-            out.write(line + "\n")
-
-
-def ran(rc, argv):
-    """rc of the test program argv[0], reported when it failed."""
-    if rc:
-        report(f"failed: {argv[0]} exit {rc}")
-    return rc
-
-
-def runner(s, argv, opened=session):
-    """cargo's runner: the exit code of the test program argv[0] with its arguments argv[1:]."""
-    if "--list" in argv[1:]:
-        return ran(subprocess.call(argv), argv)
-    listing = subprocess.run([*argv, "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-    names = [line[:-len(": test")] for line in listing.stdout.splitlines() if line.endswith(": test")]
-    if listing.returncode or not names:
-        return ran(subprocess.call(argv), argv)
-    modes = {}
-    for name in names:
-        modes.setdefault(mode_of(name), []).append(name)
-    rc = 0
-    for mode, chosen in modes.items():
-        # By their exact names: a name filter and --skip are substrings without --exact.
-        skipped = [x for name in names if name not in chosen for x in ("--skip", name)]
-        exact = [*argv, *([] if "--exact" in argv else ["--exact"]), *chosen, *skipped]
-        rc = ran(asyncio.run(with_band(s, mode, exact, opened)), argv) or rc
-    return rc
-
-
-def tone(device, command, env):
-    """COMMAND's exit code, run while the tone plays on the WASAPI output `device`."""
-    try:
-        import numpy as np
-        import sounddevice as sd
-    except (ImportError, OSError) as e:
-        raise Unprepared(f"the tone cannot be played: {e}") from e
-    wasapi = {i for i, h in enumerate(sd.query_hostapis()) if h["name"] == HOST_API}
-    found = [i for i, d in enumerate(sd.query_devices())
-             if d["hostapi"] in wasapi and d["max_output_channels"] >= 2 and d["name"] == device]
-    if len(found) != 1:
-        raise Unprepared(f"{len(found)} {HOST_API} outputs named {device}")
-    at = [0]
-
-    def fill(out, frames, _time, _status):
-        n = np.arange(at[0], at[0] + frames)
-        at[0] += frames
-        out[:] = (10 ** (TONE_DBFS / 20) * np.sin(2 * np.pi * TONE_HZ * n / RATE)).astype("float32")[:, None]
-
-    try:
-        stream = sd.OutputStream(samplerate=RATE, device=found[0], channels=2, dtype="float32", callback=fill)
-        stream.start()
-    except sd.PortAudioError as e:
-        raise Unprepared(f"the tone on {device}: {e}") from e
-    print(f"band_simulator: the tone plays on {device}", flush=True)
-    try:
-        return subprocess.call(resolved(command), env=env)
-    finally:
-        stream.close()
 
 
 class PSKReporter:
@@ -460,7 +457,7 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--config", default=CONFIG, help="the project's settings (default: %(default)s)")
-    parser.add_argument("way", choices=("band", "tone", "pskr", "runner"), help="runner: cargo's, set by band")
+    parser.add_argument("way", choices=("band", "pskr", "runner"), help="runner: cargo's, set by band")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND...")
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -477,14 +474,12 @@ def main(argv=None):
         return INCONCLUSIVE
     if Path(sys.executable).resolve() != python.resolve():
         return wait_for(subprocess.Popen([str(python), str(TOOL), *argv]))
-    env = environment(os.environ, s["environment"])
     try:
         if args.way == "runner":
             return runner(s, command)
-        if args.way == "tone":
-            return tone(s["tone"], command, env)
+        env = environment(os.environ)
         if args.way == "pskr":
-            return pskr(s, args.config, command, environment(os.environ, {}))
+            return pskr(s, args.config, command, env)
         return with_runner(args.config, command, env)
     except Fault as e:
         print(f"band_simulator: {e}", file=sys.stderr)

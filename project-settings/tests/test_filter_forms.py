@@ -18,7 +18,7 @@ MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
 WITH_FORM = {"sysml-documentation", "sysml-checkout-tests",
              "settings-tests", "settings-live", "bandpicture-simulator", "shacklog-simulator", "hamlib-simulator",
-             "shack-simulator", "source-model-traces"}
+             "hamlib-ic7300", "shack-simulator", "install-simulator", "source-model-traces"}
 WITHOUT_FORM = {"sysml-equivalence", "product-knows-no-test", "product-ontology", "model-drawing"}
 REASON = "# No filter form:"
 
@@ -190,7 +190,7 @@ class Registry(unittest.TestCase):
         self.assertEqual(step_findings(self.wrapped(self.WRAPPER, self.WRAPPER)), [])
 
     def test_a_form_whose_tools_are_not_those_of_its_run_fails(self):
-        other = self.WRAPPER.replace(" band --", " tone --")
+        other = self.WRAPPER.replace(" band --", " runner --")
         for run_wrapper, form_wrapper in ((self.WRAPPER, ""), ("", self.WRAPPER), (self.WRAPPER, other),
                                           (self.WRAPPER, "python project-settings/tools/ic7300_simulator.py --")):
             with self.subTest(run=run_wrapper, form=form_wrapper):

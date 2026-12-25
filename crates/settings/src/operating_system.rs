@@ -11,6 +11,7 @@
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::io::Read;
+use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -111,6 +112,9 @@ pub(crate) fn read_endpoints(limit: Duration) -> Option<Vec<ReadAudioEndpoint>> 
     run_script(READ_SCRIPT, limit).ok()
 }
 
+/// CREATE_NO_WINDOW of Windows' process creation flags ('CL-005-23').
+pub(crate) const NO_WINDOW: u32 = 0x0800_0000;
+
 /// Windows PowerShell, which Windows names in PATH.
 const POWERSHELL: &str = "powershell.exe";
 
@@ -129,6 +133,7 @@ pub(crate) fn run_script(script: &str, limit: Duration) -> Result<Vec<ReadAudioE
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .creation_flags(NO_WINDOW)
         .spawn()
         .map_err(|e| format!("PowerShell does not start: {e}"))?;
     let out = drain(child.stdout.take());

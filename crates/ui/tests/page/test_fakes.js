@@ -4,6 +4,11 @@
 // scripts the answers. No DOM of the page is touched here.
 "use strict";
 (function () {
+  // The names the window and the document have before the fakes and any test.
+  const namesOf = (object) => Object.getOwnPropertyNames(object);
+  const windowNames = new Set(namesOf(window));
+  const documentNames = new Set(namesOf(document));
+
   const records = {
     sockets: [],
     sent: [],
@@ -38,12 +43,17 @@
         }
         if (due === null) break;
         const [id, timer] = due;
-        clock.now = timer.at;
+        clock.now = Math.max(clock.now, timer.at);
         if (timer.every) timer.at += Math.max(1, Number(timer.every) || 1);
         else clock.timers.delete(id);
         timer.call();
       }
       clock.now = end;
+    },
+    // The browser held the timers back for this long: those due run only now, each late.
+    late(ms) {
+      clock.now += ms;
+      clock.advance(0);
     },
   };
 
@@ -72,9 +82,9 @@
       records.sent.push({ socket: records.sockets.indexOf(this), text: String(text) });
     }
     close() {
-      if (this.readyState === 3) return;
-      this.readyState = 3;
-      this.fire("close", new CloseEvent("close", { code: 1000, wasClean: true }));
+      if (this.readyState >= 2) return;
+      this.readyState = 2;
+      if (!fakes.closesLate) fakes.closed(records.sockets.indexOf(this));
     }
   }
   FakeSocket.CONNECTING = 0;
@@ -83,7 +93,7 @@
   FakeSocket.CLOSED = 3;
 
   function socket() {
-    const open = records.sockets.filter((s) => s.readyState !== 3);
+    const open = records.sockets.filter((s) => s.readyState < 2);
     if (open.length === 0) throw new Error("the page has no socket");
     return open[open.length - 1];
   }
@@ -193,6 +203,9 @@
     browser,
     radioList: { v: 1, radio_list: [] },
     refuseWindows: false,
+    // The close event of a socket the page closes comes only when the test calls `closed`, as a
+    // browser fires it later; else it comes at once.
+    closesLate: false,
     page: null,
 
     // The page starts in this document with the fakes.
@@ -205,13 +218,35 @@
     // The link: the socket opens, and the shack sends a message.
     open() {
       const s = records.sockets[records.sockets.length - 1];
+      if (!s || s.readyState !== 0) throw new Error("the page has begun no new socket");
       s.readyState = 1;
       s.protocol = "wsjt-rust.v1";
       s.fire("open", new Event("open"));
     },
     push(message) {
-      const s = socket();
-      s.fire("message", new MessageEvent("message", { data: JSON.stringify(message) }));
+      fakes.pushTo(records.sockets.indexOf(socket()), message);
+    },
+    // A message that comes on the socket of this number, given up or not.
+    pushTo(n, message) {
+      const data = JSON.stringify(message);
+      records.sockets[n].fire("message", new MessageEvent("message", { data }));
+    },
+    // The end of the socket of this number that the page has closed, as the browser tells it.
+    closed(n) {
+      const s = records.sockets[n];
+      if (s.readyState !== 2) throw new Error("the page has not closed socket " + n);
+      s.readyState = 3;
+      s.fire("close", new CloseEvent("close", { code: 1000, wasClean: true }));
+    },
+    // The timers run until the page begins a new socket, and stop at that moment.
+    newSocket() {
+      const before = records.sockets.length;
+      const end = clock.now + 600000;
+      while (records.sockets.length === before) {
+        const next = Math.min(...Array.from(clock.timers.values(), (timer) => timer.at));
+        if (!(next <= end)) throw new Error("the page begins no new socket");
+        clock.advance(Math.max(0, next - clock.now));
+      }
     },
     lose() {
       const s = socket();
@@ -289,6 +324,35 @@
     scrollsDown() {
       const e = document.scrollingElement;
       return e.scrollHeight > e.clientHeight;
+    },
+    // All of this document and these fakes that a test can leave behind, by its name; but for
+    // the listeners, which only the DevTools' command line tells.
+    state() {
+      const e = document.scrollingElement;
+      return {
+        address: location.href,
+        history: history.length,
+        window_name: window.name,
+        document: document.documentElement.outerHTML,
+        typed: fakes.all("input, select, textarea").map((field) => [field.value, field.checked === true]),
+        focus: document.activeElement ? document.activeElement.tagName : null,
+        frames: window.length,
+        variables: [
+          ...namesOf(window).filter((name) => !windowNames.has(name)),
+          ...namesOf(document).filter((name) => !documentNames.has(name)),
+        ],
+        local_storage: Object.entries(localStorage),
+        session_storage: Object.entries(sessionStorage),
+        size: [innerWidth, innerHeight, devicePixelRatio],
+        scroll: [scrollX, scrollY, e.scrollLeft, e.scrollTop],
+        touch: [navigator.maxTouchPoints, "ontouchstart" in window],
+        hovered: fakes.all(":hover").map((one) => one.tagName),
+        records: Object.entries(records).map(([name, all]) => [name, all.length ?? all]),
+        clock: [clock.now, clock.timers.size],
+        answers: [...answers].filter(([, queue]) => queue.length > 0).map(([name]) => name),
+        held_answers: held.length,
+        fakes: [fakes.radioList, fakes.refuseWindows, fakes.closesLate, fakes.page !== null],
+      };
     },
     // Settles the page: its promises, and two frames of the browser.
     settle() {

@@ -62,7 +62,7 @@ pub struct OperatorLinkSeams {
     pub log_upload: Arc<LogUpload>,
     /// The shack time of the link byte log.
     pub shack_time: Box<dyn ShackTimeSeam>,
-    /// The link byte log; in the product ProgramDirectoryLog.
+    /// The link byte log; in the product TrafficLogFolder.
     pub traffic_log: Box<dyn TrafficLogSeam>,
     /// The passed time of SocketProtocol and of UploadLimits.
     pub passed_time: Arc<dyn PassedTimeSeam>,
@@ -157,8 +157,8 @@ pub trait TrafficLogSeam: Send {
 
 /// The BrowserPage opened on the PC at the start ('CL-103-01').
 pub trait AppWindowSeam {
-    /// Opens it as an app window, else in the default browser.
-    fn open(&mut self, origin: &str);
+    /// Opens it as an app window, else in the default browser; false: neither can be started.
+    fn open(&mut self, origin: &str) -> bool;
 }
 
 /// The programs of the PC, as OperatingSystemAppWindow starts them.
@@ -166,6 +166,8 @@ pub trait StartProgramSeam {
     /// Starts the program of that name and returns without waiting for its end; an error where the
     /// PC has no such program or cannot start it.
     fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()>;
+    /// Opens the origin in the default browser; an error where the PC reports that it cannot.
+    fn open_in_default_browser(&mut self, origin: &str) -> io::Result<()>;
 }
 
 /// What the listener listens with ('CL-003-07').
@@ -179,8 +181,8 @@ pub struct Listening {
     pub tls_cert: Option<OsString>,
     /// WSJT_RUST_TLS_KEY, as the environment gives it.
     pub tls_key: Option<OsString>,
-    /// The program's directory, from which a relative path of a TLS file counts.
-    pub program_directory: PathBuf,
+    /// The dataDirectory, from which a relative path of a TLS file counts.
+    pub data_directory: PathBuf,
 }
 
 /// The code of a check that refuses the listener.

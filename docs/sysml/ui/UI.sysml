@@ -13,6 +13,7 @@ package WsjtRustUI {
     private import WsjtRustRanking::RankedMessagePort;
     private import WsjtRustTransmit::SentMessagePort;
     private import WsjtRustQSO::HaltQSOPort;
+    private import WsjtRustQSO::FreeSlotMovePort;
     private import WsjtRustSettings::OperatingModePort;
     private import WsjtRustSettings::StrategySelectionPort;
     private import WsjtRustReceive::ReceiveWaterfallPort;
@@ -122,6 +123,7 @@ package WsjtRustUI {
     part def Waterfall {
         port receiveWaterfallPort : ~ReceiveWaterfallPort;
         port txOffsetPort : ~TxOffsetPort;
+        port freeSlotMovePort : FreeSlotMovePort;
         attribute operatingMode : OperatingMode;
         attribute band : String[0..1];
         attribute autoOn : Boolean;

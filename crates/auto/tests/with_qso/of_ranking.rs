@@ -25,6 +25,12 @@ pub fn of_ranking(message: &bp::DecodedMessage) -> rp::DecodedMessage {
                 report_db: f.report_db,
             }),
         ),
+        bp::PayloadFields::FreeText(f) => (
+            rp::MessageFamily::FreeText,
+            rp::PayloadFields::FreeText(rp::FreeTextFields {
+                value: f.value.clone(),
+            }),
+        ),
         other => panic!("no test of a selector gives {other:?}"),
     };
     rp::DecodedMessage {

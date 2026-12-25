@@ -1,78 +1,37 @@
 //! The real Transmit of station A on the radio thread of the radio controller's tests, with the
-//! linked Hamlib, the IC-7300 simulator and a virtual cable, in the PC's own time.
+//! linked Hamlib and the IC-7300 simulator, in the PC's own time. What it plays is taken by the
+//! FakeOutput of those tests at AudioOutputSeam.
 //!
 //! The product's list of serial ports holds COM4 alone (Setup::cat), so no other radio is asked.
 //! What the radio says is read from the answers Hamlib gives, which come from the simulator.
+//!
+//! These tests need the IC-7300 simulator on COM5 of the com0com pair COM4/COM5 at 115200 baud,
+//! with an SWR near 1. Without COM4 or its answer before the product starts they end as
+//! inconclusive.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
 
 use wsjt_rust_hamlib::LinkedHamlib;
 use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, RegisteredRig,
-    SplitOperation, WindowsAudio,
+    SplitOperation,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
 use wsjt_rust_transmit::*;
 
-use crate::ear::Ear;
+use crate::ear::{sound, RATE_HZ};
 use crate::world::radio::COM4;
+use crate::world::sound::scale;
 use crate::world::{Event, Setup, World, A, DIAL_20M_FT8, FT8_PERIOD_MS};
 
 /// Why the tests skip on the real IC-7300.
-pub const ON_THE_CABLE: &str = "hears the transmitted audio on the virtual cable";
-
-/// What these tests need, all of it on this PC.
-pub const PREPARE: &str =
-    "inconclusive: prepare the IC-7300 simulator on COM5 of the com0com pair \
-    COM4/COM5 at 115200 baud, with an SWR near 1; a virtual audio cable at 48 kHz; and the \
-    AudioEndpoint ids of its two ends: WSJT_RUST_TEST_CABLE_PLAY, to which the product plays, and \
-    WSJT_RUST_TEST_CABLE_RECORD, from which the test records";
-
-fn prepared(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("{PREPARE}. Missing: {name}"))
-}
-
-/// The test's own recording end of the cable, open, with nothing to hear on it before the product
-/// starts. From here on it has to be listened to: the stream drops what waits longer than
-/// captureStream::QUEUE_MS.
-#[track_caller]
-fn ear_at_a_silent_cable(record_from: &str) -> Ear {
-    let mut ear = Ear::at(record_from);
-    let begun = Instant::now();
-    while !ear.is_open() {
-        assert!(
-            begun.elapsed() < Duration::from_secs(5),
-            "inconclusive: the recording end of the cable did not open within 5 s"
-        );
-        thread::sleep(Duration::from_millis(10));
-        ear.listen();
-    }
-    // An idle cable first gives the rest of what was played on it last: it has to become silent.
-    let begun = Instant::now();
-    loop {
-        ear.starts_anew();
-        let anew = Instant::now();
-        while anew.elapsed() < Duration::from_millis(500) {
-            thread::sleep(Duration::from_millis(10));
-            ear.listen();
-        }
-        let heard = crate::ear::sound(&ear.samples);
-        if heard.is_none() {
-            return ear;
-        }
-        assert!(
-            begun.elapsed() < Duration::from_secs(5),
-            "inconclusive: there is sound on the cable before the product starts: {heard:?}"
-        );
-    }
-}
+pub const NOT_ON_THE_REAL_RADIO: &str =
+    "plays the audio to a TestFake at AudioOutputSeam, so it reaches no radio";
 
 pub type Answer = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
 
@@ -175,7 +134,8 @@ impl RxFrequencySeam for End {
 pub struct Bench {
     pub transmit: Transmit,
     pub w: World,
-    pub ear: Ear,
+    /// What a sample is multiplied by at the level the station has at first.
+    pub scale: f32,
     answers: Rc<RefCell<Vec<Answer>>>,
     to_twin: End,
     pc: Arc<AtomicI64>,
@@ -189,19 +149,14 @@ pub struct Bench {
 
 impl Bench {
     /// The radio linked and released on 20 m with this split operation, the station's slice live,
-    /// its Tx offset as given, and the cable silent. The looks at the simulator and at the cable
-    /// come before the product starts; the simulator first, which may take long to answer.
+    /// its Tx offset as given, and nothing but silence played. The look at the simulator comes
+    /// before the product starts.
     #[track_caller]
     pub fn new(split: SplitOperation, tx_offset_hz: i64) -> Bench {
-        let play = prepared("WSJT_RUST_TEST_CABLE_PLAY");
-        let record_from = prepared("WSJT_RUST_TEST_CABLE_RECORD");
         crate::civ::the_simulator_answers_before_the_start();
-        let mut ear = ear_at_a_silent_cable(&record_from);
-        let mut setup = Setup::cat().direct().with(|s| {
-            s.split = split;
-            s.output_audio_endpoint = Some(play);
-        });
+        let mut setup = Setup::cat().direct().with(|s| s.split = split);
         setup.real_time = true;
+        let scale = scale(setup.settings.kept_common_tx_level);
         assert_eq!(setup.serial_ports, [COM4], "the product sees COM4 alone");
         let answers = Rc::default();
         let hamlib = WrittenDown {
@@ -209,11 +164,7 @@ impl Bench {
             running: None,
             answers: Rc::clone(&answers),
         };
-        let w = World::filled(setup, |seams| {
-            seams.hamlib = Box::new(hamlib);
-            seams.audio_output = Box::new(WindowsAudio);
-        });
-        ear.listen();
+        let w = World::filled(setup, |seams| seams.hamlib = Box::new(hamlib));
         let pc = Arc::new(AtomicI64::new(w.clock.pc_ms()));
         let pc_time = Box::new(PcClock(Arc::clone(&pc)));
         let to_twin = End::default();
@@ -232,7 +183,7 @@ impl Bench {
         let mut b = Bench {
             transmit,
             w,
-            ear,
+            scale,
             answers,
             to_twin,
             pc,
@@ -250,16 +201,20 @@ impl Bench {
             let dial = b.w.slice(A).actual_dial_frequency_hz;
             dial == Some(DIAL_20M_FT8) && b.w.twin().transmitting == Some(false)
         });
-        b.ear.starts_anew();
         b.run_ms(500);
-        // It was silent before the product started.
-        assert_eq!(
-            crate::ear::sound(&b.ear.samples),
-            None,
-            "sound on the cable with the radio linked and at rest"
-        );
+        assert_eq!(sound(&b.heard()), None, "a sound with the radio at rest");
         b.answers.borrow_mut().clear();
         b
+    }
+
+    /// Every sample the output has played on its first channel.
+    pub fn heard(&self) -> Vec<f32> {
+        self.w.output.last(|s| s.heard(0))
+    }
+
+    /// The frames of the PC's own time in which the output had nothing to play.
+    pub fn starved(&self) -> u64 {
+        self.w.output.last(|s| s.starved)
     }
 
     /// One step of the radio thread in the PC's own time.
@@ -269,7 +224,6 @@ impl Bench {
         self.hand_on();
         self.transmit.run();
         self.hand_on();
-        self.ear.listen();
     }
 
     pub fn run_ms(&mut self, ms: i64) {
@@ -360,10 +314,8 @@ impl Bench {
         self.hand_on();
     }
 
-    /// Until the radio says that it transmits, with no AudioStarted before and the cable silent
-    /// until then; gives how many samples the cable had recorded at that moment. Audio that
-    /// reaches the cable later than that may still have been played before it by less than the
-    /// cable's delay: the length of the sound tells that apart.
+    /// Until the radio says that it transmits, with no AudioStarted before and nothing but silence
+    /// played until then; gives how many samples were played by that moment.
     #[track_caller]
     pub fn until_keyed_before_any_audio(&mut self) -> usize {
         self.until("the radio transmits or the audio starts", 32_000, |b| {
@@ -375,25 +327,26 @@ impl Bench {
             Some(true),
             "AudioStarted before the radio reported that it transmits"
         );
+        let heard = self.heard();
         assert_eq!(
-            crate::ear::sound(&self.ear.samples),
+            sound(&heard),
             None,
-            "audio on the cable before the radio reported that it transmits"
+            "audio played before the radio reported that it transmits"
         );
         self.keyed_ms = Some(self.w.clock.passed_ms());
-        self.ear.samples.len()
+        heard.len()
     }
 
     /// The samples at the start of the last waveform that do not play ('CL-009-06'): its
     /// skipSamples, and those that passed from the moment it was given to the key that
-    /// until_keyed_before_any_audio saw, none when the key came first. The key is seen at most
-    /// one step after the transmitter twin took it.
+    /// until_keyed_before_any_audio saw, none when the key came first. The clock stands still
+    /// within a step, so the transmitter twin took the key at the very time it was seen.
     #[track_caller]
     pub fn missed_at_key(&self) -> usize {
         let (given_ms, skip) = self.waveform_given.expect("a waveform given");
         let keyed_ms = self.keyed_ms.expect("the key seen");
         let waited_ms = usize::try_from(keyed_ms - given_ms).unwrap_or(0);
-        skip + waited_ms * crate::ear::RATE_HZ / 1000
+        skip + waited_ms * RATE_HZ / 1000
     }
 
     /// Until the radio says that it receives, and 1 s more, in which every value is set back.

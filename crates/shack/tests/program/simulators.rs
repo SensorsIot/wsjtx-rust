@@ -1,8 +1,9 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
 //! Simulator, in the PC's own time: the program started on COM4, the radio named, station A on
 //! 20 m in the OperatingMode asked for, one QSO from StartCQ until it is kept, then the close with
-//! the release before it and COM4 free.
+//! the release before it and COM4 free. Its output shows what station A receives and sends.
 
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -12,29 +13,28 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use wsjt_rust_qso::StartCQ;
 use wsjt_rust_radiocontroller::{
-    audio_packet, AudioInputEvent, AudioInputSeam, ChooseBand, HamlibAnswer, HamlibExchange,
-    WindowsAudio,
+    AudioInputEvent, AudioInputSeam, ChooseBand, HamlibAnswer, HamlibExchange,
 };
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
-use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_ui::{
-    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, StationAct, StationItem,
-    StationValue, StationValueName,
+    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, SourcedItem, StationAct,
+    StationItem, StationValue, StationValueName,
 };
 
+use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
-    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken,
+    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken, INPUT,
 };
 use crate::common::TestFolder;
 
 /// What the run needs, all of it on this PC, under the reservation `simulator`. It stands in the
-/// messages for a variable that is missing and for the looks before the program starts.
+/// messages for the band's address or sound that is missing and for the looks before the program starts.
 fn prepare(mode: OperatingMode) -> String {
     let band_mode = match mode {
         OperatingMode::Ft8 => "FT8",
@@ -43,14 +43,23 @@ fn prepare(mode: OperatingMode) -> String {
     format!(
         "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator on COM5 of \
          the com0com pair COM4/COM5 at 115200 baud and CI-V address 94; the FT-8 Band Simulator \
-         in {band_mode} with the callsign K1ABC and one station that answers a CQ, started on two \
-         virtual audio cables; and the AudioEndpoint ids the product uses: WSJT_RUST_TEST_BAND_RECORD, \
-         from which it records the band, and WSJT_RUST_TEST_BAND_PLAY, to which it plays"
+         in {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
+         its sound in {ADDRESS_VARIABLE}, as project-settings/tools/band_simulator.py gives it"
     )
 }
 
-fn prepared(name: &str, prepare: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("{prepare}. Missing: {name}"))
+/// The band's sound, as the tool that plays the band offers it.
+fn joined(prepare: &str) -> BandSound {
+    let address = std::env::var(ADDRESS_VARIABLE)
+        .unwrap_or_else(|_| panic!("{prepare}. Missing: {ADDRESS_VARIABLE}"));
+    BandSound::join(&address).unwrap_or_else(|e| panic!("{prepare}. No sound at {address}: {e}"))
+}
+
+/// Fails the test where a block of the sound was lost on its way.
+#[track_caller]
+fn assert_whole(sound: &BandSound) {
+    let lost = sound.lost();
+    assert_eq!(lost, None, "the sound between the band and the program");
 }
 
 /// The time the band simulator and the IC-7300 simulator take at most to answer for a step.
@@ -59,16 +68,122 @@ const STEP_MAX: Duration = Duration::from_secs(180);
 /// of FT4 is shorter.
 const QSO_MAX: Duration = Duration::from_secs(8 * 60);
 
+/// HH:MM:SS.mmm in UTC of a time in ms since the Unix epoch.
+fn utc(ms: i64) -> String {
+    let (s, ms) = (ms.div_euclid(1000).rem_euclid(86_400), ms.rem_euclid(1000));
+    format!("{:02}:{:02}:{:02}.{ms:03}", s / 3600, s / 60 % 60, s % 60)
+}
+
+/// The test's output of what station A receives and sends, as it comes.
+#[derive(Default)]
+struct Printed {
+    /// The source and the message number of each decoded message printed.
+    messages: HashSet<(Option<u64>, u32)>,
+    /// The start of each period whose decoding is printed as done.
+    periods: HashSet<i64>,
+}
+
+/// Prints the line after the PC's time of day. The test program holds the output back until the
+/// test ends, so the line itself says when it came.
+fn print_now(line: &str) {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now_ms = now.expect("after 1970").as_millis() as i64;
+    println!("{} {line}", utc(now_ms));
+}
+
+/// Prints a decoded message. The band picture and ranking have a type each for it, with the same
+/// fields.
+macro_rules! print_decoded {
+    ($printed:expr, $source:expr, $message:expr) => {
+        let m = $message;
+        if $printed.messages.insert(($source, m.message_number)) {
+            print_now(&format!(
+                "decoded: period {}, SNR {} dB, dt {:.1} s, {:.0} Hz, {}",
+                utc(m.period_start_ms),
+                m.snr_db,
+                m.dt_s,
+                m.frequency_hz,
+                m.content,
+            ));
+        }
+    };
+}
+
+impl Printed {
+    /// Prints the change where it has a line.
+    fn print(&mut self, change: &UiChange) {
+        match change {
+            UiChange::StationValue(A, value) => match value {
+                StationValue::AudioCondition(condition) => {
+                    print_now(&format!("slice audio: {condition:?}"));
+                }
+                StationValue::ReceiveReady(true) => print_now("receive ready"),
+                // ReceiveReady(false) comes with its reason, which has the line.
+                StationValue::NotReadyReason(Some(reason)) => {
+                    print_now(&format!("receive not ready: {reason:?}"));
+                }
+                _ => {}
+            },
+            UiChange::StationItem(A, sourced) => self.print_item(sourced),
+            _ => {}
+        }
+    }
+
+    /// No item alone has every decoded message: DecodedMessage only those for the Rx frequency,
+    /// RankedMessage only those that name another station, and RankedList all, but only once the
+    /// period's decoding is done. Each is printed where it comes first.
+    fn print_item(&mut self, sourced: &SourcedItem) {
+        let source = sourced.source;
+        match &sourced.item {
+            StationItem::DecodedMessage(message) => {
+                print_decoded!(self, source, message);
+            }
+            StationItem::RankedMessage(ranked) => {
+                print_decoded!(self, source, &ranked.decoded_message);
+            }
+            StationItem::RankedList(list) => {
+                for ranked in &list.ranked_messages {
+                    print_decoded!(self, source, &ranked.decoded_message);
+                }
+                // Ranking gives the latest list again when a worked set changes.
+                let period = &list.period_decoded;
+                if self.periods.insert(period.period_start_ms) {
+                    let mark = |holds: bool, mark: &'static str| if holds { mark } else { "" };
+                    print_now(&format!(
+                        "decoding done: period {}, {} messages, {}complete{}{}",
+                        utc(period.period_start_ms),
+                        period.next_number.wrapping_sub(period.first_number),
+                        mark(!period.complete, "in"),
+                        mark(period.transmit_period, ", transmit period"),
+                        mark(period.decoded_late, ", decoded late"),
+                    ));
+                }
+            }
+            StationItem::SentMessage(m) => print_now(&format!(
+                "sent: period {}, {:.0} Hz, {}",
+                utc(m.period_start_ms),
+                m.frequency_hz,
+                m.content,
+            )),
+            _ => {}
+        }
+    }
+}
+
 struct Shown(Arc<Mutex<Vec<Arc<UiChange>>>>);
 
 impl Shown {
     fn follow(uis: &Arc<dyn UisSeam>) -> Shown {
         let shown = Arc::new(Mutex::new(Vec::new()));
         let (changes, coming) = mpsc::channel();
-        shown.lock().expect("shown").extend(uis.follow(changes));
+        let mut printed = Printed::default();
+        let first = uis.follow(changes);
+        first.iter().for_each(|change| printed.print(change));
+        shown.lock().expect("shown").extend(first);
         let kept = Arc::clone(&shown);
         thread::spawn(move || {
             for change in coming {
+                printed.print(&change);
                 kept.lock().expect("shown").push(change);
             }
         });
@@ -100,14 +215,23 @@ impl Shown {
     }
 }
 
+/// Whether it holds before the time is up.
+fn comes_within(max: Duration, mut holds: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + max;
+    while !holds() {
+        if Instant::now() >= end {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    true
+}
+
 /// Waits for what the product owes: that it does not come is its fail.
 #[track_caller]
 fn holds_within(what: &str, max: Duration, holds: impl Fn() -> bool) {
-    let end = Instant::now() + max;
-    while !holds() {
-        assert!(Instant::now() < end, "{what}: did not come within {max:?}");
-        thread::sleep(Duration::from_millis(100));
-    }
+    let came = comes_within(max, holds);
+    assert!(came, "{what}: did not come within {max:?}");
 }
 
 #[track_caller]
@@ -189,42 +313,28 @@ fn simulator_transmits(port: &mut File, tries: u64) -> Option<bool> {
     None
 }
 
-/// The sample on full scale 1 from which the band counts as heard.
-const BAND_HEARD: f32 = 0.001;
-
-/// Why the band is not heard at the AudioEndpoint the product will record it from, which the test
-/// opens itself and closes again; none when it is.
-fn band_missing(record_from: &str) -> Option<String> {
-    let mut stream = WindowsAudio.open(record_from);
-    let mut format = None;
-    let end = Instant::now() + STEP_MAX;
-    while Instant::now() < end {
-        for event in stream.events() {
-            match (event, format) {
-                (AudioInputEvent::Opened(opened), _) => format = Some(opened),
-                (AudioInputEvent::Buffer(buffer), Some(format)) => {
-                    let packet = audio_packet(format, &buffer, TimeOfDayMs(0));
-                    let mut samples = packet.iter().flat_map(|p| &p.samples);
-                    if samples.any(|s| s.abs() >= BAND_HEARD) {
-                        return None;
-                    }
-                }
-                (AudioInputEvent::BuffersLost, _) => {}
-                (other, _) => return Some(format!("it does not open: {other:?}")),
-            }
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    Some(match format {
-        Some(_) => format!("no sample reached {BAND_HEARD} within {STEP_MAX:?}"),
-        None => format!("it did not open within {STEP_MAX:?}"),
+/// Whether a sample of the band is not zero within STEP_MAX, heard at an input of the test's own
+/// that is closed again. The band has noise at all times, so silence is the simulator's fault.
+#[track_caller]
+fn band_heard(sound: &BandSound) -> bool {
+    let mut input = AudioInputSeam::open(&mut sound.clone(), INPUT);
+    let not_zero = |data: &[u8]| {
+        let mut samples = data.chunks_exact(4);
+        samples.any(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]) != 0.0)
+    };
+    comes_within(STEP_MAX, || {
+        assert_whole(sound);
+        let events = input.events();
+        events
+            .iter()
+            .any(|e| matches!(e, AudioInputEvent::Buffer(b) if not_zero(&b.data)))
     })
 }
 
 /// The looks at the simulators before the program starts: without them the TestRun can judge
 /// nothing.
 #[track_caller]
-fn simulators_answer_before_the_start(record_from: &str, prepare: &str) {
+fn simulators_answer_before_the_start(sound: &BandSound, prepare: &str) {
     let mut port =
         open_com4().unwrap_or_else(|e| panic!("{prepare}. COM4 is not there or not free: {e}"));
     assert!(
@@ -232,16 +342,17 @@ fn simulators_answer_before_the_start(record_from: &str, prepare: &str) {
         "{prepare}. The IC-7300 simulator did not answer at COM4 within {STEP_MAX:?}"
     );
     drop(port);
-    if let Some(why) = band_missing(record_from) {
-        panic!("{prepare}. The band at WSJT_RUST_TEST_BAND_RECORD: {why}");
-    }
+    assert!(
+        band_heard(sound),
+        "{prepare}. The band gave nothing but silence for {STEP_MAX:?}"
+    );
 }
 
-/// What a run on the simulators leaves for its test: the program's directory, in a folder kept
+/// What a run on the simulators leaves for its test: the dataDirectory, in a folder kept
 /// as long as this, and the call of the QSO kept.
 pub struct RunOnSimulators {
     _folder: TestFolder,
-    pub program_directory: PathBuf,
+    pub data_directory: PathBuf,
     pub call: String,
 }
 
@@ -249,24 +360,24 @@ pub struct RunOnSimulators {
 /// the CQ; `None` leaves the one the settings start with.
 pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators {
     let prepare = prepare(set_mode.unwrap_or(OperatingMode::Ft8));
+    let sound = joined(&prepare);
     let until = |what: &str, max: Duration, holds: &dyn Fn() -> bool| {
-        holds_within(what, max, holds);
+        holds_within(what, max, || {
+            assert_whole(&sound);
+            holds()
+        });
     };
-    let record_from = prepared("WSJT_RUST_TEST_BAND_RECORD", &prepare);
-    let play_to = prepared("WSJT_RUST_TEST_BAND_PLAY", &prepare);
-    simulators_answer_before_the_start(&record_from, &prepare);
+    simulators_answer_before_the_start(&sound, &prepare);
     let folder = TestFolder::new();
-    let directory = folder.join("program");
-    std::fs::create_dir_all(&directory).expect("the program's directory");
+    let directory = folder.join("data");
     // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW station location.
-    let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
-    settings.input_audio_endpoint = Some(record_from);
-    settings.output_audio_endpoint = Some(play_to);
+    let settings = first_settings(format!("127.0.0.1:{}", free_port()));
     assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
     assert!(settings.udp_targets.is_empty() && settings.lotw_station_location.is_none());
     put_settings(&directory, settings);
 
-    let on = on_the_pc(directory.clone(), folder.join("shack.lock"), || {
+    let lock_file = folder.join("shack.lock");
+    let on = on_the_pc(&sound, directory.clone(), lock_file, || {
         Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
     let ends = Arc::clone(&on.hamlib_ends);
@@ -345,6 +456,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         program.life() == ShackLife::Ended
     });
     let _ = program.wait();
+    assert_whole(&sound);
     let ends = ends.lock().expect("the exchanges").clone();
     let keyed = ends
         .iter()
@@ -363,7 +475,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     assert!(!transmits, "the simulator still transmits");
     RunOnSimulators {
         _folder: folder,
-        program_directory: directory,
+        data_directory: directory,
         call,
     }
 }

@@ -1,17 +1,15 @@
-//! TC-044-028: a level found on the operator's request, with the radio and the output
-//! AudioEndpoint real ('CL-044-23').
+//! TC-044-028: a level found on the operator's request, over the linked Hamlib ('CL-044-23').
 //!
-//! It runs only in the suite hamlib-simulator, with what tc_009_019_exchanges.rs needs, and:
-//! - the Hi-Fi Cable of VB-Audio, its "Hi-Fi Cable Input" not muted and at its full volume, is
-//!   the sound input of the simulated radio;
+//! It runs in the suite hamlib-simulator, with what tc_009_019_exchanges.rs needs. What the product
+//! plays there is taken by the FakeOutput of the radio controller's tests. The simulator has:
 //! - the ALC of the simulator is at levelMonitor::alcLimitPct or below at levelFinding::startDb
 //!   and above it from some level below txLevel::levelMaxDb on, set by the tester when the test
 //!   says so;
 //! - its output power stays below the power target (levelMonitor::targetPct of 100: the band has
 //!   no entry of txPowers) and its SWR below levelFinding::swrFaultX10.
 //!
-//! Without the cable, COM4 or an answer of the simulator the test ends as inconclusive. An ALC not
-//! above its limit fails it: the test cannot tell it from a finding that ended too early.
+//! Without COM4 or an answer of the simulator the test ends as inconclusive. An ALC not above its
+//! limit fails it: the test cannot tell it from a finding that ended too early.
 //!
 //! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER
 //! `0003` keeps the output power below the power target, and the ALC is the radio's own: it must
@@ -27,9 +25,10 @@
 
 mod common;
 
-use common::cables::{id_of, HIFI_IN};
-use common::real::{on_the_real_radio, play_endpoint, tester};
+use common::heard::codec;
+use common::real::{on_the_real_radio, tester};
 use common::shack::radio::X;
+use common::shack::sound::scale;
 use common::shack::{Setup, World, A};
 use common::{civ, ends, on_the_radio, until_linked, until_slice_live};
 use wsjt_rust_radiocontroller::{
@@ -38,21 +37,35 @@ use wsjt_rust_radiocontroller::{
 };
 use wsjt_rust_settings::AudioDirection;
 
-/// The radio linked, its sound input fed by the cable or, on the real radio, by its CODEC.
-fn linked_with_the_cable() -> (World, common::Log) {
-    let output = if on_the_real_radio() {
-        play_endpoint()
-    } else {
-        id_of(HIFI_IN, AudioDirection::Output)
-    };
-    let setup = Setup::cat().with(|s| s.output_audio_endpoint = Some(output));
+/// The radio linked; the real one hears what is played through its CODEC.
+fn linked_with_an_output() -> (World, common::Log) {
+    let real = on_the_real_radio();
+    let mut setup = Setup::cat();
+    if real {
+        setup.settings.output_audio_endpoint = Some(codec(AudioDirection::Output));
+    }
     let (mut w, log) = on_the_radio(setup, None, |seams| {
-        seams.audio_output = Box::new(WindowsAudio);
+        if real {
+            seams.audio_output = Box::new(WindowsAudio);
+        }
     });
     w.in_service();
     until_linked(&mut w);
     until_slice_live(&mut w, A);
     (w, log)
+}
+
+/// The peaks of the sound played to the FakeOutput, one for each level it had, in their order. A
+/// period of the tone of 1500 Hz has 32 samples, and one of them lies at its peak.
+fn peaks_played(w: &World) -> Vec<f32> {
+    let mut sound = w.output.last(|s| s.heard(0));
+    let first = sound.iter().position(|s| *s != 0.0).unwrap_or(sound.len());
+    let periods = sound.split_off(first);
+    let peak = |period: &[f32]| period.iter().fold(0f32, |most, s| most.max(s.abs()));
+    let mut peaks: Vec<f32> = periods.chunks_exact(32).map(peak).collect();
+    peaks.retain(|p| *p > 0.0);
+    peaks.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
+    peaks
 }
 
 /// The finding's readings of one meter since `mark`, as Hamlib's level times 100.
@@ -69,10 +82,10 @@ fn readings(log: &common::Log, mark: usize, meter: Meter) -> Vec<i64> {
 
 // Proves: TC-044-028-P
 #[test]
-#[ignore = "needs the IC-7300 simulator and the Hi-Fi Cable, or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
 fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_one_step_below() {
     let _radio = civ::keying();
-    let (mut w, log) = linked_with_the_cable();
+    let (mut w, log) = linked_with_an_output();
     assert!(
         w.twin().tx_powers.is_empty(),
         "the band has an output power, which the settings of the test do not hold"
@@ -113,6 +126,18 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
     );
 
     let last_db = level_finding::START_DB + (steps - 1) * tx_level::STEP_DB;
+    if !on_the_real_radio() {
+        // The tone was played at each of those levels: a step changes it within a period, whose
+        // peak then lies between the two.
+        let played = peaks_played(&w);
+        for step in 0..steps {
+            let expected = scale(level_finding::START_DB + step * tx_level::STEP_DB);
+            let there = played.iter().any(|p| (p - expected).abs() < 1e-4);
+            assert!(there, "no tone at {expected}: {played:?}");
+        }
+        let highest = played.iter().copied().fold(0.0, f32::max);
+        assert!((highest - scale(last_db)).abs() < 1e-4, "{played:?}");
+    }
     let found = (last_db - tx_level::STEP_DB).max(tx_level::LEVEL_MIN_DB);
     assert_eq!(w.twin().result, Some(LevelResult::AlcBeforeTarget));
     assert_eq!(w.twin().common_tx_level, found);

@@ -402,11 +402,17 @@ fn witness_gets_its_session_from_a_broker_that_ends_the_first_connection() {
 fn collector_keeps_every_datagram_in_order() {
     let collector = Collector::start();
     let socket = UdpSocket::bind("127.0.0.1:0").expect("a free port");
-    for n in 0..100u8 {
-        let sent = socket.send_to(&[n; 900], collector.address);
-        assert_eq!(sent.expect("sent"), 900);
+    // Each burst of 45 kB fits the socket's buffer of 64 KiB, also while the collector gets no CPU.
+    for burst in [0..50u8, 50..100] {
+        let sent_by_then = usize::from(burst.end);
+        for n in burst {
+            let sent = socket.send_to(&[n; 900], collector.address);
+            assert_eq!(sent.expect("sent"), 900);
+        }
+        wait("the datagrams", || {
+            collector.datagrams().len() == sent_by_then
+        });
     }
-    wait("the datagrams", || collector.datagrams().len() == 100);
     let firsts: Vec<u8> = collector.datagrams().iter().map(|d| d[0]).collect();
     assert_eq!(firsts, (0..100).collect::<Vec<u8>>());
     let origin = socket.local_addr().expect("its address");

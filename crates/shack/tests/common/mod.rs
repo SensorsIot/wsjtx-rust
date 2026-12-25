@@ -1,25 +1,26 @@
 //! What the tests of the VerificationCases of WsjtRustShack share. fakes.rs tests every helper and
 //! TestFake of it.
 //!
+//! - `band_sound`: the sound of the FT-8 Band Simulator at the seams of `program`, over a socket.
 //! - `gzip`: a reader of gzip of the tests' own.
 //! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
 //! - `link`: an operator link that listens, over `uis`.
 //! - `mcp`: an agent of the tests' own, and an agent link over `uis`.
-//! - `relay`: the network between a browser and the link, which a test can cut.
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
 //! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
 
 #![allow(dead_code)]
 
+pub mod band_sound;
 pub mod gzip;
-/// The JSON reader of the settings' tests, so that the product's JSON is judged by another.
+/// The JSON reader of the settings' tests, so that the product's JSON is judged by another, and
+/// the record of an unfinished change of the settings, as those tests write it.
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
 pub mod link;
 pub mod mcp;
 pub mod program;
-pub mod relay;
 /// The FT8 and FT4 coder of the receive tests, so that the product's audio is judged by another.
 #[path = "../../../receive/tests/common/signal.rs"]
 pub mod signal;
