@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rcgen::{
     date_time_ymd, BasicConstraints, Certificate, CertificateParams, DnType,
@@ -843,15 +843,45 @@ pub fn tls_front_of(simulator: SocketAddr) -> Front {
     }
 }
 
-/// The longest the tester takes for one step of the PSK Reporter simulator: a protection
-/// against hanging, after which the run is INCONCLUSIVE.
+/// The longest a step asked of `pskr_simulator.py` takes: a protection against hanging, after
+/// which the run is INCONCLUSIVE.
 pub const TESTER_HANGS: Duration = Duration::from_secs(180);
+
+/// Asks `project-settings/tools/pskr_simulator.py`, which runs around these tests, for a step
+/// of the PSK Reporter simulator; that file lists the steps.
+pub fn ask_simulator(step: &str) {
+    // Past libtest's capture, and in one write: the tool may read it from a shared stream.
+    let _ = std::io::stderr().write_all(format!("TESTER: {step}\n").as_bytes());
+}
+
+/// What `get` gives once it gives something; the run is INCONCLUSIVE when `step` is not done by then.
+fn once_done<T>(step: &str, mut get: impl FnMut() -> Option<T>) -> T {
+    let begun = Instant::now();
+    loop {
+        if let Some(got) = get() {
+            return got;
+        }
+        if begun.elapsed() >= TESTER_HANGS {
+            inconclusive(&format!(
+                "the simulator did not do {step} within {TESTER_HANGS:?}"
+            ));
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Waits until the port of the simulator asked to stop is free, so that the next test does not
+/// reach it while it ends. It opens no connection to look: the simulator keeps one that says
+/// nothing, and its stop waits for it.
+pub fn wait_for_simulators_stop(simulator: SocketAddr) {
+    once_done("pskr_stop", || TcpListener::bind(simulator).ok());
+}
 
 /// The exit code the gate reads as INCONCLUSIVE.
 pub const INCONCLUSIVE: i32 = 77;
 
-/// Ends the test binary as INCONCLUSIVE: the simulator did not do what the tester was asked to
-/// make it do, so the run proves nothing of the product, neither a pass nor a fail.
+/// Ends the test binary as INCONCLUSIVE: the simulator did not do a step it was asked for, so
+/// the run proves nothing of the product, neither a pass nor a fail.
 pub fn inconclusive(why: &str) -> ! {
     // Past libtest's capture, which an exit drops.
     let _ = writeln!(std::io::stderr(), "INCONCLUSIVE: {why}");
@@ -873,10 +903,12 @@ pub struct Witness {
 }
 
 impl Witness {
-    /// Connects as `client_id` without keep-alive, subscribes to `filter` at QoS 0 and returns
-    /// once the simulator has granted it.
+    /// Connects as `client_id` without keep-alive, as soon as the simulator takes a connection,
+    /// subscribes to `filter` at QoS 0 and returns once the simulator has granted it.
     pub fn subscribe(simulator: SocketAddr, client_id: &str, filter: &str) -> Self {
-        let mut stream = TcpStream::connect(simulator).expect("the simulator answers");
+        let mut stream = once_done("pskr_start", || {
+            TcpStream::connect_timeout(&simulator, Duration::from_secs(1)).ok()
+        });
         stream.set_read_timeout(Some(HANGS)).expect("a timeout");
         let mut connect = string("MQTT");
         connect.extend_from_slice(&[4, 2, 0, 0]);
