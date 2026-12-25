@@ -18,7 +18,7 @@ fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
     s.put_read(None, KeptPartKind::ShackSettings, KeptRead::Unreadable);
     assert_eq!(s.get(None, KeptPartKind::WantedList), KeptRead::Absent);
     let part = KeptPart::WantedList {
-        entries: vec![],
+        wanted_list: vec![],
         wanted_list_revision: 2,
     };
     s.apply(&KeepStep::Parts {

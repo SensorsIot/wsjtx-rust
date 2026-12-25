@@ -62,8 +62,8 @@ pub struct BandPower {
     pub power_pct: i64,
 }
 
-/// WsjtRustRadioController::TxLevel: the range of keptCommonTxLevel.
-pub mod tx_level {
+/// WsjtRustRadioController::AudioDrive: the range of keptCommonAudioDrive.
+pub mod audio_drive {
     /// levelMinDb.
     pub const LEVEL_MIN_DB: i64 = -40;
     /// levelMaxDb.

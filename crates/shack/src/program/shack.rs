@@ -824,7 +824,7 @@ impl ShackThreadParts {
                 self.shack.shack_close_answer(shack_close_answer);
                 return true;
             }
-            ShackAct::SetTxLevel(set) => return to_radio(RadioEvent::SetTxLevel(set)),
+            ShackAct::SetAudioDrive(set) => return to_radio(RadioEvent::SetAudioDrive(set)),
             ShackAct::SetTxPower(set) => return to_radio(RadioEvent::SetTxPower(set)),
             ShackAct::SliceLostAnswer(answer) => {
                 return to_radio(RadioEvent::SliceLostAnswer(answer));
@@ -1005,7 +1005,7 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
 fn radio_values(radio: &RadioValues) -> Vec<UiValue> {
     let transmitter = radio.transmitter_twin.clone();
     vec![
-        UiValue::TxLevels(transmitter.tx_levels),
+        UiValue::AudioDrives(transmitter.audio_drives),
         UiValue::ToneLevel(transmitter.tone_level),
         UiValue::TuneLevels(transmitter.tune_levels),
         UiValue::TxPowers(transmitter.tx_powers),

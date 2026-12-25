@@ -5,7 +5,7 @@
 //! - the Hi-Fi Cable of VB-Audio, its "Hi-Fi Cable Input" not muted and at its full volume, is
 //!   the sound input of the simulated radio;
 //! - the ALC of the simulator is at levelMonitor::alcLimitPct or below at levelFinding::startDb
-//!   and above it from some level below txLevel::levelMaxDb on, set by the tester when the test
+//!   and above it from some level below audioDrive::levelMaxDb on, set by the tester when the test
 //!   says so;
 //! - its output power stays below the power target (levelMonitor::targetPct of 100: the band has
 //!   no entry of txPowers) and its SWR below levelFinding::swrFaultX10.
@@ -15,7 +15,7 @@
 //! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER
 //! `0003` keeps the output power below the power target, and the ALC is the radio's own: it must
 //! be at the ALC limit or below at levelFinding::startDb and rise above it below
-//! txLevel::levelMaxDb with the radio's USB MOD level.
+//! audioDrive::levelMaxDb with the radio's USB MOD level.
 //!
 //! What it proves of 'CL-044-23' over the radio's own interface: the finding starts at startDb,
 //! reads the meters and goes one step up while neither the ALC limit nor the power target is
@@ -32,7 +32,7 @@ use common::shack::radio::X;
 use common::shack::{Setup, World, A};
 use common::{civ, ends, on_the_radio, tester, until_linked, until_slice_live};
 use wsjt_rust_radiocontroller::{
-    level_finding, level_monitor, tx_level, HamlibAnswer, HamlibExchange, LevelResult,
+    audio_drive, level_finding, level_monitor, HamlibAnswer, HamlibExchange, LevelResult,
     LevelWarning, Meter, WindowsAudio,
 };
 use wsjt_rust_settings::AudioDirection;
@@ -111,10 +111,10 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
         "Po {po:?}"
     );
 
-    let last_db = level_finding::START_DB + (steps - 1) * tx_level::STEP_DB;
-    let found = (last_db - tx_level::STEP_DB).max(tx_level::LEVEL_MIN_DB);
+    let last_db = level_finding::START_DB + (steps - 1) * audio_drive::STEP_DB;
+    let found = (last_db - audio_drive::STEP_DB).max(audio_drive::LEVEL_MIN_DB);
     assert_eq!(w.twin().result, Some(LevelResult::AlcBeforeTarget));
-    assert_eq!(w.twin().common_tx_level, found);
+    assert_eq!(w.twin().common_audio_drive, found);
     assert!(
         w.twin().warnings.contains(&LevelWarning::PowerNotReached),
         "{:?}",

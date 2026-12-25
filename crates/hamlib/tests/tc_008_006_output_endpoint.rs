@@ -87,7 +87,7 @@ fn begins(w: &mut World) -> usize {
 }
 
 fn peak(w: &World) -> f64 {
-    played_peak(w.settings.kept_common_tx_level)
+    played_peak(w.settings.kept_common_audio_drive)
 }
 
 /// The whole tone plays, at its pitch, its level and its length, and then its end is given.

@@ -12,7 +12,7 @@ use crate::json::{self, Json};
 use crate::most_wanted::{whole, MostWantedList, MostWantedRow};
 use crate::neighbours::{Activity, BandLevel, BandPower, SplitOperation};
 use crate::storage::{KeptPart, KeptPartKind, KeptShackSettings};
-use crate::store::{audio_names_ok, Store};
+use crate::store::{audio_last_names_ok, Store};
 use crate::strategy::{
     builtin_operating_strategies, AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind,
     DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands, OperatorAlertSound,
@@ -26,7 +26,7 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 2;
+const FORM_NUMBER: i64 = 3;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The member that holds the form number.
@@ -43,12 +43,25 @@ pub(crate) struct InForm<T> {
 /// The members of a file of the form `form` as the present form has them; `None` where they
 /// cannot be converted, those of a newer form among them. The one place that knows what a member
 /// was once named or how it was once written.
-fn converted(form: i64, members: Vec<(String, Json)>) -> Option<Vec<(String, Json)>> {
-    match form {
-        // Form 1 is the present form without the form number.
-        FIRST_FORM_NUMBER | FORM_NUMBER => Some(members),
-        _ => None,
+fn converted(form: i64, mut members: Vec<(String, Json)>) -> Option<Vec<(String, Json)>> {
+    if !(FIRST_FORM_NUMBER..=FORM_NUMBER).contains(&form) {
+        return None;
     }
+    // The last form with the former names of the kept audio drives.
+    const FORMER_NAMES_TO: i64 = 2;
+    if form <= FORMER_NAMES_TO {
+        for (former, present) in [
+            ("kept_tx_levels", "kept_audio_drives"),
+            ("kept_common_tx_level", "kept_common_audio_drive"),
+        ] {
+            // These forms do not name the present one, so it is passed over.
+            take_json(&mut members, present);
+            if let Some(json) = take_json(&mut members, former) {
+                members.push((present.to_owned(), json));
+            }
+        }
+    }
+    Some(members)
 }
 
 /// The text of a kept part's file.
@@ -66,10 +79,10 @@ pub(crate) fn text_of(part: &KeptPart) -> String {
             ("strategies_revision", strategies_revision),
         ]),
         KeptPart::WantedList {
-            entries,
+            wanted_list,
             wanted_list_revision,
         } => object(&[
-            ("wanted_list", entries),
+            ("wanted_list", wanted_list),
             ("wanted_list_revision", wanted_list_revision),
         ]),
         KeptPart::MostWantedList(list) => object(&[("date", &list.date), ("rows", &list.rows)]),
@@ -111,14 +124,14 @@ fn part_with(
             strategies_revision: take(&mut members, "strategies_revision")?,
         },
         KeptPartKind::WantedList => KeptPart::WantedList {
-            entries: take(&mut members, "wanted_list")?,
+            wanted_list: take(&mut members, "wanted_list")?,
             wanted_list_revision: take(&mut members, "wanted_list_revision")?,
         },
         KeptPartKind::ContestFile => KeptPart::ContestFile(take(&mut members, "contests")?),
         KeptPartKind::AudioLastNames => {
             let names: Vec<NamedAudioEndpoint> = take(&mut members, "audio_last_names")?;
             // Whether the file can be used decides whether its first change owes a copy.
-            if !audio_names_ok(&names) {
+            if !audio_last_names_ok(&names) {
                 return Err(FaultyField::default().in_member("audio_last_names"));
             }
             KeptPart::AudioLastNames(names)
@@ -528,10 +541,10 @@ record!(KeptShackSettings {
     super_fox_tolerance,
     split,
     remember_tune_level,
-    kept_tx_levels,
+    kept_audio_drives,
     kept_tune_levels,
     kept_tx_powers,
-    kept_common_tx_level,
+    kept_common_audio_drive,
     input_audio_endpoint,
     output_audio_endpoint,
     cat_place,

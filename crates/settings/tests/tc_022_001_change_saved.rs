@@ -1185,20 +1185,20 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
             Some("superFoxTolerance"),
         ),
         (
-            SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MIN_DB),
+            SettingChange::KeptCommonAudioDrive(audio_drive::LEVEL_MIN_DB),
             None,
         ),
         (
-            SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MAX_DB),
+            SettingChange::KeptCommonAudioDrive(audio_drive::LEVEL_MAX_DB),
             None,
         ),
         (
-            SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MIN_DB - 1),
-            Some("keptCommonTxLevel"),
+            SettingChange::KeptCommonAudioDrive(audio_drive::LEVEL_MIN_DB - 1),
+            Some("keptCommonAudioDrive"),
         ),
         (
-            SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MAX_DB + 1),
-            Some("keptCommonTxLevel"),
+            SettingChange::KeptCommonAudioDrive(audio_drive::LEVEL_MAX_DB + 1),
+            Some("keptCommonAudioDrive"),
         ),
         (SettingChange::PskSpotsBroker(None), None),
         (

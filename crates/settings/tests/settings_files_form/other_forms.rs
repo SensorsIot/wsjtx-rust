@@ -529,7 +529,7 @@ fn keep_the_values(set: &Set) {
             strategies_revision: 6,
         },
         KeptPart::WantedList {
-            entries: wanted_entries(),
+            wanted_list: wanted_entries(),
             wanted_list_revision: 4,
         },
         KeptPart::MostWantedList(most_wanted_list()),

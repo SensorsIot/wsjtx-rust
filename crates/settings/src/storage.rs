@@ -50,8 +50,7 @@ pub enum KeptPart {
     },
     /// SavedPart::wantedList, with wantedListRevision.
     WantedList {
-        /// wantedList.
-        entries: Vec<WantedEntry>,
+        wanted_list: Vec<WantedEntry>,
         /// wantedListRevision.
         wanted_list_revision: i64,
     },
@@ -137,14 +136,14 @@ pub struct KeptShackSettings {
     pub split: SplitOperation,
     /// rememberTuneLevel.
     pub remember_tune_level: bool,
-    /// keptTxLevels.
-    pub kept_tx_levels: Vec<BandLevel>,
+    /// keptAudioDrives.
+    pub kept_audio_drives: Vec<BandLevel>,
     /// keptTuneLevels.
     pub kept_tune_levels: Vec<BandLevel>,
     /// keptTxPowers.
     pub kept_tx_powers: Vec<BandPower>,
-    /// keptCommonTxLevel.
-    pub kept_common_tx_level: i64,
+    /// keptCommonAudioDrive.
+    pub kept_common_audio_drive: i64,
     /// inputAudioEndpoint.
     pub input_audio_endpoint: Option<String>,
     /// outputAudioEndpoint.

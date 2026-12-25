@@ -3,7 +3,7 @@
 //! requirement names.
 
 use crate::prelude::*;
-use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
+use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, DisplaySettingChange, OperatingMode, SaveShack, SettingChange,
     SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry,
@@ -248,9 +248,9 @@ fn the_level_mode_shows_as_the_transmitter_twin_gives_it() {
 const DRIVE_DB: i64 = -18;
 const POWER_PCT: i64 = 50;
 
-fn tx_levels(drive_db: i64) -> ShackValue {
+fn audio_drives(drive_db: i64) -> ShackValue {
     let band = "20m".into();
-    ShackValue::TxLevels(vec![BandLevel { band, drive_db }])
+    ShackValue::AudioDrives(vec![BandLevel { band, drive_db }])
 }
 
 fn tx_powers(power_pct: i64) -> ShackValue {
@@ -262,13 +262,13 @@ fn tx_powers(power_pct: i64) -> ShackValue {
 fn levels_opened(level_mode: LevelMode) -> Page {
     opened(shack_with(vec![
         ShackValue::LevelMode(level_mode),
-        tx_levels(DRIVE_DB),
+        audio_drives(DRIVE_DB),
         tx_powers(POWER_PCT),
     ]))
 }
 
 fn drive_field() -> String {
-    setting("tx_levels.20m")
+    setting("audio_drives.20m")
 }
 
 fn power_field() -> String {
@@ -288,9 +288,9 @@ fn assert_field(page: &mut Page, field: &str, number: i64) {
     assert_eq!(shown, Some(number.to_string()), "{field}");
 }
 
-fn set_tx_level(drive_db: i64) -> ShackAct {
+fn set_audio_drive(drive_db: i64) -> ShackAct {
     let band = "20m".into();
-    ShackAct::SetTxLevel(SetTxLevel { band, drive_db })
+    ShackAct::SetAudioDrive(SetAudioDrive { band, drive_db })
 }
 
 fn set_tx_power(power_pct: i64) -> ShackAct {
@@ -305,9 +305,9 @@ fn an_audio_drive_typed_is_given_and_shows_once_the_transmitter_twin_gives_it() 
     let mut page = levels_opened(LevelMode::Manual);
     assert_eq!(page.disabled(&drive_field()), Some(false));
     type_in(&mut page, &drive_field(), "-12");
-    assert_eq!(page.one_post().shack_act(), set_tx_level(-12));
+    assert_eq!(page.one_post().shack_act(), set_audio_drive(-12));
     assert_field(&mut page, &drive_field(), DRIVE_DB);
-    page.shack(vec![tx_levels(-12)]);
+    page.shack(vec![audio_drives(-12)]);
     page.settle();
     assert_field(&mut page, &drive_field(), -12);
 }
@@ -322,7 +322,7 @@ fn while_the_levels_are_automatic_the_audio_drive_is_disabled_and_says_why() {
     assert_field(&mut page, &drive_field(), DRIVE_DB);
     let why = page.help(&drive_field()).unwrap_or_default();
     assert!(why.contains("shack") && why.contains("itself"), "{why}");
-    page.shack(vec![tx_levels(-20)]);
+    page.shack(vec![audio_drives(-20)]);
     page.settle();
     assert_field(&mut page, &drive_field(), -20);
     assert_eq!(page.disabled(&power_field()), Some(false));
@@ -355,11 +355,11 @@ fn an_output_power_of_zero_is_given_as_typed_and_the_field_shows_the_one_in_use(
 // Factor: section=radio, levelMode=manual, change=driveOutOfRange
 #[test]
 fn an_audio_drive_out_of_range_is_given_as_typed_and_the_field_shows_the_one_in_use() {
-    let bound = |name| model_integer("radiocontroller/RadioController.sysml", "TxLevel", name);
+    let bound = |name| model_integer("radiocontroller/RadioController.sysml", "AudioDrive", name);
     for typed in [bound("levelMaxDb") + 1, bound("levelMinDb") - 1] {
         let mut page = levels_opened(LevelMode::Manual);
         type_in(&mut page, &drive_field(), &typed.to_string());
-        assert_eq!(page.one_post().shack_act(), set_tx_level(typed));
+        assert_eq!(page.one_post().shack_act(), set_audio_drive(typed));
         assert_field(&mut page, &drive_field(), DRIVE_DB);
     }
 }
@@ -402,7 +402,7 @@ fn a_drive_typed_when_the_levels_become_automatic_is_not_given() {
 #[test]
 fn a_refused_request_for_a_level_or_a_power_shows_at_its_field() {
     for (name, act, field, in_use) in [
-        ("tx_levels", "set_tx_level", drive_field(), DRIVE_DB),
+        ("audio_drives", "set_audio_drive", drive_field(), DRIVE_DB),
         ("tx_powers", "set_tx_power", power_field(), POWER_PCT),
     ] {
         let mut page = levels_opened(LevelMode::Manual);

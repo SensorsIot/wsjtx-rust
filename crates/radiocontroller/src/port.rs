@@ -45,9 +45,9 @@ pub struct ChooseBand {
     pub dial_frequency_hz: Option<i64>,
 }
 
-/// WsjtRustRadioController::SetTxLevel.
+/// WsjtRustRadioController::SetAudioDrive.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SetTxLevel {
+pub struct SetAudioDrive {
     /// band.
     pub band: String,
     /// driveDb.

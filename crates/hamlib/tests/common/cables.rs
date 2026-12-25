@@ -4,7 +4,7 @@ use std::f64::consts::TAU;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use wsjt_rust_radiocontroller::{capture_stream, tx_level, AudioBlock};
+use wsjt_rust_radiocontroller::{audio_drive, capture_stream, AudioBlock};
 use wsjt_rust_settings::{
     AudioDirection, OperatingSystemPcAudio, PcAudioSeam, ReadAudioEndpoints, ReadId,
 };
@@ -41,7 +41,7 @@ pub fn tone_of(hz: f64, ms: usize) -> Vec<f32> {
 
 /// The peak at which a waveform on full scale 1 is played at this level.
 pub fn played_peak(drive_db: i64) -> f64 {
-    tx_level::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)
+    audio_drive::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)
 }
 
 /// The peak of the tone of `hz` in samples of the slice audio, over whole turns of it.

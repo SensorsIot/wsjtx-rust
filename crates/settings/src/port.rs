@@ -77,14 +77,14 @@ pub struct SettingsValues {
     pub split: SplitOperation,
     /// rememberTuneLevel.
     pub remember_tune_level: bool,
-    /// keptTxLevels.
-    pub kept_tx_levels: Vec<BandLevel>,
+    /// keptAudioDrives.
+    pub kept_audio_drives: Vec<BandLevel>,
     /// keptTuneLevels.
     pub kept_tune_levels: Vec<BandLevel>,
     /// keptTxPowers.
     pub kept_tx_powers: Vec<BandPower>,
-    /// keptCommonTxLevel.
-    pub kept_common_tx_level: i64,
+    /// keptCommonAudioDrive.
+    pub kept_common_audio_drive: i64,
     /// mostWantedListInUse.
     pub most_wanted_list_in_use: Option<MostWantedList>,
     /// countryFileInUse.
@@ -289,14 +289,14 @@ pub enum SettingChange {
     Split(SplitOperation),
     /// RememberTuneLevelChange.
     RememberTuneLevel(bool),
-    /// KeptTxLevelsChange.
-    KeptTxLevels(Vec<BandLevel>),
+    /// KeptAudioDrivesChange.
+    KeptAudioDrives(Vec<BandLevel>),
     /// KeptTuneLevelsChange.
     KeptTuneLevels(Vec<BandLevel>),
     /// KeptTxPowersChange.
     KeptTxPowers(Vec<BandPower>),
-    /// KeptCommonTxLevelChange.
-    KeptCommonTxLevel(i64),
+    /// KeptCommonAudioDriveChange.
+    KeptCommonAudioDrive(i64),
     /// InputAudioEndpointChange.
     InputAudioEndpoint(Option<String>),
     /// OutputAudioEndpointChange.

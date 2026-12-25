@@ -1693,10 +1693,10 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
         super_fox_tolerance: ShackSettings::SUPER_FOX_TOLERANCE,
         split: ShackSettings::SPLIT,
         remember_tune_level: ShackSettings::REMEMBER_TUNE_LEVEL,
-        kept_tx_levels: Vec::new(),
+        kept_audio_drives: Vec::new(),
         kept_tune_levels: Vec::new(),
         kept_tx_powers: Vec::new(),
-        kept_common_tx_level: ShackSettings::KEPT_COMMON_TX_LEVEL,
+        kept_common_audio_drive: ShackSettings::KEPT_COMMON_AUDIO_DRIVE,
         input_audio_endpoint: Some(INPUT.into()),
         output_audio_endpoint: Some(OUTPUT.into()),
         cat_place: None,
@@ -2396,7 +2396,7 @@ impl TestProgram {
     ///
     /// After a revisionConflict it reads the revision anew and saves again, as the operator does:
     /// the radio controller saves its Radio choice after its search ('CL-044-15') and the
-    /// transmitter twin its txLevels ('CL-044-12') on their own, each raising the revision, so
+    /// transmitter twin its audioDrives ('CL-044-12') on their own, each raising the revision, so
     /// the one read may be gone by the save. A test of the revisionConflict itself gives its one
     /// SaveShack by `shack_act`.
     pub fn save(&self, changes: Vec<SettingChange>) -> ActAnswer {
@@ -2517,20 +2517,22 @@ impl TestProgram {
             RadioSetup::Flex(n) => (flex_model(n).1, n),
         };
         self.wait_stations_live(offered, count);
-        self.wait_tx_levels_kept();
+        self.wait_audio_drives_kept();
     }
 
-    /// Waits until the transmitter twin's txLevels are kept: a band without an entry takes
-    /// commonTxLevel when a station's band becomes it, and the twin asks the settings to keep
+    /// Waits until the transmitter twin's audioDrives are kept: a band without an entry takes
+    /// commonAudioDrive when a station's band becomes it, and the twin asks the settings to keep
     /// each change ('CL-044-12'), its own request, which raises the revision ('CL-005-07'). Until
-    /// then a save from the revision shown may meet a revisionConflict. Kept: the shown txLevels
+    /// then a save from the revision shown may meet a revisionConflict. Kept: the shown audioDrives
     /// hold the band of each active station, the directory keeps those bands, and the revision
     /// shown is the one kept.
-    pub fn wait_tx_levels_kept(&self) {
+    pub fn wait_audio_drives_kept(&self) {
         let directory = self.data_directory.clone();
-        self.run_until("the txLevels of the stations' bands kept", |p| {
-            let shown: BTreeSet<String> = match p.shack_value(ShackValueName::TxLevels) {
-                Some(ShackValue::TxLevels(levels)) => levels.into_iter().map(|l| l.band).collect(),
+        self.run_until("the audioDrives of the stations' bands kept", |p| {
+            let shown: BTreeSet<String> = match p.shack_value(ShackValueName::AudioDrives) {
+                Some(ShackValue::AudioDrives(levels)) => {
+                    levels.into_iter().map(|l| l.band).collect()
+                }
                 _ => return false,
             };
             let bands: BTreeSet<String> = p
@@ -2547,13 +2549,13 @@ impl TestProgram {
                 return shown.is_empty();
             };
             let kept_bands: BTreeSet<String> =
-                kept.kept_tx_levels.into_iter().map(|l| l.band).collect();
+                kept.kept_audio_drives.into_iter().map(|l| l.band).collect();
             kept_bands == shown && p.revision() == Some(kept.revision)
         });
     }
 
     /// What the settings files hold of shackSettings, while the program runs. The program's own
-    /// saves (the CatPlace, the txLevels) may be being kept at the read: their file is then away
+    /// saves (the CatPlace, the audioDrives) may be being kept at the read: their file is then away
     /// for a moment and `kept_settings` finds none. The first read that finds them counts.
     pub fn settings_kept(&self) -> KeptShackSettings {
         let mut found = None;
@@ -3167,7 +3169,7 @@ pub fn on_the_pc_at(
 
 /// `TestProgram::save` in the PC's own time: the changes saved against the revision shown,
 /// read anew and given again after a revisionConflict. The radio controller saves its Radio choice
-/// ('CL-044-15') and the transmitter twin its txLevels ('CL-044-12') on their own, so the revision
+/// ('CL-044-15') and the transmitter twin its audioDrives ('CL-044-12') on their own, so the revision
 /// read right after the start may be gone by the save.
 #[track_caller]
 pub fn save_anew_on_the_pc(

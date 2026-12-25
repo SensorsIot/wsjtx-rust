@@ -175,7 +175,9 @@ impl RadioThread {
                 self.controller.choose_band(letter, choose_band);
             }
             RadioEvent::SliceLostAnswer(answer) => self.controller.slice_lost_answer(answer),
-            RadioEvent::SetTxLevel(set_tx_level) => self.controller.set_tx_level(set_tx_level),
+            RadioEvent::SetAudioDrive(set_audio_drive) => {
+                self.controller.set_audio_drive(set_audio_drive)
+            }
             RadioEvent::SetTxPower(set_tx_power) => self.controller.set_tx_power(set_tx_power),
             RadioEvent::Transmit(letter, event) => {
                 if handed_on(&event, self.halts) {

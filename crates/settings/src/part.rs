@@ -76,10 +76,9 @@ pub struct ShackSettings {
     busy: Option<Busy>,
     /// The AudioEndpoints of the last list that did not fail.
     last_reading: Option<Vec<ReadAudioEndpoint>>,
-    /// audioLastNames.
-    audio_names: Vec<NamedAudioEndpoint>,
+    audio_last_names: Vec<NamedAudioEndpoint>,
     /// audioLastNames as they are kept.
-    kept_audio_names: Vec<NamedAudioEndpoint>,
+    kept_audio_last_names: Vec<NamedAudioEndpoint>,
     /// The open keeping of audioLastNames, with the names it keeps.
     audio_keeping: Option<(KeepingId, Vec<NamedAudioEndpoint>)>,
     /// audioLastNames were renewed while a keeping of them was open.
@@ -166,8 +165,8 @@ impl ShackSettings {
     pub const SPLIT: SplitOperation = SplitOperation::NoSplit;
     /// rememberTuneLevel.
     pub const REMEMBER_TUNE_LEVEL: bool = false;
-    /// keptCommonTxLevel.
-    pub const KEPT_COMMON_TX_LEVEL: i64 = 0;
+    /// keptCommonAudioDrive.
+    pub const KEPT_COMMON_AUDIO_DRIVE: i64 = 0;
     /// webBind.
     pub const WEB_BIND: &str = "127.0.0.1:8080";
 }
@@ -217,8 +216,8 @@ impl ShackSettings {
             queue: VecDeque::new(),
             busy: None,
             last_reading: None,
-            kept_audio_names: started.audio_names.clone(),
-            audio_names: started.audio_names,
+            kept_audio_last_names: started.audio_last_names.clone(),
+            audio_last_names: started.audio_last_names,
             audio_keeping: None,
             audio_renewed: false,
             selection_end_keeping: None,
@@ -536,15 +535,15 @@ impl ShackSettings {
             .collect();
         let current_parts: Vec<KeptPart> = parts
             .iter()
-            .filter_map(|&kind| after.part(kind, &self.audio_names))
+            .filter_map(|&kind| after.part(kind, &self.audio_last_names))
             .collect();
         let removed: Vec<KeptPartKind> = parts
             .iter()
             .copied()
             .filter(|&kind| {
                 !set_aside.contains(&kind)
-                    && after.part(kind, &self.audio_names).is_none()
-                    && self.store.part(kind, &self.audio_names).is_some()
+                    && after.part(kind, &self.audio_last_names).is_none()
+                    && self.store.part(kind, &self.audio_last_names).is_some()
             })
             .collect();
         if directory.is_none()
@@ -567,7 +566,7 @@ impl ShackSettings {
                 let parts = if self.seams.storage.holds_settings(directory.as_deref()) {
                     Vec::new()
                 } else {
-                    after.all_parts(&self.audio_names)
+                    after.all_parts(&self.audio_last_names)
                 };
                 KeepStep::SettingsDirectory {
                     directory,
@@ -656,10 +655,10 @@ impl ShackSettings {
                 values.output_audio_endpoint.as_deref(),
             ),
         ];
-        self.audio_names = audio::renewed_names(&endpoints, &named, &self.audio_names);
+        self.audio_last_names = audio::renewed_names(&endpoints, &named, &self.audio_last_names);
         self.last_reading = Some(endpoints);
         self.mark_list();
-        self.keep_audio_names();
+        self.keep_audio_last_names();
     }
 
     /// audioEndpoints made from the last list that did not fail, marked by radioPlace as it
@@ -680,23 +679,23 @@ impl ShackSettings {
                 values.output_audio_endpoint.as_deref(),
             ),
         ];
-        let entries = audio::entries(endpoints, &named, &self.audio_names, place.as_ref());
+        let entries = audio::entries(endpoints, &named, &self.audio_last_names, place.as_ref());
         self.store.values.audio_endpoints = entries;
         self.store.values.audio_endpoint_failure = None;
     }
 
     /// Keeps audioLastNames where they differ from the kept ones, once no keeping of them is
     /// open; never in a missing directory.
-    fn keep_audio_names(&mut self) {
+    fn keep_audio_last_names(&mut self) {
         if self.audio_keeping.is_some() {
             // Which names are the kept ones is known only once that keeping has ended.
             self.audio_renewed = true;
             return;
         }
-        if self.missing || self.audio_names == self.kept_audio_names {
+        if self.missing || self.audio_last_names == self.kept_audio_last_names {
             return;
         }
-        let names = self.audio_names.clone();
+        let names = self.audio_last_names.clone();
         let keeping = self.keep(KeepStep::Parts {
             directory: self.directory.clone(),
             set_aside: Vec::new(),
@@ -711,10 +710,10 @@ impl ShackSettings {
             return;
         };
         if outcome == KeepOutcome::Kept {
-            self.kept_audio_names = names;
+            self.kept_audio_last_names = names;
         }
         if std::mem::take(&mut self.audio_renewed) {
-            self.keep_audio_names();
+            self.keep_audio_last_names();
         }
     }
 }

@@ -67,7 +67,7 @@ impl ShackValue {
             self,
             ShackValue {
                 ShackClosing,
-                TxLevels,
+                AudioDrives,
                 ToneLevel,
                 TuneLevels,
                 TxPowers,

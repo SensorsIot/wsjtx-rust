@@ -70,7 +70,7 @@ fn full_shack_settings() -> KeptShackSettings {
         shack_continent: Some(Continent::Eu),
         cq_words: vec!["POTA".into()],
         split: SplitOperation::FakeIt,
-        kept_tx_levels: vec![BandLevel {
+        kept_audio_drives: vec![BandLevel {
             band: "20m".into(),
             drive_db: -12,
         }],
@@ -122,7 +122,7 @@ fn every_part_comes_back_from_its_text() {
     there_and_back(
         KeptPartKind::WantedList,
         KeptPart::WantedList {
-            entries: vec![WantedEntry {
+            wanted_list: vec![WantedEntry {
                 pattern: "HB9*".into(),
                 added_utc_ms: 1_797_249_600_000,
             }],
@@ -278,7 +278,7 @@ fn a_member_the_form_does_not_name_is_passed_over_in_every_object() {
         (
             KeptPartKind::WantedList,
             KeptPart::WantedList {
-                entries: vec![WantedEntry {
+                wanted_list: vec![WantedEntry {
                     pattern: "A".into(),
                     added_utc_ms: 1,
                 }],
@@ -369,7 +369,7 @@ fn a_faulty_field_is_named_by_its_path() {
         (
             r#""drive_db":-12"#,
             r#""drive_db":"-12""#,
-            "kept_tx_levels[1].drive_db",
+            "kept_audio_drives[1].drive_db",
         ),
         (r#""shack_id":"#, r#""other_id":"#, "shack_id"),
         (r#""revision":"#, r#""other":"#, "revision"),

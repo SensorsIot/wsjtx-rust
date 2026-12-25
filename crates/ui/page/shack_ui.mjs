@@ -702,8 +702,8 @@ export function buildShackUI(place, act) {
     /** What shows the values of each band's row, by the band. */
     const levelShows = new Map();
     const levelRow = (band) => {
-      const drive = levelField("tx_levels", band, "Audio drive (dB)", `The audio drive on ${band}, in dB below full scale.`, [-40, 0], (driveDb) => [
-        "set_tx_level",
+      const drive = levelField("audio_drives", band, "Audio drive (dB)", `The audio drive on ${band}, in dB below full scale.`, [-40, 0], (driveDb) => [
+        "set_audio_drive",
         { band, drive_db: driveDb },
       ]);
       const power = levelField("tx_powers", band, "Output power (%)", `The output power on ${band}, in % of the radio's highest.`, [1, 100], (powerPct) => [
@@ -724,12 +724,12 @@ export function buildShackUI(place, act) {
         el("label", {}, "Drive ", drive.input),
         el("label", {}, "Power ", power.input),
         tune,
-        refusalAt(`tx_levels.${band}`),
+        refusalAt(`audio_drives.${band}`),
         refusalAt(`tx_powers.${band}`),
       );
     };
     fields.push(() => {
-      const levels = value("tx_levels") ?? [];
+      const levels = value("audio_drives") ?? [];
       const powers = value("tx_powers") ?? [];
       const tunes = value("tune_levels") ?? [];
       const bands = [...new Set([...powers.map((one) => one.band), ...levels.map((one) => one.band), ...tunes.map((one) => one.band)])];
