@@ -68,9 +68,10 @@ package WsjtRustRadioControllerRequirements {
              the dial frequency and the RadioMode of each slice and whether the radio transmits;
              every other value its twins keep once in each period (CL-044-10); each of them where
              the radio can be asked for it (CL-008-06); while the radio may be keyed nothing but
-             the meters ('CL-008-17'). Nothing else waits for these readings. What the radio
-             controller sends to the radio by itself are these readings, the settings back of
-             CL-044-10 and the releases of CL-008-09.
+             the meters ('CL-008-17'). What follows a reading that fails stands in CL-008-06.
+             Nothing else waits for these readings. What the radio controller sends to the radio by
+             itself are these readings, the settings back of CL-044-10 and the releases of
+             CL-008-09.
              The shack's slices are the slices attached to its stations, and no other: a slice
              SmartSDR or another client holds is never attached, changed or closed (CL-013-04).
              The radio controller keeps as many of them open as the slice count (sliceCount of
@@ -383,7 +384,11 @@ package WsjtRustRadioControllerRequirements {
              5. The value is read again. A reading that shows another value than the desired one is
              made again after keyingLimits::switchSettleMs, until keyingLimits::switchMaxMs has
              passed since the value was set; only then it ends the setting with readbackMismatch.
-             No answer and a refused reading end it with indeterminate.
+             A refused reading ends it with indeterminate.
+             A reading of step 1, of step 5 or at the end (below) that gets no answer, or one not
+             understood, ends the setting with indeterminate; but on a radio through CAT, except in
+             the shift before a key ('CL-008-13'), it is made again as CL-008-06 says, and only the
+             one that ends the link ends the setting so.
              For a value whose reading is unavailable (CL-008-06) steps 1, 2 and 5 fall away: the
              radio's taking the setting confirms it. It is set in the first poll of each new link,
              at each new desired value and at a Tune check (CL-009-11), and at no other time; when
@@ -398,9 +403,8 @@ package WsjtRustRadioControllerRequirements {
              A slice twin sets the RadioMode with its data and then the dial frequency, each by
              these steps. When one of them was set, both are read once more at the end and must
              be the desired ones, each made again as in step 5, else the setting ends with
-             readbackMismatch; one of these readings the radio refuses ends it with rejected, one
-             it does not answer with indeterminate. When none was set, the readings are the
-             confirmation.
+             readbackMismatch; one of these readings the radio refuses ends it with rejected. When
+             none was set, the readings are the confirmation.
              On a radio through CAT every RadioMode set, that of a slice in step 4 and that of
              its second VFO in a split operation ('CL-008-13'), goes with the passband width
              radioModeLimits::radioPassbandHz in the same exchange (passbandSet). Where that
@@ -420,7 +424,7 @@ package WsjtRustRadioControllerRequirements {
                 + "and do_tx_frequency), so the radio keeps its own filter; the twins give it "
                 + "radioPassbandHz with every RadioMode set ('CL-044-09').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-044-012'> 'A value changed only where it differs, by its readback' {
@@ -476,6 +480,14 @@ package WsjtRustRadioControllerRequirements {
                        and at the new desired value, each time confirmed by being taken, and at no
                        other time; its run: changedValue outputPower. */
             }
+            enum unansweredOnce {
+                doc /* The first readback gets no answer: it is made again, the value is set once,
+                       and the setting is confirmed on the same link. */
+            }
+            enum unansweredThreeTimes {
+                doc /* The readback gets no answer three times in a row (linkTimes::failedReadings):
+                       the value is set once, the link goes missing, and no fault begins. */
+            }
         }
         in differs : Boolean default true {
             ref :> radioController.sliceTwins.actualDialFrequency;
@@ -494,7 +506,8 @@ package WsjtRustRadioControllerRequirements {
             ref :> radioController.transmitterTwin.transmitterSlicePort.approved; }
         in readback : Readback default Readback::showsDesired {
             ref :> radioController.sliceTwins.actualDialFrequency;
-            ref :> radioController.transmitterTwin.actualPowerPct; }
+            ref :> radioController.transmitterTwin.actualPowerPct;
+            ref :> radioController.linkTimes; ref :> radioController.life; }
         objective { verify 'CL-044-09'; }
     }
 
@@ -769,8 +782,13 @@ package WsjtRustRadioControllerRequirements {
                        no release goes out, and keyNotConfirmed begins. */
             }
             enum pollUnansweredWhileKeyWaits {
-                doc /* The poll gets no answer while a key waits for its end: no key and no release
-                       go out, the link goes missing, and no fault begins. */
+                doc /* A reading of the poll gets no answer while a key waits for its end: the link
+                       stays, and the key goes out after that reading. */
+            }
+            enum lastFailedReadingWhileKeyWaits {
+                doc /* As pollUnansweredWhileKeyWaits, but the reading fills the row
+                       (linkTimes::failedReadings, 'CL-008-06'): no key and no release go out, the
+                       link goes missing, and no fault begins. */
             }
         }
         enum def FirstReading {
@@ -2712,24 +2730,52 @@ package WsjtRustRadioControllerRequirements {
              Whether an exchange that fails ends the link is one rule for every exchange, by what
              it belongs to and how it ended; a link so ended is a radio link that goes missing
              (CL-008-04):
-             - a change (CL-044-09: a setting back, a new desired value, the shift before a key of
-             CL-008-13), a key and a release (CL-008-09): rejected and readbackMismatch leave the
-             link as it is; every other failure ends it, also a refused reading that CL-044-09 or
-             CL-008-09 makes indeterminate;
-             - a reading of a poll (CL-008-04) that fails ends it, whatever its end, a refusal
-             too;
+             - a reading of a poll (CL-008-04), those of the first poll of a new link and its first
+             reading of whether the radio transmits too, that ends with rejected, timeout or
+             protocol, and a reading of a setting back that ends with timeout or protocol: only the
+             linkTimes::failedReadings-th of these in a row ends it, as said below. A setting back
+             is here every setting by CL-044-09 but the shift before a key: also that of a new
+             desired value (CL-044-10), that of a Tune check (step 4 of CL-009-11) and that of a
+             shifted dial after the release (CL-008-13);
+             - every other failure of a change (CL-044-09: a setting back, the shift before a key of
+             CL-008-13), and a failure of a key and a release (CL-008-09): rejected and
+             readbackMismatch leave the link as it is; every other one ends it, also a refused
+             reading that CL-044-09 or CL-008-09 makes indeterminate;
+             - a reading of step 3 of a Tune check (CL-009-11): rejected leaves it as it is; timeout
+             and protocol end it;
              - a meter read that fails leaves it as it is (CL-008-17);
              - an exchange on a serial port an attempt (CL-008-04) or the search (CL-044-15) opens
              to ask for the radio has no link to end: a refusal, no answer and protocol leave the
              radio not found on that port at that rate, a serial port that fails leaves it not
              found on that port, and the attempt or the search goes on with the next; the port is
              closed when its asking ends without the radio.
-             A serial port that fails ends a link whatever exchange is in work, and is closed. One
-             that cannot be opened, also because another program has it, is one that fails.
+             A link has one row of failed readings, for those of its polls and of its settings back
+             together. It begins anew with each link and with each of these readings that is
+             answered; nothing else adds to it or ends it, no other exchange, no refused reading of
+             a setting back and no reading that is unavailable.
+             After a failed reading that leaves the link there, the radio controller makes that
+             reading anew, as a new exchange. A failed reading of a poll ends that poll; the next
+             poll, at its time (linkTimes::pollMs), makes that reading first and then the others
+             that are due. In a setting back it follows keyingLimits::switchSettleMs after the
+             failure, in the same step, also when keyingLimits::switchMaxMs has passed since the
+             value was set, and nothing is set a second time for it. What goes out before a reading,
+             a release and before one of a poll also a key, goes out before the new one too.
+             Until then the link is there, radioNotReady stays as it was, and so do the values last
+             reported.
+             A serial port that fails ends a link at once, whatever exchange is in work, and is
+             closed. One that cannot be opened, also because another program has it, is one that
+             fails.
+             A call of Hamlib that has not returned linkTimes::connectMaxMs after its exchange has
+             ended ends a link too, whatever that exchange was.
              In closing (CL-008-04) the end of an exchange ends nothing more: the release and the
              setting back still follow (CL-008-09). Only a serial port that fails, also under the
              exchange in work, ends the link there too. cancelled comes only in closing. */
-        @BuildStatus { build = BuildProgress::built; }
+        @DiffersFromSource {
+            what = "WSJT-X takes its rig offline at the first poll that fails "
+                + "(PollingTransceiver::handle_timeout); the radio controller ends the link only "
+                + "when failedReadings of its readings in a row have failed ('CL-008-06').";
+        }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-009-001'> 'The CAT exchanges with the radio' {
@@ -2743,19 +2789,25 @@ package WsjtRustRadioControllerRequirements {
             }
         }
         enum def ExchangeEnd {
-            enum answered; enum rejected; enum protocol;
+            enum answered;
+            enum rejected { doc /* One reading of the poll is refused: the link stays. */ }
+            enum protocol { doc /* As rejected, for an answer that is not understood. */ }
             enum timeout {
-                doc /* With the owner poll the time Hamlib gives the model ends the exchange. With
-                       the owners keyOrRelease (a key, and a release), meterRead and attempt that
-                       time is longer than the exchange's latest end: no answer has longer than
-                       until that end, and the next command goes out only when Hamlib's call has
-                       returned; its runs: owner poll, and owner keyOrRelease, and owner meterRead,
-                       and owner attempt. */
+                doc /* With the owner poll the time Hamlib gives the model ends the exchange, and
+                       one such reading leaves the link there. With the owners keyOrRelease (a key,
+                       and a release), meterRead and attempt that time is longer than the exchange's
+                       latest end: no answer has longer than until that end, and the next command
+                       goes out only when Hamlib's call has returned; its runs: owner poll, and
+                       owner keyOrRelease, and owner meterRead, and owner attempt. */
             }
             enum callReturnsLate {
                 doc /* Hamlib's call returns an answer after the exchange has ended with timeout: it
-                       counts for nothing, and the command that waits goes out only then; its run:
-                       waits true. */
+                       counts for nothing, the link stays, and the command that waits goes out only
+                       then; its run: waits true. */
+            }
+            enum callNeverReturns {
+                doc /* Hamlib's call does not return after the exchange has ended with timeout: the
+                       link goes missing linkTimes::connectMaxMs after that end. */
             }
             enum unavailable {
                 doc /* Hamlib has no way to ask the radio's model for a value of the poll: nothing
@@ -2763,8 +2815,20 @@ package WsjtRustRadioControllerRequirements {
             }
             enum cancelled;
             enum portFailed {
-                doc /* In the search the next serial port is asked; its runs: owner poll, and owner
-                       search. */
+                doc /* In the poll the first one ends the link at once; in the search the next
+                       serial port is asked; its runs: owner poll, and owner search. */
+            }
+        }
+        enum def FailedReadings {
+            enum one;
+            enum two { doc /* The link stays; its run: owner poll, ending timeout. */ }
+            enum three {
+                doc /* The link goes missing, and no fault begins; its run: owner poll, ending
+                       timeout. */
+            }
+            enum answeredBetween {
+                doc /* Two readings of the poll fail, the next is answered, and two more fail: the
+                       link stays; its run: owner poll, ending timeout. */
             }
         }
         in waits : Boolean default false { ref :> link.radio.slices.dialFrequencySet; }
@@ -2775,6 +2839,9 @@ package WsjtRustRadioControllerRequirements {
             ref :> link.radio.model; ref :> radioController.linkTimes; }
         in ending : ExchangeEnd default ExchangeEnd::answered {
             ref :> radioController.life; ref :> radioController.retryAfterMs; }
+        in failedReadings : FailedReadings default FailedReadings::one {
+            doc /* The readings of the poll that fail in a row, each as ending says. */
+            ref :> radioController.linkTimes; ref :> radioController.life; }
         objective { verify 'CL-008-06'; }
     }
 
@@ -2796,9 +2863,10 @@ package WsjtRustRadioControllerRequirements {
                        has the new one. */
             }
             enum noAnswer {
-                doc /* The exchange ends with timeout by its latest end, also while Hamlib's call
-                       still runs, and no fault begins. The close goes out at once when that call
-                       has returned, with each answer within keyingLimits::closingReleaseMaxMs,
+                doc /* The radio answers nothing more: each exchange ends with timeout by its latest
+                       end, also while Hamlib's call still runs, and no fault begins. When the link
+                       has gone missing (CL-008-06), the close goes out at once when the call in
+                       work has returned, with each answer within keyingLimits::closingReleaseMaxMs,
                        and the link is closed within linkTimes::connectMaxMs from then. This holds
                        also where the time Hamlib gives the model is above half of
                        linkTimes::connectMaxMs and one call sends the radio several commands. */
@@ -2813,6 +2881,52 @@ package WsjtRustRadioControllerRequirements {
         in radioDoes : RadioDoes default RadioDoes::answers {
             ref :> link.radio.transmitting; ref :> link.radio.slices.dialFrequencyReported; }
         objective { verify 'CL-008-06'; }
+    }
+
+    requirement <'CL-008-21'> 'The radio link log' {
+        subject radioController : WsjtRustRadioController::RadioController;
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/link/cat.rs; "
+                + "crates/shack/src/operating_system.rs";
+        }
+        doc /* Until the shack has ended, the radio controller MUST write to the radio link log
+             (RadioLinkLog) one line for each CAT exchange with the radio that fails, when it has
+             failed: the PC clock's time of day as the shack time gives it (timeOfDayMs,
+             sliceTwinTimePort); what was asked: the opening of a serial port with its name and
+             rate, the reading of a value, the setting of one and to what, a key, a release or a
+             close; and how it ended: rejected, timeout, protocol or a serial port that failed
+             (CL-008-06).
+             This holds for every exchange of CL-008-06, also for those of an attempt, of the
+             search, of a meter reading and before a close. An exchange that is answered,
+             unavailable or cancelled has no line; a serial port that fails under an exchange in
+             work in closing has one.
+             The line is written to fileName in the dataDirectory's folder for it ('CL-005-19'); at
+             rotateBytes the file moves to radio-link.1.log in the place of the older one.
+             Nothing of it leaves the PC; writing it never makes an exchange wait; a line that
+             cannot be written is lost and nothing else changes. */
+        @LeftOpen {
+            what = "the text form of the line, as long as one line holds the time, what was asked "
+                + "and how it ended, and a person can read them";
+        }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-009-020'> 'The failed exchanges with the radio logged' {
+        subject radioController : WsjtRustRadioController::RadioController;
+        @CaseLevel { level = 1; }
+        enum def LoggedEnd {
+            enum timeout; enum rejected; enum protocol; enum portFailed;
+            enum answered { doc /* No line is written. */ }
+            enum unavailable { doc /* No line is written. */ }
+            enum cancelled { doc /* No line is written. */ }
+        }
+        in exchangeEnd : LoggedEnd default LoggedEnd::timeout {
+            ref :> radioController.catPort; ref :> radioController.life;
+            ref :> radioController.sliceTwins.sliceTwinTimePort.timeOfDayMs; }
+        in rotate : Boolean default false { ref :> radioController.radioLinkLog.rotateBytes; }
+        in lineNotWritten : Boolean default false {
+            ref :> radioController.radioLinkLog.fileName; }
+        objective { verify 'CL-008-21'; }
     }
 
     requirement <'CL-044-22'> 'The serial ports of the PC' {

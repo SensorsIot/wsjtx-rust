@@ -152,7 +152,8 @@ package WsjtRustNeeds {
              transmitter twin keeps it, and set back whatever differs, whoever changed it, the
              dial too ('CL-044-10', 'CL-008-11'); make the radio link
              anew by itself after every loss, without end ('CL-008-04'); and meanwhile refuse the
-             transmitter and show why (radioNotReady, 'CL-009-09').
+             transmitter and show why (radioNotReady, 'CL-009-09'). It logs each exchange with a
+             radio through CAT that fails ('CL-008-21').
              The radio controller is the only part connected to the radio (cat, receiveAudio,
              transmitAudio); a radio it cannot control is not used. How the radio is reached
              stands on those connections (CAT or the FlexRadioAPI, a SoundDevice or DAX); an
@@ -176,6 +177,8 @@ package WsjtRustNeeds {
         require WsjtRustRadioControllerRequirements::'CL-013-01' { in :>> link = environment.cat; }
         require WsjtRustRadioControllerRequirements::'CL-013-09' { in :>> link = environment.cat; }
         require WsjtRustRadioControllerRequirements::'CL-008-06' { in :>> link = environment.cat; }
+        require WsjtRustRadioControllerRequirements::'CL-008-21' {
+            in :>> radioController = environment.shack.radioController; }
         require WsjtRustRadioControllerRequirements::'CL-044-24' { in :>> link = environment.cat; }
         require WsjtRustUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
         require WsjtRustSettingsRequirements::'CL-044-07' {
