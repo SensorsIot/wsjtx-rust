@@ -23,9 +23,10 @@ use crate::port::{
 };
 use wsjt_rust_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
-use wsjt_rust_manualselector::{NotForStation, WaitingStart};
+use wsjt_rust_manualselector::{HeldStartRefused, NotForStation, WaitingStart};
 use wsjt_rust_qso::{
-    FoxVerificationResult, HaltQSO, Message, RepetitionCount, SetTxOffset, StartCQ, TxChoice,
+    FoxVerificationResult, HaltQSO, Message, RepetitionCount, SetTxOffset, StartCQ, StartRefused,
+    TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
@@ -289,7 +290,9 @@ flows! {
         busy_with => BusyWith(Option<String>),
         repetition_count => RepetitionCount(Option<RepetitionCount>),
         repetition_limit_reached => RepetitionLimitReached(bool),
+        hound_limit_reached => HoundLimitReached(bool),
         waiting_start => WaitingStart(Option<WaitingStart>),
+        held_start_refused => HeldStartRefused(Option<HeldStartRefused>),
         selected_strategy => SelectedStrategy(Box<OperatingStrategy>),
         special_activity => SpecialActivity(Activity),
         qso_exchange => QsoExchange(Option<String>),
@@ -299,7 +302,7 @@ flows! {
         own_continent => OwnContinent(Option<Continent>),
         operator_alert_history => OperatorAlertHistory(Vec<OperatorAlertEntry>),
         heard_by => HeardBy(Vec<String>),
-        heard_by_count => HeardByCount(usize),
+        heard_by_count => HeardByCount(Option<usize>),
         other_station_hearing => OtherStationHearing(Option<OtherStationHearing>),
         feed_condition => FeedCondition(FeedCondition),
         reception_report_lost => ReceptionReportLost(bool),
@@ -361,6 +364,7 @@ flows! {
         import_refused => ImportRefused(ImportRefused),
         ranking_refused => RankingRefused(RankingRefused),
         not_for_station => NotForStation(Box<NotForStation>),
+        start_refused => StartRefused(StartRefused),
         operating_mode_refused => OperatingModeRefused(OperatingModeRefused),
         strategy_selection_refused => StrategySelectionRefused(StrategySelectionRefused),
         log_again_answer => LogAgainAnswer(LogAgainAnswer),

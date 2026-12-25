@@ -291,9 +291,9 @@ impl BandPicture {
             .collect()
     }
 
-    /// BandPicture::heardByCount at the shack time of this read.
-    pub fn heard_by_count(&self) -> usize {
-        self.heard_by().len()
+    /// BandPicture::heardByCount at the shack time of this read; none while it is unknown.
+    pub fn heard_by_count(&self) -> Option<usize> {
+        self.psk_spots_in_use().then(|| self.heard_by().len())
     }
 
     /// BandPicture::sendingPSKSpots at the shack time of this read, in no order.
