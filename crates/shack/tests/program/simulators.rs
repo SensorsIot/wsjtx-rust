@@ -218,7 +218,7 @@ enum QsoWait {
     GoesOn,
     /// The QSO with this callsign is kept.
     Kept(String),
-    /// The repetition limit has halted the sending, and no QSO is kept: none comes any more.
+    /// The repetition limit has halted the sending, and no QSO is kept.
     HaltedByLimit,
 }
 

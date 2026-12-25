@@ -56,8 +56,8 @@ fn warnings(program: &TestProgram) -> Vec<LevelWarning> {
     }
 }
 
-/// Station A's Tune keys the radio, which clears every fault of the transmitter twin that its cause
-/// no longer holds, and is switched off again.
+/// Station A's Tune keys the radio, which clears every fault of the transmitter twin whose cause is
+/// gone, and is switched off again.
 #[track_caller]
 fn a_tune_clears_the_faults(program: &TestProgram) {
     assert!(taken(&program.tune(A, true)));
