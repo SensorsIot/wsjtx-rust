@@ -239,6 +239,8 @@ class Simulator:
         if self.publish_at is None or time.monotonic() < self.publish_at:
             return
         try:
+            if self.server is None:
+                raise Refused("pskr_spot: the simulator is stopped")
             self.server.call("pskr_spot", **SPOT)
             told = "the spot is published"
         except Refused as e:
