@@ -4,8 +4,8 @@
 //! They run in the suite `hamlib-simulator`, from a [[test]] entry with this path in
 //! crates/hamlib/Cargo.toml, whose crate links Hamlib and has the dev-dependencies they need.
 //! What must be prepared stands at `bench::PREPARE`. In a TestRun on the real IC-7300 (`real`,
-//! crates/hamlib/tests/common/real.rs) every test skips: each hears the transmitted audio on the
-//! virtual cable.
+//! crates/hamlib/tests/common/real.rs) every test skips: the audio is played to a TestFake at
+//! AudioOutputSeam and reaches no radio.
 
 mod bench;
 #[path = "../common/mod.rs"]
