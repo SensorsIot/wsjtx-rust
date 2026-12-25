@@ -83,11 +83,11 @@ pub struct ProgramSeams {
     pub passed_time: Arc<dyn PassedTimeSeam>,
     /// The pace of the threads; in the product one that never holds a thread.
     pub thread_pace: Arc<dyn ThreadPaceSeam>,
-    /// Whether another shack runs on the PC; in the product OperatingSystemOtherShack.
+    /// The one shack that holds the PC; in the product OperatingSystemOtherShack.
     pub other_shack: Filler<dyn OtherShackSeam>,
     /// The end of the PC's session; in the product OperatingSystemPcSession.
     pub pc_session: Filler<dyn PcSessionSeam>,
-    /// Where the operator is told why the start ended.
+    /// Where the operator is told what failed at the start.
     pub start_error: Filler<dyn StartErrorSeam>,
     /// The BrowserPage opened on the PC; in the product OperatingSystemAppWindow.
     pub app_window: Filler<dyn AppWindowSeam>,
@@ -128,7 +128,8 @@ pub struct ProgramSeams {
 /// The program as it runs. Its parts go on when it is dropped: only the shack's own end ends them.
 pub struct ShackProgram {
     shared: Arc<Shared>,
-    shack: JoinHandle<()>,
+    /// Gives whether the program ends without an error, as far as its start decides it.
+    shack: JoinHandle<bool>,
 }
 
 impl ShackProgram {
@@ -155,6 +156,7 @@ impl ShackProgram {
                 other_shack: seams.other_shack,
                 pc_session: seams.pc_session,
                 start_error: seams.start_error,
+                app_window: seams.app_window,
                 program_directory: seams.program_directory,
                 file_move: seams.file_move,
             },
@@ -184,7 +186,6 @@ impl ShackProgram {
             tls_key: seams.tls_key,
             standard_output: seams.standard_output,
             standard_error: seams.standard_error,
-            app_window: seams.app_window,
         };
         let shack = shack::spawn("shack", {
             let shared = Arc::clone(&shared);
@@ -216,14 +217,14 @@ impl ShackProgram {
 
     /// Waits until the shack has ended and every thread of it has, and what they held of the PC is
     /// given back. A call of Hamlib that has not returned is not waited for, nor is what it holds
-    /// ('CL-005-09'). A failure where the start was refused.
+    /// ('CL-005-09'). A failure where the start was refused, but not where it opened the page of the
+    /// shack that holds the PC ('CL-005-22').
     pub fn wait(self) -> ExitCode {
-        let panicked = self.shack.join().is_err();
-        let (_, start_refusal) = *self.shared.life.read();
-        if panicked || self.shared.failed() || start_refusal.is_some() {
-            ExitCode::FAILURE
-        } else {
+        let without_error = self.shack.join().unwrap_or(false);
+        if without_error && !self.shared.failed() {
             ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
         }
     }
 }
