@@ -11,6 +11,7 @@ package WsjtRustCarriers {
            runs only the BrowserPage, behind the operator link; an agent reaches the shack by
            MCP, behind the agent link. */
     private import ScalarValues::Integer;
+    private import ScalarValues::String;
     private import WstxMarks::*;
 
     abstract connection def RadioControlCarrier {
@@ -91,13 +92,29 @@ package WsjtRustCarriers {
                code how it went. */
         @FollowsSource {
             reference = "ARRL, TQSL's command line (lotw.arrl.org/lotw-help/cmdline); its exit "
-                + "codes as apps/tqslapp.h of TQSL 2.8 names them";
+                + "codes as apps/tqslapp.h of TQSL 2.8 names them; the form of its signed file as "
+                + "TQSL 2.8.1 writes it: src/location.cpp (tqsl_getGABBItCONTACTData), "
+                + "src/tqslconvert.cpp (tqsl_getConverterGABBI), apps/tqsl.cpp "
+                + "(MyFrame::ConvertLogFile)";
         }
         end port shackSide;
         end port farSide;
         attribute exitCode : Integer[0..1] {
             doc /* The exit code of TQSL's last run, which says how the run ended; absent before
                    TQSL has ended. What each code means for the records says 'CL-010-33'. */
+        }
+        attribute signedFile : String[0..1] {
+            doc /* The content of the signed file of TQSL's last run; absent when it wrote none.
+                   The file is compressed with gzip, whatever its extension. Inside stand fields as
+                   ADIF writes them, <NAME:length>value or <NAME:length:type>value, the length
+                   counting the bytes of the value, which can hold line breaks. A record ends with
+                   <eor>, and there is no header.
+                   Each QSO signed has a record of Rec_Type tCONTACT. A record of another Rec_Type
+                   is no QSO; tSTATION too has a CALL, the operator's own. In a tCONTACT record
+                   stand CALL, in capitals; BAND, ADIF's name in capitals; QSO_DATE, YYYY-MM-DD;
+                   QSO_TIME, HH:MM:SSZ, whose seconds can be 00 whatever the QSO's were, by a
+                   preference of TQSL; and MODE, which can be LoTW's own name. A QSO can be in it
+                   more than once, from TQSL 2.8.2 on where it was signed before. */
         }
     }
 

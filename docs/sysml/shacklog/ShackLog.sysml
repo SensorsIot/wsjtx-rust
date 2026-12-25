@@ -149,7 +149,7 @@ package WsjtRustShackLog {
         @DiffersFromSource {
             what = "WSJT-X writes no QSL field and no field of its own; the record adds "
                 + "'lotw_qsl_sent' and 'lotw_qslsdate', by which the shack log uploads each record "
-                + "to LoTW until LoTW has taken it ('CL-010-33'), 'lotw_qsl_rcvd' to "
+                + "to LoTW until LoTW has taken or confirmed it ('CL-010-33'), 'lotw_qsl_rcvd' to "
                 + "'eqsl_qslrdate', which a log import brings, and 'app_wsjtrust_contact_id', the "
                 + "QSO's identity, of which the shack log has one record each ('CL-010-23').";
         }
@@ -281,9 +281,10 @@ package WsjtRustShackLog {
     enum def LoTWUploadCause {
         doc /* fileNotWritten: an ADIF file for TQSL could not be written. tqslNotFound: TQSL
                could not be started. tqslFailed: a run of TQSL ended with an exit code that does
-               not end it well, also for a missing callsign certificate. signedFileUnreadable: TQSL
-               signed, and its signed file is missing or cannot be read. timeLimit: the runs of
-               TQSL had not ended within LogLimits::lotwUploadMaxSeconds. */
+               not end it well, in the second run of a part every one other than 0, so 8 and 9 too;
+               also for a missing callsign certificate. signedFileUnreadable: TQSL signed, and its
+               signed file is not readable ('CL-010-33'). timeLimit: the runs of TQSL had not ended
+               within LogLimits::lotwUploadMaxSeconds. */
         enum fileNotWritten;
         enum tqslNotFound;
         enum tqslFailed;
@@ -439,14 +440,17 @@ package WsjtRustShackLog {
                (-d no dialog of the date range, -a all: a QSO TQSL signed before is signed again,
                since LoTW may never have received it, -x batch mode: no dialog, its messages to
                stderr, its result as its exit code, -o the signed file, -u upload after signing).
+               The signed file has exactly the path of <file> with the extension .tq8, and no file
+               stands there before the run: up to 2.8.1 TQSL ignores -o and writes there, and no
+               TQSL empties a file that stands there.
                TQSL signs with the callsign certificate of the station location. */
         end shackLog : LoTWUploadPort :>> shackSide;
         end lotw : ~LoTWUploadPort :>> farSide;
     }
 
     port def LoTWUploadPort {
-        doc /* Written from the shack log's side: the records not yet sent go out, each part as an
-               ADIF file. LoTW uses the conjugate. */
+        doc /* Written from the shack log's side: the records not yet sent go out, each part as up
+               to two ADIF files, one for each run of TQSL. LoTW uses the conjugate. */
         out item lotwUploadFile : LoTWUploadFile;
     }
 

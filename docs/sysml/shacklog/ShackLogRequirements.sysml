@@ -229,7 +229,8 @@ package WsjtRustShackLogRequirements {
              next change keeps its own copy under the next free number.
              After the read of a file of form 1 or 2 no record has the mark not signed
              (lotwNotSignedIds), and a lotwUploadFailure whose cause is tqslSkippedQSOs is left
-             out: its records go with the next upload.
+             out: its records go with the next upload. One of any cause is left out when no record
+             is not yet sent ('CL-010-33').
              A log file that cannot be converted, one with a form number above the present form
              number and one whose form number is no Integer from 1 on is a readError, and the file
              is left as it is ('CL-010-23'). */
@@ -242,8 +243,9 @@ package WsjtRustShackLogRequirements {
         enum def KeptForm {
             enum present;
             enum earlier {
-                doc /* The file has records, contest selections, a contest serial and a failure of
-                       the upload to LoTW whose cause the present form has too. */
+                doc /* The file has records, one not yet sent among them, contest selections, a
+                       contest serial and a failure of the upload to LoTW whose cause the present
+                       form has too. */
             }
             enum earlierSkippedQSOs {
                 doc /* A file of form 2 whose failure of the upload to LoTW has the cause
@@ -277,7 +279,9 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.logFileRead; }
         assert constraint copyOfAnEarlierFormOnly {
             (changeAfter != ChangeAfter::copyNotKept and conversion == Conversion::converted)
-                or keptForm == KeptForm::earlier }
+                or keptForm == KeptForm::earlier
+                or (keptForm == KeptForm::earlierSkippedQSOs
+                    and conversion == Conversion::converted) }
         assert constraint noChangeAfterReadError {
             changeAfter == ChangeAfter::'none'
                 or (keptForm != KeptForm::newer and conversion == Conversion::converted) }
@@ -562,13 +566,16 @@ package WsjtRustShackLogRequirements {
              it by its search path.
              1. The shack log writes the part as an ADIF file (LoTWUploadFile), and TQSL signs it
              into a signed file and uploads nothing. The exit codes 0, 8 and 9 end this run well.
-             With 0 or 9 the signed file says which records TQSL signed; with 8 it signed none, and
-             no signed file is read. A record of the part is signed when the signed file has a QSO
-             with its call, 'qso_date', 'time_on' and effective band ('CL-010-04'), without regard
-             to letter case and to how the two write date and time, a time without seconds starting
-             at second 0. The mode is not compared, since TQSL writes its own name for it. So
-             records alike in these four are all signed once TQSL has signed one of them, and a
-             record whose effective band is unknown is never signed.
+             With 0 or 9 the signed file (TQSL::signedFile) says which records TQSL signed; with 8
+             it signed none, and no signed file is read. A record of the part is signed when the
+             signed file has a QSO with its call, 'qso_date', effective band ('CL-010-04') and
+             'time_on' to the minute, without regard to letter case and to how the two write date
+             and time; seconds and mode are not compared. So records alike in these four are all
+             signed once TQSL has signed one of them, and a record whose effective band is unknown
+             is never signed.
+             The signed file is not readable when it is missing or the PC cannot read it, its gzip
+             does not decode whole, a value is shorter than its length, its content does not end
+             with "<eor>", line breaks after it aside, or it has no tCONTACT record.
              2. The shack log writes the records signed as an ADIF file, and TQSL signs and uploads
              it. Only exit code 0 takes the part. Where the first run signed none, there is no
              second, and the part has ended without a failure.
@@ -583,10 +590,10 @@ package WsjtRustShackLogRequirements {
              written, fileNotWritten; TQSL not started, tqslNotFound; an exit code that does not
              end the first run well or take the part in the second, a missing callsign certificate
              among them, tqslFailed with the code; the first run ended with 0 or 9 and its signed
-             file missing or not readable, signedFileUnreadable, which uploads nothing and changes
-             no mark; the runs of the upload not all ended within LogLimits::lotwUploadMaxSeconds
-             from the start of the first, of the time that has passed, timeLimit, and the shack log
-             ends TQSL's process and starts no further run.
+             file is not readable, signedFileUnreadable, which uploads nothing and changes no mark;
+             the runs of the upload not all ended within LogLimits::lotwUploadMaxSeconds from the
+             start of the first, of the time that has passed, timeLimit, and the shack log ends
+             TQSL's process and starts no further run.
              When a change meets a write error, what is kept stays as it was, lotwUploadFailure
              among it, and no further part begins.
              What LoTW may have taken unmarked, after a broken connection, a time limit or a write
@@ -623,8 +630,8 @@ package WsjtRustShackLogRequirements {
         enum def UploadEnd {
             enum taken;
             enum otherExitCode {
-                doc /* The second run of a part fails; what the first signed and left out counts
-                       for the marks. */
+                doc /* The second run of a part fails: the records the first left out get the mark,
+                       those it signed stay not yet sent without it; its run: signed some. */
             }
             enum noTQSL;
             enum timeLimit {
@@ -636,8 +643,8 @@ package WsjtRustShackLogRequirements {
             doc /* What TQSL signs of the records without the mark not signed. */
             enum 'all';
             enum some {
-                doc /* The first run ends with exit code 9: the records signed are uploaded and
-                       marked sent, the others get the mark. */
+                doc /* The first run ends with exit code 9: the records signed are uploaded and,
+                       once taken, marked sent; the others get the mark. */
             }
             enum 'none' {
                 doc /* The first run ends with exit code 8: there is no second and no failure. */
