@@ -9,7 +9,7 @@ use crate::tc_039_021_shack_settings::{
     working_frequencies,
 };
 use crate::tc_097_020_editor as editor;
-use wsjt_rust_radiocontroller::{SetTxLevel, SetTxPower};
+use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, ListAudioEndpoints, ResetFrequencies, SaveShack, SettingChange,
     SettingsFailed, SettingsFailure, SettingsRefusal, SettingsRefused, SettingsRequest,
@@ -306,13 +306,16 @@ fn a_refusal_that_names_no_field_shows_where_its_change_was_made() {
     );
 }
 
-/// The transmitter twin takes no audio drive in automatic and no power above 100 %, and changes
+/// The transmitter twin takes no audio drive below its lowest and no power above 100 %, and changes
 /// nothing: the request is answered, so the tab opens, and the value before shows again.
 // Proves: TC-039-021-P
-// Factor: section=radio, course=openedWhenAnswered
+// Factor: section=radio, levelMode=manual, course=openedWhenAnswered
 #[test]
 fn a_level_or_a_power_the_twin_does_not_take_holds_back_no_tab() {
+    let file = "radiocontroller/RadioController.sysml";
+    let too_low = model_integer(file, "TxLevel", "levelMinDb") - 1;
     let shack = shack_with(vec![
+        ShackValue::LevelMode(LevelMode::Manual),
         ShackValue::TxLevels(vec![BandLevel {
             band: "20m".into(),
             drive_db: -12,
@@ -324,18 +327,18 @@ fn a_level_or_a_power_the_twin_does_not_take_holds_back_no_tab() {
     ]);
     let level = ShackAct::SetTxLevel(SetTxLevel {
         band: "20m".into(),
-        drive_db: -20,
+        drive_db: too_low,
     });
     let power = ShackAct::SetTxPower(SetTxPower {
         band: "20m".into(),
         power_pct: 101,
     });
     for (path, typed, given, own) in [
-        ("tx_levels.20m", "-20", level, "-12"),
-        ("tx_powers.20m", "101", power, "80"),
+        ("tx_levels.20m", too_low.to_string(), level, "-12"),
+        ("tx_powers.20m", "101".to_owned(), power, "80"),
     ] {
         let mut page = opened("radio", shack.clone());
-        page.fill(&setting(path), typed);
+        page.fill(&setting(path), &typed);
         page.click(&tab("display"));
         assert_eq!(page.one_post().shack_act(), given);
         page.settle();
@@ -768,6 +771,26 @@ fn until_the_list_of_radios_comes_the_choice_of_the_radio_alone_takes_no_change(
     assert!(chosen_text(&mut page, &radio).contains("IC-7300"));
     let offered = option_texts(&mut page, &radio);
     assert!(offered.iter().any(|o| o.contains("IC-705")), "{offered:?}");
+}
+
+/// Away from its field, the text names the tab it is about, by the name the tab itself shows.
+// Proves: TC-039-021-N
+// Factor: section=radio
+#[test]
+fn a_list_of_radios_that_fails_while_another_tab_is_open_names_its_tab_in_the_result_line() {
+    let mut page = radio_list_answered("{hold: true}");
+    let name = page.shown_text(&tab("radio"));
+    page.click(&tab("display"));
+    assert_eq!(result(&mut page), "", "the answer is open");
+    page.eval("__wsjtRust.failHeld()");
+    page.settle();
+    assert_eq!(tab_shown(&mut page), "display");
+    let text = result(&mut page);
+    assert!(
+        text.split(|c: char| !c.is_alphanumeric())
+            .any(|word| word == name),
+        "{name} in {text:?}"
+    );
 }
 
 // Proves: TC-039-021-N

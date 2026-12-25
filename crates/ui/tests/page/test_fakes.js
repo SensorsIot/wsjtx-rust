@@ -400,6 +400,7 @@
         clock: [clock.now, clock.timers.size],
         answers: [...answers].filter(([, queue]) => queue.length > 0).map(([name]) => name),
         held_answers: held.length,
+        tabs: [fakes.tabs, fakes.holdTabs],
         fakes: [fakes.radioList, fakes.refuseWindows, fakes.closesLate, fakes.page !== null],
       };
     },

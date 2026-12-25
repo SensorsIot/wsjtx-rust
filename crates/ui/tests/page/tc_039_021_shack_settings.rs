@@ -8,8 +8,8 @@ use crate::tc_097_020_editor as editor;
 use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, DisplaySettingChange, OperatingMode, SaveShack, SettingChange,
-    SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry,
-    WhatRuns, WorkingFrequency,
+    SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme, UDPTarget,
+    WantedEntry, WhatRuns, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason,
@@ -260,12 +260,14 @@ fn label_of(page: &mut Page, field: &str) -> String {
     }
 }
 
-/// The page of the radio section with a registration port and an audio drive of 20 m given.
+/// The page of the radio section with a registration port and an audio drive of 20 m given, the
+/// levels set by hand.
 fn with_numbers() -> Page {
     opened(
         "radio",
         shack_with(vec![
             ShackValue::FlexRegisterPort(Some(4994)),
+            ShackValue::LevelMode(LevelMode::Manual),
             ShackValue::TxLevels(vec![BandLevel {
                 band: "20m".into(),
                 drive_db: -12,
@@ -274,15 +276,16 @@ fn with_numbers() -> Page {
     )
 }
 
-/// The registration port can be absent, the audio drive of a band cannot.
+/// The registration port can be absent, the audio drive of a band cannot. The field of a drive takes
+/// only the characters a number can have.
 // Proves: TC-039-021-N
-// Factor: section=radio, change=notANumber
+// Factor: section=radio, levelMode=manual, change=notANumber
 #[test]
 fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
-    for (path, typed, own) in [
-        ("flex_register_port", "49x4", "4994"),
-        ("tx_levels.20m", "-1x", "-12"),
-        ("tx_levels.20m", "", "-12"),
+    for (path, typed, own, what) in [
+        ("flex_register_port", "49x4", "4994", "a number"),
+        ("tx_levels.20m", "-1e", "-12", "a whole number"),
+        ("tx_levels.20m", "", "-12", "a whole number"),
     ] {
         let mut page = with_numbers();
         let field = setting(path);
@@ -292,16 +295,101 @@ fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
         page.assert_no_post();
         assert_eq!(
             page.shown_text(&refusal(path)),
-            format!("{label} must be a number"),
+            format!("{label} must be {what}"),
             "{path}: {typed}"
         );
         assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
     }
 }
 
+/// The repetition limit and F Tol cannot be absent.
+// Proves: TC-039-021-N
+// Factor: section=operating, change=notANumber
+#[test]
+fn an_emptied_number_that_cannot_be_absent_is_not_given_and_the_field_says_so() {
+    let shack = shack_with(vec![
+        ShackValue::RepetitionLimit(6),
+        ShackValue::SuperFoxTolerance(50),
+    ]);
+    for (path, own) in [("repetition_limit", "6"), ("super_fox_tolerance", "50")] {
+        for key in [Key::Enter, Key::Tab] {
+            let mut page = opened("operating", shack.clone());
+            let field = setting(path);
+            let reason = format!("{} must be a number", label_of(&mut page, &field));
+            assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
+            page.fill(&field, "");
+            page.key(key, 0);
+            page.assert_no_post();
+            assert_eq!(page.shown_text(&refusal(path)), reason, "{path}, {key:?}");
+        }
+    }
+}
+
+/// One external log, with a port and a TTL.
+fn external_log() -> ShackValue {
+    ShackValue::UdpTargets(vec![UDPTarget {
+        address: "127.0.0.1".into(),
+        port: 2237,
+        enabled: true,
+        messages: Vec::new(),
+        multicast_ttl: 1,
+        multicast_interface: None,
+    }])
+}
+
+/// Every field with a check of its own but those of a drive and an output power, which show the value
+/// in use at once.
+// Proves: TC-039-021-N
+// Factor: change=notANumber; each field that checks its text itself, from the requirement
+#[test]
+fn a_text_refused_at_enter_stays_with_its_reason_until_the_field_is_left() {
+    let shack = shack_with(vec![
+        ShackValue::FlexRegisterPort(Some(4994)),
+        working_frequencies(),
+        ShackValue::RepetitionLimit(6),
+        ShackValue::SuperFoxTolerance(50),
+        external_log(),
+    ]);
+    for (of, path, typed, own) in [
+        ("radio", "flex_register_port", "49x4", "4994"),
+        (
+            "radio",
+            "working_frequencies[1].dial_frequency",
+            "14.07x",
+            "14.074000",
+        ),
+        ("operating", "repetition_limit", "6x", "6"),
+        ("operating", "super_fox_tolerance", "5x", "50"),
+        ("files", "udp_targets[1].port", "22x", "2237"),
+        ("files", "udp_targets[1].multicast_ttl", "", "1"),
+    ] {
+        let mut page = opened(of, shack.clone());
+        let field = setting(path);
+        assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
+        type_in(&mut page, &field, typed);
+        assert!(has_focus(&mut page, &field), "{path}: Enter leaves it not");
+        assert_eq!(
+            control_value(&mut page, &field).as_deref(),
+            Some(typed),
+            "{path}: the text typed stays"
+        );
+        let reason = page.shown_text(&refusal(path));
+        assert!(reason.contains("must be a number"), "{path}: {reason}");
+        page.key(Key::Tab, 0);
+        assert!(!has_focus(&mut page, &field), "{path}: left");
+        assert_eq!(
+            control_value(&mut page, &field).as_deref(),
+            Some(own),
+            "{path}: its owner's value"
+        );
+        assert_eq!(page.shown_text(&refusal(path)), reason, "{path}: left");
+        page.assert_no_post();
+    }
+}
+
 /// An empty text where the value can be absent is the change to none.
 // Proves: TC-039-021-P
-// Factor: section=radio, change=notANumber
+// Factor: section=radio, levelMode=manual, change=notANumber
 #[test]
 fn an_empty_number_that_can_be_absent_gives_the_change_to_none() {
     let mut page = with_numbers();
@@ -364,6 +452,25 @@ fn power_field() -> String {
 fn type_in(page: &mut Page, field: &str, text: &str) {
     page.fill(field, text);
     page.key(Key::Enter, 0);
+}
+
+/// Whether the field has the focus.
+fn has_focus(page: &mut Page, field: &str) -> bool {
+    page.eval(&format!(
+        "document.activeElement === __wsjtRust.one({})",
+        quoted(field)
+    )) == Json::Bool(true)
+}
+
+/// The field shows nothing: it holds no value, and no text that is no number either, whose value
+/// reads as empty too.
+#[track_caller]
+fn assert_field_empty(page: &mut Page, field: &str) {
+    let is_empty = page.eval(&format!(
+        "(e => e.value === '' && !e.validity.badInput)(__wsjtRust.one({}))",
+        quoted(field)
+    ));
+    assert_eq!(is_empty, Json::Bool(true), "{field} is empty");
 }
 
 /// The field shows this number.
@@ -449,20 +556,139 @@ fn an_audio_drive_out_of_range_is_given_as_typed_and_the_field_shows_the_one_in_
     }
 }
 
+/// The fields of the drive and the output power of 20 m: the path and the value in use.
+const LEVEL_FIELDS: [(&str, i64); 2] = [("tx_levels.20m", DRIVE_DB), ("tx_powers.20m", POWER_PCT)];
+
+/// What such a field says of a text that is no whole number, with the label the page shows for it.
+fn not_whole(page: &mut Page, field: &str) -> String {
+    format!("{} must be a whole number", label_of(page, field))
+}
+
+/// The texts these fields refuse: none, a number that is not whole, and typing that is no number,
+/// which a number field takes and whose value reads as empty.
+const NOT_WHOLE: [&str; 4] = ["", "12.5", "-12.5", "-1e"];
+
+/// With Enter the value in use shows while the focus is still in the field, and leaving it then gives
+/// nothing either.
 // Proves: TC-039-021-N
-// Factor: section=radio, levelMode=manual; a field emptied or without a whole number, from the requirement
+// Factor: section=radio, levelMode=manual, change=notANumber
 #[test]
 fn a_level_field_emptied_or_without_a_whole_number_gives_nothing() {
-    let mut page = levels_opened(LevelMode::Manual);
-    for (field, in_use) in [(drive_field(), DRIVE_DB), (power_field(), POWER_PCT)] {
-        for text in ["", "12.5", "-12.5"] {
-            page.choose(&field, text);
-            page.assert_no_post();
-            assert_field(&mut page, &field, in_use);
+    for (path, in_use) in LEVEL_FIELDS {
+        let field = setting(path);
+        for text in NOT_WHOLE {
+            for is_entered in [true, false] {
+                let mut page = levels_opened(LevelMode::Manual);
+                let reason = not_whole(&mut page, &field);
+                page.fill(&field, text);
+                if is_entered {
+                    page.key(Key::Enter, 0);
+                    assert!(has_focus(&mut page, &field), "Enter leaves it not");
+                    page.assert_no_post();
+                    assert_field(&mut page, &field, in_use);
+                    let shown = page.shown_text(&refusal(path));
+                    assert_eq!(shown, reason, "{path}: {text:?} with Enter");
+                }
+                page.key(Key::Tab, 0);
+                assert!(!has_focus(&mut page, &field), "left");
+                page.assert_no_post();
+                assert_field(&mut page, &field, in_use);
+                let shown = page.shown_text(&refusal(path));
+                assert_eq!(shown, reason, "{path}: {text:?}, entered: {is_entered}");
+            }
         }
-        type_in(&mut page, &field, "12.5");
+    }
+}
+
+/// The page of the radio section, the levels set by hand, where the transmitter twin has given 20 m
+/// no value for the field of this path, which so shows none.
+fn without_level(path: &str) -> Page {
+    let (levels, powers) = match path {
+        "tx_levels.20m" => (ShackValue::TxLevels(Vec::new()), tx_powers(POWER_PCT)),
+        _ => (tx_levels(DRIVE_DB), ShackValue::TxPowers(Vec::new())),
+    };
+    let manual = ShackValue::LevelMode(LevelMode::Manual);
+    let mut page = opened("radio", shack_with(vec![manual, levels, powers]));
+    assert_field_empty(&mut page, &setting(path));
+    page
+}
+
+/// The field shows no value again.
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn a_level_field_that_showed_no_value_refuses_a_text_that_is_no_whole_number() {
+    for (path, _) in LEVEL_FIELDS {
+        let field = setting(path);
+        for text in ["12.5", "-1e"] {
+            for is_entered in [true, false] {
+                let mut page = without_level(path);
+                let reason = not_whole(&mut page, &field);
+                page.fill(&field, text);
+                if is_entered {
+                    page.key(Key::Enter, 0);
+                    assert!(has_focus(&mut page, &field), "Enter leaves it not");
+                    page.assert_no_post();
+                    assert_field_empty(&mut page, &field);
+                    let shown = page.shown_text(&refusal(path));
+                    assert_eq!(shown, reason, "{path}: {text} with Enter");
+                }
+                page.key(Key::Tab, 0);
+                page.assert_no_post();
+                assert_field_empty(&mut page, &field);
+                let shown = page.shown_text(&refusal(path));
+                assert_eq!(shown, reason, "{path}: {text}, entered: {is_entered}");
+            }
+        }
+    }
+}
+
+/// The click leaves the field, which refuses its text then; the next click opens the other tab. Also
+/// where the field showed no value.
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn a_level_field_that_refuses_at_the_click_keeps_the_tab_until_the_next_click() {
+    for (path, _) in LEVEL_FIELDS {
+        for (text, has_value) in [
+            ("", true),
+            ("12.5", true),
+            ("-1e", true),
+            ("12.5", false),
+            ("-1e", false),
+        ] {
+            let mut page = if has_value {
+                levels_opened(LevelMode::Manual)
+            } else {
+                without_level(path)
+            };
+            let what = format!("{path}: {text:?}, it showed a value: {has_value}");
+            let reason = not_whole(&mut page, &setting(path));
+            page.fill(&setting(path), text);
+            page.click(&tab("display"));
+            assert_eq!(tab_shown(&mut page), "radio", "{what}");
+            assert_eq!(page.shown_text(&refusal(path)), reason, "{what}");
+            assert_eq!(result(&mut page), "", "{what}: at the field alone");
+            page.assert_no_post();
+            page.click(&tab("display"));
+            assert_eq!(tab_shown(&mut page), "display", "{what}");
+            page.assert_no_post();
+        }
+    }
+}
+
+/// The refusal came with Enter, so the first click opens the other tab.
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn a_level_field_that_refused_at_enter_holds_back_no_tab() {
+    for (path, _) in LEVEL_FIELDS {
+        let mut page = levels_opened(LevelMode::Manual);
+        type_in(&mut page, &setting(path), "-1e");
+        assert!(!page.shown_text(&refusal(path)).is_empty(), "{path}");
+        page.click(&tab("display"));
+        assert_eq!(tab_shown(&mut page), "display", "{path}");
         page.assert_no_post();
-        assert_field(&mut page, &field, in_use);
     }
 }
 
@@ -682,7 +908,8 @@ fn an_edit_not_saved_brings_the_question_before_leaving() {
 // Factor: section=radio, change=typedNotGiven
 #[test]
 fn a_text_the_field_refused_brings_the_question_until_the_field_shows_its_value() {
-    let mut page = with_numbers();
+    let port = ShackValue::FlexRegisterPort(Some(4994));
+    let mut page = opened("radio", shack_with(vec![port]));
     page.fill(&setting("flex_register_port"), "49x4");
     page.key(Key::Enter, 0);
     page.assert_no_post();

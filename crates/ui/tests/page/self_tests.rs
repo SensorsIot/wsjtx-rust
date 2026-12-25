@@ -1162,6 +1162,9 @@ fn leave_everything(page: &mut Page) {
     // An open overlay, and in it a typed change, by which the browser asks before the page is left.
     page.click(&shack_at("[data-control=\"settings\"]"));
     page.fill(&shack_at("[data-setting=\"callsign\"]"), "HB9X");
+    // The answers to the tabs of Settings held, and a value of a tab changed.
+    page.hold_tabs(true);
+    page.shack(vec![ShackValue::RetainTxPower(true)]);
     // Records, a scripted answer, one that is held, a timer, the clock, the fakes' own settings.
     page.eval(
         "(() => { const f = __wsjtRust; f.answer('choose_band', { hold: true }); \
@@ -1258,6 +1261,7 @@ const LEFT: &[&str] = &[
     "clock",
     "answers",
     "held_answers",
+    "tabs",
     "fakes",
 ];
 
