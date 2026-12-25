@@ -24,6 +24,9 @@ export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
  * ('CL-050-05'). */
 export const REPETITION_LIMIT_TEXT = "Repetition limit reached · not sending";
 
+/** The same once a limit of the Hound has halted it ('CL-050-05'). */
+export const HOUND_LIMIT_TEXT = "Hound limit reached · not sending";
+
 /** WsjtRustUI::FreeSlotMarks, in CSS pixels. */
 export const FREE_SLOT_MARKS = Object.freeze({ BAR_HEIGHT_PX: 8 });
 
@@ -42,8 +45,8 @@ export const EXPORT_FILES = Object.freeze({
 /** WsjtRustUIRequirements::ErrorEntry('CL-037-02'): the entries of the error fields, in the order
  * shown, each with its EntrySeverity and its text; "<…>" stands for what the entry fills in. */
 export const ERROR_ENTRIES = Object.freeze({
-  link_lost: { severity: "error", text: "No link to the shack · reconnecting" },
-  shack_updated: { severity: "warn", text: "Shack updated · reload" },
+  link_lost: { severity: "error", text: "No link to the server · reconnecting" },
+  shack_updated: { severity: "warn", text: "Server updated · reload" },
   emergency_halt: {
     severity: "error",
     text: "Emergency halt · <cause in words> · <what clears it>",
@@ -159,6 +162,19 @@ const WORDS = {
     no_working_frequency:
       "This is no working frequency for this mode. Choose another, or add it in the shack's Settings.",
     outside_radio: "The radio cannot transmit on this frequency. Choose another.",
+  },
+  /** Why a held start began nothing: HeldStartRefused::reason. */
+  held_start_refused: {
+    slice_not_live: "the slice was not live; start again once it is",
+    callsign_or_grid_unusable:
+      "the callsign or the grid locator is missing or does not fit the activity; check both in the shack's Settings",
+    hound_calls_no_cq: "a Hound calls no CQ; double-click the Fox to call it",
+    station_not_callable: "the station cannot be called; choose another",
+    no_qso_exchange: "the QSO exchange is missing or not one of the activity; enter it beside the activity",
+    contest_serial_too_high:
+      "the contest serial is higher than the messages of this activity can carry; choose another activity",
+    callsigns_not_sendable:
+      "the messages of this activity cannot carry these callsigns; choose another station or another activity",
   },
   time_condition: { synchronized: "synchronized", unsynchronized: "not synchronized" },
   audio_condition: {

@@ -245,8 +245,9 @@ Controls:
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
     station's settings and the contests offered, what Auto does, the message to send with its
-    repetitionCount, or that the repetitionLimit is reached, whom the other station works
-    (busyWith), and each QSO of the station logged."
+    repetitionCount, or that the repetitionLimit or a Hound's limit is reached, the start that
+    waits or why it began nothing, whom the other station works (busyWith), and each QSO of the
+    station logged."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---
@@ -1854,8 +1855,8 @@ closing:
     asks nothing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; how long the shack waits before it ends, the
     shack's life says. Closing a BrowserPage, its tab, its window or the browser is none and ends
-    nothing. Where he stops it the operator reads the shack as the server: his word in the texts
-    shown to him, no second term."
+    nothing. The texts shown to the operator call the program the server at its stop, link,
+    answers, build and start: his word, no second term."
   not: [EmergencyHalt, HaltQSO]
   source: "WSJT-X, which ends when its main window is closed; ours does not, and asks to confirm"
 

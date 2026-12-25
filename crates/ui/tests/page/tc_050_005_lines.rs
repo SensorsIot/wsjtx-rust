@@ -2,8 +2,8 @@
 //! the TestFake of the page's clock.
 
 use crate::prelude::*;
-use wsjt_rust_manualselector::WaitingStart;
-use wsjt_rust_qso::RepetitionCount;
+use wsjt_rust_manualselector::{HeldStartRefused, WaitingStart};
+use wsjt_rust_qso::{RepetitionCount, StartRefusal};
 use wsjt_rust_shacklog::{LogQSO, QSOKept};
 
 const MESSAGE: &str = "K1ABC HB9BLA -12";
@@ -99,7 +99,7 @@ fn with_auto_on_the_message_to_send_stands_alone() {
     assert_lines(&mut page, "K1ABC HB9BLA -12 · 3 of 6", "");
 }
 
-/// No QSO, and a QSO whose sending a Hound's limit has halted.
+/// No QSO, and a message to send that is gone without a limit.
 // Proves: TC-050-005-P
 // Factor: messagePlace=absent
 #[test]
@@ -107,11 +107,28 @@ fn without_a_message_to_send_its_place_is_empty() {
     let mut page = open_base();
     assert_lines(&mut page, "", "");
     let mut page = open(in_qso());
-    let halted = vec![
+    let gone = vec![
         StationValue::MessageToSend(None),
         StationValue::RepetitionCount(None),
     ];
+    give(&mut page, gone);
+    assert_lines(&mut page, "", "");
+}
+
+/// The line goes with the limit.
+// Proves: TC-050-005-P
+// Factor: messagePlace=houndLimitReached
+#[test]
+fn a_limit_of_the_hound_reached_shows_in_the_place_of_the_message() {
+    let mut page = open(in_qso());
+    let halted = vec![
+        StationValue::MessageToSend(None),
+        StationValue::RepetitionCount(None),
+        StationValue::HoundLimitReached(true),
+    ];
     give(&mut page, halted);
+    assert_lines(&mut page, "Hound limit reached · not sending", "");
+    give(&mut page, vec![StationValue::HoundLimitReached(false)]);
     assert_lines(&mut page, "", "");
 }
 
@@ -225,6 +242,72 @@ fn a_call_that_waits_shows_its_callsign() {
     assert_eq!(
         shown_line(&mut page, "after_this_qso"),
         "After this QSO: call DL1XYZ"
+    );
+}
+
+/// Every reason a start began nothing for, with its literal.
+const REASONS: [(StartRefusal, &str); 7] = [
+    (StartRefusal::SliceNotLive, "slice_not_live"),
+    (
+        StartRefusal::CallsignOrGridUnusable,
+        "callsign_or_grid_unusable",
+    ),
+    (StartRefusal::HoundCallsNoCq, "hound_calls_no_cq"),
+    (StartRefusal::StationNotCallable, "station_not_callable"),
+    (StartRefusal::NoQsoExchange, "no_qso_exchange"),
+    (
+        StartRefusal::ContestSerialTooHigh,
+        "contest_serial_too_high",
+    ),
+    (StartRefusal::CallsignsNotSendable, "callsigns_not_sendable"),
+];
+
+fn held_refused(other_callsign: Option<&str>, reason: StartRefusal) -> StationValue {
+    StationValue::HeldStartRefused(Some(HeldStartRefused {
+        other_callsign: other_callsign.map(String::from),
+        reason,
+    }))
+}
+
+/// It takes the place of the start that waited, each reason in words of its own, and goes once the
+/// manual selector stops giving it.
+// Proves: TC-050-005-P
+// Factor: waiting=heldCallRefused
+#[test]
+fn a_held_call_refused_shows_its_callsign_and_the_reason_in_words() {
+    let waits = StationValue::WaitingStart(Some(WaitingStart {
+        other_callsign: Some("DL1XYZ".into()),
+    }));
+    let mut page = open(with_station(station_base(A), waits));
+    give(&mut page, vec![StationValue::WaitingStart(None)]);
+    assert_eq!(shown_line(&mut page, "after_this_qso"), "");
+    let mut all = Vec::new();
+    for (reason, literal) in REASONS {
+        give(&mut page, vec![held_refused(Some("DL1XYZ"), reason)]);
+        let shown = shown_line(&mut page, "after_this_qso");
+        let words = shown
+            .strip_prefix("Not started: call DL1XYZ · ")
+            .unwrap_or_else(|| panic!("{literal}: {shown}"))
+            .to_owned();
+        assert!(words.contains(' '), "{literal} in words: {words}");
+        assert!(!words.contains(literal), "{literal} in words: {words}");
+        assert!(!all.contains(&words), "its own words: {words}");
+        all.push(words);
+    }
+    give(&mut page, vec![StationValue::HeldStartRefused(None)]);
+    assert_eq!(shown_line(&mut page, "after_this_qso"), "");
+}
+
+// Proves: TC-050-005-P
+// Factor: waiting=heldCQRefused
+#[test]
+fn a_held_cq_refused_shows_not_started_cq_and_the_reason_in_words() {
+    let refused = held_refused(None, StartRefusal::SliceNotLive);
+    let mut page = open(with_station(station_base(A), refused));
+    let words = in_words(&mut page, "held_start_refused", "slice_not_live");
+    assert_eq!(
+        shown_line(&mut page, "after_this_qso"),
+        format!("Not started: CQ · {words}")
     );
 }
 

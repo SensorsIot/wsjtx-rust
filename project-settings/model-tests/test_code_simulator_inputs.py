@@ -20,7 +20,9 @@ import yaml
 import checkout
 
 ROOT = checkout.ROOT
-SUITES = {"shack-simulator": "wsjt-rust-shack", "hamlib-simulator": "wsjt-rust-hamlib"}
+# {suite: (the crate, the test targets its run builds beside those it names)}.
+SUITES = {"shack-simulator": ("wsjt-rust-shack", ()), "install-simulator": ("wsjt-rust-shack", ("installed_program",)),
+          "hamlib-simulator": ("wsjt-rust-hamlib", ())}
 # The prefixes of an entry this test can judge; the others name tools and what the tests read.
 JUDGED = ("crates/", "docs/", "Cargo.")
 
@@ -149,11 +151,16 @@ class SimulatorInputs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         known = packages()
+        rows = {suite: yaml.safe_load((ROOT / "project-settings/suites" / f"{suite}.yaml").read_text(encoding="utf-8"))[0]
+                for suite in SUITES}
         cls.judged = {}
-        for suite, crate in SUITES.items():
-            text = (ROOT / "project-settings/suites" / f"{suite}.yaml").read_text(encoding="utf-8")
-            row = yaml.safe_load(text)[0]
-            cls.judged[suite] = (row, inputs(crate, named_targets(row["run"]), known), with_ignored(known[crate]))
+        for suite, (crate, built_too) in SUITES.items():
+            named = named_targets(rows[suite]["run"])
+            # A target with an ignored test is run by one of the suites of its crate.
+            elsewhere = {name for other, (of, _) in SUITES.items() if of == crate and other != suite
+                         for name in named_targets(rows[other]["run"])}
+            cls.judged[suite] = (rows[suite], inputs(crate, named | set(built_too), known),
+                                 with_ignored(known[crate]) - (elsewhere - named))
 
     def each(self):
         for row, built, ignored in self.judged.values():
