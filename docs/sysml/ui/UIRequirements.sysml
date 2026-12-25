@@ -296,7 +296,7 @@ package WsjtRustUIRequirements {
              each offer is disabled by its own outsideRadio alone, its help 'The radio cannot
              transmit on <the entry as it shows>' (CL-010-16). Each change of either enables or
              disables them anew. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-017-001'> 'Help, notices and what the radio cannot do' {
@@ -599,7 +599,7 @@ package WsjtRustUIRequirements {
                 + "single click gives nothing; here a double-click waits for the QSO's end and "
                 + "every click gives the DX call, the rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-037-004'> 'A row\'s actions' {
