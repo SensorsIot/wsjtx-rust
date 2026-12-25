@@ -1,7 +1,8 @@
 """project-settings/tools/pskr_simulator.py, the PSK Reporter simulator around a suite's tests: COMMAND
 runs only once the simulator answers, the lines `TESTER:` on both of its streams are done, a stopped
-simulator starts again for the next test, a simulator or a port at fault gives 77 with the reason, a
-test that fails stays a FAIL, and the simulator is gone and its port closed at every end.
+simulator starts again for the next test, also after a stop without an answer, a simulator or a port at
+fault gives 77 with the reason, a test that fails stays a FAIL, the reason of an inconclusive test stands
+last, and the simulator is gone and its port closed at every end.
 
 A Python script stands in for the simulator's MCP server on a free port of 127.0.0.1, and Python
 scripts are the test programs; all of them stand in a temporary folder. Each of these processes holds
@@ -41,7 +42,8 @@ HANG = 40       # seconds after which a run of the tool counts as hung; no test 
 #   load: mute | exit                 no answer to `initialize`, or it ends at once
 #   start: {N: how}                   the Nth pskr_start: refused | mute | closed (the port stays
 #                                     closed) | wrong (another answer on the port) | late (opens 1 s after)
-#   CALL: refused | mute | dies       for pskr_spot and pskr_stop; pskr_stop also: late
+#   CALL: refused | mute | dies       for pskr_spot and pskr_stop; pskr_stop also: late, and
+#                                     silent (the port closes, no answer comes)
 #   linger, chatty: true              it stays after its input is closed; it writes much beside its answers
 SERVER = '''import json, os, socket, sys, threading, time
 here = os.path.dirname(os.path.abspath(__file__))
@@ -108,6 +110,8 @@ def call(name, values):
         if port:
             ending, port = port, None
             threading.Timer(1, ending.close).start() if how == "late" else ending.close()
+        if how == "silent":
+            return None
     else:
         raise ValueError(f"no tool {name}")
     return "done"
@@ -338,6 +342,10 @@ class Tool(unittest.TestCase):
         names = [name for name, _ in self.calls()]
         return names[:-1] if names[-1:] == ["pskr_stop"] else names
 
+    def own_lines(self, err):
+        """What the tool itself says on its error stream, without the lines it passes on."""
+        return "\n".join(line for line in err.splitlines() if line.startswith("pskr_simulator: "))
+
     def ran(self):
         return (self.here / "ran").exists()
 
@@ -467,13 +475,56 @@ class Steps(Tool):
             body = f"begin()\nsay('TESTER: {step}')\nuntil('the call', lambda: calls({step!r}))\nsys.exit(77)"
             r = self.run_tool(self.config({step: how}), self.program(body), limits={"CALL_SECONDS": 2})
             self.assertEqual(r.returncode, INCONCLUSIVE, r.err)
-            self.assertIn(step, r.err)
+            self.assertIn(step, self.own_lines(r.err))
             if how == "refused":
                 self.assertIn(REASON, r.err)
             self.assert_ended()
 
-        self.rows((("pskr_spot", "refused"), ("pskr_spot", "mute"), ("pskr_spot", "dies"), ("pskr_stop", "refused")),
-                  check)
+        self.rows((("pskr_spot", "refused"), ("pskr_spot", "mute"), ("pskr_spot", "dies"),
+                   ("pskr_stop", "refused"), ("pskr_stop", "mute"), ("pskr_stop", "dies")), check)
+
+    def test_a_stop_without_an_answer_ends_the_server_and_the_next_test_finds_a_new_one(self):
+        # The server stays after its input is closed and is the child of a launcher, so it is gone only
+        # when the tool has ended both.
+        servers = '''
+def servers():
+    names = [n for n in os.listdir(here) if n.startswith(("alive-server", "alive-launcher"))]
+    for name in names:
+        try:
+            os.remove(os.path.join(here, name))
+        except OSError:
+            pass
+    return sum(os.path.exists(os.path.join(here, name)) for name in names)
+
+begin()
+until("only the new server and its launcher", lambda: servers() == 2)
+spots()
+say("TESTER: spot seen")
+'''
+
+        def check(self, how, rc):
+            first = self.program("begin()\nstop()\n", "first.py")
+            second = self.program(servers + f"sys.exit({rc})\n", "second.py")
+            both = self.program(f"sys.exit(program({first[1]!r}) or program({second[1]!r}))\n")
+            r = self.run_tool(self.config({"pskr_stop": how, "linger": True}, script="launcher.py"), both,
+                              limits={"CALL_SECONDS": 2, "END_SECONDS": 0.5})
+            self.assertEqual(r.returncode, rc, r.err)
+            self.assertEqual(self.steps(), ["pskr_start", "pskr_stop", "pskr_start", "pskr_spot"])
+            self.assertEqual([v for n, v in self.calls() if n == "pskr_start"], [{"port": self.port}] * 2)
+            self.assertRegex(self.own_lines(r.err),
+                             "pskr_stop" if how == "dies" else "pskr_stop.*no answer|no answer.*pskr_stop")
+            self.assert_ended()
+
+        self.rows((("mute", 0), ("mute", 101), ("silent", 0), ("dies", 0)), check)
+
+    def test_a_simulator_that_refuses_the_stop_goes_on_running(self):
+        body = ("begin()\nsay('TESTER: pskr_stop')\nuntil('the stop', lambda: calls('pskr_stop'))\n"
+                "say('TESTER: pskr_start')\nspots()\nsay('TESTER: spot seen')\nsys.exit(0 if answers() else 5)\n")
+        r = self.run_tool(self.config({"pskr_stop": "refused"}), self.program(body))
+        self.assertEqual(r.returncode, 0, r.err)
+        self.assertEqual(self.steps(), ["pskr_start", "pskr_stop", "pskr_spot"])
+        self.assertIn(REASON, self.own_lines(r.err))
+        self.assert_ended()
 
 
 class ExitCode(Tool):
@@ -485,6 +536,22 @@ class ExitCode(Tool):
             self.assert_ended()
 
         self.rows(((0,), (101,), (INCONCLUSIVE,)), check)
+
+    def test_the_reason_of_an_inconclusive_test_stands_last_on_the_error_stream(self):
+        def check(self, stream, rc):
+            body = (f"begin()\nsay('test it ... INCONCLUSIVE: no spot came', sys.{stream})\n"
+                    f"say('more')\nsys.exit({rc})\n")
+            # chatty: the server still writes its log when the tool ends the simulator.
+            r = self.run_tool(self.config({"chatty": True}), self.program(body))
+            self.assertEqual(r.returncode, rc, r.err[-2000:])
+            reason = "pskr_simulator: INCONCLUSIVE: no spot came"
+            if rc == INCONCLUSIVE:
+                self.assertEqual(r.err.splitlines()[-1], reason)
+            else:
+                self.assertNotIn("INCONCLUSIVE", self.own_lines(r.err))
+            self.assert_ended()
+
+        self.rows((("stdout", INCONCLUSIVE), ("stderr", INCONCLUSIVE), ("stderr", 0), ("stderr", 101)), check)
 
     def test_the_output_of_the_tests_is_passed_on_also_what_is_no_text(self):
         body = ("sys.stdout.buffer.write(b'\\xff\\xfe no text\\n')\nsay('test result: ok', sys.stdout)\n"
@@ -516,15 +583,18 @@ class ExitCode(Tool):
         self.assertFalse(self.ran())
 
     def test_a_simulator_that_cannot_be_started_again_is_inconclusive_and_ends_the_command_with_its_tests(self):
-        def check(self, how):
+        def check(self, how, stop):
             test = self.program("begin()\nstop()\nsay('TESTER: pskr_start')\nwaits_for('never')\n", "test.py")
-            r = self.run_tool(self.config({"start": {"2": how}}), self.program(f"sys.exit(program({test[1]!r}))"),
-                              limits={"PORT_SECONDS": 1})
+            r = self.run_tool(self.config({"start": {"2": how}, "pskr_stop": stop}),
+                              self.program(f"sys.exit(program({test[1]!r}))"),
+                              limits={"PORT_SECONDS": 1, "CALL_SECONDS": 2})
             self.assertEqual(r.returncode, INCONCLUSIVE, r.err)
             self.assertRegex(r.err, r"INCONCLUSIVE: \S")
+            self.assertEqual(self.steps().count("pskr_start"), 2)
             self.assert_ended()
 
-        self.rows((("refused",), ("closed",)), check)
+        # mute: the second start is the first of a new server
+        self.rows((("refused", None), ("closed", None), ("refused", "mute")), check)
 
     def test_a_port_another_process_holds_is_inconclusive_and_that_process_is_left_alone(self):
         def check(self, speaks):
