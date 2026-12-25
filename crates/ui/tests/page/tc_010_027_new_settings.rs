@@ -980,8 +980,8 @@ fn alert_sound() -> String {
     setting("operator_alert_sound")
 }
 
-/// The edits in the editor that are not saved: of an own strategy, which the new settings no longer
-/// have, of a built-in, which they have too, and a copy.
+/// The edits in the editor that are not saved: of an own strategy, which the new settings lack, of a
+/// built-in, which they have too, and a copy.
 const EDITS: [(&str, Change); 3] = [
     ("an own strategy", rename_own_strategy),
     ("a built-in", |page| {
@@ -1133,7 +1133,7 @@ fn a_tx_power_typed_is_not_given_when_its_station_goes_with_the_question() {
     assert_dropped_and_created(&mut page);
 }
 
-/// The window stays, or closes since the new settings no longer have its place.
+/// The window stays, or closes since the new settings lack its place.
 // Proves: TC-010-027-N
 // Factor: course=settingsTypedBefore; in a detached window, from the requirement
 #[test]

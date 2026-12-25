@@ -6,7 +6,7 @@ use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, AudioDirection, AudioEndpointEntry,
     AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader, Continent, CountryFileSource,
     CountryFileStatus, DecodeDepth, DisplaySettings, OperatingMode, OperatingStrategy,
-    RunDirectory, SplitOperation, UDPMessage, UDPTarget, WorkingFrequency,
+    RunDirectory, SettingsQuestion, SplitOperation, UDPMessage, UDPTarget, WorkingFrequency,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_ui::{MostWantedListDate, ShackValue};
@@ -310,6 +310,11 @@ pub fn opening_values() -> Vec<(&'static str, ShackValue)> {
         ("station_ui_places", V::StationUIPlaces(Vec::new())),
         ("station_ui_shown", V::StationUIShown(None)),
         ("run_directory", V::RunDirectory(directory)),
+        (
+            "settings_question",
+            V::SettingsQuestion(SettingsQuestion::None),
+        ),
+        ("question_directory", V::QuestionDirectory(None)),
         (
             "display_settings",
             V::DisplaySettings(first_display_settings()),
