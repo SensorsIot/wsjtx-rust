@@ -122,7 +122,6 @@ package WsjtRustRadioController {
         }
         attribute linkTimes : LinkTimes;
         attribute radioModeLimits : RadioModeLimits;
-        attribute radioLinkLog : RadioLinkLog;
         bind sliceTwins.split = settingsPort.split;
         bind sliceTwins.workingFrequencies = settingsPort.workingFrequencies;
         bind sliceTwins.stationRecords = settingsPort.stationRecords;
@@ -819,8 +818,7 @@ package WsjtRustRadioController {
 
     attribute def LinkTimes {
         doc /* The times of the radio link: the poll, the bound of an attempt, and the waits
-               between attempts; and failedReadings, the number of failed readings in a row that
-               ends the link of a radio through CAT ('CL-008-06'). */
+               between attempts. */
         attribute pollMs : Integer = 500 {
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: a poll of the radio every 500 ms "
@@ -830,13 +828,6 @@ package WsjtRustRadioController {
         attribute connectMaxMs : Integer = 5000;
         attribute firstRetrySeconds : Integer = 1;
         attribute maxRetrySeconds : Integer = 8;
-        attribute failedReadings : Integer = 3;
-    }
-
-    attribute def RadioLinkLog {
-        doc /* The file of the radio link log and its size ('CL-008-21'). */
-        attribute fileName : String = "radio-link.log";
-        attribute rotateBytes : Integer = 4194304;
     }
 
     attribute def KeyingLimits {
@@ -953,6 +944,15 @@ package WsjtRustRadioController {
         attribute serialPorts : SerialPortEntry[0..*] ordered {
             doc /* The serial ports of the shack's PC as the last reading for a search or an
                    attempt gave them ('CL-044-22'); empty while they could not be read. */
+        }
+        attribute failedReadings : Integer = 3 {
+            doc /* The number of failed readings in a row that ends the link of a radio through CAT
+                   ('CL-008-06'). */
+        }
+        attribute radioLinkLog {
+            doc /* The file of the radio link log and its size ('CL-008-21'). */
+            attribute fileName : String = "radio-link.log";
+            attribute rotateBytes : Integer = 4194304;
         }
     }
 

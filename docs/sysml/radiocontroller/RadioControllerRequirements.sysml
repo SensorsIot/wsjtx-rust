@@ -429,6 +429,7 @@ package WsjtRustRadioControllerRequirements {
 
     verification <'TC-044-012'> 'A value changed only where it differs, by its readback' {
         subject radioController : WsjtRustRadioController::RadioController;
+        in ref link : WsjtRustRadioController::CatLink;
         @CaseLevel { level = 1; }
         enum def ChangedValue {
             enum dialFrequency; enum outputPower;
@@ -485,7 +486,7 @@ package WsjtRustRadioControllerRequirements {
                        and the setting is confirmed on the same link. */
             }
             enum unansweredThreeTimes {
-                doc /* The readback gets no answer three times in a row (linkTimes::failedReadings):
+                doc /* The readback gets no answer three times in a row (CatLink::failedReadings):
                        the value is set once, the link goes missing, and no fault begins. */
             }
         }
@@ -507,7 +508,7 @@ package WsjtRustRadioControllerRequirements {
         in readback : Readback default Readback::showsDesired {
             ref :> radioController.sliceTwins.actualDialFrequency;
             ref :> radioController.transmitterTwin.actualPowerPct;
-            ref :> radioController.linkTimes; ref :> radioController.life; }
+            ref :> link.failedReadings; ref :> radioController.life; }
         objective { verify 'CL-044-09'; }
     }
 
@@ -787,7 +788,7 @@ package WsjtRustRadioControllerRequirements {
             }
             enum lastFailedReadingWhileKeyWaits {
                 doc /* As pollUnansweredWhileKeyWaits, but the reading fills the row
-                       (linkTimes::failedReadings, 'CL-008-06'): no key and no release go out, the
+                       (CatLink::failedReadings, 'CL-008-06'): no key and no release go out, the
                        link goes missing, and no fault begins. */
             }
         }
@@ -2736,10 +2737,10 @@ package WsjtRustRadioControllerRequirements {
              - a reading of a poll (CL-008-04), those of the first poll of a new link and its first
              reading of whether the radio transmits too, that ends with rejected, timeout or
              protocol, and a reading of a setting back that ends with timeout or protocol: only the
-             linkTimes::failedReadings-th of these in a row ends it, as said below. A setting back
-             is here every setting by CL-044-09 but the shift before a key: also that of a new
-             desired value (CL-044-10), that of a Tune check (step 4 of CL-009-11) and that of a
-             shifted dial after the release (CL-008-13);
+             failedReadings-th of these in a row ends it, as said below. A setting back is here
+             every setting by CL-044-09 but the shift before a key: also that of a new desired
+             value (CL-044-10), that of a Tune check (step 4 of CL-009-11) and that of a shifted
+             dial after the release (CL-008-13);
              - every other failure of a change (CL-044-09: a setting back, the shift before a key of
              CL-008-13), and a failure of a key and a release (CL-008-09): rejected and
              readbackMismatch leave the link as it is; every other one ends it, also a refused
@@ -2844,7 +2845,7 @@ package WsjtRustRadioControllerRequirements {
             ref :> radioController.life; ref :> radioController.retryAfterMs; }
         in failedReadings : FailedReadings default FailedReadings::one {
             doc /* The readings of the poll that fail in a row, each as ending says. */
-            ref :> radioController.linkTimes; ref :> radioController.life; }
+            ref :> link.failedReadings; ref :> radioController.life; }
         objective { verify 'CL-008-06'; }
     }
 
@@ -2887,18 +2888,18 @@ package WsjtRustRadioControllerRequirements {
     }
 
     requirement <'CL-008-21'> 'The radio link log' {
-        subject radioController : WsjtRustRadioController::RadioController;
+        subject link : WsjtRustRadioController::CatLink;
         @ImplementedIn {
             module = "crates/radiocontroller/src/link/cat.rs; "
                 + "crates/shack/src/operating_system.rs";
         }
-        doc /* Until the shack has ended, the radio controller MUST write to the radio link log
-             (RadioLinkLog) one line for each CAT exchange with the radio that fails, when it has
-             failed: the PC clock's time of day as the shack time gives it (timeOfDayMs,
-             sliceTwinTimePort); what was asked: the opening of a serial port with its name and
-             rate, the reading of a value, the setting of one and to what, a key, a release or a
-             close; and how it ended: rejected, timeout, protocol or a serial port that failed
-             (CL-008-06).
+        doc /* Until the shack has ended, the cat connection MUST have one line in the radio link
+             log (radioLinkLog) for each CAT exchange with the radio that fails, which the radio
+             controller writes when it has failed: the PC clock's time of day as the shack time
+             gives it (timeOfDayMs, sliceTwinTimePort); what was asked: the opening of a serial
+             port with its name and rate, the reading of a value, the setting of one and to what, a
+             key, a release or a close; and how it ended: rejected, timeout, protocol or a serial
+             port that failed (CL-008-06).
              This holds for every exchange of CL-008-06, also for those of an attempt, of the
              search, of a meter reading and before a close. An exchange that is answered,
              unavailable or cancelled has no line; a serial port that fails under an exchange in
@@ -2915,7 +2916,8 @@ package WsjtRustRadioControllerRequirements {
     }
 
     verification <'TC-009-020'> 'The failed exchanges with the radio logged' {
-        subject radioController : WsjtRustRadioController::RadioController;
+        subject link : WsjtRustRadioController::CatLink;
+        in ref radioController : WsjtRustRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def LoggedEnd {
             enum timeout; enum rejected; enum protocol; enum portFailed;
@@ -2924,11 +2926,10 @@ package WsjtRustRadioControllerRequirements {
             enum cancelled { doc /* No line is written. */ }
         }
         in exchangeEnd : LoggedEnd default LoggedEnd::timeout {
-            ref :> radioController.catPort; ref :> radioController.life;
+            ref :> link.radio; ref :> radioController.life;
             ref :> radioController.sliceTwins.sliceTwinTimePort.timeOfDayMs; }
-        in rotate : Boolean default false { ref :> radioController.radioLinkLog.rotateBytes; }
-        in lineNotWritten : Boolean default false {
-            ref :> radioController.radioLinkLog.fileName; }
+        in rotate : Boolean default false { ref :> link.radioLinkLog.rotateBytes; }
+        in lineNotWritten : Boolean default false { ref :> link.radioLinkLog.fileName; }
         objective { verify 'CL-008-21'; }
     }
 

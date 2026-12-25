@@ -183,8 +183,7 @@ package WsjtRustNeeds {
         require WsjtRustRadioControllerRequirements::'CL-013-01' { in :>> link = environment.cat; }
         require WsjtRustRadioControllerRequirements::'CL-013-09' { in :>> link = environment.cat; }
         require WsjtRustRadioControllerRequirements::'CL-008-06' { in :>> link = environment.cat; }
-        require WsjtRustRadioControllerRequirements::'CL-008-21' {
-            in :>> radioController = environment.shack.radioController; }
+        require WsjtRustRadioControllerRequirements::'CL-008-21' { in :>> link = environment.cat; }
         require WsjtRustRadioControllerRequirements::'CL-044-24' { in :>> link = environment.cat; }
         require WsjtRustUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
         require WsjtRustSettingsRequirements::'CL-044-07' {
