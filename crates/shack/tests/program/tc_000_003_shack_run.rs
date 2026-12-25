@@ -16,8 +16,8 @@ use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread};
 use wsjt_rust_ui::{ShackAct, ShackValue, ShackValueName, StationAct, StationChosen};
 
 use crate::common::program::{
-    is_key, log_file, taken, RadioSetup, Start, TestProgram, CALLSIGN, DIAL_20M_FT4, DIAL_20M_FT8,
-    DIAL_40M_FT4, DIAL_40M_FT8, LETTERS, OTHER, PERIOD_MS, STEP_MS,
+    is_key, log_file, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, DIAL_20M_FT4,
+    DIAL_20M_FT8, DIAL_40M_FT4, DIAL_40M_FT8, LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::TestFolder;
 
@@ -319,7 +319,7 @@ fn changed_radio_settings_take_every_slice_and_bring_the_stations_back_by_themse
 // Proves: TC-000-003-N
 // Factor: secondProgramStart=true
 #[test]
-fn a_second_start_ends_at_once_and_the_running_shack_goes_on() {
+fn a_second_start_opens_the_page_and_ends_and_the_running_shack_goes_on() {
     let folder = TestFolder::new();
     let mut start = Start::in_folder(&folder, RadioSetup::Flex(2));
     let running = TestProgram::start_active(&start);
@@ -329,6 +329,11 @@ fn a_second_start_ends_at_once_and_the_running_shack_goes_on() {
     second.run_until("the second start ended", |p| p.life() == ShackLife::Ended);
     assert_eq!(second.start_refusal(), Some(ShackStartRefusal::OtherShack));
     assert_eq!(second.stations(), [], "it starts no station");
+    let origin = running.program().origin().expect("the origin");
+    let opened = second
+        .record
+        .first(|h| matches!(h, Happened::AppWindow(page) if *page == origin));
+    assert!(opened.is_some(), "the page: {:?}", second.record.all());
     drop(second);
     assert_eq!(running.life(), ShackLife::InService);
     set_to_work(&running, B, ON_40M_FT4);
