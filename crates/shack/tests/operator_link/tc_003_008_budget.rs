@@ -5,10 +5,8 @@
 //! and takes at least as much real time. The thin link itself takes real time, as a link does.
 //! Each page answers pings by itself, as the BrowserPage's browser does.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_shack::thin_link_budget::{
@@ -22,7 +20,7 @@ use crate::common::json::Json;
 use crate::common::link::{spectrum, TestLink};
 use crate::common::uis::{ranked_list, ranked_message, thin_row};
 use crate::common::web::{self, Arrived, Socket};
-use crate::common::{HANGS, T0};
+use crate::common::T0;
 
 /// One step of the band, in ms of the clock.
 const STEP_MS: i64 = 250;
@@ -144,12 +142,16 @@ fn two_idle_pages_at_off_stay_within_idle_bytes_per_second() {
     );
 }
 
-/// On the thin link under the busy band, a value changed is shown within statusShownMs: the clock
-/// goes on with the real time.
+/// On the thin link under the busy band, a value changed is shown within statusShownMs: the time on
+/// the clock until the link has sent it to both pages, and the time the thin link takes for all it
+/// was given from the change on. Both are counted, not measured, so that the pace of the PC is no
+/// part of them.
 // Proves: TC-003-008-P
 // Factor: valueChanged=true
 #[test]
 fn a_value_changed_is_shown_within_status_shown_ms() {
+    /// How far the clock goes on between two looks.
+    const LOOK_MS: i64 = 50;
     let link = TestLink::start();
     let pages = two_pages(&link);
     for page in &pages {
@@ -159,31 +161,27 @@ fn a_value_changed_is_shown_within_status_shown_ms() {
     for page in &pages {
         page.messages_settled();
     }
-    // From here the clock goes with the real time.
-    let (clock, from) = (link.clock.clone(), link.clock.now());
-    let running = Arc::new(AtomicBool::new(true));
-    let runs = running.clone();
-    let start = Instant::now();
-    thread::spawn(move || {
-        while runs.load(Ordering::SeqCst) {
-            clock.step_to(from + start.elapsed().as_millis() as i64);
-            thread::sleep(Duration::from_millis(5));
-        }
-    });
+    let from = link.clock.now();
+    let sent_before = link.traffic.0.lock().expect("the lines").len();
     link.uis.value(A, StationValue::AutoOn(true));
-    for page in &pages {
-        loop {
-            match page.next() {
-                Arrived::Text(text) if text.contains("auto_on") => break,
-                Arrived::Ended | Arrived::Close(_) => panic!("the page's socket ended"),
-                _ => assert!(start.elapsed() < HANGS),
-            }
+    let is_it = |arrived: &Arrived| matches!(arrived, Arrived::Text(t) if t.contains("auto_on"));
+    let mut waiting: Vec<&Socket> = pages.iter().collect();
+    loop {
+        waiting.retain(|page| !page.arrived_settled().iter().any(is_it));
+        if waiting.is_empty() {
+            break;
         }
+        let waited = link.clock.now() - from;
+        assert!(waited <= STATUS_SHOWN_MS, "not sent after {waited} ms");
+        link.clock.step(LOOK_MS);
     }
-    let took = start.elapsed();
-    running.store(false, Ordering::SeqCst);
+    let waited = link.clock.now() - from;
+    let lines = link.traffic.0.lock().expect("the lines");
+    let bytes: usize = lines[sent_before..].iter().map(|line| line.bytes).sum();
+    assert!(bytes > 0, "the link byte log has the value");
+    let carried = bytes as i64 * 8 * 1000 / BITS_PER_SECOND + ROUND_TRIP_MS / 2;
     assert!(
-        took <= Duration::from_millis(STATUS_SHOWN_MS as u64),
-        "{took:?}"
+        waited + carried <= STATUS_SHOWN_MS,
+        "sent after {waited} ms, and {bytes} bytes carried in {carried} ms"
     );
 }

@@ -1,6 +1,6 @@
 //! The PC's Edge without a window, worked over its DevTools protocol: one Edge for all tests of the
-//! test process, and for each test a browser context of its own, reached by a WebSocket client of
-//! RFC 6455 written here, since the crate has no client of its own.
+//! test process, and for each test a browser context that no other test uses at the same time, reached
+//! by a WebSocket client of RFC 6455 written here, since the crate has no client of its own.
 //!
 //! The browser is found at WSJT_RUST_BROWSER, else where Edge stands on Windows. The first test that
 //! needs it starts it. It keeps its profile in a folder of the test process, and its temporary files
@@ -14,6 +14,8 @@
 //! that is removed; where no turn is left an idle context is closed for it. Where Edge ends
 //! unexpectedly, or leaves a command or the opening of its socket without an answer until the time
 //! limit, the tests that use it fail, its idle contexts go with it, and the next test starts a new Edge.
+//! Where a tab's render process ends, its test fails at once; only while the context is still being
+//! made is all made once more, and an idle context whose tab ended goes and fails no test.
 //!
 //! Each wait ends on the condition it waits for; its limit is a last resort. A failure that is not
 //! the page's begins with HELPER.
@@ -47,7 +49,7 @@ use windows_sys::Win32::System::JobObjects::{
 use windows_sys::Win32::System::Threading::{
     GetProcessTimes, OpenProcess, OpenThread, ResumeThread, SuspendThread, TerminateProcess,
     WaitForSingleObject, CREATE_SUSPENDED, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    THREAD_SUSPEND_RESUME,
+    PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
 };
 use wsjt_rust_settings::Json;
 
@@ -808,6 +810,8 @@ pub struct Browser {
     pub limit: Duration,
     /// The events of the tab that no wait has taken, oldest first.
     pub events: Vec<Json>,
+    /// How the tab ended, once the browser has told it: no wait for the tab goes on from then.
+    tab_gone: Option<String>,
     /// Whether the last command got no answer within its limit.
     unanswered: bool,
     /// The size of the tab at its opening, in CSS pixels.
@@ -835,21 +839,72 @@ impl Drop for Browser {
         let what = "the removal of the test's context";
         if let Err(failure) = self.send(what, "Target.disposeBrowserContext", context, None) {
             // An Edge that is gone has no context left.
-            if !tried && (failure.timed_out || !self.edge.gone()) {
+            if !tried && (failure.cause == Cause::TimedOut || !self.edge.gone()) {
                 report(Err(failure.message));
             }
         }
     }
 }
 
+/// A moment while a context is made, at which a self-test can do harm.
+pub enum Making<'a> {
+    /// The context has no tab yet.
+    Context(&'a Edge),
+    /// Its tab is attached and has had no command yet.
+    Tab(&'a mut Browser),
+}
+
+/// How a self-test ends the render process of a tab.
+#[derive(Debug, Clone, Copy)]
+pub enum TabEnd {
+    /// It crashes.
+    Crash,
+    /// Windows ends it with the exit code 0: the browser tells no crash and detaches the tab.
+    Exit,
+}
+
 /// Why the browser gave no result.
 pub struct Failure {
     pub message: String,
+    cause: Cause,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Cause {
     /// Edge may hang: `Edge::gone` cannot be asked, since the port of one that hangs refuses too once
     /// its queue is full.
-    timed_out: bool,
+    TimedOut,
+    /// The tab's render process has ended, while Edge may run on.
+    TabGone,
     /// The page the command was for went before its answer, as at a load.
-    page_left: bool,
+    PageLeft,
+    Other,
+}
+
+impl Cause {
+    fn of(error: &io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::TimedOut => Cause::TimedOut,
+            _ => Cause::Other,
+        }
+    }
+}
+
+/// What this message of the browser tells of the end of the tab, after which the tab answers no
+/// command and gives no event.
+fn end_of_tab(message: &Json) -> Option<String> {
+    let method = member(message, "method")?;
+    if *method == string("Inspector.targetCrashed") {
+        return Some("the tab's render process has crashed".into());
+    }
+    if *method != string("Inspector.detached") {
+        return None;
+    }
+    let reason = member(message, "params").and_then(|params| member(params, "reason"));
+    Some(match reason {
+        Some(Json::String(reason)) => format!("the tab is detached: {reason}"),
+        _ => "the tab is detached".into(),
+    })
 }
 
 /// Edge's error to a command whose page goes before the answer.
@@ -876,27 +931,39 @@ impl Browser {
         Browser::made(width, height, |_| ())
     }
 
-    /// The same; `during` is called with the Edge while the context has no tab yet. Where Edge goes
-    /// while the context is made, all is made once more in a new one.
-    pub fn made(width: u32, height: u32, during: impl FnMut(&Edge)) -> Self {
+    /// The same; `during` is called at each moment of Making. No page has been in the tab yet, so
+    /// what ends here is no page's doing: all is made once more where Edge goes, in a new one, and
+    /// once more where the tab's render process ends. Neither uses up the other's attempt.
+    pub fn made(width: u32, height: u32, during: impl FnMut(Making)) -> Self {
         Browser::made_with(Turn::take(), width, height, during)
     }
 
-    fn made_with(turn: Turn, width: u32, height: u32, mut during: impl FnMut(&Edge)) -> Self {
-        let edge = Edge::shared();
-        let failure = match Browser::set_up(&edge, turn, width, height, &mut during) {
-            Ok(browser) => return browser,
-            Err(failure) => failure,
-        };
-        if failure.timed_out || !edge.gone() {
-            panic!("{}", failure.message);
+    /// The same with a turn the test has already. It goes with an attempt that fails, and the next
+    /// attempt waits for another.
+    fn made_with(turn: Turn, width: u32, height: u32, mut during: impl FnMut(Making)) -> Self {
+        let mut turn = Some(turn);
+        let (mut edge_went, mut tab_went) = (false, false);
+        loop {
+            let turn = turn.take().unwrap_or_else(Turn::take);
+            let edge = Edge::shared();
+            let failure = match Browser::set_up(&edge, turn, width, height, &mut during) {
+                Ok(browser) => return browser,
+                Err(failure) => failure,
+            };
+            let went_before = match failure.cause {
+                Cause::TabGone => mem::replace(&mut tab_went, true),
+                Cause::PageLeft | Cause::Other if edge.gone() => {
+                    edge.retire();
+                    mem::replace(&mut edge_went, true)
+                }
+                Cause::TimedOut | Cause::PageLeft | Cause::Other => true,
+            };
+            if went_before {
+                panic!("{}", failure.message);
+            }
+            // At the end of the round the test holds this Edge no more: the folder of one that is
+            // gone goes before the new one starts, where no other test uses it.
         }
-        edge.retire();
-        // Its folder goes before the new one starts, where no other test uses it.
-        drop(edge);
-        let turn = Turn::take();
-        Browser::set_up(&Edge::shared(), turn, width, height, &mut during)
-            .unwrap_or_else(|failure| panic!("{}", failure.message))
     }
 
     /// An idle context, set to this size, else a new one of this size.
@@ -906,6 +973,8 @@ impl Browser {
                 Free::Turn(turn) => turn,
                 Free::Idle(mut idle) => match idle.show_size(width, height) {
                     Ok(()) => return Place::Idle(*idle),
+                    // Its tab ended while it was idle, which is no doing of this test: it goes.
+                    Err(failure) if failure.cause == Cause::TabGone => continue,
                     // Its Edge ended while it was idle.
                     Err(failure) if idle.is_gone_after(&failure) => {
                         idle.edge.retire();
@@ -938,7 +1007,7 @@ impl Browser {
 
     /// Whether this failure came from the end of the Edge.
     pub fn is_gone_after(&self, failure: &Failure) -> bool {
-        !failure.timed_out && self.edge.gone()
+        failure.cause != Cause::TimedOut && self.edge.gone()
     }
 
     /// Gives the window of the tab this size, in CSS pixels, and waits until the page has it.
@@ -1021,15 +1090,14 @@ impl Browser {
                 let last = format!("{} windows", others.len());
                 return Err(Failure {
                     message: gave_up("the end of the page's windows", started.elapsed(), &last),
-                    timed_out: false,
-                    page_left: false,
+                    cause: Cause::Other,
                 });
             }
             for other in others {
                 // One that closes already is not found.
                 let closed = object(vec![("targetId", string(&other))]);
                 if let Err(failure) = self.ask("Target.closeTarget", closed, None) {
-                    if failure.timed_out {
+                    if failure.cause == Cause::TimedOut {
                         return Err(failure);
                     }
                 }
@@ -1121,18 +1189,17 @@ impl Browser {
         turn: Turn,
         width: u32,
         height: u32,
-        during: &mut impl FnMut(&Edge),
+        during: &mut impl FnMut(Making),
     ) -> Result<Self, Failure> {
         let socket = Socket::connect(edge.port, &edge.path).map_err(|error| {
-            let timed_out = error.kind() == io::ErrorKind::TimedOut;
-            if timed_out {
+            let cause = Cause::of(&error);
+            if cause == Cause::TimedOut {
                 // While this test holds its turn: the one that waits for it asks for an Edge at once.
                 edge.retire();
             }
             Failure {
                 message: format!("{HELPER} the browser's DevTools socket: {error}"),
-                timed_out,
-                page_left: false,
+                cause,
             }
         })?;
         let mut browser = Browser {
@@ -1143,6 +1210,7 @@ impl Browser {
             next_id: 1,
             limit: HANGS,
             events: Vec::new(),
+            tab_gone: None,
             unanswered: false,
             size: (width, height),
             input: Input::default(),
@@ -1155,7 +1223,7 @@ impl Browser {
         let detached = object(vec![("disposeOnDetach", Json::Bool(true))]);
         let context = browser.ask("Target.createBrowserContext", detached, None)?;
         browser.context = text_of(&context, "browserContextId");
-        during(edge);
+        during(Making::Context(edge));
         let tab = object(vec![
             ("url", string("about:blank")),
             ("browserContextId", string(&browser.context)),
@@ -1170,6 +1238,7 @@ impl Browser {
         )?;
         let session = text_of(&attached, "sessionId");
         browser.session = session.clone();
+        during(Making::Tab(&mut browser));
         for (method, params) in [
             ("Page.enable", object(vec![])),
             ("Runtime.enable", object(vec![])),
@@ -1197,10 +1266,10 @@ impl Browser {
         let params = object(vec![("url", string(url))]);
         let answer = self.send(&what, "Page.navigate", params, Some(&session))?;
         if let Some(Json::String(reason)) = member(&answer, "errorText") {
+            let last = self.with_last_event(reason);
             return Err(Failure {
-                message: gave_up(&what, started.elapsed(), reason),
-                timed_out: false,
-                page_left: false,
+                message: gave_up(&what, started.elapsed(), &last),
+                cause: Cause::Other,
             });
         }
         Ok(Load {
@@ -1236,6 +1305,49 @@ impl Browser {
     /// The Edge the context is in. For the self-tests.
     pub fn edge(&self) -> Arc<Edge> {
         self.edge.clone()
+    }
+
+    /// Ends the render process of the tab. A crash is not waited for. The exit is that of every render
+    /// process of this Edge, since the browser does not tell which one is the tab's, and is repeated
+    /// until the browser tells the tab's end: the ones listed first can be ending already, or be
+    /// those of other tabs. For the self-tests.
+    pub fn end_tab(&mut self, how: TabEnd) {
+        match how {
+            TabEnd::Crash => {
+                let command = object(vec![
+                    ("id", Json::Number(self.next_id.to_string())),
+                    ("method", string("Page.crash")),
+                    ("sessionId", string(&self.session)),
+                ]);
+                self.next_id += 1;
+                self.socket
+                    .send(&command.text())
+                    .unwrap_or_else(|error| panic!("{HELPER} the crash of the tab: {error}"));
+            }
+            TabEnd::Exit => {
+                let started = Instant::now();
+                while self.tab_gone.is_none() {
+                    assert!(
+                        started.elapsed() < HANGS,
+                        "{HELPER} the tab's render process does not end"
+                    );
+                    let told = self.command("SystemInfo.getProcessInfo", object(vec![]));
+                    let Some(Json::Array(listed)) = member(&told, "processInfo") else {
+                        panic!("{HELPER} the browser's processes: {}", told.text());
+                    };
+                    let renderers = listed
+                        .iter()
+                        .filter(|p| member(p, "type") == Some(&string("renderer")));
+                    for renderer in renderers {
+                        match member(renderer, "id") {
+                            Some(Json::Number(id)) => exit(id.parse().expect("a process's number")),
+                            _ => panic!("{HELPER} a process's number: {}", renderer.text()),
+                        }
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        }
     }
 
     /// The browser's name of the test's own context.
@@ -1300,7 +1412,9 @@ impl Browser {
     ) -> Result<Json, Failure> {
         self.input.note(method, &params);
         let result = self.exchange(what, method, params, session);
-        self.unanswered = result.as_ref().is_err_and(|failure| failure.timed_out);
+        self.unanswered = result
+            .as_ref()
+            .is_err_and(|failure| failure.cause == Cause::TimedOut);
         if self.unanswered {
             self.edge.retire();
         }
@@ -1329,18 +1443,24 @@ impl Browser {
         if let Err(error) = self.socket.send(&object(members).text()) {
             return Err(Failure {
                 message: gave_up(what, started.elapsed(), &self.told(&error)),
-                timed_out: error.kind() == io::ErrorKind::TimedOut,
-                page_left: false,
+                cause: Cause::of(&error),
             });
         }
         loop {
+            if session.is_some() {
+                self.tab_there(what, started)?;
+            }
             let message = self.receive(what, started)?;
             if member(&message, "id") == Some(&id) {
                 if let Some(error) = member(&message, "error") {
+                    let page_left = member(error, "message") == Some(&string(PAGE_LEFT));
                     return Err(Failure {
                         message: gave_up(what, started.elapsed(), &error.text()),
-                        timed_out: false,
-                        page_left: member(error, "message") == Some(&string(PAGE_LEFT)),
+                        cause: if page_left {
+                            Cause::PageLeft
+                        } else {
+                            Cause::Other
+                        },
                     });
                 }
                 return Ok(member(&message, "result").cloned().unwrap_or(Json::Null));
@@ -1349,25 +1469,40 @@ impl Browser {
         }
     }
 
+    /// Ends a wait for the tab, begun at `started`, where the tab is gone.
+    fn tab_there(&self, what: &str, started: Instant) -> Result<(), Failure> {
+        match &self.tab_gone {
+            None => Ok(()),
+            Some(gone) => Err(Failure {
+                message: gave_up(what, started.elapsed(), gone),
+                cause: Cause::TabGone,
+            }),
+        }
+    }
+
     /// The next message of the browser, for a wait that began at `started`.
     fn receive(&mut self, what: &str, started: Instant) -> Result<Json, Failure> {
-        let (error, timed_out) = match self.socket.receive(started + self.limit) {
+        let (error, cause) = match self.socket.receive(started + self.limit) {
             Ok(text) => match Json::parse(&text) {
                 Some(message) => return Ok(message),
-                None => (format!("no JSON: {text}"), false),
+                None => (format!("no JSON: {text}"), Cause::Other),
             },
-            Err(error) => (self.told(&error), error.kind() == io::ErrorKind::TimedOut),
+            Err(error) => (self.told(&error), Cause::of(&error)),
         };
+        let last = self.with_last_event(&error);
+        Err(Failure {
+            message: gave_up(what, started.elapsed(), &last),
+            cause,
+        })
+    }
+
+    /// This error, and the last event of the tab that no wait has taken.
+    fn with_last_event(&self, error: &str) -> String {
         let event = match self.events.last() {
             Some(event) => event.text(),
             None => "none".into(),
         };
-        let last = format!("{error}; the last event of the tab: {event}");
-        Err(Failure {
-            message: gave_up(what, started.elapsed(), &last),
-            timed_out,
-            page_left: false,
-        })
+        format!("{error}; the last event of the tab: {event}")
     }
 
     /// The error of the socket, and whether Edge is gone where that broke it.
@@ -1381,6 +1516,10 @@ impl Browser {
 
     /// Keeps an event; the answer to a command whose wait gave up is none.
     fn keep(&mut self, message: Json) {
+        if let Some(gone) = end_of_tab(&message) {
+            // The first one names the cause.
+            self.tab_gone.get_or_insert(gone);
+        }
         let Some(method) = member(&message, "method") else {
             return;
         };
@@ -1403,6 +1542,7 @@ impl Browser {
             if let Some(at) = self.events.iter().position(&is_it) {
                 return Ok(self.events.remove(at));
             }
+            self.tab_there(what, started)?;
             let message = self.receive(what, started)?;
             self.keep(message);
         }
@@ -1423,7 +1563,8 @@ impl Browser {
         loop {
             match self.evaluate(script, false) {
                 Ok(value) => return value,
-                Err(failure) if failure.page_left && started.elapsed() < self.limit => {}
+                Err(failure)
+                    if failure.cause == Cause::PageLeft && started.elapsed() < self.limit => {}
                 Err(failure) => panic!("{}", failure.message),
             }
         }
@@ -1451,8 +1592,7 @@ impl Browser {
         if let Some(thrown) = member(&result, "exceptionDetails") {
             return Err(Failure {
                 message: format!("the script throws: {}\n{script}", thrown.text()),
-                timed_out: false,
-                page_left: false,
+                cause: Cause::Other,
             });
         }
         Ok(member(&result, "result")
@@ -1580,6 +1720,19 @@ impl Drop for Job {
         report(self.end(HANGS));
         // SAFETY: the handle is owned here and closed once.
         unsafe { CloseHandle(self.handle) };
+    }
+}
+
+/// Ends a process of the browser with the exit code 0. Windows refuses it for one that is ending
+/// already, which is no failure.
+fn exit(process: u32) {
+    // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
+    unsafe {
+        let opened = OpenProcess(PROCESS_TERMINATE, 0, process);
+        if !opened.is_null() {
+            TerminateProcess(opened, 0);
+            CloseHandle(opened);
+        }
     }
 }
 

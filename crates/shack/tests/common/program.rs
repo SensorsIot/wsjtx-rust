@@ -18,7 +18,7 @@
 //!   step waits for the shack's threads to follow it.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -529,6 +529,8 @@ pub struct TestAudio {
     pub output_refuses: Arc<AtomicBool>,
     /// The frames written to an output, in all.
     written: Arc<Mutex<u64>>,
+    /// What an output has played since `listen`, of its first channel; none while nobody listens.
+    heard: Arc<Mutex<Option<Vec<f32>>>>,
 }
 
 impl TestAudio {
@@ -539,11 +541,24 @@ impl TestAudio {
             record,
             output_refuses: Arc::default(),
             written: Arc::default(),
+            heard: Arc::default(),
         }
     }
 
     pub fn frames_written(&self) -> u64 {
         *lock(&self.written)
+    }
+
+    /// Listens to the output from now on.
+    pub fn listen(&self) {
+        *lock(&self.heard) = Some(Vec::new());
+    }
+
+    /// What the output has played since `listen`, which ends here: the samples of its first
+    /// channel, at 48000 Hz. What was written and dropped before it played is not among them.
+    #[track_caller]
+    pub fn heard(&self) -> Vec<f32> {
+        lock(&self.heard).take().expect("listened before")
     }
 }
 
@@ -618,6 +633,8 @@ struct OutputHandle {
     written: u64,
     played: u64,
     tick_ms: i64,
+    /// The samples written and not yet played, of the first channel.
+    unplayed: VecDeque<f32>,
 }
 
 impl AudioOutputSeam for TestAudio {
@@ -638,6 +655,7 @@ impl AudioOutputSeam for TestAudio {
             written: 0,
             played: 0,
             tick_ms: self.clock.now(),
+            unplayed: VecDeque::new(),
         })
     }
 }
@@ -647,7 +665,12 @@ impl OutputHandle {
         let now = self.audio.clock.now();
         let due = ((now - self.tick_ms).max(0) * 48) as u64;
         self.tick_ms = now;
-        self.played = (self.played + due).min(self.written);
+        let played = (self.played + due).min(self.written);
+        let samples = self.unplayed.drain(..(played - self.played) as usize);
+        if let Some(heard) = &mut *lock(&self.audio.heard) {
+            heard.extend(samples);
+        }
+        self.played = played;
     }
 }
 
@@ -663,6 +686,8 @@ impl AudioOutputStream for OutputHandle {
             self.tick_ms = self.audio.clock.now();
         }
         let frames = (data.len() / 8) as u64;
+        let first_channel = data.chunks_exact(8).map(|f| [f[0], f[1], f[2], f[3]]);
+        self.unplayed.extend(first_channel.map(f32::from_le_bytes));
         self.written += frames;
         *lock(&self.audio.written) += frames;
     }
@@ -675,6 +700,7 @@ impl AudioOutputStream for OutputHandle {
     fn drop_unplayed(&mut self) {
         self.play();
         self.written = self.played;
+        self.unplayed.clear();
         self.audio.record.push(Happened::OutputDropped);
     }
 }

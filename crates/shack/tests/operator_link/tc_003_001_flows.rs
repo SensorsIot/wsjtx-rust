@@ -1,7 +1,7 @@
 //! TC-003-001: every flow of the UIs carried, and every refusal of a request ('CL-003-08',
 //! 'CL-003-12').
 
-use wsjt_rust_qso::{StartRefusal, StartRefused};
+use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, StartRefusal, StartRefused};
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
     CreateEntry, DeleteEntry, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
@@ -321,6 +321,41 @@ fn a_refusal_without_a_code_has_its_items_name_as_code() {
     assert_refused(&answer, 409, "operatingModeRefused", None);
     let what_runs = answer.json().at(&["what_runs"]).clone();
     assert_eq!(what_runs, Json::text("transmission"));
+}
+
+/// The press of Free: a body of v alone, taken without an item, or refused by a NoFreeSlot.
+// Proves: TC-003-001-P
+// Factor: refused=true
+#[test]
+fn a_move_to_free_slot_goes_to_its_owner_and_its_refusal_back() {
+    let link = TestLink::start();
+    let act = || StationAct::MoveToFreeSlot(MoveToFreeSlot);
+    assert_v_alone(&link.post("/stations/A/move_to_free_slot", r#"{"v":1}"#));
+    assert_eq!(link.uis.request(), UiAct::Station(A, act()));
+
+    let link = TestLink::start();
+    link.uis
+        .answer_next(ActAnswer::Item(Box::new(AnswerItem::NoFreeSlot(
+            NoFreeSlot {
+                move_to_free_slot: MoveToFreeSlot,
+            },
+        ))));
+    let answer = link.post("/stations/B/move_to_free_slot", r#"{"v":1}"#);
+    assert_refused(&answer, 409, "noFreeSlot", None);
+    let mut json = answer.json();
+    assert!(!json.members().contains_key("move_to_free_slot"));
+    assert_eq!(link.uis.request(), UiAct::Station(B, act()));
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_move_to_free_slot_with_a_feature_is_refused_and_reaches_no_owner() {
+    let link = TestLink::start();
+    let body = r#"{"v":1,"frequency":1500}"#;
+    let answer = link.post("/stations/A/move_to_free_slot", body);
+    assert_refused(&answer, 400, "invalidRequest", Some("frequency"));
+    link.uis.assert_no_request();
 }
 
 // Proves: TC-003-001-P
