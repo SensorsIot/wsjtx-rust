@@ -12,9 +12,10 @@
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
 //! - The dataDirectory and the program's directory are folders of the test: no test reaches the
 //!   user's own.
-//! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
-//!   the downloads never answer with content. Only the ReceptionReports have a way out, to a
-//!   collector of the test on the loopback, where the test gives one ('Start::reports_to').
+//! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier never
+//!   answers, and a download gives the file the test gives it ('FileToFetch'), else no connection.
+//!   Only the ReceptionReports have a way out, to a collector of the test on the loopback, where
+//!   the test gives one ('Start::reports_to').
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
 //!   step waits for the shack's threads to follow it.
 
@@ -57,18 +58,18 @@ use wsjt_rust_settings::{
     SettingsCollection, SettingsQuestion, SettingsRefusal, SettingsRefused,
 };
 use wsjt_rust_settings::{
-    AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
-    CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
-    KeptPartKind, KeptRead, KeptShackSettings, MostWantedDownload, MostWantedListSeam,
-    MostWantedQuery, NamedDirectory, OperatingMode, OperatingSystemTimer, PcAudioSeam, RadioChoice,
-    RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings,
-    StationLetter, StationRecord, StorageSeam, WorkingFrequency,
+    AnswerBody, AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload,
+    CountryFileQuery, CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep,
+    KeepingId, KeptPart, KeptPartKind, KeptRead, KeptShackSettings, MostWantedDownload,
+    MostWantedListSeam, MostWantedQuery, NamedDirectory, OperatingMode, OperatingSystemTimer,
+    PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack,
+    SettingChange, ShackSettings, StationLetter, StationRecord, StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_shack::{
-    AppWindowSeam, FileMoveSeam, OperatingSystemAppWindow, OperatingSystemFileMove,
-    OperatingSystemOtherShack, OperatingSystemPcSession, PcSessionSeam, ProgramSeams, ShackLife,
-    ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam, StartProgramSeam, ThreadPaceSeam,
-    UiAct, UiChange, UisSeam,
+    socket_protocol, AppWindowSeam, FileMoveSeam, OperatingSystemAppWindow,
+    OperatingSystemFileMove, OperatingSystemOtherShack, OperatingSystemPcSession, PcSessionSeam,
+    ProgramSeams, ShackLife, ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacklog::{
     LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
@@ -83,7 +84,7 @@ use wsjt_rust_ui::{
 
 use super::band_sound::BandSound;
 use super::signal::{self, Signal, RATE};
-use super::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
+use super::{wait_for, wait_until, web, TestClock, TestFolder, HANGS, T0};
 
 pub const CALLSIGN: &str = "K1ABC";
 pub const GRID: &str = "FN42";
@@ -96,6 +97,7 @@ pub const OUTPUT: &str = "{test-output}";
 pub const DIAL_20M_FT8: f64 = 14_074_000.0;
 pub const DIAL_20M_FT4: f64 = 14_080_000.0;
 pub const DIAL_40M_FT8: f64 = 7_074_000.0;
+pub const DIAL_40M_FT4: f64 = 7_047_500.0;
 pub const PERIOD_MS: i64 = 15_000;
 /// How far the clock goes in one step of `TestProgram::run`.
 pub const STEP_MS: i64 = 100;
@@ -921,6 +923,11 @@ impl FlexStandIn {
         lock(&self.state).slices.keys().copied().collect()
     }
 
+    /// The dial of the slice now; none while there is no such slice.
+    pub fn dial_hz(&self, letter: char) -> Option<f64> {
+        lock(&self.state).slices.get(&letter).map(|slice| slice.0)
+    }
+
     /// The FlexRadio on the network is now the model of `flex_model(slices)`.
     pub fn becomes(&self, slices: i64) {
         let (model, offered) = flex_model(slices);
@@ -1339,19 +1346,19 @@ impl PcSessionSeam for TestSession {
 /// The product's own OperatingSystemPcSession, its release recorded. The flag of the TestSession
 /// ends it too, so that a program whose test failed can be closed.
 struct ProductSession {
-    product: OperatingSystemPcSession,
+    product: Arc<Mutex<OperatingSystemPcSession>>,
     test: TestSession,
 }
 
 impl PcSessionSeam for ProductSession {
     fn ends(&self) -> bool {
-        self.product.ends() || self.test.ends()
+        lock(&self.product).ends() || self.test.ends()
     }
 
     fn released(&mut self) {
         // Recorded first: the PC's call of the session's end returns as soon as it is released.
         self.test.released();
-        self.product.released();
+        lock(&self.product).released();
     }
 }
 
@@ -1362,7 +1369,7 @@ pub struct SessionWindow(isize);
 
 impl SessionWindow {
     /// The product's session, and the window it made.
-    fn made_by_the_product() -> (OperatingSystemPcSession, SessionWindow) {
+    pub fn made_by_the_product() -> (OperatingSystemPcSession, SessionWindow) {
         // One at a time in this process, so that the window that is new is this session's.
         static MAKING: Mutex<()> = Mutex::new(());
         let _making = lock(&MAKING);
@@ -1415,10 +1422,11 @@ impl SessionWindow {
         self.send(WM_CLOSE, 0);
     }
 
-    /// The PC's session ends, as at a logoff: the window agrees and is told the end. The PC's call
-    /// returns only once the shack has ended; the receiver then has its sign.
+    /// The PC's session ends, as at a logoff: the window agrees and is told the end. Returns once
+    /// the end has reached the window's `session`, so that the PC's call waits from then on. That
+    /// call returns only once the shack has ended; the receiver then has its sign.
     #[track_caller]
-    pub fn session_ends(self) -> Receiver<()> {
+    pub fn session_ends(self, session: &Mutex<OperatingSystemPcSession>) -> Receiver<()> {
         let agreed = self.send(WM_QUERYENDSESSION, 0);
         assert_eq!(agreed, 1, "the session may end");
         let (returned, returns) = mpsc::channel();
@@ -1426,9 +1434,15 @@ impl SessionWindow {
             self.send(WM_ENDSESSION, 1);
             let _ = returned.send(());
         });
+        wait_until("the end of the session at its window", || {
+            lock(session).ends()
+        });
         returns
     }
 }
+
+/// The session window of a program and the product's session, which goes with the shack.
+type MadeSession = (SessionWindow, Weak<Mutex<OperatingSystemPcSession>>);
 
 struct TestStartError(Record);
 
@@ -1553,28 +1567,58 @@ impl PcAudioSeam for PcAudio {
     }
 }
 
-/// Club Log and country-files.com, never reached: no connection.
-struct NoDownload<A>(Sender<A>);
+/// The file a download gives, where the test gives one; else there is no connection.
+#[derive(Clone, Default)]
+pub struct FileToFetch(Arc<Mutex<Option<Vec<u8>>>>);
 
-impl MostWantedListSeam for NoDownload<MostWantedDownload> {
-    fn most_wanted_query(&mut self, query: MostWantedQuery) {
-        let download = MostWantedDownload {
-            query: query.query,
-            status: None,
-            body: None,
-        };
-        let _ = self.0.send(download);
+impl FileToFetch {
+    /// From now on the download gives this text.
+    pub fn is(&self, text: &str) {
+        *lock(&self.0) = Some(text.as_bytes().to_vec());
+    }
+
+    /// The status and the body of an answer now.
+    fn answer(&self) -> (Option<i64>, Option<AnswerBody>) {
+        match lock(&self.0).clone() {
+            Some(bytes) => (Some(200), Some(AnswerBody { bytes })),
+            None => (None, None),
+        }
     }
 }
 
-impl CountryFileSeam for NoDownload<CountryFileDownload> {
+/// Club Log and country-files.com, never reached: the test's file, else no connection.
+pub struct TestDownload<A> {
+    answers: Sender<A>,
+    file: FileToFetch,
+}
+
+impl<A> TestDownload<A> {
+    pub fn new(answers: Sender<A>, file: FileToFetch) -> Self {
+        TestDownload { answers, file }
+    }
+}
+
+impl MostWantedListSeam for TestDownload<MostWantedDownload> {
+    fn most_wanted_query(&mut self, query: MostWantedQuery) {
+        let (status, body) = self.file.answer();
+        let download = MostWantedDownload {
+            query: query.query,
+            status,
+            body,
+        };
+        let _ = self.answers.send(download);
+    }
+}
+
+impl CountryFileSeam for TestDownload<CountryFileDownload> {
     fn country_file_query(&mut self, query: CountryFileQuery) {
+        let (status, body) = self.file.answer();
         let download = CountryFileDownload {
             query: query.query,
-            status: None,
-            body: None,
+            status,
+            body,
         };
-        let _ = self.0.send(download);
+        let _ = self.answers.send(download);
     }
 }
 
@@ -1851,10 +1895,12 @@ impl TestStorage {
         thread::spawn(move || {
             for end in kept {
                 counted.ended.fetch_add(1, Ordering::SeqCst);
-                if held.load(Ordering::SeqCst) {
-                    ends_held.fetch_add(1, Ordering::SeqCst);
-                }
+                let mut waited = false;
                 while held.load(Ordering::SeqCst) {
+                    if !waited {
+                        waited = true;
+                        ends_held.fetch_add(1, Ordering::SeqCst);
+                    }
                     thread::sleep(Duration::from_millis(5));
                 }
                 if ends.send(end).is_err() {
@@ -2131,11 +2177,14 @@ pub struct TestProgram {
     pub audio: TestAudio,
     pub pace: Arc<TestPace>,
     pub session: TestSession,
-    window: Arc<Mutex<Option<SessionWindow>>>,
+    window: Arc<Mutex<Option<MadeSession>>>,
     pub tqsl: TestTqsl,
     pub storage_hold: Arc<AtomicBool>,
     /// The ends of keepings that waited for `storage_hold`, so far.
     pub storage_ends_held: Arc<AtomicUsize>,
+    /// What the download of the MostWantedList gives, and that of the CountryFile.
+    pub most_wanted_file: FileToFetch,
+    pub country_file: FileToFetch,
     pub keepings: Arc<Keepings>,
     pub listen_gate: Arc<ListenGate>,
     pub standard_output: Text,
@@ -2202,10 +2251,12 @@ impl TestProgram {
             given: Arc::default(),
             record: record.clone(),
         };
-        let window: Arc<Mutex<Option<SessionWindow>>> = Arc::default();
+        let window: Arc<Mutex<Option<MadeSession>>> = Arc::default();
         let storage_hold: Arc<AtomicBool> = Arc::default();
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
         let keepings: Arc<Keepings> = Arc::default();
+        let most_wanted_file = FileToFetch::default();
+        let country_file = FileToFetch::default();
         let listen_gate: Arc<ListenGate> = Arc::default();
         if start.hold_before_listening {
             listen_gate.hold();
@@ -2236,6 +2287,7 @@ impl TestProgram {
                 Some((cert, key)) => (Some(cert), Some(key)),
                 None => (None, None),
             };
+            let (most_wanted, country) = (most_wanted_file.clone(), country_file.clone());
             let browser = start.browser;
             let gate = listen_gate.clone();
             let (product_session, made) = (start.product_session, window.clone());
@@ -2264,7 +2316,8 @@ impl TestProgram {
                         return Box::new(session);
                     }
                     let (product, window) = SessionWindow::made_by_the_product();
-                    *lock(&made) = Some(window);
+                    let product = Arc::new(Mutex::new(product));
+                    *lock(&made) = Some((window, Arc::downgrade(&product)));
                     let test = session;
                     Box::new(ProductSession { product, test })
                 }),
@@ -2293,8 +2346,12 @@ impl TestProgram {
                     ))
                 }),
                 pc_audio: Box::new(|answers| Box::new(PcAudio(answers))),
-                most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
-                country_file: Box::new(|answers| Box::new(NoDownload(answers))),
+                most_wanted_list: Box::new(move |answers| {
+                    Box::new(TestDownload::new(answers, most_wanted))
+                }),
+                country_file: Box::new(move |answers| {
+                    Box::new(TestDownload::new(answers, country))
+                }),
                 hamlib: Box::new(move || Box::new(cat)),
                 serial_ports: Box::new(move || Box::new(OnlyPort::new(COM4, r3))),
                 flex_session: Box::new(move || Box::new(flex)),
@@ -2343,6 +2400,8 @@ impl TestProgram {
             storage_hold,
             storage_ends_held,
             keepings,
+            most_wanted_file,
+            country_file,
             listen_gate,
             standard_output,
             standard_error,
@@ -2387,7 +2446,21 @@ impl TestProgram {
     /// The product's session window of a start with `product_session`, once it is made.
     #[track_caller]
     pub fn session_window(&self) -> SessionWindow {
-        wait_for("the session window", || *lock(&self.window))
+        self.made_session().0
+    }
+
+    #[track_caller]
+    fn made_session(&self) -> MadeSession {
+        wait_for("the session window", || lock(&self.window).clone())
+    }
+
+    /// The PC's session ends by the product's window ('SessionWindow::session_ends').
+    #[track_caller]
+    pub fn session_ends(&self) -> Receiver<()> {
+        let (window, session) = self.made_session();
+        // Kept until the end has reached it, also where the shack ends at once.
+        let session = session.upgrade().expect("the shack has its session");
+        window.session_ends(&session)
     }
 
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
@@ -3319,6 +3392,17 @@ pub fn wait_answer(program: &TestProgram, answered: &Receiver<ActAnswer>) -> Act
     }
 }
 
+/// A BrowserPage of the program, open: its socket has given the whole opening.
+#[track_caller]
+pub fn page(program: &TestProgram) -> web::Socket {
+    let origin = program.program().origin().expect("the origin");
+    let address = origin.trim_start_matches("http://").to_owned();
+    let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
+    let socket = web::Socket::open(&address, &opening).expect("the page's socket");
+    socket.message_of("values.whole");
+    socket
+}
+
 /// The refusal of the settings the answer is, if it is one.
 pub fn settings_refused(answer: &ActAnswer) -> Option<SettingsRefused> {
     match answer {
@@ -3521,8 +3605,12 @@ pub fn on_the_pc_at(
         pc_audio: Box::new(|answers| {
             Box::new(wsjt_rust_settings::OperatingSystemPcAudio::new(answers))
         }),
-        most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
-        country_file: Box::new(|answers| Box::new(NoDownload(answers))),
+        most_wanted_list: Box::new(|answers| {
+            Box::new(TestDownload::new(answers, FileToFetch::default()))
+        }),
+        country_file: Box::new(|answers| {
+            Box::new(TestDownload::new(answers, FileToFetch::default()))
+        }),
         hamlib: Box::new(move || Box::new(WrittenDown::new(&hamlib_port, hamlib(), ends))),
         serial_ports: Box::new(move || Box::new(OnlyPort::new(&port, r3))),
         // No FlexRadio on the network: a search finds none at once.

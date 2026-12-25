@@ -20,20 +20,19 @@ use wsjt_rust_radiocontroller::{HaltCause, HamlibExchange, SliceLostAnswer};
 use wsjt_rust_settings::StationLetter::{self, A, B, C, D};
 use wsjt_rust_settings::{OperatingMode, SettingChange, SettingsQuestion};
 use wsjt_rust_shack::{
-    shack_end_limits, socket_protocol, OperatingSystemOtherShack, OtherShackSeam, ShackLife,
-    ShackStartRefusal, ShackThread, UiAct,
+    shack_end_limits, OperatingSystemOtherShack, OtherShackSeam, ShackLife, ShackStartRefusal,
+    ShackThread, UiAct,
 };
 use wsjt_rust_transmit::SetTune;
 use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
 use super::tc_005_015_taking_over::{hold, not_ready, TAKING_OVER};
 use crate::common::program::{
-    first_settings, is_key, is_link_close, is_release, kept_record, kept_settings, log_file,
+    first_settings, is_key, is_link_close, is_release, kept_record, kept_settings, log_file, page,
     put_settings, revision_conflict, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN,
     LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
-use crate::common::web::{self, Socket};
 use crate::common::{wait_until, TestFolder, HANGS};
 
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
@@ -659,13 +658,10 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     // closing: the log thread waits while the closing is given and the record changes.
     // OTHER answers in the period after our report, which is OTHER's.
     let mode = program.operating_mode(A).unwrap_or(OperatingMode::Ft8);
-    program.run_until("our report on the air", |p| p.on_air(A));
-    let at = program.period_start() + PERIOD_MS;
+    program.report_on_air(A);
     let report = format!("{CALLSIGN} {OTHER} RR73");
-    program
-        .band
-        .put(at, mode, &[signal(&report, 1200.0).snr(-5.0)]);
-    program.run_until("the QSO at its end", |p| {
+    let report = [signal(&report, 1200.0).snr(-5.0)];
+    program.called_until("the QSO at its end", mode, &report, |p, _| {
         p.message_to_send(A).is_some_and(|m| m.ends_with("73"))
     });
     // The QSO completes, and hands its CompletedQSO over, when its Tx5 starts ('CL-010-02'); the
@@ -988,17 +984,6 @@ fn a_close_request_to_the_session_window_while_the_settings_ask_changes_nothing(
 
 // --- What is closed without a confirmed closing.
 
-/// A BrowserPage of the program, open: its socket has the whole opening.
-#[track_caller]
-pub(super) fn page(program: &TestProgram) -> Socket {
-    let origin = program.program().origin().expect("the origin");
-    let address = origin.trim_start_matches("http://").to_owned();
-    let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
-    let socket = Socket::open(&address, &opening).expect("the page's socket");
-    socket.message_of("values.whole");
-    socket
-}
-
 /// The shack is in service and shows no closing.
 #[track_caller]
 pub(super) fn in_service(program: &TestProgram) {
@@ -1107,7 +1092,7 @@ fn with_session_window(folder: &TestFolder) -> Start {
 #[track_caller]
 fn closes_at_the_pcs_end(program: &mut TestProgram) {
     let from = program.record.len();
-    let returned = program.session_window().session_ends();
+    let returned = program.session_ends();
     program.run_to_end();
     returned.recv_timeout(HANGS).expect("the PC's call returns");
     released_before_closed(program, from);
@@ -1191,7 +1176,7 @@ fn a_close_request_while_the_shack_ends_leaves_its_end_as_it_is() {
         Some(ShackValue::ShackClosing(true))
     );
     // The PC's session ends too: its call waits for the same end.
-    let returned = program.session_window().session_ends();
+    let returned = program.session_ends();
     program.pace.release(ShackThread::Radio);
     program.run_to_end();
     returned.recv_timeout(HANGS).expect("the PC's call returns");
