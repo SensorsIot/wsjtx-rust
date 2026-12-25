@@ -53,12 +53,12 @@ Shack:
   for: "The operator works several bands at once from one PC with one identity and one log;
     what all stations share stands once in the shack, so no station can differ from another on
     it."
-  limits: "One runs on a PC; a second start ends at once. It owns its own life: its stations
-    start with it by themselves, and it ends at the closing, once the radio link is closed and
-    all is kept. It and each station keep their state at every change and reopen
-    with it, but nothing that would transmit by itself. It owns the one emergency halt and
-    refuses through each owner a change that would hurt what runs. No supervisor controls it;
-    stations meet only in its parts."
+  limits: "One runs on a PC: a program started second opens the first one's page and ends, or goes
+    on as the shack once that one has gone. A shack owns its life: its stations start with it, and
+    it ends at the closing, once the radio link is closed and all kept. It and each station keep
+    their state at every change and reopen with it, but nothing that would transmit by itself. It
+    owns the one emergency halt and refuses through each owner a change that would hurt what runs.
+    It has no supervisor; stations meet only in its parts."
   has: [OwnStation, ShackUI, ShackTime, ShackSettings, ShackLog, RadioController]
   not: [OwnStation]
   replaces: [supervisor, program (as the whole), profile (as the shack's files)]

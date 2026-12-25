@@ -20,11 +20,13 @@ use wsjt_rust_radiocontroller::{ChooseBand, HamlibAnswer, HamlibExchange};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
+use wsjt_rust_shacklog::{LogQSO, QSOKept};
 use wsjt_rust_ui::{
     ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, SourcedItem, StationAct,
     StationItem, StationValue, StationValueName,
 };
 
+use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
     first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken,
 };
@@ -39,14 +41,23 @@ fn prepare(mode: OperatingMode) -> String {
     format!(
         "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator on COM5 of \
          the com0com pair COM4/COM5 at 115200 baud and CI-V address 94; the FT-8 Band Simulator \
-         in {band_mode} with the callsign K1ABC and one station that answers a CQ, started on two \
-         virtual audio cables; and the AudioEndpoint ids the product uses: WSJT_RUST_TEST_BAND_RECORD, \
-         from which it records the band, and WSJT_RUST_TEST_BAND_PLAY, to which it plays"
+         in {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
+         its sound in {ADDRESS_VARIABLE}, as project-settings/tools/band_simulator.py gives it"
     )
 }
 
-fn prepared(name: &str, prepare: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| panic!("{prepare}. Missing: {name}"))
+/// The band's sound, as the tool that plays the band offers it.
+fn joined(prepare: &str) -> BandSound {
+    let address = std::env::var(ADDRESS_VARIABLE)
+        .unwrap_or_else(|_| panic!("{prepare}. Missing: {ADDRESS_VARIABLE}"));
+    BandSound::join(&address).unwrap_or_else(|e| panic!("{prepare}. No sound at {address}: {e}"))
+}
+
+/// Fails the test where a block of the sound was lost on its way.
+#[track_caller]
+fn assert_whole(sound: &BandSound) {
+    let lost = sound.lost();
+    assert_eq!(lost, None, "the sound between the band and the program");
 }
 
 /// The time the band simulator and the IC-7300 simulator take at most to answer for a step.
@@ -211,6 +222,61 @@ fn holds_within(what: &str, max: Duration, prepare: &str, holds: impl Fn() -> bo
     }
 }
 
+/// How the wait for the logged QSO stands.
+#[derive(Debug, PartialEq, Eq)]
+enum QsoWait {
+    GoesOn,
+    /// The QSO with this callsign is kept.
+    Kept(String),
+    /// The repetition limit has halted the sending, and no QSO is kept.
+    HaltedByLimit,
+}
+
+/// A limit reached that is gone again, as after an answer that came late, ends nothing.
+fn qso_wait(shown: &Shown) -> QsoWait {
+    let limit = shown.last_station_value(StationValueName::RepetitionLimitReached);
+    let kept = shown.find(|c| match c {
+        UiChange::StationItem(A, sourced) => match &sourced.item {
+            StationItem::QsoKept(kept) => Some(kept.qso.call.clone()),
+            _ => None,
+        },
+        _ => None,
+    });
+    match kept {
+        Some(call) => QsoWait::Kept(call),
+        None if limit == Some(StationValue::RepetitionLimitReached(true)) => QsoWait::HaltedByLimit,
+        None => QsoWait::GoesOn,
+    }
+}
+
+#[test]
+fn the_wait_for_the_logged_qso_ends_at_the_repetition_limit_that_stands() {
+    let limit = |reached| UiChange::StationValue(A, StationValue::RepetitionLimitReached(reached));
+    let kept = || {
+        let qso = LogQSO {
+            contact_id: "c-0001".into(),
+            station_letter: "A".into(),
+            call: "W9XYZ".into(),
+            qso_date: "20261220".into(),
+            time_on: "120130".into(),
+        };
+        let item = StationItem::QsoKept(QSOKept { qso });
+        UiChange::StationItem(A, SourcedItem { source: None, item })
+    };
+    let waits = |changes: Vec<UiChange>| {
+        let changes = changes.into_iter().map(Arc::new).collect();
+        qso_wait(&Shown(Arc::new(Mutex::new(changes))))
+    };
+    assert_eq!(waits(vec![]), QsoWait::GoesOn);
+    assert_eq!(waits(vec![limit(false)]), QsoWait::GoesOn);
+    let reached = vec![limit(false), limit(true)];
+    assert_eq!(waits(reached), QsoWait::HaltedByLimit);
+    let gone = vec![limit(true), limit(false)];
+    assert_eq!(waits(gone), QsoWait::GoesOn, "the last one counts");
+    let logged = vec![limit(true), kept()];
+    assert_eq!(waits(logged), QsoWait::Kept("W9XYZ".into()));
+}
+
 #[track_caller]
 fn act(uis: &Arc<dyn UisSeam>, act: UiAct) -> ActAnswer {
     let (answer, answered) = mpsc::channel();
@@ -302,22 +368,23 @@ pub struct RunOnSimulators {
 /// the CQ; `None` leaves the one the settings start with.
 pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators {
     let prepare = prepare(set_mode.unwrap_or(OperatingMode::Ft8));
+    let sound = joined(&prepare);
     let until = |what: &str, max: Duration, holds: &dyn Fn() -> bool| {
-        holds_within(what, max, &prepare, holds);
+        holds_within(what, max, &prepare, || {
+            assert_whole(&sound);
+            holds()
+        });
     };
-    let record_from = prepared("WSJT_RUST_TEST_BAND_RECORD", &prepare);
-    let play_to = prepared("WSJT_RUST_TEST_BAND_PLAY", &prepare);
     let folder = TestFolder::new();
     let directory = folder.join("data");
     // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW station location.
-    let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
-    settings.input_audio_endpoint = Some(record_from);
-    settings.output_audio_endpoint = Some(play_to);
+    let settings = first_settings(format!("127.0.0.1:{}", free_port()));
     assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
     assert!(settings.udp_targets.is_empty() && settings.lotw_station_location.is_none());
     put_settings(&directory, settings);
 
-    let on = on_the_pc(directory.clone(), folder.join("shack.lock"), || {
+    let lock_file = folder.join("shack.lock");
+    let on = on_the_pc(&sound, directory.clone(), lock_file, || {
         Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
     let ends = Arc::clone(&on.hamlib_ends);
@@ -375,17 +442,18 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     // One QSO runs: the CQ, the answer of the band simulator's station, and the QSO logged.
     let cq = act(&uis, UiAct::Station(A, StationAct::StartCq(StartCQ)));
     assert!(taken(&cq), "StartCQ: {cq:?}");
-    let kept_call = || {
-        shown.find(|c| match c {
-            UiChange::StationItem(A, sourced) => match &sourced.item {
-                StationItem::QsoKept(kept) => Some(kept.qso.call.clone()),
-                _ => None,
-            },
-            _ => None,
-        })
+    until("the QSO logged", QSO_MAX, &|| {
+        let wait = qso_wait(&shown);
+        assert_ne!(
+            wait,
+            QsoWait::HaltedByLimit,
+            "no QSO logged: the repetition limit halted the sending; {prepare}"
+        );
+        wait != QsoWait::GoesOn
+    });
+    let QsoWait::Kept(call) = qso_wait(&shown) else {
+        panic!("the QSO kept");
     };
-    until("the QSO logged", QSO_MAX, &|| kept_call().is_some());
-    let call = kept_call().expect("the QSO kept");
 
     // The end: the release before the close, and the port free.
     let _closing = act(
@@ -396,6 +464,7 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         program.life() == ShackLife::Ended
     });
     let _ = program.wait();
+    assert_whole(&sound);
     let ends = ends.lock().expect("the exchanges").clone();
     let keyed = ends
         .iter()

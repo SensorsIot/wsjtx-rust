@@ -10,10 +10,16 @@ mod common;
 
 mod operators_start;
 mod simulators;
+/// This test program as another one: a program without a console window, or one that such a program
+/// starts.
+mod stand_in;
 mod tls;
 
 mod tc_000_001_ft4_simulator;
+mod tc_000_001_started_and_ended;
 mod tc_000_001_wanted_entry;
+mod tc_000_004_problem_shown;
+mod tc_000_007_auto_works;
 mod tc_000_008_highlights;
 mod tc_000_008_wanted_callsign;
 mod tc_003_002_lines;
@@ -23,6 +29,8 @@ mod tc_005_008_ic_7300;
 mod tc_005_008_simulator;
 mod tc_005_014_directory;
 mod tc_005_015_taking_over;
+mod tc_005_016_second_start;
+mod tc_005_017_no_console_window;
 mod tc_009_005_band_mode;
 mod tc_009_015_emergency_halt;
 mod tc_010_026_free_slot;
@@ -33,3 +41,5 @@ mod tc_039_033_auto_off;
 mod tc_045_001_station_record;
 mod tc_045_004_state_kept;
 mod tc_103_001_app_windows;
+
+use tc_005_017_no_console_window::HOST_ROLES;
