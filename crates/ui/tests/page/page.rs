@@ -837,6 +837,21 @@ impl Page {
         self.touch("touchEnd", 0.0, 0.0);
     }
 
+    /// A tap at a place of the window, until the browser has given its click, wherever it gave it: what
+    /// the page gives for the tap it has given then, or it gives nothing.
+    pub fn tap_at(&mut self, x: f64, y: f64) {
+        self.eval(
+            "(() => { window.wsjtRustTestTaps = 0; \
+             window.wsjtRustTestTap = () => { window.wsjtRustTestTaps += 1; }; \
+             window.addEventListener('click', window.wsjtRustTestTap, true); })()",
+        );
+        self.touch_start(x, y);
+        self.touch_end();
+        self.wait("window.wsjtRustTestTaps === 1", "the click of the tap");
+        self.settle();
+        self.eval("window.removeEventListener('click', window.wsjtRustTestTap, true)");
+    }
+
     /// A double tap on the element. The page's `performance.now` stands still from before the first
     /// tap until the page has had the click of the second: a page that measures the time between
     /// them finds none, however slow the PC is.

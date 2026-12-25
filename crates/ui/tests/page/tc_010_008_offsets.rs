@@ -358,15 +358,15 @@ fn middle(page: &mut Page, (lo, hi): (i64, i64)) -> Spot {
     ((left + right) / 2.0, (top + bottom) / 2.0)
 }
 
-/// The first whole pixel in the gap between the bars of two touching slots: a mouse stands on whole
-/// pixels.
+/// The first pixel drawn as the gap between the bars of two touching slots: a mouse stands on whole
+/// pixels, and the browser draws each edge of a bar at the whole pixel nearest to it.
 fn gap(page: &mut Page, first: (i64, i64), second: (i64, i64)) -> Spot {
     let [_, top, first_right, bottom] = place(page, &slot(first.0, first.1));
     let [second_left, _, _, _] = place(page, &slot(second.0, second.1));
-    let x = first_right.ceil();
+    let x = first_right.round();
     assert!(
-        x < second_left,
-        "a whole pixel between the bars: {first_right} to {second_left}"
+        x < second_left.round(),
+        "a pixel drawn between the bars: {first_right} to {second_left}"
     );
     (x, (top + bottom) / 2.0)
 }
@@ -631,6 +631,49 @@ fn a_redraw_during_a_tap_gives_the_slot_under_its_end() {
     redraw(&mut page, &[(700, 1100)], (700, 1100));
     page.touch_end();
     assert_eq!(page.one_post().station_act(), tx(700.0));
+}
+
+/// Close under the lower edge of a bar, and close under the ruler beside it: the browser may give a
+/// tap to a place nearby, but the waterfall is what lies under the finger. Every place is tapped
+/// before any is judged, so that a failure names them all.
+// Proves: TC-010-008-E
+// Factor: input=click
+#[test]
+fn a_tap_in_the_waterfall_close_under_a_bar_or_the_ruler_gives_the_frequency_under_it() {
+    let mut wrong = Vec::new();
+    for (under, beside_px) in [("the bar", 0.0), ("the ruler beside the bar", 100.0)] {
+        for below_px in [1.0, 2.0, 4.0, 8.0] {
+            let mut page = open(base_with(free_slots(&[(800, 1000)])));
+            let [left, _, right, bottom] = place(&mut page, &slot(800, 1000));
+            let x = ((left + right) / 2.0).round() + beside_px;
+            let hz = hz_at(&mut page, x).round();
+            page.tap_at(x, bottom + below_px);
+            let given = acts(&mut page);
+            if given != [rx(hz)] {
+                wrong.push(format!("{below_px} px under {under}, {hz} Hz: {given:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "taps in the waterfall: {wrong:#?}");
+}
+
+/// Close to the bar on either side, and well away from it; a tap on the bar then gives its request.
+// Proves: TC-010-008-N
+// Factor: input=besideSlotClicked
+#[test]
+fn a_tap_in_the_ruler_beside_a_bar_gives_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let [left, _, right, _] = place(&mut page, &slot(800, 1000));
+    let (x, y) = middle(&mut page, (800, 1000));
+    for beside_px in [2.0, 8.0, 200.0] {
+        for (side, at) in [("left", left - beside_px), ("right", right + beside_px)] {
+            page.tap_at(at, y);
+            let given = page.posts();
+            assert!(given.is_empty(), "{beside_px} px {side}: {given:?}");
+        }
+    }
+    page.tap_at(x, y);
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
 }
 
 /// The pointer over a bar with Auto on, off and on again.
