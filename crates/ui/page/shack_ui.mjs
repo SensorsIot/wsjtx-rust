@@ -709,8 +709,8 @@ export function buildShackUI(place, act) {
     setMark(field, "data-typed", null);
   };
 
-  /** Gives the text of a held field. The browser has no change of its own for it any more, or gives
-   * one after this for what was typed since. */
+  /** Gives the text of a held field. The browser gives a change of its own only for what was typed
+   * after the stop, and that comes after this one. */
   function finish(field) {
     field.dispatchEvent(new view.Event("change", { bubbles: true }));
     field.wsjtRustIsFinished = true;
