@@ -19,13 +19,13 @@ reservations: [simulator, IC-7300, live-service]
 # The identity of each simulator, for the reuse of a TestRun on it.
 simulators: {simulator: {identity: python project-settings/tools/simulator_identity.py}}
 # How each simulator a suite needs is reached and what counts as its answer, checked before the
-# suite's tests with the probe of project-settings/tools/simulator_ready.py.
+# suite's tests (project-settings/tools/simulator_ready.py).
 simulator_answers:
-  # The PSK Reporter simulator of the band simulator, started and asked by band_simulator.py pskr, MQTT
-  # without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
+  # The PSK Reporter simulator of the band simulator, which project-settings/tools/pskr_simulator.py
+  # starts and checks, MQTT without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
   pskreporter: {tcp: 127.0.0.1:1883, send: "101100044d5154540402003c00057265616479", expect: "2002"}
-# The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py and
-# band_simulator.py). `machine:NAME` is a value of the PC
+# The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py,
+# band_simulator.py and pskr_simulator.py). `machine:NAME` is a value of the PC
 # (~/.harness/machine.yaml), `../` a folder beside the main checkout.
 simulator_runs:
   ic7300:

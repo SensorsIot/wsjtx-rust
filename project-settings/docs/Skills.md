@@ -79,7 +79,7 @@ The simulators of this project:
 | OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
 |---|---|---|---|---|
 | the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
-| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `band_simulator.py pskr` | asked for: "simulator for all tests where a real interface is used" |
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
 
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
@@ -96,13 +96,13 @@ The simulators of this project:
 - The band simulator's manual is `../FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
   no role changes the simulator projects. A run on a simulator never touches the principal's
   logbook.
+- A TestSuite whose tests need a simulator that neither they nor a tool around them starts begins, in
+  `run:` and in its filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`;
+  `NAME` stands in `simulator_answers:` of `project-settings/config.yaml`. A simulator that does not
+  answer makes the run INCONCLUSIVE, not a FAIL.
 - A TestSuite whose tests need the PSK Reporter simulator runs them, in `run:` and in its filter form
-  alike, inside `python project-settings/tools/band_simulator.py pskr --`: it starts the simulator,
-  checks its answer, does the tests' lines `TESTER:` and stops it at the end.
-- A TestSuite whose tests need a simulator that neither they nor a tool starts begins, in `run:` and
-  in its filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`; `NAME` stands
-  in `simulator_answers:` of `project-settings/config.yaml`. A simulator that does not answer makes
-  the run INCONCLUSIVE, not a FAIL.
+  alike, inside `python project-settings/tools/pskr_simulator.py --`: it starts the simulator, makes the
+  check of `simulator_ready.py`, does the tests' lines `TESTER:` and ends the simulator.
 - A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form
   alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves its end of the
   com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
@@ -137,10 +137,11 @@ The simulators of this project:
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
 - A live run writes only under `machine:scratch/live/<issue>/`, removed when the issue closes.
 - The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
-  reservation `live-service`. A TestSuite that reaches one names `reservations: live-service`
-  and runs only on the principal's request, between `capacity.py device live-service on` and
-  `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
-  ProductChangeRequest whose diff selects such a suite asks the principal for that run.
+  reservation `live-service`, which stays switched on. A TestSuite that reaches one names
+  `reservations: live-service` and runs by `gate.py --suite <name> --device live-service`.
+  `settings-live` runs wherever a change selects it, without asking the principal. A TestRun of it
+  makes one download each from Club Log and country-files.com, read-only and without an account.
+  This permits no other service and no other RealDevice.
 
 ## prototype
 

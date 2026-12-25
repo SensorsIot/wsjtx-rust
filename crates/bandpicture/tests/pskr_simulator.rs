@@ -3,18 +3,18 @@
 //!
 //! The simulator speaks MQTT without TLS, so a TLS front of the tests stands before it and
 //! carries the bytes unchanged. These tests run only in the suite bandpicture-simulator, inside
-//! `project-settings/tools/band_simulator.py pskr`, which starts the simulator on port 1883 and
-//! does over its MCP what a test asks for in a line `TESTER:` on the error stream:
-//! 1. `pskr_start`: the simulator runs, and no spot is published;
-//! 2. `pskr_spot`: the spot of sender HB9BLA JN37VL, receiver K1ABC FN42, 14075500 Hz, -12 dB,
-//!    mode FT8, band 20m, again and again until the next line;
-//! 3. `pskr_stop`: the simulator stops.
+//! `project-settings/tools/pskr_simulator.py`, which starts the simulator, does the steps the
+//! tests ask for in their lines `TESTER:` and ends it:
+//! 1. `pskr_start`: the simulator runs, also after a test that stopped it;
+//! 2. `pskr_spot`: it publishes the spot HB9BLA JN37VL heard by K1ABC FN42, 14075500 Hz, -12 dB,
+//!    FT8, 20m, again and again until `spot seen`;
+//! 3. `pskr_stop`: it stops.
 //!
 //! A witness, a plain MQTT subscriber of the tests at the simulator itself, tells whether the
 //! simulator did a step: a spot it published, or its stop, which ends the witness's session.
 //! A session the witness does not get, or a step the simulator did not do, within TESTER_HANGS
-//! makes the run INCONCLUSIVE (exit 77); a step it did that the product does not follow fails.
-//! Without the simulator the suite does not start its tests, and the run is INCONCLUSIVE too.
+//! makes the run INCONCLUSIVE (exit 77); a step it did that the product does not follow fails. Without the simulator the suite does not
+//! start its tests: the VerificationCase is inconclusive then.
 
 mod common;
 
@@ -23,14 +23,15 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{thread, time::Duration};
 
 use common::broker::{
-    inconclusive, tester, tls_front_of, topic_and_payload, TestRoots, Witness, TESTER_HANGS,
+    ask_simulator, inconclusive, tls_front_of, topic_and_payload, wait_for_simulators_stop,
+    TestRoots, Witness, TESTER_HANGS,
 };
 use common::*;
 use wsjt_rust_bandpicture::feed_session::BROKER_HOST;
 use wsjt_rust_bandpicture::*;
 
 const SIMULATOR: &str = "127.0.0.1:1883";
-/// The topics of the spot the tester is asked to publish.
+/// The topics of the spot the simulator is asked to publish.
 const ASKED_SPOT: &str = "pskr/filter/v2/20m/FT8/HB9BLA/K1ABC/#";
 
 /// Runs, both clocks going with the PC's, until `done`. `did` tells whether the simulator did
@@ -80,8 +81,7 @@ fn reports(witness: &Witness) -> Vec<Option<i32>> {
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
     let simulator: SocketAddr = SIMULATOR.parse().expect("an address");
-    // The test before may have stopped it.
-    tester("pskr_start");
+    ask_simulator("pskr_start");
     let witness = Witness::subscribe(simulator, "wsjt-rust-session-witness", ASKED_SPOT);
     let front = tls_front_of(simulator);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("now");
@@ -100,11 +100,12 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         || true,
         |b| b.bp.feed_condition() == FeedCondition::Connected,
     );
-    tester("pskr_spot");
+    ask_simulator("pskr_spot");
     let published = || !witness.published().is_empty();
     until_live(&mut b, "the spot", published, |b| {
         b.heard_by() == names(&[OTHER])
     });
+    ask_simulator("spot seen");
     let hearing = b.bp.other_station_hearing().expect("an other station");
     assert_eq!(hearing.condition, HearingCondition::Heard);
     // The witness is a subscriber of its own: the spot may reach it after the product.
@@ -118,7 +119,7 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         "{:?} of the spots {reports:?}",
         hearing.snr_db
     );
-    tester("pskr_stop");
+    ask_simulator("pskr_stop");
     until_live(
         &mut b,
         "the end of the session",
@@ -126,4 +127,5 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         |b| b.bp.feed_condition() != FeedCondition::Connected,
     );
     assert_eq!(b.heard_by(), names(&[OTHER]), "the spots stay");
+    wait_for_simulators_stop(simulator);
 }

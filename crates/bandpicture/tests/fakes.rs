@@ -245,15 +245,14 @@ fn reader_gives_the_hand_made_report_and_refuses_anything_else() {
 }
 
 /// The front in front of the PSK Reporter simulator; see `pskr_simulator.rs` for how it is
-/// started and which spot it publishes. No spot published within the tester's time: the run
-/// is INCONCLUSIVE; one published that the front does not carry, unchanged: it fails.
+/// started and what it publishes. No spot published within TESTER_HANGS: the run is
+/// INCONCLUSIVE; one published that the front does not carry, unchanged: it fails.
 #[test]
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     let simulator: SocketAddr = "127.0.0.1:1883".parse().expect("an address");
+    ask_simulator("pskr_start");
     let filter = "pskr/filter/v2/+/+/HB9BLA/+/#";
-    // The test before may have stopped it.
-    tester("pskr_start");
     let witness = Witness::subscribe(simulator, "wsjt-rust-front-witness", filter);
     let front = tls_front_of(simulator);
     let mut client = Client::open(front.address, BROKER_HOST).expect("accepted");
@@ -263,7 +262,7 @@ fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     assert_eq!(client.next(), Some((0x90, vec![0, 7, 0])));
     client.send(&[0xC0, 0]);
     assert_eq!(client.next(), Some((0xD0, vec![])));
-    tester("pskr_spot");
+    ask_simulator("pskr_spot");
     let begun = Instant::now();
     let mut published: Option<Instant> = None;
     let mut pinged = Instant::now();
@@ -288,11 +287,12 @@ fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
                 readable(&witness.published())
             ),
             None if begun.elapsed() >= TESTER_HANGS => inconclusive(&format!(
-                "the simulator published no spot to {filter} within {TESTER_HANGS:?}"
+                "the simulator published no spot to {filter} within {TESTER_HANGS:?}: no pskr_spot"
             )),
             None => {}
         }
     };
+    ask_simulator("spot seen");
     println!("{}", String::from_utf8_lossy(&carried.1));
     wait("the witness's spot", || !witness.published().is_empty());
     assert!(
