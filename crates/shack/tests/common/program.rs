@@ -2029,7 +2029,8 @@ pub struct Start {
     /// ('TestProgram::session_window'), in place of the TestSession.
     pub product_session: bool,
     /// The test's own collector of the ReceptionReports, at an address of the loopback: the
-    /// collector's name resolves to it, and the first settings allow the reports.
+    /// collector's name resolves to it, and the settings put there once it is given
+    /// ('settings_there') allow the reports.
     pub reports_to: Option<SocketAddr>,
 }
 
@@ -2067,12 +2068,15 @@ impl Start {
         self
     }
 
-    /// The same where the directory holds no settings yet.
+    /// Puts the settings of `first_settings` where the directory holds none yet. They allow the
+    /// ReceptionReports only where the test gives its own collector.
     fn settings_there(&self) {
         let (ends, _) = mpsc::channel();
         let files = FileStorage::new(self.data_directory.clone(), ends);
         if !files.holds_settings(None) {
-            let first = first_settings("127.0.0.1:8080".into());
+            // The listener's address is the test's at each read ('TestStorage').
+            let mut first = first_settings("127.0.0.1:8080".into());
+            first.reception_reports_sent = self.reports_to.is_some();
             put_settings(&self.data_directory, first);
         }
     }
@@ -2210,12 +2214,6 @@ impl TestProgram {
         let directory = start.data_directory.clone();
         if let Some(collector) = start.reports_to {
             assert!(collector.ip().is_loopback(), "a collector of the test");
-            if kept_settings(&directory).is_none() {
-                // The listener's address is the test's at each read ('TestStorage').
-                let mut settings = first_settings("127.0.0.1:0".into());
-                settings.reception_reports_sent = true;
-                put_settings(&directory, settings);
-            }
         }
         let program_directory = start.program_directory.clone();
         let file_moves = start.file_moves;

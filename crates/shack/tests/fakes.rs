@@ -756,7 +756,7 @@ fn the_session_end_sent_to_the_products_window_ends_the_program_and_the_window_g
     let folder = TestFolder::new();
     let mut program = TestProgram::start(&Start {
         product_session: true,
-        ..Start::in_folder(&folder, RadioSetup::Cat)
+        ..Start::in_folder(&folder, RadioSetup::Cat).with_settings()
     });
     program.wait_in_service();
     let window = program.session_window();
