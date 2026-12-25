@@ -291,7 +291,7 @@ package WsjtRustSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -438,7 +438,7 @@ package WsjtRustSettingsRequirements {
             what = "a file that is owed a copy but is not there at its first change gets none, and "
                 + "the change is kept";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-014'> 'Kept settings of another version read and changed' {
@@ -596,7 +596,7 @@ package WsjtRustSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
@@ -746,7 +746,7 @@ package WsjtRustSettingsRequirements {
              counted alike, each collection by its own revision (strategiesRevision,
              wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
              count with the settings. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
