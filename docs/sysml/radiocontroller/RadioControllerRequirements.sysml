@@ -2760,12 +2760,17 @@ package WsjtRustRadioControllerRequirements {
              After a failed reading that leaves the link there, the radio controller makes that
              reading anew, as a new exchange. A failed reading of a poll ends that poll; the next
              poll, at its time (linkTimes::pollMs), makes that reading first and then the others
-             that are due. In a setting back it follows keyingLimits::switchSettleMs after the
+             that are due. But the first poll of a new link does not end so: at the time of the
+             next poll it goes on with that reading and then those it has not made yet, and it has
+             ended only when each of its readings has been answered or is unavailable and the
+             settings back they began have ended. What CL-005-15, CL-044-09 and CL-044-10 say of
+             the first poll, they say of the whole of it, up to this end.
+             In a setting back the new reading follows keyingLimits::switchSettleMs after the
              failure, in the same step, also when keyingLimits::switchMaxMs has passed since the
              value was set, and nothing is set a second time for it. What goes out before a reading,
              a release and before one of a poll also a key, goes out before the new one too.
-             Until then the link is there, radioNotReady stays as it was, and so do the values last
-             reported.
+             Until the new reading the link is there, radioNotReady stays as it was, and so do the
+             values last reported.
              A serial port that fails ends a link at once, whatever exchange is in work, and is
              closed. One that cannot be opened, also because another program has it, is one that
              fails.
