@@ -34,7 +34,8 @@
 //   data-overlay="<name>"               an open overlay or question: settings (the ShackUI's or the
 //                                       station's, as the UI it stands in), help, ignored, alerts,
 //                                       shack_close, slice_lost with data-station, answer_anyway,
-//                                       row_choices (those on a row), factory_reset, leave_edited
+//                                       row_choices (those on a row), factory_reset, leave_edited,
+//                                       settings_question (that for new settings, CL-010-40)
 //   data-section="<name>"               a section of Settings (ShackSettingsSection,
 //                                       StationSettingsSection); of the ShackUI's that of the tab
 //                                       shown alone
@@ -44,7 +45,8 @@
 //                                       (callsign, display_settings.zero_db, udp_targets[2].address,
 //                                       working_frequencies[<n>].dial_frequency with n from 1 in the
 //                                       order the settings give the rows)
-//   data-refusal="<path>"               the reason of a refusal, at the control of that path
+//   data-refusal="<path>"               the reason of a refusal, at the control of that path; in the
+//                                       question for new settings settings_question
 // Controls
 //   data-act="<name>"                   the control that gives an act, by its name on the link. Where
 //                                       several give one act, data-choice="<value>" tells them apart
@@ -56,10 +58,17 @@
 //                                       data-act set_rx_offset and set_tx_offset too), rx_minus, rx_plus,
 //                                       tx_minus, tx_plus, tx_equals_rx, rx_equals_tx; zero, gain,
 //                                       speed, divider; import_log, export_adif, export_cabrillo,
+<<<<<<< HEAD
 //                                       refresh_audio, copy, delete, save, factory_reset; section,
 //                                       a tab of the ShackUI's Settings with data-choice="<section>",
 //                                       aria-selected on the one shown and data-waiting on one asked
 //                                       for that waits for the answer to a change
+=======
+//                                       refresh_audio, copy, delete, save, factory_reset;
+//                                       other_directory (it shows the field of the path, whose
+//                                       confirmation is the save beside it) and close in the question
+//                                       for new settings
+>>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
 // The waterfall (waterfall.mjs says what its canvas shows)
 //   data-canvas="waterfall | spectrum_line"   the canvases
 //   data-line="rx | tx"                 the Rx and the Tx line over the waterfall, each with its
@@ -440,8 +449,19 @@ export function start(document, window, browser) {
       return values.get("on_air") === true || values.get("tune_on") === true || Boolean(values.get("message_to_send"));
     });
     const docs = [document, ...[...windows.values()].map((open) => open.window.document)];
+<<<<<<< HEAD
     const isAsking = docs.some((doc) => doc.querySelector("[data-question]") !== null);
     if (isBusy || isAsking || docs.some(hasTyped)) return;
+=======
+    // The question for new settings comes again after the load ('CL-010-40').
+    const isAsking = docs.some((doc) => doc.querySelector("[data-question]:not([data-overlay=settings_question])") !== null);
+    const isTyping = docs.some((doc) =>
+      [...doc.querySelectorAll("[data-overlay] input[type=text], [data-overlay] input[type=number]")].some(
+        (input) => input.wsjtRustShown !== undefined && input.value !== input.wsjtRustShown,
+      ),
+    );
+    if (isBusy || isAsking || isTyping) return;
+>>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     storage?.setItem(RELOADED_BUILD_KEY, otherBuild);
     browser.reload();
   }

@@ -55,6 +55,12 @@ const ENTRY_SECTIONS = Object.freeze({
   swr_fault: "radio",
 });
 
+/** The line above Settings while the shack has no radio ('CL-010-32'). */
+const CHOOSE_RADIO = "Choose the radio";
+
+/** The path typed in the question for new settings, among the typed changes not given yet. */
+const QUESTION_PATH = "settings_question";
+
 /** The entries of a log import that are laid out together, and about how high one of them is. */
 const FAULTS_IN_A_BLOCK = 500;
 const FAULT_LINE_PX = 18;
@@ -370,6 +376,7 @@ export function buildShackUI(place, act, now) {
     closing.hidden = isClosing || isStarting;
     setText(barLine, isClosing ? "Stopping" : isStarting ? "Starting" : "");
     if (isClosing) closeQuestion?.close();
+    newSettings?.showClosing();
   }
 
   function showProblems() {
@@ -414,18 +421,157 @@ export function buildShackUI(place, act, now) {
   }
 
   // --- The questions ----------------------------------------------------------------------------
+  const newSettingsPlace = el("div");
+  const closingPlace = el("div");
+  ui.append(newSettingsPlace, closingPlace);
+
   let closeQuestion = null;
   function askClose() {
     if (value("shack_closing") === true || closeQuestion?.isOpen()) return;
-    closeQuestion = openQuestion(ui, {
+    closeQuestion = openQuestion(closingPlace, {
       name: "shack_close",
       text: "Stop the server? Every station shuts down.",
-      halt: haltButton(document, give),
+      halt: haltButton(document, giveInQuestion),
       answers: [
-        { control: "yes", label: "Yes", help: "Stops the server.", press: () => give("shack_close_answer", {}) },
+        { control: "yes", label: "Yes", help: "Stops the server.", press: () => giveInQuestion("shack_close_answer", {}) },
         { control: "no", label: "No", help: "Keeps the server running." },
       ],
     });
+  }
+
+  // The question for new settings ('CL-010-40'). Only the values open and close it, and what is
+  // behind it takes nothing meanwhile.
+  let newSettings = null;
+  /** Whether an answer given in it waits for its own answer, so that each is given once. */
+  let isAnswering = false;
+  /** Whether the CreateSettings of this page was taken, and Settings waits for the question to go. */
+  let isCreatedHere = false;
+
+  /** The settings_question that shows; null where none does. */
+  function questionShown() {
+    const question = value("settings_question") ?? "none";
+    return question === "none" || value("shack_closing") === true ? null : question;
+  }
+
+  /** Shows a refusal in the question, or in the result line where the question is gone. */
+  function refuseInQuestion(text) {
+    if (newSettings?.isOpen()) setText(newSettings.reason, text);
+    else asking.say(text);
+  }
+
+  function giveInQuestion(name, features) {
+    if (newSettings) setText(newSettings.reason, "");
+    return give(name, features, refuseInQuestion);
+  }
+
+  /** Gives one of its answers, one at a time.
+   * @param {() => Promise<object>} answer */
+  async function answerOnce(answer) {
+    if (isAnswering) return { taken: false };
+    isAnswering = true;
+    try {
+      return await answer();
+    } finally {
+      isAnswering = false;
+    }
+  }
+
+  function showNewSettings() {
+    const question = questionShown();
+    const setBehind = (isBehind) => {
+      for (const child of ui.children) {
+        if (child !== newSettingsPlace && child !== closingPlace) setMark(child, "inert", isBehind);
+      }
+    };
+    // Free again before the question closes, which gives the focus back.
+    if (question === null) setBehind(false);
+    if ((newSettings?.question ?? null) !== question) {
+      newSettings?.close();
+      newSettings = question === null ? null : buildNewSettings(question);
+    }
+    newSettings?.show();
+    if (question !== null) setBehind(true);
+    openCreated();
+  }
+
+  /** Opens Settings at shack once the settings this page asked for are there. */
+  function openCreated() {
+    if (!isCreatedHere || value("settings_question") !== "none") return;
+    isCreatedHere = false;
+    if (value("shack_closing") !== true) openSettings("shack", value("no_radio") === true ? CHOOSE_RADIO : "");
+  }
+
+  function buildNewSettings(question) {
+    const text = el("p", { "data-value": "settings_question" });
+    const reason = el("output", { class: "refusal path", "data-refusal": "settings_question" });
+    const stop = button(document, "Stop server", "Stops the server: every station shuts down. It asks first.", { "data-control": "close" }, () => askClose());
+    const answers = question === "open" ? newSettingsAnswers() : [];
+    const handle = openOverlay(
+      newSettingsPlace,
+      {
+        name: "settings_question",
+        question: true,
+        halt: haltButton(document, giveInQuestion),
+        closing: () => {
+          if (questionShown() === question) return false;
+          typed.delete(QUESTION_PATH);
+          return true;
+        },
+      },
+      [text, ...answers, reason, stop],
+    );
+    return Object.assign(handle, {
+      question,
+      reason,
+      show() {
+        const directory = value("question_directory") ?? NOT_KNOWN;
+        setText(
+          text,
+          question === "open"
+            ? `No settings found in ${directory}. Create new settings?`
+            : `Settings directory ${directory} is used from the next start. Stop the server and start it again.`,
+        );
+        handle.showClosing();
+      },
+      showClosing() {
+        stop.hidden = closing.hidden;
+      },
+    });
+  }
+
+  function newSettingsAnswers() {
+    const create = button(document, "Create new settings", "Writes new settings into this directory and opens them.", { "data-act": "create_settings" }, async () => {
+      const answer = await answerOnce(() => giveInQuestion("create_settings", {}));
+      if (!answer.taken) return;
+      isCreatedHere = true;
+      openCreated();
+    });
+    const field = el("input", { type: "text", size: "40", "data-setting": "settings_directory", "aria-label": "Settings directory" });
+    setHelp(field, "The path of a directory on the server's PC; it must exist.");
+    /** The field holds no path still to be given: it holds no load of the page. */
+    const markNothingToGive = () => {
+      field.wsjtRustShown = field.value;
+      typed.delete(QUESTION_PATH);
+    };
+    markNothingToGive();
+    field.addEventListener("input", () => {
+      if (field.value.trim() === "" || field.value === field.wsjtRustShown) markNothingToGive();
+      else typed.add(QUESTION_PATH);
+    });
+    const confirm = button(document, "Use this directory", "Names the directory for the next start of the server.", { "data-control": "save" }, () => {
+      const path = field.value.trim();
+      if (path === "") return;
+      answerOnce(() => {
+        markNothingToGive();
+        return giveInQuestion("save_shack", { ...revisionOf("revision"), changes: [{ settings_directory: path }] });
+      });
+    });
+    const row = el("div", { class: "row path", hidden: true }, field, confirm);
+    const other = button(document, "Use another directory", "Asks for the directory the server uses from its next start.", { "data-control": "other_directory" }, () => {
+      row.hidden = false;
+      field.focus();
+    });
+    return [create, other, row];
   }
 
   const sliceQuestions = new Map();
@@ -458,10 +604,20 @@ export function buildShackUI(place, act, now) {
   }
 
   let wasNoRadio = false;
+  /** Whether the next values are the first of a new socket without a load, which open nothing. */
+  let isNewSocket = false;
   function showNoRadio() {
     const noRadio = value("no_radio") === true;
+<<<<<<< HEAD
     if (noRadio && !wasNoRadio) openSettings("radio");
+=======
+    if (noRadio && !wasNoRadio && !isNewSocket) {
+      if (drawer?.isOpen()) drawer.setLine(CHOOSE_RADIO);
+      else openSettings("radio", CHOOSE_RADIO);
+    }
+>>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     wasNoRadio = noRadio;
+    isNewSocket = false;
   }
 
   // --- Requests to the settings -----------------------------------------------------------------
@@ -1594,7 +1750,7 @@ export function buildShackUI(place, act, now) {
     showTabs();
     showProblems();
     showSlicesLost();
-    showNoRadio();
+    showNewSettings();
     if (drawer?.isOpen()) drawer.show();
   }
 
@@ -1609,11 +1765,13 @@ export function buildShackUI(place, act, now) {
     show(nextShown, names) {
       shown = nextShown;
       showAll(names);
+      showNoRadio();
     },
     tick() {
       if (shown) showTime();
     },
     stale(stale) {
+      if (stale && shown) isNewSocket = true;
       link.isStale = stale;
       setMark(ui, "data-stale", stale);
       showProblems();

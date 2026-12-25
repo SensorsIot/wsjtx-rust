@@ -747,6 +747,14 @@ canvas.rows {
   z-index: 60;
 }
 
+.overlay[data-overlay="settings_question"] {
+  z-index: 70;
+}
+
+.overlay[data-overlay="shack_close"] {
+  z-index: 80;
+}
+
 .drawer {
   background: var(--panel);
   border-left: 1px solid var(--line);
@@ -914,6 +922,10 @@ canvas.rows {
 .question p {
   flex-basis: 100%;
   margin: 0 0 6px;
+}
+
+.question .path {
+  flex-basis: 100%;
 }
 
 .question.menu {

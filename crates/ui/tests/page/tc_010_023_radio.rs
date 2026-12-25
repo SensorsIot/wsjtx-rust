@@ -71,6 +71,80 @@ fn without_a_radio_settings_opens_at_radio_asking_to_choose_it() {
     );
 }
 
+/// Once the operator has closed Settings it stays closed, whatever values come, also on a new socket
+/// without a load; only a load of the page opens it again.
+// Proves: TC-010-023-E
+// Factor: radio=noneNamedNoneFound
+#[test]
+fn settings_closed_by_the_operator_stays_closed_while_there_is_no_radio() {
+    let mut page = no_radio();
+    page.click(&format!("{} {}", drawer(), control("close")));
+    assert!(!page.exists(&drawer()));
+    page.shack(vec![ShackValue::NoRadio(true), ShackValue::SliceCount(1)]);
+    page.settle();
+    assert!(!page.exists(&drawer()), "noRadio is still true");
+
+    page.eval("__wsjtRust.lose()");
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    let shack = [
+        ShackValue::Radio(None),
+        ShackValue::RadioFound(None),
+        ShackValue::NoRadio(true),
+    ];
+    let shack = shack.into_iter().fold(shack_base(), with_shack);
+    page.give_opening(&Opening::new(shack, station_base(A)));
+    assert!(!page.exists(&drawer()), "a new socket opens nothing");
+    page.assert_no_post();
+}
+
+/// The focus, the text typed and what is in view of the section stay; the line alone comes.
+// Proves: TC-010-023-P
+// Factor: radio=noneFoundWhileSettingsOpen
+#[test]
+fn settings_open_already_shows_the_line_and_leaves_the_operator_where_he_types() {
+    let mut page = shack_page(vec![
+        ShackValue::Radio(None),
+        ShackValue::RadioFound(None),
+        ShackValue::NoRadio(false),
+    ]);
+    page.click(&shack_at(&control("settings")));
+    let choose = format!("{} {}", drawer(), line("settings_line"));
+    assert_eq!(page.text(&choose).unwrap_or_default(), "");
+    let callsign = format!("{} [data-setting=\"callsign\"]", drawer());
+    page.fill(&callsign, "HB9");
+    let [_, before, _, _] = place(&mut page, &callsign);
+
+    page.shack(vec![ShackValue::NoRadio(true)]);
+    page.settle();
+    assert_eq!(page.shown_text(&choose), "Choose the radio");
+    assert_eq!(page.count(&drawer()), 1);
+    let focus = page.eval(&format!(
+        "document.activeElement === __wsjtRust.one({})",
+        quoted(&callsign)
+    ));
+    assert_eq!(focus, Json::Bool(true), "the focus stays");
+    assert_eq!(
+        control_value(&mut page, &callsign).as_deref(),
+        Some("HB9"),
+        "the text stays"
+    );
+    // The line above takes its own height; the section is not left.
+    let [_, after, _, _] = place(&mut page, &callsign);
+    let [_, top, _, bottom] = place(&mut page, &choose);
+    assert!(
+        after >= before - 1.0 && after <= before + 3.0 * (bottom - top) + 1.0,
+        "the section stays: {before} to {after}"
+    );
+    // The operator types on.
+    page.type_text("XYZ");
+    assert_eq!(
+        control_value(&mut page, &callsign).as_deref(),
+        Some("HB9XYZ")
+    );
+    page.assert_no_post();
+}
+
 // Proves: TC-010-023-N
 // Factor: radio=searchNotEnded
 #[test]
