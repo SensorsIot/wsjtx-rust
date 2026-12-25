@@ -1,15 +1,27 @@
 - suite: bandpicture-simulator
   reservations: simulator
-  run: python project-settings/tools/simulator_ready.py pskreporter && cargo test --locked -p wsjt-rust-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
+  run: python project-settings/tools/pskr_simulator.py -- cargo test --locked -p wsjt-rust-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
   filter: >-
-    python project-settings/tools/simulator_ready.py pskreporter && python $HARNESS_PATH/core/tools/filter_run.py bandpicture-simulator {filter}
+    python project-settings/tools/pskr_simulator.py -- python $HARNESS_PATH/core/tools/filter_run.py bandpicture-simulator {filter}
     @libtest cargo test --locked -p wsjt-rust-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
   paths:
   - crates/bandpicture/
   - Cargo.toml
   - Cargo.lock
+  # The tool around the tests and what it is built on.
+  - &tool project-settings/tools/pskr_simulator.py
+  - &ready project-settings/tools/simulator_ready.py
+  - &band project-settings/tools/band_simulator.py
+  - &ic7300 project-settings/tools/ic7300_simulator.py
+  - &station project-settings/mcp/station.json
   select:
   - crates/bandpicture/src/
   - crates/bandpicture/tests/pskr_simulator.rs
+  - crates/bandpicture/tests/fakes.rs
   - crates/bandpicture/tests/common/
-  needs: "Rust (cargo) on the Windows PC and the PSK Reporter simulator (the band simulator's MCP), which the tester starts and works during the run as crates/bandpicture/tests/pskr_simulator.rs says; a run whose simulator does not answer, or does not do a step the tester is asked for (a spot, its stop) within 180 s, is INCONCLUSIVE (exit 77). TC-039-052-P at CaseLevel 3. No radio and no live service."
+  - *tool
+  - *ready
+  - *band
+  - *ic7300
+  - *station
+  needs: "Rust (cargo) on the Windows PC and the FT-8 Band Simulator with its Python, as `simulator_runs: band` of project-settings/config.yaml names it, with port 1883 free. pskr_simulator.py starts its PSK Reporter simulator, does the steps the tests ask for (a spot, its stop) and ends it; no role works its MCP. A simulator that cannot be started, does not answer, or does not do a step within 180 s, a port 1883 another process holds, and one still open at the end make the run INCONCLUSIVE (exit 77); a test that failed stays a FAIL. TC-039-052-P at CaseLevel 3. No radio and no live service."

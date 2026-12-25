@@ -21,8 +21,8 @@ simulators: {simulator: {identity: python project-settings/tools/simulator_ident
 # How each simulator a suite needs is reached and what counts as its answer, checked before the
 # suite's tests (project-settings/tools/simulator_ready.py).
 simulator_answers:
-  # The PSK Reporter simulator of the band simulator (started over its MCP, pskr_start), MQTT
-  # without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
+  # The PSK Reporter simulator of the band simulator, which project-settings/tools/pskr_simulator.py
+  # starts and checks, MQTT without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
   pskreporter: {tcp: 127.0.0.1:1883, send: "101100044d5154540402003c00057265616479", expect: "2002"}
 # The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py and
 # band_simulator.py), and the environment each gives the tests. `machine:NAME` is a value of the PC
