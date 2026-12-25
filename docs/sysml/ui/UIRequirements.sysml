@@ -1122,7 +1122,7 @@ package WsjtRustUIRequirements {
              Every typed change of the drawer not yet given stays in its field through all of this,
              whether or not the field has the focus: neither the closing nor a loss of the focus
              meanwhile nor the new start gives it. After the new start the operator finishes the
-             change, also without typing anything more, and only then is it given. The one
+             change, also without typing anything more, and only then is it given. An
              exception is a typed level of the audio drive when levelMode is automatic after the
              new start: the field is disabled and shows the level in use, and the typed text goes
              and does not count as a typed change not given.
