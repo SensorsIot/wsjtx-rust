@@ -99,12 +99,14 @@ pub fn tab(section: &str) -> String {
     )
 }
 
-/// The one tab of Settings that is marked as shown and whose section shows.
+/// The one tab of Settings that is marked as shown and whose section shows. A StationUI stands inside
+/// the ShackUI; the sections of its own Settings are no tabs.
 #[track_caller]
 pub fn tab_shown(page: &mut Page) -> String {
     let marked = page.eval(&format!(
         "[__wsjtRust.all({}).map(e => e.dataset.choice), \
-         __wsjtRust.all({}).map(e => e.dataset.section)]",
+         __wsjtRust.all({}).filter(e => !e.closest('[data-ui=\"station\"]')) \
+         .map(e => e.dataset.section)]",
         quoted(&format!(
             "{} {}[aria-selected=\"true\"]",
             drawer(),

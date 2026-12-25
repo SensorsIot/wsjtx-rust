@@ -4,6 +4,7 @@
 
 use crate::prelude::*;
 use crate::tc_010_023_radio::{give_radio_list, ic705};
+use crate::tc_010_027_new_settings as new_settings;
 use crate::tc_039_021_shack_settings::{
     first_dial, new_wanted, opened, refusal, save, section, setting, shack_with, wanted,
     working_frequencies,
@@ -576,40 +577,72 @@ fn a_text_for_a_new_member_is_not_given_when_the_field_is_left() {
     page.assert_no_post();
 }
 
-/// The ShackUI itself asks for the tab radio while a text is typed: the field is left, its text
-/// given, and the tab opens after the answer.
-// Proves: TC-039-021-P
-// Factor: course=openedWhenAnswered
-#[test]
-fn a_tab_the_shack_ui_opens_itself_waits_for_the_text_typed() {
-    let mut page = callsign_typed();
-    hold_with(&mut page, "save_shack", &taken());
-    page.shack(vec![ShackValue::NoRadio(true)]);
+/// The change of the GUIClient given with Enter in the tab radio and not answered yet, held with this
+/// answer, while the question for new settings came and was answered on this page (CL-010-40): the
+/// ShackUI itself asks for the tab shack.
+#[track_caller]
+fn shack_asked_for_by_the_shack_ui(answer: &AnswerItem) -> Page {
+    let mut page = opened("radio", shack_with(vec![ShackValue::GuiClient(None)]));
+    hold_with(&mut page, "save_shack", answer);
+    page.fill(&setting("gui_client"), "WSJTX-1");
+    page.key(Key::Enter, 0);
     assert_eq!(
         page.one_post().shack_act(),
-        save(SettingChange::Callsign(TYPED.into()))
+        save(SettingChange::GuiClient(Some("WSJTX-1".into())))
     );
-    assert_eq!(tab_shown(&mut page), "shack");
-    release(&mut page);
-    assert_eq!(tab_shown(&mut page), "radio");
-    assert_eq!(page.posts().len(), 1);
+    new_settings::ask_on_the_open_socket(&mut page);
+    new_settings::create(&mut page);
+    assert!(!page.exists(&new_settings::question()), "answered");
+    assert_eq!(tab_shown(&mut page), "radio", "the change waits");
+    page
 }
 
-// Proves: TC-039-021-N
-// Factor: change=refused, course=keptByRefusal
+// Proves: TC-039-021-P
+// Factor: section=radio, course=openedWhenAnswered
 #[test]
-fn a_refusal_keeps_the_tab_also_where_the_shack_ui_asked_for_another() {
-    let mut page = callsign_typed();
-    let answer = refused(SettingsRefusal::InvalidSettings, Some("callsign"));
-    answer_with(&mut page, "save_shack", &answer);
-    page.shack(vec![ShackValue::NoRadio(true)]);
-    page.one_post();
-    page.settle();
+fn a_tab_the_shack_ui_asks_for_itself_opens_once_the_change_is_taken() {
+    let mut page = shack_asked_for_by_the_shack_ui(&taken());
+    release(&mut page);
     assert_eq!(tab_shown(&mut page), "shack");
-    assert_eq!(page.shown_text(&refusal("callsign")), reason_of(&answer));
-    page.click(&tab("radio"));
-    assert_eq!(tab_shown(&mut page), "radio");
-    assert_eq!(page.posts().len(), 1);
+    assert_eq!(
+        page.tabs_asked(),
+        ["settings.shack", "settings.radio", "settings.shack"],
+        "opened at shack, then radio, then shack again"
+    );
+    assert_eq!(page.posts().len(), 2, "the change and the CreateSettings");
+}
+
+/// After a refusal, a failure and no answer alike the next click opens the other tab.
+// Proves: TC-039-021-N
+// Factor: section=radio, change=refused, course=keptByRefusal
+#[test]
+fn a_change_not_taken_keeps_the_tab_where_the_shack_ui_asks_for_another() {
+    let refused = refused(SettingsRefusal::InvalidSettings, Some("gui_client"));
+    let failed = AnswerItem::SettingsFailed(SettingsFailed {
+        request: callsign_request(),
+        reason: SettingsFailure::StorageUnavailable,
+        detail: None,
+    });
+    let no_answer = "No answer from the server".to_owned();
+    for (answer, reason) in [
+        (Some(&refused), reason_of(&refused)),
+        (Some(&failed), reason_of(&failed)),
+        (None, no_answer),
+    ] {
+        let mut page = shack_asked_for_by_the_shack_ui(answer.unwrap_or(&taken()));
+        match answer {
+            Some(_) => release(&mut page),
+            None => {
+                page.eval("__wsjtRust.failHeld()");
+                page.settle();
+            }
+        }
+        assert_eq!(tab_shown(&mut page), "radio", "{reason}");
+        assert_eq!(page.shown_text(&refusal("gui_client")), reason);
+        page.click(&tab("shack"));
+        assert_eq!(tab_shown(&mut page), "shack", "{reason}");
+        assert_eq!(page.posts().len(), 2, "{reason}");
+    }
 }
 
 // --- The closing --------------------------------------------------------------------------------

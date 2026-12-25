@@ -145,15 +145,102 @@ fn settings_open_already_shows_the_line_and_leaves_the_operator_where_he_types()
     page.assert_no_post();
 }
 
+/// The page of a shack without a radio named, whose first search has not ended.
+fn searching() -> Page {
+    shack_page(vec![
+        ShackValue::Radio(None),
+        ShackValue::RadioFound(None),
+        ShackValue::NoRadio(false),
+    ])
+}
+
+/// The line above the content of the tab shown; empty where it does not show.
+fn settings_line(page: &mut Page) -> String {
+    page.text(&format!("{} {}", drawer(), line("settings_line")))
+        .unwrap_or_default()
+}
+
+/// noRadio is false at the loss and true in the new opening, which shows nothing before it is whole.
+// Proves: TC-010-023-E
+// Factor: radio=noneFoundOverLoss
+#[test]
+fn a_radio_missing_since_the_loss_opens_settings_at_radio_once_connected_again() {
+    let mut page = searching();
+    assert!(!page.exists(&drawer()));
+    page.eval("__wsjtRust.lose()");
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    page.push(&status_message(crate::server::PAGE_BUILD));
+    let shack = [
+        ShackValue::Radio(None),
+        ShackValue::RadioFound(None),
+        ShackValue::NoRadio(true),
+    ];
+    page.shack(shack.into_iter().fold(shack_base(), with_shack));
+    page.station(A, station_base(A));
+    page.settle();
+    assert!(!page.exists(&drawer()), "the opening is not whole");
+    page.push(&bare_message("values.whole"));
+    page.settle();
+    assert!(page.visible(&drawer()), "Settings opens");
+    assert_eq!(tab_shown(&mut page), "radio");
+    assert_eq!(settings_line(&mut page), "Choose the radio");
+    page.assert_no_post();
+}
+
+/// The element that has the focus now is marked, or has it still.
+fn mark_focus(page: &mut Page) {
+    page.eval("document.activeElement.setAttribute('data-test-focus', '')");
+}
+
+#[track_caller]
+fn assert_focus_stayed(page: &mut Page) {
+    let stayed = page.eval("document.activeElement.hasAttribute('data-test-focus')");
+    assert_eq!(stayed, Json::Bool(true), "the focus stays");
+}
+
+// Proves: TC-010-023-E
+// Factor: radio=noneFoundWhileSettingsOpen; a tab other than radio, from the requirement
+#[test]
+fn choose_the_radio_shows_in_every_tab_until_there_is_a_radio_and_moves_nothing() {
+    let mut page = searching();
+    open_tab(&mut page, "display");
+    let theme = format!("{} [data-setting=\"display_settings.theme\"]", drawer());
+    page.eval(&format!("__wsjtRust.one({}).focus()", quoted(&theme)));
+    mark_focus(&mut page);
+    assert_eq!(settings_line(&mut page), "");
+
+    page.shack(vec![ShackValue::NoRadio(true)]);
+    page.settle();
+    assert_eq!(settings_line(&mut page), "Choose the radio");
+    assert_eq!(tab_shown(&mut page), "display");
+    assert_focus_stayed(&mut page);
+    assert_eq!(page.tabs_asked(), ["settings.shack", "settings.display"]);
+    for (name, _) in tabs() {
+        page.click(&tab(name));
+        assert_eq!(tab_shown(&mut page), *name);
+        assert_eq!(settings_line(&mut page), "Choose the radio", "{name}");
+    }
+
+    page.click(&tab("files"));
+    page.eval("document.querySelector('[data-test-focus]')?.removeAttribute('data-test-focus')");
+    mark_focus(&mut page);
+    page.shack(vec![
+        ShackValue::RadioFound(Some(ic7300())),
+        ShackValue::NoRadio(false),
+    ]);
+    page.settle();
+    assert_eq!(settings_line(&mut page), "", "there is a radio");
+    assert_eq!(tab_shown(&mut page), "files");
+    assert_focus_stayed(&mut page);
+    page.assert_no_post();
+}
+
 // Proves: TC-010-023-N
 // Factor: radio=searchNotEnded
 #[test]
 fn before_the_first_search_has_ended_nothing_opens() {
-    let mut page = shack_page(vec![
-        ShackValue::Radio(None),
-        ShackValue::RadioFound(None),
-        ShackValue::NoRadio(false),
-    ]);
+    let mut page = searching();
     assert!(!page.exists(&drawer()));
 }
 

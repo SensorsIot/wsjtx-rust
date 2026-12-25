@@ -59,7 +59,7 @@ pub fn save(change: SettingChange) -> ShackAct {
 /// Whether the browser would ask before the window closes or reloads now: the page prevents the
 /// default of a BeforeUnloadEvent or gives it a returnValue. The event is a real BeforeUnloadEvent,
 /// whose returnValue starts empty; that of a plain Event starts true.
-fn asks_before_leaving(page: &mut Page) -> bool {
+pub fn asks_before_leaving(page: &mut Page) -> bool {
     page.eval(
         "(() => { const e = document.createEvent('BeforeUnloadEvent'); \
          e.initEvent('beforeunload', false, true); window.dispatchEvent(e); \
