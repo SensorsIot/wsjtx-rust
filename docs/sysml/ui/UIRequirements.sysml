@@ -316,10 +316,10 @@ package WsjtRustUIRequirements {
              station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
              and its code is other than 000000; else it stays hidden.
              An empty Band Activity shows 'Listening for <OperatingMode>' until ranking gives the
-             first RankedList; 'No stations decoded' for a RankedList without a RankedMessage whose
-             PeriodDecoded has complete true; 'No stations decoded in partial attempt' for one
-             whose PeriodDecoded has complete false; neither for a period that keeps its rows
-             (CL-057-03).
+             first RankedList of a period that is not hidden (CL-057-03); 'No stations decoded' for
+             a RankedList without a RankedMessage whose PeriodDecoded has complete true; 'No
+             stations decoded in partial attempt' for one whose PeriodDecoded has complete false;
+             neither for a hidden period nor for one that keeps its rows (CL-057-03).
              Rows are as tight as the normal size of text allows; with a touch pointer a row stays
              tall enough to tap; on a narrow window a row is a compact row of two lines without
              headers. */
@@ -328,7 +328,7 @@ package WsjtRustUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def RowColumn {
@@ -398,20 +398,23 @@ package WsjtRustUIRequirements {
              come after show, also one whose RankedMessages came before Erase. A BrowserPage
              opened later begins with the periods and the rows that a BrowserPage open all the
              time without an Erase shows ('CL-003-08'); Erase acts on its own BrowserPage alone.
-             A change of the station's band or OperatingMode begins an empty Band Activity: a
-             period whose RankedMessages came before the change does not show, also when its
-             RankedList comes after it. A change of the dial frequency alone, the band staying,
-             leaves the shown periods: they go as the next periods come, and until then their rows
-             act as every row does. A loss of the slice audio leaves the shown periods until the
-             next period comes.
+             A change of the station's band or OperatingMode begins an empty Band Activity and
+             hides each period of which a RankedMessage or a RankedList came before the change, and
+             no other. A hidden period never comes: it shows on no BrowserPage, whether opened
+             before or after the change, and its RankedList, given after the change, has hidden
+             true ('CL-003-08'). Everything else read from that RankedList counts as from any
+             other: its tally (CL-039-04) and its PeriodDecoded's decodedLate.
+             A change of the dial frequency alone, the band staying, leaves the shown periods:
+             they go as the next periods come, and until then their rows act as every row does. A
+             loss of the slice audio leaves the shown periods until the next period comes.
              For a PeriodDecoded with transmitPeriod true, Band Activity shows one row 'Tx <UTC> ·
              this station transmitted · no decode' on top, and its header reads 'Tx ·
              <OperatingMode> period <UTC> UTC · this station transmitted, no decode'; the period
              below stays with its divider, and no 'No stations decoded' is added. When the next
              period comes the Tx row goes.
              While the latest RankedList's PeriodDecoded has decodedLate true, the line above Band
-             Activity
-             shows 'Decoding fell behind', until a period decoded in time comes.
+             Activity shows 'Decoding fell behind', until the RankedList of a period decoded in
+             time comes.
              Each period stands in the order of CL-055-04.
              While the station's activityInForce is hound, every result of foxVerificationResult
              shows as one row, Freq its offset and Message '<callsign> verified' or '<callsign>
@@ -443,6 +446,15 @@ package WsjtRustUIRequirements {
             enum listAfterSourceChange {
                 doc /* The band changes after the period's RankedMessages and before its
                        RankedList: the period does not show; its run: source bandOrOperatingMode. */
+            }
+            enum hiddenListOnLaterPage {
+                doc /* A BrowserPage that was given nothing of the period gets its RankedList with
+                       hidden true: the period does not show, and neither does 'No stations
+                       decoded'. */
+            }
+            enum listGivenAgainEmpty {
+                doc /* The shown period's RankedList comes again without a RankedMessage: its rows
+                       stay, without 'No stations decoded'. */
             }
         }
         enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }

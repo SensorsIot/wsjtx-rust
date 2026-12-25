@@ -900,9 +900,9 @@ package WsjtRustShackRequirements {
              and for each station the latest rows of
              Rx Frequency, decoded messages and own transmissions, at most
              RxFrequencyRows::atOpening, oldest first, each decoded message with its
-             RankedMessage. A period that a change of the band or the OperatingMode has hidden is
-             not given, also when its RankedMessages or its RankedList come, or come again, after
-             the change. Where ranking gave a period's RankedList again without a RankedMessage,
+             RankedMessage. The opening gives no hidden period (CL-057-03), also when its
+             RankedMessages or its RankedList came, or came again, after the change that hid it.
+             Where ranking gave a period's RankedList again without a RankedMessage,
              the RankedList given at the opening has the RankedMessages and the source of the last
              one before it that had any, and every other feature of the latest.
              Each of these events is given once and stands once in the value of
@@ -915,7 +915,9 @@ package WsjtRustShackRequirements {
              The message numbers begin anew with each NewSource of a station's receive, which is
              not carried itself: the link counts the station's sources, 1 the first since the
              shack's start, and gives this count as source with each decoded message,
-             RankedMessage and RankedList. A RankedMessage carries its decoded message whole, a
+             RankedMessage and RankedList. With each RankedList it gives also hidden, true for one
+             of a hidden period (CL-057-03) and else false, judged once for all BrowserPages when
+             ranking gives the RankedList. A RankedMessage carries its decoded message whole, a
              RankedList its PeriodDecoded. A RankedMessage inside a RankedList carries only
              messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult.
              In a StationChosen the RankedMessage is
@@ -962,6 +964,11 @@ package WsjtRustShackRequirements {
                 doc /* The period's RankedMessages came before a change of the band and its
                        RankedList after it, both before the socket opens: the period is not
                        given. */
+            }
+            enum hiddenListGiven {
+                doc /* The period's RankedMessages come, then the band changes, then the socket
+                       opens, then the period's RankedList comes: it goes as an event with hidden
+                       true. */
             }
         }
         enum def UIKind { enum shackUI; enum stationUI; }
