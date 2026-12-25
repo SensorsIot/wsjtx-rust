@@ -681,6 +681,8 @@ package WsjtRustQSORequirements {
              being live and when it shuts down; Auto gives one over startPort when it leaves a
              station ('CL-097-04'). A CallStation
              while the QSO calls CQ ends no QSO: the QSO goes on with that station (CL-010-01).
+             Nor does a StartCQ that starts a halted CQ anew: the new CQ takes its place
+             (CL-111-02).
              HaltQSO ends an active QSO in halted: it is not logged, and messageToSend is absent.
              It ends no transmission on the air, which runs to its
              end unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO unless it
@@ -894,9 +896,9 @@ package WsjtRustQSORequirements {
              repetition limit, then a Hound's limit, and at the completion (CL-010-02). When a
              halt and a new message come at one event, the halt is taken.
              A sending that the repetition limit or a Hound's limit has halted begins again only
-             by a counted message (CL-010-02, CL-111-10) or a new start: not when the Hound ends,
-             when another activityInForce makes the message anew (CL-010-12) or when Auto is
-             switched on, which gives such a QSO HaltQSO ('CL-097-04'). */
+             by a counted message (CL-010-02, CL-111-10) or a new start (CL-111-02): not when the
+             Hound ends, when another activityInForce makes the message anew (CL-010-12) or when
+             Auto is switched on, which gives such a QSO HaltQSO ('CL-097-04'). */
         require 'CL-039-06' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
@@ -925,13 +927,19 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-111-02'> 'Transmission on by a start only' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST begin sending only at its start, a StartCQ or a CallStation in
-             starting, and answer a start that begins nothing with its reason.
+        doc /* The QSO MUST begin sending only at its start, a StartCQ or a CallStation, and answer
+             a start that begins nothing with its reason.
              StartCQ starts calling CQ (cqStarted); a CallStation starts a QSO with the station of
              its received message (CL-010-01). From the start messageToSend is present
              (CL-010-03). Nothing else makes the QSO send: no decoded message, no setting, no
              halt, no Call 1st; how the sending of an active QSO begins again after a limit,
-             CL-010-03 says. A StartCQ that comes while the QSO is active leaves the QSO as it is.
+             CL-010-03 says.
+             A StartCQ that comes while the QSO calls CQ and the repetition limit has halted its
+             sending (repetitionLimitReached) starts the CQ anew, as in starting, in place of the
+             halted one (cqStartedAnew), with no QSOEnded: it is a new QSO, with its messages made
+             anew (CL-010-12) and a new count (CL-039-06), and it keeps ownParity and the offsets
+             as every StartCQ does (CL-010-11). Every other StartCQ that comes while the QSO is
+             active, with its CQ sending or with an other station, leaves the QSO as it is.
              While the station's slice is not live (qsoReceivePort.sliceLive false) the QSO takes
              no StartCQ and no CallStation, and none waits, so that nothing transmits by itself
              when the slice returns.
@@ -961,13 +969,15 @@ package WsjtRustQSORequirements {
              callsign of 11 characters starts the CQ, since a short callsign can answer it.
              houndCallsNoCQ and stationNotCallable cannot both
              apply, nor can noQSOExchange and contestSerialTooHigh.
-             A CallStation that begins nothing while the QSO calls CQ is answered so too, and the
-             CQ goes on. No StartRefused answers a start that begins, a StartCQ that comes while
-             the QSO is active or a CallStation that comes while a QSO with a station is active.
+             A CallStation that begins nothing while the QSO calls CQ is answered so too, and so is
+             a StartCQ that begins nothing at a CQ the repetition limit has halted; the CQ stays
+             as it is, a halted one halted. No StartRefused answers a start that begins, a StartCQ
+             that comes while the CQ is sending, or a start that comes while a QSO with a station
+             is active.
              A start takes the station's life to transmit, so that transmitting is allowed;
-             transmit sends the message in its next own period ('CL-009-03'). What a start does
-             to the repetition count is CL-039-06's, and to the Hound's calling limit
-             CL-111-10's. */
+             transmit sends the message in its next own period, after a transmission still on the
+             air ('CL-009-03'). What a start does to the repetition count is CL-039-06's, and to
+             the Hound's calling limit CL-111-10's. */
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
@@ -978,7 +988,14 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def StartTrigger { enum byCallStation; enum byStartCQ; enum notAStart; }
-        enum def StartBefore { enum notActive; enum inProgress; enum inCalling; }
+        enum def StartBefore {
+            enum notActive; enum inProgress; enum inCalling;
+            enum inCallingHalted {
+                doc /* The repetition limit has halted the CQ: messageToSend is present again,
+                       counted from 0, repetitionLimitReached is false, and neither a QSOEnded nor a
+                       StartRefused is given; its run: trigger byStartCQ. */
+            }
+        }
         enum def StartBegunNothing {
             doc /* The start that begins nothing: a value named as a StartRefusal is the reason of
                    the one StartRefused given. */
@@ -1000,7 +1017,8 @@ package WsjtRustQSORequirements {
             ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.activityInForce; }
         in before : StartBefore default StartBefore::notActive {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
-            ref :> qso.startPort.qsoEnded; }
+            ref :> qso.startPort.qsoEnded; ref :> qso.messageToSend;
+            ref :> qso.repetitionCount; ref :> qso.repetitionLimitReached; }
         in begunNothing : StartBegunNothing default StartBegunNothing::none {
             ref :> qso.startPort.startRefused; ref :> qso.qsoReceivePort.sliceLive;
             ref :> qso.settingsPort.callsign; ref :> qso.settingsPort.gridLocator;
@@ -1401,9 +1419,13 @@ package WsjtRustQSORequirements {
              is absent once the reply limit ends without the Fox's RR73: it runs from the moment
              the Fox's signal report is counted, houndLimits::replyPeriods periods of
              operatingMode long by the shack time, and the next signal report of the Fox starts
-             it again. A signal report of the Fox counted after a limit, the repetition limit among
-             them, moves the QSO all the same (CL-010-02), messageToSend is present again, and a
-             new count begins, also when its Tx3 is the one sent before.
+             it again. While hound is activityInForce, a signal report of the Fox counted after a
+             limit, the repetition limit among them, moves the QSO all the same (CL-010-02),
+             messageToSend is present again, and a new count begins, also when its Tx3 is the one
+             sent before.
+             When the Hound ends after the reply limit has halted the sending, the QSO stays in
+             rogerSignalReport, and the same signal report counted again changes nothing: only a
+             message that moves the QSO (CL-010-02) makes messageToSend present again.
              When the repetition limit halts the Hound's sending (CL-039-06) in rogerSignalReport,
              the QSO goes to replying at that halt (houndAtRepetitionLimit); no other limit moves
              it there. messageToSend stays absent until a signal report of the Fox is counted.
@@ -1444,6 +1466,11 @@ package WsjtRustQSORequirements {
             enum houndEndsAfterLimit {
                 doc /* The Hound ends after the calling limit has halted the sending: messageToSend
                        stays absent and houndLimitReached true, until the QSO ends. */
+            }
+            enum houndEndsAfterReplyLimit {
+                doc /* The Hound ends after the reply limit has halted the sending, and then the
+                       same signal report comes again: the QSO stays in rogerSignalReport,
+                       messageToSend absent and houndLimitReached true. */
             }
         }
         in trigger : HoundTrigger default HoundTrigger::callingLimit {

@@ -196,12 +196,12 @@ package WsjtRustShackRequirements {
              When its slice is gone, its transmission and its Tune end at once and its QSO in
              progress is halted and not logged; it keeps everything else for the shack's run: its
              band, its OperatingMode, its operating strategy, Auto's switch and its
-             StationUI. When the slice of its letter is attached again, it is active again.
+             StationUI. When the slice of its letter is live again, it is active again.
              From the start on the radio controller finds the radio, opens the slices up to the
              slice count, attaches each to the station of its letter and keeps the radio link by
              itself ('CL-008-04'). At a change of the radio settings ('CL-005-02') every station is
-             as one whose slice is gone until the radio controller has connected anew and attached
-             its slice. While no radio is named and the radio controller finds none (noRadio), the
+             as one whose slice is gone until its slice is live on the new link ('CL-008-04').
+             While no radio is named and the radio controller finds none (noRadio), the
              stations stay in startup and the ShackUI asks the operator to choose the radio
              ('CL-010-32').
              Nothing the shack does keys the radio: not its start, a radio link that comes back
@@ -1259,9 +1259,18 @@ package WsjtRustShackRequirements {
              the operator is in the middle of an act.
              It waits while a station it shows has its QSO active, is on the air or has its Tune
              on, while a confirmation is open, and while a typed change of the settings has not
-             been given ('CL-227-01'); every list of problems then shows the entry shackUpdated,
-             whose click loads the BrowserPage again. A station.status of a build it has loaded
-             itself for already shows the entry and loads nothing by itself.
+             been given ('CL-227-01').
+             It waits while text stands in a box for a new member: of the wanted list or of the
+             working frequencies in the ShackUI's Settings, or of the ignore list in a StationUI
+             ('CL-039-04'), a detached one too. An emptied box, and one whose overlay is closed,
+             does not hold it.
+             It waits while a log import of this BrowserPage runs, whether or not Settings is
+             open, and then until the import's outcome (the ImportResult, the refusal or that no
+             answer came) has stood in the open Settings and the operator has closed Settings:
+             the load would take the outcome away unread.
+             While it waits every list of problems shows the entry shackUpdated, whose click loads
+             the BrowserPage again at once. A station.status of a build it has loaded itself for
+             already shows the entry and loads nothing by itself.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
         @BuildStatus { build = BuildProgress::built; }
@@ -1278,6 +1287,15 @@ package WsjtRustShackRequirements {
             enum tuneOn { doc /* its run: build other */ }
             enum confirmationOpen { doc /* its run: build other */ }
             enum settingsTyped { doc /* its run: build other */ }
+            enum importRuns { doc /* its run: build other */ }
+            enum importOutcomeUnread {
+                doc /* The import has ended while Settings is closed: the load waits until Settings
+                       has been opened and closed again; its run: build other. */
+            }
+            enum newMemberTyped {
+                doc /* Text stands in the box for a new entry of the ignore list; its run: build
+                       other. */
+            }
         }
         in build : BuildSeen default BuildSeen::own {
             ref :> link.clientBuild; ref :> link.socketProtocol; }

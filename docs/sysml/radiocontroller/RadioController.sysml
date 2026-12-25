@@ -177,8 +177,8 @@ package WsjtRustRadioController {
         }
         attribute sliceLive : Boolean {
             doc /* A slice of the shack with the slice twin's letter is attached and the radio has
-                   it; false from when a radio link that does not close counts as missing until a
-                   new link is there ('CL-008-04'). */
+                   it. After a radio link that does not close, and after a change of the radio
+                   settings, it is false until 'CL-008-04' makes it true again. */
         }
         bind sliceAudioPort.sliceLive = sliceLive;
         attribute split : SplitOperation;

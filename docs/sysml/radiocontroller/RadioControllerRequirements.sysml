@@ -60,7 +60,12 @@ package WsjtRustRadioControllerRequirements {
              begins. From then until a new link is there sliceLive is false at every slice twin
              and no slice audio is given (audioReady false, CL-008-08), so that each station's
              QSO in progress ends as at a slice gone ('CL-005-09') and Auto stays as it was; with
-             the new link the slices are live again.
+             the new link the slices are live again, unless the radio settings have changed
+             meanwhile.
+             At a change of the radio settings sliceLive becomes false at every slice twin at
+             once, whether the link is there, is being made or is missing. It is true again only
+             on the new link, from when CL-005-15 says. This is by itself no cause of an
+             emergency halt.
              linkClosed is true exactly while no link is open: before the first attempt, and from
              the end of a close, also that of a link that went missing and of an attempt that
              failed, until the next attempt. While a close has not ended it is false.
@@ -194,6 +199,11 @@ package WsjtRustRadioControllerRequirements {
                 doc /* While the link is there the radio is named with the value it has: the link
                        stays, and no search follows. */
             }
+            enum changedWhileLinkMissing {
+                doc /* The link has gone missing, and the radio settings change before the next
+                       attempt: sliceLive is false from the change until the first poll of the new
+                       link has ended; its run: radioKind cat, linkEvent linkMissing. */
+            }
         }
         in linkEvent : LinkEvent default LinkEvent::noEvent {
             ref :> radioController.life; ref :> radioController.retryAfterMs;
@@ -222,7 +232,8 @@ package WsjtRustRadioControllerRequirements {
             ref :> radioController.noRadio; ref :> radioController.slicesOffered;
             ref :> radioController.dialRange; ref :> radioController.settingsPort.saveShack; }
         in searchAt : SearchAt default SearchAt::shackInService {
-            ref :> radioController.shackInService; ref :> radioController.settingsPort.radio; }
+            ref :> radioController.shackInService; ref :> radioController.settingsPort.radio;
+            ref :> radioController.sliceTwins.sliceLive; }
         enum def KeptPlace {
             enum noneKept {
                 doc /* catPlace is absent: the search asks in its order, and a radio through CAT
@@ -2085,11 +2096,15 @@ package WsjtRustRadioControllerRequirements {
              dial frequency of the band as the working frequencies give it then. While the station
              has no band, or its band no dial frequency for the OperatingMode, the slice twin keeps
              the desired dial frequency it has, as at a change of the OperatingMode.
-             On a FlexRadio each slice of the shack is opened and brought to that dial frequency
-             in the session's setup, before it is live (CL-013-02, steps 7, 11 and 12). On a radio
-             over CAT the first poll of the new link sets the dial to it (CL-044-10). A dial the
-             radio had before is set back as any difference. Giving the dial keys nothing
-             ('CL-005-09'). */
+             Then the slice is live once the radio has reported its dial frequency and the setting
+             of it to desiredDialFrequency has ended. On a FlexRadio each slice of the shack is opened and
+             brought to that dial frequency in the session's setup, and is live at its end
+             (CL-013-02, steps 7, 11 and 12). On a radio over CAT the first poll of the new link
+             sets the dial to it (CL-044-10), and the slice is live once that poll and its
+             settings back have ended. A dial the radio had before is set back as any difference.
+             On a radio over CAT a dial the radio does not take does not hold the slice back: the
+             fault valueNotSetBack refuses the transmitter (CL-009-09). Giving the dial keys
+             nothing ('CL-005-09'). */
         require 'CL-008-11' { in :>> sliceTwin = sliceTwin; }
         require 'CL-044-10' { in :>> radioController = sliceTwin.that as RadioController; }
         @DiffersFromSource {

@@ -9,8 +9,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-16'> 'The operating screen' {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST show the values its owners give and turn each act of the operator into
-             one request to the owner of what the act changes; a StationUI shows its station on
-             one screen of its four parts, the ShackUI the shack as CL-010-30 says.
+             one request to the owner of what the act changes, given as CL-073-01 says; a
+             StationUI shows its station on one screen of its four parts, the ShackUI the shack
+             as CL-010-30 says.
              In a StationUI the waterfall stands across the width at the top; below it Band
              Activity, and Rx Frequency to its right; the controls below the two lists.
              Each part shows the latest value each owner gives it. A value not given yet shows as
@@ -1270,7 +1271,11 @@ package WsjtRustUIRequirements {
              Settings in the controls opens the drawer over the StationUI; the waterfall keeps
              running; its close control or a click outside closes it.
              A change of the Tx power or the propagation mode gives the station a SetLogFields
-             (strategySelectionPort); Set level gives transmit a FindLevel (tunePort), whose
+             (strategySelectionPort). The two count as one value for CL-073-01: each SetLogFields
+             carries both, each as the operator last changed it where the station has not
+             answered that change, else as the station gives it. So a change of one takes back no
+             change of the other that still waits, and a change refused is not carried on.
+             Set level gives transmit a FindLevel (tunePort), whose
              refusal shows as transmit gives it. The Retain switches, the display settings and
              the operating strategies are the shack's settings (CL-227-01). */
         @BuildStatus { build = BuildProgress::built; }
@@ -1519,12 +1524,23 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-073-01'> 'A request given once' {
         subject ui : WsjtRustUI::UI;
-        doc /* Each UI MUST give each request of the operator once, take its owner's answer as its
-             outcome, and never give a request again by itself.
+        doc /* Each UI MUST give each request of the operator once, of several changes of one value
+             that wait only the last, take its owner's answer as its outcome, and never give a
+             request again by itself.
              A value the request changes shows as changed only once its owner gives it; a refusal
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
              answer from the server' where its refusal would show; whether it was taken shows in
-             the values its owner gives. */
+             the values its owner gives.
+             When the operator changes a value in a field or a choice of a UI while an earlier
+             change of the same value from that UI waits for its answer, the UI gives the later
+             one once the earlier has been taken or refused or its link has failed, so that the
+             later one holds. The earlier one never makes the owner refuse the later one, as by
+             the revision ('CL-005-07'). Of several that come while the earlier waits, the UI
+             gives only the last. When the later one is refused its reason shows, and the value
+             stays as its owner gives it.
+             Neither the answer to the earlier change nor a value given meanwhile takes away a
+             text typed since. No press of a button waits for an earlier change, a halt least of
+             all. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1532,8 +1548,34 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         @CaseLevel { level = 3; }
         enum def Outcome { enum taken; enum refused; enum noAnswer; }
+        enum def SecondChange {
+            doc /* What the operator changes while his first change, of the Tx power, waits for its
+                   answer. */
+            enum 'none';
+            enum sameValueAgain {
+                doc /* The Tx power again: its SetLogFields is given once the first is answered, and
+                       the second value holds. */
+            }
+            enum otherLogField {
+                doc /* The propagation mode: the SetLogFields given once the first is answered
+                       carries both changes. */
+            }
+            enum firstRefused {
+                doc /* The propagation mode, and the station refuses the first change: the
+                       SetLogFields given after the refusal carries the Tx power as the station
+                       gives it. */
+            }
+        }
         in outcome : Outcome default Outcome::taken { ref :> ui.controls.settingsPort; }
-        objective { verify 'CL-073-01'; }
+        in secondChange : SecondChange default SecondChange::'none' {
+            ref :> ui.controls.strategySelectionPort.setLogFields;
+            ref :> ui.controls.strategySelectionPort.strategySelectionRefused;
+            ref :> ui.controls.strategySelectionPort.txPower;
+            ref :> ui.controls.strategySelectionPort.propagationMode; }
+        objective {
+            verify 'CL-073-01';
+            verify 'CL-227-02' { in :>> controls = ui.controls; }
+        }
     }
 
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
