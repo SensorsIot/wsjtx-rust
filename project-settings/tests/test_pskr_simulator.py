@@ -271,6 +271,9 @@ def closed_port():
     """A port on 127.0.0.1 that nothing listens on, below those Windows gives to outgoing connections."""
     while True:
         port = random.randrange(20000, 40000)
+        # Windows also gives 127.0.0.1 where another program listens on all addresses.
+        if is_open(port):
+            continue
         with contextlib.suppress(OSError), socket.create_server(("127.0.0.1", port)):
             return port
 
@@ -326,8 +329,10 @@ class Tool(unittest.TestCase):
         try:
             rc = child.wait(HANG)
         except subprocess.TimeoutExpired:
+            # `loading` and alive-* there say how far it came.
+            files = sorted(path.name for path in self.here.iterdir())
             child.kill()
-            self.fail(f"the tool hangs: {self.said()}")
+            self.fail(f"the tool hangs: {self.said()}, files: {files}, calls: {self.calls()}")
         return Ran(rc, *self.said())
 
     def said(self):
