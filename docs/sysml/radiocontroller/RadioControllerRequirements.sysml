@@ -2910,7 +2910,7 @@ package WsjtRustRadioControllerRequirements {
             reference = "WSJT-X at the behaviour baseline: Audio/soundin.cpp, SoundInput::reset "
                 + "logs lost samples, and the audio input goes on";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-002-001'> 'The slice audio from packets' {
