@@ -41,7 +41,7 @@ package WsjtRustUIRequirements {
              the rule on that value says (CL-050-05, CL-111-04, CL-037-02, CL-227-02), the band's
              as said below; every other, and one that comes with the act that closes its place,
              after that or while another tab is open, shows in the result line until the next
-             request. In each of these places a refusal of a change stands as CL-073-01 says where
+             request. In each of these places the outcome of a change shows as CL-073-01 says where
              a change has waited or was changed again. A request taken shows nothing more there.
              Each UI on a page has its own result line, and only a request given in that UI counts
              for it.
@@ -1159,11 +1159,12 @@ package WsjtRustUIRequirements {
              asked for opens once every change of a value or a member not answered yet, one that
              still waits to be given (CL-073-01) too, has been answered without a refusal or a
              failure, a level or a power also where the transmitter twin did not take it
-             ('CL-044-12'); a refusal that does not show, as CL-073-01 says, an Update, the Reset
-             of the working frequencies, a Refresh and a file chosen hold back no tab. After any
-             other refusal, the field's own among them, or a failure, or without an answer
-             (CL-073-01), the tab shown stays; a setting's field left, not one of that editor,
-             shows its owner's value again, so the next click opens the other tab.
+             ('CL-044-12'). A refusal, a failure or a missing answer that does not show, as
+             CL-073-01 says, holds back no tab, nor does an Update, the Reset of the working
+             frequencies, a Refresh or a file chosen. After every other refusal, the field's own
+             among them, failure or missing answer the tab shown stays; a setting's field left,
+             not one of that editor, shows its owner's value again, so the next click opens the
+             other tab.
              A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
              or one the tab does not show (revisionConflict, storageUnavailable), at the field or
              the list its change was made in; a change refused while something that uses its value
@@ -1176,8 +1177,9 @@ package WsjtRustUIRequirements {
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
              no number, or empty, says 'Frequency must be a number in MHz'.
-             While a typed change has not been given, a close or a reload of the window brings
-             the browser's own question whether to leave the page; none comes otherwise.
+             While a typed change has not been given, or a change, typed or chosen, waits to be
+             given (CL-073-01), a close or a reload of the window brings the browser's own
+             question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; a level or a power changed gives it SetTxLevel or
              SetTxPower. The field of a band's output power offers 1 to 100. While levelMode is
@@ -1820,8 +1822,8 @@ package WsjtRustUIRequirements {
              change, also a button's, as an external log added or deleted. The request carries
              every act that waits: for each field the operator's last change where that change
              waits, or is taken and not given back by the owner yet, else the value as the owner
-             gives it, and of a list each entry so added and none so deleted. A change refused, or
-             left without an answer, is not carried on.
+             gives it, and of a list each entry so added and none so deleted. A change refused,
+             failed or left without an answer is not carried on.
              No other press of a button, no step by a button, the wheel or a key and no click in
              the waterfall waits for an earlier change, a halt least of all. When such an act sets
              the same value, as a step, Free, Tx=Rx, Rx=Tx or a click in the waterfall sets an
@@ -1834,8 +1836,9 @@ package WsjtRustUIRequirements {
              gives nothing, as CL-010-40 says, and nothing waits.
              A change given after it has waited is no next request for any place that shows a
              refusal (CL-010-16), a field, a list or the result line: the reason of a refused
-             change of another field stays. The refusal of a change whose field the operator has
-             changed again since does not show. */
+             change of another field stays. Where the operator has changed the field again since,
+             neither a refusal nor a failure nor a missing answer of the earlier change shows: the
+             later change is given, and its own outcome shows. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
