@@ -641,8 +641,8 @@ package WsjtRustShackRequirements {
              and a contest selected, for the contest file. A refused change takes nothing half-way
              and changes nothing, so that a transmission on the air runs on, and its refusal names
              what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
-             offset is told by no item, since the StationUI gives no such request while Auto is on
-             ('CL-010-16').
+             offset or for a free slot is told by no item, since the StationUI gives no such
+             request while Auto is on ('CL-010-16').
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
              What uses a value is decided value by value:
@@ -651,8 +651,9 @@ package WsjtRustShackRequirements {
              SetOperatingStrategy ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
              SetLogFields; transmit a Tune that switches on and a level finding ('CL-111-06'),
              and the waterfall's request for a Tx offset; receive the waterfall's request for an
-             Rx offset; ranking a change of its ignore list and the clearing of its alerts
-             ('CL-042-02', 'CL-042-04'); the station's slice twin a ChooseBand ('CL-008-11').
+             Rx offset; the QSO the waterfall's request for a free slot ('CL-010-35'); ranking a
+             change of its ignore list and the clearing of its alerts ('CL-042-02', 'CL-042-04');
+             the station's slice twin a ChooseBand ('CL-008-11').
              The manual selector is not there while Auto is on (autoOrManual), so a double-click
              and CQ start nothing.
              A station's band and its OperatingMode are refused only by that station's Auto, QSO

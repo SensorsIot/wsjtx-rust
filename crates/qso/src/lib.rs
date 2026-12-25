@@ -41,8 +41,8 @@ pub use operating_system::OperatingSystemRandom;
 pub use part::{QSOSeams, QSO};
 pub use port::{
     CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
-    FoxVerificationResult, HaltQSO, Message, QSOEnded, RepetitionCount, SetTxOffset, StartCQ,
-    StartRefusal, StartRefused, TransmissionStarted,
+    FoxVerificationResult, HaltQSO, Message, MoveToFreeSlot, NoFreeSlot, QSOEnded, RepetitionCount,
+    SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionStarted,
 };
 pub use seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,

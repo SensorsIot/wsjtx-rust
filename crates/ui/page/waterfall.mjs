@@ -509,6 +509,15 @@ export function buildWaterfall(place, act) {
       add(button(document, "+", `Raises the ${label} offset by ${steps}.`, { "data-control": `${which}_plus` }, press(1)));
     }
     add(
+      button(
+        document,
+        "Free",
+        "Moves the Tx offset to the quietest free slot, clear of the station in the QSO. A transmission on the air stays where it is.",
+        { "data-act": "move_to_free_slot" },
+        () => act("move_to_free_slot", {}),
+      ),
+    );
+    add(
       button(document, "Tx=Rx", "Sets the Tx offset to the Rx offset.", { "data-control": "tx_equals_rx" }, () => {
         if (Number.isFinite(offsets.rx)) set("tx", Math.round(offsets.rx));
       }),

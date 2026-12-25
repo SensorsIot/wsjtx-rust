@@ -1175,6 +1175,13 @@ package WsjtRustShack {
             doc /* Transmit gives the waterfall the Tx offset; a Shift-click there asks transmit for
                    a new one. It flows both ways. */
         }
+        connection freeSlotMove connect [1] ui.waterfall.freeSlotMovePort
+            to [1] qso.freeSlotMovePort {
+            doc /* The operator's press of Free in the waterfall's strip asks the QSO to move the Tx
+                   offset to the quietest free slot; the QSO answers NoFreeSlot when there is none.
+                   It flows both ways. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {
             doc /* The operator's Tune and his request for a level finding go from the controls to
                    transmit; transmit gives back whether a Tune is on, the seconds left of its tone,

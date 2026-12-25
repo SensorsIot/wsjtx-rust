@@ -617,6 +617,32 @@ fn an_output_plays_what_it_is_given_as_the_clock_goes() {
 }
 
 #[test]
+fn what_an_output_plays_is_heard_from_the_listening_on_and_what_it_drops_is_not() {
+    let clock = TestClock::at(T0);
+    let mut audio = TestAudio::new(clock.clone(), Band::default(), Record::default());
+    let mut output = AudioOutputSeam::open(&mut audio, program::OUTPUT, 48_000);
+    // 10 ms of each value on the first channel; the second channel is another.
+    let frames = |value: f32| {
+        [value.to_le_bytes(), 9f32.to_le_bytes()]
+            .concat()
+            .repeat(480)
+    };
+    output.write(&frames(1.0));
+    clock.step(10);
+    assert_eq!(output.frames_played(), 480);
+    audio.listen();
+    output.write(&frames(2.0));
+    output.write(&frames(3.0));
+    clock.step(15);
+    output.drop_unplayed();
+    output.write(&frames(4.0));
+    clock.step(10);
+    assert_eq!(output.frames_played(), 480 + 720 + 480);
+    let expected = [vec![2.0; 480], vec![3.0; 240], vec![4.0; 480]].concat();
+    assert_eq!(audio.heard(), expected);
+}
+
+#[test]
 fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     let clock = TestClock::at(T0);
     let record = Record::default();
