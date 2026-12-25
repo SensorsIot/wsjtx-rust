@@ -4,8 +4,9 @@
 
     python project-settings/tools/simulator_ready.py [--config FILE] NAME...
 
-A suite (project-settings/suites/*-simulator.yaml) calls it as the first step of its `run:` and
-of its `filter:` form: `python project-settings/tools/simulator_ready.py NAME && COMMAND`.
+A tool that starts such a simulator makes the check itself, with `probes` and `silence`
+(pskr_simulator.py). A suite whose simulator somebody else starts calls it as the first step of its
+`run:` and of its `filter:` form: `python project-settings/tools/simulator_ready.py NAME && COMMAND`.
 `simulator_answers:` in the project's settings (FILE, default project-settings/config.yaml)
 tells for each NAME how the simulator is reached and what counts as its answer:
 
