@@ -119,7 +119,8 @@ package WsjtRustAutoRequirements {
              (CL-039-09) and gives CallStation with that result's decoded message (startPort).
              A CallStation after which no QSO with that station is active ('CL-010-01' says which
              start nothing) leaves that result out at this list, and Auto goes on with the next
-             one that can be called. With none it follows CL-097-08. Auto gives a start only
+             one that can be called. With none it follows CL-097-08. The StartRefused of a start
+             (startPort) changes nothing at Auto, here and in CL-097-08. Auto gives a start only
              while no QSO is active, after the QSOEnded of the one before ('CL-111-02'), and from
              a CQ a CallStation at once (CL-097-08). A list that comes between the end of a QSO
              or a CQ and its QSOEnded is taken at the QSOEnded.
@@ -451,8 +452,7 @@ package WsjtRustAutoRequirements {
              for the LeaveMode and for the moves (CL-097-05). The count of unanswered calls stands
              meanwhile and goes on from there once he is not busy.
              A signal of his within the clearance of the Tx offset moves it also while he is busy
-             (CL-097-05); the move when he answers another callsign is the QSO's busy move
-             ('CL-010-11'). */
+             (CL-097-05). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -655,8 +655,9 @@ package WsjtRustAutoRequirements {
              txChoice names each choice and the level of its offset (TxChoice), also a choice made
              by nearness and one that keeps the current Tx offset; a move with no candidate left
              makes no choice and leaves txChoice as it was.
-             The QSO takes its offset by this choice ('CL-010-11'): at a start with a station
-             without Auto for a call or for a call from a CQ, and at its busy move for a move. */
+             The QSO takes its offset by this choice too: at a start with a station without Auto,
+             for a call or for a call from a CQ ('CL-010-11'), and at the operator's request for a
+             free slot, among the free ones alone ('CL-010-35'). */
         @CoderChoice { what = "his signals where the list Auto took has none of his"; }
         @CoderChoice { what = "the Tx offset after a CallStation that starts nothing"; }
         @BuildStatus { build = BuildProgress::built; }
@@ -732,7 +733,7 @@ package WsjtRustAutoRequirements {
              LeaveMode::calls and untilLogged one that leaves the Tx offset where it is keeps the
              count, so the next unanswered call moves again; under contest the count goes back to
              0 at every change point (CL-097-04). No other move touches the count: not the
-             clearance move below, not a move of CL-097-13, not the QSO's busy move.
+             clearance move below, not a move of CL-097-13.
              At each list of the other station's parity, while the QSO is in progress, Auto moves
              the Tx offset by the Tx offset choice when a signal of the other station is within
              the clearance of the Tx offset (both CL-039-09), before the next transmission, in every

@@ -38,7 +38,7 @@ pub(super) const PAUSE: Duration = Duration::from_millis(50);
 
 /// What every thread of the program reaches.
 pub(super) struct Shared {
-    pub program_directory: PathBuf,
+    pub data_directory: PathBuf,
     pub clock: Clock,
     pub thread_pace: Arc<dyn ThreadPaceSeam>,
     pub to_shack: Sender<ShackEvent>,
@@ -67,13 +67,13 @@ pub(super) struct Queues {
 
 impl Shared {
     pub fn new(
-        program_directory: PathBuf,
+        data_directory: PathBuf,
         clock: Clock,
         thread_pace: Arc<dyn ThreadPaceSeam>,
         queues: Queues,
     ) -> Self {
         Self {
-            program_directory,
+            data_directory,
             clock,
             thread_pace,
             to_shack: queues.to_shack,

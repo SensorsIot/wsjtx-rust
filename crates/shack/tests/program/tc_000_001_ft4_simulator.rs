@@ -77,7 +77,7 @@ fn the_adif_reading_of_the_test_finds_each_record_and_its_mode() {
 #[ignore = "needs the IC-7300 simulator and the FT-8 Band Simulator in FT4; runs in the suite shack-simulator"]
 fn an_ft4_qso_started_on_the_simulators_is_carried_on_and_in_the_shack_log() {
     let run = qso_on_the_simulators(Some(OperatingMode::Ft4));
-    let text = std::fs::read_to_string(log_file(&run.program_directory)).unwrap_or_else(|e| {
+    let text = std::fs::read_to_string(log_file(&run.data_directory)).unwrap_or_else(|e| {
         panic!(
             "the shack log's file after {}: {e}; {}",
             run.call, run.prepare

@@ -12,6 +12,13 @@ mod common;
 #[allow(dead_code)]
 mod browser;
 
+/// The choice of a port the browser accepts, of the UI's own tests.
+#[path = "../../../ui/tests/page/port.rs"]
+mod port;
+
+mod relay;
+mod running_clock;
+mod self_tests;
 mod tc_021_007_lost_socket;
 mod tc_051_006_other_build;
 mod tc_103_001_detached;
@@ -20,11 +27,38 @@ use std::time::{Duration, Instant};
 
 use browser::Browser;
 use common::link::{Setup, TestLink};
-use common::relay::Relay;
 use common::{TestClock, TestFolder, HANGS, T0};
+use relay::Relay;
+use running_clock::{run_on, RunningClock};
 use wsjt_rust_radiocontroller::MeterReadings;
 use wsjt_rust_settings::{DisplaySettings, Json};
+use wsjt_rust_shack::socket_protocol::SILENT_MS;
 use wsjt_rust_ui::ShackValue;
+
+/// Runs in a page before the page's own scripts: its wait for a message, the one timer of silentMs,
+/// ends when the test says so and never by itself. So no page loses its socket because the PC is
+/// slow. Every other timer is the browser's own.
+const SILENCE: &str = "(() => { \
+     const begin = window.setTimeout.bind(window); const cancel = window.clearTimeout.bind(window); \
+     const waits = new Map(); let begun = 0; \
+     window.setTimeout = (call, ms, ...given) => { \
+       if (ms !== SILENT_MS) return begin(call, ms, ...given); \
+       begun += 1; waits.set(`silence ${begun}`, call); return `silence ${begun}`; }; \
+     window.clearTimeout = (id) => { if (!waits.delete(id)) cancel(id); }; \
+     window.wsjtRustTestSilence = { begun: () => begun, passes: () => { \
+       const due = [...waits.values()]; waits.clear(); for (const call of due) call(); \
+       return due.length; } }; })()";
+
+/// A tab with the page at this address, its silence the test's (`SILENCE`).
+pub fn open_page(url: &str) -> Browser {
+    let mut browser = Browser::blank(1280, 800);
+    let source = SILENCE.replace("SILENT_MS", &SILENT_MS.to_string());
+    let script = browser::object(vec![("source", Json::String(source))]);
+    browser.page("Page.addScriptToEvaluateOnNewDocument", script);
+    let load = browser.navigate(url);
+    browser.wait_loaded(&load);
+    browser
+}
 
 /// A page in the browser, reached through the relay, of a link over the real UIs.
 pub struct LinkedPage {
@@ -33,8 +67,10 @@ pub struct LinkedPage {
     pub link: TestLink,
     pub browser: Browser,
     pub folder: TestFolder,
-    /// The link's clock: it stands still until a test steps it.
+    /// The link's clock. It runs on with real time, so that the shack sends its heartbeat however
+    /// long a test lasts; a test may step it on top.
     pub clock: TestClock,
+    runs: Option<RunningClock>,
 }
 
 impl LinkedPage {
@@ -45,10 +81,11 @@ impl LinkedPage {
         let (relay, address) = Relay::to("127.0.0.1:9");
         let origin = format!("http://{address}");
         let clock = TestClock::at(T0);
+        let runs = Some(run_on(&clock));
         let link = listen(&folder, &origin, &clock);
         relay.retarget(&link.address());
         link.uis.shack_value(meters(FIRST_SWR));
-        let mut browser = Browser::start(&format!("{origin}/"), 1280, 800);
+        let mut browser = open_page(&format!("{origin}/"));
         wait(&mut browser, "the page is connected", SHACK_TIME_SHOWN);
         wait(
             &mut browser,
@@ -62,11 +99,35 @@ impl LinkedPage {
             browser,
             folder,
             clock,
+            runs,
         }
+    }
+
+    /// The clock stands from now on, and with it the heartbeat and the time in which the shack waits
+    /// for an answer of the page: the shack ends no socket because the PC is slow.
+    pub fn stop_clock(&mut self) {
+        self.runs = None;
+    }
+
+    /// silentMs have passed for the page since the last message, or since its attempt began.
+    #[track_caller]
+    pub fn silence_passes(&mut self) {
+        let ended = self.eval("wsjtRustTestSilence.passes()");
+        assert_eq!(ended, Json::Number("1".into()), "the page waits silentMs");
+    }
+
+    /// How often the page has begun its wait for a message anew.
+    pub fn silences_begun(&mut self) -> Json {
+        self.eval("wsjtRustTestSilence.begun()")
     }
 
     pub fn eval(&mut self, script: &str) -> Json {
         self.browser.eval(script)
+    }
+
+    /// The value of a script that only reads, of the new page where this one loads itself again.
+    pub fn read(&mut self, script: &str) -> Json {
+        self.browser.read(script)
     }
 
     pub fn wait(&mut self, what: &str, script: &str) {
@@ -93,7 +154,7 @@ impl LinkedPage {
     }
 
     pub fn marked(&mut self) -> bool {
-        self.eval("window.wsjtRustTestMark === 1 && window.wsjtRustTestLeaves === false")
+        self.read("window.wsjtRustTestMark === 1 && window.wsjtRustTestLeaves === false")
             == Json::Bool(true)
     }
 }
@@ -165,11 +226,11 @@ pub fn shows(value: &str, text: &str) -> String {
     )
 }
 
-/// Waits until the script is true.
+/// Waits until the script, which only reads, is true.
 #[track_caller]
 pub fn wait(browser: &mut Browser, what: &str, script: &str) {
     let start = Instant::now();
-    while browser.eval(script) != Json::Bool(true) {
+    while browser.read(script) != Json::Bool(true) {
         assert!(start.elapsed() < HANGS, "{what}");
         std::thread::sleep(Duration::from_millis(50));
     }

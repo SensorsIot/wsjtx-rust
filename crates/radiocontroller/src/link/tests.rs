@@ -524,6 +524,9 @@ fn a_release_refused_at_the_change_is_the_fault_that_stays() {
         .settings_changed(settings, NamedAudioEndpoints::default());
     shack.run_until("the close", |s| s.part.link_closed());
     shack.world.borrow_mut().rule = None;
+    // The change closed the input AudioEndpoint: its next opening is answered too.
+    let opened = AudioInputEvent::Opened(FORMAT);
+    shack.world.borrow_mut().input.push_back(opened);
     shack.run_until("the link", is_linked);
     assert!(!shack.world.borrow().transmitting);
     assert_eq!(not_ready(&shack), [RadioNotReady::KeyNotConfirmed]);

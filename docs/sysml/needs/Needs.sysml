@@ -236,6 +236,8 @@ package WsjtRustNeeds {
             in :>> rxFrequency = environment.shack.stations.ui.rxFrequency; }
         require WsjtRustUIRequirements::'CL-006-08' {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
+        require WsjtRustQSORequirements::'CL-010-35' {
+            in :>> qso = environment.shack.stations.qso; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }
@@ -425,7 +427,9 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-119-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-19' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         require WsjtRustSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-005-21' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-063-10' { in :>> settings = shack.settings; }
         require WsjtRustUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
@@ -482,11 +486,7 @@ package WsjtRustNeeds {
              refuses whole.
              The shack log merges no other log: a foreign log comes in only by this log import
              ('CL-010-18'). The file reaches the shack in parts over the operator link or the
-             agent link ('CL-003-13', 'CL-012-02').
-             While the shack takes a log of undisturbedRecords records, every station receives as
-             without it: no period is left undecoded, or decoded too late ('CL-007-14'), because
-             of it. */
-        attribute undisturbedRecords : Integer = 50000;
+             agent link ('CL-003-13', 'CL-012-02'). */
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -494,16 +494,8 @@ package WsjtRustNeeds {
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
-        enum def LogSize {
-            enum fewRecords;
-            enum undisturbedRecords {
-                doc /* 'FR-034'::undisturbedRecords records are taken while a station receives. */
-            }
-        }
         in qsoHeldAlready : Boolean default false {
             ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.records; }
-        in logSize : LogSize default LogSize::fewRecords {
-            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.stations.receive; }
         objective { verify 'FR-034'; }
     }
 
@@ -515,7 +507,9 @@ package WsjtRustNeeds {
              only the shack log's records and kept selections and the settings, and changes
              nothing. */
         require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-39' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::built; }
     }
 

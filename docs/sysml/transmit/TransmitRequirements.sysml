@@ -374,8 +374,9 @@ package WsjtRustTransmitRequirements {
              its limit counts from there: a check that passes always gives the tone.
              The tune ends: at a SetTune that switches off, which is always taken, also during
              the check; when the transmitter twin refuses the transmitter or takes its approval
-             back (TransmitterRefused: the Tune check failed, the radio link is missing, an SWR
-             fault, the end of a level finding); at a halt (CL-009-16), also while it still waits
+             back (TransmitterRefused: the Tune check failed, the control link or the audio of the
+             transmitter is missing ('CL-008-04'), an SWR fault, the end of a level finding); at a
+             halt (CL-009-16), also while it still waits
              for transmitAllowed; and at its limit. At each end transmit halts the tone
              (HaltAudio) and gives the transmitter back, the life is idle and tuneOn is false.
              A tone switches off by itself at its limit, when tuneTone::limitSeconds have passed

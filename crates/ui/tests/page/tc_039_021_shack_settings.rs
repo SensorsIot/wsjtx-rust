@@ -3,11 +3,11 @@
 //! requirement names.
 
 use crate::prelude::*;
-use wsjt_rust_radiocontroller::LevelMode;
+use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
 use wsjt_rust_settings::{
-    DisplaySettingChange, OperatingMode, SaveShack, SettingChange, SettingsCollection,
-    SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry, WhatRuns,
-    WorkingFrequency,
+    BandLevel, BandPower, DisplaySettingChange, OperatingMode, SaveShack, SettingChange,
+    SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry,
+    WhatRuns, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason,
@@ -244,6 +244,177 @@ fn the_level_mode_shows_as_the_transmitter_twin_gives_it() {
     assert!(text.contains(&manual), "{manual} in {text}");
 }
 
+/// The level and the output power of 20 m in use.
+const DRIVE_DB: i64 = -18;
+const POWER_PCT: i64 = 50;
+
+fn tx_levels(drive_db: i64) -> ShackValue {
+    let band = "20m".into();
+    ShackValue::TxLevels(vec![BandLevel { band, drive_db }])
+}
+
+fn tx_powers(power_pct: i64) -> ShackValue {
+    let band = "20m".into();
+    ShackValue::TxPowers(vec![BandPower { band, power_pct }])
+}
+
+/// The drawer with 20 m in use, in this LevelMode.
+fn levels_opened(level_mode: LevelMode) -> Page {
+    opened(shack_with(vec![
+        ShackValue::LevelMode(level_mode),
+        tx_levels(DRIVE_DB),
+        tx_powers(POWER_PCT),
+    ]))
+}
+
+fn drive_field() -> String {
+    setting("tx_levels.20m")
+}
+
+fn power_field() -> String {
+    setting("tx_powers.20m")
+}
+
+/// The text the operator typed into the field and gave with Enter.
+fn type_in(page: &mut Page, field: &str, text: &str) {
+    page.fill(field, text);
+    page.key(Key::Enter, 0);
+}
+
+/// The field shows this number.
+#[track_caller]
+fn assert_field(page: &mut Page, field: &str, number: i64) {
+    let shown = control_value(page, field);
+    assert_eq!(shown, Some(number.to_string()), "{field}");
+}
+
+fn set_tx_level(drive_db: i64) -> ShackAct {
+    let band = "20m".into();
+    ShackAct::SetTxLevel(SetTxLevel { band, drive_db })
+}
+
+fn set_tx_power(power_pct: i64) -> ShackAct {
+    let band = "20m".into();
+    ShackAct::SetTxPower(SetTxPower { band, power_pct })
+}
+
+// Proves: TC-039-021-P
+// Factor: section=radio, levelMode=manual
+#[test]
+fn an_audio_drive_typed_is_given_and_shows_once_the_transmitter_twin_gives_it() {
+    let mut page = levels_opened(LevelMode::Manual);
+    assert_eq!(page.disabled(&drive_field()), Some(false));
+    type_in(&mut page, &drive_field(), "-12");
+    assert_eq!(page.one_post().shack_act(), set_tx_level(-12));
+    assert_field(&mut page, &drive_field(), DRIVE_DB);
+    page.shack(vec![tx_levels(-12)]);
+    page.settle();
+    assert_field(&mut page, &drive_field(), -12);
+}
+
+/// It shows the level in use, also as that changes; the output power can be changed all the same.
+// Proves: TC-039-021-P
+// Factor: section=radio, levelMode=automatic
+#[test]
+fn while_the_levels_are_automatic_the_audio_drive_is_disabled_and_says_why() {
+    let mut page = levels_opened(LevelMode::Automatic);
+    assert_eq!(page.disabled(&drive_field()), Some(true));
+    assert_field(&mut page, &drive_field(), DRIVE_DB);
+    let why = page.help(&drive_field()).unwrap_or_default();
+    assert!(why.contains("shack") && why.contains("itself"), "{why}");
+    page.shack(vec![tx_levels(-20)]);
+    page.settle();
+    assert_field(&mut page, &drive_field(), -20);
+    assert_eq!(page.disabled(&power_field()), Some(false));
+    type_in(&mut page, &power_field(), "80");
+    assert_eq!(page.one_post().shack_act(), set_tx_power(80));
+    page.shack(vec![ShackValue::LevelMode(LevelMode::Manual)]);
+    page.settle();
+    assert_eq!(page.disabled(&drive_field()), Some(false), "manual again");
+    assert_ne!(page.help(&drive_field()), Some(why));
+}
+
+/// The lowest the field offers is 1, and the highest 100.
+// Proves: TC-039-021-N, TC-039-021-E
+// Factor: section=radio, change=powerZeroTyped
+#[test]
+fn an_output_power_of_zero_is_given_as_typed_and_the_field_shows_the_one_in_use() {
+    let mut page = levels_opened(LevelMode::Automatic);
+    let of = |page: &mut Page, name| page.attr(&power_field(), name);
+    assert_eq!(of(&mut page, "min").as_deref(), Some("1"));
+    assert_eq!(of(&mut page, "max").as_deref(), Some("100"));
+    type_in(&mut page, &power_field(), "0");
+    assert_eq!(page.one_post().shack_act(), set_tx_power(0));
+    assert_field(&mut page, &power_field(), POWER_PCT);
+    page.advance(60_000);
+    assert_field(&mut page, &power_field(), POWER_PCT);
+}
+
+/// One above the highest level and one below the lowest.
+// Proves: TC-039-021-N, TC-039-021-E
+// Factor: section=radio, levelMode=manual, change=driveOutOfRange
+#[test]
+fn an_audio_drive_out_of_range_is_given_as_typed_and_the_field_shows_the_one_in_use() {
+    let bound = |name| model_integer("radiocontroller/RadioController.sysml", "TxLevel", name);
+    for typed in [bound("levelMaxDb") + 1, bound("levelMinDb") - 1] {
+        let mut page = levels_opened(LevelMode::Manual);
+        type_in(&mut page, &drive_field(), &typed.to_string());
+        assert_eq!(page.one_post().shack_act(), set_tx_level(typed));
+        assert_field(&mut page, &drive_field(), DRIVE_DB);
+    }
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual; a field emptied or without a whole number, from the requirement
+#[test]
+fn a_level_field_emptied_or_without_a_whole_number_gives_nothing() {
+    let mut page = levels_opened(LevelMode::Manual);
+    for (field, in_use) in [(drive_field(), DRIVE_DB), (power_field(), POWER_PCT)] {
+        for text in ["", "12.5", "-12.5"] {
+            page.choose(&field, text);
+            page.assert_no_post();
+            assert_field(&mut page, &field, in_use);
+        }
+        type_in(&mut page, &field, "12.5");
+        page.assert_no_post();
+        assert_field(&mut page, &field, in_use);
+    }
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual; it becomes automatic while he types, from the requirement
+#[test]
+fn a_drive_typed_when_the_levels_become_automatic_is_not_given() {
+    let mut page = levels_opened(LevelMode::Manual);
+    page.fill(&drive_field(), "-12");
+    page.shack(vec![ShackValue::LevelMode(LevelMode::Automatic)]);
+    page.settle();
+    assert_eq!(page.disabled(&drive_field()), Some(true));
+    assert_field(&mut page, &drive_field(), DRIVE_DB);
+    page.key(Key::Enter, 0);
+    page.click(&setting("callsign"));
+    page.assert_no_post();
+    assert_field(&mut page, &drive_field(), DRIVE_DB);
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio, change=refused; of a level and a power, from the requirement
+#[test]
+fn a_refused_request_for_a_level_or_a_power_shows_at_its_field() {
+    for (name, act, field, in_use) in [
+        ("tx_levels", "set_tx_level", drive_field(), DRIVE_DB),
+        ("tx_powers", "set_tx_power", power_field(), POWER_PCT),
+    ] {
+        let mut page = levels_opened(LevelMode::Manual);
+        page.refuse(act, 400, "invalidRequest", "Load the page again");
+        type_in(&mut page, &field, "7");
+        page.one_post();
+        let at_field = format!("{} [data-refusal=\"{name}.20m\"]", drawer());
+        assert_eq!(page.shown_text(&at_field), "Load the page again");
+        assert_field(&mut page, &field, in_use);
+    }
+}
+
 // Proves: TC-039-021-P
 // Factor: section=operating
 #[test]
@@ -383,7 +554,7 @@ fn the_settings_directory_changed_takes_effect_at_the_next_start() {
     let mut page = opened(shack_with(vec![ShackValue::SettingsDirectory(None)]));
     let text = page.shown_text(&section("files"));
     assert!(
-        text.contains("Takes effect at the next start of the program"),
+        text.contains("Takes effect at the next start of the server"),
         "{text}"
     );
     assert!(
@@ -572,13 +743,13 @@ fn each_kind_of_a_fault_shows_in_its_own_words() {
 #[test]
 fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
     const FIELDS: [&str; 3] = ["band", "mode", "gridsquare"];
-    let records = model_attribute("needs/Needs.sysml", "undisturbedRecords");
+    const RECORDS: usize = 50_000;
     let mut page = opened(shack_base());
-    let faults: Vec<ADIFault> = (1..=records)
+    let faults: Vec<ADIFault> = (1..=RECORDS)
         .flat_map(|n| FIELDS.map(|field| fault(ADIFaultKind::InvalidValue, n, field, None)))
         .collect();
     let count = faults.len();
-    let taken = import_taken([records, 0, 0], faults);
+    let taken = import_taken([RECORDS, 0, 0], faults);
     answer_with(&mut page, "log_import", &taken);
     import_a_file(&mut page);
     page.wait(
@@ -589,7 +760,7 @@ fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
         "the counts of the import",
     );
     page.settle();
-    assert_counts(&page.shown_text(&import_result()), &[records, count]);
+    assert_counts(&page.shown_text(&import_result()), &[RECORDS, count]);
     assert_eq!(page.count(&import_faults()), count, "every entry");
 
     // Compared in the page: the first entry that does not name its record and its field.
@@ -620,17 +791,6 @@ fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
             "entry {at} is covered or outside the window"
         );
     }
-}
-
-/// An Integer attribute of a file in docs/sysml/ that has one of this name.
-fn model_attribute(file: &str, name: &str) -> usize {
-    let path = format!("{}/../../docs/sysml/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let (_, value) = text
-        .split_once(&format!("attribute {name} : Integer = "))
-        .unwrap_or_else(|| panic!("{name} in {path}"));
-    let (value, _) = value.split_once(';').expect("the end of the value");
-    value.trim().parse().expect("an Integer")
 }
 
 // Proves: TC-039-021-N
@@ -720,11 +880,7 @@ fn the_result_of_an_import_stands_until_the_next_import() {
     assert_eq!(page.texts(&import_faults()), entries, "opened again");
 
     page.eval("__wsjtRust.lose()");
-    page.advance(60_000);
-    page.wait(
-        "__wsjtRust.records.sockets.length >= 2",
-        "the page opens a new socket",
-    );
+    page.new_socket();
     page.eval("__wsjtRust.open()");
     page.give_opening(&Opening::new(shack_base(), station_base(A)));
     if !page.visible(&drawer()) {

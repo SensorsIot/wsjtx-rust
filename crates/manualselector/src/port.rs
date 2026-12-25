@@ -1,5 +1,6 @@
 //! The definitions that cross the ports of ManualSelector.
 
+use wsjt_rust_qso::StartRefusal;
 use wsjt_rust_ranking::RankedMessage;
 
 /// WsjtRustManualSelector::StationChosen.
@@ -23,4 +24,13 @@ pub struct NotForStation {
 pub struct WaitingStart {
     /// otherCallsign; none: the start held is a CQ.
     pub other_callsign: Option<String>,
+}
+
+/// WsjtRustManualSelector::HeldStartRefused.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HeldStartRefused {
+    /// otherCallsign; none: the start refused is a CQ.
+    pub other_callsign: Option<String>,
+    /// reason.
+    pub reason: StartRefusal,
 }

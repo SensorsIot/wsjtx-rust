@@ -3,11 +3,11 @@
 
 use crate::prelude::*;
 use crate::spectrum::*;
-use wsjt_rust_qso::SetTxOffset;
+use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, SetTxOffset};
 use wsjt_rust_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
 use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::OperatingMode;
-use wsjt_rust_ui::StationAct;
+use wsjt_rust_ui::{AnswerItem, StationAct};
 
 /// 8 Shift, 2 Ctrl, 1 Alt, as the DevTools protocol counts them.
 const SHIFT: u32 = 8;
@@ -88,17 +88,84 @@ fn a_click_gives_one_set_rx_offset_of_the_frequency_under_the_pointer() {
     }
 
     let mut rows = Vec::new();
-    for name in ["rx_offset", "tx_offset", "tx_equals_rx", "rx_equals_tx"] {
-        let [_, top, _, bottom] = place(&mut page, &a(&control(name)));
-        rows.push((name, top, bottom));
+    let free = act("move_to_free_slot");
+    let strip = [
+        control("rx_offset"),
+        control("tx_offset"),
+        control("tx_plus"),
+        free.clone(),
+        control("tx_equals_rx"),
+        control("rx_equals_tx"),
+    ];
+    for name in strip {
+        let [left, top, right, bottom] = place(&mut page, &a(&name));
+        rows.push((name, left, top, right, bottom));
     }
-    let (_, first_top, first_bottom) = rows[0];
-    for (name, top, bottom) in rows {
+    let (_, _, first_top, _, first_bottom) = rows[0];
+    for (name, _, top, _, bottom) in &rows {
         assert!(
-            top < first_bottom && bottom > first_top,
+            *top < first_bottom && *bottom > first_top,
             "{name} in the strip's one line"
         );
     }
+    assert!(
+        rows.windows(2).all(|w| w[0].3 <= w[1].1),
+        "in their order, Free beside Tx: {rows:?}"
+    );
+    assert_eq!(page.count(&a(&free)), 1, "Free in the strip alone");
+    assert_eq!(page.shown_text(&a(&free)), "Free");
+}
+
+/// One MoveToFreeSlot, with no feature, and no SetTxOffset; the Tx offset shows only as transmit
+/// gives it, and the result line says nothing.
+// Proves: TC-010-008-P
+// Factor: input=freePressed
+#[test]
+fn a_press_of_free_gives_one_move_to_free_slot() {
+    let mut page = open_base();
+    page.click(&a(&act("move_to_free_slot")));
+    let given = StationAct::MoveToFreeSlot(MoveToFreeSlot);
+    assert_eq!(acts(&mut page), vec![given]);
+    let field = a(&control("tx_offset"));
+    assert_eq!(control_value(&mut page, &field).as_deref(), Some("1500"));
+    page.station(A, vec![StationValue::TxOffset(2000.0)]);
+    page.settle();
+    assert_eq!(control_value(&mut page, &field).as_deref(), Some("2000"));
+    assert_eq!(page.text(&result_a()).unwrap_or_default(), "");
+    assert_eq!(page.posts().len(), 1);
+}
+
+// Proves: TC-010-008-N
+// Factor: input=freePressed, autoOn=true
+#[test]
+fn with_auto_on_a_press_of_free_gives_nothing() {
+    let mut page = open(base_with(StationValue::AutoOn(true)));
+    page.click(&a(&act("move_to_free_slot")));
+    page.assert_no_post();
+}
+
+// Proves: TC-010-008-N
+// Factor: input=freeWithNoneFree
+#[test]
+fn a_press_of_free_with_no_free_slot_says_so_and_the_tx_offset_stays() {
+    let mut page = open_base();
+    let refused = AnswerItem::NoFreeSlot(NoFreeSlot {
+        move_to_free_slot: MoveToFreeSlot,
+    });
+    answer_with(&mut page, "move_to_free_slot", &refused);
+    page.click(&a(&act("move_to_free_slot")));
+    page.one_post();
+    page.wait(
+        &format!("__wsjtRust.text({}) !== ''", quoted(&result_a())),
+        "the refusal shows",
+    );
+    assert_eq!(
+        page.shown_text(&result_a()),
+        "No free slot to move to: Tx stays. Press Free again later or set Tx by hand."
+    );
+    let field = a(&control("tx_offset"));
+    assert_eq!(control_value(&mut page, &field).as_deref(), Some("1500"));
+    assert_eq!(page.posts().len(), 1, "no other request");
 }
 
 // Proves: TC-010-008-P

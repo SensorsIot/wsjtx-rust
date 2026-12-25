@@ -191,9 +191,8 @@ package WsjtRustTransmit {
                    for it before this one ('CL-009-17'). */
         }
         enum radioNotReady {
-            doc /* The radio cannot transmit for the station: the radio link is missing, a
-                   Tune check failed, a fault lasts ('CL-009-09'), or a halt holds the station back
-                   ('CL-008-09'). */
+            doc /* The radio cannot transmit for the station ('CL-009-09'), its Tune check failed
+                   ('CL-009-11'), or a halt holds the station back ('CL-008-09'). */
         }
         enum swrFaultLasts;
         enum notAutomatic;
