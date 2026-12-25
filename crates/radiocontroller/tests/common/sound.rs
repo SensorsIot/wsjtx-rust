@@ -7,7 +7,7 @@ use std::mem;
 use std::rc::Rc;
 
 use wsjt_rust_radiocontroller::{
-    output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
+    output_limits, tx_level, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
     AudioOutputState, AudioOutputStream, NativeBuffer, NativeFormat, PcSerialPort, SampleEncoding,
     SerialPortsSeam, SerialPortsUnreadable,
 };
@@ -260,6 +260,14 @@ impl FakeOutput {
         of(&mut self.state.borrow_mut().streams[opening])
     }
 
+    /// What an opening, counted from 0, played on a channel but its silence. No sample of
+    /// super::waveform_of is 0.
+    pub fn sound(&self, opening: usize, channel: usize) -> Vec<f32> {
+        let mut heard = self.at(opening, |s| s.heard(channel));
+        heard.retain(|s| *s != 0.0);
+        heard
+    }
+
     /// The id of each opening so far.
     pub fn openings(&self) -> Vec<String> {
         let state = self.state.borrow();
@@ -356,6 +364,21 @@ impl Drop for OutputHandle {
         if let Ok(mut state) = self.output.state.try_borrow_mut() {
             state.streams[self.at].dropped = true;
         }
+    }
+}
+
+/// What a sample is multiplied by at this level ('CL-009-06').
+pub fn scale(drive_db: i64) -> f32 {
+    (tx_level::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)) as f32
+}
+
+/// Every sample was heard once, in its order and at this scale.
+#[track_caller]
+pub fn same(heard: &[f32], samples: &[f32], scale: f32) {
+    assert_eq!(heard.len(), samples.len());
+    for (n, (heard, sample)) in heard.iter().zip(samples).enumerate() {
+        let off = (heard - sample * scale).abs();
+        assert!(off < 1e-6, "sample {n}: {heard}, not {}", sample * scale);
     }
 }
 

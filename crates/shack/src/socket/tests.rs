@@ -1,6 +1,7 @@
 use wsjt_rust_settings::{Json, StationLetter};
+use wsjt_rust_ui::ShackValueName;
 
-use super::{ClientMessage, ServerMessage, SpectrumDetail};
+use super::{ClientMessage, ClientRequest, ServerMessage, SettingsSection, SpectrumDetail};
 
 fn refused(text: &str) -> (Option<u64>, &'static str) {
     match ClientMessage::read(text) {
@@ -19,11 +20,33 @@ fn each_detail_is_read() {
         let text =
             format!(r#"{{"station":"F","id":9007199254740991,"type":"spectrum.{name}","v":1}}"#);
         let read = ClientMessage {
-            spectrum,
             id: 9_007_199_254_740_991,
-            station: StationLetter::F,
+            request: ClientRequest::Spectrum(StationLetter::F, spectrum),
         };
         assert_eq!(ClientMessage::read(&text), Ok(read));
+    }
+}
+
+#[test]
+fn each_tab_of_settings_is_read_and_off() {
+    let sections = SettingsSection::ALL.map(|section| (section.as_str(), Some(section)));
+    for (name, section) in sections.into_iter().chain([("off", None)]) {
+        let text = format!(r#"{{"id":4,"type":"settings.{name}","v":1}}"#);
+        let request = ClientRequest::Settings(section);
+        assert_eq!(
+            ClientMessage::read(&text),
+            Ok(ClientMessage { id: 4, request })
+        );
+    }
+}
+
+#[test]
+fn every_tab_but_display_has_values_of_its_own() {
+    for section in SettingsSection::ALL {
+        let given = ShackValueName::ALL
+            .iter()
+            .any(|name| SettingsSection::of(*name) == Some(section));
+        assert_eq!(given, section != SettingsSection::Display, "{section:?}");
     }
 }
 
@@ -52,6 +75,22 @@ fn the_first_check_that_fails_refuses() {
         (
             r#"{"v":1,"type":"spectrum.off","id":4,"station":1}"#,
             (Some(4), "invalidRequest"),
+        ),
+        (
+            r#"{"v":2,"type":"settings.none","id":4,"station":"A"}"#,
+            (Some(4), "invalidRequest"),
+        ),
+        (
+            r#"{"v":1,"type":"settings.radio","id":4,"a":1}"#,
+            (Some(4), "invalidRequest"),
+        ),
+        (
+            r#"{"v":2,"type":"settings.none","id":4}"#,
+            (Some(4), "unsupportedVersion"),
+        ),
+        (
+            r#"{"v":1,"type":"settings.none","id":4}"#,
+            (Some(4), "unknownCommand"),
         ),
         (
             r#"{"v":2,"type":"x","id":0,"station":"Z"}"#,
@@ -114,6 +153,20 @@ fn each_message_has_its_form() {
                 spectrum: SpectrumDetail::Thin,
             },
             r#"{"v":1,"type":"spectrum.subscription","id":4,"station":"A","spectrum":"thin"}"#,
+        ),
+        (
+            ServerMessage::SettingsSubscription {
+                id: 4,
+                tab: Some((
+                    SettingsSection::PskReporter,
+                    vec![("psk_spots_read", Json::Bool(true))],
+                )),
+            },
+            r#"{"v":1,"type":"settings.subscription","id":4,"section":"psk_reporter","values":{"psk_spots_read":true}}"#,
+        ),
+        (
+            ServerMessage::SettingsSubscription { id: 4, tab: None },
+            r#"{"v":1,"type":"settings.subscription","id":4,"section":"off"}"#,
         ),
         (
             ServerMessage::StationTick {
