@@ -61,7 +61,8 @@ fn peaks_played(w: &World) -> Vec<f32> {
     let first = sound.iter().position(|s| *s != 0.0).unwrap_or(sound.len());
     let periods = sound.split_off(first);
     let peak = |period: &[f32]| period.iter().fold(0f32, |most, s| most.max(s.abs()));
-    let mut peaks: Vec<f32> = periods.chunks_exact(32).map(peak).collect();
+    let (periods, _) = periods.as_chunks::<32>();
+    let mut peaks: Vec<f32> = periods.iter().map(|p| peak(p)).collect();
     peaks.retain(|p| *p > 0.0);
     peaks.dedup_by(|a, b| (*a - *b).abs() < 1e-5);
     peaks

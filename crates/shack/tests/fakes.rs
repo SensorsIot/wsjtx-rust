@@ -761,7 +761,7 @@ fn the_session_end_sent_to_the_products_window_ends_the_program_and_the_window_g
     assert!(window.is_there());
     program.run(PERIOD_MS);
     assert_eq!(program.life(), ShackLife::InService, "it runs on");
-    let returned = window.session_ends();
+    let returned = program.session_ends();
     program.run_to_end();
     returned
         .recv_timeout(common::HANGS)
@@ -902,10 +902,8 @@ fn bytes(samples: &[f32]) -> Vec<u8> {
 }
 
 fn samples(bytes: &[u8]) -> Vec<f32> {
-    let samples = bytes.chunks_exact(4);
-    samples
-        .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
-        .collect()
+    let samples = bytes.as_chunks::<4>().0.iter();
+    samples.map(|s| f32::from_le_bytes(*s)).collect()
 }
 
 fn band_block(number: u64) -> Vec<u8> {

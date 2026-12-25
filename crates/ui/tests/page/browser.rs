@@ -1778,6 +1778,10 @@ impl Drop for Job {
 
 /// Ends a process of the browser with the exit code 0. Windows refuses it for one that is ending
 /// already, which is no failure.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
 fn exit(process: u32) {
     // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
     unsafe {

@@ -764,7 +764,8 @@ impl AudioOutputStream for OutputHandle {
             self.tick_ms = self.audio.clock.now();
         }
         let frames = (data.len() / 8) as u64;
-        let first_channel = data.chunks_exact(8).map(|f| [f[0], f[1], f[2], f[3]]);
+        let (each_frame, _) = data.as_chunks::<8>();
+        let first_channel = each_frame.iter().map(|f| [f[0], f[1], f[2], f[3]]);
         self.unplayed.extend(first_channel.map(f32::from_le_bytes));
         self.written += frames;
         *lock(&self.audio.written) += frames;

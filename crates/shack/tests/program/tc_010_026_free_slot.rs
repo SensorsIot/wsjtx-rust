@@ -89,7 +89,7 @@ fn a_press_of_free_moves_the_tx_offset_into_a_free_slot() {
 fn a_press_with_no_free_slot_brings_no_free_slot_back_and_the_tx_offset_stays() {
     let folder = TestFolder::new();
     let program = TestProgram::start_active(&Start::in_folder(&folder, RadioSetup::Cat));
-    let none = |p: &TestProgram| free_slots(p).map_or(true, |status| status.slots.is_empty());
+    let none = |p: &TestProgram| free_slots(p).is_none_or(|status| status.slots.is_empty());
     assert!(none(&program), "inconclusive: a period has counted already");
     let before = tx_offset(&program);
     let answer = press_free(&program);
@@ -152,9 +152,12 @@ fn sounding(samples: &[f32]) -> &[f32] {
 #[track_caller]
 fn sounds_at(signal: &[f32], tx_offset_hz: f64) {
     let highest = tx_offset_hz + FT8_SIGNAL_HZ as f64 * 7.0 / 8.0;
-    let seconds = signal.chunks_exact(48_000);
-    assert!(seconds.len() > 0, "inconclusive: less than a second heard");
-    for (n, second) in seconds.enumerate() {
+    let (seconds, _) = signal.as_chunks::<48_000>();
+    assert!(
+        !seconds.is_empty(),
+        "inconclusive: less than a second heard"
+    );
+    for (n, second) in seconds.iter().enumerate() {
         let cycles = second.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0);
         let hz = cycles.count() as f64;
         assert!(
