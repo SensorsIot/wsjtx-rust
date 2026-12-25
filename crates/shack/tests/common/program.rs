@@ -1097,7 +1097,8 @@ impl FlexSessionSeam for FlexStandIn {
         vec![AudioPacket {
             samples: self.band.frames(opened_ms, given, frames),
             first_frame: given,
-            arrival_time_ms: Some(now.0 as f64),
+            // When the first of its frames came, however late it is read ('AudioPacket').
+            arrival_time_ms: Some(opened_ms as f64 + given as f64 / 48.0),
             silent: false,
             discontinuity: false,
         }]
