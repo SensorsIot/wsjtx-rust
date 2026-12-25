@@ -12,9 +12,9 @@ use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, Calls, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort,
-    RadioSetup, Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStartProgram,
-    TestStorage, WrittenDown, PERIOD_MS,
+    self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Happened, Keepings,
+    ListenGate, OnlyPort, RadioSetup, Record, SessionWindow, Start, TestAudio, TestDownload,
+    TestFileMove, TestPace, TestProgram, TestStartProgram, TestStorage, WrittenDown, PERIOD_MS,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket, ThinLink};
@@ -25,10 +25,13 @@ use wsjt_rust_radiocontroller::{
     HamlibAnswer, HamlibExchange, HamlibSeam, NativeBuffer, RadioAbility, SerialPortsSeam,
 };
 use wsjt_rust_settings::StationLetter::{A, B};
-use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
+use wsjt_rust_settings::{
+    CountryFileQuery, CountryFileQueryId, CountryFileSeam, KeptPart, KeptPartKind, KeptRead,
+    OperatingMode, StorageSeam,
+};
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackLife, ShackThread, StartProgramSeam,
-    ThreadPaceSeam, UiAct, UiChange, UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
@@ -763,7 +766,7 @@ fn the_session_end_sent_to_the_products_window_ends_the_program_and_the_window_g
     assert!(window.is_there());
     program.run(PERIOD_MS);
     assert_eq!(program.life(), ShackLife::InService, "it runs on");
-    let returned = window.session_ends();
+    let returned = program.session_ends();
     program.run_to_end();
     returned
         .recv_timeout(common::HANGS)
@@ -1301,6 +1304,29 @@ fn a_flex_search_that_takes_time_answers_at_its_time_and_not_after_a_close() {
 }
 
 #[test]
+fn a_download_gives_the_tests_file_and_without_one_no_connection() {
+    let (answers, answered) = std::sync::mpsc::channel();
+    let file = FileToFetch::default();
+    let mut download = TestDownload::new(answers, file.clone());
+    let mut asked = |id: u64| {
+        download.country_file_query(CountryFileQuery {
+            query: CountryFileQueryId(id),
+            source_url: CountryFileQuery::SOURCE_URL.into(),
+            answer_max_seconds: 1,
+        });
+        answered.try_recv().expect("an answer at once")
+    };
+    let without = asked(1);
+    assert_eq!(without.query, CountryFileQueryId(1));
+    assert_eq!((without.status, without.body), (None, None));
+    file.is("a file");
+    let with = asked(2);
+    assert_eq!(with.query, CountryFileQueryId(2));
+    assert_eq!(with.status, Some(200));
+    assert_eq!(with.body.expect("a body").bytes, b"a file");
+}
+
+#[test]
 fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
     let folder = TestFolder::new();
     let (ends, _kept) = std::sync::mpsc::channel();
@@ -1550,6 +1576,25 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
     let (id, _) = ended.recv_timeout(common::HANGS).expect("the end given on");
     assert_eq!(id, wsjt_rust_settings::KeepingId(1));
     assert_eq!(ends_held.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_pcs_end_has_reached_the_session_window_and_its_call_waits_for_the_release() {
+    let (session, window) = SessionWindow::made_by_the_product();
+    let session = Mutex::new(session);
+    assert!(!session.lock().unwrap().ends());
+    let returned = window.session_ends(&session);
+    assert!(session.lock().unwrap().ends(), "the end has reached it");
+    assert!(
+        returned.recv_timeout(Duration::from_millis(100)).is_err(),
+        "the PC's call waits"
+    );
+    session.lock().unwrap().released();
+    returned
+        .recv_timeout(common::HANGS)
+        .expect("the PC's call returns");
+    drop(session);
+    assert!(!window.is_there(), "the window goes with its session");
 }
 
 #[test]
