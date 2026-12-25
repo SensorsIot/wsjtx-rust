@@ -1699,7 +1699,10 @@ package WsjtRustUIRequirements {
              click outside, a reload or a new socket. By itself it does not hold the load of a new
              build ('CL-051-02'), but a path typed in it and not yet given does, as a typed change
              of the settings, and the closing's question over it does, as a confirmation.
-             Nothing else of the page takes an act meanwhile. While the shack closes
+             Nothing else of the page takes an act meanwhile. What was typed or edited in Settings
+             and not given (CL-227-01) is dropped when the question shows, and is given neither
+             then nor after the answer, since it belonged to settings that are gone; Settings
+             itself stays open behind the question. While the shack closes
              (shackLifePort::shackClosing) the question does not show. */
         @CoderChoice { what = "the confirmation of the path reads 'Use this directory'"; }
         @CoderChoice {
@@ -1758,6 +1761,12 @@ package WsjtRustUIRequirements {
             enum newBuildWhileTyped {
                 doc /* A path is typed and not given: the page loads itself only once it is given.
                        */
+            }
+            enum settingsTypedBefore {
+                doc /* A text is typed in the tab shack of Settings and not given when the page's
+                       new socket brings the question, and the settings are then created: the
+                       CreateSettings is the only request given, and Settings shows the settings'
+                       values. */
             }
         }
         in question : QuestionShown default QuestionShown::open {
