@@ -14,6 +14,8 @@
 //!   user's own.
 //! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier never
 //!   answers, and a download gives the file the test gives it ('FileToFetch'), else no connection.
+//!   Only the ReceptionReports have a way out, to a collector of the test on the loopback, where
+//!   the test gives one ('Start::reports_to').
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
 //!   step waits for the shack's threads to follow it.
 
@@ -37,7 +39,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowThreadProcessId, SendMessageW, WM_CLOSE, WM_ENDSESSION,
     WM_QUERYENDSESSION,
 };
-use wsjt_rust_bandpicture::NameResolutionSeam;
+use wsjt_rust_bandpicture::{reception_report_link, NameResolutionSeam};
 use wsjt_rust_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, RepetitionCount,
     StartCQ,
@@ -48,8 +50,8 @@ use wsjt_rust_radiocontroller::{
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
     HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
-    RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
-    SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    RadioAbility, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities, RigModel,
+    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_settings::{
     Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
@@ -1619,11 +1621,18 @@ impl CountryFileSeam for TestDownload<CountryFileDownload> {
     }
 }
 
-struct NoNames;
+/// The names of the network: none resolves, but that of the collector of the ReceptionReports where
+/// the test gives its own address for it ('Start::reports_to').
+struct TestNames {
+    collector: Option<SocketAddr>,
+}
 
-impl NameResolutionSeam for NoNames {
+impl NameResolutionSeam for TestNames {
     fn resolve(&self, host: &str, _port: u16) -> io::Result<Vec<SocketAddr>> {
-        Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned()))
+        match self.collector {
+            Some(collector) if host == reception_report_link::COLLECTOR_HOST => Ok(vec![collector]),
+            _ => Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned())),
+        }
     }
 }
 
@@ -2059,6 +2068,9 @@ pub struct Start {
     /// The end of the PC's session comes by the product's own window
     /// ('TestProgram::session_window'), in place of the TestSession.
     pub product_session: bool,
+    /// The test's own collector of the ReceptionReports, at an address of the loopback: the
+    /// collector's name resolves to it, and the first settings allow the reports.
+    pub reports_to: Option<SocketAddr>,
 }
 
 impl Start {
@@ -2084,6 +2096,7 @@ impl Start {
             hold_before_listening: false,
             process_output: false,
             product_session: false,
+            reports_to: None,
         }
     }
 }
@@ -2223,6 +2236,15 @@ impl TestProgram {
         let standard_output = Text::default();
         let standard_error = Text::default();
         let directory = start.data_directory.clone();
+        if let Some(collector) = start.reports_to {
+            assert!(collector.ip().is_loopback(), "a collector of the test");
+            if kept_settings(&directory).is_none() {
+                // The listener's address is the test's at each read ('TestStorage').
+                let mut settings = first_settings("127.0.0.1:0".into());
+                settings.reception_reports_sent = true;
+                put_settings(&directory, settings);
+            }
+        }
         let program_directory = start.program_directory.clone();
         let file_moves = start.file_moves;
         let lock_file = start.lock_file.clone();
@@ -2313,7 +2335,9 @@ impl TestProgram {
                 flex_session: Box::new(move || Box::new(flex)),
                 audio_input: Box::new(move || Box::new(audio_in)),
                 audio_output: Box::new(move || Box::new(audio_out)),
-                name_resolution: Arc::new(NoNames),
+                name_resolution: Arc::new(TestNames {
+                    collector: start.reports_to,
+                }),
                 fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
                 udp: Box::new(|| Box::new(NoUdp)),
                 tqsl: Box::new(move || Box::new(tqsl)),
@@ -2998,6 +3022,35 @@ impl TestProgram {
         });
     }
 
+    /// The station works the other station of a QSO it has started, until that QSO is logged: each
+    /// step names how our message begins after the two callsigns, and what the other station says
+    /// once that message is on the air ('Calls').
+    #[track_caller]
+    pub fn worked_by_steps(&self, letter: StationLetter, other: &str, steps: &[(&str, &str)]) {
+        let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
+        let before = self.logged_calls(letter).len();
+        for (at, (ours, his)) in steps.iter().enumerate() {
+            let ours = format!("{other} {CALLSIGN} {ours}");
+            self.on_air_with(letter, &format!("{ours} on the air"), |m| {
+                m.starts_with(&ours)
+            });
+            let his = [signal::signal(&format!("{CALLSIGN} {other} {his}"), 1200.0).snr(-5.0)];
+            let what = format!("the answer to {}", his[0].text);
+            match steps.get(at + 1) {
+                Some((next, _)) => {
+                    let next = format!("{other} {CALLSIGN} {next}");
+                    self.called_until(&what, mode, &his, |p, _| {
+                        p.message_to_send(letter)
+                            .is_some_and(|m| m.starts_with(&next))
+                    });
+                }
+                None => self.called_until("the QSO logged", mode, &his, |p, _| {
+                    p.logged_calls(letter).len() > before
+                }),
+            }
+        }
+    }
+
     pub fn halt_qso(&self, letter: StationLetter) -> ActAnswer {
         self.station_act(letter, StationAct::HaltQso(HaltQSO))
     }
@@ -3041,6 +3094,27 @@ impl TestProgram {
             matches!(&**change, UiChange::StationItem(at, sourced)
                 if *at == letter && matches!(sourced.item, StationItem::QsoKept(_)))
         })
+    }
+
+    /// The callsigns of the station's QSOs logged, one for each QsoKept, in order.
+    pub fn logged_calls(&self, letter: StationLetter) -> Vec<String> {
+        let shown = self.seen();
+        let kept = shown.iter().filter_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::QsoKept(kept) => Some(kept.qso.call.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        kept.collect()
+    }
+
+    /// What the ShackUI shows as radioNotReady.
+    pub fn radio_not_ready(&self) -> Vec<RadioNotReady> {
+        match self.shack_value(ShackValueName::RadioNotReady) {
+            Some(ShackValue::RadioNotReady(reasons)) => reasons,
+            other => panic!("radioNotReady given: {other:?}"),
+        }
     }
 
     /// The station's Tune is switched on or off.
@@ -3468,7 +3542,7 @@ pub fn on_the_pc_at(
         }),
         audio_input: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
         audio_output: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
-        name_resolution: Arc::new(NoNames),
+        name_resolution: Arc::new(TestNames { collector: None }),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
         udp: Box::new(|| Box::new(NoUdp)),
         tqsl: Box::new(move || Box::new(tqsl)),

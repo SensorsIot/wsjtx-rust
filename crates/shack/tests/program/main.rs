@@ -16,10 +16,13 @@ mod stand_in;
 mod tls;
 
 mod tc_000_001_ft4_simulator;
+mod tc_000_001_started_and_ended;
 mod tc_000_001_wanted_entry;
 mod tc_000_002_worked_from_outside;
 mod tc_000_003_shack_run;
+mod tc_000_004_problem_shown;
 mod tc_000_005_radio_link;
+mod tc_000_007_auto_works;
 mod tc_000_008_taking_effect;
 mod tc_000_008_wanted_callsign;
 mod tc_000_012_shared_setting;

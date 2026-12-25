@@ -30,8 +30,8 @@ use wsjt_rust_settings::{
     OperatingMode, StorageSeam,
 };
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackThread, StartProgramSeam,
-    ThreadPaceSeam, UiAct, UiChange, UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
@@ -750,6 +750,67 @@ fn a_qso_whose_first_calls_are_lost_goes_to_its_end_by_the_next_ones() {
     let to_other = format!("{} {}", program::OTHER, program::CALLSIGN);
     let is_report = |m: &str| m.starts_with(&to_other) && !m.ends_with(" RRR");
     assert!(times(&is_report) >= 2, "{sent:?}");
+}
+
+/// The session window of a program that runs is found, and the end of the PC's session sent to it
+/// ends the program, with which the window goes.
+#[test]
+fn the_session_end_sent_to_the_products_window_ends_the_program_and_the_window_goes() {
+    let folder = TestFolder::new();
+    let mut program = TestProgram::start(&Start {
+        product_session: true,
+        ..Start::in_folder(&folder, RadioSetup::Cat)
+    });
+    program.wait_in_service();
+    let window = program.session_window();
+    assert!(window.is_there());
+    program.run(PERIOD_MS);
+    assert_eq!(program.life(), ShackLife::InService, "it runs on");
+    let returned = program.session_ends();
+    program.run_to_end();
+    returned
+        .recv_timeout(common::HANGS)
+        .expect("the PC's call returns");
+    assert!(!window.is_there(), "the window goes with the program");
+}
+
+/// The collector's name leads to the test's own socket, and the settings allow the reports. Without
+/// a collector they stay forbidden.
+#[test]
+fn a_collector_of_the_test_gets_the_reception_reports() {
+    let folder = TestFolder::new();
+    let collector = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    collector.set_nonblocking(true).unwrap();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let forbidden = TestStorage::new(
+        start.data_directory.clone(),
+        std::sync::mpsc::channel().0,
+        Arc::default(),
+        Arc::default(),
+        Arc::default(),
+        None,
+    );
+    let KeptRead::Read(KeptPart::ShackSettings(first)) =
+        forbidden.read(None, KeptPartKind::ShackSettings)
+    else {
+        panic!("the first settings");
+    };
+    assert!(!first.reception_reports_sent);
+    start.reports_to = Some(collector.local_addr().unwrap());
+    let program = TestProgram::start_active(&start);
+    assert!(program.settings_kept().reception_reports_sent);
+    program.hears_cq(A);
+    let mut datagram = [0; 2000];
+    let mut length = 0;
+    program.run_until("a datagram at the collector", |_| {
+        length = collector.recv(&mut datagram).unwrap_or(0);
+        length > 0
+    });
+    let other = program::OTHER.as_bytes();
+    assert!(
+        datagram[..length].windows(other.len()).any(|w| w == other),
+        "the station decoded is reported"
+    );
 }
 
 #[test]
