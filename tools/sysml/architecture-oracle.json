@@ -136,6 +136,7 @@
       ["completedQSOPort.nextContestSerial", "nextContestSerial"],
       ["logAgainPort.udpConditions", "udpConditions"],
       ["logFilePort.logFileRead", "logFileRead"],
+      ["logFilePort.lotwNotSigned", "lotwNotSigned"],
       ["logFilePort.lotwUploadFailure", "lotwUploadFailure"],
       ["logFilePort.notLoggedQSOs", "notLoggedQSOs"],
       ["workedBeforePort.records", "records"]

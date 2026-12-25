@@ -77,16 +77,28 @@ package WsjtRustShackLog {
                    station's controls show it. */
         }
         attribute lotwUploadDone : Boolean {
-            doc /* The upload to LoTW at the shack's end and the change that follows it have ended,
-                   or, where there is no upload, the upload would have begun ('CL-010-33'); false
-                   until then. The shack log owns it; the shack waits for it at its end. */
+            doc /* The upload to LoTW at the shack's end and its last change have ended, or, where
+                   there is no upload, the upload would have begun ('CL-010-33'); false until then.
+                   The shack log owns it; the shack waits for it at its end. */
         }
         attribute lotwUploadFailure : LoTWUploadFailure[0..1] {
-            doc /* Why the last upload to LoTW failed, as the log file keeps it; absent while none
-                   failed since the last one taken ('CL-010-33'). The shack log owns it and keeps
-                   it from one run to the next with its records; the ShackUI shows it. */
+            doc /* Why the last upload to LoTW failed, as the log file keeps it; absent when
+                   'CL-010-33' says so. The shack log owns it and keeps it from one run to the next
+                   with its records; the ShackUI shows it. */
+        }
+        attribute lotwNotSignedIds : String[0..*] {
+            doc /* The 'app_wsjtrust_contact_id' of each record with the mark not signed: TQSL left
+                   it out when it was last to sign it ('CL-010-33'). The shack log owns it and keeps
+                   it from one run to the next with its records. It is no field of a record, so no
+                   export, no datagram to an external log and no CabrilloFile has it, and a log
+                   import neither reads nor changes it. */
+        }
+        attribute lotwNotSigned : LoTWNotSigned {
+            doc /* The records not yet sent to LoTW with the mark not signed (lotwNotSignedIds), as
+                   the ShackUI shows them. The shack log owns it. */
         }
         attribute logLimits : LogLimits;
+        bind logFilePort.lotwNotSigned = lotwNotSigned;
         bind logFilePort.lotwUploadFailure = lotwUploadFailure;
         bind logFilePort.logFileRead = logFileRead;
         bind logFilePort.notLoggedQSOs = notLoggedQSOs;
@@ -110,10 +122,12 @@ package WsjtRustShackLog {
 
     attribute def LogFile {
         doc /* The shack log's file in the settings' runDirectory ('CL-010-23').
-               The present form number is 2. It stands in the file's header as the field
-               'app_wsjtrust_form_number'; an export carries none. Form 1 is the present form
-               without the form number. A copy of a file of an earlier form ('CL-010-39') is named
-               as SettingsFiles names one (wsjt-rust-shacklog.form-1-1.adi). */
+               The present form number is 3. It stands in the file's header as the field
+               'app_wsjtrust_form_number'; an export carries none. Form 2 is the present form
+               without lotwNotSignedIds, and its lotwUploadFailure can have one cause more,
+               tqslSkippedQSOs; form 1 is form 2 without the form number. A copy of a file of an
+               earlier form ('CL-010-39') is named as SettingsFiles names one
+               (wsjt-rust-shacklog.form-1-1.adi). */
         attribute fileName : String = "wsjt-rust-shacklog.adi";
     }
 
@@ -135,7 +149,7 @@ package WsjtRustShackLog {
         @DiffersFromSource {
             what = "WSJT-X writes no QSL field and no field of its own; the record adds "
                 + "'lotw_qsl_sent' and 'lotw_qslsdate', by which the shack log uploads each record "
-                + "to LoTW until an upload with it is taken ('CL-010-33'), 'lotw_qsl_rcvd' to "
+                + "to LoTW until LoTW has taken it ('CL-010-33'), 'lotw_qsl_rcvd' to "
                 + "'eqsl_qslrdate', which a log import brings, and 'app_wsjtrust_contact_id', the "
                 + "QSO's identity, of which the shack log has one record each ('CL-010-23').";
         }
@@ -170,12 +184,12 @@ package WsjtRustShackLog {
         attribute 'arrl_sect' : String[0..1];
         attribute 'state' : String[0..1];
         attribute 'lotw_qsl_sent' : String {
-            doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once an upload
-                   to LoTW with the record is taken, N while it is not yet sent, which the shack
-                   log writes into each record it keeps of a CompletedQSO ('CL-010-33'). */
+            doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once a part of an
+                   upload to LoTW with the record is taken, N until then, which the shack log
+                   writes into each record it keeps of a CompletedQSO ('CL-010-33'). */
         }
         attribute 'lotw_qslsdate' : String[0..1] {
-            doc /* The day of the upload to LoTW that was taken with the record, YYYYMMDD. */
+            doc /* The day LoTW took the record in an upload, YYYYMMDD. */
         }
         attribute 'lotw_qsl_rcvd' : String[0..1] {
             doc /* This, 'qsl_rcvd' and 'eqsl_qsl_rcvd': a value of the ADIF enumeration QSL
@@ -208,7 +222,43 @@ package WsjtRustShackLog {
                    log import. */
         }
         attribute lotwUploadMaxSeconds : Integer = 45 {
-            doc /* How long TQSL's process of an upload to LoTW may run from its start. */
+            doc /* How long all runs of TQSL of one upload to LoTW may take together, from the start
+                   of the first. */
+        }
+        attribute lotwPartQSOsMax : Integer = 1000 {
+            doc /* The most records of one part of an upload to LoTW. */
+        }
+        attribute lotwNotSignedShownMax : Integer = 100 {
+            doc /* The most records LoTWNotSigned names, so that a large log passes the operator
+                   link's slow connection. */
+        }
+    }
+
+    attribute def LoTWNotSigned {
+        doc /* The records not yet sent to LoTW with the mark not signed ('CL-010-33'). */
+        attribute count : Integer {
+            doc /* The number of them all; 0 while there is none and until the log file is read. */
+        }
+        attribute qsos : LoTWNotSignedQSO[0..*] ordered {
+            doc /* The first LogLimits::lotwNotSignedShownMax of them, the latest start first as
+                   an upload orders them. */
+        }
+    }
+
+    attribute def LoTWNotSignedQSO {
+        doc /* One record TQSL could not sign, as the ShackUI names it. */
+        attribute call : String;
+        attribute qsoDate : String {
+            doc /* Its 'qso_date'. */
+        }
+        attribute timeOn : String {
+            doc /* Its 'time_on'. */
+        }
+        attribute band : String[0..1] {
+            doc /* Its band; absent when the record has none. */
+        }
+        attribute mode : String {
+            doc /* The ADIF mode of the record ('CL-010-04'). */
         }
     }
 
@@ -225,15 +275,15 @@ package WsjtRustShackLog {
     }
 
     enum def LoTWUploadCause {
-        doc /* fileNotWritten: the ADIF file for TQSL could not be written. tqslNotFound: TQSL
-               could not be started. tqslSkippedQSOs: TQSL ended with exit code 8 or 9, having
-               skipped some or all QSOs. tqslFailed: TQSL ended with an exit code other than 0, 8
-               and 9, also for a missing callsign certificate. timeLimit: TQSL had not ended
-               within LogLimits::lotwUploadMaxSeconds. */
+        doc /* fileNotWritten: an ADIF file for TQSL could not be written. tqslNotFound: TQSL
+               could not be started. tqslFailed: a run of TQSL ended with an exit code that does
+               not end it well, also for a missing callsign certificate. signedFileUnreadable: TQSL
+               signed, and its signed file is missing or cannot be read. timeLimit: the runs of
+               TQSL had not ended within LogLimits::lotwUploadMaxSeconds. */
         enum fileNotWritten;
         enum tqslNotFound;
-        enum tqslSkippedQSOs;
         enum tqslFailed;
+        enum signedFileUnreadable;
         enum timeLimit;
     }
 
@@ -376,26 +426,33 @@ package WsjtRustShackLog {
     }
 
     connection def LoTWUploadLink :> TQSL {
-        doc /* The shack log's records not yet sent to LoTW, as one ADIF file, carried by TQSL:
-               the shack log runs it as
-               tqsl -d -u -a compliant -x -l "<lotwStationLocation>" <file>
-               (-d no dialog of the date range, -u upload after signing, -a compliant no
-               duplicate signed, -x batch mode: no dialog, its messages to stderr, its result as
-               its exit code); TQSL signs with the callsign certificate of the station location
-               and uploads over HTTPS. */
+        doc /* The shack log's records not yet sent to LoTW, in parts, carried by TQSL. For each
+               part the shack log runs it twice ('CL-010-33'), each time with an ADIF file
+               (LoTWUploadFile). The first run signs and uploads nothing:
+               tqsl -d -a all -x -l "<lotwStationLocation>" -o <signed file> <file>
+               The second signs the records the first has signed, and uploads them over HTTPS:
+               tqsl -d -u -a all -x -l "<lotwStationLocation>" <file>
+               (-d no dialog of the date range, -a all: a QSO TQSL signed before is signed again,
+               since LoTW may never have received it, -x batch mode: no dialog, its messages to
+               stderr, its result as its exit code, -o the signed file, -u upload after signing).
+               TQSL signs with the callsign certificate of the station location. */
         end shackLog : LoTWUploadPort :>> shackSide;
         end lotw : ~LoTWUploadPort :>> farSide;
     }
 
     port def LoTWUploadPort {
-        doc /* Written from the shack log's side: the records not yet sent go out as one ADIF
-               file. LoTW uses the conjugate. */
+        doc /* Written from the shack log's side: the records not yet sent go out, each part as an
+               ADIF file. LoTW uses the conjugate. */
         out item lotwUploadFile : LoTWUploadFile;
     }
 
     item def LoTWUploadFile {
-        doc /* The records not yet sent to LoTW, in the order of the shack log, as one ADIF file
-               as an export writes them ('CL-010-33'). */
+        doc /* The records of one run of TQSL, in the order of their part ('CL-010-33'), as an ADIF
+               file with the header and the form of an export ('CL-010-23'), but each record only
+               with its call, band, mode, submode, freq, 'freq_rx', 'prop_mode', 'sat_name',
+               'qso_date', 'time_on', 'station_callsign' and 'my_gridsquare', in the order of
+               ShackLogRecord and each only with a value, and with each length counting the bytes
+               of its value, as TQSL reads it. */
         attribute text : String;
     }
 
@@ -414,10 +471,11 @@ package WsjtRustShackLog {
     port def LogFilePort {
         doc /* Written from the shack log's side: a request for a Cabrillo file or an ADIF file,
                and a log import, come in; the file, the result or a refusal goes out, and so do how
-               the read of the log file at the shack's start ended, the QSOs not logged and why the
-               last upload to LoTW failed. Each answer names, by its ref item, the request it
-               answers. The ShackUI uses the conjugate. */
+               the read of the log file at the shack's start ended, the QSOs not logged, why the
+               last upload to LoTW failed and the QSOs TQSL cannot sign. Each answer names, by its
+               ref item, the request it answers. The ShackUI uses the conjugate. */
         out attribute lotwUploadFailure : LoTWUploadFailure[0..1];
+        out attribute lotwNotSigned : LoTWNotSigned;
         out attribute logFileRead : LogFileRead[0..1];
         out attribute notLoggedQSOs : LogQSO[0..*] ordered;
         in item exportCabrillo : ExportCabrillo;

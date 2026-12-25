@@ -570,30 +570,44 @@ package WsjtRustNeeds {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
              that LoTW can confirm it.
-             At the shack's end the shack log uploads every record not yet sent and marks the
-             records of an upload sent only when TQSL took the whole upload; a record an upload
-             leaves not yet sent goes with the next end of the shack, and the ShackUI shows why the
-             upload failed ('CL-010-33'). */
+             At the shack's end the shack log uploads every record not yet sent, in parts, and
+             marks the records of a part sent only when TQSL took that part; a record left not yet
+             sent goes with the next end of the shack, and the ShackUI shows why an upload failed. A
+             QSO TQSL cannot sign stays not yet sent, holds no other back and is shown to the
+             operator, from the next start of the shack on, until it is sent ('CL-010-33'). */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
-        enum def UploadEnd {
-            enum taken; enum failed;
-            enum skipped {
-                doc /* TQSL ends with exit code 9, and at the next end of the shack, with a new
-                       record added, with 0. */
+        enum def UploadEnd { enum taken; enum failed; enum noStationLocation; }
+        enum def QSOsToSend {
+            enum newToTQSL { doc /* TQSL signs each and has signed none before. */ }
+            enum signedBefore {
+                doc /* TQSL has signed the QSO before and LoTW never received it: it is sent and
+                       marked sent. */
             }
-            enum noStationLocation;
+            enum notSigned {
+                doc /* TQSL cannot sign one of the QSOs: the others are sent, and the next start of
+                       the shack gives it as not signed; once TQSL signs it, it is sent and given
+                       no more. */
+            }
+            enum largeLog {
+                doc /* More QSOs than one end of the shack can send, and a new one logged before the
+                       next end: the new one goes first there, and after further ends all are
+                       sent. */
+            }
         }
         in uploadEnd : UploadEnd default UploadEnd::taken {
             ref :> environment.lotwUpload;
             ref :> environment.shack.shackLog.settingsPort.lotwStationLocation;
             ref :> environment.shack.shackLog.lotwUploadFailure; }
+        in qsosToSend : QSOsToSend default QSOsToSend::newToTQSL {
+            ref :> environment.lotwUpload; ref :> environment.shack.shackLog.records;
+            ref :> environment.shack.shackLog.logFilePort.lotwNotSigned; }
         in leftFromBefore : Boolean default false { ref :> environment.shack.shackLog.records; }
         objective { verify 'FR-037'; }
     }

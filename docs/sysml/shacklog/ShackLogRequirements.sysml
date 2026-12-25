@@ -112,11 +112,11 @@ package WsjtRustShackLogRequirements {
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
              marks it sent ('CL-010-33').
              Every change, a record or a confirmation added, records marked sent,
-             lotwUploadFailure set or removed ('CL-010-33'), contestSelections ('CL-010-21') or
-             nextContestSerial ('CL-085-03') changed, is written at once, in the order the changes
-             come, in one step: the file is as before the change or holds the records,
-             contestSelections, nextContestSerial and lotwUploadFailure as the change leaves
-             them, never half written.
+             lotwNotSignedIds changed, lotwUploadFailure set or removed ('CL-010-33'),
+             contestSelections ('CL-010-21') or nextContestSerial ('CL-085-03') changed, is
+             written at once, in the order the changes come, in one step: the file is as before
+             the change or holds the records, contestSelections, nextContestSerial,
+             lotwNotSignedIds and lotwUploadFailure as the change leaves them, never half written.
              While another program has the file locked, a read or a write waits until it is free,
              at most LogLimits::fileWaitSeconds of the time that has passed. A lock that lasts
              longer, and every other failure, at once, is a read error or a write error. Nothing is
@@ -176,7 +176,7 @@ package WsjtRustShackLogRequirements {
                 + "before the first change is written";
         }
         @CoderChoice { what = "when the file counts as locked"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -227,10 +227,13 @@ package WsjtRustShackLogRequirements {
              But the log file has no record of an unfinished change: a copy that a change not kept
              could not take away, since the run ended or another program held it, stays, and the
              next change keeps its own copy under the next free number.
+             After the read of a file of form 1 or 2 no record has the mark not signed
+             (lotwNotSignedIds), and a lotwUploadFailure whose cause is tqslSkippedQSOs is left
+             out: its records go with the next upload.
              A log file that cannot be converted, one with a form number above the present form
              number and one whose form number is no Integer from 1 on is a readError, and the file
              is left as it is ('CL-010-23'). */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-033'> 'A kept log file of another version read and changed' {
@@ -240,7 +243,11 @@ package WsjtRustShackLogRequirements {
             enum present;
             enum earlier {
                 doc /* The file has records, contest selections, a contest serial and a failure of
-                       the upload to LoTW. */
+                       the upload to LoTW whose cause the present form has too. */
+            }
+            enum earlierSkippedQSOs {
+                doc /* A file of form 2 whose failure of the upload to LoTW has the cause
+                       tqslSkippedQSOs: every record is read and there is no lotwUploadFailure. */
             }
             enum newer;
         }
@@ -533,44 +540,67 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-010-33'> 'The QSOs uploaded to LoTW at the shack\'s end' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* At the shack's end the shack log MUST upload every record not yet sent to LoTW
-             (lotwUpload), mark the records of each upload TQSL takes as sent, keep every other
-             not yet sent for the next end of the shack, and say why an upload failed
-             (lotwUploadFailure, lotwUploadDone).
-             A record is not yet sent while its 'lotw_qsl_sent' is other than Y in either case.
+        doc /* At the shack's end the shack log MUST upload the records not yet sent to LoTW
+             (lotwUpload), mark those LoTW takes as sent, keep every other not yet sent for the
+             next end of the shack, and say why an upload failed and which records TQSL cannot
+             sign (lotwUploadFailure, lotwNotSigned, lotwUploadDone).
+             A record is not yet sent while its 'lotw_qsl_sent' is other than Y and its
+             'lotw_qsl_rcvd' is neither Y nor V, each in either case. So one that LoTW has
+             confirmed counts as sent, and its 'lotw_qsl_sent' stays as it is.
              The upload begins at ShackEnds, once everything handed to the shack log before
              ShackEnds has been carried out, its writes included. It takes the settings'
              lotwStationLocation and tqslPath (settingsPort) as they are then. With no
-             lotwStationLocation, or no record not yet sent, there is no upload, and
-             lotwUploadFailure stays as it is. Otherwise the shack log writes the records not yet
-             sent, in the order of the shack log, into one ADIF file as an export writes them
-             ('CL-010-23'), and runs TQSL with it as LoTWUploadLink says: the program tqslPath
-             names, or while it names none tqsl as the PC finds it by its search path. The file
-             stands in the temporary folder of the user, as Windows names it, and is removed at each
-             end of the upload named here, a file not written whole among them.
-             Only TQSL's exit code 0 takes the upload: the records of the file get 'lotw_qsl_sent' Y
-             and 'lotw_qslsdate' the UTC day of the shack time (shackTimePort) in one change
-             ('CL-010-23'), and lotwUploadFailure goes.
-             Every other end fails the upload, with its LoTWUploadCause: the ADIF file could not
-             be written, fileNotWritten, and TQSL is not run; TQSL not started, tqslNotFound;
-             exit code 8 or 9, by which TQSL says that it skipped some or all QSOs,
-             tqslSkippedQSOs; another exit code, a missing callsign certificate among them,
-             tqslFailed with the code; TQSL not ended within LogLimits::lotwUploadMaxSeconds from
-             its start, of the time that has passed, timeLimit, and the shack log ends TQSL's
-             process. A failed upload marks nothing: its records stay not yet sent and go with the
-             next end of the shack; lotwUploadFailure names the cause and the records not yet sent.
-             The change that follows TQSL's end or the file not written, the marking with
-             lotwUploadFailure gone or lotwUploadFailure set, is a change of 'CL-010-23'. When it
-             meets a write error, what is kept stays as it was, so the records go with the next end
-             of the shack, and lotwUploadFailure stays as it is kept.
-             lotwUploadDone is false from the shack's start and true once that change is written or
-             has met its write error, or, without an upload, when the upload would begin; the shack
-             ends only then ('CL-005-09').
-             lotwUploadFailure stands from the end of a failed upload, and from each start until
-             an upload is taken; the ShackUI shows it (logFilePort, 'CL-010-31'). TQSL and the
-             callsign certificate of the station location are the operator's, installed on the
-             shack's PC. The confirmations
-             of LoTW come back by a log import of LoTW's ADIF file ('CL-010-18'). */
+             lotwStationLocation, or no record not yet sent, there is no upload.
+             An upload takes each record not yet sent once, in parts of at most
+             LogLimits::lotwPartQSOsMax: first all without the mark not signed (lotwNotSignedIds),
+             then all with it, by the marks as they are when the upload begins; no part holds both
+             kinds. Within each kind the latest start ('qso_date' and 'time_on') comes first, those
+             of the same start in the order of the shack log.
+             Each part is two runs of TQSL, one after the other, by the commands LoTWUploadLink
+             gives; TQSL is the program tqslPath names, or while it names none tqsl as the PC finds
+             it by its search path.
+             1. The shack log writes the part as an ADIF file (LoTWUploadFile), and TQSL signs it
+             into a signed file and uploads nothing. The exit codes 0, 8 and 9 end this run well.
+             With 0 or 9 the signed file says which records TQSL signed; with 8 it signed none, and
+             no signed file is read.
+             2. The shack log writes the records signed as an ADIF file, and TQSL signs and uploads
+             it. Only exit code 0 takes the part. Where the first run signed none, there is no
+             second, and the part has ended without a failure.
+             One change of 'CL-010-23' follows each part and is written before the next begins. In
+             it each record uploaded in a part taken gets 'lotw_qsl_sent' Y and 'lotw_qslsdate' the
+             UTC day of the shack time (shackTimePort). Once the first run has ended well, each
+             record it left out gets the mark not signed and each it signed loses it, also when the
+             second then fails.
+             The first failure of either run ends the upload: no further part begins, and
+             lotwUploadFailure is set in the change of that part, with the number of all records
+             then not yet sent (notSent) and its LoTWUploadCause: an ADIF file could not be
+             written, fileNotWritten; TQSL not started, tqslNotFound; an exit code that does not
+             end the first run well or take the part in the second, a missing callsign certificate
+             among them, tqslFailed with the code; the first run ended with 0 or 9 and its signed
+             file missing or not readable, signedFileUnreadable, which uploads nothing and changes
+             no mark; the runs of the upload not all ended within LogLimits::lotwUploadMaxSeconds
+             from the start of the first, of the time that has passed, timeLimit, and the shack log
+             ends TQSL's process and starts no further run.
+             When a change meets a write error, what is kept stays as it was, lotwUploadFailure
+             among it, and no further part begins.
+             What LoTW may have taken unmarked, after a broken connection, a time limit or a write
+             error, is sent again with the next end of the shack.
+             The ADIF files and the signed files stand in the temporary folder of the user, as
+             Windows names it, and are removed at each end of the upload named here, a file not
+             written whole among them.
+             lotwUploadFailure goes in the change of the last part when every part has ended
+             without a failure, also where TQSL left records out. It is absent, too, while no record
+             is not yet sent: a log import ('CL-010-18') whose confirmations leave none takes it
+             away in its own change. Otherwise it stands, from one run to the next.
+             lotwUploadDone is false from the shack's start and true once the change of the part
+             that ends the upload is written or has met its write error, or, without an upload,
+             when the upload would begin; the shack ends only then ('CL-005-09').
+             lotwNotSigned gives the records not yet sent that have the mark, from the read at the
+             shack's start on, so that the next start warns the operator, until they are sent or
+             LoTW has confirmed them; the ShackUI shows them and lotwUploadFailure (logFilePort,
+             'CL-010-31'). TQSL and the callsign certificate of the station location are the
+             operator's, installed on the shack's PC. The confirmations of LoTW come back by a log
+             import of LoTW's ADIF file. */
         @DiffersFromSource {
             what = "WSJT-X does not upload to LoTW: the operator runs TQSL himself; the shack log "
                 + "uploads its records at the shack's end through TQSL ('CL-010-33').";
@@ -578,20 +608,67 @@ package WsjtRustShackLogRequirements {
         @FollowsSource {
             reference = "ADIF 3.1.8: LOTW_QSL_SENT and LOTW_QSLSDATE, values of QSL Sent";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def UploadEnd {
-            enum exitCode0; enum exitCode8or9; enum otherExitCode; enum noTQSL; enum timeLimit;
-            enum noStationLocation;
+            enum taken;
+            enum otherExitCode {
+                doc /* The second run of a part fails; what the first signed and left out counts
+                       for the marks. */
+            }
+            enum noTQSL;
+            enum timeLimit {
+                doc /* The two runs together last longer than the limit, neither does alone. */
+            }
+            enum signedFileUnreadable; enum noStationLocation;
         }
-        in uploadEnd : UploadEnd default UploadEnd::exitCode0 {
+        enum def Signed {
+            doc /* What TQSL signs of the records without the mark not signed. */
+            enum all;
+            enum some {
+                doc /* The first run ends with exit code 9: the records signed are uploaded and
+                       marked sent, the others get the mark. */
+            }
+            enum 'none' {
+                doc /* The first run ends with exit code 8: there is no second and no failure. */
+            }
+        }
+        enum def Parts {
+            doc /* The parts of the records without the mark not signed. */
+            enum one;
+            enum two { doc /* More records than one part holds, the latest in the first. */ }
+            enum secondFails {
+                doc /* The second of two parts fails, and the records of the first stay marked
+                       sent; its run: uploadEnd otherExitCode. */
+            }
+        }
+        enum def MarkedBefore {
+            doc /* Whether a record has the mark not signed when the upload begins. */
+            enum 'none';
+            enum stillNotSigned {
+                doc /* TQSL leaves it out again: it goes after all others and holds none back. */
+            }
+            enum nowSigned { doc /* TQSL signs it: it is sent and has the mark no more. */ }
+        }
+        in uploadEnd : UploadEnd default UploadEnd::taken {
             ref :> shackLog.settingsPort.lotwStationLocation;
             ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.logLimits;
+            ref :> shackLog.lotwUploadPort; ref :> shackLog.lotwUploadFailure; }
+        in signed : Signed default Signed::all {
+            ref :> shackLog.lotwUploadPort; ref :> shackLog.records;
+            ref :> shackLog.logFilePort.lotwNotSigned; }
+        in parts : Parts default Parts::one {
+            ref :> shackLog.records; ref :> shackLog.logLimits.lotwPartQSOsMax;
             ref :> shackLog.lotwUploadPort; }
+        in markedBefore : MarkedBefore default MarkedBefore::'none' {
+            ref :> shackLog.lotwNotSignedIds; ref :> shackLog.logFilePort.lotwNotSigned; }
+        in confirmedByLoTW : Boolean default false {
+            doc /* A record with 'lotw_qsl_sent' N and 'lotw_qsl_rcvd' Y is not handed to TQSL. */
+            ref :> shackLog.records; }
         objective { verify 'CL-010-33'; }
     }
 
@@ -599,12 +676,23 @@ package WsjtRustShackLogRequirements {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 3; }
         enum def TQSLFound { enum byPath; enum bySearchPath; enum notFound; }
-        enum def TQSLEnd { enum exitZero; enum otherExitCode; enum noEnd; }
+        enum def TQSLEnd {
+            enum exitZero;
+            enum otherExitCode { doc /* The first run of a part, which signs, ends with it. */ }
+            enum noEnd;
+        }
+        enum def Signed {
+            enum all;
+            enum some { doc /* Read from the signed file that a run of TQSL wrote. */ }
+        }
         in tqslFound : TQSLFound default TQSLFound::byPath {
             ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.lotwUploadPort; }
         in tqslEnd : TQSLEnd default TQSLEnd::exitZero { ref :> shackLog.lotwUploadPort; }
+        in signed : Signed default Signed::all {
+            ref :> shackLog.lotwUploadPort; ref :> shackLog.logFilePort.lotwNotSigned; }
         assert constraint endNeedsStart {
-            tqslFound != TQSLFound::notFound or tqslEnd == TQSLEnd::exitZero }
+            tqslFound != TQSLFound::notFound
+                or (tqslEnd == TQSLEnd::exitZero and signed == Signed::all) }
         objective { verify 'CL-010-33'; }
     }
 

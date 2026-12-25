@@ -280,8 +280,9 @@ package WsjtRustShack {
                    Cabrillo file of a contest since its latest selection, his ADIF export for an
                    ADIF file of every record, and his log import gives it another log program's
                    ADIF file; the shack log gives the file, the result or its refusal, how its read
-                   at the shack's start ended (logFileRead), the QSOs not logged (notLoggedQSOs) and
-                   why its last upload to LoTW failed. It flows both ways. */
+                   at the shack's start ended (logFileRead), the QSOs not logged (notLoggedQSOs),
+                   why its last upload to LoTW failed and the QSOs TQSL cannot sign
+                   (lotwNotSigned). It flows both ways. */
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
@@ -620,9 +621,9 @@ package WsjtRustShack {
         }
         connection lotwUpload : LoTWUploadLink connect [1] shack.shackLog.lotwUploadPort
             to [1] lotw.lotwUploadPort {
-            doc /* At the shack's end the shack log uploads its records not yet sent to LoTW as
-                   one ADIF file, carried by TQSL on the shack's PC, whose exit code says how the
-                   run ended; what follows for the records says 'CL-010-33'. */
+            doc /* At the shack's end the shack log uploads its records not yet sent to LoTW in
+                   parts, carried by TQSL on the shack's PC, whose exit code says how each run
+                   ended; what follows for the records says 'CL-010-33'. */
         }
     }
 
