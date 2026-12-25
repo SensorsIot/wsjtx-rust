@@ -4,8 +4,8 @@
 use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, StartRefusal, StartRefused};
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
-    CreateEntry, DeleteEntry, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
-    SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
+    CatPlace, CreateEntry, DeleteEntry, SelectContest, SettingsCollection, SettingsRefusal,
+    SettingsRefused, SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
 };
 use wsjt_rust_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
 use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;
@@ -497,6 +497,51 @@ fn a_change_of_a_value_of_the_shack_ui_goes_without_a_station() {
         message.at(&["values"]).clone(),
         Json::read(r#"{"shack_closing":true}"#)
     );
+}
+
+/// The place of the radio over CAT is among the settings a page is given at its opening, and each
+/// change of it follows: another place, one without a container, and none.
+// Proves: TC-003-001-P
+// Factor: pushed=atOpening, uiKind=shackUI
+#[test]
+fn the_cat_place_is_given_to_a_page_with_the_settings() {
+    let link = TestLink::start();
+    let place = |container: Option<&str>, usb_parent: Option<&str>, port: &str| CatPlace {
+        container: container.map(str::to_owned),
+        usb_parent: usb_parent.map(str::to_owned),
+        serial_port: port.into(),
+        serial_rate: 115_200,
+    };
+    let kept = place(Some("{test-container}"), Some("{test-parent}"), "COM4");
+    link.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
+    link.uis.shack_value(ShackValue::CatPlace(Some(kept)));
+
+    let (socket, mut messages) = link.opened();
+    let mut given = Vec::new();
+    for message in messages.iter_mut() {
+        let values = *message.at(&["type"]) == Json::text("values");
+        if values && !message.members().contains_key("station") {
+            let mut values = message.at(&["values"]).clone();
+            given.extend(values.members().get("cat_place").cloned());
+        }
+    }
+    let expected = r#"{"container":"{test-container}","usb_parent":"{test-parent}","serial_port":"COM4","serial_rate":115200}"#;
+    assert_eq!(given, [Json::read(expected)], "once, at the opening");
+
+    let changes = [
+        (
+            Some(place(None, None, "COM5")),
+            r#"{"cat_place":{"serial_port":"COM5","serial_rate":115200}}"#,
+        ),
+        (None, r#"{"cat_place":null}"#),
+    ];
+    for (place, expected) in changes {
+        link.uis.shack_value(ShackValue::CatPlace(place));
+        link.pass(EVENT_DELAY_MS);
+        let mut message = socket.message_of("values");
+        assert!(!message.members().contains_key("station"), "{message:?}");
+        assert_eq!(message.at(&["values"]).clone(), Json::read(expected));
+    }
 }
 
 /// An event goes by itself, with the count of its station's sources: 1 the first, 2 after a

@@ -2,6 +2,10 @@
 //!
 //! The runs at another station use the stand-in FlexRadio with two slices ('flex-waits').
 
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
 use wsjt_rust_radiocontroller::BandRefusal;
 use wsjt_rust_settings::StationLetter::{self, A, B};
 use wsjt_rust_settings::{
@@ -16,10 +20,12 @@ use wsjt_rust_ui::{
 };
 use wsjt_rust_ui::{EmergencyHaltRequest, StationValueName};
 
+use crate::common::json::Json;
+use crate::common::mcp::{as_agent_answer, tool_result, Rpc, Version};
 use crate::common::program::{
-    settings_refused, taken, Happened, RadioSetup, Start, TestProgram, PERIOD_MS,
+    settings_refused, taken, Happened, RadioSetup, Start, TestProgram, PERIOD_MS, STEP_MS,
 };
-use crate::common::{TestFolder, T0};
+use crate::common::{web, TestFolder, T0};
 
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
     TestProgram::start_active(&Start::in_folder(folder, radio))
@@ -109,6 +115,95 @@ fn a_transmission_refuses_another_operating_mode_and_runs_on() {
 #[test]
 fn a_tune_refuses_another_operating_mode() {
     station_value_refused(WhatRuns::Tune);
+}
+
+/// An agent gives the act to A through its tool, over the program's listener, the clock going on
+/// meanwhile. Its answer is v alone.
+#[track_caller]
+fn agent_is_answered_by_v_alone(program: &TestProgram, act: &str, body: &str) {
+    let origin = program.program().origin().expect("the origin");
+    let address = origin.trim_start_matches("http://").to_owned();
+    let request = Rpc::act(Some(A), act, body, Version::Modern).request(None);
+    let (give, take) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = give.send(web::ask(&address, &request));
+    });
+    let limit = program.clock.now() + 4 * PERIOD_MS;
+    let answer = loop {
+        match take.recv_timeout(Duration::from_millis(5)) {
+            Ok(answer) => break answer,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                assert!(program.clock.now() < limit, "{act}: no answer came");
+                program.run(STEP_MS);
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => panic!("{act}: the request failed"),
+        }
+    };
+    let (mut result, is_error) = tool_result(&as_agent_answer(&answer));
+    assert!(!is_error, "{act}: {result:?}");
+    let of_the_act = result.at(&["result"]).clone();
+    assert_eq!(of_the_act, Json::read(r#"{"v":1}"#), "{act}: {result:?}");
+}
+
+/// The Rx offset and the Tx offset among the values of A.
+#[track_caller]
+fn offsets(program: &TestProgram) -> (i64, f64) {
+    let rx = program.station_value(A, StationValueName::RxOffset);
+    let tx = program.station_value(A, StationValueName::TxOffset);
+    match (rx, tx) {
+        (Some(StationValue::RxOffset(rx)), Some(StationValue::TxOffset(tx))) => (rx, tx),
+        other => panic!("both offsets given: {other:?}"),
+    }
+}
+
+fn free_slots_there(program: &TestProgram) -> bool {
+    matches!(
+        program.station_value(A, StationValueName::FreeSlotStatus),
+        Some(StationValue::FreeSlotStatus(Some(status))) if !status.slots.is_empty()
+    )
+}
+
+/// The refusal of the waterfall's requests is told by no item. The same requests with Auto off, at
+/// the end, change the offsets: with Auto on it was Auto alone that kept them.
+// Proves: TC-005-006-N
+// Factor: requestKind=changes, valueKind=stationValue, whatRuns=auto; an agent's request for an Rx
+// offset, a Tx offset and a free slot, from the requirement
+#[test]
+fn auto_on_ignores_an_agents_offsets_and_its_free_slot_and_answers_by_v_alone() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Cat);
+    // Two periods after the first free slots a period of each parity has counted ('CL-065-01').
+    program.run_until("the first free slots", free_slots_there);
+    program.to_next_period();
+    program.to_next_period();
+    runs(&program, A, WhatRuns::Auto);
+    let before = offsets(&program);
+    let (rx, tx) = (before.0 + 300, before.1 + 500.0);
+    let set_rx = format!(r#"{{"v":1,"frequency":{rx}}}"#);
+    let set_tx = format!(r#"{{"v":1,"frequency":{tx}}}"#);
+
+    let requests = [
+        ("set_rx_offset", set_rx.as_str()),
+        ("set_tx_offset", set_tx.as_str()),
+        ("move_to_free_slot", r#"{"v":1}"#),
+    ];
+    for (act, body) in requests {
+        program.run_until("free slots", free_slots_there);
+        agent_is_answered_by_v_alone(&program, act, body);
+        program.run(1000);
+        assert_eq!(offsets(&program), before, "{act} changes nothing");
+        assert!(program.auto_on(A), "{act}: Auto runs on");
+    }
+
+    assert!(taken(&program.set_auto(A, false)));
+    program.run_until("Auto off", |p| !p.auto_on(A));
+    agent_is_answered_by_v_alone(&program, "set_rx_offset", &set_rx);
+    program.run_until("the Rx offset asked for", |p| offsets(p) == (rx, before.1));
+    agent_is_answered_by_v_alone(&program, "set_tx_offset", &set_tx);
+    program.run_until("the Tx offset asked for", |p| offsets(p) == (rx, tx));
+    program.run_until("free slots", free_slots_there);
+    agent_is_answered_by_v_alone(&program, "move_to_free_slot", r#"{"v":1}"#);
+    program.run_until("the Tx offset moved", |p| offsets(p).1 != tx);
 }
 
 // Proves: TC-005-006-N
