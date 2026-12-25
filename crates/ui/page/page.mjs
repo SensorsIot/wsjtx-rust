@@ -58,17 +58,13 @@
 //                                       data-act set_rx_offset and set_tx_offset too), rx_minus, rx_plus,
 //                                       tx_minus, tx_plus, tx_equals_rx, rx_equals_tx; zero, gain,
 //                                       speed, divider; import_log, export_adif, export_cabrillo,
-<<<<<<< HEAD
 //                                       refresh_audio, copy, delete, save, factory_reset; section,
 //                                       a tab of the ShackUI's Settings with data-choice="<section>",
 //                                       aria-selected on the one shown and data-waiting on one asked
-//                                       for that waits for the answer to a change
-=======
-//                                       refresh_audio, copy, delete, save, factory_reset;
+//                                       for that waits for the answer to a change;
 //                                       other_directory (it shows the field of the path, whose
 //                                       confirmation is the save beside it) and close in the question
 //                                       for new settings
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
 // The waterfall (waterfall.mjs says what its canvas shows)
 //   data-canvas="waterfall | spectrum_line"   the canvases
 //   data-line="rx | tx"                 the Rx and the Tx line over the waterfall, each with its
@@ -77,7 +73,7 @@
 //   data-pointer data-hz="<Hz>" data-level="<level>"   the pointer's read-out; data-level absent
 //                                       where no row lies under it
 
-import { answerTo, ask, button, closeByEscape, hasTyped, helpOnFocus, make, tell } from "./dom.mjs";
+import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, make, tell } from "./dom.mjs";
 import { getRadioList, giveAct, openLink, SUBPROTOCOL, uploadLogFile } from "./link.mjs";
 import { buildShackUI } from "./shack_ui.mjs";
 import { buildStationUI } from "./station_ui.mjs";
@@ -247,6 +243,12 @@ export function start(document, window, browser) {
     if (doc.body.dataset.theme !== theme) doc.body.dataset.theme = theme;
   }
 
+  /** The document of the page and those of its open windows. */
+  function documents() {
+    const open = [...windows.values()].filter((one) => !one.window.closed);
+    return [document, ...open.map((one) => one.window.document)];
+  }
+
   /** Answers what the UIs inside an element ask. */
   function answerAll(element) {
     answerTo(element, "say", ({ text }) => {
@@ -255,6 +257,7 @@ export function start(document, window, browser) {
     answerTo(element, "reload", () => browser.reload());
     answerTo(element, "radio_list", () => getRadioList(fetch));
     answerTo(element, "settings_tab", ({ section }) => link.settings(section));
+    answerTo(element, "drop_typed", () => documents().forEach(dropTyped));
     answerTo(element, "upload_log", ({ file, progress }) => uploadLogFile(fetch, file, progress));
     answerTo(element, "save_file", ({ name, text }) => browser.saveFile(name, text));
     answerTo(element, "play_sound", ({ name }) => browser.playSound(name));
@@ -448,20 +451,11 @@ export function start(document, window, browser) {
       const values = link.shown(letter).values;
       return values.get("on_air") === true || values.get("tune_on") === true || Boolean(values.get("message_to_send"));
     });
-    const docs = [document, ...[...windows.values()].map((open) => open.window.document)];
-<<<<<<< HEAD
-    const isAsking = docs.some((doc) => doc.querySelector("[data-question]") !== null);
-    if (isBusy || isAsking || docs.some(hasTyped)) return;
-=======
-    // The question for new settings comes again after the load ('CL-010-40').
+    // The question for new settings comes again after the load; a path typed in it does not
+    // ('CL-010-40').
+    const docs = documents();
     const isAsking = docs.some((doc) => doc.querySelector("[data-question]:not([data-overlay=settings_question])") !== null);
-    const isTyping = docs.some((doc) =>
-      [...doc.querySelectorAll("[data-overlay] input[type=text], [data-overlay] input[type=number]")].some(
-        (input) => input.wsjtRustShown !== undefined && input.value !== input.wsjtRustShown,
-      ),
-    );
-    if (isBusy || isAsking || isTyping) return;
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
+    if (isBusy || isAsking || docs.some(hasTyped)) return;
     storage?.setItem(RELOADED_BUILD_KEY, otherBuild);
     browser.reload();
   }

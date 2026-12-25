@@ -58,9 +58,6 @@ const ENTRY_SECTIONS = Object.freeze({
 /** The line above Settings while the shack has no radio ('CL-010-32'). */
 const CHOOSE_RADIO = "Choose the radio";
 
-/** The path typed in the question for new settings, among the typed changes not given yet. */
-const QUESTION_PATH = "settings_question";
-
 /** The entries of a log import that are laid out together, and about how high one of them is. */
 const FAULTS_IN_A_BLOCK = 500;
 const FAULT_LINE_PX = 18;
@@ -486,19 +483,23 @@ export function buildShackUI(place, act, now) {
     // Free again before the question closes, which gives the focus back.
     if (question === null) setBehind(false);
     if ((newSettings?.question ?? null) !== question) {
+      // Before the question takes the focus: a field left gives its text.
+      if (newSettings === null) ask(ui, "drop_typed");
       newSettings?.close();
       newSettings = question === null ? null : buildNewSettings(question);
     }
     newSettings?.show();
-    if (question !== null) setBehind(true);
     openCreated();
+    showNoRadio();
+    // Last, so that a Settings opened just now is behind the question too.
+    if (question !== null) setBehind(true);
   }
 
   /** Opens Settings at shack once the settings this page asked for are there. */
   function openCreated() {
     if (!isCreatedHere || value("settings_question") !== "none") return;
     isCreatedHere = false;
-    if (value("shack_closing") !== true) openSettings("shack", value("no_radio") === true ? CHOOSE_RADIO : "");
+    if (value("shack_closing") !== true) openSettings("shack");
   }
 
   function buildNewSettings(question) {
@@ -512,11 +513,7 @@ export function buildShackUI(place, act, now) {
         name: "settings_question",
         question: true,
         halt: haltButton(document, giveInQuestion),
-        closing: () => {
-          if (questionShown() === question) return false;
-          typed.delete(QUESTION_PATH);
-          return true;
-        },
+        stays: () => questionShown() === question,
       },
       [text, ...answers, reason, stop],
     );
@@ -548,21 +545,18 @@ export function buildShackUI(place, act, now) {
     });
     const field = el("input", { type: "text", size: "40", "data-setting": "settings_directory", "aria-label": "Settings directory" });
     setHelp(field, "The path of a directory on the server's PC; it must exist.");
-    /** The field holds no path still to be given: it holds no load of the page. */
-    const markNothingToGive = () => {
-      field.wsjtRustShown = field.value;
-      typed.delete(QUESTION_PATH);
-    };
-    markNothingToGive();
+    /** The text the field holds without a path still to be given: the one given last, or blanks. */
+    let settled = "";
     field.addEventListener("input", () => {
-      if (field.value.trim() === "" || field.value === field.wsjtRustShown) markNothingToGive();
-      else typed.add(QUESTION_PATH);
+      if (field.value.trim() === "") settled = field.value;
+      field.wsjtRustTyped = field.value !== settled;
     });
     const confirm = button(document, "Use this directory", "Names the directory for the next start of the server.", { "data-control": "save" }, () => {
       const path = field.value.trim();
       if (path === "") return;
       answerOnce(() => {
-        markNothingToGive();
+        settled = field.value;
+        field.wsjtRustTyped = false;
         return giveInQuestion("save_shack", { ...revisionOf("revision"), changes: [{ settings_directory: path }] });
       });
     });
@@ -603,21 +597,18 @@ export function buildShackUI(place, act, now) {
     }
   }
 
+  /** Whether the last value of noRadio was true, also one of a socket lost since. */
   let wasNoRadio = false;
-  /** Whether the next values are the first of a new socket without a load, which open nothing. */
-  let isNewSocket = false;
+  /** Opens Settings at radio when noRadio comes ('CL-010-32'); an open Settings stays where it is. */
   function showNoRadio() {
     const noRadio = value("no_radio") === true;
-<<<<<<< HEAD
-    if (noRadio && !wasNoRadio) openSettings("radio");
-=======
-    if (noRadio && !wasNoRadio && !isNewSocket) {
-      if (drawer?.isOpen()) drawer.setLine(CHOOSE_RADIO);
-      else openSettings("radio", CHOOSE_RADIO);
+    if (noRadio && !wasNoRadio && !drawer?.isOpen()) {
+      // An open question for new settings keeps the focus.
+      const focused = newSettings === null ? null : document.activeElement;
+      openSettings("radio");
+      focused?.focus();
     }
->>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     wasNoRadio = noRadio;
-    isNewSocket = false;
   }
 
   // --- Requests to the settings -----------------------------------------------------------------
@@ -724,6 +715,8 @@ export function buildShackUI(place, act, now) {
     let isOwnRefused = false;
     /** The editor of the tab strategies, once that has been opened; it keeps its edit on every tab. */
     let editor = null;
+    /** The fields for a new member, which its Add alone gives. */
+    const newMemberFields = [];
     for (const [name, title] of SECTIONS) {
       const control = button(document, title, `Shows ${title}.`, { role: "tab", "data-control": "section", "data-choice": name }, () => open(name, true));
       buttons.set(name, control);
@@ -764,8 +757,7 @@ export function buildShackUI(place, act, now) {
       if (!handle.element.contains(document.activeElement)) buttons.get(name).focus();
     }
     function showValues() {
-      const isAsking = shownTab.name === "radio" && value("no_radio") === true;
-      setText(lineText, isAsking ? "Choose the radio" : "");
+      setText(lineText, value("no_radio") === true ? CHOOSE_RADIO : "");
       shownTab.show();
       if (value("shack_closing") !== true) return;
       for (const control of shownTab.element.querySelectorAll("button[data-act], input, select")) setDisabled(control, "The server is stopping");
@@ -1106,6 +1098,7 @@ export function buildShackUI(place, act, now) {
         showChoice(newMode, [{ value: "ft8", text: "FT8" }, { value: "ft4", text: "FT4" }], "ft8");
         const newBand = el("input", { type: "text", size: "6", "aria-label": "Band of the new working frequency" });
         const newDial = el("input", { type: "text", size: "11", "aria-label": "Dial frequency in MHz" });
+        newMemberFields.push(newBand, newDial);
         const addFrequency = button(document, "Add", "Adds the working frequency.", { "data-act": "create_entry", "data-choice": "working_frequencies" }, async () => {
           const dialFrequency = hzOf(newDial.value.trim(), "working_frequencies");
           if (dialFrequency === undefined) return;
@@ -1161,6 +1154,7 @@ export function buildShackUI(place, act, now) {
 
       function wantedContent() {
         const newWanted = el("input", { type: "text", size: "14", "aria-label": "Wanted callsign or pattern", "data-act": "create_entry", "data-choice": "wanted_list" });
+        newMemberFields.push(newWanted);
         const addWanted = button(document, "Add", "Adds the entry to the wanted list.", { "data-act": "create_entry", "data-choice": "wanted_list" }, async () => {
           const pattern = newWanted.value.trim().toUpperCase();
           if (!pattern) return;
@@ -1378,6 +1372,10 @@ export function buildShackUI(place, act, now) {
     };
     const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [lineText, nav, place]);
     handle.element.wsjtRustIsEdited = () => editor?.isEdited() === true;
+    handle.element.wsjtRustDrop = () => {
+      for (const field of newMemberFields) field.value = "";
+      editor?.drop();
+    };
     handle.open = open;
     handle.show = showValues;
     /** The refusals of a tab; undefined where it has not been opened since Settings opened. */
@@ -1406,6 +1404,8 @@ export function buildShackUI(place, act, now) {
     /** What the form edits: { kind: "strategy"|"contest"|"copy", key, draft }. */
     let editing = null;
     let isEdited = false;
+    /** The question whether to leave an edit, once it has been asked. */
+    let leaving = null;
     /** What the form was drawn of. */
     let drawn = "";
     const REASON = "operating_strategies";
@@ -1417,7 +1417,7 @@ export function buildShackUI(place, act, now) {
 
     function choose(next) {
       if (isEdited) {
-        openQuestion(ui, {
+        leaving = openQuestion(ui, {
           name: "leave_edited",
           text: "Leave this without saving? Your changes to it are lost.",
           halt: haltButton(document, give),
@@ -1605,6 +1605,13 @@ export function buildShackUI(place, act, now) {
       element,
       /** Whether it holds an edit that is not saved. */
       isEdited: () => isEdited,
+      /** Drops the edit, and a copy that is not saved. */
+      drop() {
+        leaving?.close();
+        isEdited = false;
+        if (editing.draft) choose({ kind: "strategy", key: "Default", draft: null });
+        else drawForm();
+      },
       show(isStale) {
         setMark(list, "data-stale", isStale);
         showList();
@@ -1765,13 +1772,11 @@ export function buildShackUI(place, act, now) {
     show(nextShown, names) {
       shown = nextShown;
       showAll(names);
-      showNoRadio();
     },
     tick() {
       if (shown) showTime();
     },
     stale(stale) {
-      if (stale && shown) isNewSocket = true;
       link.isStale = stale;
       setMark(ui, "data-stale", stale);
       showProblems();

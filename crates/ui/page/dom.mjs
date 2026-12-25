@@ -6,6 +6,7 @@
 //   reload                  loads the BrowserPage again
 //   radio_list              gives a promise of the list of radios
 //   settings_tab { section }   asks for the values of a tab of Settings; null closes it
+//   drop_typed              drops what is typed and not given in every Settings of the page
 //   upload_log { file, progress }   uploads a log file; gives a promise of its answer
 //   save_file { name, text }   gives a file to the browser as a download
 //   play_sound { name }     plays an OperatorAlertSound
@@ -214,7 +215,8 @@ export function keepRows(place, members, keyOf, build) {
 /** Keeps a field of text of a setting: it shows its owner's value, and gives a text typed once, with
  * Enter or, where Enter was not pressed on it, when the operator leaves it, as the browser's own
  * event change comes. Left, it shows the owner's value again ('CL-227-01').
- * @param {HTMLInputElement} input `wsjtRustTyped` says whether a text typed in it is not given yet
+ * @param {HTMLInputElement} input `wsjtRustTyped` says whether a text typed in it is not given yet;
+ *   `wsjtRustDrop` drops that text
  * @param {() => string} own the text of its owner's value
  * @param {(text: string) => boolean|void} give false where the field itself refuses the text, which is
  *   then not given
@@ -239,6 +241,7 @@ export function keepField(input, own, give, isAtOnce = false) {
     input.value = last;
   };
   input.wsjtRustTyped = false;
+  input.wsjtRustDrop = drop;
   input.addEventListener("input", () => {
     input.wsjtRustTyped = true;
   });
@@ -253,11 +256,20 @@ export function keepField(input, own, give, isAtOnce = false) {
   return show;
 }
 
-/** Whether a change typed in an open overlay has not been given yet: a text in a field of keepField,
- * or an edit the overlay keeps, as its `wsjtRustIsEdited` says. */
+/** Whether a change typed in an open overlay has not been given yet: a text in an input, as its
+ * `wsjtRustTyped` says, or an edit the overlay keeps, as its `wsjtRustIsEdited` says. */
 export function hasTyped(document) {
   const isTyped = (overlay) => [...overlay.querySelectorAll("input")].some((input) => input.wsjtRustTyped === true);
   return [...document.querySelectorAll("[data-overlay]")].some((overlay) => overlay.wsjtRustIsEdited?.() || isTyped(overlay));
+}
+
+/** Drops what is typed in the open overlays and not given: the text of each field of keepField, whose
+ * leaving then gives nothing, and what an overlay keeps beside them, by its `wsjtRustDrop`. */
+export function dropTyped(document) {
+  for (const overlay of document.querySelectorAll("[data-overlay]")) {
+    overlay.wsjtRustDrop?.();
+    for (const input of overlay.querySelectorAll("input")) input.wsjtRustDrop?.();
+  }
 }
 
 /** Counts the operator's presses, of the pointer and of a key: what follows from one press has its
@@ -282,6 +294,7 @@ export function countPresses(document) {
  * @param {string} [with_.station]
  * @param {string} [with_.title] the heading of one with a close control; none for a question
  * @param {boolean} [with_.question] it asks the operator something
+ * @param {() => boolean} [with_.stays] whether it stays open for now, whatever asks it to close
  * @param {() => void} [with_.closing] called as it closes, once its field has been left; isOpen is
  *   false from the leaving on
  * @param {HTMLElement} [with_.halt] an Emergency halt of its own ('CL-037-03')
@@ -309,7 +322,7 @@ export function openOverlay(layer, with_, content) {
     element: overlay,
     isOpen: () => overlay.isConnected && !isClosing,
     close() {
-      if (!handle.isOpen()) return;
+      if (!handle.isOpen() || with_.stays?.()) return;
       isClosing = true;
       // Closing leaves the field, which gives the text typed in it ('CL-227-01').
       if (overlay.contains(document.activeElement)) document.activeElement.blur();
