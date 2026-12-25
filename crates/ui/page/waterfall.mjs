@@ -104,7 +104,8 @@ export function buildWaterfall(place, act) {
   );
   const divider = el("div", { class: "divider", "data-control": "divider" });
   setHelp(divider, "Drag to set the height of the waterfall.");
-  const scale = el("div", { class: "scale" }, el("div", { class: "ruler" }, ticks, slots));
+  const ruler = el("div", { class: "ruler" }, ticks, slots);
+  const scale = el("div", { class: "scale" }, ruler);
   scale.append(lineCanvas, stage, divider);
   const strip = buildStrip();
   place.append(scale, strip.element);
@@ -376,25 +377,39 @@ export function buildWaterfall(place, act) {
     wasReady = ready !== false;
   }
 
-  // The browser gives no click when the pressed bar is redrawn before the release, so the press and
-  // the release are taken themselves.
-  slots.addEventListener("pointerdown", (pressed) => {
-    if (!isPlainPress(pressed) || !pressed.target.closest(".slot")) return;
-    // A touch holds the element it pressed; let go, its release is given where the finger is.
-    if (pressed.target.hasPointerCapture(pressed.pointerId)) {
-      pressed.target.releasePointerCapture(pressed.pointerId);
-    }
+  /** The bar drawn at the pixel under the pointer. The browser's own target is not it at an edge
+   * between two pixels: a bar is drawn from the nearest whole pixel, but hit from the fraction. */
+  function barAt(event) {
+    if (!ruler.contains(event.target)) return undefined;
+    const x = Math.floor(event.clientX) + 0.5;
+    const y = Math.floor(event.clientY) + 0.5;
+    return [...slots.children].find((bar) => {
+      const box = bar.getBoundingClientRect();
+      return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+    });
+  }
+  const clickBar = (event) => {
+    const bar = barAt(event);
+    if (bar && !auto && isPlainPress(event)) act("set_tx_offset", { frequency: bar.wsjtRustLoHz });
+  };
+  // The browser gives no click of the mouse when the pressed bar is redrawn before the release, so
+  // the press and the release are taken themselves.
+  ruler.addEventListener("pointerdown", (pressed) => {
+    if (pressed.pointerType === "touch" || !isPlainPress(pressed) || !barAt(pressed)) return;
     const view = here();
     const end = (ended) => {
       if (ended.pointerId !== pressed.pointerId) return;
       view.removeEventListener("pointerup", end);
       view.removeEventListener("pointercancel", end);
-      if (ended.type !== "pointerup" || auto || !isPlainPress(ended)) return;
-      const bar = ended.target.closest?.(".slot");
-      if (bar && slots.contains(bar)) act("set_tx_offset", { frequency: bar.wsjtRustLoHz });
+      if (ended.type === "pointerup") clickBar(ended);
     };
     view.addEventListener("pointerup", end);
     view.addEventListener("pointercancel", end);
+  });
+  // A tap's click comes also after a redraw. Without a listener for it here the browser gives a tap
+  // on a bar to the waterfall below, the nearest place that takes a click.
+  ruler.addEventListener("click", (event) => {
+    if (event.pointerType === "touch") clickBar(event);
   });
 
   // A click counts whole pixels; the press before it has the place of the pointer to the fraction.
