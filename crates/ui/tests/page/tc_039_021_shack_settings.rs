@@ -32,7 +32,11 @@ fn setting(path: &str) -> String {
 
 /// The page of a shack with these values, its drawer open.
 fn opened(shack: Vec<ShackValue>) -> Page {
-    let mut page = open_shack(shack);
+    with_drawer(open_shack(shack))
+}
+
+/// This page with its drawer open.
+fn with_drawer(mut page: Page) -> Page {
     page.click(&shack_at(&control("settings")));
     page
 }
@@ -536,7 +540,7 @@ fn a_change_refused_while_its_value_is_used_says_what_runs() {
 // Factor: change=typedNotGiven
 #[test]
 fn a_typed_change_not_given_brings_the_question_before_leaving() {
-    let mut page = opened(shack_base());
+    let mut page = with_drawer(Page::open_own(Opening::new(shack_base(), station_base(A))));
     page.eval(&format!(
         "(() => {{ const e = __wsjtRust.one({}); e.focus(); e.value = 'HB9X'; \
          e.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()",
