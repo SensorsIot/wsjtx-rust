@@ -73,6 +73,26 @@ pub fn on_the_real_radio() -> bool {
     port() != SIMULATOR_PORT
 }
 
+/// The longest the tester takes for one step: a protection against hanging.
+pub const TESTER_MS: i64 = 180_000;
+
+/// What the tester does now. The text goes past the capture of the test's output.
+pub fn tester(does: &str) {
+    let _ = writeln!(stderr(), "TESTER: {does}");
+}
+
+/// What the tester does, or the principal at the real radio, when the radio does not answer.
+pub fn wake_the_radio() {
+    if on_the_real_radio() {
+        let (port, baud) = (port(), baud());
+        tester(&format!(
+            "the real IC-7300 on {port}: on, CI-V {baud} baud, address 94"
+        ));
+    } else {
+        tester("transport_start of the IC-7300 simulator on COM5, if it does not run");
+    }
+}
+
 /// Whether a dial is inside a band a test may key on.
 pub fn keying_allowed_at(hz: f64) -> bool {
     BANDS_HZ
