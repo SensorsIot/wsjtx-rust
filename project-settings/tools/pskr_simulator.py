@@ -297,7 +297,8 @@ def run(simulator, command):
     if left:
         say(f"INCONCLUSIVE: {left}" if rc == 0 else left, error=True)
         return rc or INCONCLUSIVE
-    say("the simulator ended")
+    if simulator.ours:
+        say("the simulator ended")
     return rc
 
 
