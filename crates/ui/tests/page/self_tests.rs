@@ -15,8 +15,8 @@ use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{
-    member, object, remove, remove_aborted, string, test_name, wait_until, waiting, Browser,
-    Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
+    member, object, remove, remove_aborted, string, test_name, told_of, wait_until, waiting,
+    Browser, Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
 use crate::page::{
@@ -479,19 +479,26 @@ fn processes_naming(folder: &str) -> Vec<String> {
     listed.lines().map(str::to_owned).collect()
 }
 
-/// Waits until no process names this folder; else the failure names each that is left.
-fn wait_for_no_process_of(folder: &Path) {
+/// Waits until no process names this folder; else the message tells each that is left.
+fn no_process_of(folder: &Path, limit: Duration) -> Result<(), String> {
     let name = name_of(folder);
     let what = format!("the end of the processes that name {name}");
-    wait_until(&what, HANGS, Duration::from_millis(200), || {
+    wait_until(&what, limit, Duration::from_millis(200), || {
         let left = processes_naming(&name);
         if left.is_empty() {
-            Ok(())
-        } else {
-            Err(Missing::Yet(left.join(", ")))
+            return Ok(());
         }
+        let numbers: Vec<u32> = left
+            .iter()
+            .filter_map(|process| process.split(' ').next()?.parse().ok())
+            .collect();
+        let told = told_of(&numbers);
+        Err(Missing::Yet(format!("{}: {told}", left.join(", "))))
     })
-    .unwrap_or_else(|message| panic!("{message}"));
+}
+
+fn wait_for_no_process_of(folder: &Path) {
+    no_process_of(folder, HANGS).unwrap_or_else(|message| panic!("{message}"));
 }
 
 /// A process is found by the whole name of its folder, at the end of its argument or before a
@@ -521,6 +528,55 @@ fn a_process_is_found_by_the_whole_name_of_its_folder() {
     started.sort();
     assert_eq!(by_own, started, "by its own name");
     assert_eq!(by_shorter, Vec::<String>::new(), "by the shorter one");
+}
+
+/// The failure of the wait for the end of a folder's processes tells of one that still runs all that
+/// Windows says of it, and of one that has exited while something holds it, that it has.
+#[test]
+fn a_process_that_is_left_is_told_with_its_details() {
+    let folder = format!("C:\\wsjt-rust-ui-left-{}-0", std::process::id());
+    // It waits for its input, which ends at the latest with this test.
+    let mut process = Command::new("findstr")
+        .arg(&folder)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("a process");
+    let number = process.id();
+    let left = no_process_of(Path::new(&folder), Duration::ZERO);
+    process.kill().expect("it is killed");
+    process.wait().expect("it ends");
+
+    let message = left.expect_err("it runs");
+    assert!(message.starts_with(HELPER), "{message}");
+    let me = std::env::current_exe().expect("the test binary");
+    let parent = format!("(parent {} {}, ", std::process::id(), name_of(&me));
+    let (_, details) = message
+        .split_once(&format!(": {number} findstr.exe {parent}"))
+        .unwrap_or_else(|| panic!("its number, name and parent: {message}"));
+    let (started, threads) = details
+        .split_once(" UTC, runs, ")
+        .unwrap_or_else(|| panic!("its start, and that it runs: {message}"));
+    let time = started.strip_prefix("started ").expect("its start");
+    assert_eq!(time.len(), "12:00:07.123".len(), "{message}");
+    let threads = threads.strip_suffix(" threads)").expect("its threads");
+    assert!(threads.parse::<u32>().is_ok_and(|n| n > 0), "{message}");
+
+    // Its handle, which this test still has, keeps it known.
+    let exited = told_of(&[number]);
+    assert!(exited.starts_with(&number.to_string()), "{exited}");
+    assert!(exited.contains(" UTC, has exited"), "{exited}");
+}
+
+/// The report of a job that does not end tells the browser's processes with the same details.
+#[test]
+fn the_processes_a_browser_still_has_are_told() {
+    let browser = Browser::blank(800, 600);
+    let told = browser.edge().told();
+    assert!(told.starts_with("in the job now: ["), "{told}");
+    let own = format!("(parent {} ", std::process::id());
+    assert!(told.contains(&own), "its first process: {told}");
+    assert!(told.contains(" UTC, runs, "), "{told}");
 }
 
 /// The last step of a path, by which the processes of its browser are found.

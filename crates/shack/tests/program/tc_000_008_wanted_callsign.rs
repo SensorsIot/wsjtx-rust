@@ -48,15 +48,19 @@ fn ranked_as(
     })
 }
 
-/// OTHER calls CQ in the next period; what stations A and B rank it as.
+/// OTHER calls CQ from the next period on; what stations A and B rank it as, each in the first of
+/// these periods in which it ranks it.
+#[track_caller]
 fn cq_ranked_at_both(program: &TestProgram) -> [Option<RankingResultKind>; 2] {
-    let at = program.period_start() + PERIOD_MS;
     let cq = format!("CQ {OTHER} {OTHER_GRID}");
-    let signal = signal::signal(&cq, 1200.0).snr(-5.0);
-    program.band.put(at, Ft8, &[signal]);
+    let signals = [signal::signal(&cq, 1200.0).snr(-5.0)];
     let mut kinds = [None, None];
-    program.run_until("OTHER's CQ ranked at both stations", |p| {
-        let found = [A, B].map(|letter| ranked_as(p, letter, &cq, at));
+    let what = "OTHER's CQ ranked at both stations";
+    program.called_until(what, Ft8, &signals, |p, periods| {
+        let found = [A, B].map(|letter| {
+            let mut of_periods = periods.iter();
+            of_periods.find_map(|&at| ranked_as(p, letter, &cq, at))
+        });
         let [Some(at_a), Some(at_b)] = found else {
             return false;
         };
