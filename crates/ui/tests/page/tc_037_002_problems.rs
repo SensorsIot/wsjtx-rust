@@ -36,6 +36,40 @@ fn with_no_problem_the_block_shows_no_problems() {
     assert!(controls.contains("No problems"), "{controls}");
 }
 
+// Proves: TC-037-002-P
+// Factor: shown=none; the link lost, from the requirement
+#[test]
+fn a_lost_link_names_the_server_and_stands_alone() {
+    let mut page = slice_not_live();
+    page.eval("__wsjtRust.lose()");
+    page.settle();
+    assert_entry(
+        &mut page,
+        "link_lost",
+        "No link to the server · reconnecting",
+    );
+    assert_eq!(page.count(&station_entries()), 1, "alone in its list");
+    let severity = page.attr(&station_entry("link_lost"), "data-severity");
+    assert_eq!(severity.as_deref(), Some("error"));
+}
+
+/// The page waits to load itself again while a QSO runs.
+// Proves: TC-037-002-P
+// Factor: shown=none; another build of the server, from the requirement
+#[test]
+fn another_build_of_the_server_shows_server_updated() {
+    let qso = StationValue::MessageToSend(Some("K1ABC HB9BLA -12".into()));
+    let mut opening = Opening::new(shack_base(), base_with(qso));
+    opening.build = "f".repeat(16);
+    let mut page = Page::open(opening);
+    // The page looks for it again as the time goes on.
+    page.advance(1_000);
+    let shown = page.text(&entry("shack_updated"));
+    assert_eq!(shown.as_deref(), Some("Server updated · reload"));
+    let severity = page.attr(&entry("shack_updated"), "data-severity");
+    assert_eq!(severity.as_deref(), Some("warn"));
+}
+
 /// The page after an emergency halt of this cause.
 fn halted(cause: HaltCause) -> (Page, String) {
     let mut page = open(base_with(StationValue::EmergencyHaltCause(Some(cause))));

@@ -108,9 +108,10 @@ package WsjtRustBandPictureRequirements {
              callsign changes or pskSpotsRead goes off, every spot is forgotten. The end of the
              feed forgets none.
              While pskSpotsRead and pskSpotsUsed are not both on, pskSpotsInUse is false, heardBy
-             and sendingPSKSpots are empty, heardByCount 0 and otherStationHearing absent, which
-             mean unknown, never no; while both are on pskSpotsInUse is true. otherStationHearing
-             is absent also while the QSO has no other station.
+             and sendingPSKSpots are empty, and heardByCount and otherStationHearing are absent,
+             which mean unknown, never no; while both are on pskSpotsInUse is true and heardByCount
+             present, also when it is 0. otherStationHearing is absent also while the QSO has no
+             other station.
              Rx Frequency shows heardBy, heardByCount, otherStationHearing and feedCondition
              (rxFrequencyPort). Ranking and Auto are given pskSpotsInUse, heardBy and
              sendingPSKSpots; Auto reads all three, ranking the first two. */
@@ -156,7 +157,11 @@ package WsjtRustBandPictureRequirements {
             enum ft4 { doc /* As same, the station and the spot both FT4. */ }
         }
         enum def ReadMoment { enum withinWindow; enum afterWindow; }
-        enum def SwitchChange { enum noSwitch; enum usedOffAndOn; enum readOffAndOn; }
+        enum def SwitchChange {
+            enum noSwitch;
+            enum usedOffAndOn { doc /* While pskSpotsUsed is off heardByCount is absent. */ }
+            enum readOffAndOn { doc /* While pskSpotsRead is off heardByCount is absent. */ }
+        }
         enum def ContextChange {
             enum noContextChange; enum otherStationChanged; enum otherStationGone;
             enum callsignChanged;
@@ -205,7 +210,8 @@ package WsjtRustBandPictureRequirements {
             ref :> bandPicture.heardBy; ref :> bandPicture.otherStationHearing; }
         in switchChange : SwitchChange default SwitchChange::noSwitch {
             ref :> bandPicture.settingsPort.pskSpotsRead;
-            ref :> bandPicture.settingsPort.pskSpotsUsed; }
+            ref :> bandPicture.settingsPort.pskSpotsUsed;
+            ref :> bandPicture.rxFrequencyPort.heardByCount; }
         in contextChange : ContextChange default ContextChange::noContextChange {
             ref :> bandPicture.otherCallsign; ref :> bandPicture.settingsPort.callsign; }
         in feedEnds : Boolean default false { ref :> bandPicture.feedCondition; }

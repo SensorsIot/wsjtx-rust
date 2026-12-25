@@ -779,11 +779,15 @@ package WsjtRustRadioController {
     enum def RadioNotReady {
         doc /* Why the radio cannot transmit. */
         enum linkMissing {
-            doc /* The radio link is missing or not yet there, or its first reading or release
-                   is not done. */
+            doc /* The radio link, but for an input AudioEndpoint (audioInputMissing), is missing or
+                   not yet there, or its first reading or release is not done. */
         }
         enum cannotKey {
             doc /* The radio link is there, and the radio cannot be keyed over it. */
+        }
+        enum audioInputMissing {
+            doc /* The radio link is there, on a radio through CAT, and its input AudioEndpoint is
+                   not open, so the station hears nothing; no fault ('CL-009-09'). */
         }
         enum keyNotConfirmed {
             doc /* A key or a release was not confirmed. */
@@ -1051,7 +1055,8 @@ package WsjtRustRadioController {
 
     attribute def OutputLimits {
         doc /* The rate of the output AudioEndpoint, its time limits and the silence written ahead
-               of it. */
+               of it; openMaxMs also bounds a Tune check's wait for the input AudioEndpoint
+               ('CL-009-11'). */
         attribute sampleRateHz : Integer = 48000;
         attribute openMaxMs : Integer = 1000;
         attribute stallMs : Integer = 500;

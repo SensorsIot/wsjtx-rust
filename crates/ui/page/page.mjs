@@ -257,7 +257,7 @@ export function start(document, window, browser) {
     },
     after: (call, ms) => {
       const timer = window.setTimeout(call, ms);
-      takeAway.push(() => window.clearTimeout(timer));
+      return () => window.clearTimeout(timer);
     },
     changed,
     connected(isOpen) {
@@ -354,7 +354,7 @@ export function start(document, window, browser) {
     }
     const opened = browser.openWindow(letter, place);
     if (!opened) {
-      ask(shackUI.stationPlace(letter), "say", { text: "The browser refused the window. Allow pop-ups for the shack and press Open its window." });
+      stations.get(letter)?.ui.say("The browser refused the window. Allow pop-ups for the server and press Open its window.");
       return false;
     }
     const doc = opened.document;

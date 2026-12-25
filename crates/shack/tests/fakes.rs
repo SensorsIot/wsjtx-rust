@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FlexStandIn, Happened, Keepings, OnlyPort, Record, TestAudio, TestPace,
-    TestStorage, WrittenDown,
+    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, OnlyPort, Record, TestAudio,
+    TestFileMove, TestPace, TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -25,7 +25,8 @@ use wsjt_rust_radiocontroller::{
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
 use wsjt_rust_shack::{
-    PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange, UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange,
+    UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
@@ -616,6 +617,32 @@ fn an_output_plays_what_it_is_given_as_the_clock_goes() {
 }
 
 #[test]
+fn what_an_output_plays_is_heard_from_the_listening_on_and_what_it_drops_is_not() {
+    let clock = TestClock::at(T0);
+    let mut audio = TestAudio::new(clock.clone(), Band::default(), Record::default());
+    let mut output = AudioOutputSeam::open(&mut audio, program::OUTPUT, 48_000);
+    // 10 ms of each value on the first channel; the second channel is another.
+    let frames = |value: f32| {
+        [value.to_le_bytes(), 9f32.to_le_bytes()]
+            .concat()
+            .repeat(480)
+    };
+    output.write(&frames(1.0));
+    clock.step(10);
+    assert_eq!(output.frames_played(), 480);
+    audio.listen();
+    output.write(&frames(2.0));
+    output.write(&frames(3.0));
+    clock.step(15);
+    output.drop_unplayed();
+    output.write(&frames(4.0));
+    clock.step(10);
+    assert_eq!(output.frames_played(), 480 + 720 + 480);
+    let expected = [vec![2.0; 480], vec![3.0; 240], vec![4.0; 480]].concat();
+    assert_eq!(audio.heard(), expected);
+}
+
+#[test]
 fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     let clock = TestClock::at(T0);
     let record = Record::default();
@@ -768,6 +795,52 @@ fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
         panic!("the settings read");
     };
     assert_eq!(read.web_bind, first.web_bind);
+    // Settings nobody can read: the first ones, never the product's own port.
+    std::fs::write(folder.join("shack_settings.json"), "unusable").expect("a file of the test");
+    let KeptRead::Read(KeptPart::ShackSettings(read)) =
+        storage.read(None, KeptPartKind::ShackSettings)
+    else {
+        panic!("the first settings");
+    };
+    assert_eq!(read, first);
+}
+
+/// Moves the files a, link-traffic.log, b and c in this order into a folder of their own, and gives
+/// which of the moves were made.
+fn moved(moves: FileMoves, record: &Record) -> Vec<bool> {
+    let folder = TestFolder::new();
+    let into = folder.join("into");
+    std::fs::create_dir(&into).expect("a folder of the test");
+    let mut seam = TestFileMove::new(moves, record.clone());
+    let names = ["a", "link-traffic.log", "b", "c"];
+    names
+        .map(|name| {
+            let (from, to) = (folder.join(name), into.join(name));
+            std::fs::write(&from, name).expect("a file of the test");
+            let made = seam.move_file(&from, &to).is_ok();
+            assert_eq!((from.exists(), to.exists()), (!made, made), "{name}");
+            made
+        })
+        .to_vec()
+}
+
+#[test]
+fn the_moves_of_files_are_made_fail_or_end_the_program_where_the_test_says() {
+    let record = Record::default();
+    let moved = |moves| moved(moves, &record);
+    assert_eq!(moved(FileMoves::Made), [true; 4]);
+    let one = FileMoves::OneFails { after: 0 };
+    assert_eq!(moved(one), [false, true, true, true]);
+    // The second one is of the link byte log, whose loss is no failure: the next one fails.
+    let one = FileMoves::OneFails { after: 1 };
+    assert_eq!(moved(one), [true, true, false, true]);
+    let all = FileMoves::AllFail { after: 1 };
+    assert_eq!(moved(all), [true, false, false, false]);
+    assert_eq!(record.len(), 0, "no end of the program yet");
+    let ends = || moved(FileMoves::ProgramEnds { after: 2 });
+    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(ends));
+    assert!(ended.is_err());
+    assert_eq!(record.all(), [Happened::ProgramEndsInMiddle]);
 }
 
 #[test]

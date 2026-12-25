@@ -15,8 +15,8 @@ use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{
-    member, remove, remove_aborted, string, wait_until, Browser, Missing, OwnDirectory, AT_ONCE,
-    HANGS, HELPER,
+    member, remove, remove_aborted, string, wait_until, Browser, Making, Missing, OwnDirectory,
+    TabEnd, AT_ONCE, HANGS, HELPER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
 use crate::page::{layout, model_integer, page_constant, values_message, Opening, Page};
@@ -146,11 +146,54 @@ fn the_browser_and_the_fakes_work() {
          return [got.length, s.readyState, __wsjtRust.records.sent.length]; })()",
     );
     assert_eq!(socket.text(), "[2,3,1]");
+    // A socket the page closes tells its end at once or only when the test says so, and brings what
+    // the test sends on it all the same; a closed socket does not open.
+    let closed = browser.eval(
+        "(() => { const f = __wsjtRust; const seen = []; const at = f.records.sockets.length; \
+         for (const late of [false, true]) { f.closesLate = late; \
+           const s = new f.window.WebSocket('ws://x/ws', 'wsjt-rust.v1'); \
+           s.onclose = () => seen.push('c'); s.onmessage = () => seen.push('m'); \
+           s.close(); s.close(); seen.push(s.readyState); } \
+         f.pushTo(at + 1, {v: 1}); f.closed(at + 1); \
+         for (const refused of [() => f.closed(at + 1), () => f.open(), () => f.push({v: 1})]) { \
+           try { refused(); seen.push('taken'); } catch (e) { seen.push('x'); } } \
+         f.closesLate = false; return seen.join(''); })()",
+    );
+    assert_eq!(closed, string("c32mcxxx"));
+    // Timers held back run late, each once; `newSocket` stops at the moment a socket is begun.
+    let late = browser.eval(
+        "(() => { const f = __wsjtRust; const w = f.window; const seen = []; const from = f.clock.now; \
+         w.setTimeout(() => { seen.push(f.clock.now - from); \
+           w.setTimeout(() => seen.push(f.clock.now - from), 10); }, 10); \
+         f.clock.late(50); f.clock.advance(10); \
+         w.setTimeout(() => new w.WebSocket('ws://x/ws', 'wsjt-rust.v1'), 70); \
+         w.setTimeout(() => seen.push('beyond'), 71); \
+         f.newSocket(); seen.push(f.clock.now - from); f.clock.advance(1); \
+         try { f.newSocket(); } catch (e) { seen.push('none'); } return seen.join(' '); })()",
+    );
+    assert_eq!(late, string("50 60 130 beyond none"));
     let window = browser.eval(
         "(() => { const w = __wsjtRust.browser.openWindow('B', null); const ok = w.document.body !== null; \
          w.close(); return [ok, __wsjtRust.records.windows[0].closed]; })()",
     );
     assert_eq!(window.text(), "[true,true]");
+}
+
+/// A script under way while the page loads itself again: one that only reads is asked of the new
+/// page, any other fails.
+#[test]
+fn a_reading_script_is_asked_again_of_a_page_that_loads_itself_again() {
+    let server = crate::server::Server::start();
+    let mut browser = Browser::start(&server.url(), 800, 600);
+    let leaves = |name: &str| {
+        format!(
+            "sessionStorage.{name} ? 7 : (sessionStorage.{name} = 1, location.reload(), \
+             new Promise(() => {{}}))"
+        )
+    };
+    assert_eq!(browser.read(&leaves("first")), Json::Number("7".into()));
+    let message = failure_of(|| browser.eval(&leaves("second")));
+    assert!(message.starts_with(HELPER), "{message}");
 }
 
 /// The message of the failure of a test that does this.
@@ -381,22 +424,39 @@ fn child_ends(test: &str, temporary: &OwnDirectory, result: &str) -> String {
     told
 }
 
-/// The processes, other than the asking PowerShell, whose command line names this folder. A longer
-/// name that begins with it is another folder's.
-fn processes_naming(folder: &str) -> usize {
+/// The processes, other than the asking PowerShell, whose command line names this folder, each by its
+/// number and its program. A longer name that begins with it is another folder's.
+fn processes_naming(folder: &str) -> Vec<String> {
     let script = format!(
-        "@(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and \
-         $_.CommandLine -match ([regex]::Escape('{folder}') + '(?![\\w.-])') }}).Count"
+        "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and \
+         $_.CommandLine -match ([regex]::Escape('{folder}') + '(?![\\w.-])') }} | \
+         ForEach-Object {{ [string]$_.ProcessId + ' ' + $_.Name }}; 'END'"
     );
     let output = Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
         .expect("PowerShell runs");
-    let count = String::from_utf8_lossy(&output.stdout);
-    count.trim().parse().unwrap_or_else(|_| {
+    let told = String::from_utf8_lossy(&output.stdout);
+    let Some(listed) = told.trim_end().strip_suffix("END") else {
         let error = String::from_utf8_lossy(&output.stderr);
-        panic!("a count of processes: {count:?}, {error}")
+        panic!("a list of processes: {told:?}, {error}")
+    };
+    listed.lines().map(str::to_owned).collect()
+}
+
+/// Waits until no process names this folder; else the failure names each that is left.
+fn wait_for_no_process_of(folder: &Path) {
+    let name = name_of(folder);
+    let what = format!("the end of the processes that name {name}");
+    wait_until(&what, HANGS, Duration::from_millis(200), || {
+        let left = processes_naming(&name);
+        if left.is_empty() {
+            Ok(())
+        } else {
+            Err(Missing::Yet(left.join(", ")))
+        }
     })
+    .unwrap_or_else(|message| panic!("{message}"));
 }
 
 /// A process is found by the whole name of its folder, at the end of its argument or before a
@@ -414,12 +474,18 @@ fn a_process_is_found_by_the_whole_name_of_its_folder() {
             .spawn()
             .expect("a process")
     });
-    let found = [&own, &shorter].map(|name| processes_naming(name));
+    let [mut by_own, by_shorter] = [&own, &shorter].map(|name| processes_naming(name));
+    let mut started = processes
+        .each_ref()
+        .map(|process| format!("{} findstr.exe", process.id()));
     for process in &mut processes {
         process.kill().expect("it is killed");
         process.wait().expect("it ends");
     }
-    assert_eq!(found, [2, 0], "by its own name, by the shorter one");
+    by_own.sort();
+    started.sort();
+    assert_eq!(by_own, started, "by its own name");
+    assert_eq!(by_shorter, Vec::<String>::new(), "by the shorter one");
 }
 
 /// The last step of a path, by which the processes of its browser are found.
@@ -428,11 +494,10 @@ fn name_of(folder: &Path) -> String {
     name.to_string_lossy().into_owned()
 }
 
-/// The children of this temporary directory have ended: no process of their browsers runs, and
+/// The children of this temporary directory have ended: the processes of their browsers end too, and
 /// nothing is in it.
 fn assert_nothing_left(temporary: &OwnDirectory) {
-    let running = processes_naming(&name_of(&temporary.0));
-    assert_eq!(running, 0, "processes of a browser are left");
+    wait_for_no_process_of(&temporary.0);
     let left: Vec<_> = std::fs::read_dir(&temporary.0)
         .expect("the temporary directory")
         .map(|entry| entry.expect("an entry").file_name())
@@ -498,18 +563,11 @@ impl Waiting {
         let before = processes_naming(&name);
         self.process.kill().expect("the child is killed");
         self.process.wait().expect("the child ends");
-        assert!(before > 0, "the browser of {name} runs before the kill");
-        let what = format!("the end of the browser of {name}");
-        wait_until(
-            &what,
-            HANGS,
-            Duration::from_millis(200),
-            || match processes_naming(&name) {
-                0 => Ok(()),
-                left => Err(Missing::Yet(format!("{left} processes"))),
-            },
-        )
-        .unwrap_or_else(|message| panic!("{message}"));
+        assert!(
+            !before.is_empty(),
+            "the browser of {name} runs before the kill"
+        );
+        wait_for_no_process_of(&self.profile);
     }
 
     /// Lets the child go on to its end, which it reaches without a failure.
@@ -843,18 +901,117 @@ fn edge_is_killed_in_a_child_process() {
 
     // Edge goes while a context is made: once, and also the second time.
     let mut kills = 0;
-    let mut browser = Browser::made(800, 600, |edge| {
-        kills += 1;
-        if kills == 1 {
-            edge.crash();
+    let mut browser = Browser::made(800, 600, |making| {
+        if let Making::Context(edge) = making {
+            kills += 1;
+            if kills == 1 {
+                edge.crash();
+            }
         }
     });
     assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
     drop(browser);
     assert_eq!(kills, 2, "all is made once more");
-    let message = failure_of(|| Browser::made(800, 600, |edge| edge.crash()));
+    let message = failure_of(|| {
+        Browser::made(800, 600, |making| {
+            if let Making::Context(edge) = making {
+                edge.crash();
+            }
+        })
+    });
     assert!(message.starts_with(HELPER), "{message}");
     drop(next_test());
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of a_render_process_that_ends_is_told_at_once"]
+fn a_render_process_ends_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let server = crate::server::Server::start();
+    for (how, cause) in [
+        (TabEnd::Crash, "the tab's render process has crashed"),
+        (TabEnd::Exit, "the tab is detached: Render process gone."),
+    ] {
+        println!("{how:?}: once while the context is made");
+        let mut tabs = 0;
+        let mut browser = Browser::made(800, 600, |making| {
+            if let Making::Tab(browser) = making {
+                tabs += 1;
+                if tabs == 1 {
+                    browser.end_tab(how);
+                }
+            }
+        });
+        assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
+        assert_eq!(tabs, 2, "all is made once more");
+        drop(browser);
+
+        println!("{how:?}: each time while the context is made");
+        let mut tabs = 0;
+        let message = failure_of(|| {
+            Browser::made(800, 600, |making| {
+                if let Making::Tab(browser) = making {
+                    tabs += 1;
+                    browser.end_tab(how);
+                }
+            })
+        });
+        assert!(message.starts_with(HELPER), "{message}");
+        assert!(message.contains(cause), "{message}");
+        assert_eq!(tabs, 2, "once more and no further");
+
+        println!("{how:?}: after Edge was killed while the same context was made");
+        let (mut contexts, mut tabs) = (0, 0);
+        let mut browser = Browser::made(800, 600, |making| match making {
+            Making::Context(edge) => {
+                contexts += 1;
+                if contexts == 1 {
+                    edge.crash();
+                }
+            }
+            Making::Tab(browser) => {
+                tabs += 1;
+                if tabs == 1 {
+                    browser.end_tab(how);
+                }
+            }
+        });
+        assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
+        assert_eq!((contexts, tabs), (3, 2), "each has its own attempt");
+        drop(browser);
+
+        println!("{how:?}: once a page is open");
+        let mut browser = Browser::start(&server.url(), 800, 600);
+        browser.end_tab(how);
+        let script = "new Promise(() => {})";
+        let answer = failure_of(|| browser.eval(script));
+        let event = failure_of(|| browser.wait_event("an event of the tab", |_| false));
+        for (message, what) in [(answer, script), (event, "an event of the tab")] {
+            assert!(message.starts_with(HELPER), "{message}");
+            assert!(message.contains(what), "{message}");
+            assert!(message.contains(cause), "{message}");
+        }
+        // Edge itself goes on, and the context is removed.
+        let context = browser.context().to_owned();
+        assert_eq!(browser.contexts(), [context]);
+        drop(browser);
+        let mut next = Browser::blank(800, 600);
+        assert_eq!(next.contexts(), [next.context()]);
+    }
+}
+
+/// A wait for a tab whose render process has ended fails with that cause, whether the browser tells
+/// a crash or detaches the tab. While the context is made, all is made once more, also where Edge
+/// was killed before; an open page is not opened again. Nothing is left.
+#[test]
+fn a_render_process_that_ends_is_told_at_once() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "a_render_process_ends_in_a_child_process";
+    child_ends(test, &temporary, "1 passed");
+    assert_nothing_left(&temporary);
 }
 
 /// A test whose Edge is killed fails as the helper; the next one passes with a new Edge, also where

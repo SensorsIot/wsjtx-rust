@@ -12,7 +12,7 @@ use crate::json::{self, Json};
 use crate::most_wanted::{whole, MostWantedList, MostWantedRow};
 use crate::neighbours::{Activity, BandLevel, BandPower, SplitOperation};
 use crate::storage::{KeptPart, KeptPartKind, KeptShackSettings};
-use crate::store::Store;
+use crate::store::{audio_names_ok, Store};
 use crate::strategy::{
     builtin_operating_strategies, AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind,
     DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands, OperatorAlertSound,
@@ -25,10 +25,39 @@ use crate::values::{
     WaterfallRows, WorkingFrequency,
 };
 
+/// The present form number of the settings' files.
+const FORM_NUMBER: i64 = 2;
+/// The form number of a file that carries none.
+const FIRST_FORM_NUMBER: i64 = 1;
+/// The member that holds the form number.
+const FORM_NUMBER_MEMBER: &str = "form_number";
+
+/// What a file holds, with the form number it was written in where that is an earlier one
+/// ('CL-005-21').
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct InForm<T> {
+    pub(crate) value: T,
+    pub(crate) earlier_form: Option<i64>,
+}
+
+/// The members of a file of the form `form` as the present form has them; `None` where they
+/// cannot be converted, those of a newer form among them. The one place that knows what a member
+/// was once named or how it was once written.
+fn converted(form: i64, members: Vec<(String, Json)>) -> Option<Vec<(String, Json)>> {
+    match form {
+        // Form 1 is the present form without the form number.
+        FIRST_FORM_NUMBER | FORM_NUMBER => Some(members),
+        _ => None,
+    }
+}
+
 /// The text of a kept part's file.
 pub(crate) fn text_of(part: &KeptPart) -> String {
     match part {
-        KeptPart::ShackSettings(kept) => kept.to_json().text(),
+        KeptPart::ShackSettings(kept) => match kept.to_json() {
+            Json::Object(members) => file_text(members),
+            _ => unreachable!("shackSettings are written as an object"),
+        },
         KeptPart::OperatingStrategies {
             strategies,
             strategies_revision,
@@ -51,12 +80,18 @@ pub(crate) fn text_of(part: &KeptPart) -> String {
 }
 
 /// The part of a kind its file's bytes hold; `None` where they are not of its form.
-pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<KeptPart> {
-    let text = String::from_utf8(bytes).ok()?;
+pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<InForm<KeptPart>> {
     if kind == KeptPartKind::CountryFile {
-        return Some(KeptPart::CountryFile(text));
+        return Some(InForm {
+            value: KeptPart::CountryFile(String::from_utf8(bytes).ok()?),
+            earlier_form: None,
+        });
     }
-    part_with(kind, members_of(&text)?).ok()
+    let read = members_of(bytes)?;
+    Some(InForm {
+        value: part_with(kind, read.value).ok()?,
+        earlier_form: read.earlier_form,
+    })
 }
 
 fn part_with(
@@ -81,21 +116,33 @@ fn part_with(
         },
         KeptPartKind::ContestFile => KeptPart::ContestFile(take(&mut members, "contests")?),
         KeptPartKind::AudioLastNames => {
-            KeptPart::AudioLastNames(take(&mut members, "audio_last_names")?)
+            let names: Vec<NamedAudioEndpoint> = take(&mut members, "audio_last_names")?;
+            // Whether the file can be used decides whether its first change owes a copy.
+            if !audio_names_ok(&names) {
+                return Err(FaultyField::default().in_member("audio_last_names"));
+            }
+            KeptPart::AudioLastNames(names)
         }
         // Its file is no JSON.
         KeptPartKind::CountryFile => return Err(FaultyField::default()),
     })
 }
 
-/// The members of a file's one object; `None` where the text is not one, or an object in it has
-/// one name twice. A member the form does not name stays untaken, and so is passed over.
-fn members_of(text: &str) -> Option<Vec<(String, Json)>> {
-    match json::parse(text)? {
-        json if !json.names_once() => None,
-        Json::Object(members) => Some(members),
-        _ => None,
-    }
+/// The members of a file's one object in the present form; `None` where the bytes are not one, an
+/// object in it has one name twice, or its form cannot be read. A member the form does not name
+/// stays untaken, and so is passed over.
+fn members_of(bytes: Vec<u8>) -> Option<InForm<Vec<(String, Json)>>> {
+    let mut members = match json::parse(&String::from_utf8(bytes).ok()?)? {
+        json if !json.names_once() => return None,
+        Json::Object(members) => members,
+        _ => return None,
+    };
+    let form = take::<Option<i64>>(&mut members, FORM_NUMBER_MEMBER).ok()?;
+    let form = form.unwrap_or(FIRST_FORM_NUMBER);
+    Some(InForm {
+        value: converted(form, members)?,
+        earlier_form: (form < FORM_NUMBER).then_some(form),
+    })
 }
 
 /// The text of the small file that names settingsDirectory.
@@ -104,9 +151,12 @@ pub(crate) fn directory_text(directory: &str) -> String {
 }
 
 /// The directory the small file's bytes name; `None` where they are not of its form.
-pub(crate) fn directory_of(bytes: Vec<u8>) -> Option<String> {
-    let mut members = members_of(&String::from_utf8(bytes).ok()?)?;
-    take(&mut members, "settings_directory").ok()
+pub(crate) fn directory_of(bytes: Vec<u8>) -> Option<InForm<String>> {
+    let mut read = members_of(bytes)?;
+    Some(InForm {
+        value: take(&mut read.value, "settings_directory").ok()?,
+        earlier_form: read.earlier_form,
+    })
 }
 
 /// Where a JSON value is not of the form asked for.
@@ -182,7 +232,13 @@ fn object(members: &[(&str, &dyn ToJson)]) -> String {
     let members = members
         .iter()
         .filter_map(|(name, value)| Some(((*name).to_owned(), value.member()?)));
-    Json::Object(members.collect()).text()
+    file_text(members.collect())
+}
+
+/// The text of a file with these members and the present form number.
+fn file_text(mut members: Vec<(String, Json)>) -> String {
+    members.insert(0, (FORM_NUMBER_MEMBER.to_owned(), FORM_NUMBER.to_json()));
+    Json::Object(members).text()
 }
 
 /// Takes the member of a name out of an object's members.

@@ -30,6 +30,7 @@ fn assert_picture(b: &Bench, heard_by: &[&str], sending: &[&str], hearing: Heari
 fn assert_unused(b: &Bench) {
     assert!(!b.bp.psk_spots_in_use());
     assert_eq!(b.heard_by(), names(&[]));
+    assert_eq!(b.bp.heard_by_count(), None, "unknown, not 0");
     assert_eq!(b.sending(), names(&[]));
     assert_eq!(b.bp.other_station_hearing(), None);
 }
@@ -50,6 +51,7 @@ fn other_station_that_hears_another_sends_spots_and_does_not_hear_the_station() 
     assert!(b.bp.psk_spots_in_use());
     assert_eq!(b.bp.feed_condition(), FeedCondition::Connected);
     assert_picture(&b, &[], &[OTHER], No);
+    assert_eq!(b.bp.heard_by_count(), Some(0), "known, also at 0");
 }
 
 // Factor: source=ownCallsignAtOtherStation
