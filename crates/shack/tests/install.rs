@@ -10,25 +10,21 @@ use wsjt_rust_settings::{RadioChoice, RadioKind};
 #[path = "common/mod.rs"]
 mod common;
 
+use common::band_sound::ADDRESS_VARIABLE;
 use common::program::{first_settings, free_port, put_settings};
 use common::TestFolder;
-
-fn prepared(name: &str) -> String {
-    std::env::var(name).unwrap_or_else(|_| {
-        panic!(
-            "inconclusive: run it under the reservation simulator inside ic7300_simulator.py and \
-             band_simulator.py band, which give {name}"
-        )
-    })
-}
 
 #[test]
 #[ignore = "needs the IC-7300 simulator and the FT-8 Band Simulator: suite install-simulator"]
 fn an_install_replaces_a_program_that_receives() {
+    // The driver reads it, and gives it to the programs it has installed.
+    assert!(
+        std::env::var_os(ADDRESS_VARIABLE).is_some(),
+        "inconclusive: run it under the reservation simulator inside ic7300_simulator.py and \
+         band_simulator.py band, which give {ADDRESS_VARIABLE}"
+    );
     let folder = TestFolder::new();
     let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
-    settings.input_audio_endpoint = Some(prepared("WSJT_RUST_TEST_BAND_RECORD"));
-    settings.output_audio_endpoint = Some(prepared("WSJT_RUST_TEST_BAND_PLAY"));
     settings.radio = Some(RadioChoice {
         model: "Icom IC-7300".into(),
         kind: RadioKind::Cat,

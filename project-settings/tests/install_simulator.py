@@ -6,10 +6,11 @@ The test target `install` of crates/shack runs it, inside ic7300_simulator.py an
 a FOLDER whose dataDirectory holds the settings. The install tool is the real one: its procedure, its start of
 a program and its MCP session. The program is the test target `installed_program`, built twice with another
 commit. Stand-ins: the Start menu, "Installed apps", the scheduled task, and a process list that holds only
-the programs of FOLDER, since an installed wsjt-rust may run on this PC.
+the programs of FOLDER, since an installed wsjt-rust may run on this PC. Each program joins the band's sound
+at the address band_simulator.py gives.
 
 Exit: 0 when the program went on receiving during the build, ended in order, and the next version answers
-with its commit, receiving only.
+with its commit, receiving only, and neither lost any of the band's sound.
 """
 import json
 import os
@@ -147,7 +148,8 @@ def main(folder):
                     start_menu=folder / "menu.lnk", former=local / "WstxRust", work=folder / "work", local=local)
     places.program_folder.parent.mkdir(parents=True)
     (places.program_folder.parent / "test-program.txt").write_text(
-        f"{places.data}\n{folder / 'shack.lock'}\n", encoding="utf-8")
+        f"{places.data}\n{folder / 'shack.lock'}\n{os.environ['WSJT_RUST_TEST_BAND_SOUND']}\n", encoding="utf-8")
+    sound_lost = places.program_folder.parent / "sound-lost.txt"
 
     def link():
         return program_link.ProgramLink(program_link.site_of(places.data))
@@ -179,6 +181,10 @@ def main(folder):
         left = windows.processes("wsjt-rust.exe")
         for process in left:
             windows.end_by_force(process)
+        # Said also where the test failed before: the loss may be the reason.
+        lost = sound_lost.read_text(encoding="utf-8") if sound_lost.exists() else None
+        print(f"the band's sound lost: {lost}", flush=True)
+    assert lost is None, f"the sound between the band and a program is lost: {lost}"
     assert not left, "the program of the test ends in order"
     return 0
 

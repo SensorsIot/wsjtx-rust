@@ -3,30 +3,32 @@
 mod common;
 
 use std::io::{self, Cursor, Read, Write};
-use std::net::{Ipv4Addr, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort, Record,
-    TestAudio, TestFileMove, TestPace, TestStartProgram, TestStorage, WrittenDown,
+    self, Band, Calls, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, ListenGate, OnlyPort,
+    RadioSetup, Record, Start, TestAudio, TestFileMove, TestPace, TestProgram, TestStartProgram,
+    TestStorage, WrittenDown, PERIOD_MS,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
-use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
+use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket, ThinLink};
 use common::{signal, TestClock, TestFolder, T0};
 use wsjt_rust_radiocontroller::{
-    AudioInputEvent, AudioInputSeam, AudioOutputSeam, AudioOutputState, ExchangeFailure,
-    ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, HamlibAnswer,
-    HamlibExchange, HamlibSeam, RadioAbility, SerialPortsSeam,
+    AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
+    ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup,
+    HamlibAnswer, HamlibExchange, HamlibSeam, NativeBuffer, RadioAbility, SerialPortsSeam,
 };
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackThread, StartProgramSeam, ThreadPaceSeam,
-    UiAct, UiChange, UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackLife, ShackThread, StartProgramSeam,
+    ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
@@ -351,20 +353,120 @@ fn a_stuck_socket_sees_the_end_and_no_close_message() {
     assert!(!socket.drains_to_a_close_message());
 }
 
-#[test]
-fn a_thin_link_takes_its_time() {
+/// A thin link of 80 000 bits a second, 10 bytes a ms, and 100 ms on each way, with where it leads.
+fn thin_link() -> (ThinLink, TcpListener) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
-    let thin = web::thin_link(&address, 80_000, Duration::from_millis(100));
-    let start = Instant::now();
-    let mut near = web::connect(&thin);
-    near.write_all(&[7; 5000]).unwrap();
+    (ThinLink::new(&address, 80_000, 100), listener)
+}
+
+/// Runs the link at this time until so many pieces of at most 256 bytes are on it.
+fn run_until_it_carries(thin: &mut ThinLink, now_ms: i64, pieces: usize) {
+    common::wait_until("the pieces on the link", || {
+        thin.run(now_ms);
+        thin.carries() == pieces
+    });
+}
+
+/// How many bytes come before the connection has none for a while.
+fn comes(stream: &mut std::net::TcpStream) -> usize {
+    let wait = Some(Duration::from_millis(100));
+    stream.set_read_timeout(wait).unwrap();
+    let (mut count, mut bytes) = (0, [0; 10_000]);
+    while let Ok(read @ 1..) = stream.read(&mut bytes) {
+        assert!(bytes[..read].iter().all(|b| *b == 7));
+        count += read;
+    }
+    count
+}
+
+/// By the time the test gives, however long the test takes between two runs.
+#[test]
+fn a_thin_link_takes_its_time_on_the_clock_of_the_test() {
+    let (mut thin, listener) = thin_link();
+    let mut near = web::connect(&thin.address());
+    near.write_all(&[7; 5120]).unwrap();
+    run_until_it_carries(&mut thin, 0, 20);
     let (mut far, _) = listener.accept().unwrap();
-    let mut bytes = [0; 5000];
-    far.read_exact(&mut bytes).unwrap();
-    assert_eq!(bytes, [7; 5000]);
-    // 40 000 bits at 80 000 a second, and the way.
-    assert!(start.elapsed() >= Duration::from_millis(600));
+    // 512 ms for its bytes, and the way; the last piece alone takes 25.6 ms.
+    thin.run(300);
+    assert_eq!(comes(&mut far), 7 * 256, "those sent within 200 ms");
+    thin.run(611);
+    assert_eq!(comes(&mut far), 12 * 256);
+    thin.run(612);
+    assert_eq!(comes(&mut far), 256);
+    assert_eq!(thin.carries(), 0);
+    // The time without anything to send is not made up for.
+    near.write_all(&[7; 256]).unwrap();
+    run_until_it_carries(&mut thin, 1000, 1);
+    thin.run(1125);
+    assert_eq!(comes(&mut far), 0);
+    thin.run(1126);
+    assert_eq!(comes(&mut far), 256);
+    // The end arrives like all else.
+    assert!(!thin.shack_ended_one());
+    drop(far);
+    common::wait_until("the end", || {
+        thin.run(1126);
+        thin.shack_ended_one()
+    });
+    thin.run(1225);
+    near.set_nonblocking(true).unwrap();
+    let nothing = near.read(&mut [0]).unwrap_err();
+    assert_eq!(nothing.kind(), io::ErrorKind::WouldBlock);
+    near.set_nonblocking(false).unwrap();
+    thin.run(1226);
+    assert!(matches!(near.read(&mut [0]), Ok(0) | Err(_)));
+}
+
+#[test]
+fn two_connections_take_turns_on_a_way_of_a_thin_link_and_its_other_way_is_free() {
+    let (mut thin, listener) = thin_link();
+    let mut near = [0, 1].map(|_| web::connect(&thin.address()));
+    for near in &mut near {
+        near.write_all(&[7; 1024]).unwrap();
+    }
+    run_until_it_carries(&mut thin, 0, 8);
+    let mut far = [0, 1].map(|_| listener.accept().unwrap().0);
+    far[0].write_all(&[7; 1024]).unwrap();
+    run_until_it_carries(&mut thin, 0, 12);
+    // Four pieces are sent of each way.
+    thin.run(203);
+    assert_eq!(far.each_mut().map(comes), [512, 512]);
+    assert_eq!(thin.given_to_page(0) + thin.given_to_page(1), 1024);
+    thin.run(305);
+    assert_eq!(far.each_mut().map(comes), [512, 512]);
+}
+
+#[test]
+fn a_socket_over_a_thin_link_tells_what_it_has_worked_off() {
+    let (sent, all) = std::sync::mpsc::channel();
+    let address = socket_server(move |mut stream| {
+        stream.write_all(&[0x81, 1, b'a', 0x89, 0]).unwrap();
+        let mut pong = [0; 6];
+        stream.read_exact(&mut pong).unwrap();
+        sent.send(pong[0]).unwrap();
+        let _ = stream.read(&mut pong);
+    });
+    let mut thin = ThinLink::new(&address, 80_000, 100);
+    let mut now = 0;
+    let mut run = |thin: &mut ThinLink| {
+        now += i64::from(thin.carries() > 0);
+        thin.run(now);
+    };
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let socket = Socket::open_while(&thin.address(), &opening, || run(&mut thin));
+    let answered = common::wait_for("the pong", || {
+        run(&mut thin);
+        all.try_recv().ok()
+    });
+    assert_eq!(answered, 0x8A);
+    common::wait_until("all worked off", || {
+        socket.worked_off() == thin.given_to_page(0)
+    });
+    assert_eq!(socket.arrived(), [Arrived::Text("a".into()), Arrived::Ping]);
+    assert_eq!(socket.arrived(), []);
+    assert!(now >= 300, "three ways of the link: {now}");
 }
 
 #[test]
@@ -593,6 +695,122 @@ fn the_band_gives_its_period_at_the_rate_of_the_audio_endpoint() {
 }
 
 #[test]
+fn a_call_not_answered_comes_again_in_every_second_period() {
+    const AGAIN: i64 = PERIOD_MS + Calls::UNHEARD_AFTER_MS;
+    let band = Band::default();
+    let cq = [signal::signal("CQ W9XYZ EN37", 1200.0)];
+    let mut calls = Calls::begin(&band, T0, OperatingMode::Ft8, &cq);
+    calls.unanswered(T0 + AGAIN - 1);
+    assert_eq!(band.periods(), [T0], "the first may still be heard");
+    calls.unanswered(T0 + AGAIN);
+    let second = T0 + 2 * PERIOD_MS;
+    assert_eq!(band.periods(), [T0, second]);
+    calls.unanswered(second + AGAIN - 1);
+    assert_eq!(calls.periods(), [T0, second], "once for each call unheard");
+    calls.unanswered(second + AGAIN);
+    let third = second + 2 * PERIOD_MS;
+    assert_eq!(calls.periods(), [T0, second, third]);
+    calls.answered(third - 1);
+    assert_eq!(band.periods(), [T0, second], "the third had not begun");
+}
+
+#[test]
+fn an_answered_call_stays_on_the_band_once_it_has_begun_and_the_first_always() {
+    let band = Band::default();
+    let cq = [signal::signal("CQ W9XYZ EN37", 1200.0)];
+    Calls::begin(&band, T0, OperatingMode::Ft8, &cq).answered(T0 - 1);
+    assert_eq!(band.periods(), [T0]);
+    let mut calls = Calls::begin(&band, T0, OperatingMode::Ft8, &cq);
+    let second = T0 + 2 * PERIOD_MS;
+    calls.unanswered(second);
+    calls.answered(second);
+    assert_eq!(band.periods(), [T0, second]);
+}
+
+/// The first of OTHER's calls at each step of the QSO is lost, and the next one is decoded: our
+/// station repeats its message meanwhile, and the QSO goes to its end.
+#[test]
+fn a_qso_whose_first_calls_are_lost_goes_to_its_end_by_the_next_ones() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let program = TestProgram::start_active(&start);
+    program
+        .band
+        .first_calls_lost
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    program.qso_completed(A);
+    program.run_until("the QSO logged", |p| p.logged(A));
+    let sent = program.sent(A);
+    let times = |is_it: &dyn Fn(&str) -> bool| sent.iter().filter(|m| is_it(m)).count();
+    assert!(times(&|m| m.starts_with("CQ ")) >= 2, "{sent:?}");
+    assert!(times(&|m| m.ends_with(" RRR")) >= 2, "{sent:?}");
+    let to_other = format!("{} {}", program::OTHER, program::CALLSIGN);
+    let is_report = |m: &str| m.starts_with(&to_other) && !m.ends_with(" RRR");
+    assert!(times(&is_report) >= 2, "{sent:?}");
+}
+
+/// The session window of a program that runs is found, and the end of the PC's session sent to it
+/// ends the program, with which the window goes.
+#[test]
+fn the_session_end_sent_to_the_products_window_ends_the_program_and_the_window_goes() {
+    let folder = TestFolder::new();
+    let mut program = TestProgram::start(&Start {
+        product_session: true,
+        ..Start::in_folder(&folder, RadioSetup::Cat)
+    });
+    program.wait_in_service();
+    let window = program.session_window();
+    assert!(window.is_there());
+    program.run(PERIOD_MS);
+    assert_eq!(program.life(), ShackLife::InService, "it runs on");
+    let returned = window.session_ends();
+    program.run_to_end();
+    returned
+        .recv_timeout(common::HANGS)
+        .expect("the PC's call returns");
+    assert!(!window.is_there(), "the window goes with the program");
+}
+
+/// The collector's name leads to the test's own socket, and the settings allow the reports. Without
+/// a collector they stay forbidden.
+#[test]
+fn a_collector_of_the_test_gets_the_reception_reports() {
+    let folder = TestFolder::new();
+    let collector = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    collector.set_nonblocking(true).unwrap();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let forbidden = TestStorage::new(
+        start.data_directory.clone(),
+        std::sync::mpsc::channel().0,
+        Arc::default(),
+        Arc::default(),
+        Arc::default(),
+        None,
+    );
+    let KeptRead::Read(KeptPart::ShackSettings(first)) =
+        forbidden.read(None, KeptPartKind::ShackSettings)
+    else {
+        panic!("the first settings");
+    };
+    assert!(!first.reception_reports_sent);
+    start.reports_to = Some(collector.local_addr().unwrap());
+    let program = TestProgram::start_active(&start);
+    assert!(program.settings_kept().reception_reports_sent);
+    program.hears_cq(A);
+    let mut datagram = [0; 2000];
+    let mut length = 0;
+    program.run_until("a datagram at the collector", |_| {
+        length = collector.recv(&mut datagram).unwrap_or(0);
+        length > 0
+    });
+    let other = program::OTHER.as_bytes();
+    assert!(
+        datagram[..length].windows(other.len()).any(|w| w == other),
+        "the station decoded is reported"
+    );
+}
+
+#[test]
 fn an_output_plays_what_it_is_given_as_the_clock_goes() {
     let clock = TestClock::at(T0);
     let record = Record::default();
@@ -614,6 +832,295 @@ fn an_output_plays_what_it_is_given_as_the_clock_goes() {
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let mut refused = AudioOutputSeam::open(&mut audio, program::OUTPUT, 48_000);
     assert_eq!(refused.state(), AudioOutputState::Refused);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The program's end of the band's sound. The test is the band: it gives blocks and reads what
+// comes back. That the band finds wrong blocks of the program is proven in
+// project-settings/tests/test_band_sound.py.
+
+/// The time of the first block a test gives.
+const FIRST_AT_S: f64 = 1_760_000_000.0;
+
+struct BandEnd {
+    listener: TcpListener,
+    link: Option<TcpStream>,
+}
+
+impl BandEnd {
+    fn joined() -> (BandEnd, BandSound) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let sound = BandSound::join(&listener.local_addr().unwrap().to_string()).unwrap();
+        let (link, _) = listener.accept().unwrap();
+        link.set_read_timeout(Some(common::HANGS)).unwrap();
+        let link = Some(link);
+        (BandEnd { listener, link }, sound)
+    }
+
+    fn link(&mut self) -> &mut TcpStream {
+        self.link.as_mut().expect("the band is there")
+    }
+
+    fn gives(&mut self, bytes: &[u8]) {
+        self.link().write_all(bytes).unwrap();
+    }
+
+    fn takes(&mut self) -> Vec<u8> {
+        let mut block = vec![0; BLOCK_BYTES];
+        self.link().read_exact(&mut block).unwrap();
+        block
+    }
+
+    /// Gives the block of this number and takes what the program played in it.
+    fn block(&mut self, number: u64) -> Vec<f32> {
+        self.gives(&band_block(number));
+        let back = self.takes();
+        let played = back[BLOCK_BYTES - 4 * BLOCK..].to_vec();
+        let own = packed(at_s(number), number, &played);
+        assert_eq!(back, own, "the time and the number of the block it answers");
+        samples(&played)
+    }
+
+    /// The program has closed its end: nothing more comes.
+    fn sees_the_end(&mut self) -> bool {
+        // A close over bytes nobody read is a reset.
+        !matches!(self.link().read(&mut [0]), Ok(1..))
+    }
+}
+
+fn at_s(number: u64) -> f64 {
+    FIRST_AT_S + number as f64 * 0.01
+}
+
+/// The samples of the band in the block of this number: no two of a test are the same, none is 0.
+fn of_band(number: u64) -> Vec<f32> {
+    let first = number as usize * BLOCK + 1;
+    let samples = first..first + BLOCK;
+    samples.map(|i| i as f32 / 8_388_608.0).collect()
+}
+
+fn bytes(samples: &[f32]) -> Vec<u8> {
+    samples.iter().flat_map(|s| s.to_le_bytes()).collect()
+}
+
+fn samples(bytes: &[u8]) -> Vec<f32> {
+    let samples = bytes.chunks_exact(4);
+    samples
+        .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
+        .collect()
+}
+
+fn band_block(number: u64) -> Vec<u8> {
+    packed(at_s(number), number, &bytes(&of_band(number)))
+}
+
+/// The buffers an input gives until it has given as many.
+fn buffers(input: &mut dyn AudioInputStream, count: usize) -> Vec<NativeBuffer> {
+    let mut given = Vec::new();
+    common::wait_until("the buffers", || {
+        given.extend(input.events().into_iter().filter_map(|e| match e {
+            AudioInputEvent::Buffer(buffer) => Some(buffer),
+            _ => None,
+        }));
+        given.len() >= count
+    });
+    given
+}
+
+/// The bytes are those test_band_sound.py asserts, so the two ends name one form; its CRC-32 is
+/// zlib's.
+#[test]
+fn a_block_of_the_band_has_the_form_its_other_end_reads() {
+    let block = packed(1.5, 7, &[0; 4 * BLOCK]);
+    assert_eq!(block.len(), 1940);
+    let head = [
+        [0, 0, 0, 0, 0, 0, 0xF8, 0x3F].as_slice(),
+        &[7, 0, 0, 0, 0, 0, 0, 0],
+        &[0xEC, 0xD3, 0xBD, 0x0A],
+    ];
+    assert_eq!(block[..20], head.concat());
+    assert_eq!(block[20..], [0; 4 * BLOCK]);
+}
+
+/// What is sent arrives with the same samples in the same order, both ways, and nothing else.
+#[test]
+fn the_band_and_the_program_hear_each_other_sample_for_sample() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let mut input = AudioInputSeam::open(&mut sound, program::INPUT);
+    let mut output = AudioOutputSeam::open(&mut sound, program::OUTPUT, 48_000);
+    assert_eq!(input.events(), [AudioInputEvent::Opened(FORMAT)]);
+    assert_eq!(output.state(), AudioOutputState::Open(FORMAT));
+    let spoken: Vec<f32> = (0..20).flat_map(|n| of_band(1000 + n)).collect();
+    // Written in pieces that are no blocks.
+    for piece in spoken.chunks(700) {
+        output.write(&bytes(piece));
+    }
+    // The program may join a band that plays already: the first block has any number.
+    let played: Vec<f32> = (5..25).flat_map(|n| band.block(n)).collect();
+    assert!(played == spoken, "each sample once, in its place");
+    assert_eq!(output.frames_played(), 20 * BLOCK as u64);
+    let given = buffers(&mut *input, 20);
+    assert_eq!(given.len(), 20);
+    for (i, buffer) in given.iter().enumerate() {
+        let first = (i * BLOCK) as u64;
+        assert_eq!((buffer.first_frame, buffer.frames), (first, BLOCK));
+        assert!(samples(&buffer.data) == of_band(5 + i as u64), "block {i}");
+        assert!(!buffer.silent && !buffer.discontinuity);
+    }
+    assert_eq!(sound.lost(), None);
+}
+
+/// Silence where the program has written nothing in time, and nothing else added: it begins right
+/// after the last sample written and ends right before the next one.
+#[test]
+fn the_band_hears_silence_where_the_program_has_written_nothing() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let silence = [0.0; BLOCK];
+    assert_eq!(band.block(0), silence, "no output open");
+    let mut output = AudioOutputSeam::open(&mut sound, program::OUTPUT, 48_000);
+    assert_eq!(band.block(1), silence, "nothing written yet");
+    let spoken = of_band(1000);
+    output.write(&bytes(&spoken[..100]));
+    let played = band.block(2);
+    assert_eq!(played[..100], spoken[..100]);
+    assert_eq!(played[100..], silence[100..]);
+    assert_eq!(output.frames_played(), 100, "no frame of the silence");
+    output.write(&bytes(&spoken));
+    assert_eq!(band.block(3), spoken);
+    // What is dropped is not played, and neither is what a closed output had left.
+    output.write(&bytes(&spoken));
+    output.drop_unplayed();
+    assert_eq!(band.block(4), silence, "dropped");
+    output.write(&bytes(&spoken));
+    drop(output);
+    assert_eq!(band.block(5), silence, "closed");
+    assert_eq!(sound.lost(), None);
+}
+
+/// The age of a buffer follows from the block's own time: a block the socket brings late is
+/// that much older, and one that comes at once is not.
+#[test]
+fn the_age_of_a_buffer_counts_from_the_time_of_its_block() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let mut input = AudioInputSeam::open(&mut sound, program::INPUT);
+    let now_s = || {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        now.as_secs_f64()
+    };
+    let still = [0; 4 * BLOCK];
+    for (number, late_ms) in [(0, 0), (1, 400)] {
+        let at = now_s();
+        let block = packed(at, number, &still);
+        // Half of the block is under way while the socket delays the rest.
+        band.gives(&block[..BLOCK_BYTES / 2]);
+        thread::sleep(Duration::from_millis(late_ms));
+        band.gives(&block[BLOCK_BYTES / 2..]);
+        let buffer = buffers(&mut *input, 1).remove(0);
+        let passed_ms = (now_s() - at) * 1000.0;
+        let age_ms = buffer.age_ms.expect("an age");
+        assert!(
+            (late_ms as f64 - 1.0..=passed_ms + 1.0).contains(&age_ms),
+            "{age_ms} ms, given {passed_ms} ms after its time"
+        );
+        band.takes();
+    }
+    assert_eq!(sound.lost(), None);
+}
+
+/// After right blocks the band gives these bytes: the loss is named, the program gets nothing of
+/// them and nothing more, and gives the band nothing more.
+#[track_caller]
+fn lost_by(wrong: &[u8], reason: &str) {
+    let (mut band, mut sound) = BandEnd::joined();
+    let mut input = AudioInputSeam::open(&mut sound, program::INPUT);
+    let mut output = AudioOutputSeam::open(&mut sound, program::OUTPUT, 48_000);
+    for number in 0..5 {
+        band.block(number);
+    }
+    assert_eq!(buffers(&mut *input, 5).len(), 5);
+    output.write(&bytes(&of_band(1000)));
+    band.gives(wrong);
+    common::wait_until("the loss", || sound.lost().is_some());
+    let lost = sound.lost().expect("the loss");
+    assert!(lost.contains(reason), "{lost}");
+    assert!(band.sees_the_end());
+    assert_eq!(input.events(), [], "nothing more flows");
+    assert_eq!(output.frames_played(), 0, "nothing more is played");
+}
+
+/// The bytes of the next block move up, as they do where a sample is left out on the way.
+#[test]
+fn a_block_of_the_band_with_one_sample_left_out_is_a_loss() {
+    for left_out in [0, 200, BLOCK - 1] {
+        let mut wrong = band_block(5);
+        let at = BLOCK_BYTES - 4 * (BLOCK - left_out);
+        wrong.drain(at..at + 4);
+        wrong.extend(&band_block(6)[..4]);
+        lost_by(&wrong, "came changed");
+    }
+}
+
+#[test]
+fn a_block_of_the_band_with_one_sample_altered_is_a_loss() {
+    let mut altered = of_band(5);
+    altered[200] += 1.0 / 8_388_608.0;
+    let mut wrong = band_block(5);
+    wrong.splice(BLOCK_BYTES - 4 * BLOCK.., bytes(&altered));
+    lost_by(&wrong, "came changed");
+}
+
+#[test]
+fn two_swapped_blocks_of_the_band_are_a_loss() {
+    let wrong = [band_block(6), band_block(5)].concat();
+    lost_by(&wrong, "block 6 of the band came after Some(4)");
+}
+
+/// The same block twice is no next one either.
+#[test]
+fn a_block_of_the_band_given_again_is_a_loss() {
+    lost_by(&band_block(4), "block 4 of the band came after Some(4)");
+}
+
+#[test]
+fn the_end_of_the_band_while_the_program_has_its_sound_is_a_loss() {
+    let (mut band, sound) = BandEnd::joined();
+    band.block(0);
+    band.link = None;
+    common::wait_until("the loss", || sound.lost().is_some());
+    let lost = sound.lost().expect("the loss");
+    assert!(
+        lost.contains("no block of the band after Some(0)"),
+        "{lost}"
+    );
+}
+
+/// A program that leaves between two blocks has given each one whole: the band reads its end and
+/// no part of a block. It stays as long as one of its streams does, and may join again.
+#[test]
+fn a_program_that_leaves_between_two_blocks_leaves_none_half_given() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let input = AudioInputSeam::open(&mut sound, program::INPUT);
+    drop(sound);
+    band.block(0);
+    drop(input);
+    band.gives(&band_block(1));
+    assert!(band.sees_the_end());
+    let again = band.listener.local_addr().unwrap().to_string();
+    let sound = BandSound::join(&again).unwrap();
+    band.link = Some(band.listener.accept().unwrap().0);
+    band.block(2);
+    assert_eq!(sound.lost(), None);
+}
+
+#[test]
+fn no_other_audio_endpoint_has_the_sound_of_the_band() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let mut input = AudioInputSeam::open(&mut sound, "{another}");
+    let mut output = AudioOutputSeam::open(&mut sound, "{another}", 48_000);
+    assert_eq!(output.state(), AudioOutputState::Missing);
+    output.write(&bytes(&of_band(1000)));
+    assert_eq!(band.block(0), [0.0; BLOCK]);
+    assert_eq!(input.events(), [AudioInputEvent::Missing]);
 }
 
 #[test]
@@ -686,6 +1193,37 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     assert_eq!(flex.slices(), vec!['A', 'B']);
     flex.slice_goes('B');
     assert_eq!(flex.reports(), vec![FlexReport::SliceGone('B')]);
+}
+
+/// A reader that is held up gets the audio that waited, stamped with the moment its first frame
+/// came and not with that of the read.
+#[test]
+fn an_audio_packet_of_the_flex_read_late_is_stamped_with_the_moment_of_its_first_frame() {
+    let clock = TestClock::at(T0);
+    let mut flex = FlexStandIn::new(2, clock.clone(), Band::default(), Record::default());
+    flex.begin_attempt(FlexSetup {
+        place: FlexPlace {
+            flex_radio_address: None,
+            flex_discovery_address: None,
+        },
+        flex_register_port: None,
+        gui_client: None,
+        slices_before: Vec::new(),
+    });
+    flex.begin_command(FlexCommand::OpenSlice);
+    flex.begin_command(FlexCommand::OpenAudioStreams);
+    // The wait before each read, the first frame read and its moment after the opening.
+    for (waited_ms, first_frame, came_ms) in [(100, 0, 0), (2500, 4800, 100), (20, 124_800, 2600)] {
+        clock.step(waited_ms);
+        let packets = flex.audio_packets('A', TimeOfDayMs(clock.now()));
+        let [packet] = &packets[..] else {
+            panic!("one packet: {}", packets.len());
+        };
+        assert_eq!(packet.first_frame, first_frame);
+        // Two channels at 48 000 frames a second.
+        assert_eq!(packet.samples.len(), waited_ms as usize * 48 * 2);
+        assert_eq!(packet.arrival_time_ms, Some((T0 + came_ms) as f64));
+    }
 }
 
 #[test]

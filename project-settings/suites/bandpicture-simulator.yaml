@@ -12,7 +12,8 @@
   - &tool project-settings/tools/pskr_simulator.py
   - &ready project-settings/tools/simulator_ready.py
   - &band project-settings/tools/band_simulator.py
-  - &ic7300 project-settings/tools/ic7300_simulator.py
+  - &sound project-settings/tools/band_sound.py
+  - &ic7300project-settings/tools/ic7300_simulator.py
   - &station project-settings/mcp/station.json
   select:
   - crates/bandpicture/src/
@@ -22,6 +23,7 @@
   - *tool
   - *ready
   - *band
+  - *sound
   - *ic7300
   - *station
   needs: "Rust (cargo) on the Windows PC and the FT-8 Band Simulator with its Python, as `simulator_runs: band` of project-settings/config.yaml names it, with port 1883 free. pskr_simulator.py starts its PSK Reporter simulator, does the steps the tests ask for (a spot, its stop) and ends it; no role works its MCP. A simulator that cannot be started, does not answer, or does not do a step within 180 s, a port 1883 another process holds, and one still open at the end make the run INCONCLUSIVE (exit 77); a test that failed stays a FAIL. TC-039-052-P at CaseLevel 3. No radio and no live service."

@@ -108,10 +108,14 @@ The simulators of this project:
   com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
   also need the FT-8 Band Simulator run inside it with `python project-settings/tools/band_simulator.py
   band --`, which plays the band in each test's mode (FT4 for a test whose name holds `ft4`, else
-  FT8) and stops it after; those that need its steady tone on CABLE Input with `tone --`. The
-  tools' paths, devices and the AudioEndpoint ids the tests get stand in `simulator_runs:` of
+  FT8) and stops it after. Its sound reaches the program over a socket (`band_sound.py`), and a
+  block lost on the way fails the run; no test with a simulator opens a sound device. The
+  tools' paths and ports stand in `simulator_runs:` of
   `project-settings/config.yaml`. The tests open COM4 alone: no variable of the real IC-7300
-  reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
+  reaches them. A simulator a tool cannot prepare, or an error of the band simulator in its sound,
+  makes the run INCONCLUSIVE.
+- Windows' sound is tested on the USB Audio CODEC of the real IC-7300, by the TestSuite
+  `hamlib-ic7300`: `gate.py --suite hamlib-ic7300 --device IC-7300`. Its tests carry no TestTag.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> --minutes <N> -- <command>`).
