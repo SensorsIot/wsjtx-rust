@@ -22,6 +22,7 @@ use wsjt_rust_radiocontroller::{
     ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, HamlibAnswer,
     HamlibExchange, HamlibSeam, RadioAbility, SerialPortsSeam,
 };
+use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, FT8DecoderRun};
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
     KeptPart, KeptPartKind, KeptRead, OperatingMode, SettingChange, StorageSeam,
@@ -1062,6 +1063,110 @@ fn a_step_of_the_clock_does_not_wait_for_a_thread_that_begins_no_round() {
     pace.wait_held(ShackThread::Log);
     pace.follow(1, || {}, || false);
     pace.release_all();
+}
+
+/// A decoder's thread with a decoder run at work, begun when this returns: the run goes on to its
+/// end once the test says so or drops the sender. As after a restart, its EndGiven never comes.
+fn decoder_run(
+    pace: &Arc<TestPace>,
+    ft8_decoder_run: Option<FT8DecoderRun>,
+    before_end: impl FnOnce() + Send + 'static,
+) -> std::sync::mpsc::Sender<()> {
+    let (end, ends) = std::sync::mpsc::channel::<()>();
+    let (begun, begins) = std::sync::mpsc::channel();
+    let pace = Arc::clone(pace);
+    let at = move |point| DecoderStep {
+        period_start_ms: T0,
+        ft8_decoder_run,
+        point,
+    };
+    thread::spawn(move || {
+        pace.reached(at(DecoderPoint::Begun));
+        begun.send(()).unwrap();
+        let _ = ends.recv();
+        pace.reached(at(DecoderPoint::MessageGiven));
+        pace.reached(at(DecoderPoint::HaltPoint));
+        before_end();
+        pace.reached(at(DecoderPoint::BeforeEnd));
+    });
+    begins.recv_timeout(common::HANGS).expect("the run begun");
+    end
+}
+
+/// Beside a thread that takes its rounds, and with no thread to wait for.
+#[test]
+fn a_step_of_the_clock_waits_for_the_end_of_a_decoder_run_at_work() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for with_thread in [true, false] {
+        let pace = Arc::new(TestPace::default());
+        let _log = with_thread.then(|| rounds_of(&pace, ShackThread::Log));
+        common::wait_until("a round", || {
+            !with_thread || pace.rounds(ShackThread::Log) > 0
+        });
+        let ending = Arc::new(AtomicBool::new(false));
+        let ends = Arc::clone(&ending);
+        let end = decoder_run(&pace, Some(FT8DecoderRun::First), move || {
+            thread::sleep(Duration::from_millis(700));
+            ends.store(true, Ordering::SeqCst);
+        });
+        pace.follow(1, || end.send(()).unwrap(), || false);
+        assert!(ending.load(Ordering::SeqCst), "thread: {with_thread}");
+        assert!(pace.decoders_at_work().is_empty());
+        assert_eq!(pace.decoder_runs(), 1);
+        // The next step has no decoder run to wait for.
+        pace.follow(1, || {}, || false);
+    }
+}
+
+/// Neither where it is over before the step, nor where it is over while the step waits.
+#[test]
+fn a_step_of_the_clock_does_not_wait_for_a_decoder_run_once_the_shack_is_over() {
+    let pace = Arc::new(TestPace::default());
+    let _end = decoder_run(&pace, Some(FT8DecoderRun::Final), || {});
+    pace.follow(1, || {}, || true);
+    let looks = std::cell::Cell::new(0);
+    let over_later = || {
+        looks.set(looks.get() + 1);
+        looks.get() > 5
+    };
+    pace.follow(1, || {}, over_later);
+    assert_eq!(looks.get(), 6, "it waited until then");
+    assert_eq!(pace.decoders_at_work().len(), 1, "still at work");
+}
+
+/// Of three decoder runs the one that has ended is not named.
+#[test]
+fn a_step_of_the_clock_that_waits_too_long_says_for_what() {
+    let pace = Arc::new(TestPace::default());
+    pace.before_events(ShackThread::Log);
+    let _second = decoder_run(&pace, Some(FT8DecoderRun::Second), || {});
+    let _ft4 = decoder_run(&pace, None, || {});
+    drop(decoder_run(&pace, Some(FT8DecoderRun::First), || {}));
+    common::wait_until("the end of the first", || {
+        pace.decoders_at_work().len() == 2
+    });
+    let followed = pace.try_follow(1, || {}, || false, Duration::from_millis(50));
+    let mut missing = followed.expect_err("nothing came");
+    missing.sort();
+    let expected = [
+        "a round of Log".to_owned(),
+        format!("the end of the decoder run FT4 of the period {T0}"),
+        format!("the end of the decoder run FT8 Second of the period {T0}"),
+    ];
+    assert_eq!(missing, expected);
+}
+
+/// The decoders of a TestProgram are at its pace: a decoder slower than many steps of the clock
+/// has ended its run when the step ends.
+#[test]
+fn the_clock_of_a_test_program_waits_for_its_decoder() {
+    let folder = TestFolder::new();
+    let program = TestProgram::start_active(&Start::in_folder(&folder, RadioSetup::Cat));
+    program.pace.slow_decoder(Duration::from_secs(2));
+    let before = program.pace.decoder_runs();
+    program.run_until("a decoder run", |p| p.pace.decoder_runs() > before);
+    program.run(program::STEP_MS);
+    assert_eq!(program.pace.decoders_at_work(), Vec::<String>::new());
 }
 
 #[test]

@@ -25,6 +25,7 @@ use wsjt_rust_radiocontroller::{
     AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HamlibSeam, SerialPortsSeam, WindowsAudio,
     WindowsSerialPorts,
 };
+use wsjt_rust_receive::{DecoderPaceSeam, OperatingSystemDecoderPace};
 use wsjt_rust_settings::{
     AudioEndpointsReading, CountryFileDownload, CountryFileSeam, FileStorage, HttpCountryFile,
     HttpMostWantedList, KeepOutcome, KeepingId, MostWantedDownload, MostWantedListSeam,
@@ -81,6 +82,8 @@ pub struct ProgramSeams {
     pub passed_time: Arc<dyn PassedTimeSeam>,
     /// The pace of the threads; in the product one that never holds a thread.
     pub thread_pace: Arc<dyn ThreadPaceSeam>,
+    /// The pace of the decoder of every station; in the product OperatingSystemDecoderPace.
+    pub decoder_pace: Arc<dyn DecoderPaceSeam>,
     /// Whether another shack runs on the PC; in the product OperatingSystemOtherShack. Made once,
     /// as are the next two: every run of the shack has the same (PcSeams).
     pub other_shack: Filler<dyn OtherShackSeam>,
@@ -191,6 +194,7 @@ impl ShackProgram {
                 country_file: seams.country_file,
             },
             station: shack::StationFillers {
+                decoder_pace: seams.decoder_pace,
                 name_resolution: seams.name_resolution,
                 fox_verification: seams.fox_verification,
             },
@@ -305,6 +309,7 @@ fn product() -> ProgramSeams {
         pc_time: Arc::new(|| Box::new(OperatingSystemPcTime)),
         passed_time: Arc::new(OperatingSystemPassedTime::new()),
         thread_pace: Arc::new(NeverHolds),
+        decoder_pace: Arc::new(OperatingSystemDecoderPace),
         other_shack: Arc::new(|| Box::new(OperatingSystemOtherShack::new())),
         pc_session: Arc::new(|| Box::new(OperatingSystemPcSession::new())),
         start_error: Arc::new(|| Box::new(OperatingSystemStartError)),

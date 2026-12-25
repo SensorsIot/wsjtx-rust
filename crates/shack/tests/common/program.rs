@@ -15,10 +15,10 @@
 //! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
 //!   the downloads never answer with content.
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
-//!   step waits for the shack's threads to follow it.
+//!   step waits for the shack's threads to follow it and for the decoder runs at work to end.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -51,6 +51,7 @@ use wsjt_rust_radiocontroller::{
     RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
     SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
+use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace};
 use wsjt_rust_settings::{
     Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
     SettingsRefusal, SettingsRefused,
@@ -1051,8 +1052,9 @@ impl FlexSessionSeam for FlexStandIn {
 // ---------------------------------------------------------------------------------------------
 // The PC.
 
-/// The thread pace: a test holds a thread of the shack, and the events sent to it wait. It also
-/// counts each thread's rounds, so that the clock goes on no faster than the threads follow it.
+/// The pace of the shack's threads and of the decoders: a test holds a thread of the shack, and the
+/// events sent to it wait. It also counts each thread's rounds and knows the decoder runs at work,
+/// so that the clock goes on no faster than the threads and the decoders follow it.
 #[derive(Default)]
 pub struct TestPace {
     held: Mutex<BTreeSet<String>>,
@@ -1061,6 +1063,13 @@ pub struct TestPace {
     passes: Mutex<BTreeMap<String, u32>>,
     changed: Condvar,
     rounds: Arc<Rounds>,
+    /// The decoder runs at work, each by its decoder's thread. Nobody waits while holding it, so
+    /// that a decoder never waits for a step of the clock.
+    decoding: Mutex<HashMap<ThreadId, DecoderStep>>,
+    /// The decoder runs begun so far.
+    decoder_runs: AtomicUsize,
+    /// What each decoder run takes in real time beside its work ('slow_decoder').
+    decoder_delay: Mutex<Duration>,
 }
 
 /// The rounds of the threads, by their names.
@@ -1131,22 +1140,25 @@ fn thread_name(thread: ShackThread) -> String {
 
 impl TestPace {
     /// Takes the step of the clock, then waits until every thread that runs and is not held has
-    /// begun a new round, which reads the clock after the step, or has ended, or until the shack
-    /// is `over`: its threads begin no more rounds then, and may wait for each other's end. With
-    /// no thread to wait for the step takes its own length in real time.
+    /// begun a new round, which reads the clock after the step, or has ended, and until no decoder
+    /// run is at work: the decoder works in real time, and its stall time passes on the clock
+    /// ('CL-007-05'). It waits for neither once the shack is `over`: its threads begin no more
+    /// rounds then, and may wait for each other's end. With no thread to wait for the step takes
+    /// at least its own length in real time.
     #[track_caller]
     pub fn follow(&self, step_ms: i64, step: impl FnOnce(), over: impl Fn() -> bool) {
-        if let Err(threads) = self.try_follow(step_ms, step, over) {
-            panic!("no round after a step of the clock: {threads:?}");
+        if let Err(missing) = self.try_follow(step_ms, step, over, HANGS) {
+            panic!("after a step of the clock did not come: {missing:?}");
         }
     }
 
-    /// The same; the threads that have begun no round within HANGS, where there are any.
-    fn try_follow(
+    /// The same; what did not come within `max`, where anything did not.
+    pub fn try_follow(
         &self,
         step_ms: i64,
         step: impl FnOnce(),
         over: impl Fn() -> bool,
+        max: Duration,
     ) -> Result<(), Vec<String>> {
         step();
         let started = Instant::now();
@@ -1160,22 +1172,24 @@ impl TestPace {
         if before.is_empty() || over() {
             drop(rounds);
             thread::sleep(Duration::from_millis(step_ms as u64));
-            return Ok(());
+            rounds = lock(&self.rounds.of);
         }
         let behind = |now: &BTreeMap<String, Round>| -> Vec<String> {
             let mut behind = before.clone();
             behind.retain(|(name, begun)| now[name].begun == *begun && now[name].on.is_some());
-            behind.into_iter().map(|(name, _)| name).collect()
+            let rounds = behind.iter().map(|(name, _)| format!("a round of {name}"));
+            rounds.chain(self.decoders_at_work()).collect()
         };
         loop {
             let waited = behind(&rounds);
             if waited.is_empty() || over() {
                 return Ok(());
             }
-            if started.elapsed() >= HANGS {
+            if started.elapsed() >= max {
                 return Err(waited);
             }
-            // A round or an end wakes it; `over` is looked at in between.
+            // A round, or the end of a thread or of a decoder run, wakes it. In between it looks
+            // at `over`, and at a decoder run that ended just before the wait.
             rounds = self
                 .rounds
                 .came
@@ -1183,6 +1197,28 @@ impl TestPace {
                 .unwrap_or_else(|p| p.into_inner())
                 .0;
         }
+    }
+
+    /// The ends of decoder runs still to come, one for each decoder run at work.
+    pub fn decoders_at_work(&self) -> Vec<String> {
+        let decoding = lock(&self.decoding);
+        let ends = decoding.values().map(|step| {
+            let run = step.ft8_decoder_run;
+            let run = run.map_or("FT4".to_owned(), |run| format!("FT8 {run:?}"));
+            let period = step.period_start_ms;
+            format!("the end of the decoder run {run} of the period {period}")
+        });
+        ends.collect()
+    }
+
+    /// The decoder runs begun so far.
+    pub fn decoder_runs(&self) -> usize {
+        self.decoder_runs.load(Ordering::SeqCst)
+    }
+
+    /// From now on each decoder run takes this much longer in real time, as on a busy PC.
+    pub fn slow_decoder(&self, delay: Duration) {
+        *lock(&self.decoder_delay) = delay;
     }
 
     /// The thread waits before its next events until `release`.
@@ -1260,6 +1296,27 @@ impl ThreadPaceSeam for TestPace {
                 .0;
         }
         lock(&self.waiting).remove(&name);
+    }
+}
+
+impl DecoderPaceSeam for TestPace {
+    /// A decoder run is at work from Begun to BeforeEnd: EndGiven does not come once Receive has
+    /// restarted or dropped the decoder.
+    fn reached(&self, step: DecoderStep) {
+        let thread = thread::current().id();
+        match step.point {
+            DecoderPoint::Begun => {
+                lock(&self.decoding).insert(thread, step);
+                self.decoder_runs.fetch_add(1, Ordering::SeqCst);
+                let delay = *lock(&self.decoder_delay);
+                thread::sleep(delay);
+            }
+            DecoderPoint::BeforeEnd => {
+                lock(&self.decoding).remove(&thread);
+                self.rounds.came.notify_all();
+            }
+            DecoderPoint::MessageGiven | DecoderPoint::HaltPoint | DecoderPoint::EndGiven => {}
+        }
     }
 }
 
@@ -2157,6 +2214,7 @@ impl TestProgram {
                 pc_time: Arc::new(move || Box::new(pc_time.clone())),
                 passed_time: Arc::new(clock.clone()),
                 thread_pace: pace.clone(),
+                decoder_pace: pace.clone(),
                 other_shack: Arc::new(move || {
                     Box::new(OperatingSystemOtherShack::at(lock_file.clone()))
                 }),
@@ -2263,8 +2321,9 @@ impl TestProgram {
     }
 
     /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
-    /// shack has begun a round after it ('TestPace'). The threads wait in real time between their
-    /// rounds, so a wait of the product in real time stays shorter than a step on the clock.
+    /// shack has begun a round after it and no decoder run is at work ('TestPace'). The threads
+    /// wait in real time between their rounds, so a wait of the product in real time stays shorter
+    /// than a step on the clock.
     #[track_caller]
     pub fn run(&self, ms: i64) {
         let over = || self.life() == ShackLife::Ended;
@@ -3097,7 +3156,8 @@ impl TestProgram {
                 return;
             }
             let step = || self.clock.step(STEP_MS);
-            if self.pace.try_follow(STEP_MS, step, over).is_err() {
+            let followed = self.pace.try_follow(STEP_MS, step, over, HANGS);
+            if followed.is_err() {
                 return;
             }
         }
@@ -3297,6 +3357,7 @@ pub fn on_the_pc_at(
         pc_time: Arc::new(|| Box::new(wsjt_rust_shacktime::OperatingSystemPcTime)),
         passed_time: Arc::new(wsjt_rust_shack::OperatingSystemPassedTime::new()),
         thread_pace: Arc::new(TestPace::default()),
+        decoder_pace: Arc::new(OperatingSystemDecoderPace),
         other_shack: Arc::new(move || Box::new(OperatingSystemOtherShack::at(lock_file.clone()))),
         pc_session: Arc::new(move || Box::new(session.clone())),
         start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),

@@ -15,6 +15,7 @@ use std::time::Duration;
 use wsjt_rust_bandpicture::NameResolutionSeam;
 use wsjt_rust_qso::FoxVerificationSeam;
 use wsjt_rust_radiocontroller::{HaltCause, NamedAudioEndpoints};
+use wsjt_rust_receive::DecoderPaceSeam;
 use wsjt_rust_settings::{
     AudioEndpointsReading, CountryFileDownload, CountryFileSeam, HamlibRig, KeepOutcome, KeepingId,
     MostWantedDownload, MostWantedListSeam, OperatingStrategy, OperatingSystemRandom, PcAudioSeam,
@@ -238,6 +239,7 @@ pub(super) struct SettingsFillers {
 
 #[derive(Clone)]
 pub(super) struct StationFillers {
+    pub decoder_pace: Arc<dyn DecoderPaceSeam>,
     pub name_resolution: Arc<dyn NameResolutionSeam>,
     pub fox_verification: Filler<dyn FoxVerificationSeam>,
 }
@@ -479,6 +481,7 @@ impl crate::shack::StationsSeam for Ends {
             place: Arc::clone(&place),
             halts,
             before: ctx.take_station_thread(letter),
+            decoder_pace: Arc::clone(&ctx.station_fillers.decoder_pace),
             name_resolution: Arc::clone(&ctx.station_fillers.name_resolution),
             fox_verification: Arc::clone(&ctx.station_fillers.fox_verification),
         };
