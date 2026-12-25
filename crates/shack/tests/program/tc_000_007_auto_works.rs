@@ -11,7 +11,7 @@ use wsjt_rust_shack::UiChange;
 use wsjt_rust_ui::StationItem;
 
 use crate::common::program::{
-    taken, RadioSetup, Start, TestProgram, CALLSIGN, GRID, OTHER, OTHER_GRID,
+    taken, RadioSetup, Start, TestProgram, CALLSIGN, GRID, OTHER, OTHER_GRID, PERIOD_MS,
 };
 use crate::common::signal::{self, Signal};
 use crate::common::TestFolder;
@@ -96,6 +96,10 @@ fn auto_calls_cq_when_idle_and_works_the_station_that_answers() {
     program.run_until("the strategy selected", |p| {
         p.selected_strategy(A).as_ref() == Some(&when_idle.name)
     });
+    // Well after one period's list and before the next, so that none comes between the count and
+    // Auto on.
+    program.to_next_period();
+    program.run(PERIOD_MS / 3);
     let before = lists(&program).len();
     auto_on(&program);
     program.run_until("Auto's CQ", |p| p.message_to_send(A).is_some());
@@ -140,7 +144,6 @@ fn auto_works_the_first_station_of_the_list_under_a_contest() {
         heard(&format!("CQ WW {OTHER} {OTHER_GRID}"), 1200.0),
         heard(&format!("CQ WW {SECOND} {SECOND_GRID}"), 1800.0),
     ];
-    let mut both: BTreeSet<&str> = BTreeSet::new();
     let mut called = None;
     program.called_until("Auto's call", OperatingMode::Ft8, &calls, |p, _| {
         called = [OTHER, SECOND].into_iter().find(|callsign| {
@@ -159,7 +162,7 @@ fn auto_works_the_first_station_of_the_list_under_a_contest() {
             [OTHER, SECOND].into_iter().find(|c| content.contains(c))
         })
         .collect();
-    both.extend(&order);
+    let both: BTreeSet<&str> = order.iter().copied().collect();
     assert_eq!(both.len(), 2, "both stations can be called: {list:?}");
     assert_eq!(called, order[0], "the first of the list: {order:?}");
 
