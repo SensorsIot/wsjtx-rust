@@ -551,18 +551,24 @@ package WsjtRustShackLogRequirements {
              ShackEnds has been carried out, its writes included. It takes the settings'
              lotwStationLocation and tqslPath (settingsPort) as they are then. With no
              lotwStationLocation, or no record not yet sent, there is no upload.
-             An upload takes each record not yet sent once, in parts of at most
-             LogLimits::lotwPartQSOsMax: first all without the mark not signed (lotwNotSignedIds),
-             then all with it, by the marks as they are when the upload begins; no part holds both
-             kinds. Within each kind the latest start ('qso_date' and 'time_on') comes first, those
-             of the same start in the order of the shack log.
+             An upload takes each record not yet sent once, in parts, the first of at most
+             LogLimits::lotwFirstPartQSOsMax and every further one of at most
+             LogLimits::lotwPartQSOsMax records: first all without the mark not signed
+             (lotwNotSignedIds), then all with it, by the marks as they are when the upload begins;
+             no part holds both kinds. Within each kind the latest start ('qso_date' and 'time_on')
+             comes first, those of the same start in the order of the shack log.
              Each part is two runs of TQSL, one after the other, by the commands LoTWUploadLink
              gives; TQSL is the program tqslPath names, or while it names none tqsl as the PC finds
              it by its search path.
              1. The shack log writes the part as an ADIF file (LoTWUploadFile), and TQSL signs it
              into a signed file and uploads nothing. The exit codes 0, 8 and 9 end this run well.
              With 0 or 9 the signed file says which records TQSL signed; with 8 it signed none, and
-             no signed file is read.
+             no signed file is read. A record of the part is signed when the signed file has a QSO
+             with its call, 'qso_date', 'time_on' and effective band ('CL-010-04'), without regard
+             to letter case and to how the two write date and time, a time without seconds starting
+             at second 0. The mode is not compared, since TQSL writes its own name for it. So
+             records alike in these four are all signed once TQSL has signed one of them, and a
+             record whose effective band is unknown is never signed.
              2. The shack log writes the records signed as an ADIF file, and TQSL signs and uploads
              it. Only exit code 0 takes the part. Where the first run signed none, there is no
              second, and the part has ended without a failure.
@@ -640,7 +646,7 @@ package WsjtRustShackLogRequirements {
         enum def Parts {
             doc /* The parts of the records without the mark not signed. */
             enum one;
-            enum two { doc /* More records than one part holds, the latest in the first. */ }
+            enum two { doc /* More records than the first part holds, the latest in it. */ }
             enum secondFails {
                 doc /* The second of two parts fails, and the records of the first stay marked
                        sent; its run: uploadEnd otherExitCode. */
@@ -662,7 +668,7 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.lotwUploadPort; ref :> shackLog.records;
             ref :> shackLog.logFilePort.lotwNotSigned; }
         in parts : Parts default Parts::one {
-            ref :> shackLog.records; ref :> shackLog.logLimits.lotwPartQSOsMax;
+            ref :> shackLog.records; ref :> shackLog.logLimits.lotwFirstPartQSOsMax;
             ref :> shackLog.lotwUploadPort; }
         in markedBefore : MarkedBefore default MarkedBefore::'none' {
             ref :> shackLog.lotwNotSignedIds; ref :> shackLog.logFilePort.lotwNotSigned; }

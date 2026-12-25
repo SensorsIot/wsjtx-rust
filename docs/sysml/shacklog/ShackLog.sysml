@@ -225,8 +225,12 @@ package WsjtRustShackLog {
             doc /* How long all runs of TQSL of one upload to LoTW may take together, from the start
                    of the first. */
         }
+        attribute lotwFirstPartQSOsMax : Integer = 100 {
+            doc /* The most records of the first part of an upload to LoTW: few, so that a slow PC or
+                   connection still sends some at each end of the shack. */
+        }
         attribute lotwPartQSOsMax : Integer = 1000 {
-            doc /* The most records of one part of an upload to LoTW. */
+            doc /* The most records of every further part of an upload to LoTW. */
         }
         attribute lotwNotSignedShownMax : Integer = 100 {
             doc /* The most records LoTWNotSigned names, so that a large log passes the operator
