@@ -10,6 +10,7 @@ import {
   NOT_KNOWN,
   openOverlay,
   setDisabled,
+  setHeld,
   setHelp,
   setMark,
   setRows,
@@ -54,8 +55,13 @@ const ENTRY_SECTIONS = Object.freeze({
 /** The line above Settings while the shack has no radio ('CL-010-32'). */
 const CHOOSE_RADIO = "Choose the radio";
 
-/** The path typed in the question for new settings, among the typed changes not given yet. */
-const QUESTION_PATH = "settings_question";
+/** The overlays of the ShackUI that are held while the server stops, and their controls that stay
+ * usable ('CL-227-01'). */
+const HELD_OVERLAYS = "[data-overlay=settings], [data-overlay=leave_edited], [data-overlay=factory_reset]";
+const NEVER_HELD = "[data-act=emergency_halt_request], [data-control=section], [data-control=close], [data-control=cancel]";
+
+/** The fields the operator types a text into. */
+const TEXT_FIELDS = "input[type=text], input[type=number], textarea";
 
 /** The entries of a log import that are laid out together, and about how high one of them is. */
 const FAULTS_IN_A_BLOCK = 500;
@@ -140,8 +146,8 @@ export function buildShackUI(place, act) {
   let shown = null;
   const link = { isStale: false, isUpdated: false };
   const value = (name) => shown?.values.get(name);
-  /** The paths of the typed changes not given yet ('CL-227-01'). */
-  const typed = new Set();
+  /** The last shack_closing given, also while a new socket has not given its own ('CL-227-01'). */
+  let isStopping = false;
 
   // --- The bar ----------------------------------------------------------------------------------
   const sliceCount = el("select", { "aria-label": "Slices", "data-act": "save_shack", "data-choice": "slice_count", "data-setting": "slice_count" });
@@ -510,11 +516,7 @@ export function buildShackUI(place, act) {
         name: "settings_question",
         question: true,
         halt: haltButton(document, giveInQuestion),
-        closing: () => {
-          if (questionShown() === question) return false;
-          typed.delete(QUESTION_PATH);
-          return true;
-        },
+        closing: () => questionShown() !== question,
       },
       [text, ...answers, reason, stop],
     );
@@ -549,12 +551,12 @@ export function buildShackUI(place, act) {
     /** The field holds no path still to be given: it holds no load of the page. */
     const markNothingToGive = () => {
       field.wsjtRustShown = field.value;
-      typed.delete(QUESTION_PATH);
+      setMark(field, "data-typed", null);
     };
     markNothingToGive();
     field.addEventListener("input", () => {
       if (field.value.trim() === "" || field.value === field.wsjtRustShown) markNothingToGive();
-      else typed.add(QUESTION_PATH);
+      else setMark(field, "data-typed", true);
     });
     const confirm = button(document, "Use this directory", "Names the directory for the next start of the server.", { "data-control": "save" }, () => {
       const path = field.value.trim();
@@ -691,6 +693,75 @@ export function buildShackUI(place, act) {
   // --- The settings drawer ----------------------------------------------------------------------
   let drawer = null;
 
+  /** Whether the text of a field is the operator's: typed and not given yet, or just given and still
+   * in work. */
+  const isTyping = (field) => field.hasAttribute("data-typed") || (document.activeElement === field && field.value !== field.wsjtRustShown);
+
+  /** A field whose text a button beside it gives, not its own change. */
+  const draftField = (attributes) => {
+    const field = el("input", { type: "text", ...attributes });
+    field.wsjtRustShown = "";
+    field.wsjtRustIsDraft = true;
+    return field;
+  };
+  const emptyDraft = (field) => {
+    field.value = "";
+    setMark(field, "data-typed", null);
+  };
+
+  /** Gives the text of a held field. The browser has no change of its own for it any more, or gives
+   * one after this for what was typed since. */
+  function finish(field) {
+    field.dispatchEvent(new view.Event("change", { bubbles: true }));
+    field.wsjtRustIsFinished = true;
+  }
+
+  /** Keeps the marks of what is typed in the drawer, and what is typed through a stop of the server
+   * from being given by anything but the operator ('CL-227-01'). */
+  function followTyping(element) {
+    element.addEventListener("input", ({ target: field }) => {
+      if (!field.matches(TEXT_FIELDS)) return;
+      field.wsjtRustIsFinished = false;
+      const isTyped = field.value !== field.wsjtRustShown || field.validity.badInput;
+      if (!isTyped || !field.hasAttribute("data-typed")) setMark(field, "data-typed", isTyped);
+    });
+    element.addEventListener(
+      "change",
+      (event) => {
+        const field = event.target;
+        if (isStopping || (event.isTrusted && field.wsjtRustIsFinished)) event.stopPropagation();
+        else if (!field.wsjtRustIsDraft) setMark(field, "data-typed", null);
+        field.wsjtRustIsFinished = false;
+      },
+      true,
+    );
+    const finishes = (field) => !isStopping && field.matches("[data-typed=held]");
+    element.addEventListener("focusout", ({ target: field }) => {
+      // It keeps the focus where the window alone loses it.
+      if (finishes(field) && document.activeElement !== field) finish(field);
+    });
+    element.addEventListener("keydown", ({ key, repeat, target: field }) => {
+      if (key === "Enter" && !repeat && finishes(field) && field.matches("input")) finish(field);
+    });
+  }
+
+  /** Holds the controls of Settings while the server stops, and lets them go after it. */
+  function holdSettings() {
+    const reason = isStopping ? "The server is stopping" : null;
+    for (const overlay of ui.children) {
+      if (!overlay.matches(HELD_OVERLAYS)) continue;
+      for (const control of overlay.querySelectorAll("button, input, select, textarea")) {
+        if (control.matches(NEVER_HELD)) continue;
+        if (isStopping) {
+          if (control.hasAttribute("data-typed") && !control.wsjtRustIsDraft) setMark(control, "data-typed", "held");
+          // Now, while its change is not taken: the browser takes the focus of a disabled field later.
+          if (document.activeElement === control) control.blur();
+        }
+        setHeld(control, reason);
+      }
+    }
+  }
+
   /** Opens Settings at a section, with a line above it where one is given. */
   function openSettings(section, line = "") {
     if (!drawer?.isOpen()) drawer = buildDrawer();
@@ -724,7 +795,6 @@ export function buildShackUI(place, act) {
     };
     const giveSetting = async (path, given) => {
       clearRefusals();
-      typed.delete(path);
       let refusedText = null;
       await save(path, given, true, (text, answer) => {
         refusedText = text;
@@ -757,7 +827,6 @@ export function buildShackUI(place, act) {
         });
       } else {
         control = el("input", { type: kind === "number" ? "number" : "text", "data-setting": path, size: options.size ?? "20" });
-        control.addEventListener("input", () => typed.add(path));
         control.addEventListener("change", () => {
           const text = control.value.trim();
           control.wsjtRustShown = undefined;
@@ -770,15 +839,13 @@ export function buildShackUI(place, act) {
       }
       control.setAttribute("aria-label", label);
       setHelp(control, options.help ?? label);
-      if (options.readOnly) control.disabled = true;
       const show = () => {
         const given = read();
         if (kind === "check") control.checked = given === true;
         else if (kind === "select") showChoice(control, options.choices(), given, options.none ?? "none");
         else {
           const text = given === undefined || given === null ? "" : Array.isArray(given) ? given.join(" ") : String(given);
-          const isTyping = document.activeElement === control && control.value !== control.wsjtRustShown;
-          if (!isTyping) {
+          if (!isTyping(control)) {
             control.value = text;
             control.wsjtRustShown = text;
           }
@@ -866,9 +933,10 @@ export function buildShackUI(place, act) {
         /** Shows the value in use; `held` is why the field cannot be changed, else null. */
         show(given, held) {
           inUse = given === undefined ? "" : String(given);
-          const isTyping = document.activeElement === input && input.value !== input.wsjtRustShown;
           setDisabled(input, held);
-          if (isTyping && held === null) return;
+          // Only after the new start does it count that the levels are automatic.
+          if (isTyping(input) && (held === null || isStopping)) return;
+          setMark(input, "data-typed", null);
           input.wsjtRustShown = inUse;
           if (input.value !== inUse) input.value = inUse;
         },
@@ -907,7 +975,9 @@ export function buildShackUI(place, act) {
       const levels = value("tx_levels") ?? [];
       const powers = value("tx_powers") ?? [];
       const tunes = value("tune_levels") ?? [];
-      const bands = [...new Set([...powers.map((one) => one.band), ...levels.map((one) => one.band), ...tunes.map((one) => one.band)])];
+      // After a new start the twin gives its bands later than the drawer shows: a typed text keeps its row.
+      const typedBands = [...levelRows.querySelectorAll("[data-typed]")].map((field) => field.closest("[data-band]").dataset.band);
+      const bands = [...new Set([...[...powers, ...levels, ...tunes].map((one) => one.band), ...typedBands])];
       setRows(
         levelRows,
         bands.map((band) => ({ key: band, content: band, build: () => levelRow(band) })),
@@ -921,8 +991,8 @@ export function buildShackUI(place, act) {
     const keyOf = (row) => `${row.operating_mode.toUpperCase()} ${row.band} ${row.dial_frequency}`;
     const newMode = el("select", { "aria-label": "Mode of the new working frequency" });
     showChoice(newMode, [{ value: "ft8", text: "FT8" }, { value: "ft4", text: "FT4" }], "ft8");
-    const newBand = el("input", { type: "text", size: "6", "aria-label": "Band of the new working frequency" });
-    const newDial = el("input", { type: "text", size: "11", "aria-label": "Dial frequency in MHz" });
+    const newBand = draftField({ size: "6", "aria-label": "Band of the new working frequency" });
+    const newDial = draftField({ size: "11", "aria-label": "Dial frequency in MHz" });
     /** The whole Hz of a text in MHz, rounded to the nearest; null where the text is no number. */
     const hzOf = (text) => {
       const trimmed = text.trim();
@@ -940,8 +1010,8 @@ export function buildShackUI(place, act) {
       const frequency = { operating_mode: newMode.value, band: newBand.value.trim().toLowerCase(), dial_frequency: dialFrequency };
       const answer = await giveRequest("create_entry", { collection: "working_frequencies", ...revisionOf("revision"), frequency }, "working_frequencies");
       if (answer.taken) {
-        newBand.value = "";
-        newDial.value = "";
+        emptyDraft(newBand);
+        emptyDraft(newDial);
       }
     });
     fields.push(() => {
@@ -956,7 +1026,9 @@ export function buildShackUI(place, act) {
             const path = `working_frequencies[${index + 1}].dial_frequency`;
             const dialInput = el("input", { type: "text", size: "11", "data-setting": path, "aria-label": `Dial frequency of ${keyOf(row)} in MHz` });
             dialInput.value = megahertz(row.dial_frequency);
+            dialInput.wsjtRustShown = dialInput.value;
             dialInput.addEventListener("change", () => {
+              dialInput.wsjtRustShown = undefined;
               const dialFrequency = hzOf(dialInput.value);
               if (dialFrequency === null) {
                 clearRefusals();
@@ -1052,12 +1124,12 @@ export function buildShackUI(place, act) {
 
     // wanted and contests
     const wantedRows = el("ul", { class: "entries mono" });
-    const newWanted = el("input", { type: "text", size: "14", "aria-label": "Wanted callsign or pattern", "data-act": "create_entry", "data-choice": "wanted_list" });
+    const newWanted = draftField({ size: "14", "aria-label": "Wanted callsign or pattern", "data-act": "create_entry", "data-choice": "wanted_list" });
     const addWanted = button(document, "Add", "Adds the entry to the wanted list.", { "data-act": "create_entry", "data-choice": "wanted_list" }, async () => {
       const pattern = newWanted.value.trim().toUpperCase();
       if (!pattern) return;
       const answer = await giveRequest("create_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), wanted: { pattern, added_utc_ms: 0 } }, "wanted_list");
-      if (answer.taken) newWanted.value = "";
+      if (answer.taken) emptyDraft(newWanted);
     });
     newWanted.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.repeat) addWanted.click();
@@ -1147,9 +1219,7 @@ export function buildShackUI(place, act) {
     const header = el("div", { class: "grid" });
     for (const [name, label] of CABRILLO_FIELDS) {
       const input = el("input", { type: "text", size: "18", "data-setting": `cabrillo_header.${name}`, "aria-label": label });
-      input.addEventListener("input", () => typed.add(`cabrillo_header.${name}`));
       input.addEventListener("change", () => {
-        typed.delete(`cabrillo_header.${name}`);
         const whole = { ...(value("cabrillo_header") ?? {}) };
         const text = input.value.trim();
         if (text === "") delete whole[name];
@@ -1159,7 +1229,7 @@ export function buildShackUI(place, act) {
       });
       fields.push(() => {
         const given = value("cabrillo_header")?.[name] ?? "";
-        if (!(document.activeElement === input && input.value !== input.wsjtRustShown)) {
+        if (!isTyping(input)) {
           input.value = given;
           input.wsjtRustShown = given;
         }
@@ -1182,7 +1252,9 @@ export function buildShackUI(place, act) {
             const text = (member, label, size, isNumber) => {
               const input = el("input", { type: isNumber ? "number" : "text", size, "data-setting": path(member), "aria-label": label });
               input.value = target[member] ?? "";
+              input.wsjtRustShown = input.value;
               input.addEventListener("change", () => {
+                input.wsjtRustShown = undefined;
                 const given = input.value.trim();
                 change(member, isNumber ? Number(given) : given === "" ? null : given);
               });
@@ -1243,12 +1315,9 @@ export function buildShackUI(place, act) {
     const newLocationRow = () => {
       locationsBuilt += 1;
       const row = { key: `${locationsBuilt}`, at: 0, location: null, inputs: {}, refusals: el("div") };
-      row.typedAs = (member) => `lotw_station_locations/${row.key}.${member}`;
       const labels = LOCATION_MEMBERS.map(([member, label, size]) => {
         const input = el("input", { type: "text", size, "aria-label": label });
-        input.addEventListener("input", () => typed.add(row.typedAs(member)));
         input.addEventListener("change", () => {
-          typed.delete(row.typedAs(member));
           input.wsjtRustShown = undefined;
           const given = locationGiven[member](input.value);
           giveLocations(row, (locations) => locations.map((one, at) => (at === row.at ? { ...one, [member]: given } : one)));
@@ -1281,9 +1350,6 @@ export function buildShackUI(place, act) {
         row.location = location;
         return row;
       });
-      for (const gone of left) {
-        for (const [member] of LOCATION_MEMBERS) typed.delete(gone.typedAs(member));
-      }
     };
     /** Gives the locations with a change of one row; that of a deleted location changes nothing. */
     const giveLocations = (row, changed) => {
@@ -1301,21 +1367,21 @@ export function buildShackUI(place, act) {
         LOCATION_MEMBERS.forEach(([member], index) => {
           const input = row.inputs[member];
           input.setAttribute("data-setting", paths[index]);
-          if (document.activeElement === input && input.value !== input.wsjtRustShown) return;
+          if (isTyping(input)) return;
           input.value = row.location[member];
           input.wsjtRustShown = row.location[member];
         });
         row.refusals.replaceChildren(...paths.map(refusalAt));
       }
     });
-    const newLocationCallsign = el("input", { type: "text", size: "12", "aria-label": "Callsign of the new station location" });
-    const newLocationName = el("input", { type: "text", size: "24", "aria-label": "Name of the new station location" });
+    const newLocationCallsign = draftField({ size: "12", "aria-label": "Callsign of the new station location" });
+    const newLocationName = draftField({ size: "24", "aria-label": "Name of the new station location" });
     setHelp(newLocationName, "The name of the station location as TQSL lists it.");
     const addLocation = button(document, "Add", "Adds the station location of a callsign.", { "data-act": "save_shack", "data-control": "add", "data-choice": "lotw_station_locations" }, async () => {
       const location = { callsign: locationGiven.callsign(newLocationCallsign.value), name: locationGiven.name(newLocationName.value) };
       if (await saveLocations([...stationLocations(), location])) {
-        newLocationCallsign.value = "";
-        newLocationName.value = "";
+        emptyDraft(newLocationCallsign);
+        emptyDraft(newLocationName);
       }
     });
     const logsWithoutLocation = el("ul", { class: "entries", "data-value": "logs_without_station_location" });
@@ -1411,8 +1477,7 @@ export function buildShackUI(place, act) {
       nav.append(button(document, title, `Goes to ${title}.`, { "data-control": "section", "data-choice": name }, () => openSettings(name)));
     }
     // A close drops what is typed and not given: its fields go with the drawer ('CL-227-01').
-    const closing = () => typed.clear();
-    const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [
+    const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give) }, [
       lineText,
       nav,
       shackSection,
@@ -1427,11 +1492,9 @@ export function buildShackUI(place, act) {
     handle.setLine = (text) => setText(lineText, text);
     handle.show = () => {
       for (const show of fields) show();
-      for (const control of handle.element.querySelectorAll("button[data-act], input, select")) {
-        if (control.matches("[data-act=emergency_halt_request]")) continue;
-        if (value("shack_closing") === true) setDisabled(control, "The server is stopping");
-      }
+      holdSettings();
     };
+    followTyping(handle.element);
     handle.show();
     return handle;
   }
@@ -1445,6 +1508,10 @@ export function buildShackUI(place, act) {
     /** What the form edits: { kind: "strategy"|"contest"|"copy", key, draft }. */
     let editing = null;
     let isEdited = false;
+    const setEdited = (edited) => {
+      isEdited = edited;
+      setMark(form, "data-typed", edited);
+    };
 
     const strategies = () => value("operating_strategies") ?? [];
     const contests = () => value("contests") ?? [];
@@ -1458,7 +1525,7 @@ export function buildShackUI(place, act) {
           halt: haltButton(document, give),
           answers: [
             { control: "yes", label: "Leave", help: "Drops the changes.", press: () => {
-              isEdited = false;
+              setEdited(false);
               choose(next);
             } },
             { control: "cancel", label: "Cancel", help: "Keeps editing." },
@@ -1522,13 +1589,10 @@ export function buildShackUI(place, act) {
       const draft = structuredClone(current);
       const isContest = editing.kind === "contest";
       const builtIn = editing.kind === "strategy" && isBuiltIn(editing.key);
-      const mark = () => {
-        isEdited = true;
-      };
+      const mark = () => setEdited(true);
       const name = el("input", { type: "text", size: "24", "data-setting": "name", "aria-label": "Name" });
       name.value = draft.name;
-      name.disabled = isContest || builtIn;
-      if (name.disabled) setHelp(name, isContest ? "A contest's name is not edited." : "A built-in's name is not edited.");
+      if (isContest || builtIn) setDisabled(name, isContest ? "A contest's name is not edited." : "A built-in's name is not edited.");
       name.addEventListener("input", () => {
         draft.name = name.value.trim();
         mark();
@@ -1560,6 +1624,7 @@ export function buildShackUI(place, act) {
       const actions = el("div", { class: "row" });
       const saveButton = button(document, "Save", "Saves this; it selects nothing.", { "data-control": "save" }, async () => {
         setText(reason, "");
+        for (const field of form.querySelectorAll("[data-typed=held]")) finish(field);
         const refused = (text, answer) => {
           const at = answer.field && form.querySelector(`[data-refusal="${cssPath(answer.field)}"]`);
           if (at) setText(at, text);
@@ -1576,7 +1641,7 @@ export function buildShackUI(place, act) {
           answer = await give("update_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), key: editing.key, operating_strategy: draft }, refused);
         }
         if (!answer.taken) return;
-        isEdited = false;
+        setEdited(false);
         editing = { kind: isContest ? "contest" : "strategy", key: isContest ? editing.key : draft.name, draft: null };
         drawForm();
         showList();
@@ -1594,7 +1659,7 @@ export function buildShackUI(place, act) {
           button(document, "Delete", `Deletes ${draft.name}.`, { "data-control": "delete", "data-act": "delete_entry" }, async () => {
             const answer = await give("delete_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), key: editing.key }, (text) => setText(reason, text));
             if (answer.taken) {
-              isEdited = false;
+              setEdited(false);
               choose({ kind: "strategy", key: "Default", draft: null });
             }
           }),
@@ -1618,7 +1683,7 @@ export function buildShackUI(place, act) {
                     const revision = revisionOf(target.kind === "contest" ? "revision" : "strategies_revision");
                     const answer = await give("delete_entry", { collection, ...revision, key: target.key }, (text) => setText(reason, text));
                     if (answer.taken) {
-                      isEdited = false;
+                      setEdited(false);
                       drawForm();
                     }
                   },
@@ -1630,6 +1695,8 @@ export function buildShackUI(place, act) {
         );
       }
       form.append(actions);
+      // An answer can draw it while the server stops.
+      holdSettings();
     }
 
     place.append(reason, el("div", { class: "editor" }, list, form));
@@ -1739,6 +1806,7 @@ export function buildShackUI(place, act) {
       default: {
         control = el("textarea", { rows: "3", cols: "40" });
         control.value = JSON.stringify(given ?? { included: [], excluded: [] });
+        control.addEventListener("input", mark);
         control.addEventListener("change", () => {
           try {
             set(JSON.parse(control.value));
@@ -1758,6 +1826,7 @@ export function buildShackUI(place, act) {
   // --- Showing it all ----------------------------------------------------------------------------
   function showAll() {
     if (!shown) return;
+    isStopping = value("shack_closing") ?? isStopping;
     showBar();
     showTabs();
     showProblems();
@@ -1768,10 +1837,10 @@ export function buildShackUI(place, act) {
 
   // The browser's own question while a typed change has not been given ('CL-227-01').
   view?.addEventListener("beforeunload", (event) => {
-    const isTyping = [...typed].length > 0 || [...document.querySelectorAll("[data-overlay] input")].some(
-      (input) => input === document.activeElement && input.value !== (input.wsjtRustShown ?? input.value),
-    );
-    if (!isTyping) return;
+    // A station's drawer marks no typed text.
+    const field = document.activeElement;
+    const isInWork = field?.matches("[data-overlay] input") && field.value !== (field.wsjtRustShown ?? field.value);
+    if (!isInWork && !document.querySelector("[data-overlay] [data-typed]")) return;
     event.preventDefault();
     event.returnValue = "";
   });

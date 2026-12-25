@@ -41,6 +41,10 @@
 //                                       (callsign, display_settings.zero_db, udp_targets[2].address,
 //                                       working_frequencies[<n>].dial_frequency with n from 1 in the
 //                                       order the settings give the rows)
+//   data-typed                          on a field of the ShackUI's drawer or of its question for new
+//                                       settings whose text is typed and not given yet, and on the
+//                                       form of the strategies' editor while its draft is not saved;
+//                                       "held" on one that was typed when the server stopped
 //   data-refusal="<path>"               the reason of a refusal, at the control of that path; in the
 //                                       question for new settings settings_question
 // Controls
@@ -429,6 +433,7 @@ export function start(document, window, browser) {
     // The question for new settings comes again after the load ('CL-010-40').
     const isAsking = docs.some((doc) => doc.querySelector("[data-question]:not([data-overlay=settings_question])") !== null);
     const isTyping = docs.some((doc) =>
+      doc.querySelector("[data-overlay] [data-typed]") !== null ||
       [...doc.querySelectorAll("[data-overlay] input[type=text], [data-overlay] input[type=number]")].some(
         (input) => input.wsjtRustShown !== undefined && input.value !== input.wsjtRustShown,
       ),

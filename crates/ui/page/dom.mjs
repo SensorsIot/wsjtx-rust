@@ -91,8 +91,22 @@ export function setHelp(control, help) {
   if (!control.disabled) setMark(control, "title", help);
 }
 
-/** Disables a control with the reason as its help, or enables it at null. */
+/** Disables a control with the reason as its help, or enables it at null; one that is held stays
+ * disabled. */
 export function setDisabled(control, reason) {
+  control.wsjtRustReason = reason;
+  showDisabled(control);
+}
+
+/** Holds a control disabled with the reason as its help, whatever setDisabled says meanwhile; at null
+ * what setDisabled said last counts again. */
+export function setHeld(control, reason) {
+  control.wsjtRustHeld = reason;
+  showDisabled(control);
+}
+
+function showDisabled(control) {
+  const reason = control.wsjtRustHeld ?? control.wsjtRustReason ?? null;
   control.disabled = reason !== null;
   setMark(control, "title", reason ?? control.wsjtRustHelp);
 }
