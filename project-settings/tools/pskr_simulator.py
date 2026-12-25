@@ -68,9 +68,10 @@ def say(text, error=False):
 
 
 def is_open(host, port):
-    """Whether something accepts connections at host:port."""
+    """Whether something accepts connections at host:port, an address of this PC."""
     try:
-        with socket.create_connection((host, port), timeout=1):
+        # Windows answers for a listener at once, and tries a closed port for seconds.
+        with socket.create_connection((host, port), timeout=0.2):
             return True
     except OSError:
         return False
