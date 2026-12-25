@@ -27,7 +27,10 @@ package WsjtRustUIRequirements {
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
              A refusal of a request shows in words in the result line until the next request; a
              request taken shows nothing more there. Each StationUI on a page has its own result
-             line, and only a request given in that StationUI counts for it.
+             line, and only a request given in that StationUI counts for it. A change that has
+             waited and is given then (CL-073-01) is no next request: the reason of a refused
+             change of another value stays. The refusal of a change that a later change of the
+             same value has overtaken does not show.
              From the answer to a ChooseBand that the operator link takes until the next request of
              that StationUI, or until the page's new socket opens ('CL-003-04'), its line shows
              bandRefusal (bandChoicePort) in words as the slice twin gives it, also when it is the
@@ -1064,8 +1067,8 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST offer the station's special activity with its QSO exchange.
              The choice offers None, NA VHF, EU VHF, WW Digi, ARRL Digi, Field Day, RTTY Roundup
              and Hound, with the QSO exchange beside it for Field Day and RTTY Roundup; a choice
-             gives the station a SetSpecialActivity. It shows specialActivity and qsoExchange as
-             the station gives them.
+             gives the station a SetSpecialActivity, which carries both together (CL-073-01). It
+             shows specialActivity and qsoExchange as the station gives them.
              While a contest is selected (settingsPort::selectedContest) the choice of the activity
              is disabled, titled 'The contest's activity is in force', and shows activityInForce.
              Under fieldDay and rtty the QSO exchange stays beside it and changeable: a change
@@ -1271,13 +1274,10 @@ package WsjtRustUIRequirements {
              Settings in the controls opens the drawer over the StationUI; the waterfall keeps
              running; its close control or a click outside closes it.
              A change of the Tx power or the propagation mode gives the station a SetLogFields
-             (strategySelectionPort). The two count as one value for CL-073-01: each SetLogFields
-             carries both, each as the operator last changed it where the station has not
-             answered that change, else as the station gives it. So a change of one takes back no
-             change of the other that still waits, and a change refused is not carried on.
-             Set level gives transmit a FindLevel (tunePort), whose
-             refusal shows as transmit gives it. The Retain switches, the display settings and
-             the operating strategies are the shack's settings (CL-227-01). */
+             (strategySelectionPort), which carries both together (CL-073-01). Set level gives
+             transmit a FindLevel (tunePort), whose refusal shows as transmit gives it. The Retain
+             switches, the display settings and the operating strategies are the shack's settings
+             (CL-227-01). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1531,16 +1531,22 @@ package WsjtRustUIRequirements {
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
              answer from the server' where its refusal would show; whether it was taken shows in
              the values its owner gives.
-             When the operator changes a value in a field or a choice of a UI while an earlier
-             change of the same value from that UI waits for its answer, the UI gives the later
-             one once the earlier has been taken or refused or its link has failed, so that the
-             later one holds. The earlier one never makes the owner refuse the later one, as by
-             the revision ('CL-005-07'). Of several that come while the earlier waits, the UI
-             gives only the last. When the later one is refused its reason shows, and the value
-             stays as its owner gives it.
+             When the operator types a value in a field, an offset too (CL-050-01), or chooses one
+             while an earlier change of the same value from that UI waits for its answer, the UI
+             gives the later one once the earlier has been taken or refused or its link has
+             failed, so that the later one holds. The earlier one never makes the owner refuse the
+             later one, as by the revision ('CL-005-07'). Of several that come while the earlier
+             waits, the UI gives only the last. When the later one is refused its reason shows,
+             and the value stays as its owner gives it.
              Neither the answer to the earlier change nor a value given meanwhile takes away a
-             text typed since. No press of a button waits for an earlier change, a halt least of
-             all. */
+             text typed since. No press of a button and no step by a button, the wheel or a key
+             waits for an earlier change, a halt least of all.
+             Where one request carries several values together, as a SetLogFields, a
+             SetSpecialActivity and a SaveShack of cabrilloHeader or udpTargets do, they wait as
+             one value. The request carries, for each of them, the operator's last change where
+             that change waits, or is taken and not given back by the owner yet, else the value
+             as the owner gives it. A change refused, or left without an answer, is not carried
+             on. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1818,8 +1824,9 @@ package WsjtRustUIRequirements {
              stays. Press Free again later or set Tx by hand.'; a move taken shows only in the Tx
              offset as transmit gives it ('CL-073-01').
              An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
-             wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each change gives one
-             request; the fields show the offsets only as their owners give them. A typed offset
+             wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each step gives one
+             request, and a typed offset is given as CL-073-01 says; the fields show the offsets
+             only as their owners give them. A typed offset
              that is not a whole number of Hz is not given; the result line says 'Frequency must
              be a whole number of Hz'.
              While Auto is on (autoOn) the waterfall and the strip give nothing ('CL-010-16').

@@ -936,10 +936,11 @@ package WsjtRustQSORequirements {
              CL-010-03 says.
              A StartCQ that comes while the QSO calls CQ and the repetition limit has halted its
              sending (repetitionLimitReached) starts the CQ anew, as in starting, in place of the
-             halted one (cqStartedAnew), with no QSOEnded: it is a new QSO, with its messages made
-             anew (CL-010-12) and a new count (CL-039-06), and it keeps ownParity and the offsets
-             as every StartCQ does (CL-010-11). Every other StartCQ that comes while the QSO is
-             active, with its CQ sending or with an other station, leaves the QSO as it is.
+             halted one (cqStartedAnew), with no QSOEnded: it is a new QSO, with an empty dialogue,
+             its messages made anew (CL-010-12) and a new count (CL-039-06), and it keeps
+             ownParity and the offsets as every StartCQ does (CL-010-11). Every other StartCQ that
+             comes while the QSO is active, with its CQ sending or with an other station, leaves
+             the QSO as it is.
              While the station's slice is not live (qsoReceivePort.sliceLive false) the QSO takes
              no StartCQ and no CallStation, and none waits, so that nothing transmits by itself
              when the slice returns.
@@ -991,9 +992,10 @@ package WsjtRustQSORequirements {
         enum def StartBefore {
             enum notActive; enum inProgress; enum inCalling;
             enum inCallingHalted {
-                doc /* The repetition limit has halted the CQ: messageToSend is present again,
-                       counted from 0, repetitionLimitReached is false, and neither a QSOEnded nor a
-                       StartRefused is given; its run: trigger byStartCQ. */
+                doc /* The repetition limit has halted the CQ. A StartCQ that begins makes
+                       messageToSend present again, counted from 0, repetitionLimitReached false and
+                       the dialogue empty, and neither a QSOEnded nor a StartRefused is given; its
+                       run: trigger byStartCQ. */
             }
         }
         enum def StartBegunNothing {
@@ -1011,6 +1013,13 @@ package WsjtRustQSORequirements {
                 doc /* A CallStation that begins nothing while the QSO calls CQ: one StartRefused
                        is given, and the CQ goes on; its run: before inCalling. */
             }
+            enum cqAtHaltedCQ {
+                doc /* A StartCQ that begins nothing at a halted CQ, since fieldDay has become
+                       activityInForce meanwhile and the station has no qsoExchange: one
+                       StartRefused with noQSOExchange is given, messageToSend stays absent and
+                       repetitionLimitReached true; its run: trigger byStartCQ, before
+                       inCallingHalted. */
+            }
         }
         in trigger : StartTrigger default StartTrigger::byCallStation {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
@@ -1018,7 +1027,8 @@ package WsjtRustQSORequirements {
         in before : StartBefore default StartBefore::notActive {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
             ref :> qso.startPort.qsoEnded; ref :> qso.messageToSend;
-            ref :> qso.repetitionCount; ref :> qso.repetitionLimitReached; }
+            ref :> qso.repetitionCount; ref :> qso.repetitionLimitReached;
+            ref :> qso.dialogue; }
         in begunNothing : StartBegunNothing default StartBegunNothing::none {
             ref :> qso.startPort.startRefused; ref :> qso.qsoReceivePort.sliceLive;
             ref :> qso.settingsPort.callsign; ref :> qso.settingsPort.gridLocator;
@@ -1419,16 +1429,17 @@ package WsjtRustQSORequirements {
              is absent once the reply limit ends without the Fox's RR73: it runs from the moment
              the Fox's signal report is counted, houndLimits::replyPeriods periods of
              operatingMode long by the shack time, and the next signal report of the Fox starts
-             it again. While hound is activityInForce, a signal report of the Fox counted after a
-             limit, the repetition limit among them, moves the QSO all the same (CL-010-02),
-             messageToSend is present again, and a new count begins, also when its Tx3 is the one
-             sent before.
-             When the Hound ends after the reply limit has halted the sending, the QSO stays in
-             rogerSignalReport, and the same signal report counted again changes nothing: only a
-             message that moves the QSO (CL-010-02) makes messageToSend present again.
+             it again. A signal report of the Fox counted after a limit, the repetition limit among
+             them, moves the QSO all the same (CL-010-02), messageToSend is present again, and a
+             new count begins, also when its Tx3 is the one sent before and also once the Hound
+             has ended, with one exception: after the reply limit the QSO stands in
+             rogerSignalReport already, and a signal report that gives the same Tx3 again starts
+             the sending anew only while hound is activityInForce. Once the Hound has ended it
+             changes nothing there.
              When the repetition limit halts the Hound's sending (CL-039-06) in rogerSignalReport,
              the QSO goes to replying at that halt (houndAtRepetitionLimit); no other limit moves
-             it there. messageToSend stays absent until a signal report of the Fox is counted.
+             it there. messageToSend stays absent until a counted message moves the QSO
+             (CL-010-02).
              houndLimitReached (haltQSOPort) becomes true only when the calling limit or the reply
              limit itself halts a sending that was going on (messageToSend present). It stays true
              until messageToSend is present again or the QSO ends, so also when the Hound ends
@@ -1465,7 +1476,8 @@ package WsjtRustQSORequirements {
             }
             enum houndEndsAfterLimit {
                 doc /* The Hound ends after the calling limit has halted the sending: messageToSend
-                       stays absent and houndLimitReached true, until the QSO ends. */
+                       stays absent and houndLimitReached true, until a message moves the QSO
+                       (CL-010-02) or the QSO ends. */
             }
             enum houndEndsAfterReplyLimit {
                 doc /* The Hound ends after the reply limit has halted the sending, and then the
