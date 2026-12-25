@@ -25,8 +25,8 @@ use wsjt_rust_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
 use wsjt_rust_manualselector::{HeldStartRefused, NotForStation, WaitingStart};
 use wsjt_rust_qso::{
-    FoxVerificationResult, HaltQSO, Message, RepetitionCount, SetTxOffset, StartCQ, StartRefused,
-    TxChoice,
+    FoxVerificationResult, HaltQSO, Message, MoveToFreeSlot, NoFreeSlot, RepetitionCount,
+    SetTxOffset, StartCQ, StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
@@ -154,6 +154,7 @@ flows! {
         dx_call_given => DxCallGiven(DXCallGiven),
         set_rx_offset => SetRxOffset(SetRxOffset),
         set_tx_offset => SetTxOffset(SetTxOffset),
+        move_to_free_slot => MoveToFreeSlot(MoveToFreeSlot),
         halt_qso => HaltQso(HaltQSO),
         set_operating_mode => SetOperatingMode(SetOperatingMode),
         set_operating_strategy => SetOperatingStrategy(SetOperatingStrategy),
@@ -366,6 +367,7 @@ flows! {
         import_refused => ImportRefused(ImportRefused),
         ranking_refused => RankingRefused(RankingRefused),
         not_for_station => NotForStation(Box<NotForStation>),
+        no_free_slot => NoFreeSlot(NoFreeSlot),
         start_refused => StartRefused(StartRefused),
         operating_mode_refused => OperatingModeRefused(OperatingModeRefused),
         strategy_selection_refused => StrategySelectionRefused(StrategySelectionRefused),

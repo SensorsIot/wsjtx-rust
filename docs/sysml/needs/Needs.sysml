@@ -237,6 +237,8 @@ package WsjtRustNeeds {
             in :>> rxFrequency = environment.shack.stations.ui.rxFrequency; }
         require WsjtRustUIRequirements::'CL-006-08' {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
+        require WsjtRustQSORequirements::'CL-010-35' {
+            in :>> qso = environment.shack.stations.qso; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }

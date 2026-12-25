@@ -27,6 +27,7 @@ mod tc_005_014_directory;
 mod tc_005_015_taking_over;
 mod tc_009_005_band_mode;
 mod tc_009_015_emergency_halt;
+mod tc_010_026_free_slot;
 mod tc_011_008_tqsl_file;
 mod tc_024_015_activity;
 mod tc_039_032_strategy;

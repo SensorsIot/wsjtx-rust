@@ -29,6 +29,10 @@ pub(super) fn refusal(item: &AnswerItem) -> Option<(&'static str, &'static str)>
             "notForStation",
             "This CQ is not for your station. Confirm to answer it anyway.",
         ),
+        AnswerItem::NoFreeSlot(_) => (
+            "noFreeSlot",
+            "No free slot to move to: Tx stays. Press Free again later or set Tx by hand.",
+        ),
         AnswerItem::StartRefused(refused) => start_refused(refused.reason),
         AnswerItem::OperatingModeRefused(refused) => (
             "operatingModeRefused",

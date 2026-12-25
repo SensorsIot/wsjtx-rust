@@ -7,8 +7,8 @@ use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
 use wsjt_rust_manualselector::{HeldStartRefused, NotForStation, WaitingStart};
 use wsjt_rust_qso::{
-    FoxCheckResult, FoxVerificationResult, Message, RepetitionCount, StartRefusal, StartRefused,
-    TxChoice,
+    FoxCheckResult, FoxVerificationResult, Message, NoFreeSlot, RepetitionCount, StartRefusal,
+    StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
@@ -919,6 +919,7 @@ choice!(RankingRefusalReason {
     IgnoreListFull
 });
 item!(NotForStation {});
+item!(NoFreeSlot {});
 item!(StartRefused { reason });
 item!(OperatingModeRefused { what_runs });
 item!(StrategySelectionRefused { what_runs });

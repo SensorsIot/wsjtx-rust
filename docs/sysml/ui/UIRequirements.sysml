@@ -1798,8 +1798,9 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
         subject waterfall : WsjtRustUI::Waterfall;
-        doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset
-             from the waterfall and from the strip, by one request each, on one frequency scale.
+        doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset,
+             from the waterfall and from the strip, and the QSO for a Tx offset in the quietest
+             free slot, from the strip alone, by one request each, on one frequency scale.
              In the waterfall a click gives receive a SetRxOffset of the frequency under the
              pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
              click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
@@ -1807,7 +1808,12 @@ package WsjtRustUIRequirements {
              it, with WSJT-X's bracket of its colour at the top over the width the signal takes by
              the OperatingMode. No act of the pointer starts a transmission.
              The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
-             +, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the Tx offset).
+             +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
+             Tx offset).
+             A press of Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and
+             transmit nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx
+             stays. Press Free again later or set Tx by hand.'; a move taken shows only in the Tx
+             offset as transmit gives it ('CL-073-01').
              An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
              wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each change gives one
              request; the fields show the offsets only as their owners give them. A typed offset
@@ -1837,10 +1843,14 @@ package WsjtRustUIRequirements {
         enum def OffsetInput {
             enum click; enum shiftClick; enum otherButtonOrKey; enum typed; enum stepped;
             enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
+            enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
+            enum freeWithNoneFree { doc /* A press of Free that the QSO answers by NoFreeSlot. */ }
         }
         in input : OffsetInput default OffsetInput::click {
             ref :> waterfall.receiveWaterfallPort.setRxOffset;
-            ref :> waterfall.txOffsetPort.setTxOffset; }
+            ref :> waterfall.txOffsetPort.setTxOffset;
+            ref :> waterfall.freeSlotMovePort.moveToFreeSlot;
+            ref :> waterfall.freeSlotMovePort.noFreeSlot; }
         in autoOn : Boolean default false { ref :> waterfall.autoOn; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> waterfall.operatingMode; }

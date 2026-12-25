@@ -43,6 +43,17 @@ pub enum StartRefusal {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltQSO;
 
+/// WsjtRustQSO::MoveToFreeSlot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MoveToFreeSlot;
+
+/// WsjtRustQSO::NoFreeSlot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NoFreeSlot {
+    /// moveToFreeSlot, the request it refuses.
+    pub move_to_free_slot: MoveToFreeSlot,
+}
+
 /// WsjtRustQSO::RepetitionCount.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RepetitionCount {
