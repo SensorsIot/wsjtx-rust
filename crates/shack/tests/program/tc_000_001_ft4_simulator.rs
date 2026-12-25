@@ -9,7 +9,7 @@ use crate::common::program::log_file;
 use crate::simulators::qso_on_the_simulators;
 
 /// The records of an ADIF text after its header: the fields of each, the names in lower case.
-fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
+pub fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
     let body = match text.to_ascii_lowercase().find("<eoh>") {
         Some(at) => &text[at + "<eoh>".len()..],
         None => text,
@@ -38,7 +38,7 @@ fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
     records
 }
 
-fn field<'a>(record: &'a [(String, String)], name: &str) -> Option<&'a str> {
+pub fn field<'a>(record: &'a [(String, String)], name: &str) -> Option<&'a str> {
     record
         .iter()
         .find(|(n, _)| n == name)
@@ -47,7 +47,7 @@ fn field<'a>(record: &'a [(String, String)], name: &str) -> Option<&'a str> {
 
 /// The ADIF mode of a record ('CL-010-04'): its submode in capitals when its mode is MFSK and it
 /// has a submode, else its mode in capitals.
-fn adif_mode(record: &[(String, String)]) -> Option<String> {
+pub fn adif_mode(record: &[(String, String)]) -> Option<String> {
     let mode = field(record, "mode")?;
     match field(record, "submode") {
         Some(submode) if mode.eq_ignore_ascii_case("MFSK") => Some(submode.to_ascii_uppercase()),
