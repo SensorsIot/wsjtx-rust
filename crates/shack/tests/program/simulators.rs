@@ -19,7 +19,9 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use wsjt_rust_qso::StartCQ;
-use wsjt_rust_radiocontroller::{ChooseBand, HamlibAnswer, HamlibExchange};
+use wsjt_rust_radiocontroller::{
+    AudioInputEvent, AudioInputSeam, ChooseBand, HamlibAnswer, HamlibExchange,
+};
 use wsjt_rust_ranking::WorkedBeforeResult;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
@@ -33,10 +35,12 @@ use wsjt_rust_ui::{
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
     first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken, HamlibEnd,
+    INPUT,
 };
 use crate::common::TestFolder;
 
-/// What the run needs, all of it on this PC, under the reservation `simulator`.
+/// What the run needs, all of it on this PC, under the reservation `simulator`. It stands in the
+/// messages for the band's address or sound that is missing and for the looks before the program starts.
 fn prepare(mode: OperatingMode) -> String {
     let band_mode = match mode {
         OperatingMode::Ft8 => "FT8",
@@ -276,13 +280,23 @@ fn the_sender_of_a_message_is_found() {
     assert_eq!(sender("CQ"), None);
 }
 
-#[track_caller]
-fn holds_within(what: &str, max: Duration, prepare: &str, holds: impl Fn() -> bool) {
+/// Whether it holds before the time is up.
+fn comes_within(max: Duration, mut holds: impl FnMut() -> bool) -> bool {
     let end = Instant::now() + max;
     while !holds() {
-        assert!(Instant::now() < end, "{what} within {max:?}; {prepare}");
+        if Instant::now() >= end {
+            return false;
+        }
         thread::sleep(Duration::from_millis(100));
     }
+    true
+}
+
+/// Waits for what the product owes: that it does not come is its fail.
+#[track_caller]
+fn holds_within(what: &str, max: Duration, holds: impl Fn() -> bool) {
+    let came = comes_within(max, holds);
+    assert!(came, "{what}: did not come within {max:?}");
 }
 
 /// How the wait for the logged QSO stands.
@@ -374,14 +388,10 @@ extern "system" {
 
 /// The test's own end of COM4, open for nobody else; a reading ends after 50 ms with nothing.
 /// It opens only where no other holds the port: before the program starts and once it has ended.
-pub fn open_com4() -> File {
+fn open_com4() -> std::io::Result<File> {
     let options = &mut OpenOptions::new();
-    let port = options
-        .read(true)
-        .write(true)
-        .share_mode(0)
-        .open(r"\\.\COM4")
-        .expect("COM4 is free while no program runs");
+    let options = options.read(true).write(true).share_mode(0);
+    let port = options.open(r"\\.\COM4")?;
     let timeouts = CommTimeouts {
         read_interval: 0,
         read_multiplier: 0,
@@ -392,21 +402,28 @@ pub fn open_com4() -> File {
     // SAFETY: the handle is open, and Windows only reads the structure during the call.
     let set = unsafe { SetCommTimeouts(port.as_raw_handle(), &timeouts) };
     assert_ne!(set, 0, "the timeouts of COM4");
-    port
+    Ok(port)
 }
 
 /// The IC-7300 simulator's own answer to a CI-V command, asked by the test at COM4: the data after
-/// the command, empty for a command taken; none where it does not answer.
-pub fn simulator_answers(port: &mut File, command: &[u8]) -> Option<Vec<u8>> {
+/// the command, empty for a command taken. It is asked `tries` times for 1 s each; a failed write
+/// or read is no answer.
+#[track_caller]
+fn answer_within(port: &mut File, command: &[u8], tries: u64) -> Option<Vec<u8>> {
     let ask = [&[0xFE, 0xFE, 0x94, 0xE0], command, &[0xFD]].concat();
-    for _ in 0..10 {
-        port.write_all(&ask).ok()?;
+    for _ in 0..tries {
+        let _ = port.write_all(&ask);
         let until = Instant::now() + Duration::from_secs(1);
         let mut frame = Vec::new();
         let mut byte = [0];
         while Instant::now() < until {
-            if port.read(&mut byte).ok()? == 0 {
-                continue;
+            match port.read(&mut byte) {
+                Ok(0) => continue,
+                Ok(_) => {}
+                Err(_) => {
+                    thread::sleep(Duration::from_millis(50));
+                    continue;
+                }
             }
             frame.push(byte[0]);
             if byte[0] != 0xFD {
@@ -416,6 +433,7 @@ pub fn simulator_answers(port: &mut File, command: &[u8]) -> Option<Vec<u8>> {
                 if body == [0xFB] {
                     return Some(Vec::new());
                 }
+                assert_ne!(body, [0xFA], "the simulator refused {command:02X?}");
                 if let Some(data) = body.strip_prefix(command) {
                     return Some(data.to_vec());
                 }
@@ -426,11 +444,55 @@ pub fn simulator_answers(port: &mut File, command: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-/// Whether the simulator transmits, by its answer to CI-V 1C 00.
-pub fn simulator_transmits(port: &mut File) -> Option<bool> {
-    match simulator_answers(port, &[0x1C, 0x00])?[..] {
-        [on] => Some(on == 1),
-        _ => None,
+/// Whether a sample of the band is not zero within STEP_MAX, heard at an input of the test's own
+/// that is closed again. The band has noise at all times, so silence is the simulator's fault.
+#[track_caller]
+fn band_heard(sound: &BandSound) -> bool {
+    let mut input = AudioInputSeam::open(&mut sound.clone(), INPUT);
+    let not_zero = |data: &[u8]| {
+        let mut samples = data.chunks_exact(4);
+        samples.any(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]) != 0.0)
+    };
+    comes_within(STEP_MAX, || {
+        assert_whole(sound);
+        let events = input.events();
+        events
+            .iter()
+            .any(|e| matches!(e, AudioInputEvent::Buffer(b) if not_zero(&b.data)))
+    })
+}
+
+/// CI-V 1C 00: whether the radio transmits.
+const TRANSMITS: [u8; 2] = [0x1C, 0x00];
+
+/// The test's own end of COM4 before the program starts, where the IC-7300 simulator answers:
+/// without it the TestRun can judge nothing.
+#[track_caller]
+pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> File {
+    let prepare = prepare(band_mode);
+    let mut port =
+        open_com4().unwrap_or_else(|e| panic!("{prepare}. COM4 is not there or not free: {e}"));
+    assert!(
+        answer_within(&mut port, &TRANSMITS, STEP_MAX.as_secs()).is_some(),
+        "{prepare}. The IC-7300 simulator did not answer at COM4 within {STEP_MAX:?}"
+    );
+    port
+}
+
+/// The simulator's answer to a CI-V command; where it gives none, the TestRun can judge nothing.
+#[track_caller]
+pub fn simulator_answers(port: &mut File, command: &[u8]) -> Vec<u8> {
+    answer_within(port, command, 10).unwrap_or_else(|| {
+        panic!("inconclusive: the IC-7300 simulator did not answer {command:02X?} at COM4")
+    })
+}
+
+/// Whether the simulator transmits, by its own answer.
+#[track_caller]
+pub fn simulator_transmits(port: &mut File) -> bool {
+    match simulator_answers(port, &TRANSMITS)[..] {
+        [on] => on == 1,
+        ref other => panic!("whether the simulator transmits: {other:02X?}"),
     }
 }
 
@@ -454,16 +516,21 @@ pub struct OnSimulators {
     /// What the present run of the shack has shown.
     pub shown: Shown,
     pub data_directory: PathBuf,
-    pub prepare: String,
     folder: Option<TestFolder>,
 }
 
 impl OnSimulators {
-    /// `band_mode` is the OperatingMode of the band simulator.
+    /// `band_mode` is the OperatingMode of the band simulator. Both simulators are looked at before
+    /// the program starts.
     #[track_caller]
     pub fn start(band_mode: OperatingMode) -> OnSimulators {
         let prepare = prepare(band_mode);
         let sound = joined(&prepare);
+        drop(ic_7300_before_the_start(band_mode));
+        assert!(
+            band_heard(&sound),
+            "{prepare}. The band gave nothing but silence for {STEP_MAX:?}"
+        );
         let folder = TestFolder::new();
         let directory = folder.join("data");
         // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW station location.
@@ -489,7 +556,6 @@ impl OnSimulators {
             sound,
             shown,
             data_directory: directory,
-            prepare,
             folder: Some(folder),
         };
         run.wait_in_service();
@@ -524,7 +590,7 @@ impl OnSimulators {
     /// Waits until this holds, while the band's sound is whole.
     #[track_caller]
     pub fn until(&self, what: &str, max: Duration, holds: impl Fn() -> bool) {
-        holds_within(what, max, &self.prepare, || {
+        holds_within(what, max, || {
             assert_whole(&self.sound);
             holds()
         });
@@ -595,8 +661,7 @@ impl OnSimulators {
             assert_ne!(
                 wait,
                 QsoWait::HaltedByLimit,
-                "no QSO logged: the repetition limit halted the sending; {}",
-                self.prepare
+                "no QSO logged: the repetition limit halted the sending"
             );
             wait != QsoWait::GoesOn
         });
@@ -721,12 +786,9 @@ impl OnSimulators {
         });
         let _ = self.program.take().expect("the program").wait();
         assert_whole(&self.sound);
-        let mut port = open_com4();
-        assert_eq!(
-            simulator_transmits(&mut port),
-            Some(false),
-            "the simulator receives"
-        );
+        let mut port = open_com4().expect("COM4 is free once the program has ended");
+        let transmits = simulator_transmits(&mut port);
+        assert!(!transmits, "the simulator still transmits");
         port
     }
 
@@ -744,7 +806,6 @@ impl OnSimulators {
             _folder: self.folder.take().expect("the folder"),
             data_directory: self.data_directory.clone(),
             call,
-            prepare: self.prepare.clone(),
         }
     }
 }
@@ -772,7 +833,6 @@ pub struct RunOnSimulators {
     _folder: TestFolder,
     pub data_directory: PathBuf,
     pub call: String,
-    pub prepare: String,
 }
 
 /// One run of the frame with a QSO. `set_mode` is the OperatingMode the operator sets at station A
