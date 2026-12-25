@@ -271,10 +271,6 @@ pub fn item_message(station: StationLetter, item: &SourcedItem) -> Json {
     ])
 }
 
-/// How long the finger of a long press stays, in the browser's own time: well above the 500 ms
-/// after which Chromium counts a touch as a long press.
-const HELD: Duration = Duration::from_millis(1500);
-
 /// The BrowserPage, started. A test that fails while it has one tells what the page shows, and the
 /// page is removed. Else a page of `open` is put back to its first state and laid idle for the next
 /// test, and one of `open_own` is removed.
@@ -822,10 +818,12 @@ impl Page {
         );
     }
 
-    /// A long press by touch in the middle of the element: the finger goes down, stays for HELD and
-    /// goes up. The browser itself asks for the menu, with a `contextmenu` of its own whose pointer is
-    /// the touch and which names no button; it does so for a touch it makes of the mouse, and for none
-    /// of `Input.dispatchTouchEvent`.
+    /// A long press by touch in the middle of the element, on text: the finger goes down, stays until
+    /// the browser counts the touch as long, and goes up. The browser tells the first by the
+    /// `selectstart` it gives while the finger is still down, so no time of the PC decides. It asks
+    /// for the menu when the finger goes up, with a `contextmenu` of its own whose pointer is the
+    /// touch and which names no button; it does so for a touch it makes of the mouse, and for none of
+    /// `Input.dispatchTouchEvent`.
     pub fn long_press(&mut self, selector: &str) {
         let (x, y) = self.centre(selector);
         let number = |n: f64| Json::Number(format!("{n}"));
@@ -839,7 +837,9 @@ impl Page {
             }
         };
         self.eval(
-            "(() => { window.wsjtRustTestHeld = null; \
+            "(() => { window.wsjtRustTestLong = false; window.wsjtRustTestHeld = null; \
+             window.addEventListener('selectstart', () => { window.wsjtRustTestLong = true; }, \
+               { capture: true, once: true }); \
              window.addEventListener('contextmenu', (e) => { window.wsjtRustTestHeld = \
                `${e.pointerType} ${e.isTrusted}`; }, { capture: true, once: true }); })()",
         );
@@ -857,7 +857,10 @@ impl Page {
                 ]),
             );
             if kind == "mousePressed" {
-                std::thread::sleep(HELD);
+                self.wait(
+                    "window.wsjtRustTestLong",
+                    "the browser counts the touch as long",
+                );
             }
         }
         self.wait(

@@ -4,7 +4,6 @@
 
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
 
 use wsjt_rust_radiocontroller::BandRefusal;
 use wsjt_rust_settings::StationLetter::{self, A, B};
@@ -23,7 +22,7 @@ use wsjt_rust_ui::{EmergencyHaltRequest, StationValueName};
 use crate::common::json::Json;
 use crate::common::mcp::{as_agent_answer, tool_result, Rpc, Version};
 use crate::common::program::{
-    settings_refused, taken, Happened, RadioSetup, Start, TestProgram, PERIOD_MS, STEP_MS,
+    settings_refused, taken, wait_answer, Happened, RadioSetup, Start, TestProgram, PERIOD_MS,
 };
 use crate::common::{web, TestFolder, T0};
 
@@ -128,17 +127,7 @@ fn agent_is_answered_by_v_alone(program: &TestProgram, act: &str, body: &str) {
     thread::spawn(move || {
         let _ = give.send(web::ask(&address, &request));
     });
-    let limit = program.clock.now() + 4 * PERIOD_MS;
-    let answer = loop {
-        match take.recv_timeout(Duration::from_millis(5)) {
-            Ok(answer) => break answer,
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                assert!(program.clock.now() < limit, "{act}: no answer came");
-                program.run(STEP_MS);
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => panic!("{act}: the request failed"),
-        }
-    };
+    let answer = wait_answer(program, &take);
     let (mut result, is_error) = tool_result(&as_agent_answer(&answer));
     assert!(!is_error, "{act}: {result:?}");
     let of_the_act = result.at(&["result"]).clone();

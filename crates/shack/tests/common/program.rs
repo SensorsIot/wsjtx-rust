@@ -3418,15 +3418,16 @@ impl TestProgram {
     }
 }
 
-/// Waits for an answer, the clock of the program going on meanwhile.
+/// Waits for an answer, the clock of the program going on meanwhile. HANGS is a hang guard, no time
+/// of the product.
 #[track_caller]
-pub fn wait_answer(program: &TestProgram, answered: &Receiver<ActAnswer>) -> ActAnswer {
-    let limit = program.clock.now() + 4 * PERIOD_MS;
+pub fn wait_answer<T>(program: &TestProgram, answered: &Receiver<T>) -> T {
+    let started = Instant::now();
     loop {
         match answered.recv_timeout(Duration::from_millis(5)) {
             Ok(answer) => return answer,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                assert!(program.clock.now() < limit, "no answer came");
+                assert!(started.elapsed() < HANGS, "no answer came");
                 program.run(STEP_MS);
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => panic!("the act was dropped"),
