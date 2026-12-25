@@ -377,39 +377,48 @@ export function buildWaterfall(place, act) {
     wasReady = ready !== false;
   }
 
-  /** The bar drawn at the pixel under the pointer. The browser's own target is not it at an edge
-   * between two pixels: a bar is drawn from the nearest whole pixel, but hit from the fraction. */
-  function barAt(event) {
-    if (!ruler.contains(event.target)) return undefined;
-    const x = Math.floor(event.clientX) + 0.5;
-    const y = Math.floor(event.clientY) + 0.5;
+  /** The bar drawn at the pixel of a place of the window. The browser's own target is not it at an
+   * edge between two pixels: a bar is drawn from the nearest whole pixel, but hit from the
+   * fraction. */
+  function barAt({ clientX, clientY }) {
+    const x = Math.floor(clientX) + 0.5;
+    const y = Math.floor(clientY) + 0.5;
     return [...slots.children].find((bar) => {
       const box = bar.getBoundingClientRect();
       return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
     });
   }
-  const clickBar = (event) => {
-    const bar = barAt(event);
+  const isOnStage = ({ clientX, clientY }) => {
+    const box = stage.getBoundingClientRect();
+    return clientX >= box.left && clientX < box.right && clientY >= box.top && clientY < box.bottom;
+  };
+  const clickBar = (event, at) => {
+    const bar = barAt(at);
     if (bar && !auto && isPlainPress(event)) act("set_tx_offset", { frequency: bar.wsjtRustLoHz });
   };
+  const clickStage = (event, clientX) => {
+    if (auto || event.target.closest(".corner")) return;
+    if (event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey) return;
+    const box = canvas.getBoundingClientRect();
+    const hz = Math.round(xToHz(clientX - box.left, box.width));
+    const frequency = Math.min(SCALE_HZ, Math.max(0, hz));
+    if (event.shiftKey) act("set_tx_offset", { frequency });
+    else act("set_rx_offset", { frequency });
+  };
+
   // The browser gives no click of the mouse when the pressed bar is redrawn before the release, so
   // the press and the release are taken themselves.
   ruler.addEventListener("pointerdown", (pressed) => {
-    if (pressed.pointerType === "touch" || !isPlainPress(pressed) || !barAt(pressed)) return;
+    if (isTouch(pressed) || !isPlainPress(pressed) || !barAt(pressed)) return;
     const view = here();
     const end = (ended) => {
       if (ended.pointerId !== pressed.pointerId) return;
       view.removeEventListener("pointerup", end);
       view.removeEventListener("pointercancel", end);
-      if (ended.type === "pointerup") clickBar(ended);
+      if (ended.type === "pointerup" && ruler.contains(ended.target)) clickBar(ended, ended);
     };
     view.addEventListener("pointerup", end);
     view.addEventListener("pointercancel", end);
-  });
-  // A tap's click comes also after a redraw. Without a listener for it here the browser gives a tap
-  // on a bar to the waterfall below, the nearest place that takes a click.
-  ruler.addEventListener("click", (event) => {
-    if (event.pointerType === "touch") clickBar(event);
   });
 
   // A click counts whole pixels; the press before it has the place of the pointer to the fraction.
@@ -417,17 +426,28 @@ export function buildWaterfall(place, act) {
   stage.addEventListener("pointerdown", (event) => {
     pressedX = event.clientX;
   });
-  const hzAt = (event) => {
-    const box = canvas.getBoundingClientRect();
-    const x = pressedX !== null && Math.abs(pressedX - event.clientX) < 1 ? pressedX : event.clientX;
-    return xToHz(x - box.left, box.width);
-  };
   stage.addEventListener("click", (event) => {
-    if (auto || event.target.closest(".corner")) return;
-    if (event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey) return;
-    const frequency = Math.min(SCALE_HZ, Math.max(0, Math.round(hzAt(event))));
-    if (event.shiftKey) act("set_tx_offset", { frequency });
-    else act("set_rx_offset", { frequency });
+    if (isTouch(event)) return;
+    const isSame = pressedX !== null && Math.abs(pressedX - event.clientX) < 1;
+    clickStage(event, isSame ? pressedX : event.clientX);
+  });
+
+  // The browser moves the click of a tap, and the target of its press, to a near element that takes
+  // a click: from the waterfall up to a bar, or from a bar down. So a tap goes by where the finger
+  // was; its click only tells that it was a tap. That click comes also after a redraw of the bars.
+  let finger = null;
+  scale.addEventListener("pointerdown", (event) => {
+    if (isTouch(event)) finger = { began: barAt(event) ? "bar" : isOnStage(event) && "stage", at: event };
+  });
+  scale.addEventListener("pointerup", (event) => {
+    if (isTouch(event) && finger) finger.at = event;
+  });
+  scale.addEventListener("click", (event) => {
+    if (!isTouch(event) || !finger) return;
+    const { began, at } = finger;
+    finger = null;
+    if (began === "bar") clickBar(event, at);
+    else if (began === "stage" && isOnStage(at)) clickStage(event, at.clientX);
   });
   stage.addEventListener("contextmenu", (event) => event.preventDefault());
   stage.addEventListener("pointermove", (event) => {
@@ -618,6 +638,8 @@ export function buildWaterfall(place, act) {
     },
   };
 }
+
+const isTouch = (event) => event.pointerType === "touch";
 
 /** Whether the first button acts with no key held. */
 const isPlainPress = (event) =>
