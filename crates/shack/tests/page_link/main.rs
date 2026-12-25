@@ -31,12 +31,8 @@ use common::values::first_display_settings;
 use common::{TestClock, TestFolder, HANGS, T0};
 use running_clock::{run_on, RunningClock};
 use wsjt_rust_radiocontroller::MeterReadings;
-<<<<<<< HEAD
 use wsjt_rust_settings::Json;
-=======
-use wsjt_rust_settings::{DisplaySettings, Json};
 use wsjt_rust_shack::socket_protocol::SILENT_MS;
->>>>>>> cda39783ad67128ae07c985cefc88f4619682156
 use wsjt_rust_ui::ShackValue;
 
 /// Runs in a page before the page's own scripts: its wait for a message, the one timer of silentMs,
@@ -74,7 +70,7 @@ pub struct LinkedPage {
     /// The link's clock. It runs on with real time, so that the shack sends its heartbeat however
     /// long a test lasts; a test may step it on top.
     pub clock: TestClock,
-    _runs: RunningClock,
+    runs: Option<RunningClock>,
 }
 
 impl LinkedPage {
@@ -104,12 +100,10 @@ impl LinkedPage {
             browser,
             folder,
             clock,
-            _runs: runs,
+            runs: Some(runs),
         }
     }
 
-<<<<<<< HEAD
-=======
     /// The clock stands from now on, and with it the heartbeat and the time in which the shack waits
     /// for an answer of the page: the shack ends no socket because the PC is slow.
     pub fn stop_clock(&mut self) {
@@ -128,7 +122,6 @@ impl LinkedPage {
         self.eval("wsjtRustTestSilence.begun()")
     }
 
->>>>>>> cda39783ad67128ae07c985cefc88f4619682156
     pub fn eval(&mut self, script: &str) -> Json {
         self.browser.eval(script)
     }
@@ -154,8 +147,8 @@ impl LinkedPage {
     }
 
     /// Waits until the relay holds back a socket opened after `keep_messages`, and the page has
-    /// worked off all it was given before that, or has gone. The heartbeat is held back too: the page
-    /// gives the socket up silentMs after the last message before.
+    /// worked off all it was given before that, or has gone. The heartbeat is held back too; the page
+    /// keeps the socket all the same until `silence_passes`.
     #[track_caller]
     pub fn opening_held(&mut self) {
         let start = Instant::now();
