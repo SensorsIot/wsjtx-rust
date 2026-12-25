@@ -1171,6 +1171,20 @@ package WsjtRustUIRequirements {
                 + "meanwhile, its row goes and the typed text with it: nothing is given, and the "
                 + "text brings no question whether to leave the page";
         }
+        @CoderChoice {
+            what = "a question of the operating strategies' editor ('CL-097-12') that is open when "
+                + "shackClosing turns true stays open: its answer that gives a request or drops "
+                + "the unsaved changes is disabled and its help says why, as for the drawer's "
+                + "controls, and its Cancel stays usable; once shackClosing is given as false, "
+                + "every answer can be used again";
+        }
+        @CoderChoice {
+            what = "after the new start the operator finishes a typed change kept over it by Enter "
+                + "in its field, or by leaving the field after he has been in it again; the "
+                + "browser's window losing the focus finishes nothing; a text with a button of its "
+                + "own (Add beside it, Save in the operating strategies' editor) is given by that "
+                + "button, as at any other time";
+        }
         @LeftOpen {
             what = "how the list of the values a log import corrected or left out is laid out, as "
                 + "long as the operator can reach every entry";
