@@ -318,7 +318,8 @@ package WsjtRustUIRequirements {
              An empty Band Activity shows 'Listening for <OperatingMode>' until ranking gives the
              first RankedList; 'No stations decoded' for a RankedList without a RankedMessage whose
              PeriodDecoded has complete true; 'No stations decoded in partial attempt' for one
-             whose PeriodDecoded has complete false.
+             whose PeriodDecoded has complete false; neither for a period that keeps its rows
+             (CL-057-03).
              Rows are as tight as the normal size of text allows; with a touch pointer a row stays
              tall enough to tap; on a narrow window a row is a compact row of two lines without
              headers. */
@@ -360,6 +361,13 @@ package WsjtRustUIRequirements {
         enum def MessageKind {
             enum standardWithGrid; enum hashedCallsign; enum aPriori; enum lowConfidence;
             enum noGrid; enum dxpedition; enum unranked; enum foxCodeShown; enum foxCodeHidden;
+            enum unresolvedHash {
+                doc /* A message to the shack's callsign from a hashed callsign receive has not
+                       resolved: its row has the colour of myCall. */
+            }
+            enum unresolvedHashWithGrid {
+                doc /* CQ <...> FN42: its row shows the distance and the azimuth to FN42. */
+            }
         }
         enum def EmptyStatus {
             enum withDecodedMessages; enum noPeriodYet; enum completeEmpty; enum partialEmpty;
@@ -383,10 +391,13 @@ package WsjtRustUIRequirements {
              below a divider with its UTC the latest period of the other parity, as ranking's
              RankedLists give them, each naming its PeriodDecoded.
              A period comes at its RankedList (CL-055-04). When a period of one parity comes, the
-             older shown period of that parity goes.
+             older shown period of that parity goes. A RankedList without a RankedMessage given
+             again for a period that has come, as after a loss of the slice audio or a new source,
+             leaves the rows the period shows.
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
              come after show, also one whose RankedMessages came before Erase. A BrowserPage
-             opened later begins with the periods shown ('CL-003-08').
+             opened later begins with the periods and the rows that a BrowserPage open all the
+             time without an Erase shows ('CL-003-08'); Erase acts on its own BrowserPage alone.
              A change of the station's band or OperatingMode begins an empty Band Activity: a
              period whose RankedMessages came before the change does not show, also when its
              RankedList comes after it. A change of the dial frequency alone, the band staying,
@@ -417,7 +428,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X keeps a running list in Band Activity; Band Activity shows the latest "
                 + "period of each parity, each in ranking's order, the rule of 'CL-057-03'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-057-004'> 'The latest even and odd periods' {
@@ -702,8 +713,10 @@ package WsjtRustUIRequirements {
              A BrowserPage opened later begins with the latest of these rows, at most
              rxFrequencyRows::atOpening ('CL-003-08').
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
-             (RowColumn), in the colour of the message's RankedMessage (rankingPort), without one
-             while ranking gives none. While the setting txMessagesToRxFrequency is on, each
+             (RowColumn), in the colour and the grey of the message's RankedMessage given last
+             (rankingPort), without them until the first has come. One given again changes the row
+             in its place and adds none, so a row has the colour and the grey its message has in
+             Band Activity. While the setting txMessagesToRxFrequency is on, each
              message transmit gives as it goes on the air (sentMessagePort) shows as one row at
              its period: its UTC, 'Tx', its Tx offset and its message, in the colour of own
              transmissions.
@@ -726,13 +739,30 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         @CaseLevel { level = 3; }
-        enum def RowSource { enum marked; enum withoutRankedMessage; enum ownTransmission; }
+        enum def RowSource {
+            enum marked;
+            enum withoutRankedMessage {
+                doc /* The message has come and its RankedMessage has not: the row has no colour. */
+            }
+            enum ownTransmission;
+            enum fromUnresolvedHash {
+                doc /* A marked message to the shack's callsign from a hashed callsign receive has
+                       not resolved: the row has the colour of myCall. */
+            }
+        }
+        enum def RankedAgain {
+            enum givenOnce;
+            enum givenAgainGrey {
+                doc /* The message's RankedMessage comes again, now grey: the same row in its place
+                       is grey, and no row is added; its run: row marked. */
+            }
+        }
         enum def HearingShown { enum heard; enum notHeard; enum doesNotReport; enum unknown; }
         enum def HeardByShown {
             enum several;
@@ -744,6 +774,10 @@ package WsjtRustUIRequirements {
             ref :> rxFrequency.rxFrequencyPort.decodedMessage;
             ref :> rxFrequency.rankingPort.rankedMessage;
             ref :> rxFrequency.sentMessagePort.sentMessage; }
+        in rankedAgain : RankedAgain default RankedAgain::givenOnce {
+            ref :> rxFrequency.rankingPort.rankedMessage; }
+        assert constraint greyOnlyOfAMarkedMessage {
+            rankedAgain == RankedAgain::givenOnce or row == RowSource::marked }
         in txMessages : TxMessages default TxMessages::on { ref :> rxFrequency.displaySettings; }
         in erased : Boolean default false { ref :> rxFrequency; }
         in doubleClick : Boolean default false {

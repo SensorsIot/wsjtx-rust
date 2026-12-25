@@ -1130,8 +1130,8 @@ package WsjtRustShack {
         }
         connection rxFrequencyRanking connect [1] ranking.rxFrequencyRankingPort
             to [1] ui.rxFrequency.rankingPort {
-            doc /* Ranking gives Rx Frequency each RankedMessage, whose colour it shows and whose
-                   station a double-click there calls. */
+            doc /* Ranking gives Rx Frequency each RankedMessage, whose colour and grey it shows and
+                   whose station a double-click there calls. */
         }
         connection ownTransmissions connect [1] transmit.sentMessagePort
             to [1] ui.rxFrequency.sentMessagePort {

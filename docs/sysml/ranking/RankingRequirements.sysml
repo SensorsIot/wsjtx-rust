@@ -581,9 +581,9 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-055-02'> 'What ranking adds to each decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* While the station is active, ranking MUST give Band Activity, for each decoded
-             message whose other station it can name, a RankedMessage, two for a DXpedition
-             message (CL-039-02), with the station's DXCCEntity, for which WorkedBeforeThing of
+        doc /* While the station is active, ranking MUST give Band Activity, for every decoded
+             message, a RankedMessage by itself, two for a DXpedition message (CL-039-02), with
+             the station's DXCCEntity, for which WorkedBeforeThing of
              the station not WorkedBefore is true against the shack log by the basis notWorked,
              the WorkedBeforeResult of its callsign and the colour of its row, when the band
              picture gives the message and again on the occasions the last rule below names
@@ -591,8 +591,11 @@ package WsjtRustRankingRequirements {
              (rxFrequencyRankingPort).
              The RankedMessage is given also for a decoded message the band picture gives while
              receive is not ready, which ranking does not keep (CL-039-02).
-             A decoded message that names no other station (CL-039-02) gets none. This
-             RankedMessage carries no rank, no kind and no contest facts. It is grey when
+             The RankedMessage of a decoded message that names no other station (CL-039-02) has
+             no dxccEntity, no flags and no callsignStanding, and is not grey; it has its
+             gridDistance and its highlight by the rules below, the highlight from the callsigns
+             its fields name, so none for a free text.
+             This RankedMessage carries no rank, no kind and no contest facts. It is grey when
              CL-039-03 leaves its CQ to others,
              judged as in the evaluation of that message alone (CL-042-04), and then has the why
              CL-039-03 gives a grey RankedMessage; every other such RankedMessage is not grey and
@@ -624,7 +627,11 @@ package WsjtRustRankingRequirements {
              its two callsigns is the shack's.
              Ranking gives a decoded message's RankedMessage once, when the band picture gives the
              message; and again for every decoded message of the latest PeriodDecoded when a worked
-             set changes (CL-010-13) and when the station's band changes. The facts
+             set changes (CL-010-13) and when the station's band changes. When the evaluation of a
+             PeriodDecoded (CL-039-02) gives a decoded message another grey than its RankedMessage
+             given last by itself, or, both grey, another why, ranking gives that RankedMessage
+             again before the RankedList, with the grey of that evaluation, the why where it is
+             grey, and every other fact as it is at that evaluation. The facts
              of an older period stay as they were given. A change of the shack's grid locator, of
              distanceInMiles or of the shack's callsign gives no RankedMessage again: the next
              decoded message uses it. */
@@ -649,7 +656,7 @@ package WsjtRustRankingRequirements {
                 + "Frequency show them: another station of the shack can log a QSO into the "
                 + "one shack log during a period ('CL-010-23').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
@@ -662,12 +669,51 @@ package WsjtRustRankingRequirements {
                        second callsign (rowColour namesShack), and neither callsign the shack's
                        (rowColour otherMessage). */
             }
-            enum filledHash; enum noOtherStation;
+            enum filledHash;
+            enum noOtherStation {
+                doc /* A message whose fields name no callsign, or one without fields: its
+                       RankedMessage comes over both ports without any of the facts. */
+            }
+            enum unresolvedHash {
+                doc /* A message to the shack's callsign from a hashed callsign not filled in: its
+                       RankedMessage comes by itself over both ports, highlight myCall, without
+                       dxccEntity, flags and callsignStanding; its run: rowColour toShack,
+                       gridInMessage false, dxccEntity unknown. */
+            }
+            enum unresolvedHashWithGrid {
+                doc /* A CQ with a grid locator from a hashed callsign not filled in: as
+                       unresolvedHash, with gridDistance and highlight cq; its run: rowColour
+                       cqNoFlag, gridInMessage true, dxccEntity unknown. */
+            }
+        }
+        enum def DXCCEntityOfStation {
+            enum known;
+            enum unknown {
+                doc /* The CountryFile gives the station no DXCCEntity; its run: rowColour
+                       cqNoFlag. */
+            }
+        }
+        enum def CallsignStanding {
+            doc /* The WorkedBeforeResult of the station's callsign. A worked callsign is worked by
+                   one record, on the station's band, with the grid locator of the message. */
+            enum notWorked;
+            enum workedOtherBandOrOperatingMode {
+                doc /* Worked in another OperatingMode; its run: rowColour cqNoFlag. */
+            }
+            enum workedThisBandAndOperatingMode {
+                doc /* Worked in the OperatingMode; its run: rowColour cqNoFlag. */
+            }
         }
         enum def FactsTrigger {
             enum decodedMessageGiven; enum setsChanged; enum bandChanged;
             enum decodedMessageWhileReceiveNotReady {
                 doc /* The band picture gives the decoded message while receive is not ready. */
+            }
+            enum evaluatedAfterCQWordsChanged {
+                doc /* A CQ whose CQ directive is one of the shack's CQ words when it comes, and is
+                       taken off them before its PeriodDecoded: the RankedMessage is given again
+                       over both ports, grey with its why, before the RankedList, which has the
+                       same grey. */
             }
         }
         enum def RowColour {
@@ -688,19 +734,15 @@ package WsjtRustRankingRequirements {
             ref :> ranking.bandPicturePort.decodedMessage; }
         in bandKnown : Boolean default true { ref :> ranking.band; }
         in gridInMessage : Boolean default true { ref :> ranking.bandPicturePort.decodedMessage; }
-        in dxccEntityKnown : Boolean default true {
-            doc /* Its run false: rowColour cqNoFlag. */
+        in dxccEntity : DXCCEntityOfStation default DXCCEntityOfStation::known {
             ref :> ranking.settingsPort.countryFileInUse; }
         in shackGrid : Boolean default true { ref :> ranking.settingsPort.gridLocator; }
         in milesOn : Boolean default false { ref :> ranking.settingsPort.displaySettings; }
         in trigger : FactsTrigger default FactsTrigger::decodedMessageGiven {
             ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.band; ref :> ranking.bandPicturePort.receiveReady; }
-        in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
-            doc /* A worked callsign is worked by one record, on the station's band, with the
-                   grid locator of the message: workedThisBandAndOperatingMode in the
-                   OperatingMode, workedOtherBandOrOperatingMode in another OperatingMode; their
-                   runs: rowColour cqNoFlag. */
+            ref :> ranking.band; ref :> ranking.bandPicturePort.receiveReady;
+            ref :> ranking.settingsPort.cqWords; ref :> ranking.bandPicturePort.periodDecoded; }
+        in callsignStanding : CallsignStanding default CallsignStanding::notWorked {
             ref :> ranking.workedBeforePort.records; }
         in rowColour : RowColour default RowColour::cqNewDXCCEntity {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.callsign; }
@@ -714,17 +756,37 @@ package WsjtRustRankingRequirements {
             otherStationForm != OtherStationForm::nonstandardCallsign or not gridInMessage
         }
         assert constraint noOtherStationNoFacts {
+            (otherStationForm != OtherStationForm::noOtherStation
+                and otherStationForm != OtherStationForm::unresolvedHash
+                and otherStationForm != OtherStationForm::unresolvedHashWithGrid)
+                or (dxccEntity == DXCCEntityOfStation::unknown
+                    and callsignStanding == CallsignStanding::notWorked)
+        }
+        assert constraint noCallsignNoColour {
             otherStationForm != OtherStationForm::noOtherStation
-                or (rowColour == RowColour::otherMessage and not gridInMessage
-                    and not dxccEntityKnown)
+                or (rowColour == RowColour::otherMessage and not gridInMessage)
+        }
+        assert constraint unresolvedHashToShack {
+            otherStationForm != OtherStationForm::unresolvedHash
+                or (rowColour == RowColour::toShack and not gridInMessage)
+        }
+        assert constraint unresolvedHashCallsCQ {
+            otherStationForm != OtherStationForm::unresolvedHashWithGrid
+                or (rowColour == RowColour::cqNoFlag and gridInMessage)
+        }
+        assert constraint onlyACQOfAStationGrey {
+            trigger != FactsTrigger::evaluatedAfterCQWordsChanged
+                or (rowColour != RowColour::toShack and rowColour != RowColour::namesShack
+                    and rowColour != RowColour::otherMessage
+                    and otherStationForm != OtherStationForm::unresolvedHashWithGrid)
         }
         assert constraint noDXCCEntityNoNewFlag {
-            dxccEntityKnown
+            dxccEntity == DXCCEntityOfStation::known
                 or (rowColour != RowColour::cqNewContinent
                     and rowColour != RowColour::cqNewDXCCEntity)
         }
         assert constraint workedCallsignNoNewFlag {
-            callsignStanding == WorkedBeforeResult::notWorked
+            callsignStanding == CallsignStanding::notWorked
                 or (rowColour != RowColour::cqNewContinent
                     and rowColour != RowColour::cqNewDXCCEntity)
         }

@@ -893,12 +893,19 @@ package WsjtRustShackRequirements {
              a reason has as its code the item's name with a small first letter
              (operatingModeRefused), and carries the item's features as an answer does.
              At the opening of its socket a BrowserPage is given every value whole, and so these
-             events, in this order: for each station the periods Band Activity shows (CL-057-03)
-             and the one whose RankedList has not come yet, of each its RankedMessages as ranking
-             last gave them and after them its RankedList; and for each station the latest rows of
+             events, in this order: for each station the periods, with their rows, that Band
+             Activity shows on a BrowserPage open all the time on which nobody pressed Erase
+             (CL-057-03), and the one whose RankedList has not come yet, of each its RankedMessages
+             as ranking last gave them by themselves ('CL-055-02') and after them its RankedList;
+             and for each station the latest rows of
              Rx Frequency, decoded messages and own transmissions, at most
              RxFrequencyRows::atOpening, oldest first, each decoded message with its
-             RankedMessage. Each of these events is given once and stands once in the value of
+             RankedMessage. A period that a change of the band or the OperatingMode has hidden is
+             not given, also when its RankedMessages or its RankedList come, or come again, after
+             the change. Where ranking gave a period's RankedList again without a RankedMessage,
+             the RankedList given at the opening has the RankedMessages and the source of the last
+             one before it that had any, and every other feature of the latest.
+             Each of these events is given once and stands once in the value of
              its name: a RankedMessage that has gone with its period does not go again with its
              row of Rx Frequency; source and messageNumber join the two. From then on the
              BrowserPage is given each change of a value and each event as it comes, an event by
@@ -910,9 +917,8 @@ package WsjtRustShackRequirements {
              shack's start, and gives this count as source with each decoded message,
              RankedMessage and RankedList. A RankedMessage carries its decoded message whole, a
              RankedList its PeriodDecoded. A RankedMessage inside a RankedList carries only
-             messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult,
-             and its decoded message whole where that names no other station, since ranking gives
-             no other RankedMessage of it ('CL-055-02'). In a StationChosen the RankedMessage is
+             messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult.
+             In a StationChosen the RankedMessage is
              written as source, messageNumber and dxpeditionAddressee. A count or an id of the
              link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
@@ -934,7 +940,7 @@ package WsjtRustShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
@@ -948,6 +954,15 @@ package WsjtRustShackRequirements {
         }
         enum def Pushed {
             enum atOpening; enum valueChange; enum eventGiven;
+            enum atOpeningAfterEmptyList {
+                doc /* The period's RankedList came again without a RankedMessage before the socket
+                       opens: the period is given with its rows. */
+            }
+            enum atOpeningAfterBandChange {
+                doc /* The period's RankedMessages came before a change of the band and its
+                       RankedList after it, both before the socket opens: the period is not
+                       given. */
+            }
         }
         enum def UIKind { enum shackUI; enum stationUI; }
         in feature : LinkFeature default LinkFeature::request { ref :> link.ui; }
