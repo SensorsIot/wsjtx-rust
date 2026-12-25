@@ -1661,9 +1661,9 @@ package WsjtRustUIRequirements {
              Each free slot of receive's freeSlotStatus is a green bar,
              freeSlotMarks::barHeightPx high, in the ruler directly above the waterfall over its
              range, always; two touching slots show a gap between their bars; the bars carry no
-             text and take no input; their green stands apart from the Rx and Tx lines and the
-             ruler in every theme. Each status redraws them; none, a status without slots and the
-             rows off remove them.
+             text; their green stands apart from the Rx and Tx lines and the ruler in every theme;
+             what a click on a bar gives, 'CL-050-01' says. Each status redraws them; none, a
+             status without slots and the rows off remove them.
              Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
              overdriven' while receive gives its levelMark low or high. While receive is not ready
              the waterfall shows 'Receive not ready · <reason in words>'. */
@@ -1760,14 +1760,26 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset,
-             from the waterfall and from the strip, and the QSO for a Tx offset in the quietest
-             free slot, from the strip alone, by one request each, on one frequency scale.
+             from the waterfall and from the strip, transmit also for the low end of a free slot,
+             from the slot's bar, and the QSO for a Tx offset in the quietest free slot, from the
+             strip alone, by one request each, on one frequency scale.
              In the waterfall a click gives receive a SetRxOffset of the frequency under the
              pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
              click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
              run over the waterfall's height without text, each at its offset as its owner gives
              it, with WSJT-X's bracket of its colour at the top over the width the signal takes by
              the OperatingMode. No act of the pointer starts a transmission.
+             A click on the bar of a free slot ('CL-006-08'), wherever on the bar, gives transmit
+             one SetTxOffset of that slot's loHz (FreeSlot) and nothing else: no SetRxOffset, no
+             MoveToFreeSlot. The slot is the one whose bar is under the pointer at the release,
+             also when a new freeSlotStatus has redrawn the bars since the press. A click on a bar
+             with any key held, Shift too, and the other button give nothing; so does a click in
+             the ruler beside the bars, the gap between two touching bars included.
+             The click on a bar, a tap too, is an act of the pointer, like the click in the
+             waterfall. A bar is no control in the sense of 'CL-010-08' and 'CL-010-16': it has no
+             Tab stop and no help; by keyboard the Tx offset is typed in the strip. While Auto is
+             off the pointer over a bar has the browser's shape for something that can be clicked
+             (the hand); while Auto is on it has not.
              The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
              +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
              Tx offset).
@@ -1780,7 +1792,8 @@ package WsjtRustUIRequirements {
              request; the fields show the offsets only as their owners give them. A typed offset
              that is not a whole number of Hz is not given; the result line says 'Frequency must
              be a whole number of Hz'.
-             While Auto is on (autoOn) the waterfall and the strip give nothing ('CL-010-16').
+             While Auto is on (autoOn) the waterfall, the bars of the free slots and the strip give
+             nothing ('CL-010-16').
              The waterfall's width carries 0 Hz at its left edge and 3000 Hz at its right; the
              pointer, the two lines and the ruler's ticks use this one scale. An offset beyond the
              scale shows in the strip only, and its line is not drawn; a decoded message beyond
@@ -1792,10 +1805,11 @@ package WsjtRustUIRequirements {
         @DiffersFromSource {
             what = "WSJT-X's Wide Graph also sets the Tx offset by a click of the other button "
                 + "and both offsets by a Ctrl-click or a double-click of the other button "
-                + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes the "
-                + "click and the Shift-click only, the rule of 'CL-050-01'.";
+                + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes "
+                + "only the click, the Shift-click and the click on the bar of a free slot, "
+                + "which WSJT-X does not have, the rule of 'CL-050-01'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-008'> 'The offsets from the pointer and the strip' {
@@ -1806,12 +1820,19 @@ package WsjtRustUIRequirements {
             enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
             enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
             enum freeWithNoneFree { doc /* A press of Free that the QSO answers by NoFreeSlot. */ }
+            enum slotClicked {
+                doc /* A click on a bar at its left end, and one at its right end; its runs: autoOn
+                       false, and autoOn true. */
+            }
+            enum touchingSlotsClicked { doc /* Two touching slots, the bar of each clicked. */ }
+            enum besideSlotClicked { doc /* A click in the ruler beside a bar. */ }
         }
         in input : OffsetInput default OffsetInput::click {
             ref :> waterfall.receiveWaterfallPort.setRxOffset;
             ref :> waterfall.txOffsetPort.setTxOffset;
             ref :> waterfall.freeSlotMovePort.moveToFreeSlot;
-            ref :> waterfall.freeSlotMovePort.noFreeSlot; }
+            ref :> waterfall.freeSlotMovePort.noFreeSlot;
+            ref :> waterfall.receiveWaterfallPort.freeSlotStatus; }
         in autoOn : Boolean default false { ref :> waterfall.autoOn; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> waterfall.operatingMode; }
