@@ -125,6 +125,8 @@ impl ShackValue {
                 StationUIShown,
                 SettingsDirectory,
                 RunDirectory,
+                SettingsQuestion,
+                QuestionDirectory,
                 DisplaySettings,
                 PskSpotsRead,
                 PskSpotsUsed,

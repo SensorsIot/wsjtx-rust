@@ -9,8 +9,6 @@
 
 mod common;
 
-use std::cell::RefCell;
-use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 
@@ -51,7 +49,7 @@ fn next_download<T>(downloads: &Receiver<T>, max_seconds: i64) -> T {
 /// the filler gave.
 fn update_most_wanted_at(address: String) -> (SettingsAnswer, MostWantedDownload) {
     let (sender, downloads) = channel();
-    let storage = Rc::new(RefCell::new(StorageState::default()));
+    let storage = StorageState::with_first_values();
     let mut bench = Bench::start_filled(Setup::default(), storage, |seams| {
         seams.most_wanted_list = Box::new(AtAddress {
             filler: HttpMostWantedList::new(sender),
@@ -70,7 +68,7 @@ fn update_most_wanted_at(address: String) -> (SettingsAnswer, MostWantedDownload
 /// the filler gave.
 fn update_country_file_at(address: String) -> (SettingsAnswer, CountryFileDownload) {
     let (sender, downloads) = channel();
-    let storage = Rc::new(RefCell::new(StorageState::default()));
+    let storage = StorageState::with_first_values();
     let mut bench = Bench::start_filled(Setup::default(), storage, |seams| {
         seams.country_file = Box::new(AtAddress {
             filler: HttpCountryFile::new(sender),

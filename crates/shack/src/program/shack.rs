@@ -19,8 +19,9 @@ use wsjt_rust_receive::DecoderPaceSeam;
 use wsjt_rust_settings::{
     AudioEndpointsReading, CountryFileDownload, CountryFileSeam, HamlibRig, KeepOutcome, KeepingId,
     MostWantedDownload, MostWantedListSeam, OperatingStrategy, OperatingSystemRandom, PcAudioSeam,
-    RadioPlace, SettingChange, SettingsAnswer, SettingsConnection, SettingsRequest, SettingsSeams,
-    SettingsValues, ShackAttribute, ShackSettings, StationLetter, StorageSeam, TimerId, TimerSeam,
+    RadioPlace, SettingChange, SettingsAnswer, SettingsConnection, SettingsQuestion,
+    SettingsRequest, SettingsSeams, SettingsValues, ShackAttribute, ShackSettings, StationLetter,
+    StorageSeam, TimerId, TimerSeam,
 };
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_ui::{
@@ -543,10 +544,17 @@ impl crate::shack::SettingsSeam for Ends {
             .is_some_and(ShackSettings::saving)
     }
 
+<<<<<<< HEAD
     fn callsign(&self) -> String {
         let settings = self.0.settings.borrow();
         let values = settings.as_ref().expect(SETTINGS_THERE).values();
         values.callsign.clone()
+=======
+    fn settings_question(&self) -> SettingsQuestion {
+        let settings = self.0.settings.borrow();
+        let settings = settings.as_ref().expect(SETTINGS_THERE);
+        settings.values().settings_question
+>>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     }
 }
 
@@ -907,6 +915,7 @@ impl ShackThreadParts {
             ShackAct::ExportLog(export) => return to_log(LogEvent::ExportLog(id, export)),
             ShackAct::LogImport(import) => return to_log(LogEvent::LogImport(id, import)),
             ShackAct::ListAudioEndpoints(list) => SettingsRequest::ListAudioEndpoints(list),
+            ShackAct::CreateSettings(create) => SettingsRequest::CreateSettings(create),
             ShackAct::SaveShack(save) => SettingsRequest::SaveShack(save),
             ShackAct::CreateEntry(create) => SettingsRequest::CreateEntry(create),
             ShackAct::UpdateEntry(update) => SettingsRequest::UpdateEntry(update),
@@ -1045,6 +1054,8 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
         UiValue::StationUIShown(values.station_ui_shown),
         UiValue::SettingsDirectory(values.settings_directory),
         UiValue::RunDirectory(values.run_directory),
+        UiValue::SettingsQuestion(values.settings_question),
+        UiValue::QuestionDirectory(values.question_directory),
         UiValue::DisplaySettings(values.display_settings),
         UiValue::PskSpotsRead(values.psk_spots_read),
         UiValue::PskSpotsUsed(values.psk_spots_used),

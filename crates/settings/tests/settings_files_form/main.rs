@@ -972,7 +972,7 @@ fn member_the_form_does_not_name_is_passed_over_in_every_object_and_gone_when_ne
 /// shack_settings.json as a first start keeps it with a change.
 fn first_start_json() -> Json {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = common::files::start_new(folder.path());
     assert_taken(&bench.save(vec![SettingChange::HoldTx(ShackSettings::HOLD_TX)]));
     read_json(folder.path(), SHACK_SETTINGS)
 }

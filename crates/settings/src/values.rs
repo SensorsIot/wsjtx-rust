@@ -340,6 +340,17 @@ pub struct RunDirectory {
     pub missing: bool,
 }
 
+/// WsjtRustSettings::SettingsQuestion ('CL-005-24').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SettingsQuestion {
+    /// none.
+    None,
+    /// open.
+    Open,
+    /// otherDirectoryNamed.
+    OtherDirectoryNamed,
+}
+
 /// WsjtRustSettings::RenamedStrategy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RenamedStrategy {

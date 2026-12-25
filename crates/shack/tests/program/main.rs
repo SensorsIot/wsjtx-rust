@@ -37,6 +37,7 @@ mod tc_009_005_band_mode;
 mod tc_009_015_emergency_halt;
 mod tc_010_026_free_slot;
 mod tc_011_008_tqsl_file;
+mod tc_022_015_levels_meanwhile;
 mod tc_024_015_activity;
 mod tc_039_032_strategy;
 mod tc_039_033_auto_off;

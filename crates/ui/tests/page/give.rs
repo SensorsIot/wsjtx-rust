@@ -13,7 +13,8 @@ use wsjt_rust_ranking::settings::Continent as RankingContinent;
 use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, Highlight, RankedList, RankedMessage};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, Continent, DisplaySettings,
-    OperatingMode, RadioChoice, RadioKind, RunDirectory, StationLetter, Theme, WaterfallRows,
+    OperatingMode, RadioChoice, RadioKind, RunDirectory, SettingsQuestion, StationLetter, Theme,
+    WaterfallRows,
 };
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
@@ -102,6 +103,8 @@ pub fn shack_base() -> Vec<ShackValue> {
         ShackValue::SliceCount(1),
         ShackValue::StationUIPlaces(Vec::new()),
         ShackValue::StationUIShown(None),
+        ShackValue::SettingsQuestion(SettingsQuestion::None),
+        ShackValue::QuestionDirectory(None),
         ShackValue::RunDirectory(RunDirectory {
             path: None,
             missing: false,

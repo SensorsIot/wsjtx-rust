@@ -8,8 +8,13 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
+<<<<<<< HEAD
     CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
     RadioChoice, RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord,
+=======
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice,
+    RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, StationLetter, StationRecord,
+>>>>>>> 4964562c29acc4cb2ec1a14553081bed1205b465
     StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
@@ -125,6 +130,10 @@ pub struct SettingsValues {
     pub settings_directory: Option<String>,
     /// runDirectory ('CL-005-01'); no request changes it.
     pub run_directory: RunDirectory,
+    /// settingsQuestion.
+    pub settings_question: SettingsQuestion,
+    /// questionDirectory; absent exactly while settingsQuestion is none.
+    pub question_directory: Option<String>,
     /// displaySettings.
     pub display_settings: DisplaySettings,
     /// pskSpotsRead.
@@ -184,6 +193,8 @@ pub struct SettingsValues {
 pub enum SettingsRequest {
     /// ListAudioEndpoints.
     ListAudioEndpoints(ListAudioEndpoints),
+    /// CreateSettings.
+    CreateSettings(CreateSettings),
     /// SaveShack.
     SaveShack(SaveShack),
     /// WantedWorked.
@@ -211,6 +222,10 @@ pub enum SettingsRequest {
 /// WsjtRustSettings::ListAudioEndpoints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ListAudioEndpoints;
+
+/// WsjtRustSettings::CreateSettings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CreateSettings;
 
 /// WsjtRustSettings::SaveShack.
 #[derive(Debug, Clone, PartialEq)]
@@ -541,4 +556,10 @@ pub enum SettingsFailure {
     DownloadFailed,
     /// invalidCountryFile.
     InvalidCountryFile,
+    /// settingsNotCreated.
+    SettingsNotCreated,
+    /// settingsFound.
+    SettingsFound,
+    /// directoryNotFound.
+    DirectoryNotFound,
 }
