@@ -244,8 +244,7 @@ pub struct SliceTwinValues {
     pub letter: StationLetter,
     /// attached.
     pub attached: bool,
-    /// sliceLive: false from when a link that does not close counts as missing until a new link is
-    /// there; a link that otherwise goes missing leaves it as it was ('CL-008-04').
+    /// sliceLive: 'CL-008-04' says when it becomes true and false.
     pub slice_live: bool,
     /// band.
     pub band: Option<String>,
