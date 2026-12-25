@@ -196,6 +196,7 @@ fn every_further_start_opens_the_page_also_while_one_is_open() {
 /// The shack that runs gives its origin while it asks for settings, before it is ever in service.
 /// The second start answers nothing for it: the question stays, and the operator can answer it.
 // Proves: TC-005-016-E
+// Factor: while the shack that runs awaits its settings
 #[test]
 fn a_second_start_opens_the_page_of_a_shack_that_awaits_its_settings_and_still_asks() {
     let folder = TestFolder::new();
