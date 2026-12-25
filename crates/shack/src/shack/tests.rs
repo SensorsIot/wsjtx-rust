@@ -21,6 +21,7 @@ struct Parts {
     link_closed: Cell<bool>,
     all_in_shutdown: Cell<bool>,
     saving: Cell<bool>,
+    asks: Cell<bool>,
     log_file_read: Cell<Option<LogFileRead>>,
     lotw_upload_done: Cell<bool>,
     session_ends: Cell<bool>,
@@ -74,6 +75,12 @@ impl StationsSeam for Fake {
 impl SettingsSeam for Fake {
     fn saving(&self) -> bool {
         self.0.saving.get()
+    }
+    fn settings_question(&self) -> SettingsQuestion {
+        match self.0.asks.get() {
+            true => SettingsQuestion::Open,
+            false => SettingsQuestion::None,
+        }
     }
 }
 
@@ -191,6 +198,41 @@ fn a_session_end_seen_in_startup_closes_in_the_call_that_leaves_startup() {
 }
 
 #[test]
+fn a_session_end_seen_in_startup_closes_a_shack_that_asks_without_service() {
+    let parts = Rc::new(Parts::default());
+    parts.session_ends.set(true);
+    parts.asks.set(true);
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    parts.log_file_read.set(Some(LogFileRead::NoLogFile));
+    assert_eq!(shack.run(), [ShackValue::ShackClosing(true)]);
+    parts.all_in_shutdown.set(true);
+    parts.link_closed.set(true);
+    parts.lotw_upload_done.set(true);
+    assert!(shack.run().is_empty(), "it was never in service");
+    assert_eq!(shack.life(), ShackLife::Ended);
+}
+
+#[test]
+fn a_shack_that_asks_halts_and_comes_into_service_once_the_settings_ask_nothing() {
+    let parts = Rc::new(Parts::default());
+    parts.asks.set(true);
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::AwaitingSettings);
+    shack.emergency_halt_request();
+    shack.halt_cause_seen(HaltCause::RadioError);
+    assert_eq!(
+        *parts.told.borrow(),
+        ["haltTransmitter", "halt OperatorAsked", "halt RadioError"]
+    );
+    parts.asks.set(false);
+    assert_eq!(shack.run(), [ShackValue::ShackInService(true)]);
+    assert_eq!(shack.life(), ShackLife::InService);
+}
+
+#[test]
 fn the_stations_start_in_startup_while_the_read_waits() {
     let parts = Rc::new(Parts::default());
     parts.slices_offered.set(2);
@@ -198,6 +240,20 @@ fn the_stations_start_in_startup_while_the_read_waits() {
     assert!(shack.run().is_empty());
     assert_eq!(shack.life(), ShackLife::Startup);
     assert_eq!(*parts.told.borrow(), ["add A", "add B"]);
+}
+
+/// The slices may be offered only after the read has ended ('CL-005-09', stationsAsSlices).
+#[test]
+fn the_stations_start_also_while_the_settings_ask() {
+    let parts = Rc::new(Parts::default());
+    parts.asks.set(true);
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    parts.slices_offered.set(1);
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::AwaitingSettings);
+    assert_eq!(*parts.told.borrow(), ["add A"]);
 }
 
 #[test]

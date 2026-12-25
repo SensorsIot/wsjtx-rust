@@ -13,7 +13,8 @@
 //! - The dataDirectory and the program's directory are folders of the test: no test reaches the
 //!   user's own.
 //! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
-//!   the downloads never answer with content.
+//!   the downloads never answer with content. Only the ReceptionReports have a way out, to a
+//!   collector of the test on the loopback, where the test gives one ('Start::reports_to').
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
 //!   step waits for the shack's threads to follow it.
 
@@ -37,7 +38,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowThreadProcessId, SendMessageW, WM_CLOSE, WM_ENDSESSION,
     WM_QUERYENDSESSION,
 };
-use wsjt_rust_bandpicture::NameResolutionSeam;
+use wsjt_rust_bandpicture::{reception_report_link, NameResolutionSeam};
 use wsjt_rust_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, RepetitionCount,
     StartCQ,
@@ -48,12 +49,12 @@ use wsjt_rust_radiocontroller::{
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
     HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
-    RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
-    SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    RadioAbility, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities, RigModel,
+    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_settings::{
-    Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
-    SettingsRefusal, SettingsRefused,
+    Activity, Contest, CreateEntry, CreateSettings, OperatingStrategy, SelectContest,
+    SettingsCollection, SettingsQuestion, SettingsRefusal, SettingsRefused,
 };
 use wsjt_rust_settings::{
     AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
@@ -80,6 +81,7 @@ use wsjt_rust_ui::{
     ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
+use super::band_sound::BandSound;
 use super::signal::{self, Signal, RATE};
 use super::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
 
@@ -481,9 +483,23 @@ impl SerialPortsSeam for OnlyPort {
 /// What each period brings on the band, at the 12000 Hz of the signals; a period without audio is
 /// still. The stations' audio is made from it at the rate of the AudioEndpoint.
 #[derive(Clone, Default)]
-pub struct Band(Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>);
+pub struct Band {
+    periods: Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>,
+    /// The first of each `Calls` is not on the band, as one the decoder has lost.
+    pub first_calls_lost: Arc<AtomicBool>,
+}
 
 impl Band {
+    /// The starts of the periods that bring audio, in order.
+    pub fn periods(&self) -> Vec<i64> {
+        lock(&self.periods).keys().copied().collect()
+    }
+
+    /// The period is still again.
+    fn take_off(&self, period_start_ms: i64) {
+        lock(&self.periods).remove(&period_start_ms);
+    }
+
     /// The signals in the period that begins at this time of day.
     pub fn put(&self, period_start_ms: i64, mode: OperatingMode, signals: &[Signal]) {
         assert_eq!(period_start_ms % PERIOD_MS, 0, "a period's start");
@@ -492,14 +508,14 @@ impl Band {
             OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
         };
         let audio = signal::period(mode, signals, period_start_ms as u64);
-        lock(&self.0).insert(period_start_ms, Arc::new(audio));
+        lock(&self.periods).insert(period_start_ms, Arc::new(audio));
     }
 
     /// The sample at this time of day, in µs.
     fn sample_at(&self, us: i64) -> f32 {
         let period = us.div_euclid(PERIOD_MS * 1000) * PERIOD_MS;
         let at = ((us - period * 1000) * RATE as i64 / 1_000_000) as usize;
-        let band = lock(&self.0);
+        let band = lock(&self.periods);
         band.get(&period)
             .and_then(|audio| audio.get(at).copied())
             .unwrap_or(0.0)
@@ -516,6 +532,66 @@ impl Band {
             samples.push(sample);
         }
         samples
+    }
+}
+
+/// Another station's calls, as on the air: the same signals again in every second period, which
+/// keeps their parity, until it is answered. The clock of a test does not wait for the decoder's
+/// own thread, so on a busy PC the decoder runs of a period may be cut short or not made
+/// ('CL-007-05'), and what was on the band in that period alone is lost.
+pub struct Calls<'a> {
+    band: &'a Band,
+    mode: OperatingMode,
+    signals: &'a [Signal],
+    periods: Vec<i64>,
+}
+
+impl<'a> Calls<'a> {
+    /// How long after the end of its period a call is taken as not heard: late enough that a call
+    /// whose decoder runs keep up with the clock is never repeated.
+    pub const UNHEARD_AFTER_MS: i64 = 10_000;
+
+    /// The first call, in the period that begins then.
+    pub fn begin(
+        band: &'a Band,
+        period_start_ms: i64,
+        mode: OperatingMode,
+        signals: &'a [Signal],
+    ) -> Self {
+        if !band.first_calls_lost.load(Ordering::SeqCst) {
+            band.put(period_start_ms, mode, signals);
+        }
+        Calls {
+            band,
+            mode,
+            signals,
+            periods: vec![period_start_ms],
+        }
+    }
+
+    /// The starts of the periods called in so far, in order.
+    pub fn periods(&self) -> &[i64] {
+        &self.periods
+    }
+
+    fn last(&self) -> i64 {
+        *self.periods.last().expect("the first call")
+    }
+
+    /// Not answered yet at this time of day: calls again, once the last call is not heard.
+    pub fn unanswered(&mut self, now_ms: i64) {
+        if now_ms >= self.last() + PERIOD_MS + Self::UNHEARD_AFTER_MS {
+            let again = self.last() + 2 * PERIOD_MS;
+            self.band.put(again, self.mode, self.signals);
+            self.periods.push(again);
+        }
+    }
+
+    /// Answered at this time of day: a repetition that has not begun is not made.
+    pub fn answered(self, now_ms: i64) {
+        if self.periods.len() > 1 && now_ms < self.last() {
+            self.band.take_off(self.last());
+        }
     }
 }
 
@@ -1021,7 +1097,8 @@ impl FlexSessionSeam for FlexStandIn {
         vec![AudioPacket {
             samples: self.band.frames(opened_ms, given, frames),
             first_frame: given,
-            arrival_time_ms: Some(now.0 as f64),
+            // When the first of its frames came, however late it is read ('AudioPacket').
+            arrival_time_ms: Some(opened_ms as f64 + given as f64 / 48.0),
             silent: false,
             discontinuity: false,
         }]
@@ -1501,11 +1578,18 @@ impl CountryFileSeam for NoDownload<CountryFileDownload> {
     }
 }
 
-struct NoNames;
+/// The names of the network: none resolves, but that of the collector of the ReceptionReports where
+/// the test gives its own address for it ('Start::reports_to').
+struct TestNames {
+    collector: Option<SocketAddr>,
+}
 
-impl NameResolutionSeam for NoNames {
+impl NameResolutionSeam for TestNames {
     fn resolve(&self, host: &str, _port: u16) -> io::Result<Vec<SocketAddr>> {
-        Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned()))
+        match self.collector {
+            Some(collector) if host == reception_report_link::COLLECTOR_HOST => Ok(vec![collector]),
+            _ => Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned())),
+        }
     }
 }
 
@@ -1714,7 +1798,9 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
 
 /// The product's settings files in the dataDirectory. A read of shackSettings has the
 /// test's listener port; where the directory holds none, or none that can be used, the settings of
-/// `first_settings`, so that no test listens on the product's own port. A keeping's end waits while the test holds it, and `ends_held` counts each end that waited so.
+/// `first_settings`, so that no test listens on the product's own port. The settings ask then all
+/// the same ('CL-005-24'), and a CreateSettings keeps those. A keeping's end waits while the test
+/// holds it, and `ends_held` counts each end that waited so.
 pub struct TestStorage {
     files: FileStorage,
     web_bind: String,
@@ -1794,6 +1880,10 @@ impl StorageSeam for TestStorage {
     fn holds_settings(&self, directory: Option<&str>) -> bool {
         self.keepings.read.fetch_add(1, Ordering::SeqCst);
         self.files.holds_settings(directory)
+    }
+
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        self.files.absolute_path(directory)
     }
 
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
@@ -1939,6 +2029,10 @@ pub struct Start {
     /// The end of the PC's session comes by the product's own window
     /// ('TestProgram::session_window'), in place of the TestSession.
     pub product_session: bool,
+    /// The test's own collector of the ReceptionReports, at an address of the loopback: the
+    /// collector's name resolves to it, and the settings put there once it is given
+    /// ('settings_there') allow the reports.
+    pub reports_to: Option<SocketAddr>,
 }
 
 impl Start {
@@ -1964,6 +2058,27 @@ impl Start {
             hold_before_listening: false,
             process_output: false,
             product_session: false,
+            reports_to: None,
+        }
+    }
+
+    /// The dataDirectory holds the settings of `first_settings`, so that the settings ask nothing
+    /// ('CL-005-24') and the shack comes into service by itself.
+    pub fn with_settings(self) -> Start {
+        self.settings_there();
+        self
+    }
+
+    /// Puts the settings of `first_settings` where the directory holds none yet. They allow the
+    /// ReceptionReports only where the test gives its own collector.
+    fn settings_there(&self) {
+        let (ends, _) = mpsc::channel();
+        let files = FileStorage::new(self.data_directory.clone(), ends);
+        if !files.holds_settings(None) {
+            // The listener's address is the test's at each read ('TestStorage').
+            let mut first = first_settings("127.0.0.1:8080".into());
+            first.reception_reports_sent = self.reports_to.is_some();
+            put_settings(&self.data_directory, first);
         }
     }
 }
@@ -2098,6 +2213,9 @@ impl TestProgram {
         let standard_output = Text::default();
         let standard_error = Text::default();
         let directory = start.data_directory.clone();
+        if let Some(collector) = start.reports_to {
+            assert!(collector.ip().is_loopback(), "a collector of the test");
+        }
         let program_directory = start.program_directory.clone();
         let file_moves = start.file_moves;
         let lock_file = start.lock_file.clone();
@@ -2182,7 +2300,9 @@ impl TestProgram {
                 flex_session: Box::new(move || Box::new(flex)),
                 audio_input: Box::new(move || Box::new(audio_in)),
                 audio_output: Box::new(move || Box::new(audio_out)),
-                name_resolution: Arc::new(NoNames),
+                name_resolution: Arc::new(TestNames {
+                    collector: start.reports_to,
+                }),
                 fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
                 udp: Box::new(|| Box::new(NoUdp)),
                 tqsl: Box::new(move || Box::new(tqsl)),
@@ -2233,12 +2353,26 @@ impl TestProgram {
         }
     }
 
-    /// Starts the program, names the radio and waits until every station it offers is active.
+    /// Starts the program over settings, those of `first_settings` where there are none, names the
+    /// radio and waits until every station it offers is active.
     pub fn start_active(start: &Start) -> TestProgram {
+        start.settings_there();
         let program = Self::start(start);
         program.wait_in_service();
         program.name_radio();
         program.wait_stations_active();
+        program
+    }
+
+    /// Starts the program over a directory without settings, whose question the operator answers
+    /// with new ones, and waits until it is in service.
+    #[track_caller]
+    pub fn start_new(start: &Start) -> TestProgram {
+        let program = Self::start(start);
+        program.wait_asking();
+        let answer = program.create_settings();
+        assert!(taken(&answer), "the settings created: {answer:?}");
+        program.wait_in_service();
         program
     }
 
@@ -2313,6 +2447,28 @@ impl TestProgram {
             assert!(self.clock.now() < limit, "{what} did not come");
             self.run(STEP_MS);
         }
+    }
+
+    /// Another station gives these signals from the next period on ('Calls'), and the clock goes on
+    /// until `holds`, which is given the starts of the periods called in so far.
+    #[track_caller]
+    pub fn called_until(
+        &self,
+        what: &str,
+        mode: OperatingMode,
+        signals: &[Signal],
+        mut holds: impl FnMut(&Self, &[i64]) -> bool,
+    ) {
+        let next = self.period_start() + PERIOD_MS;
+        let mut calls = Calls::begin(&self.band, next, mode, signals);
+        self.run_until(what, |p| {
+            let answered = holds(p, calls.periods());
+            if !answered {
+                calls.unanswered(p.clock.now());
+            }
+            answered
+        });
+        calls.answered(self.clock.now());
     }
 
     /// The start of the period the clock stands in.
@@ -2567,8 +2723,13 @@ impl TestProgram {
     /// Names this radio with as many slices as it has stations.
     ///
     /// A sliceCount is judged against the slices of the radio the radio controller gives now
-    /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's.
+    /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's. Like
+    /// the operator, it names them only once the ShackUI shows slicesOffered ('CL-010-31'); the
+    /// radio list has the FlexRadio models before that.
     pub fn name_radio_as(&self, radio: RadioSetup) {
+        self.run_until("the slices offered shown", |p| {
+            p.shack_value(ShackValueName::SlicesOffered).is_some()
+        });
         let slices = match radio {
             RadioSetup::Cat => 1,
             RadioSetup::Flex(n) => n,
@@ -2603,12 +2764,44 @@ impl TestProgram {
         }
     }
 
-    /// Waits until the shack is in service; fails at once where its start was refused.
+    /// Waits until the shack awaits its settings, and gives the directory it asks for.
+    #[track_caller]
+    pub fn wait_asking(&self) -> String {
+        self.run_until("the shack awaiting its settings", |p| {
+            p.life() == ShackLife::AwaitingSettings
+        });
+        assert_eq!(self.settings_question(), Some(SettingsQuestion::Open));
+        match self.shack_value(ShackValueName::QuestionDirectory) {
+            Some(ShackValue::QuestionDirectory(Some(directory))) => directory,
+            other => panic!("questionDirectory given: {other:?}"),
+        }
+    }
+
+    /// What the settings ask, as the ShackUI has it.
+    pub fn settings_question(&self) -> Option<SettingsQuestion> {
+        match self.shack_value(ShackValueName::SettingsQuestion) {
+            Some(ShackValue::SettingsQuestion(question)) => Some(question),
+            _ => None,
+        }
+    }
+
+    /// The operator's word for new settings ('CL-005-24').
+    pub fn create_settings(&self) -> ActAnswer {
+        self.shack_act(ShackAct::CreateSettings(CreateSettings))
+    }
+
+    /// Waits until the shack is in service; fails at once where its start was refused or asks for
+    /// settings.
     #[track_caller]
     pub fn wait_in_service(&self) {
         let program = self.program();
-        self.run_until("the shack in service", |_| {
+        self.run_until("the shack in service", |p| {
             let life = program.life();
+            assert!(
+                life != ShackLife::AwaitingSettings
+                    || p.settings_question() == Some(SettingsQuestion::None),
+                "the shack waits for the answer to its question for settings"
+            );
             assert!(
                 life != ShackLife::Ended,
                 "the shack ended before it was in service, its start refused: {:?}",
@@ -2626,12 +2819,22 @@ impl TestProgram {
     /// Waits until the stations of this radio are there, as many as it offers slices, and those
     /// of the slice count `name_radio_as` gives are active and no other ('CL-005-09').
     pub fn wait_stations_active_of(&self, radio: RadioSetup) {
+        self.wait_stations_live_of(radio);
+        self.wait_tx_levels_kept();
+    }
+
+    /// The same in a run whose settings asked at its start: a level the transmitter twin took
+    /// meanwhile is kept only with its next change of one ('CL-005-24'), so none is waited for.
+    pub fn wait_stations_active_after_asking(&self) {
+        self.wait_stations_live_of(self.radio);
+    }
+
+    fn wait_stations_live_of(&self, radio: RadioSetup) {
         let (offered, count) = match radio {
             RadioSetup::Cat => (1, 1),
             RadioSetup::Flex(n) => (flex_model(n).1, n),
         };
         self.wait_stations_live(offered, count);
-        self.wait_tx_levels_kept();
     }
 
     /// Waits until the transmitter twin's txLevels are kept: a band without an entry takes
@@ -2772,19 +2975,30 @@ impl TestProgram {
     /// send.
     pub fn qso_started(&self, letter: StationLetter) {
         self.calls_cq_on_air(letter);
-        let reply_period = self.period_start() + PERIOD_MS;
         let reply = format!("{CALLSIGN} {OTHER} {OTHER_GRID}");
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        self.band.put(
-            reply_period,
-            mode,
-            &[signal::signal(&reply, 1200.0).snr(-5.0)],
-        );
+        let reply = [signal::signal(&reply, 1200.0).snr(-5.0)];
         let ours = format!("{OTHER} {CALLSIGN}");
-        self.run_until("the QSO started", |p| {
+        self.called_until("the QSO started", mode, &reply, |p, _| {
             p.message_to_send(letter)
                 .is_some_and(|m| m.starts_with(&ours))
         });
+    }
+
+    /// The clock goes on until a message that `is_it` is on the air. A reply decoded late finds
+    /// the station's message before it on the air again: that one is not awaited.
+    #[track_caller]
+    pub fn on_air_with(&self, letter: StationLetter, what: &str, is_it: impl Fn(&str) -> bool) {
+        self.run_until(what, |p| {
+            p.on_air(letter) && p.sent(letter).last().is_some_and(|m| is_it(m))
+        });
+    }
+
+    /// The clock goes on until our report to OTHER is on the air, in a QSO of `qso_started`.
+    #[track_caller]
+    pub fn report_on_air(&self, letter: StationLetter) {
+        let ours = format!("{OTHER} {CALLSIGN}");
+        self.on_air_with(letter, "our report on the air", |m| m.starts_with(&ours));
     }
 
     /// A QSO with OTHER from our CQ to its end.
@@ -2797,40 +3011,63 @@ impl TestProgram {
     /// OTHER gives its 73, and the QSO is logged.
     pub fn qso_goes_to_its_end(&self, letter: StationLetter) {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        self.run_until("our report on the air", |p| p.on_air(letter));
-        let at = self.period_start() + PERIOD_MS;
+        self.report_on_air(letter);
         let report = format!("{CALLSIGN} {OTHER} R-10");
-        self.band
-            .put(at, mode, &[signal::signal(&report, 1200.0).snr(-5.0)]);
+        let report = [signal::signal(&report, 1200.0).snr(-5.0)];
         // Tx4: RRR in a new FT8 QSO, RR73 in FT4 ('CL-010-12').
-        self.run_until("our Tx4", |p| {
-            p.message_to_send(letter)
-                .is_some_and(|m| m.ends_with(" RRR") || m.ends_with(" RR73"))
+        let is_tx4 = |m: &str| m.ends_with(" RRR") || m.ends_with(" RR73");
+        self.called_until("our Tx4", mode, &report, |p, _| {
+            p.message_to_send(letter).is_some_and(|m| is_tx4(&m))
         });
-        self.run_until("our Tx4 on the air", |p| p.on_air(letter));
-        let at = self.period_start() + PERIOD_MS;
+        self.on_air_with(letter, "our Tx4 on the air", is_tx4);
         let end = format!("{CALLSIGN} {OTHER} 73");
-        self.band
-            .put(at, mode, &[signal::signal(&end, 1200.0).snr(-5.0)]);
-        self.run_until("the QSO ended", |p| {
+        let end = [signal::signal(&end, 1200.0).snr(-5.0)];
+        self.called_until("the QSO ended", mode, &end, |p, _| {
             p.message_to_send(letter).is_none() && !p.on_air(letter)
         });
+    }
+
+    /// The station works the other station of a QSO it has started, until that QSO is logged: each
+    /// step names how our message begins after the two callsigns, and what the other station says
+    /// once that message is on the air ('Calls').
+    #[track_caller]
+    pub fn worked_by_steps(&self, letter: StationLetter, other: &str, steps: &[(&str, &str)]) {
+        let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
+        let before = self.logged_calls(letter).len();
+        for (at, (ours, his)) in steps.iter().enumerate() {
+            let ours = format!("{other} {CALLSIGN} {ours}");
+            self.on_air_with(letter, &format!("{ours} on the air"), |m| {
+                m.starts_with(&ours)
+            });
+            let his = [signal::signal(&format!("{CALLSIGN} {other} {his}"), 1200.0).snr(-5.0)];
+            let what = format!("the answer to {}", his[0].text);
+            match steps.get(at + 1) {
+                Some((next, _)) => {
+                    let next = format!("{other} {CALLSIGN} {next}");
+                    self.called_until(&what, mode, &his, |p, _| {
+                        p.message_to_send(letter)
+                            .is_some_and(|m| m.starts_with(&next))
+                    });
+                }
+                None => self.called_until("the QSO logged", mode, &his, |p, _| {
+                    p.logged_calls(letter).len() > before
+                }),
+            }
+        }
     }
 
     pub fn halt_qso(&self, letter: StationLetter) -> ActAnswer {
         self.station_act(letter, StationAct::HaltQso(HaltQSO))
     }
 
-    /// OTHER calls CQ in the next period, and the clock goes on until the station ranks it; the
-    /// RankedMessage as an act names it.
+    /// OTHER calls CQ from the next period on, and the clock goes on until the station ranks it;
+    /// the RankedMessage as an act names it.
     pub fn hears_cq(&self, letter: StationLetter) -> RankedMessageRef {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        let at = self.period_start() + PERIOD_MS;
         let cq = format!("CQ {OTHER} {OTHER_GRID}");
-        self.band
-            .put(at, mode, &[signal::signal(&cq, 1200.0).snr(-5.0)]);
+        let signals = [signal::signal(&cq, 1200.0).snr(-5.0)];
         let mut found = None;
-        self.run_until("OTHER's CQ ranked", |p| {
+        self.called_until("OTHER's CQ ranked", mode, &signals, |p, _| {
             found = p.ranked(letter, &cq);
             found.is_some()
         });
@@ -2862,6 +3099,27 @@ impl TestProgram {
             matches!(&**change, UiChange::StationItem(at, sourced)
                 if *at == letter && matches!(sourced.item, StationItem::QsoKept(_)))
         })
+    }
+
+    /// The callsigns of the station's QSOs logged, one for each QsoKept, in order.
+    pub fn logged_calls(&self, letter: StationLetter) -> Vec<String> {
+        let shown = self.seen();
+        let kept = shown.iter().filter_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::QsoKept(kept) => Some(kept.qso.call.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        kept.collect()
+    }
+
+    /// What the ShackUI shows as radioNotReady.
+    pub fn radio_not_ready(&self) -> Vec<RadioNotReady> {
+        match self.shack_value(ShackValueName::RadioNotReady) {
+            Some(ShackValue::RadioNotReady(reasons)) => reasons,
+            other => panic!("radioNotReady given: {other:?}"),
+        }
     }
 
     /// The station's Tune is switched on or off.
@@ -3196,19 +3454,27 @@ pub struct OnThePc {
     pub pc_session_ends: Arc<AtomicBool>,
 }
 
-/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
-/// `hamlib` and written down, and the list of serial ports that holds COM4 alone. Nothing reaches
-/// the network, and the settings are the product's files in the dataDirectory, which the test
-/// fills before; the program's directory is an empty folder beside it.
+/// The seams of `on_the_pc_at` at COM4, with the band simulator's `sound` in place of the PC's
+/// audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
 pub fn on_the_pc(
+    sound: &BandSound,
     data_directory: PathBuf,
     lock_file: PathBuf,
     hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
 ) -> OnThePc {
-    on_the_pc_at(COM4, data_directory, lock_file, hamlib)
+    let mut on = on_the_pc_at(COM4, data_directory, lock_file, hamlib);
+    let (input, output) = (sound.clone(), sound.clone());
+    on.seams.pc_audio = Box::new(|answers| Box::new(PcAudio(answers)));
+    on.seams.audio_input = Box::new(move || Box::new(input));
+    on.seams.audio_output = Box::new(move || Box::new(output));
+    on
 }
 
-/// `on_the_pc` with the list of serial ports holding `port` alone, the one port Hamlib may open.
+/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
+/// `hamlib` and written down, and the list of serial ports that holds `port` alone, the one port
+/// Hamlib may open. Nothing reaches the network, and the settings are the product's files in the
+/// dataDirectory, which the test fills before; the program's directory is an empty folder beside
+/// it.
 pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,
@@ -3266,7 +3532,7 @@ pub fn on_the_pc_at(
         }),
         audio_input: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
         audio_output: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
-        name_resolution: Arc::new(NoNames),
+        name_resolution: Arc::new(TestNames { collector: None }),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
         udp: Box::new(|| Box::new(NoUdp)),
         tqsl: Box::new(move || Box::new(tqsl)),
