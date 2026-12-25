@@ -383,7 +383,7 @@ fn press_and_release(page: &mut Page, from: Spot, to: Spot) {
     page.release_at(to.0, to.1, "left", 0);
 }
 
-/// A new freeSlotStatus has redrawn the bars: this bar is there. It takes no longer than it must,
+/// A new freeSlotStatus has redrawn the bars: this bar is there. It takes only as long as it must,
 /// as a finger may be down.
 fn redraw(page: &mut Page, slots: &[(i64, i64)], shown: (i64, i64)) {
     page.station(A, vec![free_slots(slots)]);
