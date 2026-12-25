@@ -23,8 +23,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{thread, time::Duration};
 
 use common::broker::{
-    ask_simulator, inconclusive, start_simulator, tls_front_of, topic_and_payload,
-    wait_for_simulators_stop, TestRoots, Witness, TESTER_HANGS,
+    ask_simulator, inconclusive, tls_front_of, topic_and_payload, wait_for_simulators_stop,
+    TestRoots, Witness, TESTER_HANGS,
 };
 use common::*;
 use wsjt_rust_bandpicture::feed_session::BROKER_HOST;
@@ -81,7 +81,7 @@ fn reports(witness: &Witness) -> Vec<Option<i32>> {
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
     let simulator: SocketAddr = SIMULATOR.parse().expect("an address");
-    start_simulator(simulator);
+    ask_simulator("pskr_start");
     let witness = Witness::subscribe(simulator, "wsjt-rust-session-witness", ASKED_SPOT);
     let front = tls_front_of(simulator);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("now");

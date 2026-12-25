@@ -60,7 +60,11 @@ TICK = 0.1               # how long a wait holds up Ctrl-C
 
 
 class Refused(Exception):
-    """A call the server refused or did not answer."""
+    """A call the server refused."""
+
+
+class Unanswered(Refused):
+    """A call without an answer: the server hangs or has ended."""
 
 
 def say(text, error=False):
@@ -114,7 +118,7 @@ class Server:
             self.child.stdin.write(json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n")
             self.child.stdin.flush()
         except (OSError, ValueError) as e:
-            raise Refused(f"the simulator's server has ended: {e}") from e
+            raise Unanswered(f"the simulator's server has ended: {e}") from e
 
     def request(self, method, params, seconds):
         self.asked += 1
@@ -127,13 +131,13 @@ class Server:
                 continue
             if message is None:
                 self.said.put(None)       # for the next request too
-                raise Refused("the simulator's server has ended")
+                raise Unanswered("the simulator's server has ended")
             if message.get("id") != self.asked or "method" in message:
                 continue         # a notification, or the answer to a request given up
             if "error" in message:
                 raise Refused(str(message["error"]))
             return message.get("result") or {}
-        raise Refused(f"no answer to {method} within {seconds} s")
+        raise Unanswered(f"no answer to {method} within {seconds} s")
 
     def initialize(self):
         self.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -144,7 +148,7 @@ class Server:
         try:
             result = self.request("tools/call", {"name": tool, "arguments": values}, CALL_SECONDS)
         except Refused as e:
-            raise Refused(f"{tool}: {e}") from e
+            raise type(e)(f"{tool}: {e}") from e
         if result.get("isError"):
             texts = [str(c.get("text")) for c in result.get("content") or [] if isinstance(c, dict)]
             raise Refused(f"{tool}: {' '.join(texts) or 'refused without a reason'}")
@@ -211,7 +215,13 @@ class Simulator:
 
     def stop(self):
         try:
-            self.server.call("pskr_stop")
+            if self.server is not None:
+                self.server.call("pskr_stop")
+        except Unanswered as e:
+            # Its broker can wait for ever for a connection to end. The next start has a new server.
+            say(f"{e}; its server is ended", error=True)
+            self.server.end()
+            self.server = None
         except Refused as e:
             say(f"refused: {e}", error=True)
             return
@@ -237,9 +247,8 @@ class Simulator:
 
     def end(self):
         """End the server; why the port is not closed then, else None."""
-        if self.server is None:
-            return None
-        self.server.end()
+        if self.server is not None:
+            self.server.end()
         if self.ours and not within(PORT_SECONDS, lambda: not is_open(self.host, self.port)):
             return f"port {self.port} is still open after the simulator's end"
         return None

@@ -251,7 +251,7 @@ fn reader_gives_the_hand_made_report_and_refuses_anything_else() {
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     let simulator: SocketAddr = "127.0.0.1:1883".parse().expect("an address");
-    start_simulator(simulator);
+    ask_simulator("pskr_start");
     let filter = "pskr/filter/v2/+/+/HB9BLA/+/#";
     let witness = Witness::subscribe(simulator, "wsjt-rust-front-witness", filter);
     let front = tls_front_of(simulator);

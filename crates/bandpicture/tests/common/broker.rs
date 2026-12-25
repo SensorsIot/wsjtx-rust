@@ -854,13 +854,13 @@ pub fn ask_simulator(step: &str) {
     let _ = std::io::stderr().write_all(format!("TESTER: {step}\n").as_bytes());
 }
 
-fn takes_connections(simulator: SocketAddr) -> bool {
-    TcpStream::connect_timeout(&simulator, Duration::from_secs(1)).is_ok()
-}
-
-fn simulator_until(simulator: SocketAddr, open: bool, step: &str) {
+/// What `get` gives once it gives something; the run is INCONCLUSIVE when `step` is not done by then.
+fn once_done<T>(step: &str, mut get: impl FnMut() -> Option<T>) -> T {
     let begun = Instant::now();
-    while takes_connections(simulator) != open {
+    loop {
+        if let Some(got) = get() {
+            return got;
+        }
         if begun.elapsed() >= TESTER_HANGS {
             inconclusive(&format!(
                 "the simulator did not do {step} within {TESTER_HANGS:?}"
@@ -870,16 +870,11 @@ fn simulator_until(simulator: SocketAddr, open: bool, step: &str) {
     }
 }
 
-/// Asks for a running simulator, which a test before may have stopped, and waits for it.
-pub fn start_simulator(simulator: SocketAddr) {
-    ask_simulator("pskr_start");
-    simulator_until(simulator, true, "pskr_start");
-}
-
-/// Waits until the simulator asked to stop takes no connection, so that the next test does not
-/// reach it while it ends.
+/// Waits until the port of the simulator asked to stop is free, so that the next test does not
+/// reach it while it ends. It opens no connection to look: the simulator keeps one that says
+/// nothing, and its stop waits for it.
 pub fn wait_for_simulators_stop(simulator: SocketAddr) {
-    simulator_until(simulator, false, "pskr_stop");
+    once_done("pskr_stop", || TcpListener::bind(simulator).ok());
 }
 
 /// The exit code the gate reads as INCONCLUSIVE.
@@ -908,10 +903,12 @@ pub struct Witness {
 }
 
 impl Witness {
-    /// Connects as `client_id` without keep-alive, subscribes to `filter` at QoS 0 and returns
-    /// once the simulator has granted it.
+    /// Connects as `client_id` without keep-alive, as soon as the simulator takes a connection,
+    /// subscribes to `filter` at QoS 0 and returns once the simulator has granted it.
     pub fn subscribe(simulator: SocketAddr, client_id: &str, filter: &str) -> Self {
-        let mut stream = TcpStream::connect(simulator).expect("the simulator answers");
+        let mut stream = once_done("pskr_start", || {
+            TcpStream::connect_timeout(&simulator, Duration::from_secs(1)).ok()
+        });
         stream.set_read_timeout(Some(HANGS)).expect("a timeout");
         let mut connect = string("MQTT");
         connect.extend_from_slice(&[4, 2, 0, 0]);
