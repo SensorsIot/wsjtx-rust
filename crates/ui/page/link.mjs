@@ -422,7 +422,7 @@ async function answerOf(response) {
     features,
     code: code ?? `http${response.status}`,
     field,
-    message: message ?? `The shack refused the request (${response.status}). Load the page again.`,
+    message: message ?? `The server refused the request (${response.status}). Load the page again.`,
   };
 }
 

@@ -26,6 +26,7 @@ import { AUTO_HOLDS, buildWaterfall } from "./waterfall.mjs";
 import {
   ERROR_ENTRIES,
   filled,
+  HOUND_LIMIT_TEXT,
   megahertz,
   MESSAGE_LINES,
   REPETITION_LIMIT_TEXT,
@@ -88,9 +89,15 @@ const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
  * @param {(name: string, features: object) => Promise<object>} act
  * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
  * @returns {{show(shown: import("./link.mjs").Shown, shack: import("./link.mjs").Shown,
+<<<<<<< HEAD
  *   names: string[]): void, tick(): void, stale(stale: boolean): void}} tick shows the seconds that
  *   have passed since the last value ('CL-010-16') */
 export function buildStationUI(place, letter, act, now) {
+=======
+ *   names: string[]): void, say(text: string): void, stale(stale: boolean): void}} say shows a text
+ *   in the result line */
+export function buildStationUI(place, letter, act) {
+>>>>>>> cda39783ad67128ae07c985cefc88f4619682156
   const document = place.ownerDocument;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
   const asking = buildAsking(document, act);
@@ -108,8 +115,6 @@ export function buildStationUI(place, letter, act, now) {
    * socket's opening has given the history. */
   let highestAlert = null;
   let isOpening = true;
-  /** Whether this page gave a ChooseBand whose refusal it has not shown. */
-  let isBandAsked = false;
   const logged = [];
 
   const value = (name) => shown?.values.get(name);
@@ -175,12 +180,13 @@ export function buildStationUI(place, letter, act, now) {
     "Band",
     "Chooses the band of this station's slice, or one working frequency of it; the radio moves there.",
   );
-  bandSelect.addEventListener("change", () => {
+  bandSelect.addEventListener("change", async () => {
     const chosen = bandEntries().find((entry) => entry.text === bandSelect.value);
     showBand();
     if (!chosen) return;
-    isBandAsked = true;
-    give("choose_band", chosen.request);
+    const answer = await give("choose_band", chosen.request);
+    // What became of it stands in bandRefusal alone, also when that does not change ('CL-010-16').
+    if (answer.taken) asking.follow(bandRefusalText);
   });
   const modeSelect = select(
     { "data-act": "set_operating_mode" },
@@ -635,6 +641,11 @@ export function buildStationUI(place, letter, act, now) {
     });
   }
 
+  function bandRefusalText() {
+    const refusal = value("band_refusal");
+    return refusal ? words("band_refusal", refusal) : "";
+  }
+
   function showBand() {
     const entries = bandEntries();
     const choices = entries.map(({ offer, text }) => ({
@@ -780,19 +791,23 @@ export function buildStationUI(place, letter, act, now) {
   }
 
   function showLines() {
-    // The values of one event can come one after the other: the limit goes before the message, and
+    // The values of one event can come one after the other: a limit goes before the message, and
     // the busy line needs both callsigns.
     const count = value("repetition_count");
     let message = value("message_to_send") ?? "";
     if (value("repetition_limit_reached") === true) message = REPETITION_LIMIT_TEXT;
+    else if (value("hound_limit_reached") === true) message = HOUND_LIMIT_TEXT;
     else if (message && count) message += ` · ${count.transmissions} of ${count.limit}`;
     setText(messageLine, message);
     const other = value("other_callsign");
     const busyWith = value("busy_with");
     setText(busyLine, other && busyWith ? `${other} works ${busyWith}` : "");
     const waiting = value("waiting_start");
+    const refused = value("held_start_refused");
+    const startText = ({ other_callsign: callsign }) => (callsign ? `call ${callsign}` : "CQ");
     let after = "";
-    if (waiting) after = waiting.other_callsign ? `After this QSO: call ${waiting.other_callsign}` : "After this QSO: CQ";
+    if (waiting) after = `After this QSO: ${startText(waiting)}`;
+    else if (refused) after = `Not started: ${startText(refused)} · ${words("held_start_refused", refused.reason)}`;
     setText(afterLine, after);
     setText(loggedLine, logged.map((one) => `✓ Logged ${one.call}`).join(" · "));
   }
@@ -931,10 +946,7 @@ export function buildStationUI(place, letter, act, now) {
     setDisabled(haltQso, null);
     for (const overlay of [ignored, alerts, settingsDrawer, helpDrawer]) if (overlay?.isOpen()) overlay.show();
     if (names.includes("operator_alert_history")) announce();
-    if (names.includes("band_refusal") && isBandAsked && value("band_refusal")) {
-      isBandAsked = false;
-      asking.say(words("band_refusal", value("band_refusal")));
-    }
+    asking.showFollowed();
   }
 
   // --- What holds the UI tells it ----------------------------------------------------------------
@@ -970,13 +982,20 @@ export function buildStationUI(place, letter, act, now) {
       shack = nextShack;
       showAll(names);
     },
+<<<<<<< HEAD
     tick() {
       if (shown) showTune();
     },
+=======
+    say: asking.say,
+>>>>>>> cda39783ad67128ae07c985cefc88f4619682156
     stale(stale) {
       link.isStale = stale;
       setMark(ui, "data-stale", stale);
-      if (!stale) isOpening = true;
+      if (!stale) {
+        isOpening = true;
+        asking.endFollowed();
+      }
       showProblems();
     },
   };

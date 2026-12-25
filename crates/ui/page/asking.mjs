@@ -5,20 +5,39 @@ import { ask, button, make, openOverlay, setMark, setRows, setText } from "./dom
 import { ERROR_ENTRIES, words } from "./words.mjs";
 
 /** What shows where a refusal would, when the link fails before the answer comes ('CL-073-01'). */
-export const NO_ANSWER = "No answer from the shack";
+export const NO_ANSWER = "No answer from the server";
 
 /** Builds the result line and the way every request of a UI takes ('CL-010-16', 'CL-073-01').
  * @param {Document} document
  * @param {(name: string, features: object) => Promise<object>} act
- * @returns {{line: HTMLElement, say(text: string): void,
+ * @returns {{line: HTMLElement, say(text: string): void, follow(textNow: () => string): void,
+ *   showFollowed(): void, endFollowed(): void,
  *   give(name: string, features: object, refused?: (text: string, answer: object) => void):
- *   Promise<object>}} give never rejects; `refused` shows a refusal elsewhere than in the line */
+ *   Promise<object>}} give never rejects; `refused` shows a refusal elsewhere than in the line.
+ *   After follow the line shows what textNow gives, anew at each showFollowed, until the next
+ *   request or say; endFollowed empties it of that and leaves any other text */
 export function buildAsking(document, act) {
   const line = make(document, "output", { class: "result", "data-text": "result" });
-  const say = (text) => setText(line, text);
+  /** Gives the text of a value the line follows; null while it follows none. */
+  let followed = null;
+  const say = (text) => {
+    followed = null;
+    setText(line, text);
+  };
+  const showFollowed = () => {
+    if (followed) setText(line, followed());
+  };
   return {
     line,
     say,
+    follow(textNow) {
+      followed = textNow;
+      showFollowed();
+    },
+    showFollowed,
+    endFollowed() {
+      if (followed) say("");
+    },
     async give(name, features, refused = say) {
       say("");
       let answer;

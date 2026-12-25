@@ -1,6 +1,7 @@
 //! TC-003-001: every flow of the UIs carried, and every refusal of a request ('CL-003-08',
 //! 'CL-003-12').
 
+use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, StartRefusal, StartRefused};
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Contest, CreateEntry, DeleteEntry,
@@ -227,6 +228,82 @@ fn a_refused_entry_of_the_wanted_list_carries_its_code_to_the_station_ui() {
     }
 }
 
+/// Its code is its reason, each with a message of its own.
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_start_refused_carries_its_reason_as_code_and_a_message_of_its_own() {
+    let link = TestLink::start();
+    let rows = [
+        (StartRefusal::SliceNotLive, "sliceNotLive"),
+        (
+            StartRefusal::CallsignOrGridUnusable,
+            "callsignOrGridUnusable",
+        ),
+        (StartRefusal::HoundCallsNoCq, "houndCallsNoCQ"),
+        (StartRefusal::StationNotCallable, "stationNotCallable"),
+        (StartRefusal::NoQsoExchange, "noQSOExchange"),
+        (StartRefusal::ContestSerialTooHigh, "contestSerialTooHigh"),
+        (StartRefusal::CallsignsNotSendable, "callsignsNotSendable"),
+    ];
+    let mut messages = Vec::new();
+    for (reason, code) in rows {
+        let refused = AnswerItem::StartRefused(StartRefused { reason });
+        link.uis.answer_next(ActAnswer::Item(Box::new(refused)));
+        let answer = link.post("/stations/A/start_cq", r#"{"v":1}"#);
+        assert_refused(&answer, 409, code, None);
+        messages.push(message_of(&answer));
+    }
+    messages.sort();
+    messages.dedup();
+    assert_eq!(messages.len(), rows.len(), "{messages:?}");
+}
+
+/// The message of a refusal.
+fn message_of(answer: &Answer) -> String {
+    match answer.json().at(&["message"]).clone() {
+        Json::Text(message) => message,
+        other => panic!("a message: {other:?}"),
+    }
+}
+
+/// The program the page is linked to is the server: no refusal of the link itself calls it the
+/// shack or the program, and the one of its address, which cannot do without it, names the server.
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_refusal_of_the_link_itself_calls_the_program_the_server() {
+    let link = TestLink::start();
+    let act = |body: &str| link.post_of("/stations/A/set_auto", body);
+    let taken = r#"{"v":1,"on":true}"#;
+    let rows = [
+        (
+            act(taken).instead("Origin", "http://other.example"),
+            "forbiddenOrigin",
+        ),
+        (
+            act(taken).instead("Content-Type", "text/plain"),
+            "unsupportedMediaType",
+        ),
+        (act(&padded(CONTROL_BYTES + 1)), "requestTooLarge"),
+        (act("not json"), "invalidRequest"),
+        (act(r#"{"v":2,"on":true}"#), "unsupportedVersion"),
+        (link.post_of("/stations/C/set_auto", taken), "notFound"),
+    ];
+    for (request, code) in rows {
+        let answer = link.ask(&request);
+        assert_eq!(answer.json().at(&["code"]).clone(), Json::text(code));
+        let message = message_of(&answer);
+        let lower = message.to_lowercase();
+        assert!(!lower.contains("shack"), "{code}: {message}");
+        assert!(!lower.contains("program"), "{code}: {message}");
+        assert!(
+            code != "forbiddenOrigin" || lower.contains("server"),
+            "{code}: {message}"
+        );
+    }
+}
+
 /// An item without a code or a reason has its name as its code, with a small first letter.
 // Proves: TC-003-001-P
 // Factor: refused=true
@@ -246,6 +323,41 @@ fn a_refusal_without_a_code_has_its_items_name_as_code() {
     assert_refused(&answer, 409, "operatingModeRefused", None);
     let what_runs = answer.json().at(&["what_runs"]).clone();
     assert_eq!(what_runs, Json::text("transmission"));
+}
+
+/// The press of Free: a body of v alone, taken without an item, or refused by a NoFreeSlot.
+// Proves: TC-003-001-P
+// Factor: refused=true
+#[test]
+fn a_move_to_free_slot_goes_to_its_owner_and_its_refusal_back() {
+    let link = TestLink::start();
+    let act = || StationAct::MoveToFreeSlot(MoveToFreeSlot);
+    assert_v_alone(&link.post("/stations/A/move_to_free_slot", r#"{"v":1}"#));
+    assert_eq!(link.uis.request(), UiAct::Station(A, act()));
+
+    let link = TestLink::start();
+    link.uis
+        .answer_next(ActAnswer::Item(Box::new(AnswerItem::NoFreeSlot(
+            NoFreeSlot {
+                move_to_free_slot: MoveToFreeSlot,
+            },
+        ))));
+    let answer = link.post("/stations/B/move_to_free_slot", r#"{"v":1}"#);
+    assert_refused(&answer, 409, "noFreeSlot", None);
+    let mut json = answer.json();
+    assert!(!json.members().contains_key("move_to_free_slot"));
+    assert_eq!(link.uis.request(), UiAct::Station(B, act()));
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_move_to_free_slot_with_a_feature_is_refused_and_reaches_no_owner() {
+    let link = TestLink::start();
+    let body = r#"{"v":1,"frequency":1500}"#;
+    let answer = link.post("/stations/A/move_to_free_slot", body);
+    assert_refused(&answer, 400, "invalidRequest", Some("frequency"));
+    link.uis.assert_no_request();
 }
 
 // Proves: TC-003-001-P

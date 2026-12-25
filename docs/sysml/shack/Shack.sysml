@@ -1116,18 +1116,22 @@ package WsjtRustShack {
             to [0..1] manualSelector.manualChoicePort {
             doc /* The operator's double-click on a RankedMessage in Band Activity asks the manual
                    selector to call its station; the manual selector answers a CQ that is not for
-                   the station with NotForStation. It flows both ways. */
+                   the station with NotForStation, and a choice that begins nothing with
+                   StartRefused. It flows both ways. */
         }
         connection manualCQ connect [1] ui.controls.manualCQPort
             to [0..1] manualSelector.manualCQPort {
             doc /* The operator's CQ in the controls asks the manual selector to call CQ; the
-                   manual selector gives the controls the start it holds. It flows both ways. */
+                   manual selector answers a CQ that begins nothing with StartRefused, and gives the
+                   controls the start it holds and the held start that began nothing. It flows both
+                   ways. */
         }
         connection rxFrequencyChoice connect [1] ui.rxFrequency.manualChoicePort
             to [0..1] manualSelector.rxFrequencyChoicePort {
             doc /* The operator's double-click on a message in Rx Frequency asks the manual
                    selector to call its station; the manual selector answers a CQ that is not for
-                   the station with NotForStation. It flows both ways. */
+                   the station with NotForStation, and a choice that begins nothing with
+                   StartRefused. It flows both ways. */
         }
         connection rxFrequencyRanking connect [1] ranking.rxFrequencyRankingPort
             to [1] ui.rxFrequency.rankingPort {
@@ -1162,8 +1166,8 @@ package WsjtRustShack {
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [1] qso.haltQSOPort {
             doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
                    the controls its message to send, how often that has been transmitted and may be,
-                   whether the repetition limit has halted the sending, its other station and whom
-                   that station is busy with. It flows both ways. */
+                   whether the repetition limit or a Hound's limit has halted the sending, its
+                   other station and whom that station is busy with. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {
@@ -1175,6 +1179,13 @@ package WsjtRustShack {
             to [1] ui.waterfall.txOffsetPort {
             doc /* Transmit gives the waterfall the Tx offset; a Shift-click there asks transmit for
                    a new one. It flows both ways. */
+        }
+        connection freeSlotMove connect [1] ui.waterfall.freeSlotMovePort
+            to [1] qso.freeSlotMovePort {
+            doc /* The operator's press of Free in the waterfall's strip asks the QSO to move the Tx
+                   offset to the quietest free slot; the QSO answers NoFreeSlot when there is none.
+                   It flows both ways. */
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {
             doc /* The operator's Tune and his request for a level finding go from the controls to
@@ -1201,12 +1212,12 @@ package WsjtRustShack {
             doc /* Auto gives the QSO each start, a call or CQ, and HaltQSO when it leaves a
                    station; the QSO gives Auto whether it is active and whether it is started, its
                    other station, its message to send, whom that station is busy with, his QSO
-                   exchange and its end. It flows both ways. */
+                   exchange, why a start began nothing and its end. It flows both ways. */
         }
         connection manualStart connect [0..1] manualSelector.startPort to [1] qso.startPort {
             doc /* The manual selector gives the QSO each start the operator asks for; the QSO gives
-                   it whether it is active, its other station and its end, at which a start that
-                   waited is given. It flows both ways. */
+                   it whether it is active, its other station, why a start began nothing and its
+                   end, at which a start that waited is given. It flows both ways. */
         }
 
         exhibit state life {

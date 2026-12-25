@@ -88,8 +88,9 @@ pub enum StationAttribute {
     AutoOn,
 }
 
-/// QSO::startPort (~StartPort), its out item. It goes to the selector the station has when the
-/// item is handed on, Auto or the manual selector. The port's out attributes are values of QSO.
+/// QSO::startPort (~StartPort), its qsoEnded. It goes to the selector the station has when the
+/// item is handed on, Auto or the manual selector. The port's out attributes are values of QSO, and
+/// its startRefused is what QSO::start_cq and QSO::call_station return.
 pub trait SelectorSeam {
     /// StartPort::qsoEnded. The QSO is in starting again when it gives it.
     fn qso_ended(&mut self, qso_ended: QSOEnded);
