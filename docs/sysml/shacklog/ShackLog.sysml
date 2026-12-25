@@ -226,8 +226,8 @@ package WsjtRustShackLog {
                    of the first. */
         }
         attribute lotwFirstPartQSOsMax : Integer = 100 {
-            doc /* The most records of the first part of an upload to LoTW: few, so that a slow PC or
-                   connection still sends some at each end of the shack. */
+            doc /* The most records of the first part of an upload to LoTW: few, so that a slow PC
+                   or connection still sends some at each end of the shack. */
         }
         attribute lotwPartQSOsMax : Integer = 1000 {
             doc /* The most records of every further part of an upload to LoTW. */
