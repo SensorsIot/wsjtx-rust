@@ -174,8 +174,9 @@ fn a_start_cq_that_changes_nothing_ends_the_held_start_refused() {
     assert_eq!(refused.reason, StartRefusal::SliceNotLive);
 
     qso.borrow_mut().active = true;
+    qso.borrow_mut().refuses = None;
     selector.start_cq(StartCQ);
     assert_eq!(selector.held_start_refused(), None);
-    assert_eq!(qso.borrow().given, ["CQ W9XYZ"]);
+    assert_eq!(qso.borrow().given, ["CQ W9XYZ", "StartCQ"]);
     assert_eq!(qso.borrow().refused, []);
 }

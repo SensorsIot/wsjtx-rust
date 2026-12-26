@@ -159,10 +159,13 @@ impl QSO {
     }
 
     /// StartPort::startCQ; gives its startRefused where it begins nothing ('CL-111-02'), and none
-    /// where the QSO is active already.
+    /// where the QSO is active already, unless it calls a CQ the repetition limit has halted.
     pub fn start_cq(&mut self, _start_cq: StartCQ) -> Option<StartRefused> {
         self.take_activity();
-        if self.active.is_some() {
+        let goes_on = self.active.as_ref().is_some_and(|active| {
+            active.other.is_some() || active.halted_by != Some(SendingLimit::Repetition)
+        });
+        if goes_on {
             return None;
         }
         self.begin_cq().err().map(|reason| StartRefused { reason })
@@ -420,7 +423,7 @@ impl QSO {
             .ok_or(StartRefusal::CallsignOrGridUnusable)
     }
 
-    /// Starts calling CQ.
+    /// Starts calling CQ, in place of a halted CQ where there is one.
     fn begin_cq(&mut self) -> Result<(), StartRefusal> {
         let own = self.own_of_start()?;
         if self.activity == Activity::Hound {
