@@ -136,6 +136,7 @@ package WsjtRustUIRequirements {
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
         subject ui : WsjtRustUI::StationUI;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def WindowSize {
             enum wide {
                 doc /* Exactly minWidthPx by minHeightPx (1366x800): the four parts stand side by
@@ -1704,6 +1705,7 @@ package WsjtRustUIRequirements {
     verification <'TC-010-021'> 'The frame, its tabs and its Emergency halt' {
         subject shackUI : WsjtRustUI::ShackUI;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def TabsShown { enum onlyA; enum aNotActive; enum several; }
         enum def PlaceChange {
             enum 'none'; enum detached; enum backToTabs; enum windowClosed; enum moved;
