@@ -449,14 +449,15 @@ package WsjtRustQSO {
 
     item def StartRefused {
         doc /* The answer to a start that began nothing: the QSO's to a StartCQ or a CallStation
-               ('CL-111-02'), which the manual selector gives on for a StartCQ or a StationChosen
+               ('CL-111-02'), which the manual selector gives on for a StartCQ or a StationChosen,
+               and the manual selector's own to a StationChosen it does not give on
                ('CL-010-29'). */
         attribute reason : StartRefusal;
     }
 
     enum def StartRefusal {
-        doc /* Why a StartCQ or a CallStation began nothing; 'CL-111-02' says when each applies.
-               */
+        doc /* Why a StartCQ, a CallStation or a StationChosen began nothing; 'CL-111-02' says when
+               each applies, for receiveNotReady 'CL-010-29'. */
         enum sliceNotLive;
         enum callsignOrGridUnusable;
         enum houndCallsNoCQ;
@@ -464,6 +465,10 @@ package WsjtRustQSO {
         enum noQSOExchange;
         enum contestSerialTooHigh;
         enum callsignsNotSendable;
+        enum receiveNotReady {
+            doc /* Given by the manual selector alone, to a StationChosen that comes while receive
+                   is not ready ('CL-010-29'); the QSO never gives it. */
+        }
     }
 
     item def QSOEnded {

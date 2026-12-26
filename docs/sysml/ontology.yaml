@@ -665,9 +665,9 @@ ManualSelector:
   for: "The operator's starts and Auto's reach the QSO the same way, so the QSO never knows who
     chose; and no station is called for ever while the operator works by hand."
   limits: "It chooses nobody itself. It gives each start on at once, whatever the QSO does, holds
-    none and asks nothing. After a QSO or a CQ has ended, in whatever way, it starts nothing until
-    the operator asks again. Unlike Auto it moves no Tx offset and leaves nobody for a station that
-    calls."
+    none and asks nothing; only a call it refuses while receive is not ready. After a QSO or a CQ
+    has ended, in whatever way, it starts nothing until the operator asks again. Unlike Auto it
+    moves no Tx offset and leaves nobody for a station that calls."
   not: [Auto]
   source: "ours: WSJT-X's double-click and its CQ button"
 
@@ -1802,7 +1802,8 @@ double-click:
     station."
   for: "The operator picks whom to call with one act, whichever line the station stands in."
   limits: "It counts at once and asks nothing, also on a CQ that is not for the station: a QSO in
-    progress ends unlogged, and the call takes its place. While Auto is on it starts nothing."
+    progress ends unlogged, and the call takes its place. While Auto is on or receive is not ready
+    it starts nothing and ends nothing."
   source: "WSJT-X (double-click on a decode)"
 
 Free:

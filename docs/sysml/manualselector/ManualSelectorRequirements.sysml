@@ -5,21 +5,24 @@ package WsjtRustManualSelectorRequirements {
     requirement <'CL-010-29'> 'The manual selector starts what the operator chooses' {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
         doc /* While Auto is off, the manual selector MUST give the QSO at once each start the
-             operator chooses, whatever the QSO does, a CallStation for the RankedMessage he
-             double-clicks in Band Activity or in Rx Frequency (StationChosen via
-             manualChoicePort or rxFrequencyChoicePort) and a StartCQ for the CQ of the controls
-             (manualCQPort), give no other start, and give the reason of a choice that begins
-             nothing.
+             operator chooses, whatever the QSO does, a CallStation, while receive is ready, for
+             the RankedMessage he double-clicks in Band Activity or in Rx Frequency
+             (StationChosen via manualChoicePort or rxFrequencyChoicePort) and a StartCQ for the
+             CQ of the controls (manualCQPort), give no other start, and give the reason of a
+             choice that begins nothing.
              The manual selector exists while autoOn is false ('CL-081-01'); it gives its starts
              over startPort. The CallStation carries the RankedMessage's decodedMessage as its
              receivedMessage.
              It holds no start and asks nothing back: it gives on also a StationChosen whose
              RankedMessage has no rank or is grey. What a start does at the QSO, and to a QSO or
              a CQ in progress, is the QSO's ('CL-010-01', 'CL-111-02').
+             While receive is not ready (receiveReady false) it gives on no StationChosen: that
+             one begins nothing and ends nothing. A StartCQ it gives on whatever receiveReady is.
              A StationChosen or a StartCQ that begins nothing is answered at once with one
-             StartRefused over the port it came by, with the reason of the StartRefused the QSO
-             gives for it ('CL-111-02'). No StartRefused answers a choice that begins a QSO or a
-             CQ, or a StartCQ that comes while the QSO calls CQ. */
+             StartRefused over the port it came by: with receiveNotReady for a StationChosen it
+             does not give on, else with the reason of the StartRefused the QSO gives for the
+             start ('CL-111-02'). No StartRefused answers a choice that begins a QSO or a CQ, or a
+             StartCQ that comes while the QSO calls CQ. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -52,6 +55,12 @@ package WsjtRustManualSelectorRequirements {
                        choice over the port it came by; its runs: operatorChoice doubleClick, and
                        operatorChoice doubleClickRxFrequency, and operatorChoice cqButton. */
             }
+            enum receiveNotReady {
+                doc /* Receive is not ready: no CallStation, and one StartRefused with
+                       receiveNotReady over the port the StationChosen came by; the StartCQ is
+                       given on, with no StartRefused. Its runs: operatorChoice doubleClick, and
+                       operatorChoice doubleClickRxFrequency, and operatorChoice cqButton. */
+            }
         }
         in operatorChoice : OperatorChoice default OperatorChoice::doubleClick {
             ref :> manualSelector.manualChoicePort.stationChosen;
@@ -65,6 +74,7 @@ package WsjtRustManualSelectorRequirements {
         in chosenMessage : ChosenMessage default ChosenMessage::ranked {
             ref :> manualSelector.manualChoicePort.stationChosen; }
         in outcome : ChoiceOutcome default ChoiceOutcome::begun {
+            ref :> manualSelector.receiveReady;
             ref :> manualSelector.startPort.startRefused;
             ref :> manualSelector.manualChoicePort.startRefused;
             ref :> manualSelector.rxFrequencyChoicePort.startRefused;
@@ -97,9 +107,12 @@ package WsjtRustManualSelectorRequirements {
              At a giving up the manual selector gives HaltQSO (startPort), and left names the
              station and the LeaveReason. left stays until the next start that begins, and is
              absent at a new manual selector.
-             When receive turns not ready (receiveReady), and at a CallStation that begins and at
-             the manual selector's start while it is not ready, it gives HaltQSO at once for the
-             QSO with a station; that is no giving up, and left stays as it is.
+             It gives HaltQSO for the QSO with a station also, at once, when receive turns not
+             ready (receiveReady) and at the manual selector's start while it is not ready; and,
+             only while activityInForce is not hound, at a list it takes while the QSO's
+             messageToSend (startPort) is absent, whose sending a Hound's limit has halted
+             ('CL-111-10'). That is no giving up, and left stays as it is; the QSO is kept, and a
+             later choice of a message of its station lets it go on ('CL-010-34').
              The CQ: each transmission that starts (lastTransmissionStartMs) while the QSO calls
              CQ counts one, from 0 at the StartCQ that began it. At the start of the transmission
              at which the count reaches or passes AutoKeys::cqCalls the manual selector gives
@@ -131,7 +144,14 @@ package WsjtRustManualSelectorRequirements {
                        stands before his own: no HaltQSO, and leaveCount is staying. */
             }
             enum receiveTurnsNotReady { doc /* HaltQSO at once, and left stays absent. */ }
-            enum receiveNotReadyAtStart { doc /* As receiveTurnsNotReady, at the CallStation. */ }
+            enum receiveNotReadyAtStart {
+                doc /* As receiveTurnsNotReady, at the manual selector's start with a QSO in
+                       progress while receive is not ready; its run: workedFrom autoSwitchedOff. */
+            }
+            enum houndLimitHalted {
+                doc /* A Hound's limit has halted the sending: no HaltQSO at a list while hound is
+                       in force, HaltQSO at the first list after it, and left stays absent. */
+            }
         }
         enum def Meanwhile {
             enum noAnswer;
@@ -185,6 +205,7 @@ package WsjtRustManualSelectorRequirements {
             ref :> manualSelector.ownParity; ref :> manualSelector.lastTransmissionStartMs;
             ref :> manualSelector.pskSpotsInUse; ref :> manualSelector.heardBy;
             ref :> manualSelector.sendingPSKSpots; ref :> manualSelector.receiveReady;
+            ref :> manualSelector.startPort.messageToSend; ref :> manualSelector.activityInForce;
             ref :> manualSelector.startPort.haltQSO; ref :> manualSelector.leaveCount; }
         in meanwhile : Meanwhile default Meanwhile::noAnswer {
             ref :> manualSelector.rankedListPort.rankedList;
