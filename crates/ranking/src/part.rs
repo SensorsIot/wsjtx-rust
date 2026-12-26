@@ -75,7 +75,7 @@ pub struct Ranking {
     drops: u64,
     sets_basis: SetsBasis,
     sets: Sets,
-    /// The selection's highlights by which the kept messages were last given.
+    /// The selection's highlights at their last change that ranking took in.
     highlights: Vec<HighlightEntry>,
 }
 
@@ -170,10 +170,12 @@ impl Ranking {
                 self.sets_changed();
             }
             SettingsAttribute::WantedList => self.report_wanted_worked(),
-            SettingsAttribute::SelectedContest
-            | SettingsAttribute::ContestSelectedAt
-            | SettingsAttribute::OperatingStrategies
-            | SettingsAttribute::Contests => self.selection_changed(),
+            SettingsAttribute::SelectedContest | SettingsAttribute::ContestSelectedAt => {
+                self.selection_changed()
+            }
+            SettingsAttribute::OperatingStrategies | SettingsAttribute::Contests => {
+                self.highlights_changed()
+            }
             SettingsAttribute::MostWantedListInUse
             | SettingsAttribute::CqWords
             | SettingsAttribute::DisplaySettings => {}
@@ -192,7 +194,7 @@ impl Ranking {
     pub fn station_changed(&mut self, changed: StationAttribute) {
         match changed {
             StationAttribute::SelectedStrategy => self.selection_changed(),
-            StationAttribute::Band => self.band_changed(),
+            StationAttribute::Band => self.give_facts_again(),
             StationAttribute::OperatingMode
             | StationAttribute::AutoOn
             | StationAttribute::OtherCallsign => {}
@@ -354,8 +356,8 @@ impl Ranking {
             });
     }
 
-    /// The contest of the shack or the station's strategy is another or was edited; the worked sets
-    /// change with it only when they rest on something else from now on.
+    /// The contest of the shack or the station's strategy changed; the worked sets change with
+    /// it only when they rest on something else from now on.
     fn selection_changed(&mut self) {
         if self.current_sets_basis() != self.sets_basis {
             self.sets_changed();
@@ -368,20 +370,8 @@ impl Ranking {
     /// given again.
     fn sets_changed(&mut self) {
         self.sets_basis = self.current_sets_basis();
+        self.highlights = self.selection().highlights().to_vec();
         self.give_ranked_list();
-        self.give_facts_again();
-    }
-
-    /// The station's band changed. A change of the highlights not reported yet gives the latest
-    /// RankedList here, since `give_facts_again` takes the highlights over; one of a worked set
-    /// gives its own when it is reported.
-    fn band_changed(&mut self) {
-        let inputs = self.inputs();
-        if inputs.selection.highlights() != self.highlights
-            && self.current_sets_basis() == self.sets_basis
-        {
-            self.give_list_with_highlights_anew(&inputs);
-        }
         self.give_facts_again();
     }
 
@@ -478,10 +468,10 @@ impl Ranking {
     }
 
     /// The RankedMessages of every kept message, those of the latest PeriodDecoded and those given
-    /// since it, evaluated and given again.
+    /// since it, evaluated and given again. `highlights` stays as it is: a change of them not
+    /// reported yet still owes its RankedList.
     fn give_facts_again(&mut self) {
         let inputs = self.inputs();
-        self.highlights = inputs.selection.highlights().to_vec();
         for at in 0..self.kept.len() {
             let message = self.kept[at].message.clone();
             let entries = self.evaluate_alone(&inputs, &message);
