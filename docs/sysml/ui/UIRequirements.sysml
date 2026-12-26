@@ -22,7 +22,8 @@ package WsjtRustUIRequirements {
              (CL-042-07). There are three exceptions, the same in every UI. One is this fixed
              mapping of an owner's state to a colour or a severity: the period bar red while onAir,
              else green (CL-010-14); Tune red while the station's emergencyHaltCause is swrFault or
-             tunePort::transmitterRefusal is swrFaultLasts (CL-037-04); the SWR in the error colour while the transmitter twin gives swrHigh or
+             tunePort::transmitterRefusal is swrFaultLasts (CL-037-04); the SWR in the error colour
+             while the transmitter twin gives swrHigh or
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02); and every
              text that stands on a highlight, of a row or of a HighlightClass in the editor
@@ -568,6 +569,22 @@ package WsjtRustUIRequirements {
             ref :> bandActivity.activityInForce; ref :> bandActivity.foxVerificationResult; }
         in windowHeight : WindowHeight default WindowHeight::atMinHeight { ref :> bandActivity; }
         objective { verify 'CL-057-03'; verify 'CL-113-01'; }
+    }
+
+    verification <'TC-057-001'> 'A new period at once' {
+        subject bandActivity : WsjtRustUI::BandActivity;
+        @CaseLevel { level = 3; }
+        enum def Arrival {
+            enum beforeRankedList {
+                doc /* The period's RankedMessages have come and its RankedList has not: nothing of
+                       the period shows. */
+            }
+            enum atRankedList;
+        }
+        in arrival : Arrival default Arrival::atRankedList {
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.rankingPort.rankedList; }
+        objective { verify 'CL-055-04'; }
     }
 
     requirement <'CL-055-04'> 'The order of Band Activity' {
