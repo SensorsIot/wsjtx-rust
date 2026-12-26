@@ -31,7 +31,6 @@ const FAILURE_CAUSE: &str = "app_wsjtrust_lotw_failure_cause";
 const FAILURE_EXIT_CODE: &str = "app_wsjtrust_lotw_failure_exit_code";
 const FAILURE_NOT_SENT: &str = "app_wsjtrust_lotw_failure_not_sent";
 
-/// WsjtRustShackLog::ContestSelection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ContestSelection {
     pub(crate) contest_id: String,

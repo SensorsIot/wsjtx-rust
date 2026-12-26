@@ -32,9 +32,7 @@ pub struct StationSeams {
 
 /// WsjtRustReceive::Receive, as its station reads it.
 pub trait ReceiveSeam {
-    /// Receive::sliceAudioPort.sliceLive.
     fn slice_live(&self) -> bool;
-    /// Receive::receiveReady.
     fn receive_ready(&self) -> bool;
     /// Receive::rxOffset, in Hz.
     fn rx_offset_hz(&self) -> i64;
@@ -55,11 +53,8 @@ pub trait TransmitSeam {
 /// WsjtRustQSO::QSO, as its station uses it. It is there from the station's start on, also while no
 /// QSO is in progress.
 pub trait StationQsoSeam {
-    /// QSO::aPrioriContext.qsoActive.
     fn qso_active(&self) -> bool;
-    /// QSO::started.
     fn started(&self) -> bool;
-    /// HaltQSO.
     fn halt_qso(&mut self);
 }
 
@@ -72,9 +67,7 @@ pub trait StationSettingsSeam {
     fn selected_contest(&self) -> Option<Contest>;
     /// The record of the letter in SettingsPort::stationRecords.
     fn station_record(&self, letter: StationLetter) -> Option<StationRecord>;
-    /// SettingsPort::retainTxPower.
     fn retain_tx_power(&self) -> bool;
-    /// SettingsPort::retainPropagationMode.
     fn retain_propagation_mode(&self) -> bool;
     /// The UpdateEntry of the station's record, a part's own request.
     fn update_station_record(&mut self, record: StationRecord);
@@ -96,59 +89,37 @@ pub trait StationReadersSeam {
 /// gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationValue {
-    /// operatingMode.
     OperatingMode,
-    /// band.
     Band,
-    /// selectedStrategy.
     SelectedStrategy,
-    /// specialActivity.
     SpecialActivity,
-    /// qsoExchange.
     QsoExchange,
-    /// txPower.
     TxPower,
-    /// propagationMode.
     PropagationMode,
-    /// activityInForce.
     ActivityInForce,
-    /// autoOn.
     AutoOn,
-    /// offReason.
     OffReason,
-    /// emergencyHaltCause.
     EmergencyHaltCause,
-    /// transmitCondition.
     TransmitCondition,
-    /// ownParity.
     OwnParity,
-    /// lastTransmissionStartMs.
     LastTransmissionStartMs,
-    /// previousRr73Ms.
     PreviousRr73Ms,
-    /// foxVerifiedMinuteMs.
     FoxVerifiedMinuteMs,
-    /// inShutdown.
     InShutdown,
 }
 
 /// OwnStation::life.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationLife {
-    /// startup.
     Startup,
-    /// receive.
     Receive,
-    /// transmit.
     Transmit,
-    /// shutdown.
     Shutdown,
 }
 
 /// The offset a station starts with when it has no record.
 pub(crate) const FIRST_OFFSET_HZ: i64 = 1500;
 
-/// WsjtRustShack::OwnStation.
 pub struct OwnStation {
     seams: StationSeams,
     letter: StationLetter,
@@ -309,7 +280,6 @@ impl OwnStation {
         self.tell();
     }
 
-    /// OperatingModePort::setOperatingMode.
     pub fn set_operating_mode(
         &mut self,
         set_operating_mode: SetOperatingMode,
@@ -339,7 +309,6 @@ impl OwnStation {
         })
     }
 
-    /// StrategySelectionPort::setSpecialActivity.
     pub fn set_special_activity(
         &mut self,
         set_special_activity: SetSpecialActivity,
@@ -350,7 +319,6 @@ impl OwnStation {
         })
     }
 
-    /// StrategySelectionPort::setLogFields.
     pub fn set_log_fields(
         &mut self,
         set_log_fields: SetLogFields,
@@ -361,7 +329,6 @@ impl OwnStation {
         })
     }
 
-    /// AutoPort::setAuto.
     pub fn set_auto(&mut self, set_auto: SetAuto) {
         if self.in_shutdown() || set_auto.on == self.own.auto_on {
             return;
@@ -396,7 +363,6 @@ impl OwnStation {
         self.tell();
     }
 
-    /// ShutDownStation.
     pub fn shut_down_station(&mut self) {
         if self.in_shutdown() {
             return;
@@ -431,27 +397,22 @@ impl OwnStation {
         self.tell();
     }
 
-    /// letter.
     pub fn letter(&self) -> StationLetter {
         self.letter
     }
 
-    /// life.
     pub fn life(&self) -> StationLife {
         self.life
     }
 
-    /// inShutdown.
     pub fn in_shutdown(&self) -> bool {
         self.life == StationLife::Shutdown
     }
 
-    /// operatingMode.
     pub fn operating_mode(&self) -> OperatingMode {
         self.own.operating_mode
     }
 
-    /// band.
     pub fn band(&self) -> Option<&str> {
         self.own.band.as_deref()
     }
@@ -462,52 +423,42 @@ impl OwnStation {
         &self.own.selected_strategy
     }
 
-    /// specialActivity.
     pub fn special_activity(&self) -> Activity {
         self.own.special_activity
     }
 
-    /// qsoExchange.
     pub fn qso_exchange(&self) -> Option<&str> {
         self.own.qso_exchange.as_deref()
     }
 
-    /// txPower.
     pub fn tx_power(&self) -> Option<&str> {
         self.own.tx_power.as_deref()
     }
 
-    /// propagationMode.
     pub fn propagation_mode(&self) -> Option<&str> {
         self.own.propagation_mode.as_deref()
     }
 
-    /// activityInForce.
     pub fn activity_in_force(&self) -> Activity {
         activity_in_force(&self.own, self.contest_activity)
     }
 
-    /// autoOn.
     pub fn auto_on(&self) -> bool {
         self.own.auto_on
     }
 
-    /// offReason.
     pub fn off_reason(&self) -> Option<OffReason> {
         self.own.off_reason
     }
 
-    /// transmitAllowed.
     pub fn transmit_allowed(&self) -> bool {
         self.transmit_allowed
     }
 
-    /// emergencyHaltCause.
     pub fn emergency_halt_cause(&self) -> Option<HaltCause> {
         self.own.emergency_halt_cause
     }
 
-    /// transmitCondition.
     pub fn transmit_condition(&self) -> TransmitCondition {
         transmit_condition(
             &self.own,
@@ -516,22 +467,18 @@ impl OwnStation {
         )
     }
 
-    /// ownParity.
     pub fn own_parity(&self) -> PeriodParity {
         self.own.own_parity
     }
 
-    /// lastTransmissionStartMs.
     pub fn last_transmission_start_ms(&self) -> Option<i64> {
         self.own.last_transmission_start_ms
     }
 
-    /// previousRr73Ms.
     pub fn previous_rr73_ms(&self) -> Option<i64> {
         self.own.previous_rr73_ms
     }
 
-    /// foxVerifiedMinuteMs.
     pub fn fox_verified_minute_ms(&self) -> Option<i64> {
         self.own.fox_verified_minute_ms
     }

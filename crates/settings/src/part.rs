@@ -120,54 +120,30 @@ enum Busy {
 
 /// The values of ShackSettings at the first start, and its fixed values.
 impl ShackSettings {
-    /// callsign.
     pub const CALLSIGN: &str = "";
-    /// gridLocator.
     pub const GRID_LOCATOR: &str = "";
-    /// retainQSOComment.
     pub const RETAIN_QSO_COMMENT: bool = false;
-    /// retainTxPower.
     pub const RETAIN_TX_POWER: bool = false;
-    /// retainPropagationMode.
     pub const RETAIN_PROPAGATION_MODE: bool = false;
-    /// sliceCount.
     pub const SLICE_COUNT: i64 = 1;
-    /// pskSpotsRead.
     pub const PSK_SPOTS_READ: bool = true;
-    /// pskSpotsUsed.
     pub const PSK_SPOTS_USED: bool = true;
-    /// receptionReportsSent.
     pub const RECEPTION_REPORTS_SENT: bool = false;
-    /// revision.
     pub const REVISION: i64 = 0;
-    /// strategiesRevision.
     pub const STRATEGIES_REVISION: i64 = 0;
-    /// wantedListRevision.
     pub const WANTED_LIST_REVISION: i64 = 0;
-    /// mostWantedAttribution.
     pub const MOST_WANTED_ATTRIBUTION: &str =
         "Club Log Most Wanted list, Club Log (c) Michael Wells G7VJR, clublog.org";
-    /// callFirst.
     pub const CALL_FIRST: bool = true;
-    /// holdTx.
     pub const HOLD_TX: bool = false;
-    /// repetitionLimit.
     pub const REPETITION_LIMIT: i64 = 6;
-    /// foxVerificationURL.
     pub const FOX_VERIFICATION_URL: &str = "https://www.9dx.cc";
-    /// enableAP.
     pub const ENABLE_AP: bool = false;
-    /// decodeDepth.
     pub const DECODE_DEPTH: DecodeDepth = DecodeDepth::Deep;
-    /// superFoxTolerance.
     pub const SUPER_FOX_TOLERANCE: i64 = 50;
-    /// split.
     pub const SPLIT: SplitOperation = SplitOperation::NoSplit;
-    /// rememberTuneLevel.
     pub const REMEMBER_TUNE_LEVEL: bool = false;
-    /// keptCommonAudioDrive.
     pub const KEPT_COMMON_AUDIO_DRIVE: i64 = 0;
-    /// webBind.
     pub const WEB_BIND: &str = "127.0.0.1:8080";
 }
 
@@ -238,7 +214,6 @@ impl ShackSettings {
         &self.store.values
     }
 
-    /// ShackSettings::saving.
     pub fn saving(&self) -> bool {
         let request_open = match &self.busy {
             Some(Busy::Listing { origin, .. }) => origin.is_some(),
@@ -258,7 +233,6 @@ impl ShackSettings {
         self.pump();
     }
 
-    /// ShackSettings::pcAudioPort.audioEndpointsReading.
     pub fn audio_endpoints_reading(&mut self, reading: AudioEndpointsReading) {
         let open = matches!(&self.busy, Some(Busy::Listing { read, .. }) if *read == reading.read);
         if !open {
@@ -275,7 +249,6 @@ impl ShackSettings {
         self.listed(origin);
     }
 
-    /// ShackSettings::mostWantedListPort.mostWantedDownload.
     pub fn most_wanted_download(&mut self, download: MostWantedDownload) {
         let open =
             matches!(&self.busy, Some(Busy::MostWanted { query, .. }) if *query == download.query);
@@ -300,7 +273,6 @@ impl ShackSettings {
         self.pump();
     }
 
-    /// ShackSettings::countryFilePort.countryFileDownload.
     pub fn country_file_download(&mut self, download: CountryFileDownload) {
         let open =
             matches!(&self.busy, Some(Busy::CountryFile { query, .. }) if *query == download.query);
