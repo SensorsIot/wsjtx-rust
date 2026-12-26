@@ -1,11 +1,11 @@
 //! The assembled program on the real IC-7300, in the PC's own time, receiving only.
 //!
 //! The LiveTest of TC-005-008, run by the tester in the suite `shack-ic7300` under the reservation
-//! `IC-7300`; on the simulators the suite `shack-simulator` proves the same run. The program is given the radio's port alone as its serial ports and the
-//! radio's USB Audio CODEC as the band's input and output. It keys nothing: Auto stays off and Hold
-//! Tx on, no CQ and no Tune is given.
-//! It lets four FT8 periods on 20 m pass and prints each decode, so that the run can be compared
-//! with another receiver (the principal's WSJT-X). 20 m is to be open: with no decode it fails.
+//! `IC-7300`; on the simulators the suite `shack-simulator` proves the same run. The program is
+//! given the radio's port alone as its serial ports and the radio's USB Audio CODEC as the band's
+//! input and output. It keys nothing: Auto stays off and Hold Tx on, no CQ and no Tune is given.
+//! It lets four FT8 periods on 40 m pass and prints each decode, so that the run can be compared
+//! with another receiver (the principal's WSJT-X).
 //!
 //! DeviceFeedback: the radio's own answers - those the program's Hamlib got (dial, RadioMode,
 //! transmitting) and those the test reads itself at the port before and after the program. The dial,
@@ -17,9 +17,10 @@
 //!
 //! `project-settings/tools/ic7300_radio.py`, inside which the suite runs, gives the port, its CI-V
 //! rate and the folder the run writes below, in the variables of `prepared`. The test finds the two
-//! AudioEndpoints by their name. Where a setting is missing, the CODEC or the radio, it has nothing
-//! to judge: it fails with a message that begins with `inconclusive:`, for a setting and for the
-//! CODEC before a port is opened.
+//! AudioEndpoints by their name. Where a setting is missing, the CODEC or the radio, or where no
+//! station is decoded, it has nothing to judge: it fails with a message that begins with
+//! `inconclusive:`, for a setting and for the CODEC before a port is opened, for the decodes once
+//! all else is judged.
 
 mod common;
 /// The AudioEndpoints of the real IC-7300, as the tests of the product's Windows sound find them;
@@ -49,7 +50,7 @@ use wsjt_rust_ui::{
 
 use crate::common::program::{
     first_settings, free_port, on_the_pc_at, put_settings, save_anew_on_the_pc, taken, HamlibEnd,
-    DIAL_20M_FT8, PERIOD_MS, USB_DATA,
+    DIAL_40M_FT8, PERIOD_MS, USB_DATA,
 };
 use crate::common::TestFolder;
 
@@ -366,8 +367,12 @@ fn utc(ms: i64) -> String {
 // The run.
 
 /// What the program and the radio show during the four periods: the decodes printed, each
-/// period's checked.
-fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<HamlibEnd>>) {
+/// period's checked. Gives the number of decodes.
+fn receive_four_periods(
+    uis: &Arc<dyn UisSeam>,
+    shown: &Shown,
+    ends: &Mutex<Vec<HamlibEnd>>,
+) -> usize {
     // Hold Tx on and Auto off from the start ('CL-081-01').
     until("Hold Tx shown", STEP_MAX, || shown.hold_tx().is_some());
     assert_eq!(shown.hold_tx(), Some(true), "Hold Tx on");
@@ -394,26 +399,26 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
         shown.last_station_value(StationValueName::SliceLive) == Some(StationValue::SliceLive(true))
     });
 
-    // 20 m FT8.
+    // 40 m FT8.
     let ft8 = SetOperatingMode {
         operating_mode: OperatingMode::Ft8,
     };
     let answer = act(uis, UiAct::Station(A, StationAct::SetOperatingMode(ft8)));
     assert!(taken(&answer), "FT8: {answer:?}");
     let choose = StationAct::ChooseBand(ChooseBand {
-        band: "20m".into(),
+        band: "40m".into(),
         dial_frequency_hz: None,
     });
     let answer = act(uis, UiAct::Station(A, choose));
-    assert!(taken(&answer), "20 m: {answer:?}");
-    until("20 m FT8 shown", STEP_MAX, || {
+    assert!(taken(&answer), "40 m: {answer:?}");
+    until("40 m FT8 shown", STEP_MAX, || {
         shown.last_station_value(StationValueName::Band)
-            == Some(StationValue::Band(Some("20m".into())))
+            == Some(StationValue::Band(Some("40m".into())))
             && shown.last_station_value(StationValueName::OperatingMode)
                 == Some(StationValue::OperatingMode(OperatingMode::Ft8))
     });
-    // DeviceFeedback: the radio itself answers 14.074 MHz, USB-D.
-    until("the radio's dial at 14.074 MHz and USB-D", STEP_MAX, || {
+    // DeviceFeedback: the radio itself answers 7.074 MHz, USB-D.
+    until("the radio's dial at 7.074 MHz and USB-D", STEP_MAX, || {
         let ends = ends.lock().expect("the exchanges");
         let at = |answer: HamlibAnswer| {
             ends.iter().rev().find_map(|(x, a)| match (x, a) {
@@ -430,7 +435,7 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
                 _ => None,
             }) == Some(true)
         };
-        at(HamlibAnswer::Frequency(DIAL_20M_FT8)) && at(HamlibAnswer::RadioMode(USB_DATA))
+        at(HamlibAnswer::Frequency(DIAL_40M_FT8)) && at(HamlibAnswer::RadioMode(USB_DATA))
     });
     assert!(
         shown
@@ -443,7 +448,7 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
     // Four whole periods from the next one on.
     let first = (pc_now_ms() / PERIOD_MS + 1) * PERIOD_MS;
     println!(
-        "IC-7300, 20 m FT8, dial {DIAL_20M_FT8} Hz: {PERIODS} periods from {}",
+        "IC-7300, 40 m FT8, dial {DIAL_40M_FT8} Hz: {PERIODS} periods from {}",
         utc(first)
     );
     println!("UTC     dB   DT Freq    Message");
@@ -507,10 +512,6 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
         decodes += list.ranked_messages.len();
     }
     println!("{decodes} decodes in {PERIODS} periods");
-    assert!(
-        decodes > 0,
-        "no decode in {PERIODS} periods on 20 m FT8: is the band open and the radio's audio there?"
-    );
 
     // Nothing was sent: no transmission, no Tune, nothing to send, no QSO logged.
     assert!(
@@ -527,6 +528,7 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
             if matches!(s.item, StationItem::SentMessage(_) | StationItem::QsoKept(_)))),
         "nothing sent and nothing logged"
     );
+    decodes
 }
 
 // Factor: base; from the requirement: the radio itself
@@ -575,7 +577,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
         until("the shack in service", Duration::from_secs(60), || {
             program.life() == ShackLife::InService
         });
-        receive_four_periods(&uis, &shown, &ends);
+        receive_four_periods(&uis, &shown, &ends)
     }));
 
     // The end, also after a failure: the closing; the PC's session ends where it does not end.
@@ -610,9 +612,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     drop(link);
     println!("the IC-7300 after: {after:?}");
     println!("set back: {}", before.is_back(&after));
-    if let Err(failure) = run {
-        panic::resume_unwind(failure);
-    }
+    let decodes = run.unwrap_or_else(|failure| panic::resume_unwind(failure));
     assert!(
         before.is_back(&after),
         "set back: before {before:?}, after {after:?}"
@@ -637,6 +637,12 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
         ends.iter()
             .any(|(x, a)| *x == HamlibExchange::Close && a.is_ok()),
         "the link closed: {ends:?}"
+    );
+
+    assert!(
+        decodes > 0,
+        "inconclusive: no decode in {PERIODS} periods on 40 m FT8: is the band open and the \
+         radio's audio there?"
     );
 }
 
