@@ -15,13 +15,15 @@ use rustls::{
     ClientConfig, ClientConnection, RootCertStore, StreamOwned, SupportedProtocolVersion,
 };
 use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_shack::socket_protocol::{EVENT_DELAY_MS, OUTPUT_MS};
 use wsjt_rust_shack::{ListenRefusalCode, UiAct};
 use wsjt_rust_ui::{ShackValue, StationAct};
 
 use crate::common::json::Json;
-use crate::common::link::{assert_answer_headers, assert_refused, Setup, TestLink};
-use crate::common::web::{self, Arrived, Connection, Request};
-use crate::common::{TestClock, TestFolder, HANGS, T0};
+use crate::common::link::{assert_answer_headers, assert_refused, spectrum, Setup, TestLink};
+use crate::common::uis::detailed_row;
+use crate::common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
+use crate::common::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
 
 const CERT: &str = "cert.pem";
 const KEY: &str = "key.pem";
@@ -359,6 +361,121 @@ fn every_connection_ends_without_an_answer_once_the_shack_has_ended() {
         }
     }
     assert!(std::net::TcpStream::connect(&address).is_err());
+}
+
+/// Whether the message gives shackClosing as true.
+fn tells_closing(mut message: Json) -> bool {
+    *message.at(&["type"]) == Json::text("values")
+        && !message.members().contains_key("station")
+        && message.at(&["values"]).members().get("shack_closing") == Some(&Json::Bool(true))
+}
+
+/// Waits until the page is told that the shack closes; its socket has not ended before.
+#[track_caller]
+fn wait_told(socket: &Socket) {
+    loop {
+        match socket.next() {
+            Arrived::Text(text) if tells_closing(Json::read(&text)) => return,
+            Arrived::Text(_) | Arrived::Ping => {}
+            other => panic!("not told that the shack closes: {other:?}"),
+        }
+    }
+}
+
+/// A value of the ShackUI goes out to this open page at the time on the clock, and then the shack
+/// closes: eventDelayMs keeps that from the page.
+#[track_caller]
+fn close_within_event_delay(link: &TestLink, socket: &Socket) {
+    link.uis.shack_value(ShackValue::NoRadio(true));
+    socket.message_of("values");
+    link.uis.shack_value(ShackValue::ShackClosing(true));
+    let told = socket.messages_settled().into_iter().any(tells_closing);
+    assert!(!told, "within eventDelayMs of the value before it");
+}
+
+/// The thread of the socket has got the change and stands before it goes on: the end comes first.
+// Proves: TC-003-002-P
+// Factor: atClosing=endedBeforeTold
+#[test]
+fn a_page_whose_socket_is_held_as_the_shack_ends_is_told_before_its_socket_ends() {
+    let mut link = TestLink::start();
+    let (socket, _) = link.opened();
+    link.uis.follower_gate.hold();
+    link.uis.shack_value(ShackValue::ShackClosing(true));
+    wait_until("the socket's thread at its gate", || {
+        link.uis.follower_gate.is_waiting()
+    });
+    let ending = link.begin_end();
+    let waits = ending.waits();
+    link.uis.follower_gate.release();
+    wait_told(&socket);
+    assert!(waits, "the link ends only once the page is told");
+    // The clock stands: with every page told, the end waits for no time.
+    ending.wait_ended();
+    assert_eq!(socket.end(), None, "without a close message");
+}
+
+// Proves: TC-003-002-P
+// Factor: atClosing=endedBeforeTold
+#[test]
+fn a_page_given_another_value_within_event_delay_ms_is_told_before_its_socket_ends() {
+    let mut link = TestLink::start();
+    let (socket, _) = link.opened();
+    close_within_event_delay(&link, &socket);
+    link.pass(EVENT_DELAY_MS - 1);
+    let told = socket.messages_settled().into_iter().any(tells_closing);
+    assert!(!told, "just before eventDelayMs");
+
+    let ending = link.begin_end();
+    wait_told(&socket);
+    ending.wait_ended();
+    assert_eq!(socket.end(), None, "without a close message");
+}
+
+/// The blocked socket stops taking its output at the time the shack ends, so that its own outputMs
+/// end no sooner than the link's.
+// Proves: TC-003-002-E
+// Factor: atClosing=endedWithBlockedSocket
+#[test]
+fn a_blocked_socket_holds_the_end_up_for_output_ms_and_no_other_page() {
+    // Far more than the buffers of the connection hold.
+    const ROWS: u64 = 3000;
+    let mut link = TestLink::start();
+    let mut blocked = StuckSocket::open(&link.address(), &link.opening());
+    blocked.send_taken(&spectrum("detail", 1, "A"));
+    let readers: Vec<_> = link.clock.readers().into_iter().collect();
+    let [blocked_thread] = readers[..] else {
+        panic!("the one thread of the blocked socket: {readers:?}");
+    };
+    let blocked_page = wait_for("a message to the blocked socket", || link.newest_page());
+    let (other, _) = link.opened();
+    let mut late = Connection::open(&link.address());
+    assert_eq!(late.ask(&Request::get("/")).status, 200);
+    let late_request = link.post_of("/stations/A/halt_qso", r#"{"v":1}"#);
+    for row in 0..ROWS {
+        link.uis.item(A, detailed_row(row * 512));
+    }
+    link.wait_output_held(blocked_thread, blocked_page);
+    let sent = link.messages_to(blocked_page) as u64;
+    assert!(sent < ROWS, "the connection took every row");
+    close_within_event_delay(&link, &other);
+
+    let ending = link.begin_end();
+    assert!(ending.waits(), "for the blocked socket");
+    wait_told(&other);
+    // The shack has ended: a request is taken no more.
+    late.send(&late_request).expect("the request goes out");
+    link.clock.step(OUTPUT_MS - 1);
+    assert!(ending.waits(), "just before outputMs");
+    assert!(!blocked.ended(), "open just before outputMs");
+    link.clock.step(1);
+    ending.wait_ended();
+    assert_eq!(other.end(), None, "without a close message");
+    // The end may come as a reset, which is no answer either.
+    assert!(!matches!(late.answer("POST"), Ok(Some(_))));
+    link.uis.assert_no_request();
+    wait_until("the blocked socket is closed", || blocked.ended());
+    assert!(!blocked.drains_to_a_close_message());
 }
 
 // Proves: TC-003-002-P

@@ -16,6 +16,7 @@ use crate::socket::{
     names_in, ServerMessage, SettingsSection, SpectrumDetail, CONTEST_NAMES, STRATEGY_NAMES,
 };
 
+const SHACK_CLOSING: &str = ShackValueName::ShackClosing.as_str();
 const CURRENT_TIME: &str = ShackValueName::CurrentTimeMs.as_str();
 const PERIOD_GONE: &str = StationValueName::PeriodGonePct.as_str();
 const COUNTDOWN: &str = StationValueName::TuneRemainingSeconds.as_str();
@@ -91,6 +92,10 @@ pub(crate) struct PageFeed {
     stations: Vec<StationFeed>,
     /// Which station's rows go first, so that no station's rows hold up another's.
     rows_from: usize,
+    /// The shack has ended: that it closes waits for no pace.
+    shack_ended: bool,
+    /// The message that is going out tells that the shack closes.
+    tells_closing: bool,
 }
 
 struct StationFeed {
@@ -119,6 +124,18 @@ impl Gathered {
         }
     }
 
+    /// Whether it waits to go that the shack closes.
+    fn has_closing(&self) -> bool {
+        self.changed.iter().any(is_closing)
+    }
+
+    /// That the shack closes, alone and whatever the pace; what else waits keeps it.
+    fn take_closing(&mut self, now: i64) -> Option<(&'static str, Json)> {
+        let at = self.changed.iter().position(is_closing)?;
+        self.sent_at = Some(now);
+        Some(self.changed.remove(at))
+    }
+
     /// The values to send now. `thin`: the Tune's seconds alone go at the pace of a thin link.
     fn due(&mut self, now: i64, thin: bool) -> Option<Vec<(&'static str, Json)>> {
         if self.changed.is_empty() || !passed(self.sent_at, now, EVENT_DELAY_MS) {
@@ -135,6 +152,15 @@ impl Gathered {
         }
         Some(std::mem::take(&mut self.changed))
     }
+}
+
+fn is_closing((name, value): &(&'static str, Json)) -> bool {
+    *name == SHACK_CLOSING && *value == Json::Bool(true)
+}
+
+/// Whether the message tells that the shack closes.
+fn tells_closing(message: &ServerMessage) -> bool {
+    matches!(message, ServerMessage::Values { station: None, values } if values.iter().any(is_closing))
 }
 
 /// Whether the time since the last one, if any, has passed.
@@ -161,6 +187,8 @@ impl PageFeed {
             made_names: Vec::new(),
             stations: Vec::new(),
             rows_from: 0,
+            shack_ended: false,
+            tells_closing: false,
         };
         let mut values: Vec<(Option<StationLetter>, Vec<_>)> = vec![(None, Vec::new())];
         let mut items = Vec::new();
@@ -312,8 +340,19 @@ impl PageFeed {
         self.replies.push_back(message);
     }
 
+    /// The shack has ended: where it closed, the page is told so ahead of all but the opening.
+    pub(crate) fn shack_ended(&mut self) {
+        self.shack_ended = true;
+    }
+
+    /// Whether the page is still to be told that the shack closes, of what the feed has taken.
+    pub(crate) fn owes_closing(&self) -> bool {
+        self.tells_closing || self.shack.has_closing() || self.opening.iter().any(tells_closing)
+    }
+
     /// A message was going out for this time, in which nothing else could: it counts as no silence.
     pub(crate) fn went_out(&mut self, since: i64, now: i64) {
+        self.tells_closing = false;
         let silent = (since - self.answered_at).max(0);
         self.answered_at = now - silent;
     }
@@ -326,6 +365,13 @@ impl PageFeed {
 
     /// What goes now, if anything. `current_time` is read where the UIs have given none.
     pub(crate) fn next(&mut self, now: i64, current_time: impl FnOnce() -> i64) -> Option<Next> {
+        let next = self.next_due(now, current_time);
+        self.tells_closing |=
+            matches!(&next, Some(Next::Message(message)) if tells_closing(message));
+        next
+    }
+
+    fn next_due(&mut self, now: i64, current_time: impl FnOnce() -> i64) -> Option<Next> {
         if let Some(message) = self.opening.pop_front() {
             if self.opening.is_empty() {
                 self.opened = Some(now);
@@ -334,6 +380,14 @@ impl PageFeed {
                 self.ticked_at = now;
             }
             return Some(Next::Message(message));
+        }
+        if self.shack_ended {
+            if let Some(closing) = self.shack.take_closing(now) {
+                return Some(Next::Message(ServerMessage::Values {
+                    station: None,
+                    values: vec![closing],
+                }));
+            }
         }
         if now - self.heartbeat_at >= HEARTBEAT_MS {
             if self.ping_waits && now - self.answered_at >= SILENT_MS {

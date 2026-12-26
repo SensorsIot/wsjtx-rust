@@ -14,7 +14,7 @@ use super::shared::{
 };
 use super::{data_directory, product, program_directory, NeverHolds, ProgramSeams, ShackProgram};
 use crate::operating_system::OperatingSystemPassedTime;
-use crate::operator_link::AppWindowSeam;
+use crate::operator_link::{AppWindowId, AppWindowSeam, AppWindowsThere, PageOpening, WindowPlace};
 use crate::shack::{
     OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackStartRefusal,
     StartErrorSeam, STATION_LETTERS,
@@ -84,9 +84,38 @@ struct Browser {
 }
 
 impl AppWindowSeam for Browser {
-    fn open(&mut self, origin: &str) -> bool {
+    fn look(&mut self, _origin: &str) -> AppWindowsThere {
+        AppWindowsThere::default()
+    }
+
+    fn ask(&mut self, _origin: &str) -> bool {
+        true
+    }
+
+    fn ask_over(&mut self) {}
+
+    fn open(&mut self, origin: &str) -> PageOpening {
         assert_eq!(origin, ORIGIN);
-        self.opens
+        match self.opens {
+            true => PageOpening::DefaultBrowser,
+            false => PageOpening::NotOpened,
+        }
+    }
+
+    fn bring_to_front(&mut self, _window: AppWindowId) {
+        unreachable!("no window stands");
+    }
+
+    fn close(&mut self, _window: AppWindowId) {
+        unreachable!("a second start closes none");
+    }
+
+    fn place(&self, _window: AppWindowId) -> Option<WindowPlace> {
+        None
+    }
+
+    fn set_place(&mut self, _window: AppWindowId, _place: WindowPlace) {
+        unreachable!("a second start places none");
     }
 }
 

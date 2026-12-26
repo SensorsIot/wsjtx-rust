@@ -1,7 +1,7 @@
 //! TC-103-001 'The app windows on the shack's PC and on another device' ('CL-103-01'), its run
 //! `detached`: the page in the PC's browser opens one more window for a detached StationUI. The
-//! runs of the shack's PC are in tests/program/tc_103_001_app_windows.rs; `otherPC`, `phone` and
-//! `reopened` are manual, each with its reason at the end of that file.
+//! runs of the shack's PC and `reopened` are in tests/program/tc_103_001_app_windows.rs; `otherPC`
+//! and `phone` are manual, each with its reason in that file.
 
 use crate::LinkedPage;
 
