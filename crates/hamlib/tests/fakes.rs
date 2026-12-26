@@ -27,6 +27,16 @@ fn a_free_frequency_is_told_from_a_used_one() {
     heard::a_free_frequency_is_told_from_a_used_one();
 }
 
+#[test]
+fn a_crackle_leaves_a_frequency_free_and_a_signal_that_comes_and_goes_does_not() {
+    heard::a_crackle_is_told_from_a_signal();
+}
+
+#[test]
+fn what_was_heard_at_a_frequency_is_told_in_a_line() {
+    heard::what_was_heard_is_told_in_a_line();
+}
+
 /// What a wait that ran out proves, by the test's own look at the simulator.
 #[test]
 fn a_step_the_simulator_did_not_do_judges_nothing_and_one_it_did_fails_the_product() {
