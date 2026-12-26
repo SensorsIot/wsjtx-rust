@@ -84,7 +84,7 @@ package WsjtRustShack {
                 + "crates/shack/src/convert.rs; crates/shack/src/operating_system.rs; "
                 + "crates/shack/src/operating_system/app_windows.rs; "
                 + "crates/shack/src/data_directory.rs; crates/shack/src/threads.rs; "
-                + "crates/shack/src/program.rs;crates/shack/src/program/shared.rs; "
+                + "crates/shack/src/program.rs; crates/shack/src/program/shared.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/program/radio.rs; "
                 + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
                 + "crates/shack/src/program/uis.rs";
@@ -167,7 +167,7 @@ package WsjtRustShack {
                    a Tune tone and the output power of each band, the LevelMode, the meters, the
                    warnings, the result of a level finding, why the radio cannot transmit and the
                    wait to the next attempt at the radio link; the operator's choice there asks the
-                   transmitter twin for another level or output power. It flows both ways. */
+                   transmitter twin for another audio drive or output power. It flows both ways. */
         }
         connection haltRequest connect [1] shackUI.haltRequestPort to [1] haltRequestPort {
             doc /* The operator's Emergency halt in the ShackUI asks the shack for the emergency
@@ -246,13 +246,14 @@ package WsjtRustShack {
                    frequencies, the split operation, the input AudioEndpoint and the
                    StationRecords, from which each slice twin takes its station's band at the
                    shack's start; for its transmitter twin the Tune memory setting, the kept
-                   levels and output powers and the output AudioEndpoint; and for the cat
-                   connection the radio named, the place where it last answered through CAT, the
-                   slice count, the GUIClient named and the FlexRadio's addresses; the
-                   transmitter twin asks the settings to keep its levels and powers, and the radio
-                   controller asks them to name the radio it found while none is named, to keep
-                   the place where the radio through CAT answered, and to lower the slice count
-                   when the operator answers no to its question. It flows both ways. */
+                   audio drives, Tune levels and output powers and the output AudioEndpoint; and for
+                   the cat connection the radio named, the place where it last answered through CAT,
+                   the slice count, the GUIClient named and the FlexRadio's addresses; the
+                   transmitter twin asks the settings to keep its audio drives, Tune levels and
+                   output powers, and the radio controller asks them to name the radio it found
+                   while none is named, to keep the place where the radio through CAT answered, and
+                   to lower the slice count when the operator answers no to its question. It flows
+                   both ways. */
         }
         connection qsoSettings connect [1] settings.settingsPort
             to [1..6] stations.qso.settingsPort {
@@ -1266,9 +1267,8 @@ package WsjtRustShack {
         }
         connection freeSlotMove connect [1] ui.waterfall.freeSlotMovePort
             to [1] qso.freeSlotMovePort {
-            doc /* The operator's press of Free in the waterfall's strip asks the QSO to move the Tx
-                   offset to the quietest free slot; the QSO answers NoFreeSlot when there is none.
-                   It flows both ways. */
+            doc /* Free goes from the waterfall's strip to the QSO, which answers NoFreeSlot when
+                   there is no free slot to move to. It flows both ways. */
             @BuildStatus { build = BuildProgress::built; }
         }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {

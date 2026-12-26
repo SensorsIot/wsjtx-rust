@@ -94,8 +94,9 @@ version starts again, it divides `wsjt-rust-shacklog.adi` anew and adds no QSO t
 | --- | --- |
 | `crates/` | The software, one crate for each part. |
 | `docs/sysml/` | The model: needs, parts, connections, requirements, behaviour and verification, and the ontology. |
+| `docs/reference/` | The references, such as the FT8 and FT4 protocol as WSJT-X does it. |
 | `docs/user/` | The user guide. |
-| `fixtures/` | The protocol data and WSJT-X's worked values that [Protocol.md](docs/sysml/shared/Protocol.md) names. |
+| `fixtures/` | The protocol data and WSJT-X's worked values that [Protocol.md](docs/reference/Protocol.md) names. |
 | `tools/` | What the check of the model compares with: the architecture oracle and the comment exceptions. |
 | `project-settings/` | How the factory builds, tests and installs this product: its settings, its TestSuites, its simulators, its install tool. The factory itself is [SensorsIot/harness](https://github.com/SensorsIot/harness). |
 | `AGENTS.md`, `CLAUDE.md` | How an agent begins here. |

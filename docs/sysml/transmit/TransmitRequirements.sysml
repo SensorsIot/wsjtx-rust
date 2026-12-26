@@ -352,7 +352,7 @@ package WsjtRustTransmitRequirements {
              The tone of a SetTune goes out at its txOffset, or at tuneTone::toneHz when it names
              none; the tone of a FindLevel goes out at tuneTone::toneHz. Transmit plays it at its
              played frequency: that offset less the shift the approval gives ('CL-009-07'). The
-             transmitter twin plays it at its level and reads its meters ('CL-044-12',
+             transmitter twin plays it at the tone's level and reads its meters ('CL-044-12',
              'CL-044-21', 'CL-044-23').
              While the station's slice is not live (hashedCallsignsPort.sliceLive false) no
              SetTune that switches on and no FindLevel is taken and none waits; nothing changes,

@@ -72,10 +72,10 @@ program name:
   for: "Whoever meets the program, the operator, another program or a service on the internet,
     meets it under one name."
   limits: "So in every text, file name and wire name allowing it. Else: a package of the model
-    WsjtRust and its folder's name, the marks' WstxMarks; code and tools without a hyphen wsjt_rust;
-    environment variable WSJT_RUST_; ADIF's programid and the program's part of an APP_ field (no
-    underscore) WSJTRUST; MQTT client identifier (letters and digits) wsjtrust. The former name,
-    WSTX Rust, stands only in WstxMarks."
+    WsjtRust and its folder's name, the marks' WstxMarks; code and tools without a hyphen
+    wsjt_rust; environment variable WSJT_RUST_; ADIF's programid and the program's part of an APP_
+    field (no underscore) WSJTRUST; MQTT client identifier (letters and digits) wsjtrust. The
+    former name, WSTX Rust, stands only in WstxMarks."
   not: [Shack, WSJT-X]
   replaces: [WSTX Rust, WSTX-Rust, WSTXRUST, WSTX]
   source: "ours"
@@ -96,8 +96,8 @@ shackInService:
 OwnStation:
   group: thing
   is: "One station of the shack, named by its letter: what works the slice of that letter,
-    with its own band, OperatingMode, band picture, QSO, Rx and Tx offsets, own parity and operating
-    strategy."
+    with its own band, OperatingMode, band picture, QSO, Rx and Tx offsets, own parity and
+    operating strategy."
   for: "Each band the operator works is worked as by its own WSJT-X, independent of the others
     but for the one transmitter and what the shack shares; whatever one station alone uses
     stands in it, never in the shack."
@@ -177,8 +177,8 @@ ShackUI:
     controls."
   for: "What the shack owns once is worked in one place, and the stations' UIs stay free of it."
   limits: "Its controls: the slice count, the radio and the shack's settings, the transmitter's
-    levels and power, the shack time, the shack log's files, the emergency halt and the closing;
-    it shows the radio's warning, and asks for the radio and about a slice lost.
+    audio drives and output powers, the shack time, the shack log's files, the emergency halt and
+    the closing; it shows the radio's warning, and asks for the radio and about a slice lost.
     It places each StationUI as a tab or, detached, as its own window, and has no connection to
     them; tab A is always there."
   specializes: [UI]
@@ -232,8 +232,8 @@ Waterfall:
     a click."
   limits: "A view of receive's and transmit's values. A click asks receive for a new Rx offset,
     a Shift-click asks transmit for a new Tx offset, a click on the bar of a free slot asks
-    transmit for the Tx offset at that slot's low end, a press of Free asks the QSO to move the Tx
-    offset to the quietest free slot; the owner takes or refuses. It may leave rows out."
+    transmit for the Tx offset at that slot's low end, Free asks the QSO for one; the owner takes
+    or refuses. It may leave rows out."
   source: "WSJT-X (Wide Graph); its clicks differ"
 
 Controls:
@@ -264,8 +264,8 @@ twin:
   limits: "Only twins are connected to the thing and its units, each to what it stands for; the
     twins of a kind of unit are one part of the twin of the whole, as many as the units. Every
     other part asks the twin. A difference from the desired state, whoever made it, the twin
-    sets back; only one it cannot set back causes an emergency halt. A shared resource of the thing is given out by
-    its twin, which approves or refuses each request."
+    sets back; only one it cannot set back causes an emergency halt. A shared resource of the
+    thing is given out by its twin, which approves or refuses each request."
   replaces: [adapter (to the radio)]
   source: "ours: WSJT-X follows what the radio reports"
 
@@ -307,15 +307,15 @@ TransmitterTwin:
   is: "The twin of the radio's one transmitter and the keeper of it: it gives the transmitter
     to one station at a time and plays that station's audio at the audio drive that counts for
     it."
-  for: "Several stations share one transmitter safely: no two transmit at once, the level and
-    the power of a band are one for all stations, and a fault of the transmit signal halts
-    everything at once."
+  for: "Several stations share one transmitter safely: no two transmit at once, the audio drive
+    and the output power of a band are one for all stations, and a fault of the transmit signal
+    halts everything at once."
   limits: "It approves one station at a time and keeps the transmitter with a station's QSO until
     that QSO ends; stations refused meanwhile are served in the order they asked. Transmit
     sends only while approved. It moves the transmitter to a slice only between transmissions,
-    and refuses while the radio cannot transmit or a fault lasts. It owns the
-    audio drive, the output power and the Tune levels; no station has its own. At an SWR fault
-    it halts the transmitter at once and refuses until a Tune runs clean."
+    and refuses while the radio cannot transmit or a fault lasts. It owns the audio drive, the
+    output power and the Tune levels; no station has its own. At an SWR fault it halts the
+    transmitter at once and refuses until a Tune runs clean."
   specializes: [twin]
   not: [Transmitter, Transmit]
   source: "ours: one WSJT-X owns its radio alone"
@@ -419,9 +419,9 @@ ShackSettings:
   limits: "Only it creates, changes and deletes a setting, and it keeps every setting from one
     run to the next in the settingsDirectory, at each change. Every other part reads a setting,
     may ask for a change as an event, and keeps no copy. It also keeps the MostWantedList, the
-    CountryFile, the transmitter twin's levels and powers, each station's StationRecord, the
-    contests, the one selected and the StationUI shown. A value kept for another owner stays that
-    owner's while the shack runs: no copy."
+    CountryFile, the transmitter twin's audio drives, Tune levels and output powers, each
+    station's StationRecord, the contests, the one selected and the StationUI shown. A value kept
+    for another owner stays that owner's while the shack runs: no copy."
   has: [setting]
   replaces: [config, profile (as the settings)]
   also: the settings
@@ -523,8 +523,8 @@ settingsQuestion:
 
 questionDirectory:
   group: value
-  is: "The directory the settingsQuestion speaks of: the one searched for settings at this start, or,
-    once the operator has named another, the one the next start uses."
+  is: "The directory the settingsQuestion speaks of: the one searched for settings at this start,
+    or, once the operator has named another, the one the next start uses."
   for: "The operator who misses his settings sees where they were looked for."
   limits: "Always an absolute path, also where no settingsDirectory is named; absent while nothing
     is asked."
@@ -728,8 +728,8 @@ LoTW:
   group: thing
   is: "ARRL's Logbook of The World, which takes the shack log's QSOs and confirms them."
   for: "A QSO is confirmed by the other station without paper."
-  limits: "Only the shack log uploads to it, at the shack's end, each record until LoTW has taken or
-    confirmed it, through TQSL, each CallsignLog by itself with the LoTWStationLocation of its
+  limits: "Only the shack log uploads to it, at the shack's end, each record until LoTW has taken
+    or confirmed it, through TQSL, each CallsignLog by itself with the LoTWStationLocation of its
     callsign; one without it is not uploaded. A QSO TQSL cannot sign does not reach it; the shack
     tries it again and shows it to the operator. Its confirmations come back only by a log import."
   source: "amateur radio usage"
@@ -1328,8 +1328,8 @@ OperatingMode:
 band:
   group: value
   is: "The amateur band a station works on, such as 20m."
-  for: "A station's working frequencies are listed, and its audio drive and output power chosen, per
-    band."
+  for: "A station's working frequencies are listed, and its audio drive and output power chosen,
+    per band."
   limits: "Its station's slice twin owns it: taken up from the StationRecord at the shack's
     start, else 20m, then the band chosen; the station, its ranking and Auto and the transmitter
     twin read it. The operator chooses it in the controls, which ask the slice twin, and the
@@ -1341,8 +1341,8 @@ band:
 dial frequency:
   group: value
   is: "The frequency a slice is tuned to; every offset counts from it."
-  for: "A station is on a working frequency of its band and mode: the band's own, or another working
-    frequency of the band that the operator chose instead."
+  for: "A station is on a working frequency of its band and mode: the band's own, or another
+    working frequency of the band that the operator chose instead."
   limits: "The slice twin keeps the desired one and reports the actual one; the controls read the
     actual one from the slice twin, the station's other parts through receive. It does not
     change while the transmitter is keyed."
@@ -1386,21 +1386,22 @@ txOffset:
   for: "The station transmits where the band is free or where its QSO needs, and stays there
     until it is moved."
   limits: "Transmit owns it; each station has its own, kept in its StationRecord. The QSO
-    (a start with a station, with Hold Tx on only off his signals; the Hound; the operator's press
-    of Free), the waterfall's Shift-click and its click on the bar of a free slot, and Auto ask
-    for a change; transmit takes it within its range. Under Auto, Auto chooses it among the free
-    slots, and neither a start nor Free moves it."
+    (a start with a station, with Hold Tx on only off his signals; the Hound; Free), the
+    waterfall's Shift-click and its click on the bar of a free slot, and Auto ask for a change;
+    transmit takes it within its range. Under Auto, Auto chooses it among the free slots, and
+    neither a start nor Free moves it."
   source: "WSJT-X (Tx frequency)"
 
 FreeSlot:
   group: value
   is: "A stretch of a station's slice audio where no station was decoded in the last periods of
     the parity the station receives in, and where the level is near the passband floor."
-  for: "Auto, a start with a station and the operator's press of Free put the Tx offset where it
-    disturbs no one, by the one judgement the waterfall shows too; the operator's click on its
-    bar also puts the Tx offset there."
+  for: "Auto, a start with a station and Free put the Tx offset where it disturbs no one, by the
+    one judgement the waterfall shows too; the operator's click on its bar also puts the Tx offset
+    there."
   limits: "Receive finds them, with or without a QSO; every reader takes receive's judgement and
     judges nothing again."
+  not: [Free]
   source: "ours: WSJT-X leaves the Tx offset to the operator"
 
 OperatingStrategy:
@@ -1408,9 +1409,9 @@ OperatingStrategy:
   is: "A named set of rules that says which stations are worth a QSO and how Auto behaves."
   for: "The operator says once what he is after, and ranking and Auto follow it."
   limits: "It carries the keys ranking ranks by, the highlights of the rows, the keys Auto works
-    by and the sound of its OperatorAlerts. The settings keep the strategies, the same for every station; a built-in can
-    be changed in place and set back. Each station has one selected, in force while no contest
-    is selected for the shack."
+    by and the sound of its OperatorAlerts. The settings keep the strategies, the same for every
+    station; a built-in can be changed in place and set back. Each station has one selected, in
+    force while no contest is selected for the shack."
   source: "ours: WSJT-X has no such rules"
 
 Contest:
@@ -1421,8 +1422,8 @@ Contest:
   limits: "The settings keep the contests of one ContestFile in use; the operator selects one for
     the shack and all its stations while he works it: when a contest runs is his to know, and the
     shack keeps no times of it. Each carries its own ranking and Auto keys and highlights, changed
-    in place and set back as a built-in strategy is; no strategy names a contest. Auto runs under a contest
-    too: keeping its rules on automation is the operator's."
+    in place and set back as a built-in strategy is; no strategy names a contest. Auto runs under
+    a contest too: keeping its rules on automation is the operator's."
   source: "amateur radio usage (each contest's rules)"
 
 ContestFile:
@@ -1490,9 +1491,9 @@ holdTx:
   group: value
   is: "A setting: a start with a station keeps the Tx offset while it is clear of his signals."
   for: "The operator keeps his Tx offset where he put it, never on the station he calls."
-  limits: "One for the shack, off at first. A start moves the Tx offset off his signals, and a
-    press of Free moves it, all the same. Under Auto a start moves it in no case: Auto chooses
-    it, whatever holdTx is."
+  limits: "One for the shack, off at first. A start moves the Tx offset off his signals, and Free
+    moves it, all the same. Under Auto a start moves it in no case: Auto chooses it, whatever
+    holdTx is."
   also: Hold Tx
   source: "ours: WSJT-X's Hold Tx Freq keeps the Tx frequency also on his signal"
 
@@ -1555,9 +1556,10 @@ audio drive:
   is: "The level at which the transmitter twin plays a station's audio to the radio."
   for: "Each band gets the drive its radio needs without overdriving, one for all stations."
   limits: "The transmitter twin owns it, one level for each band; the settings keep it from one
-    run to the next. In manual LevelMode only the operator sets it; in automatic a level finding finds it and each
-    transmission's reading corrects it, towards the power target. A transmission keeps the level
-    of its start; a Tune tone follows a change at once. No station has a level of its own."
+    run to the next. In manual LevelMode only the operator sets it; in automatic a level finding
+    finds it and each transmission's reading corrects it, towards the power target. A transmission
+    keeps the level of its start; a Tune tone follows a change at once. No station has a level of
+    its own."
   not: [output power]
   replaces: [Tx level, Pwr (as WSJT-X's slider), level (alone)]
   source: "WSJT-X (Pwr, its output attenuation)"
@@ -1566,9 +1568,10 @@ rememberTuneLevel:
   group: value
   is: "A setting: a Tune tone has a level of its own on each band, kept from one run to the
     next."
-  for: "The operator tunes at a gentler level than he transmits, as in WSJT-X."
-  limits: "Off at first. While off, a Tune tone plays at the audio drive that counts, and a level
-    changed during it goes back when the Tune ends."
+  for: "The operator tunes with a tone at a gentler level than the audio drive he transmits at, as
+    in WSJT-X."
+  limits: "Off at first. While off, a Tune tone plays at the audio drive that counts, and an audio
+    drive changed during it goes back when the Tune ends."
   also: "Remember power settings by band, Tune"
   source: "WSJT-X (Remember power settings by band, Tune)"
 
@@ -1585,11 +1588,11 @@ output power:
 LevelMode:
   group: value
   is: "Who sets the audio drive: the operator (manual) or the transmitter twin (automatic)."
-  for: "The level is found and corrected by the meters where the radio allows it, and left to
-    the operator where it does not."
+  for: "The audio drive is found and corrected by the meters where the radio allows it, and left
+    to the operator where it does not."
   limits: "The transmitter twin owns it: manual while the radio gives no ALC, automatic
-    otherwise. In manual it finds and corrects nothing; in automatic the operator's level is
-    refused."
+    otherwise. In manual it finds and corrects nothing; in automatic the operator's audio drive
+    is not taken."
   source: "ours: WSJT-X's drive is always the operator's"
 
 LevelWarning:
@@ -1696,8 +1699,8 @@ clockCorrection:
   group: value
   is: "What the shack time adds to the PC clock's time of day."
   for: "The shack keeps the band's time without setting the PC clock."
-  limits: "Positive or negative, 0 at the shack's start. The shack time owns it and takes each one a
-    receive asks for, from the stations heard or from the rhythm of the band, at once and whole,
+  limits: "Positive or negative, 0 at the shack's start. The shack time owns it and takes each one
+    a receive asks for, from the stations heard or from the rhythm of the band, at once and whole,
     but none from a band on which no station is decoded while one is decoded on another; nothing
     else changes it. A transmission already asked for keeps its plan; the next takes the new one."
   source: "ours: WSJT-X has none"
@@ -1813,6 +1816,17 @@ double-click:
     it starts nothing."
   source: "WSJT-X (double-click on a decode); ours waits for the running QSO"
 
+Free:
+  group: act
+  is: "The operator's request in the waterfall's strip that the QSO moves the Tx offset to the
+    quietest free slot."
+  for: "The operator leaves a busy place in the band without looking for a quiet one himself."
+  limits: "It moves the Tx offset to a place the signal of the present one does not overlap, clear
+    of the other station's signals, with Hold Tx on or off, with or without a QSO. Where there is
+    none, nothing moves, and the operator is told. While Auto is on it does nothing."
+  not: [FreeSlot]
+  source: "ours: WSJT-X leaves the Tx offset to the operator"
+
 reply rule:
   group: act
   is: "The QSO's rule for its next message: each counted message of the other station moves it
@@ -1862,10 +1876,9 @@ Tune:
     the radio, find the audio drive or clear an SWR fault."
   for: "The operator tests the transmit path without a QSO."
   limits: "Transmit plays it on request, not while Auto is on or a QSO is active: it takes the
-    station's life to
-    transmit, asks the transmitter twin, which makes its Tune check first, and ends when switched
-    off, when the approval is taken back, at a halt or by itself at its limit. While it runs no
-    transmission starts. No setting changes its limit."
+    station's life to transmit, asks the transmitter twin, which makes its Tune check first, and
+    ends when switched off, when the approval is taken back, at a halt or by itself at its limit.
+    While it runs no transmission starts. No setting changes its limit."
   not: [transmission]
   source: "WSJT-X (Tune); ours plays at the middle of the audio unless an offset is named"
 
@@ -1886,8 +1899,8 @@ level finding:
     radio's meters."
   for: "Each band gets its drive without the operator turning a knob."
   limits: "Only in automatic LevelMode, on the operator's request. It raises the drive to the
-    power target and stops at the ALC limit. It sets nothing at the radio; the level it finds
-    counts at once for the band; the station's band cannot be changed while it runs."
+    power target and stops at the ALC limit. It sets nothing at the radio; the audio drive
+    it finds counts at once for the band; the station's band cannot be changed while it runs."
   source: "ours"
 
 power target:
