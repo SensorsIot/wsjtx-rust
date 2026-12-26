@@ -326,7 +326,9 @@ fn a_period_is_decoded_in_its_three_runs() {
     assert!(events.contains(&Event::Timing(TimingEvidence::StationDecoded)));
     assert!(receive.receive_level_db().is_some());
     let status = receive.free_slot_status().expect("free slots");
-    assert!(status.grid_offsets.iter().all(|o| o.level_db.is_none()));
+    // Of the parity of the period in progress none counts yet, so those of this period are judged.
+    assert!(status.grid_offsets.iter().all(|o| o.level_db.is_some()));
+    assert!(status.grid_offsets.iter().any(|o| o.decoded));
 }
 
 #[test]

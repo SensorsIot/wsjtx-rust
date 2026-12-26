@@ -362,10 +362,9 @@ package WsjtRustUIRequirements {
              ranking gives it; a message ranking does not rank (rank absent) shows without a rank.
              A row has its place, its rank, its tip and its grey from the latest RankedList of its
              period that has a RankedMessage (CL-057-03), and its highlight and the other facts from
-             its RankedMessage given last by itself, not inside a RankedList; a message that names
-             no other station has none given by itself, and its row has its highlight from that
-             latest RankedList. A RankedMessage given again by itself changes neither the place,
-             the rank, the tip nor the grey, and gives no other row.
+             its RankedMessage given last by itself, not inside a RankedList. A RankedMessage given
+             again by itself changes neither the place, the rank, the tip nor the grey, and gives
+             no other row.
              The text on a highlight is that of CL-010-16. A row without a highlight has the ground
              and the text colour of the theme, a grey one among them the grey text.
              A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
@@ -421,9 +420,11 @@ package WsjtRustUIRequirements {
             enum standardWithGrid; enum hashedCallsign; enum aPriori; enum lowConfidence;
             enum noGrid; enum dxpedition; enum unranked; enum foxCodeShown; enum foxCodeHidden;
             enum unresolvedHash {
-                doc /* A message to the shack's callsign from a hashed callsign not filled in, whose
-                       RankedMessage comes only in the RankedList: its row is on the highlight that
-                       RankedMessage has there. */
+                doc /* A message to the shack's callsign from a hashed callsign not filled in: its
+                       row is on the highlight of its RankedMessage given by itself. */
+            }
+            enum unresolvedHashWithGrid {
+                doc /* CQ <...> FN42: its row shows the distance and the azimuth to FN42. */
             }
         }
         enum def EmptyStatus {
@@ -454,11 +455,6 @@ package WsjtRustUIRequirements {
                        period shows: the same row in its place and with its tip, on the other
                        highlight. */
             }
-            enum listGivenAgain {
-                doc /* The period's RankedList given again with another highlight for the message,
-                       which names no other station: the same row in its place, on the other
-                       highlight; its run: message unresolvedHash. */
-            }
         }
         in rowGround : RowGround default RowGround::highlightWithBlackText {
             ref :> bandActivity.rankingPort.rankedMessage;
@@ -481,7 +477,8 @@ package WsjtRustUIRequirements {
              period's rows as they are shown, and 'No stations decoded' is not shown for it.
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
              come after show, also one whose RankedMessages came before Erase. A BrowserPage
-             opened later begins with the periods shown ('CL-003-08').
+             opened later begins with the periods shown and their rows, also where the latest
+             RankedList of a period came without a RankedMessage ('CL-003-08').
              A change of the station's band or OperatingMode begins an empty Band Activity and
              hides each period that had a RankedMessage or a RankedList before the change. A
              RankedList is one of the period of its start and its source; the same start of
@@ -522,7 +519,7 @@ package WsjtRustUIRequirements {
                 + "the latest period of each parity, each in ranking's order, and begins empty at "
                 + "each change of the band or OperatingMode, the rule of 'CL-057-03'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-057-004'> 'The latest even and odd periods' {
@@ -855,8 +852,8 @@ package WsjtRustUIRequirements {
              rxFrequencyRows::atOpening ('CL-003-08').
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
              (RowColumn). It takes its highlight and its grey from the message's RankedMessage given
-             last (rankingPort), in its place and without another row, and has neither while
-             ranking gives none; its ground and its text are as CL-010-09 says of a row of Band
+             last (rankingPort), in its place and without another row, and has neither until the
+             first has come; its ground and its text are as CL-010-09 says of a row of Band
              Activity. While the setting txMessagesToRxFrequency is on, each message transmit gives
              as it goes on the air (sentMessagePort) shows as one row at its period: its UTC, 'Tx',
              its Tx offset and its message, in the colour of own transmissions.
@@ -882,19 +879,24 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @DiffersFromSource {
-            what = "WSJT-X colours in its Rx Frequency pane also a line whose sender it cannot "
-                + "name (DisplayText::displayDecodedText); ranking gives Rx Frequency no "
-                + "RankedMessage of a message that names no other station, so its row there has no "
-                + "highlight ('CL-055-02', 'CL-050-09').";
-        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         @CaseLevel { level = 3; }
-        enum def RowSource { enum marked; enum withoutRankedMessage; enum ownTransmission; }
+        enum def RowSource {
+            enum marked;
+            enum withoutRankedMessage {
+                doc /* The message has come and its RankedMessage has not: the row has no highlight
+                       and is not grey. */
+            }
+            enum ownTransmission;
+            enum fromUnresolvedHash {
+                doc /* A marked message to the shack's callsign from a hashed callsign not filled
+                       in: the row is on the highlight of its RankedMessage. */
+            }
+        }
         enum def HearingShown { enum heard; enum notHeard; enum doesNotReport; enum unknown; }
         enum def HeardByShown {
             enum several;

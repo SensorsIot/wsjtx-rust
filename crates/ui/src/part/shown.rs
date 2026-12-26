@@ -24,7 +24,8 @@ struct Period {
     start_ms: i64,
     /// Its RankedMessages that came by themselves, in the order they came.
     ranked: Vec<RankedMessageRef>,
-    /// Its latest RankedList; absent until one has come.
+    /// Its latest RankedList, with the RankedMessages and the source of the last one that had any
+    /// ('CL-003-08'); absent until one has come.
     list: Option<SourcedItem>,
     transmit: bool,
 }
@@ -198,8 +199,8 @@ impl ShownItems {
             .periods
             .iter()
             .position(|period| period.source == period_source && period.start_ms == start_ms);
-        if let Some(listed) = known.filter(|at| self.periods[*at].list.is_some()) {
-            self.periods[listed].list = Some(item.clone());
+        if let Some(before) = known.and_then(|at| self.periods[at].list.as_mut()) {
+            *before = with_rows_of(before, item);
             return;
         }
         let ranked = known.map_or_else(Vec::new, |at| self.periods.remove(at).ranked);
@@ -324,4 +325,19 @@ impl ShownItems {
             _ => None,
         }
     }
+}
+
+/// The latest RankedList of a period; where it came without a RankedMessage, with those of the one
+/// kept before and their source, by which a page finds their rows.
+fn with_rows_of(before: &SourcedItem, latest: &SourcedItem) -> SourcedItem {
+    let mut kept = latest.clone();
+    if let (StationItem::RankedList(before_list), StationItem::RankedList(list)) =
+        (&before.item, &mut kept.item)
+    {
+        if list.ranked_messages.is_empty() && !before_list.ranked_messages.is_empty() {
+            list.ranked_messages = before_list.ranked_messages.clone();
+            kept.source = before.source;
+        }
+    }
+    kept
 }

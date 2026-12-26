@@ -584,23 +584,25 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-055-02'> 'What ranking adds to each decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* While the station is active, ranking MUST give Band Activity, for each decoded
-             message whose other station it can name, a RankedMessage, two for a DXpedition
-             message (CL-039-02), with the station's DXCCEntity, for which WorkedBeforeThing of
-             the station not WorkedBefore is true against the shack log by the basis notWorked,
+        doc /* While the station is active, ranking MUST give Band Activity, for every decoded
+             message, a RankedMessage by itself, two for a DXpedition message (CL-039-02), with
+             the station's DXCCEntity, for which WorkedBeforeThing of the station not
+             WorkedBefore is true against the shack log by the basis notWorked,
              the WorkedBeforeResult of its callsign and its highlight (CL-055-07), when the band
              picture gives the message and again on the occasions named below (rankedMessage via
              rankingPort), and give Rx Frequency the same RankedMessage (rxFrequencyRankingPort).
              The RankedMessage is given also for a decoded message the band picture gives while
              receive is not ready, which ranking does not keep (CL-039-02).
-             A decoded message that names no other station (CL-039-02) gets none by itself, on
-             neither port: its RankedMessage stands only in a RankedList. A RankedMessage given by
-             itself carries no rank, no kind and no contest facts. It is grey when
-             CL-039-03 leaves its CQ to others, judged as in the evaluation of that message alone
-             (CL-042-04) unless it keeps its grey as said below, and then has the why
-             CL-039-03 gives a grey RankedMessage; every other such RankedMessage is not grey and
-             has no why. The RankedMessages of a RankedList carry these facts as well, with the
-             rank, the kind, grey, the why and the contest facts of the evaluation (CL-039-02).
+             The RankedMessage of a decoded message that names no other station (CL-039-02) has
+             no dxccEntity, no flags and no callsignStanding, and is not grey; it has its
+             gridDistance by the rule below and its highlight by CL-055-07.
+             A RankedMessage given by itself carries no rank, no kind and no contest facts. It is
+             grey when CL-039-03 leaves its CQ to others, judged as in the evaluation of that
+             message alone (CL-042-04) unless it has the grey of another evaluation as said below,
+             and then has the why CL-039-03 gives a grey RankedMessage; every other such
+             RankedMessage is not grey and has no why. The RankedMessages of a RankedList carry
+             these facts as well, with the rank, the kind, grey, the why and the contest facts of
+             the evaluation (CL-039-02).
              dxccEntity: the station's DXCCEntity, with its shown name, continent and zones, and
              km, the distance of CL-097-03 to the DXCCEntity's position, also for a message with
              a grid locator; km is absent while the shack has no grid locator.
@@ -628,6 +630,11 @@ package WsjtRustRankingRequirements {
              operating strategy selected, by a contest selected or ended, or by a
              UseShippedContests while a contest is selected ('CL-005-18'). A change after which
              the selection's highlights are the same is none of them.
+             When the band picture gives a PeriodDecoded and its evaluation (CL-039-02) gives a
+             decoded message another grey than its RankedMessage given last by itself, or, both
+             grey, another why, ranking gives that RankedMessage again by itself, over both ports,
+             before the RankedList: with the grey of that evaluation, the why where it is grey,
+             and its facts and its highlight as they are at that evaluation.
              When the highlights of the selection change and no worked set changes with them,
              ranking gives the RankedList of the latest PeriodDecoded again too, also when the
              station's band changes together with them: to Band Activity alone (rankingPort), not
@@ -673,7 +680,18 @@ package WsjtRustRankingRequirements {
             enum dxpedition {
                 doc /* The Fox's hashed callsign filled in. */
             }
-            enum filledHash; enum noOtherStation;
+            enum filledHash;
+            enum noOtherStation {
+                doc /* A message whose fields name no callsign, or one without fields: its
+                       RankedMessage comes by itself over both ports, without any of the facts;
+                       its run: gridInMessage false, dxccEntityKnown false. */
+            }
+            enum unresolvedHashWithGrid {
+                doc /* A CQ with a grid locator from a hashed callsign not filled in: its
+                       RankedMessage comes by itself over both ports, with gridDistance and without
+                       dxccEntity, flags and callsignStanding; its run: gridInMessage true,
+                       dxccEntityKnown false. */
+            }
         }
         enum def FactsTrigger {
             enum decodedMessageGiven; enum setsChanged; enum bandChanged;
@@ -687,6 +705,12 @@ package WsjtRustRankingRequirements {
             }
             enum decodedMessageWhileReceiveNotReady {
                 doc /* The band picture gives the decoded message while receive is not ready. */
+            }
+            enum evaluatedAfterCQWordsChanged {
+                doc /* A CQ whose CQ directive is one of the shack's CQ words when it comes, and is
+                       taken off them before its PeriodDecoded: the RankedMessage is given again
+                       over both ports, grey with its why, before the RankedList, which has the
+                       same grey. */
             }
         }
         enum def MessageKept {
@@ -709,7 +733,7 @@ package WsjtRustRankingRequirements {
             ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
             ref :> ranking.band; ref :> ranking.bandPicturePort.receiveReady;
             ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.operatingStrategies;
-            ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.settingsPort.cqWords; ref :> ranking.bandPicturePort.decodedMessage;
             ref :> ranking.bandPicturePort.periodDecoded;
             ref :> ranking.rankingPort.rankedList; ref :> ranking.rankedListPort.rankedList; }
         in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
@@ -729,6 +753,10 @@ package WsjtRustRankingRequirements {
         assert constraint noOtherStationNoFacts {
             otherStationForm != OtherStationForm::noOtherStation
                 or (not gridInMessage and not dxccEntityKnown)
+        }
+        assert constraint noGreyWithoutOtherStation {
+            otherStationForm != OtherStationForm::unresolvedHashWithGrid
+                or trigger != FactsTrigger::evaluatedAfterCQWordsChanged
         }
         objective { verify 'CL-055-02'; }
     }
@@ -807,8 +835,8 @@ package WsjtRustRankingRequirements {
             }
             enum toOwnCallsignFromUnresolvedHash {
                 doc /* A message to the shack's callsign whose sender is a hashed callsign not
-                       filled in: its RankedMessage comes only in the RankedList, with the
-                       highlight of toOwnCallsign. */
+                       filled in: its RankedMessage comes by itself over both ports and in the
+                       RankedList, each with the highlight of toOwnCallsign. */
             }
             enum namesOwnCallsign;
             enum newItuZone {
@@ -862,10 +890,10 @@ package WsjtRustRankingRequirements {
             enum messageGiven;
             enum highlightsEdited {
                 doc /* The highlights of the selection edited after a PeriodDecoded: each message of
-                       it that names an other station is given again by itself with its highlight
-                       anew, those of an older period are not; and the RankedList of that
-                       PeriodDecoded is given again to Band Activity alone, each highlight anew and
-                       all else as before; its runs: whatApplies newDXCCEntity, and whatApplies
+                       it is given again by itself with its highlight anew, those of an older
+                       period are not; and the RankedList of that PeriodDecoded is given again to
+                       Band Activity alone, each highlight anew and all else as before;
+                       its runs: whatApplies newDXCCEntity, and whatApplies
                        toOwnCallsignFromUnresolvedHash. */
             }
             enum otherStrategySelected {

@@ -167,7 +167,9 @@ impl StationUI {
     /// each as last given, in the order of the list; and these items, in this order:
     /// 1. the periods Band Activity shows ('CL-057-03') and the one whose RankedList has not come
     ///    yet, but none that a change of the band or OperatingMode has hidden, of each its
-    ///    RankedMessages as ranking last gave them by themselves and after them its RankedList;
+    ///    RankedMessages as ranking last gave them by themselves and after them its RankedList,
+    ///    which has the RankedMessages and the source of the last one with any where the latest came
+    ///    without;
     /// 2. the latest rows of Rx Frequency, decoded messages and own transmissions, at most
     ///    rx_frequency_rows::AT_OPENING, oldest first, each decoded message with its
     ///    RankedMessages, also those of a hidden period.

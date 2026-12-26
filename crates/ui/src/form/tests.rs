@@ -7,8 +7,8 @@ use wsjt_rust_qso::RepetitionCount;
 use wsjt_rust_radiocontroller::{BandOffer, ChooseBand};
 use wsjt_rust_ranking::band_picture as ranked;
 use wsjt_rust_ranking::{
-    receive::PeriodDecoded, ClearIgnoreList, RankedList, RankedMessage, RankingRefusalReason,
-    RankingRefused, RankingRequest,
+    receive::PeriodDecoded, ClearIgnoreList, ContestRankingResult, DXpeditionAddressee, RankedList,
+    RankedMessage, RankingRefusalReason, RankingRefused, RankingRequest, RankingResultKind,
 };
 use wsjt_rust_settings::{
     DisplaySettingChange, ListAudioEndpoints, SettingChange, SettingsRefusal, SettingsRefused,
@@ -357,11 +357,6 @@ fn member<'a>(features: &'a Features, name: &str) -> Option<&'a Json> {
     found.map(|(_, value)| value)
 }
 
-/// The JSON of the RankedList with these three RankedMessages, of source 2, of a period not hidden.
-fn ranked_list(ranked_messages: [RankedMessage; 3]) -> Features {
-    ranked_list_of(ranked_messages.into(), false)
-}
-
 fn ranked_list_of(ranked_messages: Vec<RankedMessage>, hidden: bool) -> Features {
     let list = RankedList {
         period_decoded: PeriodDecoded {
@@ -384,50 +379,52 @@ fn ranked_list_of(ranked_messages: Vec<RankedMessage>, hidden: bool) -> Features
     .json()
 }
 
-/// This member of each RankedMessage of the list, none where it is left out.
-fn in_ranked_messages<'a>(features: &'a Features, name: &str) -> Vec<Option<&'a Json>> {
-    let Some(Json::Array(messages)) = member(features, "ranked_messages") else {
+/// Also of one that names no other station, since ranking gives each by itself too.
+#[test]
+fn a_ranked_message_inside_a_ranked_list_has_its_seven_features_only() {
+    let whole = |number, from| RankedMessage {
+        dxpedition_addressee: Some(DXpeditionAddressee::FirstCallsign),
+        result_kind: Some(RankingResultKind::Candidate),
+        why: Some("new DXCC".to_owned()),
+        contest_result: Some(ContestRankingResult {
+            duplicate_qso: false,
+            new_multiplier: true,
+            points: None,
+        }),
+        highlight: Some("#12345a".to_owned()),
+        ..ranked_message(number, from)
+    };
+    let features = ranked_list_of(
+        vec![
+            whole(0, Some(field("K1JT"))),
+            whole(1, None),
+            whole(2, Some(unresolved())),
+        ],
+        false,
+    );
+    assert_eq!(member(&features, "source"), Some(&json("2")));
+    let Some(Json::Array(messages)) = member(&features, "ranked_messages") else {
         panic!("{features:?}");
     };
-    messages
-        .iter()
-        .map(|message| match message {
-            Json::Object(members) => member(members, name),
-            other => panic!("{other:?}"),
-        })
-        .collect()
-}
-
-#[test]
-fn a_ranked_list_has_the_decoded_message_only_where_no_other_station_is_named() {
-    let features = ranked_list([
-        ranked_message(0, Some(field("K1JT"))),
-        ranked_message(1, None),
-        ranked_message(2, Some(unresolved())),
-    ]);
-    assert_eq!(member(&features, "source"), Some(&json("2")));
-    let whole: Vec<bool> = in_ranked_messages(&features, "decoded_message")
-        .iter()
-        .map(Option::is_some)
-        .collect();
-    assert_eq!(whole, [false, true, true]);
-}
-
-#[test]
-fn a_ranked_list_has_the_highlight_only_where_no_other_station_is_named_and_one_is_there() {
-    let highlighted = |number, from| RankedMessage {
-        highlight: Some("#12345a".to_owned()),
-        ..ranked_message(number, Some(from))
-    };
-    let features = ranked_list([
-        highlighted(0, field("K1JT")),
-        ranked_message(1, None),
-        highlighted(2, unresolved()),
-    ]);
-    assert_eq!(
-        in_ranked_messages(&features, "highlight"),
-        [None, None, Some(&json(r##""#12345a""##))]
-    );
+    assert_eq!(messages.len(), 3);
+    for message in messages {
+        let Json::Object(members) = message else {
+            panic!("{message:?}");
+        };
+        let names: Vec<&str> = members.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "message_number",
+                "dxpedition_addressee",
+                "rank",
+                "result_kind",
+                "grey",
+                "why",
+                "contest_result"
+            ]
+        );
+    }
 }
 
 #[test]

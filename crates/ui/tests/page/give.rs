@@ -18,7 +18,11 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
-use wsjt_rust_ui::{ShackValue, SourcedItem, StationItem, StationValue, TransmitCondition};
+use wsjt_rust_ui::{
+    ActAnswer, ActId, LinksSeam, ShackValue, SourcedItem, StationAct, StationItem,
+    StationLinksSeam, StationOwnersSeam, StationUI, StationUISeams, StationValue,
+    TransmitCondition,
+};
 
 /// The start of the base period: 12:00:00 UTC, an even FT8 period.
 pub const T0: i64 = 1_797_768_000_000;
@@ -433,8 +437,7 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
 }
 
 /// The RankedMessage of a message to the shack's callsign from a hashed callsign not filled in, with
-/// this report: it names no other station, so it has no rank and no facts of one, and ranking gives it
-/// only in the RankedList.
+/// this report: it names no other station, so it has no rank and no facts of one.
 pub fn from_unresolved_hash(number: u32, report: &str, period_start_ms: i64) -> RankedMessage {
     let content = format!("HB9BLA {NOT_FILLED_IN} {report}");
     let decoded_message = decoded(number, &content, period_start_ms);
@@ -517,6 +520,37 @@ pub fn period(period_start_ms: i64, ranked_messages: Vec<RankedMessage>) -> Vec<
         ranked_messages,
     )))));
     items
+}
+
+/// The owners and the links of a StationUI that is given no act: they take nothing.
+struct Quiet;
+
+impl StationOwnersSeam for Quiet {
+    fn request(&mut self, _id: ActId, act: StationAct) {
+        panic!("no act is given in this run: {act:?}");
+    }
+}
+
+impl LinksSeam<StationValue> for Quiet {
+    fn shown_value(&mut self, _value: &StationValue) {}
+    fn act_answer(&mut self, _id: ActId, _answer: ActAnswer) {}
+}
+
+impl StationLinksSeam for Quiet {
+    fn shown_item(&mut self, _item: &SourcedItem) {}
+}
+
+/// The real StationUI with these values, for what it gives a BrowserPage at its opening
+/// (StationUI::shown).
+pub fn quiet_station_ui(values: Vec<StationValue>) -> StationUI {
+    let mut ui = StationUI::new(StationUISeams {
+        owners: Box::new(Quiet),
+        links: Box::new(Quiet),
+    });
+    for value in values {
+        ui.value(value);
+    }
+    ui
 }
 
 /// Three CQs of one period, ranked in this order.

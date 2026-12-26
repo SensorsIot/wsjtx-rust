@@ -94,7 +94,11 @@ package WsjtRustBandPictureRequirements {
              with the oldest time, that of its newest spot, and then keeps the new one, also when
              the new spot is the oldest.
              heardBy: the callsigns at which a counting spot of the shack's callsign was
-             received, each once; heardByCount their number.
+             received, each once. heardByCount is their number while there is one or more, also
+             while the feed is not connected, since those spots still count. With none it is 0
+             while pskSpotsInUse is true, the feed is connected (feedCondition), the station has a
+             band and the shack's callsign may be asked for; in every other case it is absent,
+             which means unknown.
              otherStationHearing gives the QSO's other station heard while a counting spot of
              the shack's callsign received by him exists, with the time and the SNR of the
              newest; no while the feed is connected (feedCondition), the station has a band, his
@@ -108,10 +112,9 @@ package WsjtRustBandPictureRequirements {
              callsign changes or pskSpotsRead goes off, every spot is forgotten. The end of the
              feed forgets none.
              While pskSpotsRead and pskSpotsUsed are not both on, pskSpotsInUse is false, heardBy
-             and sendingPSKSpots are empty, and heardByCount and otherStationHearing are absent,
-             which mean unknown, never no; while both are on pskSpotsInUse is true and heardByCount
-             present, also when it is 0. otherStationHearing is absent also while the QSO has no
-             other station.
+             and sendingPSKSpots are empty, and otherStationHearing is absent, which means unknown,
+             never no; while both are on pskSpotsInUse is true. otherStationHearing is absent also
+             while the QSO has no other station.
              Rx Frequency shows heardBy, heardByCount, otherStationHearing and feedCondition
              (rxFrequencyPort). Ranking and Auto are given pskSpotsInUse, heardBy and
              sendingPSKSpots; Auto reads all three, ranking the first two. */
@@ -166,9 +169,27 @@ package WsjtRustBandPictureRequirements {
             enum noContextChange; enum otherStationChanged; enum otherStationGone;
             enum callsignChanged;
         }
+        enum def FeedChange {
+            enum feedStays;
+            enum feedEnds {
+                doc /* The feed ends while no spot of the shack's callsign counts: heardByCount is
+                       absent. */
+            }
+            enum feedEndsWhileHeard {
+                doc /* The feed ends while a spot of the shack's callsign counts: heardByCount
+                       stays; its run: source ownCallsignElsewhere. */
+            }
+        }
         enum def ContextGiven {
             enum full;
-            enum noBand { doc /* The station has no band; the spot names one, and none counts. */ }
+            enum noBand {
+                doc /* The station has no band; the spot names one, and none counts: heardByCount
+                       is absent. */
+            }
+            enum ownCallsignNotAsked {
+                doc /* The shack's callsign may not be asked for, as while it is empty: no spot of
+                       it can come, and heardByCount is absent. */
+            }
             enum otherStationNotAsked {
                 doc /* The callsign of the QSO's other station has a character that is no capital
                        letter, digit or "/", so that it may not be asked for and
@@ -214,9 +235,11 @@ package WsjtRustBandPictureRequirements {
             ref :> bandPicture.rxFrequencyPort.heardByCount; }
         in contextChange : ContextChange default ContextChange::noContextChange {
             ref :> bandPicture.otherCallsign; ref :> bandPicture.settingsPort.callsign; }
-        in feedEnds : Boolean default false { ref :> bandPicture.feedCondition; }
+        in feedChange : FeedChange default FeedChange::feedStays {
+            ref :> bandPicture.feedCondition; ref :> bandPicture.rxFrequencyPort.heardByCount; }
         in context : ContextGiven default ContextGiven::full {
-            ref :> bandPicture.band; ref :> bandPicture.otherCallsign; }
+            ref :> bandPicture.band; ref :> bandPicture.otherCallsign;
+            ref :> bandPicture.settingsPort.callsign; }
         in otherSends : OtherSends default OtherSends::sendsSpots {
             ref :> bandPicture.sendingPSKSpots; }
         in stationsKept : StationsKept default StationsKept::belowMax {
@@ -228,6 +251,14 @@ package WsjtRustBandPictureRequirements {
         assert constraint otherStationAskedFor {
             context != ContextGiven::otherStationNotAsked
                 or source != SpotSource::otherStationHearsAnother }
+        assert constraint ownCallsignAskedFor {
+            context != ContextGiven::ownCallsignNotAsked
+                or (source != SpotSource::ownCallsignAtOtherStation
+                    and source != SpotSource::ownCallsignElsewhere) }
+        assert constraint heardWhenFeedEnds {
+            feedChange != FeedChange::feedEndsWhileHeard
+                or (source != SpotSource::otherStationHearsAnother
+                    and source != SpotSource::unrelated and context != ContextGiven::noBand) }
         assert constraint stationsHeardShack {
             stationsKept == StationsKept::belowMax
                 or (source != SpotSource::otherStationHearsAnother
