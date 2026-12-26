@@ -768,8 +768,9 @@ package WsjtRustRankingRequirements {
              PeriodDecoded: the order, the rank, the kind, grey, the why, the facts and the contest
              facts of each RankedMessage, offBand and the tally. The period is not evaluated again
              for it. None is given while there is no PeriodDecoded yet, nor once ranking has
-             dropped the messages of that PeriodDecoded (CL-039-02). At a change of a worked set and at the end of a QSO with a
-             station the RankedList that CL-039-02 gives to both ports is the only one.
+             dropped the messages of that PeriodDecoded (CL-039-02). At a change of a worked set
+             and at the end of a QSO with a station the RankedList that CL-039-02 gives to both
+             ports is the only one.
              A RankedMessage given again by itself because the highlights changed, and
              no worked set and no band with them, has its highlight anew and is otherwise as
              ranking gave it last: it keeps its facts, and the grey, with the why of a grey one,

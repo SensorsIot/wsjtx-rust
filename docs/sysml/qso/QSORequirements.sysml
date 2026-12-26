@@ -496,9 +496,9 @@ package WsjtRustQSORequirements {
              The classing of his messages, taken alike by the first message (CL-010-01): his grid
              locator is a GridReceived, his signal report a SignalReportReceived, his R and signal
              report a RogerSignalReportReceived, his RRR or RR73 a RogersReceived, his 73 a
-             SignoffReceived. Under naVHF, wwDigi and arrlDigi his grid locator counts as a signal report and his R and grid locator as an R and signal
-             report; under fieldDay his Field Day QSO exchange counts as a signal report, with R
-             as an R and signal report, and under rtty his RTTY Roundup QSO exchange likewise;
+             SignoffReceived. Under naVHF, wwDigi and arrlDigi his grid locator counts as a signal
+             report and his R and grid locator as an R and signal report; under fieldDay his Field
+             Day QSO exchange counts as a signal report, with R as an R and signal report, and under rtty his RTTY Roundup QSO exchange likewise;
              under euVHF his EU VHF message likewise, which counts only from the other station's
              hash to the hash of the shack's callsign. Every other message counts as without an
              activity. His RRR, RR73 and 73 count so under every activity. A Field Day, RTTY
