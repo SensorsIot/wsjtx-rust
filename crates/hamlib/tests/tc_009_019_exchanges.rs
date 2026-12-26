@@ -376,6 +376,37 @@ fn failed_before_the_close(log: &Log, mark: usize) -> Vec<common::Exchanged> {
     failed
 }
 
+fn is_reading(exchange: &HamlibExchange) -> bool {
+    matches!(
+        kind(exchange),
+        X::ReadFrequency
+            | X::ReadRadioMode
+            | X::ReadSplit
+            | X::ReadSecondVfo
+            | X::ReadTransmitting
+            | X::ReadVox
+            | X::ReadOutputPower
+            | X::ReadMeter
+    )
+}
+
+/// Until two readings of the dial with nothing set between them: the radio has every value of the
+/// station. A set command without an answer would end the link at its first failure ('CL-008-06').
+#[track_caller]
+fn until_only_read(w: &mut World, log: &Log) {
+    let mark = log.mark();
+    w.until("a poll that sets nothing", TESTER_MS, |_| {
+        let mut all = log.since(mark);
+        all.retain(|e| e.answer().is_some());
+        let last_set = all.iter().rposition(|e| !is_reading(&e.exchange));
+        let since = &all[last_set.map_or(0, |at| at + 1)..];
+        let dials = since
+            .iter()
+            .filter(|e| kind(&e.exchange) == X::ReadFrequency);
+        dials.count() >= 2
+    });
+}
+
 /// The radio stops answering under a link, with this time of the model for one answer. One call
 /// of Hamlib can send several commands, each waiting the model's time, so it can last after the
 /// exchange has ended with timeout; the next exchange, and the close, goes out when it has returned
@@ -385,6 +416,7 @@ fn failed_before_the_close(log: &Log, mark: usize) -> Vec<common::Exchanged> {
 fn stops_answering(model_ms: Option<i64>) {
     civ::the_simulator_answers_before_the_start();
     let (mut w, log) = linked(Setup::cat(), model_ms);
+    until_only_read(&mut w, &log);
     let (mark, events) = (in_work_or_mark(&log), w.mark());
     tester("the simulator answers nothing more, its transport still open");
     let mut silent = AnswersAgain { asked: false };
@@ -401,6 +433,7 @@ fn stops_answering(model_ms: Option<i64>) {
     until_closed_after(&mut w, &log, mark);
     let failed = failed_before_the_close(&log, mark);
     for exchange in &failed {
+        assert!(is_reading(&exchange.exchange), "{exchange:?}");
         assert!(exchange.timed_out(), "{exchange:?}");
         assert!(exchange.took() <= connect_max + SLACK, "{exchange:?}");
     }
