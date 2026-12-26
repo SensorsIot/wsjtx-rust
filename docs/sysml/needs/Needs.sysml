@@ -216,8 +216,8 @@ package WsjtRustNeeds {
              haltRequest, shackLife); each station is worked in its StationUI, which the ShackUI
              places as a tab or as its own window, and from which the emergency halt is reached
              too (stationHaltRequest). The UIs reach the operator over the operator link, carried
-             by HTTP to each BrowserPage, which is given every change at once and polls nothing
-             ('CL-003-08'), and the agent over the agent link ('CL-012-01'). */
+             by HTTP to each BrowserPage, which is given every change of what it shows at once and
+             polls nothing ('CL-003-08'), and the agent over the agent link ('CL-012-01'). */
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }

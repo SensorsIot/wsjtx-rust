@@ -10,10 +10,10 @@ use wsjt_rust_settings::{
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// The operator's own strategy beside the built-ins.
-pub(super) const OWN: &str = "My DX";
+pub const OWN: &str = "My DX";
 
 /// The editor.
-pub(super) fn editor() -> String {
+pub fn editor() -> String {
     shack_at(&format!(
         "{} [data-section=\"strategies\"]",
         overlay("settings")
@@ -21,12 +21,12 @@ pub(super) fn editor() -> String {
 }
 
 /// A control of the editor.
-pub(super) fn editor_control(name: &str) -> String {
+pub fn editor_control(name: &str) -> String {
     format!("{} {}", editor(), control(name))
 }
 
 /// The built-ins and the operator's own strategy.
-pub(super) fn strategies_with_own() -> ShackValue {
+pub fn strategies_with_own() -> ShackValue {
     let mut strategies = builtin_operating_strategies();
     let mut own = strategies[0].clone();
     own.name = OWN.into();
@@ -35,14 +35,14 @@ pub(super) fn strategies_with_own() -> ShackValue {
 }
 
 /// The page with the editor open, the built-ins and the operator's own strategy given.
-fn opened() -> Page {
+pub fn opened() -> Page {
     let mut page = open_shack(with_shack(shack_base(), strategies_with_own()));
-    page.click(&shack_at(&control("settings")));
+    open_tab(&mut page, "strategies");
     page
 }
 
 /// The entry of the editor whose text is this name is chosen.
-pub(super) fn choose_entry(page: &mut Page, name: &str) {
+pub fn choose_entry(page: &mut Page, name: &str) {
     let found = page.eval(&format!(
         "(() => {{ const e = [...__wsjtRust.one({}).querySelectorAll('*')].find(x => \
          x.children.length === 0 && x.textContent.trim() === {}); \
@@ -117,7 +117,7 @@ fn a_copy_saved_gives_one_create_entry_and_selects_nothing() {
 
 /// The strategy of an UpdateEntry of operatingStrategies with this key.
 #[track_caller]
-pub(super) fn updated(act: ShackAct, key: &str) -> OperatingStrategy {
+pub fn updated(act: ShackAct, key: &str) -> OperatingStrategy {
     match act {
         ShackAct::UpdateEntry(entry) => {
             assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);

@@ -13,7 +13,7 @@ use wsjt_rust_shacklog::{
     ImportRefusalReason, ImportRefused, LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogImport,
     LogQSO, LogWithoutStationLocation,
 };
-use wsjt_rust_shacktime::ShackTimeCondition;
+use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// An entry below the ShackUI's bar.
@@ -74,6 +74,58 @@ fn the_bar_shows_the_shack_time_and_the_meters_and_no_problem() {
     let closing = shack_at(&control("close"));
     assert!(page.visible(&closing));
     assert_eq!(page.shown_text(&closing), "Stop server");
+}
+
+/// The shack time given `at` ms, `ms` later on the page's clock; only the heartbeat comes meanwhile.
+fn shack_time_after(page: &mut Page, at: i64, ms: u64) -> String {
+    page.shack(vec![ShackValue::CurrentTimeMs(CurrentTimeMs(at))]);
+    page.settle();
+    page.advance_with_heartbeats(ms);
+    page.shown_text(&shack_at(&value("current_time_ms")))
+}
+
+/// The shack time runs on by the time passed since the last value came, and the next value takes its
+/// place at once, also an earlier one.
+// Proves: TC-010-022-P
+// Factor: seconds=counted
+#[test]
+fn the_shack_time_runs_on_between_two_values_of_it() {
+    let mut page = shack_page(Vec::new());
+    assert_eq!(shack_time_after(&mut page, T0, 2_000), utc(T0 + 2_000));
+    assert_eq!(shack_time_after(&mut page, T0 + 1_000, 0), utc(T0 + 1_000));
+    assert_eq!(
+        shack_time_after(&mut page, T0 + 1_000, 61_000),
+        utc(T0 + 62_000)
+    );
+}
+
+/// Just before a second has passed the one before still shows; the new one shows while it lasts.
+// Proves: TC-010-022-E
+// Factor: seconds=counted
+#[test]
+fn the_shack_time_shows_a_second_once_it_is_whole() {
+    let mut page = shack_page(Vec::new());
+    assert_eq!(shack_time_after(&mut page, T0, 999), utc(T0));
+    assert_eq!(shack_time_after(&mut page, T0, 1_999), utc(T0 + 1_000));
+}
+
+// Proves: TC-010-022-N
+// Factor: seconds=counted
+#[test]
+fn a_shack_time_stale_or_not_given_does_not_run() {
+    let mut page = shack_page(Vec::new());
+    let before = shack_time_after(&mut page, T0, 1_000);
+    page.eval("__wsjtRust.lose()");
+    page.advance(5_000);
+    let time = shack_at(&value("current_time_ms"));
+    assert_eq!(page.shown_text(&time), before, "stale");
+
+    let mut shack = shack_base();
+    shack.retain(|v| !matches!(v, ShackValue::CurrentTimeMs(_)));
+    let mut page = open_shack(shack);
+    page.advance(5_000);
+    let text = page.shown_text(&time);
+    assert!(text.contains("not known"), "{text}");
 }
 
 // Proves: TC-010-022-P
@@ -220,8 +272,7 @@ fn the_help_of_the_button_and_of_the_answers_is_about_the_server() {
 fn a_setting_disabled_while_the_shack_closes_says_that_the_server_stops() {
     let mut page = shack_page(Vec::new());
     page.click(&shack_at(&control("settings")));
-    let drawer = shack_at(&overlay("settings"));
-    let callsign = format!("{drawer} [data-setting=\"callsign\"]");
+    let callsign = format!("{} [data-setting=\"callsign\"]", drawer());
     assert_eq!(page.disabled(&callsign), Some(false), "before the closing");
     page.shack(vec![ShackValue::ShackClosing(true)]);
     page.settle();
@@ -799,9 +850,9 @@ fn all_problems_at_once_stand_in_the_order_of_the_entries() {
 fn assert_opens_at(values: Vec<ShackValue>, name: &str, section: &str) {
     let mut page = shack_page(values);
     page.click(&shack_entry(name));
-    let drawer = shack_at(&overlay("settings"));
-    assert!(page.visible(&drawer), "Settings opens");
-    let at = format!("{drawer} [data-section=\"{section}\"]");
+    assert!(page.visible(&drawer()), "Settings opens");
+    assert_eq!(tab_shown(&mut page), section);
+    let at = format!("{} [data-section=\"{section}\"]", drawer());
     let in_view = page.eval(&format!(
         "(() => {{ const b = __wsjtRust.one({}).getBoundingClientRect(); \
          return b.top >= 0 && b.top < innerHeight; }})()",

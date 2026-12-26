@@ -3,7 +3,7 @@
 
 use wsjt_rust_settings::StationLetter::{A, B, C};
 use wsjt_rust_settings::{
-    SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns,
+    contest_table, SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns,
 };
 use wsjt_rust_shack::link_limits::CONTROL_BYTES;
 use wsjt_rust_shack::tool_catalog::{READ_TOOL, SHACK_TOOL, STATION_TOOL};
@@ -18,6 +18,7 @@ use crate::common::base64;
 use crate::common::json::Json;
 use crate::common::mcp::{rpc_error, tool_result, Rpc, TestAgent, Version, INVALID_PARAMS};
 use crate::common::uis::{ranked_list, ranked_message};
+use crate::common::values::{own_strategy, tab_values};
 use crate::common::{TestClock, T0};
 
 const MODERN: Version = Version::Modern;
@@ -72,6 +73,50 @@ fn a_value_of_the_shack_is_read() {
     let value = taken(&agent, &rpc, "wsjt_rust_read");
     assert_eq!(value, Json::text("K1ABC"));
     agent.uis.assert_no_request();
+}
+
+/// Every value of every tab of Settings, while no BrowserPage has a tab open, or is open at all.
+// Proves: TC-020-001-P
+#[test]
+fn the_values_of_a_tab_of_settings_are_read_while_no_tab_is_open() {
+    let agent = agent();
+    let values: Vec<_> = tab_values().into_iter().flat_map(|(_, v)| v).collect();
+    assert!(!values.is_empty());
+    let given = values.iter().map(|(_, value, _)| value.clone()).collect();
+    agent.uis.shack_values(given);
+    for (name, _, json) in values {
+        let value = taken(&agent, &Rpc::read(name, None, MODERN), READ_TOOL);
+        if json.is_empty() {
+            assert!(matches!(value, Json::Array(list) if !list.is_empty()));
+        } else {
+            assert_eq!(value, Json::read(json), "{name}");
+        }
+    }
+}
+
+/// The names of the strategies and of the contests, which a page is given at its opening.
+// Proves: TC-020-001-P
+#[test]
+fn the_names_of_the_strategies_and_the_contests_are_read() {
+    let agent = agent();
+    let strategies = vec![own_strategy("Default"), own_strategy("Mine")];
+    let contests = contest_table().split_off(1);
+    let first = (contests[0].id.clone(), contests[0].name.clone());
+    let count = contests.len();
+    agent.uis.shack_values(vec![
+        ShackValue::OperatingStrategies(strategies),
+        ShackValue::Contests(contests),
+    ]);
+    let read = |view| taken(&agent, &Rpc::read(view, None, MODERN), READ_TOOL);
+    assert_eq!(read("strategy_names"), Json::read(r#"["Default","Mine"]"#));
+    let Json::Array(mut names) = read("contest_names") else {
+        panic!("a list");
+    };
+    assert_eq!(names.len(), count);
+    let members = names[0].members();
+    assert_eq!(members.len(), 2, "{members:?}");
+    assert_eq!(members["id"], Json::text(&first.0));
+    assert_eq!(members["name"], Json::text(&first.1));
 }
 
 // Proves: TC-020-001-P
@@ -314,7 +359,14 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
                     assert!(station.contains(&format!("\"{letter}\"")), "{station}");
                 }
                 let view = input.at(&["properties", "view"]).clone().write();
-                for value in ["callsign", "auto_on", "ranked_list", "radio_list"] {
+                for value in [
+                    "callsign",
+                    "auto_on",
+                    "ranked_list",
+                    "radio_list",
+                    "strategy_names",
+                    "contest_names",
+                ] {
                     assert!(view.contains(&format!("\"{value}\"")), "{value}");
                 }
             }
