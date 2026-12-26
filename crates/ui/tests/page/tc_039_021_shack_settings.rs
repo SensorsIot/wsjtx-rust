@@ -2137,8 +2137,8 @@ fn file_of_three_parts() -> String {
 }
 
 /// The shack answers each log_import by 'CL-003-13', from the bytes it has taken, and the last part
-/// with this result. It takes the request of the number `lost`, counted from 0, as every other, but
-/// its answer does not come.
+/// with this result, which also answers a reservation of the same upload after it. It takes the
+/// request of the number `lost`, counted from 0, as every other, but its answer does not come.
 fn shack_loses_one_answer(page: &mut Page, lost: usize, result: &AnswerItem) {
     const POSTS: usize = 50;
     let (_, result) = answer_body(result);
@@ -2146,15 +2146,19 @@ fn shack_loses_one_answer(page: &mut Page, lost: usize, result: &AnswerItem) {
         "(() => {{ const result = {}; let upload = null; \
          const refused = (code) => ({{ status: 409, body: {{ v: 1, code, message: code }} }}); \
          const taken = (status) => ({{ status, body: {{ v: 1, ...upload }} }}); \
+         const ended = () => upload !== null && upload.taken === upload.total_bytes; \
+         const imported = () => ({{ status: 201, body: result }}); \
          const take = ({{ id, total_bytes, start, bytes }}) => {{ \
            if (start === undefined) {{ \
-             if (upload === null) {{ upload = {{ id, total_bytes, taken: 0 }}; return taken(201); }} \
+             if (upload === null || (ended() && id !== upload.id)) {{ \
+               upload = {{ id, total_bytes, taken: 0 }}; return taken(201); }} \
              if (id !== upload.id) return refused('busy'); \
-             return total_bytes === upload.total_bytes ? taken(200) : refused('stateConflict'); \
+             if (total_bytes !== upload.total_bytes) return refused('stateConflict'); \
+             return ended() ? imported() : taken(200); \
            }} \
-           if (upload === null || start !== upload.taken) return refused('stateConflict'); \
+           if (upload === null || ended() || start !== upload.taken) return refused('stateConflict'); \
            upload.taken += atob(bytes).length; \
-           return upload.taken < upload.total_bytes ? taken(202) : {{ status: 201, body: result }}; \
+           return ended() ? imported() : taken(202); \
          }}; \
          for (let n = 0; n < {POSTS}; n += 1) {{ let answer = null; \
            __wsjtRust.answer('log_import', {{ \
@@ -2211,9 +2215,10 @@ fn upload_requests(page: &mut Page) -> Vec<UploadRequest> {
 
 /// A file is imported while the answer to the request of the number `lost` is lost: the next request
 /// reserves the upload again, no other one but the first does, and every part begins at the bytes
-/// taken, so that the parts together are the file. The result shows as without the loss.
+/// taken, so that the parts together are the file. The result shows as without the loss. It returns
+/// the requests given.
 #[track_caller]
-fn assert_import_outlives_one_lost_answer(lost: usize) {
+fn assert_import_outlives_one_lost_answer(lost: usize) -> Vec<UploadRequest> {
     let file = file_of_three_parts();
     let mut page = opened("files", shack_base());
     let taken = import_taken([1201, 302, 53], Vec::new());
@@ -2229,6 +2234,7 @@ fn assert_import_outlives_one_lost_answer(lost: usize) {
     page.settle();
 
     let requests = upload_requests(&mut page);
+    assert!(requests.len() > lost + 1, "no request after the loss");
     let mut bytes_taken = 0;
     for (at, request) in requests.iter().enumerate() {
         assert_eq!(request.id, requests[0].id, "the id of request {at}");
@@ -2250,6 +2256,7 @@ fn assert_import_outlives_one_lost_answer(lost: usize) {
     let at_import = page.text(&refusal("log_import")).unwrap_or_default();
     assert_eq!(at_import, "", "no refusal at the import");
     assert_eq!(result(&mut page), "", "no refusal in the result line");
+    requests
 }
 
 /// CL-073-01: the first part is answered, and the second is taken but its answer lost, so the upload
@@ -2269,6 +2276,22 @@ fn an_import_whose_part_loses_its_answer_goes_on_at_the_bytes_taken_and_shows_it
 fn an_import_whose_reservation_loses_its_answer_is_reserved_again_and_shows_its_result() {
     const RESERVATION: usize = 0;
     assert_import_outlives_one_lost_answer(RESERVATION);
+}
+
+/// 'CL-003-13': the upload has ended with its last part, so the reservation after it is answered with
+/// the result of the import and not with the bytes taken, and nothing is left to give.
+// Proves: TC-039-021-E
+// Factor: section=files; the answer to the last part is lost once, from the requirement
+#[test]
+fn an_import_whose_last_part_loses_its_answer_takes_its_result_from_the_new_reservation() {
+    // The reservation is request 0, and the file takes three parts of the most bytes.
+    const LAST_PART: usize = 3;
+    let requests = assert_import_outlives_one_lost_answer(LAST_PART);
+    assert_eq!(
+        requests.len(),
+        LAST_PART + 2,
+        "the new reservation is the last request"
+    );
 }
 
 /// An import is a file chosen, which holds back no tab.
