@@ -13,8 +13,9 @@ use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
     self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Gate, Happened, Keepings,
-    OnlyPort, RadioSetup, Record, SessionWindow, Start, TestAudio, TestDownload, TestFileMove,
-    TestPace, TestProgram, TestStartProgram, TestStorage, WrittenDown, PERIOD_MS,
+    OnlyPort, RadioSetup, Record, SessionWindow, Start, TestAudio, TestDesktop, TestDownload,
+    TestFileMove, TestPace, TestProgram, TestStartProgram, TestStorage, WindowKind, WrittenDown,
+    PERIOD_MS,
 };
 use common::relay::Relay;
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
@@ -33,8 +34,9 @@ use wsjt_rust_settings::{
     OperatingMode, SettingChange, StorageSeam,
 };
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread,
-    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
+    app_window_limits, FileMoveSeam, MainWindow, PageOpening, PassedTimeMs, PassedTimeSeam,
+    PcSessionSeam, ShackLife, ShackThread, StartProgramSeam, ThreadPaceSeam, UiAct, UiChange,
+    UisSeam, WindowPlace,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, ShackValue, ShackValueName, StationAct, StationValue};
@@ -184,6 +186,92 @@ fn base64_is_written_with_its_padding() {
         assert_eq!(common::base64(bytes.as_bytes()), text);
     }
     assert_eq!(common::base64(&[0xFB, 0xFF]), "+/8=");
+}
+
+#[test]
+fn two_programs_on_a_test_desktop_find_each_others_windows_and_asking() {
+    let desktop = TestDesktop::default();
+    let record = Record::default();
+    let seam = |at: i64| desktop.seam(record.clone(), TestClock::at(T0 + at));
+    let (mut one, mut other) = (seam(0), seam(5));
+    let origin = "http://127.0.0.1:1";
+    assert!(one.ask(origin) && !other.ask(origin), "one asks at a time");
+    assert!(other.look(origin).asked_for);
+    other.ask_over();
+    assert!(one.look(origin).asked_for, "only its own is over");
+    drop(one);
+    assert!(!other.look(origin).asked_for, "over with its program");
+
+    assert_eq!(other.open(origin), PageOpening::AppWindow);
+    let main = desktop.ids()[0];
+    let there = other.look(origin);
+    let connected = MainWindow {
+        id: main,
+        connected: true,
+    };
+    assert_eq!(there.main, [connected]);
+    assert!(other.look("http://127.0.0.1:2").main.is_empty());
+    let detached = desktop.stands(origin, WindowKind::Detached);
+    let unloaded = desktop.stands(origin, WindowKind::Unloaded);
+    let there = other.look(origin);
+    assert_eq!(
+        (there.detached, there.unloaded),
+        (vec![detached], vec![unloaded])
+    );
+
+    desktop.minimises(main);
+    other.bring_to_front(main);
+    assert_eq!(desktop.ids(), [main, unloaded, detached]);
+    assert!(!desktop.window(main).minimised);
+    desktop.refuses_front();
+    other.bring_to_front(detached);
+    assert_eq!(desktop.ids()[0], main, "the front refused");
+
+    let elsewhere = WindowPlace {
+        left: 500,
+        ..TestDesktop::FIRST_PLACE
+    };
+    assert_eq!(other.place(main), Some(TestDesktop::FIRST_PLACE));
+    other.set_place(main, elsewhere);
+    assert_eq!(other.place(main), Some(elsewhere));
+
+    desktop.stays(main);
+    other.close(main);
+    other.close(detached);
+    assert_eq!(desktop.ids(), [main, unloaded], "one stays");
+    assert_eq!(desktop.window(main).asked_to_close, Some(T0 + 5));
+    desktop.opens_later();
+    other.open(origin);
+    assert_eq!((desktop.awaited(), desktop.ids().len()), (1, 2));
+    desktop.one_stands(WindowKind::Main { connected: false });
+    assert_eq!((desktop.awaited(), desktop.ids().len()), (0, 3));
+    let closed = record.count(|h| matches!(h, Happened::WindowToClose(_)));
+    assert_eq!(closed, 2);
+}
+
+/// Its clock stands while the shack still closes its windows, and only its steps end that.
+#[test]
+fn a_program_closes_on_as_long_as_a_window_stays() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    program.shack_settles();
+    start.desktop.stays(start.desktop.ids()[0]);
+    program.closes_to_its_windows();
+    assert_eq!(program.life(), ShackLife::Ended);
+    assert!(program.closes_on(0) && !program.pc_released());
+    assert!(!program.closes_on(app_window_limits::CLOSES_MS));
+    assert!(program.pc_released());
+    program.run_to_end();
+}
+
+/// The Edge of a test is started with a profile of its own, and never the operator's browser.
+#[test]
+fn the_edge_of_a_test_is_given_its_own_profile() {
+    let arguments = program::own_edge_arguments(std::path::Path::new("C:/a test/edge"));
+    let profile = "--user-data-dir=C:/a test/edge".to_owned();
+    assert_eq!(arguments.iter().filter(|a| **a == profile).count(), 1);
 }
 
 #[test]

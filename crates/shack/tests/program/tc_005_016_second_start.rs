@@ -9,12 +9,14 @@
 
 use std::fs;
 use std::net::TcpListener;
+use std::path::Path;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_shack::{
-    shack_end_limits, socket_protocol, OperatingSystemOtherShack, OtherShackSeam, Shack, ShackLife,
-    ShackStartRefusal, ShackThread,
+    app_window_limits, shack_end_limits, socket_protocol, OperatingSystemOtherShack,
+    OtherShackSeam, Shack, ShackLife, ShackStartRefusal, ShackThread,
 };
 
 use super::tc_005_004_start_end::{in_service, OtherProcess, OTHER_ORIGIN};
@@ -22,13 +24,14 @@ use super::tc_005_015_taking_over::{
     ends_in_the_middle, hold_against_renaming, start_with_every_file, tree,
     works_on_with_every_file,
 };
+use super::tc_103_002_main_window::edge;
 use crate::common::json::Json;
 use crate::common::program::{
     free_port, is_link_close, listener_takes, log_file, page, taken, Browser, Happened, RadioSetup,
-    Start, TestProgram, NEW_CALLSIGN, STEP_MS,
+    Start, TestDesktop, TestProgram, WindowKind, CALLSIGN, NEW_CALLSIGN, OTHER, STEP_MS,
 };
 use crate::common::web::{self, Socket};
-use crate::common::{wait_until, TestFolder};
+use crate::common::{wait_until, TestFolder, HANGS};
 
 const NO_ADDRESS: &str = "Page not opened \u{b7} the shack that runs gives no address";
 
@@ -106,6 +109,29 @@ fn opens_the_page_of(second: &mut TestProgram, origin: &str) {
     ends_having_done(second, ExitCode::SUCCESS, &[opened]);
 }
 
+/// The second start, and not the shack that runs, brings the one main window of the desktop to the
+/// front, opens none and ends without an error or a text, the clock standing still.
+#[track_caller]
+fn shows_the_main_window_of(second: &mut TestProgram, desktop: &TestDesktop) {
+    let [main] = desktop.windows().try_into().expect("one main window");
+    ends_having_done(
+        second,
+        ExitCode::SUCCESS,
+        &[Happened::WindowToFront(main.id)],
+    );
+    let there = desktop.windows();
+    assert_eq!(there.len(), 1, "no other: {there:?}");
+    assert_eq!((there[0].id, there[0].place), (main.id, main.place));
+    assert!(!there[0].minimised);
+}
+
+/// The operator closes the one main window of the desktop.
+#[track_caller]
+fn closes_the_main_window(desktop: &TestDesktop) {
+    let [main] = desktop.windows().try_into().expect("one main window");
+    desktop.goes(main.id);
+}
+
 /// The second start tells the text and ends with an error.
 #[track_caller]
 fn tells(second: &mut TestProgram, text: &str) {
@@ -128,30 +154,212 @@ fn goes_into_service(second: &TestProgram) {
 
 // --- The shack that runs is in service.
 
+/// The shack in service, transmitting the answer of its Auto in a QSO with OTHER.
+#[track_caller]
+fn transmitting_in_a_qso(start: &Start) -> TestProgram {
+    let first = TestProgram::start_active(start);
+    assert!(taken(&first.set_auto(A, true)));
+    first.run_until("Auto on", |p| p.auto_on(A));
+    first.hears_cq(A);
+    let answer = format!("{OTHER} {CALLSIGN}");
+    first.run_until("Auto's answer on the air", |p| {
+        let sent = p.sent(A);
+        p.on_air(A) && p.keyed() && sent.last().is_some_and(|m| m.starts_with(&answer))
+    });
+    first
+}
+
+/// The transmission, the QSO and Auto go on, over the end of this transmission too, and nothing was
+/// asked of a window by the shack that runs.
+#[track_caller]
+fn goes_on_undisturbed(first: &TestProgram, from: usize) {
+    assert!(first.on_air(A) && first.keyed(), "it goes on transmitting");
+    assert_eq!(first.other_callsign(A).as_deref(), Some(OTHER));
+    assert!(first.auto_on(A));
+    let sent = first.sent_messages(A);
+    first.run_until("the QSO's next transmission", |p| p.sent_messages(A) > sent);
+    let last = first.sent(A).pop().expect("a message");
+    assert!(last.starts_with(OTHER), "{last}");
+    assert!(first.auto_on(A));
+    in_service(first);
+    let disturbed = |h: &Happened| {
+        is_link_close(h)
+            || matches!(
+                h,
+                Happened::AppWindow(_)
+                    | Happened::WindowToFront(_)
+                    | Happened::WindowToClose(_)
+                    | Happened::Told(_)
+            )
+    };
+    let all = first.record.all();
+    assert_eq!(first.record.first_from(from, disturbed), None, "{all:?}");
+}
+
 // Proves: TC-005-016-P
 #[test]
-fn a_second_start_opens_the_page_of_the_shack_in_service_which_goes_on_transmitting() {
+fn a_second_start_brings_the_main_window_to_the_front_and_the_shack_goes_on_transmitting() {
     let folder = TestFolder::new();
-    let first = TestProgram::start_active(&Start::in_folder(&folder, RadioSetup::Cat));
-    first.calls_cq_on_air(A);
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let first = transmitting_in_a_qso(&start);
     let from = first.record.len();
-    let mut second = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    let mut second = TestProgram::start(&start);
+    shows_the_main_window_of(&mut second, &start.desktop);
+    goes_on_undisturbed(&first, from);
+}
+
+// Proves: TC-005-016-P
+// Factor: mainWindow=minimised
+#[test]
+fn a_second_start_shows_a_minimised_main_window_at_its_place() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let first = transmitting_in_a_qso(&start);
+    start.desktop.minimises(start.desktop.ids()[0]);
+    let from = first.record.len();
+    let mut second = TestProgram::start(&start);
+    shows_the_main_window_of(&mut second, &start.desktop);
+    goes_on_undisturbed(&first, from);
+}
+
+// Proves: TC-005-016-P
+// Factor: mainWindow=none
+#[test]
+fn a_second_start_opens_one_main_window_where_none_stands() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let first = transmitting_in_a_qso(&start);
+    closes_the_main_window(&start.desktop);
+    let from = first.record.len();
+    let mut second = TestProgram::start(&start);
     opens_the_page_of(&mut second, &origin_of(&first));
-    assert!(first.on_air(A) && first.keyed(), "the CQ goes on");
-    let sent = first.sent_messages(A);
-    first.run_until("the next CQ", |p| p.sent_messages(A) > sent);
+    assert_eq!(start.desktop.windows().len(), 1);
+    goes_on_undisturbed(&first, from);
+}
+
+/// The window the shack that runs has asked for at its start.
+// Proves: TC-005-016-E
+// Factor: mainWindow=askedFor; from the requirement: the shack that runs has asked for it
+#[test]
+fn a_second_start_awaits_the_main_window_the_shack_has_asked_for_and_then_shows_it() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    start.desktop.opens_later();
+    let first = TestProgram::start(&start);
+    wait_until("the window asked for", || start.desktop.awaited() == 1);
+    let mut second = TestProgram::start(&start);
+    second.waits_for_the_pc();
+    assert!(second.record.all().is_empty(), "nothing opened yet");
+    start
+        .desktop
+        .one_stands(WindowKind::Main { connected: true });
+    shows_the_main_window_of(&mut second, &start.desktop);
+    assert_eq!(start.desktop.awaited(), 0, "one in all");
+    goes_into_service(&first);
+}
+
+/// The window a second start has asked for: the third start awaits that one.
+// Proves: TC-005-016-P
+// Factor: mainWindow=askedFor
+#[test]
+fn of_two_second_starts_at_once_one_opens_the_main_window_and_the_other_awaits_it() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let first = transmitting_in_a_qso(&start);
+    closes_the_main_window(&start.desktop);
+    let from = first.record.len();
+    start.desktop.opens_later();
+    let mut second = TestProgram::start(&start);
+    wait_until("the window asked for", || start.desktop.awaited() == 1);
+    let mut third = TestProgram::start(&start);
+    third.waits_for_the_pc();
+    assert!(third.record.all().is_empty(), "nothing opened");
+    start
+        .desktop
+        .one_stands(WindowKind::Main { connected: false });
+    shows_the_main_window_of(&mut third, &start.desktop);
+    opens_the_page_of(&mut second, &origin_of(&first));
+    assert_eq!(start.desktop.awaited(), 0, "one in all");
+    goes_on_undisturbed(&first, from);
+}
+
+/// Each desktop has its main window: that of the user who runs the shack is neither shown to the
+/// other one nor closed by his start, and at the end the shack closes its own user's alone.
+// Proves: TC-005-016-E
+// Factor: mainWindow=none; from the requirement: another Windows user starts the program
+#[test]
+fn a_second_start_of_another_windows_user_opens_a_main_window_on_his_own_desktop() {
+    let folder = TestFolder::new();
+    let own = of_another_user(&folder, "first").with_settings();
+    let other = of_another_user(&folder, "second");
+    let mut first = TestProgram::start(&own);
+    first.wait_in_service();
+    first.shack_settles();
+    let of_own = own.desktop.ids();
+    let mut second = TestProgram::start(&other);
+    opens_the_page_of(&mut second, &origin_of(&first));
+    assert_eq!(own.desktop.ids(), of_own);
+    let mut third = TestProgram::start(&other);
+    shows_the_main_window_of(&mut third, &other.desktop);
+    assert_eq!(first.close(), ExitCode::SUCCESS);
+    assert!(own.desktop.windows().is_empty());
+    assert_eq!(other.desktop.windows().len(), 1, "it stays");
+}
+
+/// Two stand by an exception of 'CL-103-02', the one that is not connected before the other.
+// Proves: TC-005-016-E
+// Factor: from the requirement: two main windows, of which one is connected
+#[test]
+fn of_two_main_windows_a_second_start_shows_the_connected_one() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let first = TestProgram::start(&start);
+    first.wait_in_service();
+    // The time in which the shack closes a second one is over.
+    first.run(app_window_limits::OPENS_MS);
+    let connected = start.desktop.ids()[0];
+    let kind = WindowKind::Main { connected: false };
+    let other = start.desktop.stands(&origin_of(&first), kind);
+    assert_eq!(start.desktop.ids(), [other, connected]);
+    let mut second = TestProgram::start(&start);
+    let shown = Happened::WindowToFront(connected);
+    ends_having_done(&mut second, ExitCode::SUCCESS, &[shown]);
+    assert_eq!(start.desktop.ids(), [connected, other]);
+}
+
+// Proves: TC-005-016-E
+// Factor: from the requirement: Windows refuses the front
+#[test]
+fn a_second_start_whose_front_is_refused_opens_none_and_ends_without_an_error() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let first = TestProgram::start(&start);
+    first.wait_in_service();
+    first.shack_settles();
+    let main = start.desktop.ids()[0];
+    start
+        .desktop
+        .stands("http://127.0.0.1:1", WindowKind::Detached);
+    start.desktop.refuses_front();
+    let there = start.desktop.windows();
+    let mut second = TestProgram::start(&start);
+    let shown = Happened::WindowToFront(main);
+    ends_having_done(&mut second, ExitCode::SUCCESS, &[shown]);
+    assert_eq!(start.desktop.windows(), there, "they stay as they are");
     in_service(&first);
-    assert_eq!(first.record.first_from(from, is_link_close), None);
 }
 
 // Proves: TC-005-016-N
-// Factor: pageOpens=false
+// Factor: pageOpens=cannotOpen, mainWindow=none
 #[test]
 fn a_second_start_that_cannot_open_the_page_tells_its_origin_and_ends_with_an_error() {
     let folder = TestFolder::new();
     let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let first = TestProgram::start(&start);
     first.wait_in_service();
+    first.shack_settles();
+    // The second start looks at the PC's own windows: none has this origin.
+    closes_the_main_window(&start.desktop);
     start.browser = Browser::Neither;
     let mut second = TestProgram::start(&start);
     let text = format!("Page not opened \u{b7} {}", origin_of(&first));
@@ -167,6 +375,9 @@ fn a_web_bind_changed_since_the_first_start_leaves_the_address_of_the_shack_that
     let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let first = TestProgram::start(&start);
     first.wait_in_service();
+    first.shack_settles();
+    // None stands: the second start has to open the origin it has found.
+    closes_the_main_window(&start.desktop);
     let changed = free_port();
     start.web_bind = Some(format!("127.0.0.1:{changed}"));
     let mut second = TestProgram::start(&start);
@@ -176,19 +387,365 @@ fn a_web_bind_changed_since_the_first_start_leaves_the_address_of_the_shack_that
 
 // Proves: TC-005-016-E
 #[test]
-fn every_further_start_opens_the_page_also_while_one_is_open() {
+fn every_further_start_shows_the_one_main_window_and_a_page_elsewhere_counts_for_nothing() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let first = TestProgram::start(&start);
     first.wait_in_service();
+    first.shack_settles();
     let open = page(&first);
     for _ in 0..2 {
         let mut second = TestProgram::start(&start);
-        opens_the_page_of(&mut second, &origin_of(&first));
+        shows_the_main_window_of(&mut second, &start.desktop);
     }
+    closes_the_main_window(&start.desktop);
+    let mut second = TestProgram::start(&start);
+    opens_the_page_of(&mut second, &origin_of(&first));
     // Fails where the page's socket has ended.
     open.messages_settled();
     in_service(&first);
+}
+
+// --- With the PC's Edge.
+
+/// What the process on the desktop does in the tests of this file.
+pub(super) const SCENARIOS: &[edge::Scenario] = &[
+    ("second start, open", open_before),
+    ("second start, minimised", minimised_before),
+    ("second start, covered", covered_before),
+    (BY_A_SHORTCUT, started_by_a_shortcut),
+    ("the way by the shortcut", covering_works),
+];
+
+const BY_A_SHORTCUT: &str = "second start by a shortcut";
+
+/// The shack with its main window at PLACE.
+#[track_caller]
+fn stands_at_a_place(shack: &edge::Shack) -> TestProgram {
+    let first = shack.starts();
+    shack.one_main_window(&first).move_to(edge::PLACE);
+    shack.one_main_window_at(&first, edge::PLACE);
+    first
+}
+
+/// A second start on the same desktop opens and closes no window and shows this one, not minimised
+/// and at its place. That it comes to the front is `covered`'s and the TestFake's: on a desktop that
+/// is not the operator's Windows gives no window the front.
+#[track_caller]
+fn shows_with_edge(shack: &edge::Shack, first: &TestProgram, main: &edge::Seen) {
+    let number = edge::windows().len();
+    let mut second = TestProgram::start(&shack.start);
+    edge::waits(first, "the second start ended", || {
+        second.run(20);
+        (second.life() == ShackLife::Ended).then_some(())
+    });
+    assert_eq!(second.run_to_end(), ExitCode::SUCCESS);
+    assert_eq!(edge::edges_started(&second), 0, "it opens none");
+    let shown = edge::waits(first, "the main window shown", || {
+        let mut there = edge::windows().into_iter();
+        there.find(|seen| seen.window == main.window && !seen.minimised)
+    });
+    assert!(shack.is_main(&shown), "{shown:?}");
+    assert_eq!(shown.place, main.place);
+    assert_eq!(edge::windows().len(), number);
+}
+
+/// The window of a detached StationUI stands beside it and is not taken for it.
+fn open_before(folder: &Path) {
+    let shack = edge::Shack::in_folder(folder);
+    let first = stands_at_a_place(&shack);
+    shack.detaches(&first);
+    let [main] = &shack.main_windows()[..] else {
+        panic!("one main window: {:?}", edge::windows());
+    };
+    shows_with_edge(&shack, &first, main);
+    edge::ends_in_order(first);
+}
+
+// Proves: TC-005-016-P
+// Factor: mainWindow=open
+#[test]
+fn with_edge_a_second_start_finds_the_main_window_beside_a_detached_one_and_opens_none() {
+    edge::on_a_desktop_of_its_own("second start, open");
+}
+
+/// Once from a window that was open before, and once from one that was maximised.
+fn minimised_before(folder: &Path) {
+    let shack = edge::Shack::in_folder(folder);
+    let first = stands_at_a_place(&shack);
+    for maximised in [false, true] {
+        let main = shack.one_main_window(&first);
+        if maximised {
+            main.maximise();
+            edge::waits(&first, "the window maximised", || {
+                edge::windows()[0].maximised.then_some(())
+            });
+        }
+        main.minimise();
+        let main = edge::waits(&first, "the window minimised", || {
+            let seen = shack.one_main_window(&first);
+            seen.minimised.then_some(seen)
+        });
+        shows_with_edge(&shack, &first, &main);
+        assert_eq!(edge::windows()[0].maximised, maximised);
+    }
+    edge::ends_in_order(first);
+}
+
+// Proves: TC-005-016-P
+// Factor: mainWindow=minimised
+#[test]
+fn with_edge_a_second_start_shows_a_minimised_main_window_as_it_was_before() {
+    edge::on_a_desktop_of_its_own("second start, minimised");
+}
+
+/// Not a scenario of its own: the program that the shortcut starts.
+fn started_by_a_shortcut(folder: &Path) {
+    let shack = edge::Shack::in_folder(folder);
+    let mut second = TestProgram::start(&shack.start);
+    second.run_until("the second start ended", |p| p.life() == ShackLife::Ended);
+    assert_eq!(second.run_to_end(), ExitCode::SUCCESS);
+    assert_eq!(edge::edges_started(&second), 0, "it opens none");
+}
+
+/// A window of the test that covers the main window, and the shortcut that the test starts from it.
+mod covering {
+    use std::fs;
+    use std::os::windows::process::CommandExt;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
+    use std::ptr::{null, null_mut};
+    use std::sync::mpsc;
+    use std::thread;
+
+    use windows_sys::Win32::Foundation::{CloseHandle, RECT, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{WaitForSingleObject, CREATE_NO_WINDOW};
+    use windows_sys::Win32::UI::HiDpi::{
+        SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowRect,
+        SetWindowPos, TranslateMessage, HWND_NOTOPMOST, HWND_TOPMOST, MSG, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNORMAL, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    };
+
+    use super::super::stand_in;
+    use super::super::tc_103_002_main_window::edge;
+
+    /// The most the program of the shortcut may take: a protection against hanging.
+    const PROGRAM_MS: u32 = 60_000;
+    /// How far the window reaches over the main window on each side.
+    const MARGIN: i32 = 40;
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain([0]).collect()
+    }
+
+    pub fn in_front() -> isize {
+        // SAFETY: the call takes nothing.
+        unsafe { GetForegroundWindow() as isize }
+    }
+
+    fn rect(window: isize) -> RECT {
+        let mut at = RECT::default();
+        // SAFETY: the call takes any handle, and the structure lives through it.
+        unsafe { GetWindowRect(window as _, &mut at) };
+        at
+    }
+
+    pub fn covers(window: isize, main: isize) -> bool {
+        let (over, under) = (rect(window), rect(main));
+        over.left <= under.left
+            && over.top <= under.top
+            && over.right >= under.right
+            && over.bottom >= under.bottom
+    }
+
+    /// The window, above all others without the focus, which only the operator can give it. It goes
+    /// with the process.
+    pub fn opens_over(main: isize) -> isize {
+        let (made, window) = mpsc::channel();
+        thread::spawn(move || {
+            let (class, text) = (
+                wide("STATIC"),
+                wide("Test TC-005-016: click here once, then touch nothing for some seconds"),
+            );
+            // SAFETY: the texts and the structures live through the calls, null is allowed where it
+            // is given, and the window belongs to this thread, which works off its messages.
+            unsafe {
+                SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+                let at = rect(main);
+                // SS_NOTIFY: a click in its area is a click on it.
+                let style = WS_OVERLAPPEDWINDOW | WS_VISIBLE | 0x0100;
+                let window = CreateWindowExW(
+                    0,
+                    class.as_ptr(),
+                    text.as_ptr(),
+                    style,
+                    at.left - MARGIN,
+                    at.top - MARGIN,
+                    at.right - at.left + 2 * MARGIN,
+                    at.bottom - at.top + 2 * MARGIN,
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                    null(),
+                );
+                for place in [HWND_TOPMOST, HWND_NOTOPMOST] {
+                    let as_it_is = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+                    SetWindowPos(window, place, 0, 0, 0, 0, as_it_is);
+                }
+                let _ = made.send(window as isize);
+                let mut message: MSG = std::mem::zeroed();
+                while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
+                    TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+            }
+        });
+        let window = window.recv().expect("the thread of the window");
+        assert_ne!(window, 0, "inconclusive: no window of the test");
+        window
+    }
+
+    /// A shortcut to this test program in this scenario. The program is a copy without a console,
+    /// as the product is: a console's window would take the focus.
+    pub fn shortcut(folder: &Path, scenario: &str) -> PathBuf {
+        let me = std::env::current_exe().expect("this test program");
+        let mut program = fs::read(me).expect("its file");
+        let header = u32::from_le_bytes(program[0x3C..0x40].try_into().expect("4 bytes")) as usize;
+        let subsystem = header + 24 + 68;
+        program[subsystem..subsystem + 2].copy_from_slice(&stand_in::WINDOWS_PROGRAM.to_le_bytes());
+        let copy = folder.join("second start.exe");
+        fs::write(&copy, &program).expect("the copy");
+        assert_eq!(stand_in::subsystem(&copy), stand_in::WINDOWS_PROGRAM);
+
+        let link = folder.join("second start.lnk");
+        let given = edge::arguments(scenario, folder)
+            .iter()
+            .map(|argument| format!("\"{argument}\""))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let text = |of: &str| format!("'{}'", of.replace('\'', "''"));
+        let script = format!(
+            "$l = (New-Object -ComObject WScript.Shell).CreateShortcut({}); \
+             $l.TargetPath = {}; $l.Arguments = {}; $l.Save()",
+            text(&link.to_string_lossy()),
+            text(&copy.to_string_lossy()),
+            text(&given),
+        );
+        let made = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let is_made = made.is_ok_and(|status| status.success()) && link.exists();
+        assert!(is_made, "inconclusive: no shortcut");
+        link
+    }
+
+    /// Starts the shortcut as the desktop does and waits for the end of its program.
+    pub fn starts(link: &Path) {
+        let file = wide(&link.to_string_lossy());
+        // SAFETY: the structure is plain data, for which zero is a value; it and the text live
+        // through the call, and the handle of the process is closed once.
+        unsafe {
+            let mut execute: SHELLEXECUTEINFOW = std::mem::zeroed();
+            execute.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+            execute.fMask = SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS;
+            execute.lpFile = file.as_ptr();
+            execute.nShow = SW_SHOWNORMAL;
+            let started = ShellExecuteExW(&mut execute);
+            let is_there = started != 0 && !execute.hProcess.is_null();
+            assert!(is_there, "inconclusive: the shortcut did not start");
+            let ended = WaitForSingleObject(execute.hProcess, PROGRAM_MS);
+            CloseHandle(execute.hProcess);
+            assert_eq!(ended, WAIT_OBJECT_0, "the second start did not end");
+        }
+    }
+}
+
+/// The second start by the shortcut has done what `started_by_a_shortcut` says.
+#[track_caller]
+fn starts_by(link: &Path, folder: &Path) {
+    covering::starts(link);
+    let failed = fs::read_to_string(folder.join(format!("{BY_A_SHORTCUT}.failed")));
+    let passed = folder.join(format!("{BY_A_SHORTCUT}.passed")).exists();
+    assert!(passed, "{}", failed.unwrap_or_default());
+}
+
+fn covering_works(folder: &Path) {
+    let shack = edge::Shack::in_folder(folder);
+    let first = stands_at_a_place(&shack);
+    let main = shack.one_main_window(&first);
+    let link = covering::shortcut(folder, BY_A_SHORTCUT);
+    let over = covering::opens_over(main.window);
+    assert!(covering::covers(over, main.window) && !covering::covers(main.window, over));
+    starts_by(&link, folder);
+    assert_eq!(shack.one_main_window_at(&first, edge::PLACE), main);
+    edge::ends_in_order(first);
+}
+
+/// The self-test of what the test by hand works with; the focus and the front alone are his.
+#[test]
+fn the_window_that_covers_and_the_shortcut_of_the_test_by_hand_work() {
+    edge::on_a_desktop_of_its_own("the way by the shortcut");
+}
+
+/// On the operator's desktop: his own windows are there too, so that only those of this shack's
+/// origin count.
+fn covered_before(folder: &Path) {
+    let shack = edge::Shack::in_folder(folder);
+    let first = shack.starts();
+    let one_main = |what: &str, place: Option<[i32; 4]>| {
+        edge::waits(&first, what, || match &shack.main_windows()[..] {
+            [one] if place.unwrap_or(one.place) == one.place => Some(one.clone()),
+            _ => None,
+        })
+    };
+    one_main("the main window", None).move_to(edge::PLACE);
+    let main = one_main("the main window at its place", Some(edge::PLACE));
+    let link = covering::shortcut(folder, BY_A_SHORTCUT);
+    let over = covering::opens_over(main.window);
+    let begun = Instant::now();
+    while covering::in_front() != over {
+        assert!(
+            begun.elapsed() < HANGS,
+            "inconclusive: the window of the test did not get the focus"
+        );
+        edge::goes_on_for(&first, Duration::from_millis(100));
+    }
+    // The click is over.
+    edge::goes_on_for(&first, Duration::from_secs(1));
+    assert!(
+        covering::in_front() == over && covering::covers(over, main.window),
+        "inconclusive: the window of the test lost the focus or does not cover the main window"
+    );
+    starts_by(&link, folder);
+    edge::goes_on_for(&first, Duration::from_secs(1));
+    let front = covering::in_front();
+    assert_ne!(front, over, "the window of the test is still in front");
+    assert_eq!(front, main.window, "a third window is in front");
+    assert_eq!(shack.main_windows(), [main], "one, as it was");
+    in_service(&first);
+    edge::ends_in_order(first);
+}
+
+/// The front that Windows grants a second start is the operator's: this is started by hand, with
+/// `--ignored`, and asks for one click on the window it opens.
+// Proves: TC-005-016-P
+// Factor: mainWindow=covered
+// Manual: it needs the desktop the operator works at, where alone Windows gives a window the front,
+// and his click; a Windows session of the test's own, with its own input, would automate it.
+#[test]
+#[ignore = "started by hand: it takes the focus on the operator's desktop and needs his click"]
+fn by_hand_a_second_start_by_a_shortcut_brings_a_covered_main_window_to_the_front() {
+    edge::on_the_operators_desktop("second start, covered");
 }
 
 // --- It awaits its settings.
@@ -198,13 +755,14 @@ fn every_further_start_opens_the_page_also_while_one_is_open() {
 // Proves: TC-005-016-E
 // Factor: while the shack that runs awaits its settings
 #[test]
-fn a_second_start_opens_the_page_of_a_shack_that_awaits_its_settings_and_still_asks() {
+fn a_second_start_shows_the_window_of_a_shack_that_awaits_its_settings_and_still_asks() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let first = TestProgram::start(&start);
     let asked = first.wait_asking();
+    first.shack_settles();
     let mut second = TestProgram::start(&start);
-    opens_the_page_of(&mut second, &origin_of(&first));
+    shows_the_main_window_of(&mut second, &start.desktop);
     first.run(STEP_MS);
     assert_eq!(first.life(), ShackLife::AwaitingSettings);
     assert_eq!(first.wait_asking(), asked, "it asks for the same directory");
@@ -217,7 +775,7 @@ fn a_second_start_opens_the_page_of_a_shack_that_awaits_its_settings_and_still_a
 // Proves: TC-005-016-P
 // Factor: shackThatRuns=closing
 #[test]
-fn a_second_start_opens_the_page_of_a_closing_shack_which_shows_its_closing() {
+fn a_second_start_shows_the_window_of_a_closing_shack_which_shows_its_closing() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let mut first = TestProgram::start_active(&start);
@@ -230,7 +788,7 @@ fn a_second_start_opens_the_page_of_a_closing_shack_which_shows_its_closing() {
     });
     let origin = origin_of(&first);
     let mut second = TestProgram::start(&start);
-    opens_the_page_of(&mut second, &origin);
+    shows_the_main_window_of(&mut second, &start.desktop);
     assert_eq!(first.life(), ShackLife::Finishing, "it closes on");
     let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
     let address = origin.trim_start_matches("http://");
@@ -267,8 +825,8 @@ fn a_second_start_waits_for_a_shack_that_does_not_listen_yet() {
     second.run(Shack::ORIGIN_WAIT_MS / 2);
     second.waits_for_the_pc();
     first.listen_gate.release();
-    wait_until("the first listens", || first.program().origin().is_some());
-    opens_the_page_of(&mut second, &origin_of(&first));
+    wait_until("the first's window", || start.desktop.windows().len() == 1);
+    shows_the_main_window_of(&mut second, &start.desktop);
     goes_into_service(&first);
 }
 
@@ -288,7 +846,7 @@ fn a_second_start_goes_on_where_the_first_ends_before_it_listens() {
     assert_eq!(first.run_to_end(), ExitCode::FAILURE);
     goes_into_service(&second);
     let mut third = TestProgram::start(&start);
-    opens_the_page_of(&mut third, &origin_of(&second));
+    shows_the_main_window_of(&mut third, &start.desktop);
 }
 
 /// The second start looks at the PC while the shack stands between its two runs, where a PC let go
@@ -297,7 +855,7 @@ fn a_second_start_goes_on_where_the_first_ends_before_it_listens() {
 // Proves: TC-005-016-P
 // Factor: shackThatRuns=startsAgain
 #[test]
-fn a_second_start_between_two_runs_waits_and_opens_the_page_of_the_new_run() {
+fn a_second_start_between_two_runs_waits_and_shows_the_window_of_the_new_run() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let mut first = TestProgram::start(&start);
@@ -317,8 +875,8 @@ fn a_second_start_between_two_runs_waits_and_opens_the_page_of_the_new_run() {
     first.listen_gate.release();
     first.runs_again();
     wait_until("the new run listens", || first.program().origin().is_some());
-    opens_the_page_of(&mut second, &origin_of(&first));
-    // One page of its own over both runs, and nothing told.
+    shows_the_main_window_of(&mut second, &start.desktop);
+    // One window of its own over both runs, and nothing told.
     goes_into_service(&first);
     assert_eq!(first.callsign().as_deref(), Some(NEW_CALLSIGN));
     let released = first.record.count(|h| *h == Happened::PcReleased);
@@ -408,7 +966,7 @@ fn two_waiting(folder: &TestFolder, start: &Start, ms: i64) -> [TestProgram; 2] 
 // Proves: TC-005-016-E
 // Factor: shackThatRuns=hasEnded
 #[test]
-fn of_two_waiting_starts_one_goes_on_and_the_other_opens_its_page() {
+fn of_two_waiting_starts_one_goes_on_and_the_other_shows_its_window() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let [one, two] = two_waiting(&folder, &start, STEP_MS);
@@ -416,7 +974,7 @@ fn of_two_waiting_starts_one_goes_on_and_the_other_opens_its_page() {
     wait_until("one of them ended", || ended(&one) || ended(&two));
     let (goes_on, mut other) = if ended(&one) { (two, one) } else { (one, two) };
     goes_into_service(&goes_on);
-    opens_the_page_of(&mut other, &origin_of(&goes_on));
+    shows_the_main_window_of(&mut other, &start.desktop);
 }
 
 /// The one that goes on does not listen yet: the other's time counts from its own start, of which
@@ -457,6 +1015,8 @@ fn an_address_left_by_an_earlier_run_is_not_opened_and_is_in_nobodys_way() {
     }
     let held = hold_against_renaming(&left[1]);
     let first = not_listening_yet(&mut start);
+    // The second start is on a desktop of its own, where it opens the origin it has found.
+    start.desktop = TestDesktop::default();
     let mut second = TestProgram::start(&start);
     second.waits_for_the_pc();
     first.listen_gate.release();
@@ -469,7 +1029,7 @@ fn an_address_left_by_an_earlier_run_is_not_opened_and_is_in_nobodys_way() {
 // Proves: TC-005-016-E
 // Factor: shackThatRuns=hasEnded
 #[test]
-fn after_a_shack_ended_by_force_a_start_is_the_shack_and_the_next_opens_its_page() {
+fn after_a_shack_ended_by_force_a_start_is_the_shack_and_the_next_shows_its_window() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     // Its drop ends the process by force.
@@ -477,7 +1037,7 @@ fn after_a_shack_ended_by_force_a_start_is_the_shack_and_the_next_opens_its_page
     let first = TestProgram::start(&start);
     goes_into_service(&first);
     let mut second = TestProgram::start(&start);
-    opens_the_page_of(&mut second, &origin_of(&first));
+    shows_the_main_window_of(&mut second, &start.desktop);
 }
 
 // --- The dataDirectory of a start that waits.

@@ -69,10 +69,11 @@ use wsjt_rust_settings::{
     StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_shack::{
-    socket_protocol, AppWindowSeam, FileMoveSeam, OperatingSystemAppWindow,
-    OperatingSystemFileMove, OperatingSystemOtherShack, OperatingSystemPcSession, PcSessionSeam,
+    socket_protocol, AppWindowId, AppWindowSeam, AppWindowsThere, FileMoveSeam, MainWindow,
+    OperatingSystemAppWindow, OperatingSystemFileMove, OperatingSystemOtherShack,
+    OperatingSystemPcSession, OperatingSystemStartProgram, PageOpening, PcSessionSeam,
     ProgramSeams, ShackLife, ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam,
-    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
     LinkOpening, LogFolder, OperatingSystemTqsl, ShackLogFile, StoreSeam, TqslCommand, TqslProcess,
@@ -157,7 +158,12 @@ pub enum Happened {
     Told(String),
     /// The program ended in the middle of a taking over ('FileMoves::ProgramEnds').
     ProgramEndsInMiddle,
+    /// A main window of this origin was opened on a TestDesktop, with what else was asked of the
+    /// windows there.
     AppWindow(String),
+    WindowToFront(AppWindowId),
+    WindowToClose(AppWindowId),
+    WindowPlaced(AppWindowId, WindowPlace),
     /// A program of the PC started, with its arguments.
     ProgramStarted(String, Vec<String>),
     /// The default browser of the PC opened this origin.
@@ -1596,13 +1602,302 @@ impl FileMoveSeam for TestFileMove {
     }
 }
 
-struct TestAppWindow(Record);
+/// What an app window of a TestDesktop shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowKind {
+    Main {
+        connected: bool,
+    },
+    Detached,
+    /// Its page has not loaded.
+    Unloaded,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct TestWindow {
+    pub id: AppWindowId,
+    pub origin: String,
+    pub kind: WindowKind,
+    pub place: WindowPlace,
+    pub minimised: bool,
+    /// When a program first asked it to close, on that program's clock.
+    pub asked_to_close: Option<i64>,
+    /// It takes no request to close, as one whose browser asks the operator first.
+    stays: bool,
+}
+
+#[derive(Default)]
+struct Desktop {
+    /// The foremost first.
+    windows: Vec<TestWindow>,
+    windows_made: isize,
+    seams_made: u32,
+    /// Which seam says that a main window is asked for.
+    asks: Option<u32>,
+    /// A window opened stands only at `TestDesktop::one_stands`.
+    opens_later: bool,
+    /// The origins of the windows opened that do not stand yet, the oldest first.
+    awaited: VecDeque<String>,
+    refuses_front: bool,
+}
+
+/// The desktop of one Windows user, on which the programs of the test that are given it find each
+/// other's app windows: a TestFake at AppWindowSeam. A page opened stands at once and is connected,
+/// and a window asked to close is gone at once, unless the test says otherwise.
+#[derive(Clone, Default)]
+pub struct TestDesktop(Arc<Mutex<Desktop>>);
+
+impl TestDesktop {
+    /// Where a window stands that nobody has placed.
+    pub const FIRST_PLACE: WindowPlace = WindowPlace {
+        left: 10,
+        top: 20,
+        right: 1290,
+        bottom: 820,
+        maximised: false,
+    };
+
+    /// The seam of one program with this clock, what it does written down in this record.
+    pub fn seam(&self, record: Record, clock: TestClock) -> Box<dyn AppWindowSeam> {
+        let mut desktop = lock(&self.0);
+        desktop.seams_made += 1;
+        Box::new(TestAppWindow {
+            number: desktop.seams_made,
+            desktop: self.clone(),
+            record,
+            clock,
+        })
+    }
+
+    /// A window comes to stand, before all others.
+    pub fn stands(&self, origin: &str, kind: WindowKind) -> AppWindowId {
+        let mut desktop = lock(&self.0);
+        desktop.windows_made += 1;
+        let id = AppWindowId(desktop.windows_made);
+        let window = TestWindow {
+            id,
+            origin: origin.into(),
+            kind,
+            place: Self::FIRST_PLACE,
+            minimised: false,
+            asked_to_close: None,
+            stays: false,
+        };
+        desktop.windows.insert(0, window);
+        id
+    }
+
+    /// From now on a window opened stands only once the test says so.
+    pub fn opens_later(&self) {
+        lock(&self.0).opens_later = true;
+    }
+
+    /// How many windows opened do not stand yet.
+    pub fn awaited(&self) -> usize {
+        lock(&self.0).awaited.len()
+    }
+
+    /// The oldest window opened that does not stand yet comes to stand.
+    #[track_caller]
+    pub fn one_stands(&self, kind: WindowKind) -> AppWindowId {
+        let origin = lock(&self.0).awaited.pop_front();
+        self.stands(&origin.expect("a window that was opened"), kind)
+    }
+
+    #[track_caller]
+    fn change(&self, id: AppWindowId, change: impl FnOnce(&mut TestWindow)) {
+        let mut desktop = lock(&self.0);
+        let window = desktop.windows.iter_mut().find(|window| window.id == id);
+        change(window.expect("the window stands"));
+    }
+
+    #[track_caller]
+    pub fn connects(&self, id: AppWindowId) {
+        self.change(id, |w| w.kind = WindowKind::Main { connected: true });
+    }
+
+    #[track_caller]
+    pub fn moves(&self, id: AppWindowId, place: WindowPlace) {
+        self.change(id, |window| window.place = place);
+    }
+
+    #[track_caller]
+    pub fn minimises(&self, id: AppWindowId) {
+        self.change(id, |window| window.minimised = true);
+    }
+
+    /// From now on the window does not close when it is asked to.
+    #[track_caller]
+    pub fn stays(&self, id: AppWindowId) {
+        self.change(id, |window| window.stays = true);
+    }
+
+    /// The window is gone, as when the operator closes it.
+    #[track_caller]
+    pub fn goes(&self, id: AppWindowId) {
+        let mut desktop = lock(&self.0);
+        let at = desktop.windows.iter().position(|window| window.id == id);
+        desktop.windows.remove(at.expect("the window stands"));
+    }
+
+    /// From now on Windows brings no window to the front.
+    pub fn refuses_front(&self) {
+        lock(&self.0).refuses_front = true;
+    }
+
+    /// Every window that stands, the foremost first.
+    pub fn windows(&self) -> Vec<TestWindow> {
+        lock(&self.0).windows.clone()
+    }
+
+    pub fn ids(&self) -> Vec<AppWindowId> {
+        self.windows().iter().map(|window| window.id).collect()
+    }
+
+    #[track_caller]
+    pub fn window(&self, id: AppWindowId) -> TestWindow {
+        let mut windows = self.windows().into_iter();
+        let found = windows.find(|window| window.id == id);
+        found.expect("the window stands")
+    }
+}
+
+/// The AppWindowSeam of one program on a TestDesktop.
+struct TestAppWindow {
+    number: u32,
+    desktop: TestDesktop,
+    record: Record,
+    clock: TestClock,
+}
 
 impl AppWindowSeam for TestAppWindow {
-    fn open(&mut self, origin: &str) -> bool {
-        self.0.push(Happened::AppWindow(origin.into()));
-        true
+    fn look(&mut self, origin: &str) -> AppWindowsThere {
+        let desktop = lock(&self.desktop.0);
+        let mut there = AppWindowsThere {
+            asked_for: desktop.asks.is_some(),
+            ..AppWindowsThere::default()
+        };
+        for window in desktop.windows.iter().filter(|w| w.origin == origin) {
+            let id = window.id;
+            match window.kind {
+                WindowKind::Main { connected } => there.main.push(MainWindow { id, connected }),
+                WindowKind::Detached => there.detached.push(id),
+                WindowKind::Unloaded => there.unloaded.push(id),
+            }
+        }
+        there
     }
+
+    fn ask(&mut self, _origin: &str) -> bool {
+        let mut desktop = lock(&self.desktop.0);
+        let is_free = desktop.asks.is_none();
+        if is_free {
+            desktop.asks = Some(self.number);
+        }
+        is_free
+    }
+
+    fn ask_over(&mut self) {
+        let mut desktop = lock(&self.desktop.0);
+        if desktop.asks == Some(self.number) {
+            desktop.asks = None;
+        }
+    }
+
+    fn open(&mut self, origin: &str) -> PageOpening {
+        self.record.push(Happened::AppWindow(origin.into()));
+        let opens_later = lock(&self.desktop.0).opens_later;
+        if opens_later {
+            lock(&self.desktop.0).awaited.push_back(origin.into());
+        } else {
+            let connected = WindowKind::Main { connected: true };
+            self.desktop.stands(origin, connected);
+        }
+        PageOpening::AppWindow
+    }
+
+    fn bring_to_front(&mut self, window: AppWindowId) {
+        self.record.push(Happened::WindowToFront(window));
+        let mut desktop = lock(&self.desktop.0);
+        if desktop.refuses_front {
+            return;
+        }
+        if let Some(at) = desktop.windows.iter().position(|w| w.id == window) {
+            let mut window = desktop.windows.remove(at);
+            window.minimised = false;
+            desktop.windows.insert(0, window);
+        }
+    }
+
+    fn close(&mut self, window: AppWindowId) {
+        self.record.push(Happened::WindowToClose(window));
+        let mut desktop = lock(&self.desktop.0);
+        desktop.windows.retain(|w| w.id != window || w.stays);
+        if let Some(window) = desktop.windows.iter_mut().find(|w| w.id == window) {
+            window.asked_to_close.get_or_insert(self.clock.now());
+        }
+    }
+
+    fn place(&self, window: AppWindowId) -> Option<WindowPlace> {
+        let mut windows = self.desktop.windows().into_iter();
+        windows.find(|w| w.id == window).map(|w| w.place)
+    }
+
+    fn set_place(&mut self, window: AppWindowId, place: WindowPlace) {
+        self.record.push(Happened::WindowPlaced(window, place));
+        let mut desktop = lock(&self.desktop.0);
+        if let Some(window) = desktop.windows.iter_mut().find(|w| w.id == window) {
+            window.place = place;
+        }
+    }
+}
+
+/// The end of the process gives back what it says to the others.
+impl Drop for TestAppWindow {
+    fn drop(&mut self) {
+        self.ask_over();
+    }
+}
+
+/// The product's own start of the PC's programs, for an Edge of the test: with a profile of its own,
+/// so that it is no Edge of the operator, and a DevTools port that Edge names in that profile.
+struct EdgeOfTheTest {
+    profile: PathBuf,
+    record: Record,
+}
+
+impl StartProgramSeam for EdgeOfTheTest {
+    fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()> {
+        let started = Happened::ProgramStarted(program.into(), arguments.to_vec());
+        self.record.push(started);
+        let arguments = [arguments, &own_edge_arguments(&self.profile)].concat();
+        OperatingSystemStartProgram.start(program, &arguments)
+    }
+
+    /// Never the operator's own browser.
+    fn open_in_default_browser(&mut self, _origin: &str) -> io::Result<()> {
+        Err(io::Error::new(io::ErrorKind::NotFound, "none in the test"))
+    }
+}
+
+/// What keeps an Edge of the test apart from every other, and its page at work on a desktop that
+/// nobody sees, where Edge takes a window for covered.
+pub fn own_edge_arguments(profile: &Path) -> Vec<String> {
+    let mut arguments = [
+        "--disable-features=CalculateNativeWinOcclusion",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-background-timer-throttling",
+        "--disable-renderer-backgrounding",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+        "--disable-sync",
+        "--remote-debugging-port=0",
+    ]
+    .map(String::from)
+    .to_vec();
+    arguments.push(format!("--user-data-dir={}", profile.display()));
+    arguments
 }
 
 /// The standard output or error, kept as text.
@@ -2227,9 +2522,12 @@ pub enum RadioSetup {
 /// By what the PC of the test opens a page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Browser {
-    /// A TestFake at AppWindowSeam, which opens every page ('Happened::AppWindow').
+    /// The TestFake at AppWindowSeam, on the desktop of the start ('TestDesktop').
     #[default]
     AppWindow,
+    /// The product's OperatingSystemAppWindow with the PC's Edge, on the desktop of this process and
+    /// with the profile of the start ('Start::edge_profile').
+    RealEdge,
     /// The product's OperatingSystemAppWindow on a PC with Edge.
     Edge,
     /// The same on a PC without Edge, which has a default browser.
@@ -2297,6 +2595,10 @@ pub struct Start {
     /// WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY as the environment gives them.
     pub tls: Option<(OsString, OsString)>,
     pub browser: Browser,
+    /// The desktop of the Windows user who starts the program. Starts of one `Start` are of one user.
+    pub desktop: TestDesktop,
+    /// The folder of the profile of 'Browser::RealEdge', the test's own.
+    pub edge_profile: PathBuf,
     /// The shack waits at 'TestProgram::listen_gate' until the test releases it.
     pub hold_before_listening: bool,
     /// The lines go to the standard output and error of this process, in place of a Text.
@@ -2331,6 +2633,8 @@ impl Start {
             web_bind: None,
             tls: None,
             browser: Browser::AppWindow,
+            desktop: TestDesktop::default(),
+            edge_profile: folder.join("edge"),
             hold_before_listening: false,
             process_output: false,
             product_session: false,
@@ -2545,7 +2849,8 @@ impl TestProgram {
                 None => (None, None),
             };
             let (most_wanted, country) = (most_wanted_file.clone(), country_file.clone());
-            let browser = start.browser;
+            let (browser, desktop) = (start.browser, start.desktop.clone());
+            let (edge_profile, window_clock) = (start.edge_profile.clone(), clock.clone());
             let (gate, between_runs) = (listen_gate.clone(), restart_gate.clone());
             let (product_session, made) = (start.product_session, window.clone());
             let (output, error): (Box<dyn Write + Send>, Box<dyn Write + Send>) =
@@ -2588,7 +2893,13 @@ impl TestProgram {
                 start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
                 app_window: Arc::new(move || -> Box<dyn AppWindowSeam> {
                     if browser == Browser::AppWindow {
-                        return Box::new(TestAppWindow(r2.clone()));
+                        return desktop.seam(r2.clone(), window_clock.clone());
+                    }
+                    if browser == Browser::RealEdge {
+                        return Box::new(OperatingSystemAppWindow::new(Box::new(EdgeOfTheTest {
+                            profile: edge_profile.clone(),
+                            record: r2.clone(),
+                        })));
                     }
                     let programs = TestStartProgram {
                         edge: browser == Browser::Edge,
@@ -3661,6 +3972,50 @@ impl TestProgram {
         })
     }
 
+    /// Waits until the shack's thread has worked off what there is, the clock as it is now.
+    #[track_caller]
+    pub fn shack_settles(&self) {
+        let before = self.pace.rounds(ShackThread::Shack);
+        // A round begins before its work: the third one says that a whole one is over.
+        wait_until("two rounds of the shack", || {
+            self.pace.rounds(ShackThread::Shack) >= before + 3
+        });
+    }
+
+    /// The operator confirms the closing, and the clock goes on until the shack's life has ended;
+    /// the shack may still close its app windows then ('CL-103-02').
+    #[track_caller]
+    pub fn closes_to_its_windows(&self) {
+        let _answer = self.confirm_closing();
+        self.life_ends();
+    }
+
+    #[track_caller]
+    pub fn life_ends(&self) {
+        let limit = self.clock.now() + 4 * PERIOD_MS;
+        while self.life() != ShackLife::Ended {
+            assert!(self.clock.now() < limit, "the shack did not end");
+            self.run(STEP_MS);
+        }
+    }
+
+    /// Whether the PC's session may go on with its end, which is the shack's last act.
+    pub fn pc_released(&self) -> bool {
+        self.record.first(|h| *h == Happened::PcReleased).is_some()
+    }
+
+    /// The clock of a shack whose life has ended goes on by `ms`, and the shack's thread has looked
+    /// at its windows since; whether it still closes them.
+    #[track_caller]
+    pub fn closes_on(&self, ms: i64) -> bool {
+        self.clock.step(ms);
+        let before = self.pace.rounds(ShackThread::Shack);
+        wait_until("two rounds of the shack, or its end", || {
+            self.pc_released() || self.pace.rounds(ShackThread::Shack) >= before + 3
+        });
+        !self.pc_released()
+    }
+
     /// Whether the run whose UIs `uis` gives has ended.
     pub fn run_ended(&self) -> bool {
         !lock(&self.shown).take_in()
@@ -3971,7 +4326,7 @@ pub fn on_the_pc_at(
         other_shack: Arc::new(move || Box::new(OperatingSystemOtherShack::at(lock_file.clone()))),
         pc_session: Arc::new(move || Box::new(session.clone())),
         start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
-        app_window: Arc::new(move || Box::new(TestAppWindow(r2.clone()))),
+        app_window: Arc::new(move || TestDesktop::default().seam(r2.clone(), TestClock::at(T0))),
         settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
         settings_storage: Arc::new(move |ends| {
             Box::new(FileStorage::new(storage_directory.clone(), ends))

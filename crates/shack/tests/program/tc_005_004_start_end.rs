@@ -20,8 +20,8 @@ use wsjt_rust_radiocontroller::{HaltCause, HamlibExchange, SliceLostAnswer};
 use wsjt_rust_settings::StationLetter::{self, A, B, C, D};
 use wsjt_rust_settings::{OperatingMode, SettingChange, SettingsQuestion};
 use wsjt_rust_shack::{
-    shack_end_limits, OperatingSystemOtherShack, OtherShackSeam, ShackLife, ShackStartRefusal,
-    ShackThread, UiAct,
+    app_window_limits, shack_end_limits, OperatingSystemOtherShack, OtherShackSeam, ShackLife,
+    ShackStartRefusal, ShackThread, UiAct,
 };
 use wsjt_rust_transmit::SetTune;
 use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
@@ -239,8 +239,8 @@ fn a_data_directory_that_is_not_ready_decides_before_the_listener_and_the_log() 
 }
 
 /// A start while another process runs a shack, which holds the PC until the start has ended: it ends
-/// at once as otherShack, the clock standing still. It opens that shack's page, without a station,
-/// a key or a text.
+/// at once as otherShack, the clock standing still. No main window of that shack stands: it opens
+/// one, without a station, a key or a text.
 #[track_caller]
 fn another_shack_ends(start: &Start) {
     let mut other = OtherProcess::holds_the_pc_of(start);
@@ -507,6 +507,50 @@ fn the_pcs_end_closes_without_a_question_and_releases_the_pc() {
     let released = program.record.first(|h| *h == Happened::PcReleased);
     let closed = program.record.first_from(from, is_link_close);
     assert!(released > closed, "released once the shack has ended");
+}
+
+/// The program and the PC's session wait for the window alone: they go on as soon as it is closed.
+// Proves: TC-005-004-E
+// Factor: closeAnswer=pcEnds; from the requirement: an app window is not closed yet
+#[test]
+fn the_pcs_session_goes_on_with_its_end_only_once_the_app_windows_are_closed() {
+    let folder = TestFolder::new();
+    let start = with_session_window(&folder);
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    program.shack_settles();
+    let main = start.desktop.ids()[0];
+    start.desktop.stays(main);
+    let returned = program.session_ends();
+    program.life_ends();
+    assert!(program.closes_on(app_window_limits::CLOSES_MS / 2));
+    assert!(returned.try_recv().is_err(), "the PC's session waits");
+    start.desktop.goes(main);
+    assert!(!program.closes_on(0), "nothing more is waited for");
+    returned.recv_timeout(HANGS).expect("the PC's call returns");
+    assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
+}
+
+// Proves: TC-005-004-E
+// Factor: closeAnswer=confirmed; from the requirement: an app window is not closed yet
+#[test]
+fn the_program_ends_after_a_confirmed_closing_only_once_the_app_windows_are_closed() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    program.shack_settles();
+    let main = start.desktop.ids()[0];
+    start.desktop.stays(main);
+    program.closes_to_its_windows();
+    assert!(program.closes_on(app_window_limits::CLOSES_MS / 2));
+    // The program that runs holds the PC until its end.
+    let mut looks = OperatingSystemOtherShack::at(start.lock_file.clone());
+    assert!(!looks.claim(), "the program has not ended");
+    start.desktop.goes(main);
+    assert!(!program.closes_on(0), "nothing more is waited for");
+    assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
+    assert!(looks.claim(), "the PC is free");
 }
 
 // Proves: TC-005-004-P
