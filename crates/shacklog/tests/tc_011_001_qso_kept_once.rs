@@ -22,6 +22,16 @@ fn ids_in_the_file(b: &Bench, q: &CompletedQSO) -> usize {
     .count()
 }
 
+/// A start without a log file that met a write error when it created it, so that none stands.
+fn started_without_creating_the_file() -> Bench {
+    let mut b = Bench::unstarted();
+    b.store.answers(StoreAnswer::NotWritten);
+    b.start();
+    b.store.answers(StoreAnswer::Product);
+    assert!(!b.log_file().exists(), "no file was created");
+    b
+}
+
 // Proves: TC-011-001-P
 #[test]
 fn completed_qso_is_kept_once_and_reported_once_as_kept() {
@@ -270,7 +280,7 @@ fn qso_handed_again_while_its_first_waits_is_written_when_the_first_meets_a_writ
 // Proves: TC-011-001-E
 #[test]
 fn first_qso_after_a_start_without_a_log_file_waits_while_the_new_file_is_locked() {
-    let mut b = Bench::started();
+    let mut b = started_without_creating_the_file();
     let q = qso(1);
     b.store.answers(StoreAnswer::Locked);
     b.complete("A", q.clone());
@@ -287,7 +297,7 @@ fn first_qso_after_a_start_without_a_log_file_waits_while_the_new_file_is_locked
 // Proves: TC-011-001-N
 #[test]
 fn log_file_that_appears_after_a_start_without_one_is_left_by_each_write_and_no_qso_logged() {
-    let mut b = Bench::started();
+    let mut b = started_without_creating_the_file();
     let appeared = b"a log file put there by the operator";
     fs::write(b.log_file(), appeared).expect("a file of the test");
     let (lost, lost_too, next) = (qso(1), qso(3), qso(2));

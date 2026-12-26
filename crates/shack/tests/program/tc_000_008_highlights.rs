@@ -15,7 +15,7 @@ use wsjt_rust_shack::UiChange;
 use wsjt_rust_ui::{ShackAct, StationItem};
 
 use crate::common::program::{
-    taken, RadioSetup, Start, TestProgram, CALLSIGN, OTHER, OTHER_GRID, PERIOD_MS,
+    taken, RadioSetup, Start, TestProgram, CALLSIGN, OTHER, OTHER_GRID, PERIOD_MS, STEP_MS,
 };
 use crate::common::{signal, TestFolder};
 
@@ -44,7 +44,8 @@ fn highlights_given(
 }
 
 /// The source and the number of the row of this content in the station's Band Activity: in the last
-/// RankedList of the period.
+/// RankedList of the period, which is complete: the last decoder run of the period was made and has
+/// ended ('CL-007-01').
 fn row_in_band_activity(
     program: &TestProgram,
     letter: StationLetter,
@@ -58,7 +59,8 @@ fn row_in_band_activity(
         let StationItem::RankedList(list) = &sourced.item else {
             return None;
         };
-        if *at != letter || list.period_decoded.period_start_ms != period_start_ms {
+        let period = &list.period_decoded;
+        if *at != letter || period.period_start_ms != period_start_ms || !period.complete {
             return None;
         }
         let mut messages = list.ranked_messages.iter();
@@ -144,7 +146,7 @@ fn the_highlights_of_the_selected_strategy_edited_reach_the_rows_of_the_latest_p
         signal::signal(&cq, 1900.0).snr(-5.0),
     ];
     program.band.put(at, Ft8, &signals);
-    program.run_until("both messages ranked at both stations", |p| {
+    program.run_until("the whole period ranked at both stations", |p| {
         let ranked = |letter, content| row_in_band_activity(p, letter, content, at).is_some();
         [A, B]
             .iter()
@@ -166,6 +168,7 @@ fn the_highlights_of_the_selected_strategy_edited_reach_the_rows_of_the_latest_p
         "in both lists"
     );
     let given_at_b = [&call, &cq].map(|content| highlights_given(&program, B, content));
+    let runs_before = program.pace.decoder_runs();
 
     let update = UpdateEntry {
         collection: SettingsCollection::OperatingStrategies,
@@ -182,8 +185,11 @@ fn the_highlights_of_the_selected_strategy_edited_reach_the_rows_of_the_latest_p
         let last = |content| highlights_given(p, A, content).last().cloned().flatten();
         last(&call).as_deref() == Some(NEW_CALL_TO_US) && last(&cq).as_deref() == Some(NEW_CQ)
     });
-    assert_eq!(program.period_start(), at + PERIOD_MS, "no later period");
     assert_eq!(row_given_last(&program, A, &call), row, "the same message");
+    // Every thread has then had a whole round after the edit, that of B too.
+    program.run(2 * STEP_MS);
+    let runs = program.pace.decoder_runs();
+    assert_eq!(runs, runs_before, "by the edit, not by a decoder run");
     let after_at_b = [&call, &cq].map(|content| highlights_given(&program, B, content));
     assert_eq!(after_at_b, given_at_b, "B has another strategy");
 }

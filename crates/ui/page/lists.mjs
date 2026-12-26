@@ -270,8 +270,10 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   });
   list.addEventListener("contextmenu", (event) => {
     // A key for a menu is no act of the pointer ('CL-010-08'). Some browsers name the mouse as its
-    // pointer, but with no button.
-    if (event.button === -1 || (event.pointerType === "" && event.button !== 2)) return;
+    // pointer, but with no button. A long press by touch is one, also where it names no button
+    // ('CL-037-05').
+    const isLongPress = event.pointerType === "touch";
+    if (!isLongPress && (event.button === -1 || (event.pointerType === "" && event.button !== 2))) return;
     event.preventDefault();
     const met = event.target.closest("[data-row=received]")?.wsjtRustMessage;
     const callsign = met && senderOf(met.message);

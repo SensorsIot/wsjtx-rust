@@ -35,6 +35,7 @@ mod tc_037_002_problems;
 mod tc_037_004_row_acts;
 mod tc_039_006_strategy_line;
 mod tc_039_021_shack_settings;
+mod tc_039_021_tabs;
 mod tc_042_007_alerts;
 mod tc_050_005_lines;
 mod tc_050_010_rx_frequency;

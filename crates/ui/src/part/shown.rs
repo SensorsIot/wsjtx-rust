@@ -48,7 +48,6 @@ pub(super) struct ShownItems {
 }
 
 impl ShownItems {
-    /// RxFrequencyPort::newSource.
     pub(super) fn new_source(&mut self) {
         self.source += 1;
         self.next_number = 0;
@@ -256,7 +255,6 @@ impl ShownItems {
         items
     }
 
-    /// StationUI::ranked_message.
     pub(super) fn ranked_message(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
         if named.source != self.source {
             return None;

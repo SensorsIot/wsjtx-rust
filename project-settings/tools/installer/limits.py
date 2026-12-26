@@ -9,7 +9,9 @@ step after the closing and the whole way back end before TOTAL; the build gets t
 """
 
 TOTAL = 43 * 60
-CLOSE = 120          # the ordered end of a program; an upload to LoTW may hold it for 45 s
+# The ordered end of a program. Its uploads to LoTW may hold it for 45 s for each callsign log, so more than two
+# that reach that limit exceed CLOSE: an install then ends with "not now", and a way back stays unfinished.
+CLOSE = 120
 FILES = 90           # the copies, and the change of the program's files
 START = 180          # from the start of a program until it passes its proof
 TAKE_OVER = 300      # the former station's values read back and its log taken in

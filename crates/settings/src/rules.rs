@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use crate::audio::audio_endpoint_naming;
 use crate::contest::{Contest, ContestKeys, KeptContestKeys};
-use crate::neighbours::{log_limits, protocol_values, tx_level, BandLevel, BandPower};
+use crate::neighbours::{audio_drive, log_limits, protocol_values, BandLevel, BandPower};
 use crate::strategy::{
     builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,
     DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
@@ -15,9 +15,12 @@ use crate::strategy::{
     WorkedSince,
 };
 use crate::values::{
-    CabrilloHeader, CatPlace, DisplaySettings, RadioChoice, RadioKind, StationRecord,
-    StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency, SERIAL_RATES,
+    CabrilloHeader, CatPlace, DisplaySettings, LoTWStationLocation, RadioChoice, RadioKind,
+    StationRecord, StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency, SERIAL_RATES,
 };
+
+/// The most characters of LoTWStationLocation::callsign.
+const LOTW_CALLSIGN_MAX: usize = 32;
 
 /// The path of the first value outside its rule.
 pub(crate) type Check = Result<(), String>;
@@ -458,7 +461,7 @@ pub(crate) fn band_levels(levels: &[BandLevel], name: &str) -> Check {
 }
 
 pub(crate) fn level_ok(db: i64) -> bool {
-    (tx_level::LEVEL_MIN_DB..=tx_level::LEVEL_MAX_DB).contains(&db)
+    (audio_drive::LEVEL_MIN_DB..=audio_drive::LEVEL_MAX_DB).contains(&db)
 }
 
 pub(crate) fn band_powers(powers: &[BandPower], name: &str) -> Check {
@@ -498,6 +501,20 @@ pub(crate) fn udp_targets(targets: &[UDPTarget], name: &str) -> Check {
                 || (all_of(i, |c| c.is_ascii_digit()) && i.parse::<u64>().is_ok_and(|n| n >= 1))
         });
         rule(interface_ok, || format!("{at}.multicastInterface"))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn lotw_station_locations(locations: &[LoTWStationLocation], name: &str) -> Check {
+    let mut seen = HashSet::new();
+    for (i, location) in locations.iter().enumerate() {
+        let at = member("", name, i);
+        let callsign = &location.callsign;
+        let callsign_ok = (1..=LOTW_CALLSIGN_MAX).contains(&callsign.len())
+            && all_of(callsign, callsign_char)
+            && seen.insert(callsign);
+        rule(callsign_ok, || format!("{at}.callsign"))?;
+        rule(!location.name.is_empty(), || format!("{at}.name"))?;
     }
     Ok(())
 }

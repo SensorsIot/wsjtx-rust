@@ -210,6 +210,38 @@ fn end_of_the_selection_leaves_the_serial_and_the_contest_selected_again_begins_
     assert_next(&mut b, 1, "a selection of its own");
 }
 
+// Factor: selectionMoment=callsignChangedBack, serialGiven=sent
+// Proves: TC-085-007-P
+#[test]
+fn another_callsign_begins_at_1_and_the_first_goes_on_with_its_serial() {
+    let mut b = selected();
+    b.serial_sent(1);
+    b.restart_as("DL1XYZ");
+    assert_next(&mut b, 1, "the log of the other callsign");
+    b.serial_sent(1);
+    b.serial_sent(2);
+    assert_next(&mut b, 3, "counted in that log");
+    b.restart_as(SHACK_CALL);
+    assert_next(&mut b, 2, "the one the first callsign had");
+}
+
+/// The contest is selected anew under the other callsign: for the first one that is a selection it
+/// has not seen.
+// Factor: selectionMoment=callsignChangedBack, serialGiven=sent
+// Proves: TC-085-007-E
+#[test]
+fn contest_selected_anew_under_another_callsign_begins_at_1_for_the_first_too() {
+    let mut b = selected();
+    b.serial_sent(1);
+    b.restart_as("DL1XYZ");
+    b.select(Some((digi(), T0 + 10 * MINUTE_MS)));
+    b.restart_as(SHACK_CALL);
+    assert_next(&mut b, 1, "another moment than its entry");
+    b.serial_sent(1);
+    b.restart();
+    assert_next(&mut b, 2, "the entry has the moment now");
+}
+
 // Factor: serialGiven=sentNotStored, selectionMoment=nextSelection
 // Proves: TC-085-007-E
 #[test]

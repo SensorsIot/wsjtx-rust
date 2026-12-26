@@ -48,7 +48,7 @@ pub use most_wanted::{
     MostWantedDownload, MostWantedList, MostWantedQuery, MostWantedQueryId, MostWantedRow,
 };
 pub use neighbours::{
-    display_levels, log_limits, protocol_values, tx_level, Activity, BandLevel, BandPower,
+    audio_drive, display_levels, log_limits, protocol_values, Activity, BandLevel, BandPower,
     HamlibRig, SplitOperation,
 };
 pub use operating_system::{OperatingSystemPcAudio, OperatingSystemRandom, OperatingSystemTimer};
@@ -76,8 +76,8 @@ pub use strategy::{
     WorkedSince,
 };
 pub use values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice,
-    RadioKind, RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, StationLetter,
-    StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows,
-    WorkingFrequency, SERIAL_RATES,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    OperatingMode, RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart,
+    SettingsQuestion, StationLetter, StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget,
+    WantedEntry, WaterfallRows, WorkingFrequency, SERIAL_RATES,
 };

@@ -4,7 +4,9 @@ mod common;
 
 use common::radio::{Does, X};
 use common::{Setup, World, A};
-use wsjt_rust_radiocontroller::{tx_level, ExchangeFailure, HamlibExchange, Meter, MeterReadings};
+use wsjt_rust_radiocontroller::{
+    audio_drive, ExchangeFailure, HamlibExchange, Meter, MeterReadings,
+};
 
 /// The meters asked for since then.
 fn asked(w: &World, mark: usize) -> Vec<Meter> {
@@ -71,12 +73,12 @@ fn a_meter_the_radio_refuses_is_absent_and_the_reading_goes_on() {
 // Proves: TC-009-013-E
 #[test]
 fn a_reading_not_ended_within_its_longest_time_fails() {
-    let third = tx_level::METER_READ_MAX_MS / 3;
+    let third = audio_drive::METER_READ_MAX_MS / 3;
     for (each_ms, in_time) in [(third - 25, true), (third + 10, false)] {
         let mut w = World::linked(Setup::cat());
         w.radio.times(X::ReadMeter, Does::AnswersAfter(each_ms), 3);
         until_read(&mut w);
-        w.run_ms(tx_level::METER_READ_MAX_MS + 50);
+        w.run_ms(audio_drive::METER_READ_MAX_MS + 50);
         let twin = w.twin();
         assert_eq!(twin.meter_read_failed, !in_time, "{each_ms}");
         assert_eq!(twin.meters.is_some(), in_time, "{each_ms}");

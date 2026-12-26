@@ -56,7 +56,6 @@ struct SetsBasis {
     selected_at: Option<String>,
 }
 
-/// WsjtRustRanking::Ranking.
 pub struct Ranking {
     seams: RankingSeams,
     ignore_list: Vec<String>,
@@ -106,7 +105,6 @@ impl Ranking {
         ranking
     }
 
-    /// Ranking::bandPicturePort.decodedMessage.
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         let inputs = self.inputs();
         self.renew_sets(&inputs, decoded_message.period_start_ms);
@@ -132,7 +130,6 @@ impl Ranking {
         }
     }
 
-    /// Ranking::bandPicturePort.periodDecoded.
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
         self.latest_period = Some((period_decoded, self.drops));
         self.give_ranked_list();
@@ -140,7 +137,6 @@ impl Ranking {
             .retain(|k| k.message.message_number >= period_decoded.first_number);
     }
 
-    /// Ranking::bandPicturePort.newSource.
     pub fn new_source(&mut self, _new_source: NewSource) {
         self.drop_kept();
     }
@@ -261,17 +257,14 @@ impl Ranking {
         Ok(())
     }
 
-    /// Ranking::rankingPort.ignoreList.
     pub fn ignore_list(&self) -> &[String] {
         &self.ignore_list
     }
 
-    /// Ranking::rankingPort.ownContinent.
     pub fn own_continent(&self) -> Option<Continent> {
         self.own_continent
     }
 
-    /// Ranking::rankingPort.operatorAlertHistory.
     pub fn operator_alert_history(&self) -> &[OperatorAlertEntry] {
         &self.alert_history
     }

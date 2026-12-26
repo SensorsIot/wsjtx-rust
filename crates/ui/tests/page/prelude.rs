@@ -85,6 +85,55 @@ pub fn result_a() -> String {
     a(&line("result"))
 }
 
+/// The drawer of the ShackUI's Settings.
+pub fn drawer() -> String {
+    shack_at(&overlay("settings"))
+}
+
+/// The tab of a section of the ShackUI's Settings.
+pub fn tab(section: &str) -> String {
+    format!(
+        "{} {}[data-choice=\"{section}\"]",
+        drawer(),
+        control("section")
+    )
+}
+
+/// The one tab of Settings that is marked as shown and whose section shows. A StationUI stands inside
+/// the ShackUI; the sections of its own Settings are no tabs.
+#[track_caller]
+pub fn tab_shown(page: &mut Page) -> String {
+    let marked = page.eval(&format!(
+        "[__wsjtRust.all({}).map(e => e.dataset.choice), \
+         __wsjtRust.all({}).filter(e => !e.closest('[data-ui=\"station\"]')) \
+         .map(e => e.dataset.section)]",
+        quoted(&format!(
+            "{} {}[aria-selected=\"true\"]",
+            drawer(),
+            control("section")
+        )),
+        quoted(&format!("{} [data-section]", drawer()))
+    ));
+    match &marked {
+        Json::Array(two) if two[0] == two[1] => match &two[0] {
+            Json::Array(one) if one.len() == 1 => match &one[0] {
+                Json::String(section) => section.clone(),
+                other => panic!("a section: {}", other.text()),
+            },
+            _ => panic!("one tab shows: {}", marked.text()),
+        },
+        _ => panic!("the tab marked is the section shown: {}", marked.text()),
+    }
+}
+
+/// Opens the ShackUI's Settings and in it the tab of this section, whose values come at once.
+pub fn open_tab(page: &mut Page, section: &str) {
+    page.click(&shack_at(&control("settings")));
+    if section != "shack" {
+        page.click(&tab(section));
+    }
+}
+
 /// The value of a form control: an input's or a select's.
 pub fn control_value(page: &mut Page, selector: &str) -> Option<String> {
     match page.eval(&format!(

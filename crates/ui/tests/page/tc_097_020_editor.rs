@@ -11,10 +11,10 @@ use wsjt_rust_settings::{
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// The operator's own strategy beside the built-ins.
-const OWN: &str = "My DX";
+pub const OWN: &str = "My DX";
 
 /// The editor.
-fn editor() -> String {
+pub fn editor() -> String {
     shack_at(&format!(
         "{} [data-section=\"strategies\"]",
         overlay("settings")
@@ -22,7 +22,7 @@ fn editor() -> String {
 }
 
 /// A control of the editor.
-fn editor_control(name: &str) -> String {
+pub fn editor_control(name: &str) -> String {
     format!("{} {}", editor(), control(name))
 }
 
@@ -46,15 +46,22 @@ fn own_strategy() -> OperatingStrategy {
 fn opened_with(strategies: Vec<OperatingStrategy>, contests: Vec<Contest>) -> Page {
     let shack = with_shack(shack_base(), ShackValue::OperatingStrategies(strategies));
     let mut page = open_shack(with_shack(shack, ShackValue::Contests(contests)));
-    page.click(&shack_at(&control("settings")));
+    open_tab(&mut page, "strategies");
     page
 }
 
-/// The page with the editor open, the built-ins and the operator's own strategy given.
-fn opened() -> Page {
+/// The built-ins and the operator's own strategy.
+pub fn strategies_with_own() -> ShackValue {
     let mut strategies = builtin_operating_strategies();
     strategies.push(own_strategy());
-    opened_with(strategies, contest_table())
+    ShackValue::OperatingStrategies(strategies)
+}
+
+/// The page with the editor open, the built-ins and the operator's own strategy given.
+pub fn opened() -> Page {
+    let mut page = open_shack(with_shack(shack_base(), strategies_with_own()));
+    open_tab(&mut page, "strategies");
+    page
 }
 
 /// A HighlightClass by its name on the link.
@@ -151,7 +158,7 @@ fn edit_highlights(page: &mut Page, mut highlights: Vec<HighlightEntry>) -> Vec<
 }
 
 /// The entry of the editor whose text is this name is chosen.
-fn choose_entry(page: &mut Page, name: &str) {
+pub fn choose_entry(page: &mut Page, name: &str) {
     let found = page.eval(&format!(
         "(() => {{ const e = [...__wsjtRust.one({}).querySelectorAll('*')].find(x => \
          x.children.length === 0 && x.textContent.trim() === {}); \
@@ -310,7 +317,7 @@ fn a_contests_highlights_edited_show_at_once_and_go_whole_with_save() {
 
 /// The strategy of an UpdateEntry of operatingStrategies with this key.
 #[track_caller]
-fn updated(act: ShackAct, key: &str) -> OperatingStrategy {
+pub fn updated(act: ShackAct, key: &str) -> OperatingStrategy {
     match act {
         ShackAct::UpdateEntry(entry) => {
             assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);

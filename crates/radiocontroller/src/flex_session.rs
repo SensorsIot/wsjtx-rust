@@ -23,9 +23,7 @@ use crate::values::{FrequencyRange, RadioAbility, RadioMode};
 /// Where a FlexRadio is looked for ('CL-013-02', step 1).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FlexPlace {
-    /// SettingsPort::flexRadioAddress.
     pub flex_radio_address: Option<String>,
-    /// SettingsPort::flexDiscoveryAddress.
     pub flex_discovery_address: Option<String>,
 }
 
@@ -34,9 +32,7 @@ pub struct FlexPlace {
 pub struct FlexSetup {
     /// Where the radio is looked for.
     pub place: FlexPlace,
-    /// SettingsPort::flexRegisterPort.
     pub flex_register_port: Option<i64>,
-    /// SettingsPort::guiClient.
     pub gui_client: Option<String>,
     /// The letters of the shack's slices from before the attempt. Those the radio still has are
     /// the shack's again; every other slice it has is another client's.
@@ -88,28 +84,17 @@ pub enum FlexCommandFailure {
     Timeout,
 }
 
-/// WsjtRustRadioController::SessionEnd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SessionEnd {
-    /// discoveryUnavailable.
     DiscoveryUnavailable,
-    /// radioNotFound.
     RadioNotFound,
-    /// severalRadios.
     SeveralRadios,
-    /// capacityClients.
     CapacityClients,
-    /// transportLost.
     TransportLost,
-    /// incompatibleAPI.
     IncompatibleApi,
-    /// radioRefused.
     RadioRefused,
-    /// timeout.
     Timeout,
-    /// protocolError.
     ProtocolError,
-    /// resourceLost.
     ResourceLost,
 }
 
@@ -131,9 +116,7 @@ pub enum FlexReport {
         /// CatPort::abilities. FlexSession never names keyOverLink as long as 'CL-009-12' does not
         /// state how a FlexRadio is keyed.
         abilities: Vec<RadioAbility>,
-        /// CatPort::dialRange.
         dial_range: Option<FrequencyRange>,
-        /// CatPort::txRanges.
         tx_ranges: Vec<FrequencyRange>,
     },
     /// Whether the slice of the shack has its DAX receive stream; false where no DAX channel was
@@ -160,7 +143,6 @@ pub enum FlexReport {
     },
     /// CatPort::transmitterSliceReported.
     TransmitterSlice(Option<char>),
-    /// CatPort::transmitting.
     Transmitting(bool),
     /// The command begun has ended.
     CommandEnded(Result<(), FlexCommandFailure>),

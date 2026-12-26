@@ -122,6 +122,12 @@ pub trait UisSeam: Send + Sync {
     /// wsjt_rust_ui::StationUI::shown of each station), and from then on each change into
     /// `changes`, with none missing and none twice between the two. A closed receiver ends it.
     fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>>;
+    /// Calls `take` once, while no UI is in the middle of giving changes that belong together: the
+    /// followers then have all of them or none. UIs that give each change alone need no more than
+    /// the call.
+    fn between_changes(&self, take: &mut dyn FnMut()) {
+        take();
+    }
 }
 
 /// The shack time, read from the link's threads.
@@ -173,9 +179,7 @@ pub trait StartProgramSeam {
 /// What the listener listens with ('CL-003-07').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Listening {
-    /// SettingsPort::webBind.
     pub web_bind: String,
-    /// SettingsPort::webOrigin.
     pub web_origin: Option<String>,
     /// WSJT_RUST_TLS_CERT, as the environment gives it.
     pub tls_cert: Option<OsString>,
@@ -188,11 +192,8 @@ pub struct Listening {
 /// The code of a check that refuses the listener.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ListenRefusalCode {
-    /// invalidRuntimeConfiguration.
     InvalidRuntimeConfiguration,
-    /// resourceUnavailable.
     ResourceUnavailable,
-    /// endpointInUse.
     EndpointInUse,
 }
 

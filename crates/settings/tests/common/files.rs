@@ -22,9 +22,9 @@ pub const SMALL_FILE: &str = "settings_directory.json";
 /// The member of every JSON file of the settings that holds its form number (SettingsFiles).
 pub const FORM_NUMBER_MEMBER: &str = "form_number";
 /// The present form number (SettingsFiles).
-pub const FORM_NUMBER: i64 = 3;
+pub const FORM_NUMBER: i64 = 5;
 
-/// This text of a file without its form number, with the present one.
+/// The members of a file, written without a form number, as a file of the present form.
 #[track_caller]
 pub fn in_present_form(text: &str) -> String {
     let members = text.strip_prefix('{').expect("an object with members");

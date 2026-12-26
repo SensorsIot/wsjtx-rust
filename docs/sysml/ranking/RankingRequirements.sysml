@@ -623,7 +623,8 @@ package WsjtRustRankingRequirements {
              PeriodDecoded and those given since it (CL-039-02), when a worked set changes
              (CL-010-13), when the station's band changes and when the highlights of the selection
              (CL-039-02) change: by an edit or a Factory reset of them ('CL-216-01'), by another
-             operating strategy selected, or by a contest selected or ended. A change after which
+             operating strategy selected, by a contest selected or ended, or by a
+             UseShippedContests while a contest is selected ('CL-005-18'). A change after which
              the selection's highlights are the same is none of them. A change of the highlights
              gives no RankedList. A RankedMessage given again because the highlights changed, and
              no worked set and no band with them, has its highlight anew and is otherwise as

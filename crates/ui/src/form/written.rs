@@ -26,15 +26,17 @@ use wsjt_rust_receive::{
 use wsjt_rust_settings::{
     Activity, AudioDirection, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower,
     CabrilloHeader, CatPlace, Contest, Continent, CountryFileSource, CountryFileStatus,
-    DecodeDepth, DisplaySettings, Json, OperatingMode, OperatingStrategy, RadioChoice,
-    RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure,
-    SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation,
-    StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
+    DecodeDepth, DisplaySettings, Json, LoTWStationLocation, OperatingMode, OperatingStrategy,
+    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed,
+    SettingsFailure, SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken,
+    SplitOperation, StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns,
+    WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
-    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, ImportRefusalReason,
-    ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure, LogAgainAnswer, LogFileRead,
-    LogQSO, QSOKept, UDPCondition, UDPTargetCondition,
+    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, CallsignLogCount,
+    ImportRefusalReason, ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure,
+    LogAgainAnswer, LogFileRead, LogQSO, LogWithoutStationLocation, QSOKept, UDPCondition,
+    UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{TransmissionRefusal, TransmitterRefusal};
@@ -183,6 +185,7 @@ kept!(
     Continent,
     DecodeDepth,
     DisplaySettings,
+    LoTWStationLocation,
     OperatingMode,
     OperatingStrategy,
     RadioChoice,
@@ -286,9 +289,15 @@ impl OnLink for LoTWUploadFailure {
             LoTWUploadCause::TqslFailed { exit_code } => ("tqsl_failed", Some(exit_code)),
             LoTWUploadCause::TimeLimit => ("time_limit", None),
         };
-        object!(cause: cause.to_owned(), exit_code: exit_code, not_sent: self.not_sent)
+        object!(
+            callsign: self.callsign,
+            cause: cause.to_owned(),
+            exit_code: exit_code,
+            not_sent: self.not_sent,
+        )
     }
 }
+item!(LogWithoutStationLocation { callsign, not_sent });
 choice!(LogFileRead {
     RecordsRead,
     NoLogFile,
@@ -857,7 +866,13 @@ item!(ImportResult {
     confirmed,
     values_corrected,
     values_left_out,
-    faults
+    faults,
+    callsign_log_counts
+});
+item!(CallsignLogCount {
+    callsign,
+    added,
+    present
 });
 impl OnLink for ImportRefused {
     fn json(&self) -> Json {
@@ -867,9 +882,14 @@ impl OnLink for ImportRefused {
             ImportRefusalReason::NotADIF => ("not_adif", None),
             ImportRefusalReason::CutOff => ("cut_off", None),
             ImportRefusalReason::QsoUnreadable(fault) => ("qso_unreadable", Some(fault)),
+            ImportRefusalReason::NoCallsign => ("no_callsign", None),
             ImportRefusalReason::WriteError => ("write_error", None),
         };
-        object!(reason: reason.to_owned(), fault: fault)
+        object!(
+            reason: reason.to_owned(),
+            fault: fault,
+            callsign_log_counts: self.callsign_log_counts,
+        )
     }
 }
 item!(ADIFault {
