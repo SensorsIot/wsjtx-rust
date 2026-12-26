@@ -6,8 +6,8 @@
 //! tqslPath names the TQSL simulator, which signs both and takes the upload; the records are marked
 //! sent on the UTC day of the shack time.
 //!
-//! Safety: each station location begins with WSJT-RUST-TEST-<uuid>; tqslPath names a copy of the simulator in
-//! the test's own folder; udpTargets are empty.
+//! Safety: each station location begins with WSJT-RUST-TEST-<uuid>; tqslPath names a copy of the
+//! simulator in the test's own folder; udpTargets are empty.
 
 mod support;
 
@@ -110,6 +110,7 @@ fn given(sim: &TqslSimulator) -> Vec<(bool, Vec<String>)> {
     runs.iter().map(|r| (r.uploads(), r.calls())).collect()
 }
 
+// Factor: base
 // Proves: TC-000-013-P
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
