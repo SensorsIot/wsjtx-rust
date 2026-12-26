@@ -353,7 +353,7 @@ fn spot_that_counts_says_heard_also_after_the_end_of_the_feed() {
     assert_eq!(b.bp.heard_by_count(), None, "unknown, not 0");
 }
 
-// Factor: feedChange=feedEndsWhileHeard, source=ownCallsignAtOtherStation, the station no longer
+// Factor: feedChange=feedEndsWhileHeard, source=ownCallsignAtOtherStation, the station not
 // active in place of the end of the feed
 // Proves: TC-039-020-E
 #[test]

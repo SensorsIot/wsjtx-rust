@@ -620,8 +620,9 @@ fn at_its_opening_a_socket_is_given_every_value_but_a_tabs_and_the_events_in_ord
 }
 
 /// A period with two rows, then twice its RankedList without a RankedMessage, off the band and not
-/// complete, before each a NewSource where `after_a_new_source`: a socket that opens is given the two
-/// RankedMessages and one RankedList, which has both and their source and all else of the latest.
+/// complete, before each a NewSource where `after_a_new_source`: a socket that opens is given the
+/// two RankedMessages and one RankedList, which has both and their source and all else of the
+/// latest.
 #[track_caller]
 fn assert_given_with_its_rows(after_a_new_source: bool) {
     let link = TestLink::start();

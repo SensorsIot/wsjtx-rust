@@ -33,8 +33,8 @@ const STEP_MS: i64 = 250;
 /// One step of the clock while a value is on its way to the pages: how exactly that is measured.
 const FINE_STEP_MS: i64 = 25;
 
-/// The stations decoded in each period of a busy band: inside the budget at the link's width, and too
-/// many for half of it.
+/// The stations decoded in each period of a busy band: inside the budget at the link's width, and
+/// too many for half of it.
 const BUSY_STATIONS: u32 = 40;
 
 /// Why the link does not keep up.
@@ -235,8 +235,9 @@ impl ThinPages {
     }
 
     /// A period of a busy band at one station: the RankedMessage of each of this many decoded
-    /// stations by itself and after them its RankedList, as ranking gives them, the changed values of one QSO as it begins, and a row of the thin waterfall each step. What
-    /// each page had of it, to a step of the clock, before the next one began.
+    /// stations by itself and after them its RankedList, as ranking gives them, the changed values
+    /// of one QSO as it begins, and a row of the thin waterfall each step. What each page had of
+    /// it, to a step of the clock, before the next one began.
     #[track_caller]
     fn busy_period(&mut self, stations: u32) -> Result<Vec<Arrivals>, NotKeptUp> {
         let begins = self.link.clock.now();
