@@ -733,7 +733,7 @@ fn ended(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
 #[test]
 fn the_end_closes_every_window_once_and_waits_for_them_up_to_its_limit() {
     let parts = Rc::new(Parts::default());
-    parts.main(&[(1, true)]);
+    parts.main(&[(1, false)]);
     parts.windows.borrow_mut().detached = vec![AppWindowId(2)];
     let (mut shack, time) = ended(&parts);
     assert!(shack.closes_windows());
@@ -744,6 +744,23 @@ fn the_end_closes_every_window_once_and_waits_for_them_up_to_its_limit() {
     time.store(app_window_limits::CLOSES_MS, Ordering::Relaxed);
     assert!(!shack.closes_windows());
     assert_eq!(parts.take_told(), ["released"]);
+}
+
+/// Before that the browser could still ask about a typed change.
+#[test]
+fn a_main_window_closes_once_its_page_has_lost_the_link_or_at_the_limit() {
+    for (loses_at, closes_at) in [(300, 300), (i64::MAX, PAGE_SEES_END_MS)] {
+        let parts = Rc::new(Parts::default());
+        parts.main(&[(1, true)]);
+        let (mut shack, time) = ended(&parts);
+        for now in [0, closes_at - 1, closes_at] {
+            time.store(now, Ordering::Relaxed);
+            parts.main(&[(1, now < loses_at)]);
+            assert!(shack.closes_windows());
+            let closes = parts.take_told() == ["close 1"];
+            assert_eq!(closes, now == closes_at, "at {now}");
+        }
+    }
 }
 
 /// The listener has gone, so the page of the window asked for does not load.

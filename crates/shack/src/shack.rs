@@ -514,7 +514,7 @@ pub struct ShackWindows {
     start: WindowsAtStart,
     /// The main window this program has asked for and that is still awaited.
     asked: Option<Asked>,
-    /// This program has asked for a main window, whatever has become of that.
+    /// This program, a second start, has asked for a main window, whatever has become of that.
     has_asked: bool,
     /// The passed time at which another program was first seen to ask for one that is still awaited.
     others_ask_since: Option<PassedTimeMs>,
@@ -571,6 +571,8 @@ struct Closing {
     since: PassedTimeMs,
     /// A main window is asked for that has not come yet.
     awaits: bool,
+    /// The windows that stood at the first look of the closing.
+    at_first: Option<Vec<AppWindowId>>,
     asked_to_close: Vec<AppWindowId>,
 }
 
@@ -590,6 +592,11 @@ enum Opened {
 
 /// How long a window the shack has put to its place may take to stand there.
 const PUT_MS: i64 = 1000;
+
+/// How long a main window is given to show that its page has lost the link before it is asked to close
+/// all the same. The page then knows shackClosing too, which came before, and the browser asks nothing
+/// about a typed change ('CL-227-01').
+const PAGE_SEES_END_MS: i64 = 1000;
 
 impl ShackWindows {
     /// The windows by the seam, in the product OperatingSystemAppWindow, and the place of the main
@@ -687,7 +694,6 @@ impl ShackWindows {
         }
         let opened = self.seam.open(&origin);
         if opened == PageOpening::AppWindow {
-            self.has_asked = true;
             self.asked = Some(Asked {
                 since: now,
                 beside,
@@ -724,7 +730,11 @@ impl ShackWindows {
         }
         match self.open(&there, now) {
             Opened::Yes if self.asked.is_none() => Shown::Main,
-            Opened::Yes | Opened::ByAnother => Shown::NotYet,
+            Opened::Yes => {
+                self.has_asked = true;
+                Shown::NotYet
+            }
+            Opened::ByAnother => Shown::NotYet,
             Opened::No => Shown::NotOpened,
         }
     }
@@ -887,20 +897,28 @@ impl ShackWindows {
         let closing = self.closing.get_or_insert(Closing {
             since: now,
             awaits: is_awaited,
+            at_first: None,
             asked_to_close: Vec::new(),
         });
         closing.awaits &= is_awaited;
+        let page_wait_over = now.0 - closing.since.0 >= PAGE_SEES_END_MS;
+        let connected = there.main.iter().filter(|window| window.connected);
+        let connected: Vec<AppWindowId> = connected.map(|window| window.id).collect();
         let main = there.main.iter().map(|window| window.id);
         let mut windows: Vec<AppWindowId> = main.chain(there.detached).collect();
-        if closing.awaits {
-            let unloaded = there.unloaded.into_iter();
-            windows.extend(unloaded.filter(|window| !self.unloaded_before.contains(window)));
-        }
+        // Of the unloaded ones the one asked for, until it is gone.
+        windows.extend(there.unloaded.into_iter().filter(|window| {
+            closing.asked_to_close.contains(window)
+                || closing.awaits && !self.unloaded_before.contains(window)
+        }));
+        let at_first = closing.at_first.get_or_insert_with(|| windows.clone());
+        // The one awaited has come.
+        closing.awaits &= windows.iter().all(|window| at_first.contains(window));
         for &window in &windows {
-            if !closing.asked_to_close.contains(&window) {
+            let waits_for_page = connected.contains(&window) && !page_wait_over;
+            if !waits_for_page && !closing.asked_to_close.contains(&window) {
                 self.seam.close(window);
                 closing.asked_to_close.push(window);
-                closing.awaits &= is_first;
             }
         }
         let is_waiting = (!windows.is_empty() || closing.awaits)
