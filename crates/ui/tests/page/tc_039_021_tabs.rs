@@ -7,8 +7,8 @@ use crate::tc_010_023_radio::{give_radio_list, ic705};
 use crate::tc_010_027_new_settings as new_settings;
 use crate::tc_039_021_shack_settings::{
     asks_before_leaving, first_dial, new_wanted, not_signed_counts, not_signed_lines,
-    not_signed_place, not_signed_qso, opened, refusal, save, section, setting, shack_with, type_in,
-    wanted, working_frequencies,
+    not_signed_place, not_signed_qso, opened, refusal, save, section, setting, shack_with,
+    two_locations, type_in, wanted, working_frequencies,
 };
 use crate::tc_073_001_request::{fail_held, given, hold, station_settings, tx_power};
 use crate::tc_097_020_editor as editor;
@@ -16,8 +16,9 @@ use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, ListAudioEndpoints, ResetFrequencies, SaveShack, SettingChange,
     SettingsFailed, SettingsFailure, SettingsRefusal, SettingsRefused, SettingsRequest,
-    SettingsTaken, UpdateCountryFile, UpdateMostWanted,
+    SettingsTaken, UDPMessage, UDPTarget, UpdateCountryFile, UpdateMostWanted,
 };
+use wsjt_rust_shacklog::LogWithoutStationLocation;
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// The change of the callsign the tests wait for.
@@ -833,6 +834,106 @@ fn a_tab_opened_while_a_change_of_the_editor_waits_is_asked_for_once_none_does()
         [&TO_THE_EDITOR[..], &["settings.shack"]].concat()
     );
     assert!(!is_unknown(&mut page, &setting("callsign")), "it has come");
+}
+
+/// The settings' revision before the other page's change.
+const REVISION: i64 = 7;
+
+/// An own strategy and two external logs, the second at this address, at `REVISION`, with the problem
+/// entry that opens Settings at files.
+fn shack_with_logs(settings: &editor::Settings, second: &str) -> Vec<ShackValue> {
+    let shack = settings.in_shack(shack_with(vec![
+        ShackValue::LotwStationLocations(two_locations()),
+        ShackValue::LogsWithoutStationLocation(vec![LogWithoutStationLocation {
+            callsign: "DL/HB9BLA".into(),
+            not_sent: 1,
+        }]),
+        external_logs(second),
+    ]));
+    with_shack(shack, ShackValue::Revision(REVISION))
+}
+
+/// Two external logs, the second at this address.
+fn external_logs(second: &str) -> ShackValue {
+    let log = |address: &str| UDPTarget {
+        address: address.into(),
+        port: 2237,
+        enabled: true,
+        messages: vec![UDPMessage::QsoLogged],
+        multicast_ttl: 1,
+        multicast_interface: None,
+    };
+    ShackValue::UdpTargets(vec![log("10.0.0.1"), log(second)])
+}
+
+/// The revision the SaveShack expects, and the addresses of the external logs it gives, its one
+/// change.
+#[track_caller]
+fn logs_saved(post: &Post) -> (Option<i64>, Vec<String>) {
+    let ShackAct::SaveShack(save) = post.shack_act() else {
+        panic!("a SaveShack: {post:?}");
+    };
+    let [SettingChange::UdpTargets(logs)] = save.changes.as_slice() else {
+        panic!("one change of udpTargets: {:?}", save.changes);
+    };
+    let addresses = logs.iter().map(|log| log.address.clone()).collect();
+    (save.expected_revision, addresses)
+}
+
+/// While a change of the editor waits, the tab files opened again shows the external logs it had, and
+/// only the revision tells that another page has changed them. A change made then goes with the
+/// revision of the list it was made from, so that the settings refuse it, or with the new list.
+// Proves: TC-073-001-N
+// Factor: secondChange=firstRefused; another page changes the external logs while the editor keeps the tab files from being asked for, from the requirement
+#[test]
+fn a_change_of_an_external_log_shown_from_before_overwrites_no_change_of_another_page() {
+    let address = |at: usize| setting(&format!("udp_targets[{at}].address"));
+    let mut settings = editor::Settings::with_own();
+    let mut page = opened("files", shack_with_logs(&settings, "10.0.0.2"));
+    page.click(&tab("strategies"));
+    editor::choose_entry(&mut page, editor::OWN);
+    hold_with(&mut page, "update_entry", &taken());
+    editor::enter(&mut page, RETRY, "12");
+    editor::enter(&mut page, CQ_CALLS, "7");
+    let first = editor::given(&mut page, 1).shack_act();
+    page.key(Key::Escape, 0);
+    assert!(!page.exists(&drawer()), "Settings is closed");
+    page.shack(vec![
+        external_logs("10.0.0.9"),
+        ShackValue::Revision(REVISION + 1),
+    ]);
+    page.settle();
+    page.click(&shack_at(&entry("lotw_station_location_missing")));
+    assert_eq!(tab_shown(&mut page), "files");
+    let asked = page.tabs_asked();
+    assert_eq!(
+        asked.last().map(String::as_str),
+        Some("settings.strategies"),
+        "inconclusive: the tab files is asked for already"
+    );
+    let shown = control_value(&mut page, &address(2));
+    assert_eq!(shown.as_deref(), Some("10.0.0.2"), "from before");
+
+    type_in(&mut page, &address(1), "10.0.0.7");
+    settings.keep(first);
+    release(&mut page);
+    // The other page's change counts in the revision, which this TestFake does not know.
+    let mut values = settings.values();
+    values.retain(|value| !matches!(value, ShackValue::Revision(_)));
+    page.shack(values);
+    page.settle();
+    let posts = page.posts();
+    let saves: Vec<&Post> = posts.iter().filter(|p| p.name == "save_shack").collect();
+    assert_eq!(saves.len(), 1, "given once: {posts:?}");
+    let (revision, given_logs) = logs_saved(saves[0]);
+    match revision {
+        Some(REVISION) => assert_eq!(given_logs, ["10.0.0.7", "10.0.0.2"], "refused"),
+        Some(revision) => {
+            assert_eq!(revision, REVISION + 1);
+            assert_eq!(given_logs, ["10.0.0.7", "10.0.0.9"], "the new list");
+        }
+        None => panic!("no revision, with {given_logs:?}"),
+    }
 }
 
 // Proves: TC-039-021-N

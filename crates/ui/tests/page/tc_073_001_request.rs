@@ -9,7 +9,6 @@ use crate::tc_039_021_shack_settings::{
     delete_location, first_dial, location, location_control, location_field, new_location, opened,
     save, setting, shack_with, two_locations, type_in, working_frequencies,
 };
-use crate::tc_097_020_editor as editor;
 use wsjt_rust_radiocontroller::LevelWarning;
 use wsjt_rust_settings::{
     Activity, CabrilloHeader, LoTWStationLocation, OperatingMode, SaveShack, SettingChange,
@@ -996,62 +995,6 @@ fn a_header_field_that_waits_overwrites_no_change_of_another_page() {
     fail_held(&mut page);
     let posts = given(&mut page, 2);
     assert_eq!(expected(&posts[1]), Some(REVISION));
-}
-
-/// While a change of the strategies' editor waits, the tab files opened again shows the external logs
-/// it had, and only the revision tells that another page has changed them. A change made then goes
-/// with the revision of the list it was made from, so that the settings refuse it, or with the new
-/// list.
-// Proves: TC-073-001-N
-// Factor: secondChange=firstRefused; another page changes the external logs while the editor keeps the tab files from being asked for, from the requirement
-#[test]
-fn a_change_of_an_external_log_shown_from_before_overwrites_no_change_of_another_page() {
-    let address = |at: usize| setting(&format!("udp_targets[{at}].address"));
-    let logs =
-        |second| ShackValue::UdpTargets(vec![external_log("10.0.0.1"), external_log(second)]);
-    let mut settings = editor::Settings::with_own();
-    let shack = settings.in_shack(shack_with_entries(vec![logs("10.0.0.2")]));
-    let mut page = opened("files", shack);
-    page.click(&tab("strategies"));
-    editor::choose_entry(&mut page, editor::OWN);
-    hold_with(&mut page, "update_entry", &editor::taken());
-    editor::enter(&mut page, "auto_keys.retry_minutes", "12");
-    editor::enter(&mut page, "auto_keys.cq_calls", "7");
-    let first = given(&mut page, 1)[0].shack_act();
-    close_settings(&mut page);
-    page.shack(vec![logs("10.0.0.9"), ShackValue::Revision(REVISION + 1)]);
-    page.settle();
-    page.click(&shack_at(&entry("lotw_station_location_missing")));
-    assert_eq!(tab_shown(&mut page), "files");
-    let asked = page.tabs_asked();
-    assert_eq!(
-        asked.last().map(String::as_str),
-        Some("settings.strategies"),
-        "inconclusive: the tab files is asked for already"
-    );
-    let shown = control_value(&mut page, &address(2));
-    assert_eq!(shown.as_deref(), Some("10.0.0.2"), "from before");
-
-    type_in(&mut page, &address(1), "10.0.0.7");
-    settings.keep(first);
-    release(&mut page);
-    // The other page's change counts in the revision, which this TestFake does not know.
-    let mut values = settings.values();
-    values.retain(|value| !matches!(value, ShackValue::Revision(_)));
-    page.shack(values);
-    page.settle();
-    let posts = page.posts();
-    let saves: Vec<&Post> = posts.iter().filter(|p| p.name == "save_shack").collect();
-    assert_eq!(saves.len(), 1, "given once: {posts:?}");
-    let given_logs = log_addresses(saves[0].shack_act());
-    match expected(saves[0]) {
-        Some(REVISION) => assert_eq!(given_logs, ["10.0.0.7", "10.0.0.2"], "refused"),
-        Some(revision) => {
-            assert_eq!(revision, REVISION + 1);
-            assert_eq!(given_logs, ["10.0.0.7", "10.0.0.9"], "the new list");
-        }
-        None => panic!("no revision, with {given_logs:?}"),
-    }
 }
 
 /// The name of the first location is given, that of the second may wait, and after Settings was
