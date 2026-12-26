@@ -71,7 +71,7 @@ pub struct RadioLinkLine {
 
 impl RadioLinkLine {
     /// The line as it stands in the file, without its line feed: the time of day in UTC, what was
-    /// asked and how it ended, as `2026-12-26 14:03:05.120Z reading the dial frequency: timeout`.
+    /// asked and how it ended, as `<date> 14:03:05.120Z reading the dial frequency: timeout`.
     pub fn text(&self) -> String {
         let ended = match self.ended {
             ExchangeFailure::Rejected => "rejected",
