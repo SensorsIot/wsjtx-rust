@@ -989,7 +989,16 @@ pub fn builtin_name(i: usize) -> String {
 pub fn changed(mut s: OperatingStrategy) -> OperatingStrategy {
     s.ranking_keys.minimum_snr_db = Some(builtin_operating_strategies::MINIMUM_SNR_DB + 3);
     s.operator_alert_sound = Some(OperatorAlertSound::Chime);
+    s.highlights = changed_highlights(s.highlights);
     s
+}
+
+/// These highlights with the last entry first, off and of another background, within their rule.
+pub fn changed_highlights(mut highlights: Vec<HighlightEntry>) -> Vec<HighlightEntry> {
+    highlights.rotate_right(1);
+    highlights[0].on = !highlights[0].on;
+    highlights[0].background = "#0a1b2c".into();
+    highlights
 }
 
 /// A contest of the operator's file: the first shipped contest under another id and name.
@@ -1020,6 +1029,7 @@ pub fn changed_keys(c: &Contest) -> ContestKeys {
         ranking_keys: c.ranking_keys.clone(),
         auto_keys: c.auto_keys,
         operator_alert_sound: Some(OperatorAlertSound::Bell),
+        highlights: changed_highlights(c.highlights.clone()),
     };
     keys.auto_keys.cq_calls = if c.auto_keys.cq_calls == 3 { 4 } else { 3 };
     keys
@@ -1030,6 +1040,7 @@ pub fn keys_of(c: &Contest) -> ContestKeys {
         ranking_keys: c.ranking_keys.clone(),
         auto_keys: c.auto_keys,
         operator_alert_sound: c.operator_alert_sound,
+        highlights: c.highlights.clone(),
     }
 }
 
@@ -1274,6 +1285,78 @@ pub fn shipped_skip_worked() -> bool {
     value
         .parse()
         .unwrap_or_else(|_| panic!("skipWorked: {value}"))
+}
+
+/// A HighlightClass by the name Settings.sysml gives it.
+pub fn highlight_class_named(name: &str) -> HighlightClass {
+    use HighlightClass as H;
+    let all = [
+        ("toOwnCallsign", H::ToOwnCallsign),
+        ("namesOwnCallsign", H::NamesOwnCallsign),
+        ("notWorkedBeforeContinent", H::NotWorkedBeforeContinent),
+        (
+            "notWorkedBeforeContinentBand",
+            H::NotWorkedBeforeContinentBand,
+        ),
+        ("notWorkedBeforeCQZone", H::NotWorkedBeforeCQZone),
+        ("notWorkedBeforeCQZoneBand", H::NotWorkedBeforeCQZoneBand),
+        ("notWorkedBeforeItuZone", H::NotWorkedBeforeItuZone),
+        ("notWorkedBeforeItuZoneBand", H::NotWorkedBeforeItuZoneBand),
+        ("notWorkedBeforeDXCCEntity", H::NotWorkedBeforeDXCCEntity),
+        (
+            "notWorkedBeforeDXCCEntityBand",
+            H::NotWorkedBeforeDXCCEntityBand,
+        ),
+        ("notWorkedBeforeGrid", H::NotWorkedBeforeGrid),
+        ("notWorkedBeforeGridBand", H::NotWorkedBeforeGridBand),
+        ("notWorkedBeforeCallsign", H::NotWorkedBeforeCallsign),
+        (
+            "notWorkedBeforeCallsignBand",
+            H::NotWorkedBeforeCallsignBand,
+        ),
+        ("cq", H::Cq),
+        ("newMultiplier", H::NewMultiplier),
+    ];
+    all.into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, c)| c)
+        .unwrap_or_else(|| panic!("no HighlightClass {name}"))
+}
+
+/// The highlights Settings.sysml ships in BuiltinOperatingStrategies::base.
+pub fn shipped_strategy_highlights() -> Vec<HighlightEntry> {
+    let highlights = model_highlights(BUILTIN_BASE, ":>> highlights = (");
+    assert_eq!(highlights.len(), 15, "one for each class of a strategy");
+    highlights
+}
+
+/// ContestTable::contestHighlights of Settings.sysml.
+pub fn shipped_contest_highlights() -> Vec<HighlightEntry> {
+    let highlights = model_highlights("attribute contestHighlights : HighlightEntry", "= (");
+    assert_eq!(highlights.len(), 16, "one for each class of a contest");
+    highlights
+}
+
+/// The HighlightEntries of the first list that begins with `list` after `owner`.
+fn model_highlights(owner: &str, list: &str) -> Vec<HighlightEntry> {
+    let text = model_file("Settings.sysml");
+    let (_, rest) = text.split_once(owner).expect(owner);
+    let (_, rest) = rest.split_once(list).expect(list);
+    let (entries, _) = rest.split_once(';').expect("the end of the list");
+    let entries = entries.split("new HighlightEntry(").skip(1);
+    entries
+        .map(|entry| {
+            let value = |name: &str| {
+                let (_, value) = entry.split_once(name).expect(name);
+                value.split([',', ')']).next().expect(name).trim()
+            };
+            HighlightEntry {
+                highlight_class: highlight_class_named(value("highlightClass = HighlightClass::")),
+                on: value("on = ").parse().expect("true or false"),
+                background: value("background = ").trim_matches('"').into(),
+            }
+        })
+        .collect()
 }
 
 /// The FlexRadio models of ShackSettings::radioList with the slices each offers, in the order

@@ -23,7 +23,8 @@ pub struct RankedMessage {
     pub grid_distance: Option<GridDistance>,
     pub flags: Vec<NotWorkedBeforeFlag>,
     pub callsign_standing: Option<WorkedBeforeResult>,
-    pub highlight: Option<Highlight>,
+    /// Of the form of HighlightEntry::background.
+    pub highlight: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -69,19 +70,6 @@ pub enum NotWorkedBeforeFlag {
     NotWorkedBeforeCQZoneBand,
     NotWorkedBeforeItuZone,
     NotWorkedBeforeItuZoneBand,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Highlight {
-    MyCall,
-    Tx,
-    Continent,
-    ContinentBand,
-    CqZone,
-    CqZoneBand,
-    Dxcc,
-    DxccBand,
-    Cq,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

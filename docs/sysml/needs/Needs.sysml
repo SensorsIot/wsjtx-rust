@@ -466,6 +466,11 @@ package WsjtRustNeeds {
                        every station. */
             }
             enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
+            enum highlightsEdited {
+                doc /* The highlights of an operating strategy edited in the ShackUI: at the
+                       station that has it selected the rows of the latest period get the new
+                       highlight in Band Activity and Rx Frequency. */
+            }
             enum createdAtStart {
                 doc /* The program starts with an empty directory: the page shows the question, and
                        nothing has reached the radio. After the CreateSettings the file is there,
@@ -483,7 +488,8 @@ package WsjtRustNeeds {
             ref :> shack.settings.settingsPort.createEntry; ref :> shack.settings.wantedList;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.radio;
+            ref :> shack.settings.radio; ref :> shack.settings.settingsPort.updateEntry;
+            ref :> shack.stations.ranking.rankingPort.rankedMessage;
             ref :> shack.settings.settingsPort.createSettings;
             ref :> shack.settings.settingsQuestion; ref :> shack.shackInService; }
         in refused : Boolean default false {

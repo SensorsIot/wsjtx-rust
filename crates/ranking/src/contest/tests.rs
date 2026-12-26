@@ -65,6 +65,7 @@ pub(crate) fn contest(
             leave_for_calling_stations: true,
         },
         operator_alert_sound: None,
+        highlights: Vec::new(),
     }
 }
 

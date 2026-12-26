@@ -65,6 +65,7 @@ fn full_shack_settings() -> KeptShackSettings {
                 ranking_keys: contest.ranking_keys,
                 auto_keys: contest.auto_keys,
                 operator_alert_sound: Some(OperatorAlertSound::OldPhone),
+                highlights: contest.highlights,
             },
         }],
         shack_continent: Some(Continent::Eu),
@@ -459,6 +460,7 @@ fn a_form_number_is_an_integer_from_1_to_the_present_one() {
     assert_eq!(written("1"), Some(Some(1)));
     assert_eq!(written("2"), Some(Some(2)));
     assert_eq!(written("3"), Some(Some(3)));
+    assert_eq!(written("4"), Some(Some(4)));
     assert_eq!(written(&FORM_NUMBER.to_string()), Some(None));
     let newer = (FORM_NUMBER + 1).to_string();
     for number in [
@@ -504,7 +506,11 @@ fn the_one_location_of_an_earlier_form_becomes_that_of_the_callsign_kept() {
         assert_eq!(read(number, &faulty), None);
     }
     // The later forms have no such member, and pass it over.
-    for number in [r#""form_number":3,"#, r#""form_number":4,"#] {
+    for number in [
+        r#""form_number":3,"#,
+        r#""form_number":4,"#,
+        r#""form_number":5,"#,
+    ] {
         let later = read(number, &format!("{callsign}{home}"));
         assert_eq!(later, Some(Vec::new()), "{number}");
     }

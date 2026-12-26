@@ -163,10 +163,10 @@ UI:
     reaches the owner as a request; so no rule and no value lives where its owner does not
     control it."
   limits: "A view: it computes nothing but the seconds it counts between two values of their
-    owner, and checks nothing but the form of a typed text or a chosen file; it owns no rule and
-    no value and keeps no copy; it shows what each owner gives it and turns the operator's actions
-    into requests to that owner, which takes or refuses them. The owner of anything the operator
-    must see has a connection to a UI."
+    owner and the text colour on a highlight, and checks nothing but the form of a typed text or a
+    chosen file; it owns no rule and no value and keeps no copy; it shows what each owner gives it
+    and turns the operator's actions into requests to that owner, which takes or refuses them. The
+    owner of anything the operator must see has a connection to a UI."
   not: [Operator]
   replaces: [frontend, screen (as a part), view (as a part)]
   source: "ours: WSJT-X's main window, which computes much itself"
@@ -202,10 +202,10 @@ StationUI:
 BandActivity:
   group: thing
   is: "The list of the messages a station receives on its band, period by period, as ranking
-    treats them: ranked, with their tip, colours and alerts."
+    treats them: ranked, with their tip, highlight and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
-    order, colour or alert itself. The operator changes the ignoreList here, and puts a row's
+    order, highlight or alert itself. The operator changes the ignoreList here, and puts a row's
     callsign on the wantedList or takes it off. A click gives the row's callsign as the DX call; a
     double-click calls its station and gives the DX call too. Neither ends a QSO in progress."
   not: [RxFrequency, BandPicture]
@@ -217,7 +217,7 @@ RxFrequency:
     the shack's callsign, and those with the shack's callsign and its other station's."
   for: "The operator follows his QSO as it happens, as in WSJT-X, without the rest of the band."
   limits: "It shows the messages of the station's own band picture that receive has marked for it,
-    in the colours ranking gives them, and the station's own messages as transmit sends them,
+    with the highlight ranking gives them, and the station's own messages as transmit sends them,
     and selects none itself; with them, as the band picture gives it, who hears the station and
     whether the QSO's other station does. A double-click calls the message's station, as in
     Band Activity. It stands to the right of Band Activity."
@@ -1165,14 +1165,41 @@ WorkedBefore:
 
 RankedMessage:
   group: value
-  is: "One decoded message as ranking treats it: its rank, why it has it, the colour of its row
-    and what of its station is not WorkedBefore."
+  is: "One decoded message as ranking treats it: its rank, why it has it, its highlight and what
+    of its station is not WorkedBefore."
   for: "Band Activity, Rx Frequency, the manual selector and Auto see each message by one
     judgement."
   limits: "Ranking makes it and refers to the decoded message, which it does not change. It is
-    given when the message comes and again in the period's order."
+    given when the message comes, again in the period's order, and again when what it is judged
+    by changes."
   not: [DecodedMessage]
   source: "ours: WSJT-X colours each decoded line itself"
+
+highlight:
+  group: value
+  is: "The background colour that marks the row of a decoded message in Band Activity and Rx
+    Frequency."
+  for: "The operator sees at a glance which messages concern him and which bring something new."
+  limits: "The contest selected, else the station's operating strategy, gives each HighlightClass
+    its colour. Ranking finds the highlight of each message, the two lists show it, and the
+    text on it follows from it. A row has one or none. It changes no rank and nothing Auto
+    does."
+  not: [HighlightClass]
+  source: "WSJT-X (Settings > Colors, Decode Highlighting); ours: per operating strategy and
+    contest, and the background alone"
+
+HighlightClass:
+  group: value
+  is: "A kind of decoded message that has a highlight of its own, such as a CQ of a DXCCEntity
+    that is not WorkedBefore."
+  for: "The operator says for each kind whether it stands out, in which colour and before which
+    others."
+  limits: "An operating strategy and a contest each hold every class once, in an order, on or off;
+    where several apply to one message, the first that is on decides. The class of a new
+    Multiplier belongs to a contest alone."
+  not: [highlight]
+  source: "WSJT-X (Settings > Colors: My Call in message, New DXCC, CQ in message and the
+    others); ours: per operating strategy and contest, and the class of a new Multiplier"
 
 OperatorAlert:
   group: act
@@ -1352,8 +1379,8 @@ OperatingStrategy:
   group: value
   is: "A named set of rules that says which stations are worth a QSO and how Auto behaves."
   for: "The operator says once what he is after, and ranking and Auto follow it."
-  limits: "It carries the keys ranking ranks by, the keys Auto works by and the sound of its
-    OperatorAlerts. The settings keep the strategies, the same for every station; a built-in can
+  limits: "It carries the keys ranking ranks by, the highlights of the rows, the keys Auto works
+    by and the sound of its OperatorAlerts. The settings keep the strategies, the same for every station; a built-in can
     be changed in place and set back. Each station has one selected, in force while no contest
     is selected for the shack."
   source: "ours: WSJT-X has no such rules"
@@ -1365,8 +1392,8 @@ Contest:
   for: "Ranking and the QSO work a contest by its own rules."
   limits: "The settings keep the contests of one ContestFile in use; the operator selects one for
     the shack and all its stations while he works it: when a contest runs is his to know, and the
-    shack keeps no times of it. Each carries its own ranking and Auto keys, changed in place and
-    set back as a built-in strategy is; no strategy names a contest. Auto runs under a contest
+    shack keeps no times of it. Each carries its own ranking and Auto keys and highlights, changed
+    in place and set back as a built-in strategy is; no strategy names a contest. Auto runs under a contest
     too: keeping its rules on automation is the operator's."
   source: "amateur radio usage (each contest's rules)"
 

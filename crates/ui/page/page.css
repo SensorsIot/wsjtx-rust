@@ -427,19 +427,10 @@ body.detached[data-layout="wide"] {
   color: var(--dim);
 }
 
-/* The colours ranking gives a row (Highlight), as WSJT-X's defaults. */
-.list .row[data-highlight] {
-  color: #000;
+/* Every text on a highlight has the row's own colour, which stands with the highlight (dom.mjs). */
+.list .row[data-highlight] .apart {
+  color: inherit;
 }
-.list .row[data-highlight="cq"] { background: #66ff66; }
-.list .row[data-highlight="my_call"] { background: #ff6666; }
-.list .row[data-highlight="tx"] { background: #ffff00; }
-.list .row[data-highlight="dxcc"] { background: #ff00ff; }
-.list .row[data-highlight="dxcc_band"] { background: #ffaaff; }
-.list .row[data-highlight="continent"] { background: #ff9900; }
-.list .row[data-highlight="continent_band"] { background: #ffcc88; }
-.list .row[data-highlight="cq_zone"] { background: #00ccff; }
-.list .row[data-highlight="cq_zone_band"] { background: #99e6ff; }
 
 .list .row[data-row="sent"] {
   background: var(--sent);
@@ -963,6 +954,25 @@ canvas.rows {
 
 .strategy-list button[aria-current="true"] {
   border-color: var(--accent);
+}
+
+.highlight-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 0;
+}
+
+.highlight-line .highlight-name {
+  flex: 1;
+  padding: 2px 6px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.highlight-line input[type="color"] {
+  width: 44px;
+  padding: 1px 3px;
 }
 
 .many,

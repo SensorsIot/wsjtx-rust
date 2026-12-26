@@ -123,6 +123,33 @@ fn the_values_message_names_its_station_or_none() {
     assert_eq!(member(&shack, "station"), None);
 }
 
+/// The ground is the nearest one, and each colour of a text counts once, one that is only of an
+/// element without a text not.
+#[test]
+fn a_look_has_the_nearest_ground_and_the_colours_of_the_texts() {
+    use crate::prelude::{look, rgb, theme_look, Look};
+    let mut page = Page::open(Opening::new(shack_base(), station_base(StationLetter::A)));
+    page.eval(
+        "(() => { const add = (to, id, ground, text) => { const e = document.createElement('div'); \
+         e.id = id; e.style.backgroundColor = ground; e.style.color = text; to.append(e); return e; }; \
+         const outer = add(document.body, 'outer', '#0a0b0c', '#01020a'); \
+         const inner = add(outer, 'inner', '', '#04050b'); \
+         add(inner, 'one', '', '#07080c').textContent = 'a text'; \
+         add(inner, 'two', '', '#07080c').textContent = 'another'; \
+         add(inner, 'three', '#ffffff', '#10111c').textContent = 'a third'; })()",
+    );
+    let expected = Look {
+        ground: rgb("#0a0b0c"),
+        texts: vec![rgb("#07080c"), rgb("#10111c")],
+    };
+    assert_eq!(look(&mut page, "#inner"), expected);
+    assert_eq!(rgb("#0a0b0c"), "rgb(10, 11, 12)");
+    let theme = theme_look(&mut page, "#three");
+    assert_eq!(theme.ground, rgb("#0a0b0c"), "what is around it");
+    let text = page.eval("getComputedStyle(document.body).color");
+    assert_eq!(string(&theme.texts[0]), text, "the text of the page");
+}
+
 /// The browser answers, the fakes record and the clock runs only when stepped. The page itself is
 /// not started: its modules may not be built yet.
 #[test]
