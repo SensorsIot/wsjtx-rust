@@ -25,3 +25,7 @@ wsjt-rust-shacktime = { path = "../shacktime" }
 [[test]]
 name = "with_qso"
 path = "tests/with_qso/main_auto.rs"
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = ["crates/transmit/tests/common/around_receive.rs"]
