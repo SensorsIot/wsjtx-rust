@@ -532,9 +532,9 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "fox_verification_url":"https://fox.example/otp","enable_ap":true,
         "decode_depth":"{depth}","super_fox_tolerance":20,"split":"{split}",
         "remember_tune_level":true,
-        "kept_tx_levels":[{{"band":"20m","drive_db":-3}}],
+        "kept_audio_drives":[{{"band":"20m","drive_db":-3}}],
         "kept_tune_levels":[{{"band":"40m","drive_db":-6}}],
-        "kept_tx_powers":[{{"band":"20m","power_pct":50}}],"kept_common_tx_level":-12,
+        "kept_tx_powers":[{{"band":"20m","power_pct":50}}],"kept_common_audio_drive":-12,
         "input_audio_endpoint":"in-1","output_audio_endpoint":"out-1",
         "cat_place":{{"container":"{{a1b2c3d4-0000-1111-2222-333344445555}}",
             "usb_parent":"USB\\VID_10C4&PID_EA60\\0001","serial_port":"COM7","serial_rate":9600}},
@@ -665,7 +665,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         super_fox_tolerance: 20,
         split: split_value,
         remember_tune_level: true,
-        kept_tx_levels: vec![BandLevel {
+        kept_audio_drives: vec![BandLevel {
             band: "20m".into(),
             drive_db: -3,
         }],
@@ -677,7 +677,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             band: "20m".into(),
             power_pct: 50,
         }],
-        kept_common_tx_level: -12,
+        kept_common_audio_drive: -12,
         input_audio_endpoint: some("in-1"),
         output_audio_endpoint: some("out-1"),
         cat_place: Some(CatPlace {

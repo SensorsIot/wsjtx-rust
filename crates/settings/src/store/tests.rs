@@ -97,7 +97,7 @@ fn a_part_that_cannot_be_used_is_named_and_counts_as_never_kept() {
         |kind| match kind {
             KeptPartKind::ShackSettings | KeptPartKind::CountryFile => KeptRead::Unreadable,
             KeptPartKind::WantedList => KeptRead::Read(KeptPart::WantedList {
-                entries: vec![WantedEntry {
+                wanted_list: vec![WantedEntry {
                     pattern: "bad pattern".into(),
                     added_utc_ms: 0,
                 }],

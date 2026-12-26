@@ -1252,7 +1252,7 @@ package WsjtRustUIRequirements {
              While a typed change has not been given, a close or a reload of the window brings
              the browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
-             transmitter twin gives them; a level or a power changed gives it SetTxLevel or
+             transmitter twin gives them; a level or a power changed gives it SetAudioDrive or
              SetTxPower. The field of a band's output power offers 1 to 100. While levelMode is
              automatic the field of each band's audio drive is disabled and shows the level in
              use, and its help says that the shack sets the drive itself. Either field emptied, or
@@ -1340,7 +1340,7 @@ package WsjtRustUIRequirements {
                  Given with it: guiClient, flexRadioAddress, flexDiscoveryAddress,
                  flexRegisterPort, split, rememberTuneLevel, workingFrequencies,
                  inputAudioEndpoint, outputAudioEndpoint, audioEndpoints and audioEndpointFailure;
-                 of the transmitter twin txLevels, txPowers, tuneLevels, toneLevel, levelMode,
+                 of the transmitter twin audioDrives, txPowers, tuneLevels, toneLevel, levelMode,
                  finding and result. */
         }
         enum operating {
@@ -1501,9 +1501,9 @@ package WsjtRustUIRequirements {
             ref :> shackUI.settingsPort; }
         in change : ChangeKind default ChangeKind::saveShack {
             ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused;
-            ref :> shackUI.transmitterStatusPort.setTxLevel;
+            ref :> shackUI.transmitterStatusPort.setAudioDrive;
             ref :> shackUI.transmitterStatusPort.setTxPower;
-            ref :> shackUI.transmitterStatusPort.txLevels;
+            ref :> shackUI.transmitterStatusPort.audioDrives;
             ref :> shackUI.transmitterStatusPort.txPowers;
             ref :> shackUI.shackLifePort.shackClosing; }
         in course : TabCourse default TabCourse::opened { ref :> shackUI.settingsPort; }

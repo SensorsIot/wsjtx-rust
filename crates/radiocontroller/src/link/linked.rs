@@ -5,7 +5,7 @@ use wsjt_rust_settings::{SplitOperation, StationLetter};
 
 use super::{again, By, Fail, Kept, Link, Stop, Until, OTHER};
 use crate::core::{Core, Fault};
-use crate::limits::{keying_limits, link_times, tx_level};
+use crate::limits::{audio_drive, keying_limits, link_times};
 use crate::transmitter::{MeterReading, ReadingOf};
 use crate::values::RadioAbility;
 
@@ -357,11 +357,11 @@ impl Link {
         // ('CL-044-21').
         if reading.of == ReadingOf::Tone {
             let now = self.now();
-            while reading.due_ms + tx_level::TUNE_READ_MS <= now {
-                reading.due_ms += tx_level::TUNE_READ_MS;
+            while reading.due_ms + audio_drive::TUNE_READ_MS <= now {
+                reading.due_ms += audio_drive::TUNE_READ_MS;
             }
         }
-        let until = Until::At(self.now() + tx_level::METER_READ_MAX_MS);
+        let until = Until::At(self.now() + audio_drive::METER_READ_MAX_MS);
         let meters = self.ask_meters(until).await;
         self.with(|core| {
             if meters == Err(Stop::Closing) {

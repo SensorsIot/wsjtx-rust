@@ -8,8 +8,8 @@
 //!
 //! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
-//! the six values no UI shows (shackId, keptTxLevels, keptTuneLevels, keptTxPowers,
-//! keptCommonTxLevel and stationRecords); NewSource, which the count `source` stands for
+//! the six values no UI shows (shackId, keptAudioDrives, keptTuneLevels, keptTxPowers,
+//! keptCommonAudioDrive and stationRecords); NewSource, which the count `source` stands for
 //! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
 //! StationUI gives it ('CL-005-07').
 
@@ -30,7 +30,7 @@ use wsjt_rust_qso::{
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
-    LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel, SetTxPower,
+    LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetAudioDrive, SetTxPower,
     SliceLostAnswer,
 };
 use wsjt_rust_ranking::{
@@ -124,7 +124,7 @@ flows! {
     ShackActName {
         emergency_halt_request => EmergencyHaltRequest(EmergencyHaltRequest),
         shack_close_answer => ShackCloseAnswer(ShackCloseAnswer),
-        set_tx_level => SetTxLevel(SetTxLevel),
+        set_audio_drive => SetAudioDrive(SetAudioDrive),
         set_tx_power => SetTxPower(SetTxPower),
         slice_lost_answer => SliceLostAnswer(SliceLostAnswer),
         export_cabrillo => ExportCabrillo(ExportCabrillo),
@@ -183,7 +183,7 @@ flows! {
     /// The names of ShackValue.
     ShackValueName {
         shack_closing => ShackClosing(bool),
-        tx_levels => TxLevels(Vec<BandLevel>),
+        audio_drives => AudioDrives(Vec<BandLevel>),
         tone_level => ToneLevel(Option<i64>),
         tune_levels => TuneLevels(Vec<BandLevel>),
         tx_powers => TxPowers(Vec<BandPower>),

@@ -14,8 +14,7 @@ pub(crate) struct Dial {
     last_hz: Option<f64>,
     /// The shack time of its last change.
     changed_seconds: i64,
-    /// BandPicture::periodDialFrequency.
-    period_hz: Option<f64>,
+    period_dial_frequency_hz: Option<f64>,
     /// The moments at which the period's dial frequency takes the last one.
     takes: Vec<MonotonicMs>,
     /// The period's dial frequency when the last decoder run was made.
@@ -30,7 +29,7 @@ impl Dial {
         let waiting = self.takes.len();
         self.takes.retain(|&moment| moment > now);
         if self.takes.len() < waiting {
-            self.period_hz = self.last_hz;
+            self.period_dial_frequency_hz = self.last_hz;
         }
     }
 
@@ -54,10 +53,10 @@ impl Dial {
     }
 
     pub(crate) fn decoder_run_made(&mut self) {
-        if self.period_hz.is_none() {
-            self.period_hz = self.last_hz;
+        if self.period_dial_frequency_hz.is_none() {
+            self.period_dial_frequency_hz = self.last_hz;
         }
-        self.run_hz = self.period_hz;
+        self.run_hz = self.period_dial_frequency_hz;
         self.run_held = true;
     }
 

@@ -91,7 +91,7 @@ impl SettingsSection {
             | Name::OutputAudioEndpoint
             | Name::AudioEndpoints
             | Name::AudioEndpointFailure
-            | Name::TxLevels
+            | Name::AudioDrives
             | Name::TxPowers
             | Name::TuneLevels
             | Name::ToneLevel

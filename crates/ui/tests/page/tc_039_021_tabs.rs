@@ -10,7 +10,7 @@ use crate::tc_039_021_shack_settings::{
     working_frequencies,
 };
 use crate::tc_097_020_editor as editor;
-use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
+use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, ListAudioEndpoints, ResetFrequencies, SaveShack, SettingChange,
     SettingsFailed, SettingsFailure, SettingsRefusal, SettingsRefused, SettingsRequest,
@@ -314,10 +314,10 @@ fn a_refusal_that_names_no_field_shows_where_its_change_was_made() {
 #[test]
 fn a_level_or_a_power_the_twin_does_not_take_holds_back_no_tab() {
     let file = "radiocontroller/RadioController.sysml";
-    let too_low = model_integer(file, "TxLevel", "levelMinDb") - 1;
+    let too_low = model_integer(file, "AudioDrive", "levelMinDb") - 1;
     let shack = shack_with(vec![
         ShackValue::LevelMode(LevelMode::Manual),
-        ShackValue::TxLevels(vec![BandLevel {
+        ShackValue::AudioDrives(vec![BandLevel {
             band: "20m".into(),
             drive_db: -12,
         }]),
@@ -326,7 +326,7 @@ fn a_level_or_a_power_the_twin_does_not_take_holds_back_no_tab() {
             power_pct: 80,
         }]),
     ]);
-    let level = ShackAct::SetTxLevel(SetTxLevel {
+    let level = ShackAct::SetAudioDrive(SetAudioDrive {
         band: "20m".into(),
         drive_db: too_low,
     });
@@ -335,7 +335,7 @@ fn a_level_or_a_power_the_twin_does_not_take_holds_back_no_tab() {
         power_pct: 101,
     });
     for (path, typed, given, own) in [
-        ("tx_levels.20m", too_low.to_string(), level, "-12"),
+        ("audio_drives.20m", too_low.to_string(), level, "-12"),
         ("tx_powers.20m", "101".to_owned(), power, "80"),
     ] {
         let mut page = opened("radio", shack.clone());

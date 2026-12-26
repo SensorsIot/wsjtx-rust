@@ -869,7 +869,7 @@ package WsjtRustRadioControllerRequirements {
              refuses to give is absent from the reading, and the reading goes on: a refusal is no
              failure of the reading.
              A release that comes during a reading ends it as failed (meterReadFailed); so does a
-             reading not ended within txLevel::meterReadMaxMs, and a reading that fails
+             reading not ended within audioDrive::meterReadMaxMs, and a reading that fails
              otherwise. A reading ends at the first of these. Only a release ends a reading so: a
              key cannot come during one, since a release always comes first.
              A reading that fails leaves the link as it is. */
@@ -1280,7 +1280,7 @@ package WsjtRustRadioControllerRequirements {
              key that fails before the confirmation nothing plays.
              A waveform or a tone of a station whose approval does not hold is not played.
              The audio goes out as transmit gives it, multiplied by the scale of the audio drive
-             (txLevel::playbackScale at 0 dB) and limited to full scale, each sample to every
+             (audioDrive::playbackScale at 0 dB) and limited to full scale, each sample to every
              channel of the output AudioEndpoint (CL-009-08). A tone follows a change of the
              level from its next sample and keeps its phase; a transmission keeps the level of
              its start ('CL-044-12').
@@ -1337,7 +1337,7 @@ package WsjtRustRadioControllerRequirements {
             ref :> transmitterTwin.transmissionAudioPort.tone; }
         in channels : Channels default Channels::two { ref :> transmitterTwin.outputAudioEndpoint; }
         in during : DuringAudio default DuringAudio::nothingDuring {
-            ref :> transmitterTwin.transmitterStatusPort.setTxLevel;
+            ref :> transmitterTwin.transmitterStatusPort.setAudioDrive;
             ref :> transmitterTwin.transmissionAudioPort.haltAudio;
             ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.outputAudioEndpoint;
             ref :> transmitterTwin.transmissionAudioPort.waveform; }
@@ -1504,38 +1504,38 @@ package WsjtRustRadioControllerRequirements {
              and play each station's audio at the level of that station's band, set by the
              operator in manual, and in automatic found with the Tune tone (CL-044-23) and
              corrected from the reading of each transmission towards the power target within the
-             ALC limit (txLevel, levelMonitor).
-             The transmitter twin owns the level of each band (txLevels) and the output power of
+             ALC limit (audioDrive, levelMonitor).
+             The transmitter twin owns the level of each band (audioDrives) and the output power of
              each band (txPowers), at most one entry for a band in each: the shack has one
              transmitter, so no station has an audio drive or an output power of its own; the
              station's Tx power is the value its QSOs are logged with. It keeps the output
              power of a band at the radio; a band without an entry leaves the radio's power as
              it is.
              The shack's settings keep the entries from one run of the shack to the next:
-             txLevels as keptTxLevels and txPowers as keptTxPowers; tuneLevels, the levels of a
-             Tune tone, as keptTuneLevels while rememberTuneLevel is on. The transmitter twin
-             takes keptTxLevels and keptTxPowers as its own at the shack's start and asks the
+             audioDrives as keptAudioDrives and txPowers as keptTxPowers; tuneLevels, the levels
+             of a Tune tone, as keptTuneLevels while rememberTuneLevel is on. The transmitter twin
+             takes keptAudioDrives and keptTxPowers as its own at the shack's start and asks the
              settings to keep its entries with every change of them (SaveShack). While
              rememberTuneLevel is on it takes keptTuneLevels as its own at the shack's start,
              and asks the settings to keep its tuneLevels when the setting comes on and with
              every change of them; while it is off, it starts without an entry of tuneLevels
              and asks for nothing: the kept ones stay as they are.
-             The transmitter twin gives the ShackUI txLevels, tuneLevels and txPowers and takes
+             The transmitter twin gives the ShackUI audioDrives, tuneLevels and txPowers and takes
              its requests for another. A SetTxPower is taken at all times
-             for a powerPct from 1 to 100. A SetTxLevel is taken while levelMode is manual, for
-             a driveDb from txLevel::levelMinDb to txLevel::levelMaxDb. A request outside its
-             range, and a SetTxLevel while levelMode is automatic, changes nothing.
-             One step of the level is txLevel::stepDb. A waveform with a peak of 1 is played at
-             the scale txLevel::playbackScale at the level 0 dB.
-             commonTxLevel, which the transmitter twin owns, is the last level it set for a
+             for a powerPct from 1 to 100. A SetAudioDrive is taken while levelMode is manual, for
+             a driveDb from audioDrive::levelMinDb to audioDrive::levelMaxDb. A request outside its
+             range, and a SetAudioDrive while levelMode is automatic, changes nothing.
+             One step of the level is audioDrive::stepDb. A waveform with a peak of 1 is played at
+             the scale audioDrive::playbackScale at the level 0 dB.
+             commonAudioDrive, which the transmitter twin owns, is the last level it set for a
              station outside a tone. The settings keep it from one run of the shack to the next
-             as keptCommonTxLevel, as WSJT-X keeps its OutAttenuation: the transmitter twin
+             as keptCommonAudioDrive, as WSJT-X keeps its OutAttenuation: the transmitter twin
              takes it at the shack's start and asks the settings to keep it with every change
              (SaveShack).
-             The level that counts for a station is the entry of its band in txLevels; the
+             The level that counts for a station is the entry of its band in audioDrives; the
              station's band is its slice twin's band ('CL-008-11'). While the band is unknown
-             or has no entry, commonTxLevel counts, and a band without an entry takes
-             commonTxLevel as its entry when a station's band becomes that band, as WSJT-X does
+             or has no entry, commonAudioDrive counts, and a band without an entry takes
+             commonAudioDrive as its entry when a station's band becomes that band, as WSJT-X does
              at a change of band.
              A transmission takes the level at the start of its audio and keeps it to its end.
              The Tune tone follows a change of the level at once; the level it plays at is
@@ -1543,19 +1543,19 @@ package WsjtRustRadioControllerRequirements {
              While rememberTuneLevel is on, the tone of a SetTune has a level of its own on each
              band (tuneLevels, at most one entry for a band): it plays at the entry of the
              station's band; while the band has none it plays at the level that counts for the
-             station, which becomes the band's entry when the tone ends. A SetTxLevel taken for
+             station, which becomes the band's entry when the tone ends. A SetAudioDrive taken for
              the band of the tone while the tone is on becomes that band's entry of tuneLevels
              and leaves the level that counts for the station as it is.
              While rememberTuneLevel is off, the tone plays at the level that counts for the
-             station. A SetTxLevel taken while the tone is on then changes the level it plays at
-             and leaves txLevels as it is; when the tone ends the band's entry counts again, as
+             station. A SetAudioDrive taken while the tone is on then changes the level it plays at
+             and leaves audioDrives as it is; when the tone ends the band's entry counts again, as
              WSJT-X sets its Pwr level back to the band's at the end of a Tune.
              While levelMode is manual the level is the operator's: the transmitter twin finds
              none and corrects none. levelMode is manual while alcKnown is unavailable, and
              automatic otherwise.
-             Every level the transmitter twin sets for a station outside a tone, a SetTxLevel
-             taken, a finding or a correction, becomes commonTxLevel and the band's entry of
-             txLevels at once.
+             Every level the transmitter twin sets for a station outside a tone, a SetAudioDrive
+             taken, a finding or a correction, becomes commonAudioDrive and the band's entry of
+             audioDrives at once.
              While levelMode is automatic a reading of a transmission (CL-044-14) moves the level
              of the band of the station that transmitted by one step at most; while it is manual
              the level does not move. A reading of a transmission that arrives while the level is
@@ -1565,9 +1565,9 @@ package WsjtRustRadioControllerRequirements {
              the band's output power (its entry of txPowers), and of targetPct percent of 100,
              the radio's maximum, while the band has no entry of txPowers; the ALC limit is
              levelMonitor::alcLimitPct. Both hold for a correction and for a finding (CL-044-23).
-             The level goes down, and not below txLevel::levelMinDb, when the ALC is above the
+             The level goes down, and not below audioDrive::levelMinDb, when the ALC is above the
              ALC limit or the output power is above the band's output power.
-             The level goes up, and not above txLevel::levelMaxDb, when the output power is below
+             The level goes up, and not above audioDrive::levelMaxDb, when the output power is below
              the power target, the ALC is below the ALC limit, and the level above is below the
              ceiling of the band.
              A ceiling belongs to one band: a level of a band that the reading directly after the
@@ -1577,9 +1577,9 @@ package WsjtRustRadioControllerRequirements {
              A band's ceiling ends when a finding sets the level of that band, when the band's
              output power becomes another than the one the ceiling was made under, and at a start
              of the shack.
-             A correction leaves result and the ceilings as they are. A SetTxLevel taken is a
+             A correction leaves result and the ceilings as they are. A SetAudioDrive taken is a
              level the operator has set: it makes result absent.
-             The transmitter twin gives the ShackUI txLevels, tuneLevels, toneLevel, txPowers,
+             The transmitter twin gives the ShackUI audioDrives, tuneLevels, toneLevel, txPowers,
              levelMode, finding, result, meters and warnings at the shack's start and with every
              change. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
@@ -1649,25 +1649,25 @@ package WsjtRustRadioControllerRequirements {
         }
         enum def LevelAsked { enum levelInRange; enum levelOutOfRange; enum whileAutomatic; }
         in bandEntry : BandEntry default BandEntry::withoutEntry {
-            ref :> transmitterTwin.currentSlice; ref :> transmitterTwin.txLevels;
-            ref :> transmitterTwin.commonTxLevel; }
+            ref :> transmitterTwin.currentSlice; ref :> transmitterTwin.audioDrives;
+            ref :> transmitterTwin.commonAudioDrive; }
         in levelChangeAt : LevelChangeAt default LevelChangeAt::whileIdle {
-            ref :> transmitterTwin.txLevels; ref :> transmitterTwin.currentSlice; }
+            ref :> transmitterTwin.audioDrives; ref :> transmitterTwin.currentSlice; }
         in levelAsked : LevelAsked default LevelAsked::levelInRange {
-            ref :> transmitterTwin.transmitterStatusPort.setTxLevel;
+            ref :> transmitterTwin.transmitterStatusPort.setAudioDrive;
             ref :> transmitterTwin.transmitterStatusPort.setTxPower; }
         in driveReading : DriveReading default DriveReading::driveWithin {
             ref :> transmitterTwin.meters; }
         in powerEntry : PowerEntry default PowerEntry::entryThere {
             ref :> transmitterTwin.txPowers; }
         in nextRun : Boolean default false {
-            ref :> transmitterTwin.keptCommonTxLevel; ref :> transmitterTwin.keptTxLevels;
+            ref :> transmitterTwin.keptCommonAudioDrive; ref :> transmitterTwin.keptAudioDrives;
             ref :> transmitterTwin.keptTxPowers; }
         in tuneLevelMemory : TuneLevelMemory default TuneLevelMemory::notRemembered {
             ref :> transmitterTwin.rememberTuneLevel; ref :> transmitterTwin.tuneLevels;
             ref :> transmitterTwin.keptTuneLevels; ref :> transmitterTwin.toneLevel; }
         in ceilingEnd : CeilingEnd default CeilingEnd::ceilingKept {
-            ref :> transmitterTwin.txPowers; ref :> transmitterTwin.txLevels;
+            ref :> transmitterTwin.txPowers; ref :> transmitterTwin.audioDrives;
             ref :> transmitterTwin.currentSlice; }
         assert constraint ceilingNeedsCorrection {
             ceilingEnd == CeilingEnd::ceilingKept
@@ -1711,12 +1711,12 @@ package WsjtRustRadioControllerRequirements {
              With an SWR of swrFaultX10 or more the finding ends with highSWR, and the reading is
              an SWR fault (CL-044-14).
              With an ALC above the ALC limit the level one step below the present one, and not
-             below txLevel::levelMinDb, is found, for the result alcBeforeTarget.
+             below audioDrive::levelMinDb, is found, for the result alcBeforeTarget.
              With an output power above the band's output power the level one step below the
              present one, and not below levelMinDb, is found, for the result levelSet.
              With an output power at or above the power target the present level is found, for
              the result levelSet.
-             At the level txLevel::levelMaxDb that level is found, for the result maxWithoutALC.
+             At the level audioDrive::levelMaxDb that level is found, for the result maxWithoutALC.
              Otherwise the level goes one step up and the tone follows.
              Every two neighbouring rules of the first six can both apply, and the first
              decides; the seventh applies only where none of them applies.
@@ -1740,7 +1740,7 @@ package WsjtRustRadioControllerRequirements {
              a station's band leaves it as it is.
              While result is alcBeforeTarget, in both LevelModes, warnings holds powerNotReached:
              the output power is not reached within the ALC limit. It ends when result changes:
-             at the start of the next finding, and at a SetTxLevel taken. */
+             at the start of the next finding, and at a SetAudioDrive taken. */
         require 'CL-044-12' { in :>> transmitterTwin = transmitterTwin; }
         @CoderChoice { what = "alcBeforeTarget and its warning powerNotReached"; }
         @BuildStatus { build = BuildProgress::built; }
@@ -1807,7 +1807,7 @@ package WsjtRustRadioControllerRequirements {
              The transmitter twin reads the meters once in each transmission, when half of the
              audio that was left at the start of the audio has played. It reads none when less
              than levelMonitor::meterMinRemainingMs was left; the readings of a tone are those of
-             CL-044-21 and CL-044-23. Each reading has txLevel::meterReadMaxMs; one reading is
+             CL-044-21 and CL-044-23. Each reading has audioDrive::meterReadMaxMs; one reading is
              open at a time.
              The transmission, its audio and its release do not wait for the reading, and a
              reading that fails changes nothing.
@@ -1875,11 +1875,11 @@ package WsjtRustRadioControllerRequirements {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST let the operator check the radio's transmit signal with
              the Tune tone and clear an SWR fault with it: a tune that runs clean clears it; a
-             tune ends at once at a fault-level SWR (levelFinding, txLevel).
+             tune ends at once at a fault-level SWR (levelFinding, audioDrive).
              A request for the transmitter for a Tune (forTune) is approved also while an SWR
              fault lasts.
              While the tone of a SetTune is on ('CL-111-06'), the transmitter twin reads the
-             meters when the tone has started (AudioStarted) and then every txLevel::tuneReadMs,
+             meters when the tone has started (AudioStarted) and then every audioDrive::tuneReadMs,
              whatever levelMode is, shows them as meters and knows from them whether the radio
              gives its ALC (alcKnown).
              A reading that falls due while one is open is made when that one is answered; while
@@ -1918,7 +1918,7 @@ package WsjtRustRadioControllerRequirements {
             faultPresent or (tuneCourse != TuneCourse::faultAgain
                 and tuneCourse != TuneCourse::readingFailsUnderFault) }
         in bandLevelAtTune : BandLevelAtTune default BandLevelAtTune::aboveStart {
-            ref :> transmitterTwin.txLevels; ref :> transmitterTwin.tuneLevels; }
+            ref :> transmitterTwin.audioDrives; ref :> transmitterTwin.tuneLevels; }
         assert constraint belowStartUnderFault {
             faultPresent or bandLevelAtTune != BandLevelAtTune::belowStart }
         in dueWhileOpen : DueWhileOpen default DueWhileOpen::notDue {
@@ -2725,7 +2725,7 @@ package WsjtRustRadioControllerRequirements {
              never longer than the exchange has from its begin to its latest end; and the exchange
              has not ended by its latest end, which is
              - for a key or a release with its readings what is left of keyingLimits::switchMaxMs;
-             - for a meter read what is left of txLevel::meterReadMaxMs;
+             - for a meter read what is left of audioDrive::meterReadMaxMs;
              - for an exchange of an attempt (CL-008-04) what is left of linkTimes::connectMaxMs;
              - for the release and for the setting back of a shifted dial that CL-008-09 makes
              before a link is closed keyingLimits::closingReleaseMaxMs, each;

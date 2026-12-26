@@ -15,7 +15,7 @@ use crate::core::Core;
 use crate::flex_session::FlexSessionSeam;
 use crate::hamlib::HamlibSeam;
 use crate::link::LinkCourse;
-use crate::port::{ChooseBand, HaltTransmitter, SetTxLevel, SetTxPower, SliceLostAnswer};
+use crate::port::{ChooseBand, HaltTransmitter, SetAudioDrive, SetTxPower, SliceLostAnswer};
 use crate::seams::{ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam};
 use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
 use crate::values::{
@@ -211,9 +211,9 @@ impl RadioController {
         self.change(|core| core.halt_audio(letter));
     }
 
-    /// TransmitterStatusPort::setTxLevel.
-    pub fn set_tx_level(&mut self, set_tx_level: SetTxLevel) {
-        self.change(|core| core.levels.set_tx_level(&set_tx_level));
+    /// TransmitterStatusPort::setAudioDrive.
+    pub fn set_audio_drive(&mut self, set_audio_drive: SetAudioDrive) {
+        self.change(|core| core.levels.set_audio_drive(&set_audio_drive));
     }
 
     /// TransmitterStatusPort::setTxPower.
