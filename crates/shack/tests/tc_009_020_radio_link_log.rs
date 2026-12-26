@@ -385,7 +385,7 @@ fn two_lines_over_an_earlier_file(folder: &TestFolder, room: u64) -> [String; 2]
 // Factor: rotate=true
 // Proves: TC-009-020-P
 #[test]
-fn at_its_size_the_file_moves_in_the_place_of_the_older() {
+fn at_its_size_the_radio_link_log_moves_in_the_place_of_the_older() {
     let folder = TestFolder::new();
     fs::write(folder.join(OLDER), "the oldest\n").expect("an older file");
     let [first, second] = two_lines_over_an_earlier_file(&folder, 0);
@@ -432,7 +432,7 @@ fn course(folder: &TestFolder) -> Vec<(i64, HamlibExchange, ExchangeTimes)> {
 // Factor: lineNotWritten=true
 // Proves: TC-009-020-P
 #[test]
-fn a_line_that_cannot_be_written_changes_nothing_else() {
+fn a_line_of_the_radio_link_log_that_cannot_be_written_changes_nothing_else() {
     let written = TestFolder::new();
     let with_lines = course(&written);
     assert!(written.join(FILE_NAME).is_file());
