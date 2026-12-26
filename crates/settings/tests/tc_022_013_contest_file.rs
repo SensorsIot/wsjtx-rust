@@ -360,6 +360,23 @@ fn list_a_contest_must_leave_empty_is_refused_by_the_lists_path() {
     assert_eq!(bench.values().contests, contest_table());
 }
 
+// Factor: contestHighlights=classLacking
+// Proves: TC-022-013-N
+#[test]
+fn contest_whose_highlights_lack_new_multiplier_is_refused_by_the_lists_path() {
+    let mut bench = Bench::new();
+    let mut contests = file();
+    contests[1]
+        .highlights
+        .retain(|e| e.highlight_class != HighlightClass::NewMultiplier);
+    assert_eq!(contests[1].highlights.len(), 15);
+    assert_eq!(
+        refusal(&bench.replace_contests(contests)),
+        invalid("contests[2].highlights")
+    );
+    assert_eq!(bench.values().contests, contest_table());
+}
+
 // Proves: TC-022-013-E
 #[test]
 fn contest_in_force_comes_before_an_invalid_contest() {

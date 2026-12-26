@@ -259,7 +259,6 @@ impl QSO {
         self.publish();
     }
 
-    /// MessageToSendPort::transmissionStarted.
     pub fn transmission_started(&mut self, transmission_started: TransmissionStarted) {
         let now_ms = self.now_ms();
         self.seams.station.set_last_transmission_start_ms(now_ms);
@@ -326,7 +325,6 @@ impl QSO {
         context_of(self.active.as_ref())
     }
 
-    /// QSO::messageToSend.
     pub fn message_to_send(&self) -> Option<&str> {
         self.active.as_ref()?.message_to_send()
     }
@@ -343,21 +341,18 @@ impl QSO {
         })
     }
 
-    /// QSO::repetitionLimitReached.
     pub fn repetition_limit_reached(&self) -> bool {
         self.active
             .as_ref()
             .is_some_and(|active| active.halted_by == Some(SendingLimit::Repetition))
     }
 
-    /// QSO::houndLimitReached.
     pub fn hound_limit_reached(&self) -> bool {
         self.active
             .as_ref()
             .is_some_and(|active| active.halted_by == Some(SendingLimit::Hound))
     }
 
-    /// QSO::busyWith.
     pub fn busy_with(&self) -> Option<&str> {
         self.active.as_ref()?.busy_with.as_deref()
     }
@@ -377,12 +372,10 @@ impl QSO {
             .collect()
     }
 
-    /// QSO::qsoExchangeSent.
     pub fn qso_exchange_sent(&self) -> Option<&QSOExchange> {
         self.active.as_ref()?.exchange_sent.as_ref()
     }
 
-    /// QSO::qsoExchangeRcvd.
     pub fn qso_exchange_rcvd(&self) -> Option<&QSOExchange> {
         self.active.as_ref()?.exchange_rcvd.as_ref()
     }
@@ -407,7 +400,6 @@ impl QSO {
         self.fox.results()
     }
 
-    /// QSO::houndVerified.
     pub fn hound_verified(&self) -> bool {
         self.seams
             .station

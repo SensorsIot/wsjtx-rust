@@ -1,11 +1,11 @@
 //! The program that the test target `install` has installed: the assembled product
-//! (ShackProgram::start) on COM4 alone, never the plain program.
+//! (ShackProgram::start) on the IC-7300 simulator's port alone, never the plain program.
 //!
 //! The install tool puts it under the program's name into a folder of the test. Beside that folder
 //! the test writes `test-program.txt`: the dataDirectory on the first line, the lock file on the
-//! second, the address of the band's sound on the third. Without that file, as `cargo test` starts
-//! it, it ends at once. Where the band's sound was lost, it writes the reason to `sound-lost.txt`
-//! beside that file as it ends.
+//! second, the address of the band's sound on the third, the one serial port on the fourth. Without
+//! that file, as `cargo test` starts it, it ends at once. Where the band's sound was lost, it writes
+//! the reason to `sound-lost.txt` beside that file as it ends.
 
 use std::process::ExitCode;
 use std::time::Duration;
@@ -27,8 +27,10 @@ fn main() -> ExitCode {
     let Ok(told) = std::fs::read_to_string(told) else {
         return ExitCode::SUCCESS;
     };
-    let [data_directory, lock_file, address] = told.lines().collect::<Vec<_>>()[..] else {
-        panic!("test-program.txt names the dataDirectory, the lock file and the band's sound");
+    let [data_directory, lock_file, address, port] = told.lines().collect::<Vec<_>>()[..] else {
+        panic!(
+            "test-program.txt names the dataDirectory, the lock file, the band's sound, the port"
+        );
     };
     std::thread::spawn(|| {
         std::thread::sleep(LONGEST);
@@ -36,7 +38,7 @@ fn main() -> ExitCode {
     });
     let sound = BandSound::join(address).expect("the band's sound");
     let (data_directory, lock_file) = (data_directory.into(), lock_file.into());
-    let mut on = common::program::on_the_pc(&sound, data_directory, lock_file, || {
+    let mut on = common::program::on_the_pc(&sound, port, data_directory, lock_file, || {
         Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
     on.seams.program_directory = folder.to_owned();

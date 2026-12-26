@@ -53,7 +53,8 @@ impl Shack {
         let in_f = Changed::added(&self.f.join(SHACK_SETTINGS));
         let in_e = Changed::replaced(&self.e.join(WANTED_LIST));
         write_record(&self.data, &[in_e.clone(), in_f.clone(), small.clone()]);
-        in_e.done_with(r#"{"form_number":2,"wanted_list":[],"wanted_list_revision":9}"#);
+        let list = in_present_form(r#"{"wanted_list":[],"wanted_list_revision":9}"#);
+        in_e.done_with(&list);
         in_f.done_with("the settings of the change");
         small.done_with(&small_file_text(&self.f));
     }
@@ -390,7 +391,8 @@ fn operators_file_where_the_change_wrote_none_stays() {
 #[test]
 fn earlier_file_is_not_kept_aside_where_its_form_copy_is_kept() {
     let lists = wanted_lists();
-    let of_form_1 = lists.before.replacen("\"form_number\":2,", "", 1);
+    let number = format!("\"{FORM_NUMBER_MEMBER}\":{FORM_NUMBER},");
+    let of_form_1 = lists.before.replacen(&number, "", 1);
     assert_ne!(
         of_form_1, lists.before,
         "inconclusive: no form number found"

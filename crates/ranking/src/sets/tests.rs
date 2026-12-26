@@ -70,6 +70,7 @@ fn under_window(kind: WindowKind) -> Inputs {
         ranking_keys,
         auto_keys,
         operator_alert_sound: None,
+        highlights: Vec::new(),
     }))
 }
 

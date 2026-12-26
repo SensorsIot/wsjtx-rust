@@ -5,14 +5,15 @@ mod common;
 use common::radio::{Does, X};
 use common::{Event, Setup, World, A};
 use wsjt_rust_radiocontroller::{
-    level_finding, tx_level, ALCKnown, HaltCause, LevelMode, LevelWarning, RadioControllerSettings,
+    audio_drive, level_finding, ALCKnown, HaltCause, LevelMode, LevelWarning,
+    RadioControllerSettings,
 };
 use wsjt_rust_transmit::TransmitterRefusal::SwrFaultLasts;
 use wsjt_rust_transmit::TransmitterUse::{ForLevelFinding, ForMessage, ForTune};
 
 const KEPT_DB: i64 = -10;
 const START_DB: i64 = level_finding::START_DB;
-const STEP_DB: i64 = tx_level::STEP_DB;
+const STEP_DB: i64 = audio_drive::STEP_DB;
 const FAULT_SWR: f64 = level_finding::SWR_FAULT_X10 as f64 / 10.0;
 const CLEAN_SWR: f64 = FAULT_SWR - 0.1;
 
@@ -83,11 +84,11 @@ fn a_tone_is_read_at_its_start_and_every_second_after() {
         let mark = w.mark();
         w.tone_for(A, ForTune);
         let started = w.when(mark, &Event::AudioStarted(A))[0];
-        w.run_ms(3 * tx_level::TUNE_READ_MS + 200);
+        w.run_ms(3 * audio_drive::TUNE_READ_MS + 200);
         let reads = w.times_of(mark, X::ReadMeter);
         assert_eq!(reads.len(), 4 * 3, "four readings of three meters");
         for (n, read) in reads.iter().step_by(3).enumerate() {
-            let late = read - started - n as i64 * tx_level::TUNE_READ_MS;
+            let late = read - started - n as i64 * audio_drive::TUNE_READ_MS;
             assert!((-10..=50).contains(&late), "{late} ms late");
         }
         let twin = w.twin();
@@ -172,7 +173,7 @@ fn a_reading_that_fails_under_a_fault_ends_the_tone() {
 #[test]
 fn a_level_below_the_start_is_where_the_tone_starts_and_clears_the_fault() {
     let low = START_DB - 5;
-    let mut w = under_fault(|s| s.kept_common_tx_level = low);
+    let mut w = under_fault(|s| s.kept_common_audio_drive = low);
     w.tone_for(A, ForTune);
     let levels = levels_until(&mut w, |w| !fault_shown(w));
     assert_eq!(levels, [low]);
@@ -187,7 +188,7 @@ fn a_reading_due_while_one_is_open_is_made_when_that_one_is_over() {
     w.run_ms(500);
     w.radio.once(X::ReadMeter, Does::CallHangs);
     let mark = w.mark();
-    let held = 2 * tx_level::TUNE_READ_MS + 300;
+    let held = 2 * audio_drive::TUNE_READ_MS + 300;
     w.until("the reading", 1000, |w| w.radio.in_work(X::ReadMeter));
     w.run_ms(held);
     assert_eq!(w.count(mark, X::ReadMeter), 1);

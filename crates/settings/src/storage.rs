@@ -7,8 +7,8 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice, StationRecord,
-    StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    RadioChoice, StationRecord, StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency,
 };
 
 /// The identity of one keeping, by which StorageSeam reports its end.
@@ -19,17 +19,11 @@ pub struct KeepingId(pub u64);
 /// audioLastNames.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeptPartKind {
-    /// SavedPart::shackSettings.
     ShackSettings,
-    /// SavedPart::operatingStrategies.
     OperatingStrategies,
-    /// SavedPart::wantedList.
     WantedList,
-    /// SavedPart::mostWantedList.
     MostWantedList,
-    /// SavedPart::contestFile.
     ContestFile,
-    /// SavedPart::countryFile.
     CountryFile,
     /// ShackSettings::audioLastNames ('CL-044-07').
     AudioLastNames,
@@ -38,138 +32,82 @@ pub enum KeptPartKind {
 /// A part the settings keep, with its content.
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeptPart {
-    /// SavedPart::shackSettings.
     ShackSettings(Box<KeptShackSettings>),
     /// SavedPart::operatingStrategies: the saved operating strategies, each by the name it
     /// is saved under, and strategiesRevision.
     OperatingStrategies {
         /// The saved operating strategies.
         strategies: Vec<OperatingStrategy>,
-        /// strategiesRevision.
         strategies_revision: i64,
     },
     /// SavedPart::wantedList, with wantedListRevision.
     WantedList {
-        /// wantedList.
-        entries: Vec<WantedEntry>,
-        /// wantedListRevision.
+        wanted_list: Vec<WantedEntry>,
         wanted_list_revision: i64,
     },
-    /// SavedPart::mostWantedList.
     MostWantedList(MostWantedList),
     /// SavedPart::contestFile: the contests of the operator's ContestFile in use, in its
     /// order; the shipped file is never kept ('CL-098-02').
     ContestFile(Vec<Contest>),
     /// SavedPart::countryFile: the text of the CountryFile last fetched and kept.
     CountryFile(String),
-    /// ShackSettings::audioLastNames.
     AudioLastNames(Vec<NamedAudioEndpoint>),
 }
 
 /// The values of ShackSettings the part shackSettings keeps.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptShackSettings {
-    /// callsign.
     pub callsign: String,
-    /// gridLocator.
     pub grid_locator: String,
-    /// operatorCallsign.
     pub operator_callsign: Option<String>,
-    /// qsoComment.
     pub qso_comment: Option<String>,
-    /// retainQSOComment.
     pub retain_qso_comment: bool,
-    /// retainTxPower.
     pub retain_tx_power: bool,
-    /// retainPropagationMode.
     pub retain_propagation_mode: bool,
-    /// stationRecords.
     pub station_records: Vec<StationRecord>,
-    /// displaySettings.
     pub display_settings: DisplaySettings,
-    /// radio.
     pub radio: Option<RadioChoice>,
-    /// sliceCount.
     pub slice_count: i64,
-    /// guiClient.
     pub gui_client: Option<String>,
-    /// stationUIPlaces.
     pub station_ui_places: Vec<StationUIPlace>,
-    /// stationUIShown.
     pub station_ui_shown: Option<String>,
-    /// shackId.
     pub shack_id: String,
-    /// pskSpotsRead.
     pub psk_spots_read: bool,
-    /// pskSpotsUsed.
     pub psk_spots_used: bool,
-    /// pskSpotsBroker.
     pub psk_spots_broker: Option<String>,
-    /// receptionReportsSent.
     pub reception_reports_sent: bool,
-    /// revision.
     pub revision: i64,
-    /// contestKeys.
     pub contest_keys: Vec<KeptContestKeys>,
-    /// shackContinent.
     pub shack_continent: Option<Continent>,
-    /// cqWords.
     pub cq_words: Vec<String>,
-    /// cabrilloHeader.
     pub cabrillo_header: CabrilloHeader,
-    /// workingFrequencies.
     pub working_frequencies: Vec<WorkingFrequency>,
-    /// callFirst.
     pub call_first: bool,
-    /// holdTx.
     pub hold_tx: bool,
-    /// repetitionLimit.
     pub repetition_limit: i64,
-    /// foxVerificationURL.
     pub fox_verification_url: String,
-    /// enableAP.
     pub enable_ap: bool,
-    /// decodeDepth.
     pub decode_depth: DecodeDepth,
-    /// superFoxTolerance.
     pub super_fox_tolerance: i64,
-    /// split.
     pub split: SplitOperation,
-    /// rememberTuneLevel.
     pub remember_tune_level: bool,
-    /// keptTxLevels.
-    pub kept_tx_levels: Vec<BandLevel>,
-    /// keptTuneLevels.
+    pub kept_audio_drives: Vec<BandLevel>,
     pub kept_tune_levels: Vec<BandLevel>,
-    /// keptTxPowers.
     pub kept_tx_powers: Vec<BandPower>,
-    /// keptCommonTxLevel.
-    pub kept_common_tx_level: i64,
-    /// inputAudioEndpoint.
+    pub kept_common_audio_drive: i64,
     pub input_audio_endpoint: Option<String>,
-    /// outputAudioEndpoint.
     pub output_audio_endpoint: Option<String>,
-    /// catPlace.
     pub cat_place: Option<CatPlace>,
-    /// flexRadioAddress.
     pub flex_radio_address: Option<String>,
-    /// flexDiscoveryAddress.
     pub flex_discovery_address: Option<String>,
-    /// flexRegisterPort.
     pub flex_register_port: Option<i64>,
-    /// udpTargets.
     pub udp_targets: Vec<UDPTarget>,
-    /// tqslPath.
     pub tqsl_path: Option<String>,
-    /// lotwStationLocation.
-    pub lotw_station_location: Option<String>,
-    /// webBind.
+    pub lotw_station_locations: Vec<LoTWStationLocation>,
     pub web_bind: String,
-    /// webOrigin.
     pub web_origin: Option<String>,
     /// The id of selectedContest.
     pub selected_contest: Option<String>,
-    /// contestSelectedAt.
     pub contest_selected_at: Option<String>,
 }
 

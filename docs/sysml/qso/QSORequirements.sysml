@@ -88,6 +88,7 @@ package WsjtRustQSORequirements {
     verification <'TC-007-016'> 'The six messages' {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def MessageChange {
             enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
             enum serialChangedBeforeSent {
@@ -590,6 +591,7 @@ package WsjtRustQSORequirements {
     verification <'TC-007-010'> 'The QSO goes on' {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def GoOnTrigger { enum otherStationMessage; enum started; }
         enum def GoOnState {
             enum inRogers; enum inReplying; enum inSignalReport; enum inRogerSignalReport;
@@ -1132,9 +1134,8 @@ package WsjtRustQSORequirements {
              While autoOn is true a start moves no Tx offset, whatever holdTx is: Auto chose it
              clear of him ('CL-039-09'). Under the Hound its rules hold (CL-024-04). StartCQ moves
              no offset.
-             Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so, to
-             the free slot the operator asks for ('CL-010-35') and under the Hound by its rules
-             (CL-024-04).
+             Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so, at
+             Free ('CL-010-35') and under the Hound by its rules (CL-024-04).
              When the other station becomes busy, or busy with another callsign (busyWith,
              CL-010-28), the QSO asks for no offset, with holdTx on or off, with autoOn true or
              false, and also where his signal is within the clearance of the Tx offset
@@ -1218,10 +1219,9 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-35'> 'The Tx offset moved to the quietest free slot' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* When the operator asks for it at the waterfall (MoveToFreeSlot via
-             freeSlotMovePort), the QSO MUST move the Tx offset to the quietest free place that the
-             signal of the current Tx offset does not overlap, or answer that there is none and
-             move nothing (NoFreeSlot).
+        doc /* At Free (MoveToFreeSlot via freeSlotMovePort), the QSO MUST move the Tx offset to the
+             quietest free place that the signal of the current Tx offset does not overlap, or
+             answer that there is none and move nothing (NoFreeSlot).
              The offset is the one TxOffsetChoice takes for it (forFreeSlot): the choice for a move
              ('CL-039-09'), in which a candidate counts only when its whole signal lies within one
              free slot (FreeSlotStatus::slots, 'CL-065-01'). So this choice never falls back to a
@@ -1330,7 +1330,8 @@ package WsjtRustQSORequirements {
              After the Fox's signal report, standard or inside a multi-message, Tx3 carries the
              SNR of the Fox's message. The Fox's RR73 to the shack's callsign, standard or inside
              a multi-message, completes the QSO in replying (foxRogersInReplying) as in
-             rogerSignalReport (foxRogersReceived), and it is logged.
+             rogerSignalReport (foxRogersReceived), and it is logged. An RRR of the Fox does not:
+             in both the state stays, and nothing is logged.
              The Hound's limits are those of CL-111-10.
              While the Hound runs, each Fox's code among the decoded messages is checked
              (CL-024-07). The decoded messages are those receive gives for each period
@@ -1354,6 +1355,10 @@ package WsjtRustQSORequirements {
             enum foxRr73 { doc /* After the Fox's signal report, in rogerSignalReport. */ }
             enum foxRr73InReplying;
             enum otherStationsRr73;
+            enum foxRrr {
+                doc /* The Fox's RRR to the shack's callsign, in replying and in rogerSignalReport:
+                       the state stays, and nothing is logged. */
+            }
         }
         enum def HoundStart {
             enum inForceBefore; enum becomesActive; enum becomesActiveTx3Due;

@@ -42,7 +42,7 @@ fn table_of(callsigns: &[&str]) -> HashedCallsignTable {
     for callsign in callsigns {
         table.learn(callsign, "");
     }
-    table.entries()
+    table.hashed_callsign_table()
 }
 
 #[test]
@@ -110,7 +110,7 @@ fn a_table_made_of_its_entries_is_the_same_table() {
     let again = CallsignTable::of(&HashedCallsignTable {
         hashed_callsigns: entries.clone(),
     });
-    assert_eq!(again.entries().hashed_callsigns, entries);
+    assert_eq!(again.hashed_callsign_table().hashed_callsigns, entries);
     assert_eq!(again.shown_22(hash_22("W9XYZ")), "<W9XYZ>");
 }
 

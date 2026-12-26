@@ -11,6 +11,7 @@ from install_stand_ins import (CERTIFICATE, NEW, NEXT, PC, PRIVATE_KEY, TOKEN, B
 from test_install import Case
 
 from installer import limits
+from installer.former_strategies import convert
 
 QSOS = ["DL1AAA", "F1BBB", "I1CCC"]
 REFUSED = {"code": "qsoUnreadable", "fault": {"record_index": 2, "field": "TIME_ON", "call": "F1BBB"}}
@@ -115,6 +116,21 @@ class FirstInstall(Case):
         self.assertEqual((self.pc.runs(), self.log()), ([NEW], ["DL1AAA"]))
         self.assertFalse((self.pc.places.data / "shack_settings.json").exists())
 
+    def test_a_callsign_log_or_its_copy_alone_keeps_the_former_station_out(self):
+        for name in ("wsjt-rust-shacklog-N0CALL.adi", "WSJT-Rust-ShackLog-ea8_n0call.ADI",
+                     "wsjt-rust-shacklog-N0CALL.form-2-1.adi"):
+            with self.subTest(name):
+                self.pc = PC(self)
+                self.pc.behaviours[NEW].callsign_logs = True
+                self.pc.install_former()
+                self.pc.places.data.mkdir()
+                (self.pc.places.data / name).write_bytes(log_of("DL1AAA"))
+                self.assertEqual(self.pc.install(), 0, self.pc.said)
+                self.assertIn("nothing is taken over", self.pc.said)
+                self.assertEqual(self.pc.runs(), [NEW])
+                self.assertEqual({path: data for path, data in self.pc.files(self.pc.places.data).items()
+                                  if "audio_last_names" not in path}, {f"wsjt-rust\\{name}": log_of("DL1AAA")})
+
     def test_tls_files_that_are_there_are_not_overwritten(self):
         self.pc.install_former()
         self.pc.places.data.mkdir()
@@ -195,8 +211,15 @@ class FirstInstall(Case):
         def late(pc):
             pc.at_question["callsign"] = [lambda: pc.clock.sleep(limits.TAKE_OVER)]
             pc.unreadable.add("cat_place")
+
+        def has(*strategies):
+            return lambda pc: pc.behaviours[NEW].changes.update(operating_strategies=list(strategies))
+        (written,), _, _ = convert([former_strategy()])
         faults = {
             "a value": lambda pc: pc.behaviours[NEW].changes.update(callsign="N0WRONG"),
+            "other ranking keys": has({**written, "ranking_keys": {}}),
+            "other Auto keys": has({**written, "auto_keys": {}}),
+            "no strategy": has(),
             "the count": lambda pc: setattr(pc.behaviours[NEW], "miscounts", 1),
             "a refusal": lambda pc: setattr(pc.behaviours[NEW], "refuses_import", REFUSED),
             "no start": lambda pc: setattr(pc.behaviours[NEW], "starts", False),
@@ -220,6 +243,24 @@ class FirstInstall(Case):
                 pc.unreadable.clear()
                 self.assertEqual((pc.install(), self.log(pc)), (0, QSOS), pc.said)
                 self.assertEqual(self.kept()["callsign"], "N0CALL")
+
+    def fails_after_the_import(self):
+        """The first install imports the former log into the callsign log, and then fails for the count."""
+        self.pc.install_former()
+        self.pc.behaviours[NEW] = Behaviour(callsign_logs=True, miscounts=1)
+        self.assertEqual(self.pc.install(), 1)
+        self.assertIn("of the 3 QSOs of the former log 2 are added", self.pc.output[-1])
+        self.assertIn("The former station is back and runs", self.pc.output[-1])
+        return calls_in(self.pc.set_aside()["wsjt-rust-shacklog-N0CALL.adi"])
+
+    def test_the_former_qsos_are_not_lacking_after_a_first_install_that_fails(self):
+        self.assertEqual(self.fails_after_the_import(), QSOS)
+        self.assertNotIn("lack", self.pc.output[-1])
+
+    def test_a_new_qso_is_lacking_after_a_first_install_that_fails(self):
+        self.after_the_start(self.pc, lambda program: program.log_qso("S51DX"))
+        self.assertEqual(self.fails_after_the_import(), ["S51DX", *QSOS])
+        self.assertIn("The logs there hold 1 QSOs that the present logs lack", self.pc.output[-1])
 
     def test_a_refused_import_is_explained(self):
         self.pc.install_former()

@@ -36,11 +36,28 @@ fn help_shows_keys_pointer_version_notice_licence_and_sources() {
     assert!(
         entries.iter().any(|entry| {
             let entry = entry.to_lowercase();
-            ["band activity", "ignore", "wanted list"]
-                .iter()
-                .all(|act| entry.contains(act))
+            [
+                "band activity",
+                "ignore",
+                "wanted list",
+                "other button",
+                "long press",
+                "some browsers",
+            ]
+            .iter()
+            .all(|part| entry.contains(part))
         }),
-        "both choices of the other button in Band Activity: {entries:?}"
+        "one entry names both choices in Band Activity and both ways to them, the other button \
+         and the long press that only some browsers give: {entries:?}"
+    );
+    assert!(
+        entries.iter().any(|entry| {
+            let entry = entry.to_lowercase();
+            ["click", "bar", "free slot", "tx"]
+                .iter()
+                .all(|part| entry.contains(part))
+        }),
+        "the click on the bar of a free slot sets the Tx offset: {entries:?}"
     );
     let guide = page.eval(&format!(
         "[...__wsjtRust.one({}).querySelectorAll('a[href]')].some(l => \

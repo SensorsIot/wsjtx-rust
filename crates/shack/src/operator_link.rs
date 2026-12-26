@@ -179,9 +179,7 @@ pub trait StartProgramSeam {
 /// What the listener listens with ('CL-003-07').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Listening {
-    /// SettingsPort::webBind.
     pub web_bind: String,
-    /// SettingsPort::webOrigin.
     pub web_origin: Option<String>,
     /// WSJT_RUST_TLS_CERT, as the environment gives it.
     pub tls_cert: Option<OsString>,
@@ -194,11 +192,8 @@ pub struct Listening {
 /// The code of a check that refuses the listener.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ListenRefusalCode {
-    /// invalidRuntimeConfiguration.
     InvalidRuntimeConfiguration,
-    /// resourceUnavailable.
     ResourceUnavailable,
-    /// endpointInUse.
     EndpointInUse,
 }
 

@@ -20,18 +20,32 @@ SHACK_SETTINGS = "shack_settings.json"
 STRATEGIES = "operating_strategies.json"
 SETTINGS = (DIRECTORY_FILE, SHACK_SETTINGS, STRATEGIES, "wanted_list.json", "most_wanted_list.json",
             "contest_file.json", "country_file.txt", "audio_last_names.json")
-SHACK_LOG = "wsjt-rust-shacklog.adi"
+CALLSIGN_LOG = "wsjt-rust-shacklog-<callsign>.adi"
+SHACK_LOG = "wsjt-rust-shacklog.adi"        # the log file without a callsign
 JOURNALS = ("settings_step.open.json", "settings_step.left.json")
 WEB_BIND = "127.0.0.1:8080"        # web_bind at the first start
 LOGS = "Logs"
-STEMS = "|".join(re.escape(name.rsplit(".", 1)[0]) for name in (*SETTINGS, SHACK_LOG, "settings_step.json"))
-OF_PROGRAM = re.compile(rf"(?:{STEMS})\..+", re.I)
-ASIDE_OR_COPY = re.compile(rf"(?:{STEMS})\.(?:aside-\d+|form-\d+-\d+)\.(?:json|txt|adi)", re.I)
+
+
+def _stems(*names):
+    """The pattern of the names without their endings. A callsign has at most 32 characters, its "/" written "_"."""
+    return "|".join(re.escape(name.rsplit(".", 1)[0]).replace("<callsign>", "[A-Z0-9_]{1,32}") for name in names)
+
+
+STEMS = _stems(*SETTINGS, CALLSIGN_LOG, SHACK_LOG, "settings_step.json")
+OF_PROGRAM = re.compile(rf"(?:{STEMS})\..+", re.I | re.A)
+ASIDE_OR_COPY = re.compile(rf"(?:{STEMS})\.(?:aside-\d+|form-\d+-\d+)\.(?:json|txt|adi)", re.I | re.A)
+LOG = re.compile(rf"(?:{_stems(CALLSIGN_LOG, SHACK_LOG)})\.adi", re.I | re.A)
+
+
+def is_log(name):
+    """Whether a file of this name is one the program reads as a log: none kept aside and no copy."""
+    return bool(LOG.fullmatch(name))
 
 
 def is_kept(name):
     """Whether a file of this name makes the dataDirectory one that holds the operator's files."""
-    return name.lower() in (*SETTINGS, SHACK_LOG, *JOURNALS) or bool(ASIDE_OR_COPY.fullmatch(name))
+    return name.lower() in (*SETTINGS, *JOURNALS) or is_log(name) or bool(ASIDE_OR_COPY.fullmatch(name))
 
 
 def kept_in(folder):
@@ -49,7 +63,7 @@ def member(path, name):
 
 
 def settings_folder(data):
-    """The folder the settings and the shack log stand in: the settingsDirectory named, else the dataDirectory."""
+    """The folder the settings and the shack's logs stand in: the settingsDirectory named, else the dataDirectory."""
     named = member(data / DIRECTORY_FILE, "settings_directory")
     if isinstance(named, str) and Path(named).is_absolute() and Path(named).is_dir():
         return Path(named)

@@ -14,30 +14,21 @@ pub struct TimeOfDayMs(pub i64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ClockCorrectionMs(pub i64);
 
-/// WsjtRustShackTime::ShackTimeCondition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackTimeCondition {
-    /// synchronized.
     Synchronized,
-    /// unsynchronized.
     Unsynchronized,
 }
 
-/// WsjtRustSettings::StationLetter: the station whose end of ShackTime::receiveShackTimePort an
+/// WsjtRustShack::OwnStation::letter: the station whose end of ShackTime::receiveShackTimePort an
 /// item comes over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationLetter {
-    /// A.
     A,
-    /// B.
     B,
-    /// C.
     C,
-    /// D.
     D,
-    /// E.
     E,
-    /// F.
     F,
 }
 
@@ -46,7 +37,6 @@ pub enum StationLetter {
 pub struct ReceiveShackTimeValues {
     /// currentTimeMs.
     pub current_time: CurrentTimeMs,
-    /// clockCorrection.
     pub clock_correction: ClockCorrectionMs,
 }
 
@@ -62,7 +52,6 @@ pub struct SliceTwinTimeValues {
 pub struct TimeConditionValues {
     /// currentTimeMs.
     pub current_time: CurrentTimeMs,
-    /// timeCondition.
     pub time_condition: ShackTimeCondition,
 }
 
@@ -71,31 +60,23 @@ pub struct TimeConditionValues {
 pub struct TxBeginValues {
     /// currentTimeMs.
     pub current_time: CurrentTimeMs,
-    /// timeCondition.
     pub time_condition: ShackTimeCondition,
 }
 
-/// WsjtRustShackTime::ClockCorrectionRequest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClockCorrectionRequest {
     /// clockCorrection: the one asked for itself, no difference from the one in force.
     pub clock_correction: ClockCorrectionMs,
 }
 
-/// WsjtRustShackTime::BandTiming.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BandTiming {
-    /// evidence.
     pub evidence: TimingEvidence,
 }
 
-/// WsjtRustShackTime::TimingEvidence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TimingEvidence {
-    /// stationDecoded.
     StationDecoded,
-    /// rhythmOff.
     RhythmOff,
-    /// noEvidence.
     NoEvidence,
 }

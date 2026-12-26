@@ -6,7 +6,7 @@ mod common;
 use common::radio::{kind, Does, COM4, X};
 use common::{Event, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, STEP_MS};
 use wsjt_rust_radiocontroller::{
-    keying_limits, link_times, tx_level, ExchangeFailure, ExchangeTimes, HamlibExchange,
+    audio_drive, keying_limits, link_times, ExchangeFailure, ExchangeTimes, HamlibExchange,
     RadioNotReady,
 };
 
@@ -130,7 +130,7 @@ fn a_reading_of_the_meters_has_what_is_left_of_its_time() {
     w.on_the_air(A);
     let mark = w.mark();
     w.until("the reading", 15_000, |w| w.count(mark, X::ReadMeter) == 3);
-    let max_ms = tx_level::METER_READ_MAX_MS;
+    let max_ms = audio_drive::METER_READ_MAX_MS;
     bounded_by_what_is_left(&w, mark, &[X::ReadMeter], max_ms);
 }
 
@@ -259,7 +259,7 @@ fn no_answer_to_a_reading_of_the_meters_has_longer_than_until_its_end() {
     let mark = w.mark();
     w.until("the failed reading", 15_000, |w| w.twin().meter_read_failed);
     let (begun, ended) = course(&w, mark, X::ReadMeter).expect("the reading");
-    assert_eq!(ended - begun, tx_level::METER_READ_MAX_MS);
+    assert_eq!(ended - begun, audio_drive::METER_READ_MAX_MS);
     w.run_ms(2000);
     assert_eq!(w.count(mark, X::ReadMeter), 1);
     assert_eq!(w.rc.retry_after_ms(), None);

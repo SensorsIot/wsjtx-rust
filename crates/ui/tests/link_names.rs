@@ -170,10 +170,10 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
         "country_file_in_use",
         "radio_list",
         "shack_id",
-        "kept_tx_levels",
+        "kept_audio_drives",
         "kept_tune_levels",
         "kept_tx_powers",
-        "kept_common_tx_level",
+        "kept_common_audio_drive",
         "station_records",
     ] {
         assert!(settings.remove(name), "{name}");

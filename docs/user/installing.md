@@ -16,7 +16,7 @@ Close it on its page. If you close only the browser, the program goes on.
 | `%LOCALAPPDATA%\Programs\wsjt-rust` | The program, and in `previous` the version before it. |
 | Start menu, **wsjt-rust** | The start of the program. |
 | Windows settings, **Installed apps**, **wsjt-rust** | The version and the uninstall. |
-| `%LOCALAPPDATA%\wsjt-rust` | Your settings, your log, the folder `Logs` and the TLS files. |
+| `%LOCALAPPDATA%\wsjt-rust` | Your settings, one log for each callsign, the folder `Logs` and the TLS files. If you named a settings directory, the settings and the logs stand there. |
 | `%LOCALAPPDATA%\wsjt-rust\Install` | What the install keeps: `report.txt` of the last install, copies of your files, and files it set aside. |
 
 The program needs no administrator rights and is installed for one user.
@@ -44,8 +44,10 @@ QSO or has a message to send. It does the same while a running program does not 
 yourself, then run the command again.
 
 **If the new version does not work,** the version before it comes back with your files as they were. What
-the new version wrote is set aside, not deleted; the last line names the folder. If a log in it holds QSOs
-that your log lacks, import that log file on the page of the program.
+the new version wrote is set aside, not deleted; the last line names the folder. If the last line also says
+that the logs there hold QSOs that your logs lack, import every log file in that folder,
+`wsjt-rust-shacklog.adi` and each `wsjt-rust-shacklog-<callsign>.adi`, on the page of the program. A QSO that
+your logs have already is not added again.
 
 **If an install was cut off,** for example by a power failure, run the same command again. It finishes the
 install or brings the version before it back.
@@ -77,6 +79,6 @@ The program uses TLS when `server.pem` and `server.key.pem` stand in `%LOCALAPPD
 ## Uninstall
 
 Close the program. In the Windows settings under **Installed apps**, choose **wsjt-rust** and
-**Uninstall**. It removes the program, the version before it and both entries. Your settings, your log,
-`Logs`, the TLS files and the folder `Install` stay. The uninstall refuses while the program runs and
+**Uninstall**. It removes the program, the version before it and both entries. Your settings, the logs of
+all callsigns, `Logs`, the TLS files and the folder `Install` stay. The uninstall refuses while the program runs and
 while an install is unfinished.

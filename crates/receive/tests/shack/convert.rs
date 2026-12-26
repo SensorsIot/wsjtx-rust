@@ -139,12 +139,13 @@ enums! { s, r;
 }
 
 structs! { s, k;
-    OperatingStrategy { name, ranking_keys, auto_keys, operator_alert_sound }
+    OperatingStrategy { name, ranking_keys, auto_keys, operator_alert_sound, highlights }
     Contest {
         id, adif_contest_id, name, contest_special_activity, cq_words, bands, duplicate_qso_rule,
         points_rule, multiplier_rule, counted_modes, automation_text, notes, ranking_keys,
-        auto_keys, operator_alert_sound,
+        auto_keys, operator_alert_sound, highlights,
     }
+    HighlightEntry { highlight_class, on, background }
     RankingKeys {
         bands, worked_before_thing, worked_before_scope, worked_before_basis, region,
         region_continents, minimum_snr_db, skip_worked, worked_since, treat73_as_cq,
@@ -195,6 +196,13 @@ enums! { s, k;
     }
     LeaveMode { Calls, UntilLogged, Contest }
     OperatorAlertSound { OldPhone, Bell, Chime, Beep }
+    HighlightClass {
+        ToOwnCallsign, NamesOwnCallsign, NotWorkedBeforeContinent, NotWorkedBeforeContinentBand,
+        NotWorkedBeforeCQZone, NotWorkedBeforeCQZoneBand, NotWorkedBeforeItuZone,
+        NotWorkedBeforeItuZoneBand, NotWorkedBeforeDXCCEntity, NotWorkedBeforeDXCCEntityBand,
+        NotWorkedBeforeGrid, NotWorkedBeforeGridBand, NotWorkedBeforeCallsign,
+        NotWorkedBeforeCallsignBand, Cq, NewMultiplier,
+    }
     DuplicateQSORule { PerBand, PerBandClassMode, PerCallsign, PerBandGrid }
     PointsRule {
         OnePlusPer3000Km, OnePlusPer500KmUp, FieldDayPoints, VhfJanuary, VhfJuneSeptember,

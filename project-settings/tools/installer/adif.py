@@ -27,13 +27,16 @@ def records(data):
 
 
 def qso(record):
-    """What tells one QSO from another: the station worked, the minute, the band and the mode."""
+    """What tells one QSO from another: the station worked, the minute, the band and the mode. The own callsign is
+    left out: a record may name none and gets one when the program divides its old log among the callsigns."""
     def of(name):
         return record.get(name, b"").strip().upper()
     return of("CALL"), of("QSO_DATE"), of("TIME_ON")[:4], of("BAND"), of("SUBMODE") or of("MODE")
 
 
-def lacking(data, *others):
-    """How many QSOs the bytes hold that none of `others` holds."""
-    known = {qso(r) for other in others for r in records(other)}
-    return len({qso(r) for r in records(data)} - known)
+def lacking(logs, others):
+    """How many QSOs the files of `logs` hold, each counted once, that none of `others` holds. Both are lists of
+    the files' bytes."""
+    def held(files):
+        return {qso(r) for data in files for r in records(data)}
+    return len(held(logs) - held(others))

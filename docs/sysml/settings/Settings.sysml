@@ -384,32 +384,32 @@ package WsjtRustSettings {
                     + "Configuration.cpp, saved with the settings and off at the first start)";
             }
         }
-        attribute keptTxLevels : BandLevel[0..*] {
+        attribute keptAudioDrives : BandLevel[0..*] {
             doc /* The audio drives of the bands as the settings keep them between runs of the
-                   shack. The settings own it; the transmitter twin takes them as its txLevels at
+                   shack. The settings own it; the transmitter twin takes them as its audioDrives at
                    the shack's start and asks the settings to keep its own. Each band once, a band
                    name of ADIF 3.1.8 in lower case, its driveDb as
-                   keptCommonTxLevel. */
+                   keptCommonAudioDrive. */
         }
         attribute keptTuneLevels : BandLevel[0..*] {
             doc /* The levels of a Tune tone of the bands as the settings keep them between runs of
                    the shack. The settings own it; while rememberTuneLevel is on the transmitter
                    twin takes them as its tuneLevels at the shack's start and asks the settings to
-                   keep its own. Each band once, as keptTxLevels. */
+                   keep its own. Each band once, as keptAudioDrives. */
         }
         attribute keptTxPowers : BandPower[0..*] {
             doc /* The output powers of the bands as the settings keep them between runs of the
                    shack. The settings own it; the transmitter twin takes them as its txPowers at
                    the shack's start and asks the settings to keep its own. Each band once, as
-                   keptTxLevels; its powerPct from 1 to 100, as a SetTxPower takes it. */
+                   keptAudioDrives; its powerPct from 1 to 100, as a SetTxPower takes it. */
         }
-        attribute keptCommonTxLevel : Integer default 0 {
+        attribute keptCommonAudioDrive : Integer default 0 {
             doc /* The last audio drive set outside a Tune tone, which a band without an entry
                    starts from, as the settings keep it from one run to the next, in dB as the
-                   radio controller's TxLevel gives it (0 dB plays a waveform of peak 1 at
-                   TxLevel::playbackScale): a whole number from TxLevel::levelMinDb to
-                   TxLevel::levelMaxDb; 0 at first. The settings own it; the transmitter twin takes
-                   it at the shack's start and asks the settings to keep its own. */
+                   radio controller's AudioDrive gives it (0 dB plays a waveform of peak 1 at
+                   AudioDrive::playbackScale): a whole number from AudioDrive::levelMinDb to
+                   AudioDrive::levelMaxDb; 0 at first. The settings own it; the transmitter twin
+                   takes it at the shack's start and asks the settings to keep its own. */
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: OutAttenuation of "
                     + "widgets/mainwindow_settings.cpp, saved with the settings and 0 at the "
@@ -453,7 +453,9 @@ package WsjtRustSettings {
             doc /* Where the radio through CAT that radio names last answered a search, its serial
                    port and serial rate, which the next search asks first ('CL-044-15'); absent at
                    first. Only the radio controller names it, and a change that gives radio another
-                   value makes it absent ('CL-005-02'). Kept, not shown; no radio setting. */
+                   value makes it absent ('CL-005-02'). No UI shows it, and the operator link
+                   gives it to every BrowserPage at the opening of its socket, with no tab of
+                   Settings ('CL-003-08'); no radio setting. */
         }
         attribute audioEndpointNaming : AudioEndpointNaming;
         attribute flexRadioAddress : String[0..1] {
@@ -485,10 +487,10 @@ package WsjtRustSettings {
                    uploads to LoTW ('CL-010-33'); absent at first. Else not empty; none is
                    given by an empty path. */
         }
-        attribute lotwStationLocation : String[0..1] {
-            doc /* The name of the station location in TQSL whose callsign certificate signs the
-                   upload to LoTW; absent at first, and then the shack log uploads nothing
-                   ('CL-010-33'). Else not empty; none is given by an empty name. */
+        attribute lotwStationLocations : LoTWStationLocation[0..*] ordered {
+            doc /* The LoTWStationLocation of each callsign of the shack, by which the shack log
+                   uploads that callsign's log to LoTW ('CL-010-33'), each callsign once; empty at
+                   first. */
         }
         attribute webBind : String default "127.0.0.1:8080" {
             doc /* The address and port the shack's operator link listens on ('CL-003-07'): an IPv4
@@ -560,10 +562,10 @@ package WsjtRustSettings {
         bind settingsPort.superFoxTolerance = superFoxTolerance;
         bind settingsPort.split = split;
         bind settingsPort.rememberTuneLevel = rememberTuneLevel;
-        bind settingsPort.keptTxLevels = keptTxLevels;
+        bind settingsPort.keptAudioDrives = keptAudioDrives;
         bind settingsPort.keptTuneLevels = keptTuneLevels;
         bind settingsPort.keptTxPowers = keptTxPowers;
-        bind settingsPort.keptCommonTxLevel = keptCommonTxLevel;
+        bind settingsPort.keptCommonAudioDrive = keptCommonAudioDrive;
         bind settingsPort.inputAudioEndpoint = inputAudioEndpoint;
         bind settingsPort.outputAudioEndpoint = outputAudioEndpoint;
         bind settingsPort.audioEndpoints = audioEndpoints;
@@ -574,7 +576,7 @@ package WsjtRustSettings {
         bind settingsPort.flexRegisterPort = flexRegisterPort;
         bind settingsPort.udpTargets = udpTargets;
         bind settingsPort.tqslPath = tqslPath;
-        bind settingsPort.lotwStationLocation = lotwStationLocation;
+        bind settingsPort.lotwStationLocations = lotwStationLocations;
         bind settingsPort.webBind = webBind;
         bind settingsPort.webOrigin = webOrigin;
     }
@@ -635,10 +637,10 @@ package WsjtRustSettings {
         out attribute superFoxTolerance : Integer;
         out attribute split : SplitOperation;
         out attribute rememberTuneLevel : Boolean;
-        out attribute keptTxLevels : BandLevel[0..*];
+        out attribute keptAudioDrives : BandLevel[0..*];
         out attribute keptTuneLevels : BandLevel[0..*];
         out attribute keptTxPowers : BandPower[0..*];
-        out attribute keptCommonTxLevel : Integer;
+        out attribute keptCommonAudioDrive : Integer;
         out attribute mostWantedListInUse : MostWantedList[0..1];
         out attribute countryFileInUse : CountryFile;
         out attribute wantedList : WantedEntry[0..*] ordered;
@@ -684,7 +686,7 @@ package WsjtRustSettings {
         out attribute flexRegisterPort : Integer[0..1];
         out attribute udpTargets : UDPTarget[0..*] ordered;
         out attribute tqslPath : String[0..1];
-        out attribute lotwStationLocation : String[0..1];
+        out attribute lotwStationLocations : LoTWStationLocation[0..*] ordered;
         out attribute webBind : String;
         out attribute webOrigin : String[0..1];
         in item listAudioEndpoints : ListAudioEndpoints {
@@ -836,8 +838,8 @@ package WsjtRustSettings {
     attribute def RememberTuneLevelChange :> SettingChange {
         attribute rememberTuneLevel : Boolean;
     }
-    attribute def KeptTxLevelsChange :> SettingChange {
-        attribute keptTxLevels : BandLevel[0..*];
+    attribute def KeptAudioDrivesChange :> SettingChange {
+        attribute keptAudioDrives : BandLevel[0..*];
     }
     attribute def KeptTuneLevelsChange :> SettingChange {
         attribute keptTuneLevels : BandLevel[0..*];
@@ -845,8 +847,8 @@ package WsjtRustSettings {
     attribute def KeptTxPowersChange :> SettingChange {
         attribute keptTxPowers : BandPower[0..*];
     }
-    attribute def KeptCommonTxLevelChange :> SettingChange {
-        attribute keptCommonTxLevel : Integer;
+    attribute def KeptCommonAudioDriveChange :> SettingChange {
+        attribute keptCommonAudioDrive : Integer;
     }
     attribute def InputAudioEndpointChange :> SettingChange {
         attribute inputAudioEndpoint : String[0..1];
@@ -868,8 +870,8 @@ package WsjtRustSettings {
         attribute udpTargets : UDPTarget[0..*] ordered;
     }
     attribute def TQSLPathChange :> SettingChange { attribute tqslPath : String[0..1]; }
-    attribute def LoTWStationLocationChange :> SettingChange {
-        attribute lotwStationLocation : String[0..1];
+    attribute def LoTWStationLocationsChange :> SettingChange {
+        attribute lotwStationLocations : LoTWStationLocation[0..*] ordered;
     }
 
     enum def SettingsCollection {
@@ -992,15 +994,18 @@ package WsjtRustSettings {
                    repeats an earlier one: the later of the two (cqWords[2], contests[1].bands[2],
                    udpTargets[1].messages[3], rankingKeys.regionContinents[2]). Where what repeats
                    is one value of the member, the path goes down to that value
-                   (stationUIPlaces[3].stationLetter, keptTxLevels[2].band, contests[3].id).
+                   (stationUIPlaces[3].stationLetter, keptAudioDrives[2].band, contests[3].id).
                    The list itself is named, without a place, when it has more members than the
                    limit its rule names (strategyLimits,
                    WsjtRustShackLog::ProtocolValues::udpTargetsMax), when it is empty and needs a
-                   member, and when it has members and must be empty (cqWords,
+                   member, when it has members and must be empty (cqWords,
                    contests[2].cqWords, udpTargets, rankingKeys.regionContinents,
-                   contests[2].rankingKeys.order). A number of members that follows only from each
-                   standing once (stationUIPlaces, workedBeforeThing, regionContinents,
-                   USStateFilter) is no limit of its own: the member that repeats is named.
+                   contests[2].rankingKeys.order), and when it has fewer entries than the
+                   HighlightClasses it holds (highlights, contests[2].highlights). A number of
+                   members that follows only from each standing once (stationUIPlaces,
+                   workedBeforeThing, regionContinents, USStateFilter, highlights) is no limit of
+                   its own: the member that repeats is named. The newMultiplier of an operating
+                   strategy is named as a class that repeats is (highlights[3].highlightClass).
                    Of several values outside their rule, the first in the order of the features on
                    the way down is named, a list itself before its members, its members in their
                    order.
@@ -1115,11 +1120,21 @@ package WsjtRustSettings {
                after a small letter or a digit, and before the last capital of a run of capitals
                that a small letter follows (retain_qso_comment, treat73_as_cq,
                one_plus_per3000_km, ft8_ft4).
-               These are the rules of the present form, and the present form number is 2. Form 1 is
-               the present form without the form number. A file of an earlier form is read as
-               'CL-005-21' says.
-               A member these rules do not name is passed over, in every object of every JSON file
-               of the settings, and is gone from the file once that file is next written.
+               These are the rules of the present form, and the present form number is 5. Form 4 is
+               the present form without the member highlights. Form 3 is form 4 with, in the file of
+               shackSettings, kept_tx_levels in the place of kept_audio_drives and
+               kept_common_tx_level in the place of kept_common_audio_drive, each value with the
+               same form and range. Form 2 is form 3 with the member lotw_station_location, one
+               text or none, in place of lotw_station_locations in the file of shackSettings. Form 1
+               is form 2 without the form number. A file of an earlier form is read as 'CL-005-21'
+               says; the lotw_station_location of a file of form 1 or 2 that is not empty is the
+               name of the LoTWStationLocation of the callsign the file keeps, and is passed over
+               while that callsign is empty.
+               A member the rules of a file's form do not name, as highlights in forms 1 to 4, a
+               former name of an audio drive in forms 4 and 5, a present one in forms 1 to 3,
+               lotw_station_location in forms 3 to 5 and lotw_station_locations in forms 1 and 2, is
+               passed over, whatever its value, in every object of every JSON file of the settings,
+               and is gone from the file once that file is next written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
                these rules give it, has one name twice in an object, or has a value of another
                kind, among them null, a number with a fraction or an exponent for an Integer or a
@@ -1139,6 +1154,13 @@ package WsjtRustSettings {
                the exception: they stand in the file both or neither, and with one of them alone
                it holds a value outside the rule of its definition (contestMoment), so the part
                shackSettings cannot be used ('CL-005-01').
+               An operating strategy and a StationRecord's selectedStrategy without the member
+               highlights have those of BuiltinOperatingStrategies::base, a contest of a
+               ContestFile and a ContestKeys without it have ContestTable::contestHighlights, and
+               each has every other value as it is written, wherever such an object is
+               read: in every file, and in every request whose text is of this form
+               ('CL-003-08'), such as a ReplaceContestFile whose contests have none. A member
+               highlights that the form names and that is empty is a list outside its rule.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames,
                a part kept aside and a copy of a file of an earlier form do not count. At the
@@ -1171,6 +1193,17 @@ package WsjtRustSettings {
         doc /* A saved operating strategy read under another name than it was kept under. */
         attribute savedName : String;
         attribute readName : String;
+    }
+
+    attribute def LoTWStationLocation {
+        doc /* The station location in TQSL under which the QSOs of one callsign of the shack are
+               uploaded to LoTW. */
+        attribute callsign : String {
+            doc /* 1 to 32 characters of A to Z, 0 to 9 and "/". */
+        }
+        attribute name : String {
+            doc /* The station location's name, as TQSL has it; not empty. */
+        }
     }
 
     attribute def UDPTarget {
@@ -1452,6 +1485,10 @@ package WsjtRustSettings {
             doc /* The sound of its OperatorAlerts; absent for Off: they are recorded all the same
                    and not heard. */
         }
+        attribute highlights : HighlightEntry[15] ordered {
+            doc /* Each HighlightClass but newMultiplier exactly once; an earlier entry goes before
+                   a later one ('CL-055-07'). */
+        }
     }
 
     attribute def Contest {
@@ -1500,6 +1537,10 @@ package WsjtRustSettings {
         }
         attribute autoKeys : AutoKeys;
         attribute operatorAlertSound : OperatorAlertSound[0..1];
+        attribute highlights : HighlightEntry[16] ordered {
+            doc /* As OperatingStrategy::highlights, but with newMultiplier too: each
+                   HighlightClass exactly once. */
+        }
     }
 
     attribute def ContestKeys {
@@ -1508,6 +1549,7 @@ package WsjtRustSettings {
         attribute rankingKeys : RankingKeys;
         attribute autoKeys : AutoKeys;
         attribute operatorAlertSound : OperatorAlertSound[0..1];
+        attribute highlights : HighlightEntry[16] ordered;
     }
 
     attribute def KeptContestKeys {
@@ -1742,6 +1784,48 @@ package WsjtRustSettings {
         enum beep;
     }
 
+    enum def HighlightClass {
+        doc /* The kinds of decoded message that have a highlight of their own; to which messages
+               each applies is ranking's 'CL-055-07'. The names that begin with notWorkedBefore are
+               those of the NotWorkedBeforeFlags they stand for. */
+        enum toOwnCallsign {
+            doc /* A message to the shack's callsign. */
+        }
+        enum namesOwnCallsign {
+            doc /* A message that names the shack's callsign elsewhere. */
+        }
+        enum notWorkedBeforeContinent;
+        enum notWorkedBeforeContinentBand;
+        enum notWorkedBeforeCQZone;
+        enum notWorkedBeforeCQZoneBand;
+        enum notWorkedBeforeItuZone;
+        enum notWorkedBeforeItuZoneBand;
+        enum notWorkedBeforeDXCCEntity;
+        enum notWorkedBeforeDXCCEntityBand;
+        enum notWorkedBeforeGrid;
+        enum notWorkedBeforeGridBand;
+        enum notWorkedBeforeCallsign;
+        enum notWorkedBeforeCallsignBand;
+        enum cq {
+            doc /* Every CQ. */
+        }
+        enum newMultiplier {
+            doc /* A CQ that brings a new Multiplier; a contest's class alone. */
+        }
+    }
+
+    attribute def HighlightEntry {
+        doc /* One HighlightClass of an operating strategy or a contest, with its highlight. */
+        attribute highlightClass : HighlightClass;
+        attribute on : Boolean {
+            doc /* false: the class gives no row a highlight. */
+        }
+        attribute background : String {
+            doc /* The highlight, present also while on is false: "#" and six characters of 0 to 9
+                   and a to f, two each for red, green and blue in sRGB (#ff6666). */
+        }
+    }
+
     attribute def StrategyLimits {
         doc /* The bounds of the operating strategies and lists the settings keep. */
         attribute operatingStrategiesMax : Integer = 16;
@@ -1758,8 +1842,45 @@ package WsjtRustSettings {
                values: Default, DXCC all, New DXCC on band, New DXCC, Casual, POTA/SOTA. base is
                no built-in: it holds what every built-in has unless it states its own. */
         attribute defaultName : String = "Default";
+        @DiffersFromSource {
+            what = "WSJT-X ships one order and one set of colours for the program "
+                + "(models/DecodeHighlightingModel.cpp, the default highlighting); the order, "
+                + "the colours and what is on, here and in ContestTable, are the shack's own, "
+                + "the values a Factory reset of 'CL-216-01' gives back.";
+        }
         attribute base : OperatingStrategy {
             :>> operatorAlertSound default ();
+            :>> highlights = (
+                new HighlightEntry(highlightClass = HighlightClass::toOwnCallsign,
+                    on = true, background = "#ff6666"),
+                new HighlightEntry(highlightClass = HighlightClass::namesOwnCallsign,
+                    on = true, background = "#ffff00"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinent,
+                    on = true, background = "#ff9900"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinentBand,
+                    on = true, background = "#ffcc88"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZone,
+                    on = true, background = "#00ccff"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZoneBand,
+                    on = true, background = "#99e6ff"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZone,
+                    on = false, background = "#a6ff00"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZoneBand,
+                    on = false, background = "#ddff99"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntity,
+                    on = true, background = "#ff00ff"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntityBand,
+                    on = true, background = "#ffaaff"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGrid,
+                    on = false, background = "#ff0063"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGridBand,
+                    on = false, background = "#ff99c2"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsign,
+                    on = false, background = "#ffbf00"),
+                new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsignBand,
+                    on = false, background = "#ffe499"),
+                new HighlightEntry(highlightClass = HighlightClass::cq,
+                    on = true, background = "#66ff66"));
             :>> rankingKeys {
                 :>> bands default ();
                 :>> skipWorked default true;
@@ -1905,6 +2026,39 @@ package WsjtRustSettings {
                 + "Digi, the ARRL Digital Contest, the ARRL January, June and September VHF "
                 + "contests and FT8 Activity the text at their address, which names no version";
         }
+        attribute contestHighlights : HighlightEntry[16] ordered = (
+            new HighlightEntry(highlightClass = HighlightClass::toOwnCallsign,
+                on = true, background = "#ff6666"),
+            new HighlightEntry(highlightClass = HighlightClass::namesOwnCallsign,
+                on = true, background = "#ffff00"),
+            new HighlightEntry(highlightClass = HighlightClass::newMultiplier,
+                on = true, background = "#0066ff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinent,
+                on = true, background = "#ff9900"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeContinentBand,
+                on = true, background = "#ffcc88"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZone,
+                on = true, background = "#00ccff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCQZoneBand,
+                on = true, background = "#99e6ff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZone,
+                on = false, background = "#a6ff00"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeItuZoneBand,
+                on = false, background = "#ddff99"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntity,
+                on = true, background = "#ff00ff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeDXCCEntityBand,
+                on = true, background = "#ffaaff"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGrid,
+                on = false, background = "#ff0063"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeGridBand,
+                on = false, background = "#ff99c2"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsign,
+                on = false, background = "#ffbf00"),
+            new HighlightEntry(highlightClass = HighlightClass::notWorkedBeforeCallsignBand,
+                on = false, background = "#ffe499"),
+            new HighlightEntry(highlightClass = HighlightClass::cq,
+                on = true, background = "#66ff66"));
         attribute contestRankingKeys : RankingKeys {
             :>> bands = ();
             :>> skipWorked = ();
@@ -1954,6 +2108,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
         attribute arrlDigi : Contest {
             :>> id = "arrl_digi";
@@ -1971,6 +2126,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
         attribute arrlFieldDay : Contest {
             :>> id = "arrl_field_day";
@@ -1988,6 +2144,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
         attribute arrlVHFJan : Contest {
             :>> id = "arrl_vhf_jan";
@@ -2006,6 +2163,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
         attribute arrlVHFJun : Contest {
             :>> id = "arrl_vhf_jun";
@@ -2023,6 +2181,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
         attribute arrlVHFSep : Contest {
             :>> id = "arrl_vhf_sep";
@@ -2040,6 +2199,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
         attribute iaru50Mgm : Contest {
             :>> id = "iaru_50_mgm";
@@ -2057,6 +2217,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
         attribute iaru70Mgm : Contest {
             :>> id = "iaru_70_mgm";
@@ -2074,6 +2235,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
         attribute ft8Activity : Contest {
             :>> id = "ft8_activity";
@@ -2091,6 +2253,7 @@ package WsjtRustSettings {
             :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
+            :>> highlights = contestHighlights;
         }
     }
 

@@ -8,8 +8,8 @@
 //!
 //! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
-//! the six values no UI shows (shackId, keptTxLevels, keptTuneLevels, keptTxPowers,
-//! keptCommonTxLevel and stationRecords); NewSource, which the count `source` stands for
+//! the six values no UI shows (shackId, keptAudioDrives, keptTuneLevels, keptTxPowers,
+//! keptCommonAudioDrive and stationRecords); NewSource, which the count `source` stands for
 //! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
 //! StationUI gives it ('CL-005-07').
 
@@ -30,7 +30,7 @@ use wsjt_rust_qso::{
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
-    LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel, SetTxPower,
+    LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetAudioDrive, SetTxPower,
     SliceLostAnswer,
 };
 use wsjt_rust_ranking::{
@@ -43,16 +43,17 @@ use wsjt_rust_receive::{
 use wsjt_rust_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
     CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth,
-    DeleteEntry, DisplaySettings, ListAudioEndpoints, OperatingMode, OperatingStrategy,
-    RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack,
-    SavedPart, SelectContest, SelectionEnd, SettingsFailed, SettingsQuestion, SettingsRefused,
-    SettingsTaken, SplitOperation, StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile,
-    UpdateEntry, UpdateMostWanted, UseShippedContests, WantedEntry, WorkingFrequency,
+    DeleteEntry, DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode,
+    OperatingStrategy, RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies,
+    RunDirectory, SaveShack, SavedPart, SelectContest, SelectionEnd, SettingsFailed,
+    SettingsQuestion, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
+    StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
+    UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
-    ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
-    QSOKept, UDPTargetCondition,
+    ImportResult, LoTWNotSigned, LoTWNotSignedQSO, LoTWUploadFailure, LogAgain, LogAgainAnswer,
+    LogFileRead, LogImport, LogQSO, LogWithoutStationLocation, QSOKept, UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
@@ -123,7 +124,7 @@ flows! {
     ShackActName {
         emergency_halt_request => EmergencyHaltRequest(EmergencyHaltRequest),
         shack_close_answer => ShackCloseAnswer(ShackCloseAnswer),
-        set_tx_level => SetTxLevel(SetTxLevel),
+        set_audio_drive => SetAudioDrive(SetAudioDrive),
         set_tx_power => SetTxPower(SetTxPower),
         slice_lost_answer => SliceLostAnswer(SliceLostAnswer),
         export_cabrillo => ExportCabrillo(ExportCabrillo),
@@ -182,7 +183,7 @@ flows! {
     /// The names of ShackValue.
     ShackValueName {
         shack_closing => ShackClosing(bool),
-        tx_levels => TxLevels(Vec<BandLevel>),
+        audio_drives => AudioDrives(Vec<BandLevel>),
         tone_level => ToneLevel(Option<i64>),
         tune_levels => TuneLevels(Vec<BandLevel>),
         tx_powers => TxPowers(Vec<BandPower>),
@@ -201,8 +202,12 @@ flows! {
         slices_lost => SlicesLost(Vec<StationLetter>),
         current_time_ms => CurrentTimeMs(CurrentTimeMs),
         time_condition => TimeCondition(ShackTimeCondition),
-        lotw_upload_failure => LotwUploadFailure(Option<LoTWUploadFailure>),
+        lotw_upload_failures => LotwUploadFailures(Vec<LoTWUploadFailure>),
+        logs_without_station_location => LogsWithoutStationLocation(Vec<LogWithoutStationLocation>),
+        lotw_not_signed => LotwNotSigned(Vec<LoTWNotSigned>),
+        lotw_not_signed_qs_os => LotwNotSignedQsos(Vec<LoTWNotSignedQSO>),
         log_file_read => LogFileRead(Option<LogFileRead>),
+        unreadable_callsign_logs => UnreadableCallsignLogs(Vec<String>),
         not_logged_qs_os => NotLoggedQsos(Vec<LogQSO>),
         callsign => Callsign(String),
         grid_locator => GridLocator(String),
@@ -262,7 +267,7 @@ flows! {
         flex_register_port => FlexRegisterPort(Option<i64>),
         udp_targets => UdpTargets(Vec<UDPTarget>),
         tqsl_path => TqslPath(Option<String>),
-        lotw_station_location => LotwStationLocation(Option<String>),
+        lotw_station_locations => LotwStationLocations(Vec<LoTWStationLocation>),
         web_bind => WebBind(String),
         web_origin => WebOrigin(Option<String>),
     }

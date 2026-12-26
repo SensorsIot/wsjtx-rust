@@ -58,10 +58,10 @@ impl Store {
             super_fox_tolerance: ShackSettings::SUPER_FOX_TOLERANCE,
             split: ShackSettings::SPLIT,
             remember_tune_level: ShackSettings::REMEMBER_TUNE_LEVEL,
-            kept_tx_levels: Vec::new(),
+            kept_audio_drives: Vec::new(),
             kept_tune_levels: Vec::new(),
             kept_tx_powers: Vec::new(),
-            kept_common_tx_level: ShackSettings::KEPT_COMMON_TX_LEVEL,
+            kept_common_audio_drive: ShackSettings::KEPT_COMMON_AUDIO_DRIVE,
             most_wanted_list_in_use: None,
             country_file_in_use: country,
             wanted_list: Vec::new(),
@@ -111,7 +111,7 @@ impl Store {
             flex_register_port: None,
             udp_targets: defaults::udp_targets(),
             tqsl_path: None,
-            lotw_station_location: None,
+            lotw_station_locations: Vec::new(),
             web_bind: ShackSettings::WEB_BIND.to_owned(),
             web_origin: None,
         };
@@ -168,7 +168,7 @@ impl Store {
     pub(crate) fn part(
         &self,
         kind: KeptPartKind,
-        audio_names: &[NamedAudioEndpoint],
+        audio_last_names: &[NamedAudioEndpoint],
     ) -> Option<KeptPart> {
         let v = &self.values;
         Some(match kind {
@@ -185,7 +185,7 @@ impl Store {
                 strategies_revision: v.strategies_revision,
             },
             KeptPartKind::WantedList => KeptPart::WantedList {
-                entries: v.wanted_list.clone(),
+                wanted_list: v.wanted_list.clone(),
                 wanted_list_revision: v.wanted_list_revision,
             },
             KeptPartKind::MostWantedList => {
@@ -193,12 +193,12 @@ impl Store {
             }
             KeptPartKind::ContestFile => KeptPart::ContestFile(self.contest_file.clone()?),
             KeptPartKind::CountryFile => KeptPart::CountryFile(self.country_text.clone()?),
-            KeptPartKind::AudioLastNames => KeptPart::AudioLastNames(audio_names.to_vec()),
+            KeptPartKind::AudioLastNames => KeptPart::AudioLastNames(audio_last_names.to_vec()),
         })
     }
 
     /// Every part the settings hold, as they are written to a directory without settings.
-    pub(crate) fn all_parts(&self, audio_names: &[NamedAudioEndpoint]) -> Vec<KeptPart> {
+    pub(crate) fn all_parts(&self, audio_last_names: &[NamedAudioEndpoint]) -> Vec<KeptPart> {
         [
             KeptPartKind::ShackSettings,
             KeptPartKind::OperatingStrategies,
@@ -209,7 +209,7 @@ impl Store {
             KeptPartKind::AudioLastNames,
         ]
         .into_iter()
-        .filter_map(|kind| self.part(kind, audio_names))
+        .filter_map(|kind| self.part(kind, audio_last_names))
         .collect()
     }
 
@@ -255,10 +255,10 @@ impl Store {
             super_fox_tolerance: v.super_fox_tolerance,
             split: v.split,
             remember_tune_level: v.remember_tune_level,
-            kept_tx_levels: v.kept_tx_levels,
+            kept_audio_drives: v.kept_audio_drives,
             kept_tune_levels: v.kept_tune_levels,
             kept_tx_powers: v.kept_tx_powers,
-            kept_common_tx_level: v.kept_common_tx_level,
+            kept_common_audio_drive: v.kept_common_audio_drive,
             input_audio_endpoint: v.input_audio_endpoint,
             output_audio_endpoint: v.output_audio_endpoint,
             cat_place: v.cat_place,
@@ -267,7 +267,7 @@ impl Store {
             flex_register_port: v.flex_register_port,
             udp_targets: v.udp_targets,
             tqsl_path: v.tqsl_path,
-            lotw_station_location: v.lotw_station_location,
+            lotw_station_locations: v.lotw_station_locations,
             web_bind: v.web_bind,
             web_origin: v.web_origin,
             selected_contest: self.selected_contest.clone(),
@@ -316,10 +316,10 @@ impl Store {
         v.super_fox_tolerance = k.super_fox_tolerance;
         v.split = k.split;
         v.remember_tune_level = k.remember_tune_level;
-        v.kept_tx_levels = k.kept_tx_levels;
+        v.kept_audio_drives = k.kept_audio_drives;
         v.kept_tune_levels = k.kept_tune_levels;
         v.kept_tx_powers = k.kept_tx_powers;
-        v.kept_common_tx_level = k.kept_common_tx_level;
+        v.kept_common_audio_drive = k.kept_common_audio_drive;
         v.input_audio_endpoint = k.input_audio_endpoint;
         v.output_audio_endpoint = k.output_audio_endpoint;
         v.cat_place = k.cat_place;
@@ -328,7 +328,7 @@ impl Store {
         v.flex_register_port = k.flex_register_port;
         v.udp_targets = k.udp_targets;
         v.tqsl_path = k.tqsl_path;
-        v.lotw_station_location = k.lotw_station_location;
+        v.lotw_station_locations = k.lotw_station_locations;
         v.web_bind = k.web_bind;
         v.web_origin = k.web_origin;
         self.selected_contest = k.selected_contest;
@@ -360,7 +360,7 @@ pub(crate) struct Started {
     pub(crate) store: Store,
     /// The parts that could not be used, kept aside at their next change.
     pub(crate) unusable: Vec<KeptPartKind>,
-    pub(crate) audio_names: Vec<NamedAudioEndpoint>,
+    pub(crate) audio_last_names: Vec<NamedAudioEndpoint>,
 }
 
 /// The settings at the shack's start from the parts `read` finds ('CL-005-01'); `draw` gives a
@@ -402,10 +402,10 @@ pub(crate) fn start(
     match read(KeptPartKind::WantedList) {
         KeptRead::Absent => {}
         KeptRead::Read(KeptPart::WantedList {
-            entries,
+            wanted_list,
             wanted_list_revision,
-        }) if wanted_list_ok(&entries) && wanted_list_revision >= 0 => {
-            store.values.wanted_list = entries;
+        }) if wanted_list_ok(&wanted_list) && wanted_list_revision >= 0 => {
+            store.values.wanted_list = wanted_list;
             store.values.wanted_list_revision = wanted_list_revision;
         }
         _ => unusable.push(KeptPartKind::WantedList),
@@ -438,8 +438,8 @@ pub(crate) fn start(
         },
         _ => unusable.push(KeptPartKind::CountryFile),
     }
-    let audio_names = match read(KeptPartKind::AudioLastNames) {
-        KeptRead::Read(KeptPart::AudioLastNames(names)) if audio_names_ok(&names) => names,
+    let audio_last_names = match read(KeptPartKind::AudioLastNames) {
+        KeptRead::Read(KeptPart::AudioLastNames(names)) if audio_last_names_ok(&names) => names,
         _ => Vec::new(),
     };
     store.values.unusable_saved = unusable.iter().filter_map(|&k| saved_part(k)).collect();
@@ -447,7 +447,7 @@ pub(crate) fn start(
     Started {
         store,
         unusable,
-        audio_names,
+        audio_last_names,
     }
 }
 
@@ -465,7 +465,7 @@ pub(crate) fn saved_part(kind: KeptPartKind) -> Option<SavedPart> {
 }
 
 /// audioLastNames held to their rule: at most one for each direction.
-pub(crate) fn audio_names_ok(names: &[NamedAudioEndpoint]) -> bool {
+pub(crate) fn audio_last_names_ok(names: &[NamedAudioEndpoint]) -> bool {
     let input = names
         .iter()
         .filter(|n| n.direction == AudioDirection::Input)
@@ -595,11 +595,11 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
     rule(rules::super_fox_tolerance_ok(k.super_fox_tolerance), || {
         "superFoxTolerance".into()
     })?;
-    rules::band_levels(&k.kept_tx_levels, "keptTxLevels")?;
+    rules::band_levels(&k.kept_audio_drives, "keptAudioDrives")?;
     rules::band_levels(&k.kept_tune_levels, "keptTuneLevels")?;
     rules::band_powers(&k.kept_tx_powers, "keptTxPowers")?;
-    rule(rules::level_ok(k.kept_common_tx_level), || {
-        "keptCommonTxLevel".into()
+    rule(rules::level_ok(k.kept_common_audio_drive), || {
+        "keptCommonAudioDrive".into()
     })?;
     rule(
         k.input_audio_endpoint
@@ -634,12 +634,7 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
         k.tqsl_path.as_deref().map_or(true, |p| !p.is_empty()),
         || "tqslPath".into(),
     )?;
-    rule(
-        k.lotw_station_location
-            .as_deref()
-            .map_or(true, |p| !p.is_empty()),
-        || "lotwStationLocation".into(),
-    )?;
+    rules::lotw_station_locations(&k.lotw_station_locations, "lotwStationLocations")?;
     rule(rules::web_bind_ok(&k.web_bind), || "webBind".into())?;
     rule(
         k.web_origin.as_deref().map_or(true, rules::web_origin_ok),

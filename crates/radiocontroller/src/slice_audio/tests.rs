@@ -129,33 +129,35 @@ fn a_gap_of_known_length_is_counted_and_left_out() {
     assert!((next.first_sample_time_ms - START_MS - 20.0).abs() < 1e-6);
 }
 
+/// At 44100 Hz a gap told by the arrival time is no whole number of frames.
 #[test]
-fn each_loss_of_unknown_length_is_a_new_start() {
-    let started = |change: &dyn Fn(&mut SliceAudio, &mut AudioPacket)| {
-        let mut audio = SliceAudio::new(48_000);
-        audio.take(&packet(0, vec![0.5; 480], 48_000), 1, 0.0);
-        let mut next = packet(480, vec![0.5; 480], 48_000);
-        change(&mut audio, &mut next);
-        let blocks = audio.take(&next, 1, 77.0);
-        (blocks[0].new_start, blocks[0].first_sample_time_ms)
-    };
-    let arrival = START_MS + 10.0;
-    assert!(!started(&|_, _| ()).0);
-    assert!(!started(&|_, p| p.discontinuity = true).0);
-    assert_eq!(started(&|a, _| a.packets_lost()), (true, arrival));
-    assert_eq!(started(&|_, p| p.arrival_time_ms = None), (true, 77.0));
-    assert_eq!(started(&|_, p| p.first_frame = 479), (true, arrival));
-    let late = |ms: f64| {
-        started(&move |_, p| {
-            p.discontinuity = true;
-            p.arrival_time_ms = Some(arrival + ms);
-        })
-    };
-    let tolerance = capture_stream::GLITCH_TOLERANCE_MS as f64;
-    assert!(!late(tolerance).0);
-    assert!(late(tolerance + 0.1).0);
-    // A jump in time without the mark is a move of the PC clock and no loss.
-    assert!(!started(&move |_, p| p.arrival_time_ms = Some(arrival + 5000.0)).0);
+fn a_gap_told_in_time_is_exactly_its_samples_wherever_the_frames_end() {
+    let per_ms = f64::from(capture_stream::RATE_HZ) / 1000.0;
+    for rate_hz in [48_000, 44_100] {
+        let frame_ms = 1000.0 / f64::from(rate_hz);
+        for length in 400..550_u64 {
+            for gap in [25, 26, 27, 120, 1201_u64] {
+                let mut audio = SliceAudio::new(rate_hz);
+                let sound = |frames: u64| vec![0.5; frames as usize];
+                let mut blocks = audio.take(&packet(0, sound(length), rate_hz), 1, 0.0);
+                let mut next = packet(length, sound(480), rate_hz);
+                let late_ms = gap as f64 / per_ms;
+                next.arrival_time_ms = next.arrival_time_ms.map(|ms| ms + late_ms);
+                next.discontinuity = true;
+                blocks.extend(audio.take(&next, 1, 0.0));
+
+                let at = format!("{length} frames at {rate_hz}, a gap of {gap}");
+                let given: Vec<u64> = blocks.iter().map(|b| b.gap_samples).collect();
+                assert_eq!(given.iter().filter(|&&n| n > 0).count(), 1, "{at}");
+                assert_eq!(given.iter().sum::<u64>(), gap, "{at}");
+                // The place of the frames after the gap is off by less than an output sample.
+                let run = audio.run.as_ref().expect("a run");
+                let due = (length + 480) as f64 + late_ms / frame_ms;
+                let off = (run.next_frame as f64 - due).abs() * frame_ms * per_ms;
+                assert!(off < 1.0, "{at}: {off}");
+            }
+        }
+    }
 }
 
 #[test]

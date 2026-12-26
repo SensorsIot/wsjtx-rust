@@ -965,6 +965,7 @@ dependencies = [
 name = "wsjt-rust-shacklog"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "socket2",
  "windows-sys 0.61.2",
  "wsjt-rust-bandpicture",

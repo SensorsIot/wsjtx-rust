@@ -16,9 +16,9 @@ HELPER_ARG = "$HARNESS_PATH/core/tools/filter_run.py"
 PLACEHOLDER = "PLACEHOLDERWORD"
 MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
-WITH_FORM = {"sysml-documentation", "sysml-checkout-tests",
+WITH_FORM = {"sysml-documentation", "sysml-checkout-tests", "sysml-history-tests",
              "settings-tests", "settings-live", "bandpicture-simulator", "shacklog-simulator", "hamlib-simulator",
-             "hamlib-ic7300", "shack-simulator", "install-simulator", "source-model-traces"}
+             "hamlib-ic7300", "shack-simulator", "shack-ic7300", "install-simulator", "source-model-traces"}
 WITHOUT_FORM = {"sysml-equivalence", "product-knows-no-test", "product-ontology", "model-drawing"}
 REASON = "# No filter form:"
 
@@ -159,8 +159,8 @@ class Registry(unittest.TestCase):
 
     def test_a_form_that_drops_an_argument_of_its_run_fails(self):
         row = copy.deepcopy(self.row(self.rows, "sysml-checkout-tests"))
-        self.assertIn(' -p "test_tool_*.py"', row["filter"])
-        row["filter"] = row["filter"].replace(' -p "test_tool_*.py"', "")
+        self.assertIn(' -p "test_tool_on_checkout.py"', row["filter"])
+        row["filter"] = row["filter"].replace(' -p "test_tool_on_checkout.py"', "")
         self.assertNotEqual(step_findings(row), [])
 
     def test_a_form_that_names_another_test_file_fails(self):

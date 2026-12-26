@@ -117,8 +117,7 @@ impl CallsignTable {
         shown(entry.map(|(_, callsign)| callsign))
     }
 
-    /// HashedCallsignTable.
-    pub fn entries(&self) -> HashedCallsignTable {
+    pub fn hashed_callsign_table(&self) -> HashedCallsignTable {
         let entry = |hash_bits| {
             move |(hash_value, callsign): (&u32, &String)| HashedCallsign {
                 hash_bits,

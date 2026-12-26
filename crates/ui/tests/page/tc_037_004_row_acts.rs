@@ -144,6 +144,21 @@ fn the_other_button_offers_ignore_and_wanted_and_ignore_gives_the_ignore_command
     assert_eq!(body_text(&post, "ignore").as_deref(), Some("true"));
 }
 
+// Proves: TC-037-004-P
+// Factor: input=longPress
+#[test]
+fn a_long_press_by_touch_offers_both_choices_and_ignore_gives_the_ignore_command() {
+    let mut page = with_wanted(&["W1AW"], 7);
+    page.long_press(&row(1));
+    assert_eq!(offered(&mut page), ["Ignore K1ABC", "Wanted K1ABC"]);
+    page.assert_no_post();
+    page.click(&choice("ignore_command"));
+    let post = page.one_post();
+    assert_eq!(post.name, "ignore_command");
+    assert_eq!(body_text(&post, "ignore_entry").as_deref(), Some("K1ABC"));
+    assert_eq!(body_text(&post, "ignore").as_deref(), Some("true"));
+}
+
 /// The wanted list with these patterns, and its revision.
 fn wanted_values(patterns: &[&str], revision: i64) -> Vec<ShackValue> {
     let entries = patterns.iter().map(|pattern| WantedEntry {

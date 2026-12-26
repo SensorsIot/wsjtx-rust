@@ -834,7 +834,7 @@ fn a_finding_steps_up_until_the_alc_passes_its_limit() {
     let twin = shack.part.transmitter_twin();
     assert_eq!(twin.result, Some(LevelResult::AlcBeforeTarget));
     assert!(!twin.finding);
-    assert_eq!(twin.common_tx_level, -28);
+    assert_eq!(twin.common_audio_drive, -28);
     let ended = Got::Refused(TransmitterRefusal::FindingEnded);
     assert_eq!(shack.got().last(), Some(&ended));
     let saved = shack.world.borrow().saved.last().map(|s| s.changes.clone());
@@ -845,8 +845,8 @@ fn a_finding_steps_up_until_the_alc_passes_its_limit() {
     assert_eq!(
         saved,
         Some(vec![
-            SettingChange::KeptTxLevels(vec![band]),
-            SettingChange::KeptCommonTxLevel(-28)
+            SettingChange::KeptAudioDrives(vec![band]),
+            SettingChange::KeptCommonAudioDrive(-28)
         ])
     );
 }
@@ -867,7 +867,7 @@ fn a_tune_on_a_band_taken_up_without_a_kept_level_is_no_finding() {
     shack.run_ms(100);
     let twin = shack.part.transmitter_twin();
     assert!(!twin.finding);
-    assert_eq!(twin.tone_level, Some(twin.common_tx_level));
+    assert_eq!(twin.tone_level, Some(twin.common_audio_drive));
 }
 
 #[test]
@@ -886,7 +886,7 @@ fn a_halted_tone_interrupts_the_finding() {
     shack.part.halt_audio(A, HaltAudio);
     let twin = shack.part.transmitter_twin();
     assert_eq!(twin.result, Some(LevelResult::Interrupted));
-    assert_eq!(twin.common_tx_level, -10);
+    assert_eq!(twin.common_audio_drive, -10);
 }
 
 #[test]
@@ -1114,7 +1114,7 @@ fn an_unnamed_flexradio_is_named_and_linked_without_a_second_search() {
     });
     shack.part.shack_in_service_changed(true);
     shack.run_until("the link", |s| s.part.attached_letters() == [A]);
-    // The band taken up keeps its level too (KeptTxLevels); the radio is saved once.
+    // The band taken up keeps its level too (KeptAudioDrives); the radio is saved once.
     let radio = SettingChange::Radio(Some(flex_radio()));
     let saved: Vec<_> = shack
         .world

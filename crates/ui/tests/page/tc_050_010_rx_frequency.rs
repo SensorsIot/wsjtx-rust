@@ -7,6 +7,7 @@
 use crate::prelude::*;
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, HearingCondition, OtherStationHearing};
 use wsjt_rust_qso::{Message, StartRefusal, StartRefused};
+use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_ui::{
     rx_frequency_rows, ActAnswer, ActId, AnswerItem, LinksSeam, StationAct, StationLinksSeam,
     StationOwnersSeam, StationUI, StationUISeams,
@@ -43,10 +44,9 @@ fn decoded_item(message: DecodedMessage) -> SourcedItem {
     sourced(StationItem::DecodedMessage(Box::new(message)))
 }
 
-/// The RankedMessage of a marked message, its colour that of a call to the shack. Its
-/// DecodedMessage is that message: the same frequency, SNR, DT and marks, and like it without
-/// family and fields.
-fn its_ranked(message: &DecodedMessage) -> SourcedItem {
+/// The RankedMessage of a marked message, on this highlight and grey or not. Its DecodedMessage is
+/// that message: the same frequency, SNR, DT and marks, and like it without family and fields.
+fn ranked_as(message: &DecodedMessage, highlight: Option<&str>, grey: bool) -> SourcedItem {
     let mut ranked = ranked(
         message.message_number,
         &message.content,
@@ -62,8 +62,14 @@ fn its_ranked(message: &DecodedMessage) -> SourcedItem {
     same.family = None;
     same.fields = None;
     assert!(message.family.is_none() && message.fields.is_none());
-    ranked.highlight = Some(wsjt_rust_ranking::Highlight::MyCall);
+    ranked.highlight = highlight.map(Into::into);
+    ranked.grey = grey;
     sourced(StationItem::RankedMessage(Box::new(ranked)))
+}
+
+/// The RankedMessage of a marked message, on a highlight.
+fn its_ranked(message: &DecodedMessage) -> SourcedItem {
+    ranked_as(message, Some(BLACK_ON), false)
 }
 
 /// The page with these items given after its opening.
@@ -156,10 +162,8 @@ fn a_page_opened_later_begins_with_the_latest_rows_oldest_first() {
         Opening::new(shack_base(), in_qso_heard_by_two()).items(opening_after(limit + 1)),
     );
     assert_eq!(page.count(&rows("received")), limit as usize);
-    assert_eq!(
-        page.attr(&row(limit + 1), "data-highlight").as_deref(),
-        Some("my_call")
-    );
+    let marked_row = row(limit + 1);
+    assert_eq!(look(&mut page, &marked_row), Look::on(BLACK_ON, BLACK));
     let heard = a(&line("heard"));
     let text = page.shown_text(&heard);
     assert!(text.contains("Heard by 2"), "{text}");
@@ -207,8 +211,66 @@ fn a_row_without_a_ranked_message_has_no_colour_and_takes_no_double_click() {
         vec![decoded_item(marked(8, "HB9BLA DL1XYZ JO62", T0))],
     );
     assert_eq!(page.attr(&row(8), "data-highlight"), None);
+    let theme = theme_look(&mut page, &row(8));
+    assert_eq!(look(&mut page, &row(8)), theme);
     page.double_click(&row(8));
     page.assert_no_post();
+}
+
+/// Rx Frequency with three marked messages, numbered 7 to 9, the middle one with this RankedMessage;
+/// and the middle message.
+fn three_rows(highlight: Option<&str>, grey: bool) -> (Page, DecodedMessage) {
+    let messages: Vec<DecodedMessage> = (7..=9)
+        .map(|n| marked(n, &format!("HB9BLA K{n}AA FN42"), T0))
+        .collect();
+    let mut items = vec![ranked_as(&messages[1], highlight, grey)];
+    items.extend(messages.iter().cloned().map(decoded_item));
+    let page = with_items(station_base(A), shack_base(), items);
+    (page, messages[1].clone())
+}
+
+/// The messages of the received rows, top first.
+fn contents(page: &mut Page) -> Vec<String> {
+    page.texts(&format!("{} [data-column=\"message\"]", rows("received")))
+}
+
+/// The three rows stand as they came.
+#[track_caller]
+fn assert_three_rows(page: &mut Page) {
+    let expected = [7, 8, 9].map(|n| format!("HB9BLA K{n}AA FN42"));
+    assert_eq!(contents(page), expected, "the same rows in their place");
+}
+
+// Proves: TC-050-010-P
+// Factor: highlightShown=givenAgain
+#[test]
+fn a_ranked_message_given_again_puts_its_row_on_the_other_highlight() {
+    let (mut page, message) = three_rows(Some(BLACK_ON), false);
+    assert_eq!(look(&mut page, &row(8)), Look::on(BLACK_ON, BLACK));
+    page.item(A, ranked_as(&message, Some(WHITE_ON), false));
+    assert_three_rows(&mut page);
+    assert_eq!(look(&mut page, &row(8)), Look::on(WHITE_ON, WHITE));
+    // And without one it is on the ground of the theme again.
+    page.item(A, ranked_as(&message, None, false));
+    let theme = theme_look(&mut page, &row(8));
+    assert_eq!(look(&mut page, &row(8)), theme);
+}
+
+// Proves: TC-050-010-P
+// Factor: highlightShown=greyGivenAgain
+#[test]
+fn a_ranked_message_given_again_grey_gives_its_row_the_grey_text() {
+    let (mut page, message) = three_rows(None, false);
+    let theme = theme_look(&mut page, &row(8));
+    assert_eq!(look(&mut page, &row(8)), theme, "not grey before");
+    page.item(A, ranked_as(&message, None, true));
+    assert_three_rows(&mut page);
+    let grey = look(&mut page, &row(8));
+    assert_eq!(grey.ground, theme.ground, "the ground of the theme");
+    assert_eq!(grey.texts.len(), 1, "every text: {grey:?}");
+    assert_ne!(grey.texts, theme.texts, "the grey text");
+    page.item(A, ranked_as(&message, None, false));
+    assert_eq!(look(&mut page, &row(8)), theme, "given again not grey");
 }
 
 /// HB9BLA's own message on the air at 12:00:15.
@@ -268,6 +330,36 @@ fn after_erase_only_the_rows_that_come_after_show() {
     );
     assert_eq!(page.count(&rows("received")), 1);
     assert!(page.exists(&row(9)));
+}
+
+/// A received row and an own transmission, before and after a change of the station's band and, from
+/// the requirement, of its OperatingMode. In FT4 the UTC of a row may show its tenth (RowColumn).
+// Proves: TC-050-010-P
+// Factor: bandChanged=true
+#[test]
+fn a_change_of_the_band_or_of_the_operating_mode_leaves_the_rows() {
+    let mut items = a_call();
+    items.push(sent());
+    let mut page = with_items(station_base(A), shack_base(), items);
+    let every = a(&format!("{} [data-row]", part("rx_frequency")));
+    let shown = |page: &mut Page| -> Vec<String> {
+        let texts = page.texts(&every).into_iter();
+        texts
+            .map(|t| t.replace(":00.0\n", ":00\n").replace(":15.0\n", ":15\n"))
+            .collect()
+    };
+    let before = shown(&mut page);
+    assert_eq!(before.len(), 2);
+    let rows_stay = |page: &mut Page| {
+        page.settle();
+        assert_eq!(shown(page), before);
+        assert!(page.exists(&row(7)));
+        assert_eq!(page.count(&rows("sent")), 1);
+    };
+    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
+    rows_stay(&mut page);
+    page.station(A, vec![StationValue::OperatingMode(OperatingMode::Ft4)]);
+    rows_stay(&mut page);
 }
 
 // Proves: TC-050-010-P

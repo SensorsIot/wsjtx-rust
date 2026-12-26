@@ -24,7 +24,7 @@ use wsjt_rust_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, QSO};
 use wsjt_rust_radiocontroller::{HaltCause, SliceAudioValues};
 use wsjt_rust_ranking::{Ranking, RankingRefused, RankingSeams};
 use wsjt_rust_receive::{
-    APrioriContext, HashedCallsign, OperatingSystemDecoderPace, PeriodParity, Receive, ReceiveSeams,
+    APrioriContext, DecoderPaceSeam, HashedCallsign, PeriodParity, Receive, ReceiveSeams,
 };
 use wsjt_rust_settings::{
     Activity, OperatingMode, OperatingStrategy, SettingsAnswer, SettingsConnection,
@@ -42,7 +42,7 @@ use super::shared::{
     PAUSE, PROGRAM_VERSION,
 };
 use super::uis::{StationUiEnds, UiEnds};
-use super::StationFiller;
+use super::Filler;
 use crate::convert::Convert;
 use crate::operator_link::{Answered, UiChange};
 use crate::station::{letter_name, OwnStation, StationSeams, StationValue};
@@ -61,8 +61,9 @@ pub(super) struct StationStart {
     pub halts: u64,
     /// The thread of the station that had the letter before; the two never run together.
     pub before: Option<JoinHandle<()>>,
+    pub decoder_pace: Arc<dyn DecoderPaceSeam>,
     pub name_resolution: Arc<dyn NameResolutionSeam>,
-    pub fox_verification: StationFiller<dyn FoxVerificationSeam>,
+    pub fox_verification: Filler<dyn FoxVerificationSeam>,
 }
 
 /// The thread of the station, until the station or the program ends.
@@ -391,7 +392,7 @@ impl StationThread {
                 band_picture: Ends::of(&ctx),
                 waterfall: Ends::of(&ctx),
                 passed_time: Box::new(ctx.shared.clock.clone()),
-                decoder_pace: Arc::new(OperatingSystemDecoderPace),
+                decoder_pace: start.decoder_pace,
             },
             rx_offset_hz,
         );
@@ -1138,12 +1139,15 @@ impl StationThread {
             self.values_changed = false;
             self.shown_at = Instant::now();
             for value in self.values_told.changes(self.values()) {
+                // Another one hides the periods shown ('CL-057-03').
+                self.items_changed |= matches!(value, UiValue::Band(_) | UiValue::OperatingMode(_));
                 self.ui.value(value);
             }
             for value in self.slice_values_told.changes(self.slice_values()) {
                 self.ui.value(value);
             }
         }
+        // The items go with the values, so that no page opens with a new band and the old periods.
         let changes = self.ui_ends.shown.take();
         let items = std::mem::take(&mut self.items_changed)
             .then(|| self.ui.shown().1.into_iter().cloned().collect());

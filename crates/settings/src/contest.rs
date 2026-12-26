@@ -1,118 +1,90 @@
 //! WsjtRustSettings: the contests of a ContestFile and the keys the operator gives them.
 
 use crate::neighbours::Activity;
-use crate::strategy::{AutoKeys, OperatorAlertSound, RankingKeys};
+use crate::strategy::{
+    highlight_entry, shipped_highlights, AutoKeys, HighlightClass, HighlightEntry,
+    OperatorAlertSound, RankingKeys,
+};
 
-/// WsjtRustSettings::Contest.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Contest {
-    /// id.
     pub id: String,
-    /// adifContestId.
     pub adif_contest_id: Option<String>,
-    /// name.
     pub name: String,
-    /// contestSpecialActivity.
     pub contest_special_activity: Activity,
-    /// cqWords.
     pub cq_words: Vec<String>,
-    /// bands.
     pub bands: Vec<String>,
-    /// duplicateQSORule.
     pub duplicate_qso_rule: DuplicateQSORule,
-    /// pointsRule.
     pub points_rule: PointsRule,
-    /// multiplierRule.
     pub multiplier_rule: MultiplierRule,
-    /// countedModes.
     pub counted_modes: CountedModes,
-    /// automationText.
     pub automation_text: String,
-    /// notes.
     pub notes: Vec<String>,
-    /// rankingKeys.
     pub ranking_keys: RankingKeys,
-    /// autoKeys.
     pub auto_keys: AutoKeys,
-    /// operatorAlertSound.
     pub operator_alert_sound: Option<OperatorAlertSound>,
+    pub highlights: Vec<HighlightEntry>,
 }
 
-/// WsjtRustSettings::ContestKeys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ContestKeys {
-    /// rankingKeys.
     pub ranking_keys: RankingKeys,
-    /// autoKeys.
     pub auto_keys: AutoKeys,
-    /// operatorAlertSound.
     pub operator_alert_sound: Option<OperatorAlertSound>,
+    pub highlights: Vec<HighlightEntry>,
 }
 
-/// WsjtRustSettings::KeptContestKeys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct KeptContestKeys {
-    /// contestId.
     pub contest_id: String,
-    /// keys.
     pub keys: ContestKeys,
 }
 
-/// WsjtRustSettings::DuplicateQSORule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 pub enum DuplicateQSORule {
-    /// perBand.
     PerBand,
-    /// perBandClassMode.
     PerBandClassMode,
-    /// perCallsign.
     PerCallsign,
-    /// perBandGrid.
     PerBandGrid,
 }
 
-/// WsjtRustSettings::PointsRule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PointsRule {
-    /// onePlusPer3000Km.
     OnePlusPer3000Km,
-    /// onePlusPer500KmUp.
     OnePlusPer500KmUp,
-    /// fieldDayPoints.
     FieldDayPoints,
-    /// vhfJanuary.
     VhfJanuary,
-    /// vhfJuneSeptember.
     VhfJuneSeptember,
-    /// kilometres.
     Kilometres,
-    /// onePerCallsign.
     OnePerCallsign,
 }
 
-/// WsjtRustSettings::MultiplierRule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MultiplierRule {
-    /// noMultiplier.
     NoMultiplier,
-    /// fieldPerBand.
     FieldPerBand,
-    /// gridPerBand.
     GridPerBand,
 }
 
-/// WsjtRustSettings::CountedModes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CountedModes {
-    /// ft8FT4.
     Ft8Ft4,
-    /// digital.
     Digital,
-    /// digitalNoRTTY.
     DigitalNoRtty,
-    /// any.
     Any,
+}
+
+/// WsjtRustSettings::ContestTable::contestHighlights, also of a contest or its keys read without
+/// them: those of an operating strategy, with newMultiplier right after the classes of the shack's
+/// callsign.
+pub(crate) fn contest_highlights() -> Vec<HighlightEntry> {
+    let mut highlights = shipped_highlights();
+    highlights.insert(
+        2,
+        highlight_entry((HighlightClass::NewMultiplier, true, "#0066ff")),
+    );
+    highlights
 }
 
 /// WsjtRustSettings::ContestTable: the contests of the ContestFile the shack ships, in their
@@ -190,6 +162,7 @@ pub fn contest_table() -> Vec<Contest> {
             ranking_keys: ranking_keys.clone(),
             auto_keys,
             operator_alert_sound: None,
+            highlights: contest_highlights(),
         };
     let mut arrl_digi_bands = strings(&hf);
     arrl_digi_bands.push("6m".to_owned());
@@ -306,6 +279,7 @@ pub(crate) fn with_kept_keys(contest: &Contest, kept: &[KeptContestKeys]) -> Con
         contest.ranking_keys = k.keys.ranking_keys.clone();
         contest.auto_keys = k.keys.auto_keys;
         contest.operator_alert_sound = k.keys.operator_alert_sound;
+        contest.highlights = k.keys.highlights.clone();
     }
     contest
 }

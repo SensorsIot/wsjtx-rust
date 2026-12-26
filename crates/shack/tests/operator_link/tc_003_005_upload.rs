@@ -8,7 +8,8 @@ use wsjt_rust_shack::link_limits::{UPLOAD_BYTES_MAX, UPLOAD_CHUNK_BYTES};
 use wsjt_rust_shack::upload_limits::IDLE_SECONDS;
 use wsjt_rust_shack::UiAct;
 use wsjt_rust_shacklog::{
-    ADIFault, ADIFaultKind, ImportRefusalReason, ImportRefused, ImportResult, LogImport,
+    ADIFault, ADIFaultKind, CallsignLogCount, ImportRefusalReason, ImportRefused, ImportResult,
+    LogImport,
 };
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct};
 
@@ -68,7 +69,17 @@ fn imported(file: &[u8]) -> ActAnswer {
             fault(ADIFaultKind::InvalidValue, "band", Some("20m")),
             fault(ADIFaultKind::RepeatedField, "comment", None),
         ],
+        callsign_log_counts: vec![log_count("K1ABC", 2, 0), log_count("DL1ABC", 0, 1)],
     })))
+}
+
+/// What an import did to the shack log of one callsign.
+fn log_count(callsign: &str, added: usize, present: usize) -> CallsignLogCount {
+    CallsignLogCount {
+        callsign: callsign.into(),
+        added,
+        present,
+    }
 }
 
 /// A fault of the second record of a file.
@@ -113,6 +124,19 @@ fn assert_import_result(answer: &Answer) {
     assert_eq!(faults.len(), 2, "{faults:?}");
     assert_fault(faults[0].clone(), "band", Some("20m"));
     assert_fault(faults[1].clone(), "comment", None);
+    let Json::Array(counts) = json.at(&["callsign_log_counts"]).clone() else {
+        panic!("a list: {json:?}");
+    };
+    let counts = counts.into_iter().map(|mut count| {
+        ["callsign", "added", "present"].map(|member| count.at(&[member]).clone())
+    });
+    assert_eq!(
+        counts.collect::<Vec<_>>(),
+        [
+            [Json::text("K1ABC"), number(2), number(0)],
+            [Json::text("DL1ABC"), number(0), number(1)]
+        ]
+    );
     assert!(!json.members().contains_key("log_import"), "{json:?}");
 }
 
@@ -233,11 +257,11 @@ fn while_the_shack_log_takes_the_file_the_requests_wait() {
 }
 
 /// The shack log refuses the file: the last part is answered with its refusal.
+// Factor: refused=true
 // Proves: TC-003-005-N
 #[test]
 fn a_file_the_shack_log_refuses_is_answered_as_a_refusal() {
     for (reason, code) in [
-        (ImportRefusalReason::AutoOn, "autoOn"),
         (ImportRefusalReason::NotADIF, "notADIF"),
         (ImportRefusalReason::CutOff, "cutOff"),
     ] {
@@ -254,6 +278,7 @@ fn refused_as(reason: ImportRefusalReason) -> Answer {
     let refused = ImportRefused {
         log_import: LogImport { file: file.clone() },
         reason,
+        callsign_log_counts: Vec::new(),
     };
     link.uis
         .answer_next(ActAnswer::Item(Box::new(AnswerItem::ImportRefused(

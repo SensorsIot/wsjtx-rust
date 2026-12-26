@@ -312,23 +312,19 @@ impl Receive {
         }
     }
 
-    /// Receive::hashedCallsignsPort.packedText.
     pub fn packed_text(&mut self, packed_text: PackedText) {
         let own_callsign = self.seams.settings.callsign();
         self.decoder.learn_packed(&packed_text.text, &own_callsign);
     }
 
-    /// Receive::receiveReady.
     pub fn receive_ready(&self) -> bool {
         self.ready
     }
 
-    /// Receive::notReadyReason.
     pub fn not_ready_reason(&self) -> Option<ReceiveNotReady> {
         (!self.ready).then_some(ReceiveNotReady::NoSliceAudio)
     }
 
-    /// Receive::decoderRunInWork.
     pub fn decoder_run_in_work(&self) -> bool {
         self.in_work.is_some()
     }
@@ -343,12 +339,10 @@ impl Receive {
         self.seams.slice_audio.actual_dial_frequency_hz()
     }
 
-    /// Receive::receiveLevelDb.
     pub fn receive_level_db(&self) -> Option<i32> {
         self.level_shown().value_db()
     }
 
-    /// Receive::levelMark.
     pub fn level_mark(&self) -> Option<LevelMark> {
         self.level_shown().mark()
     }
@@ -367,7 +361,6 @@ impl Receive {
         self.free_slot_status.as_ref().filter(|_| self.ready)
     }
 
-    /// Receive::hashedCallsignTable.
     pub fn hashed_callsign_table(&self) -> HashedCallsignTable {
         self.decoder.hashed_callsigns()
     }

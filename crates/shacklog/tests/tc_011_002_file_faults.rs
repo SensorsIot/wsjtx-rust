@@ -283,8 +283,8 @@ fn values_at_the_limits_for_a_file_are_kept_as_they_read() {
     let longest_mode = "M".repeat(32);
     let longest_report = "5".repeat(16);
     let rows: Vec<(&str, &str)> = vec![
-        ("station_callsign", "A"),
-        ("station_callsign", &longest_call),
+        ("operator", "A"),
+        ("operator", &longest_call),
         ("operator", "hb9bla/p"),
         ("gridsquare", "JN"),
         ("gridsquare", "jn47"),
@@ -319,6 +319,14 @@ fn values_at_the_limits_for_a_file_are_kept_as_they_read() {
     ];
     for (name, value) in rows {
         assert_kept(name, value);
+    }
+    // The callsign that names the log: read in the log it names.
+    for value in ["A", &longest_call] {
+        let own = [("station_callsign", value)];
+        let file = file(&[record(1, &field(own[0].0, value))]);
+        let taken = taken_as(&value.to_uppercase(), file, 1);
+        assert_eq!(taken.records, [expected(1, &own)]);
+        assert_eq!(taken.faults, []);
     }
 }
 

@@ -244,13 +244,13 @@ fn another_frequency_chosen_is_set_at_the_radio_and_a_dial_turned_away_is_set_ba
 fn a_second_frequency_of_the_band_changes_nothing_kept_per_band() {
     let setup = with_frequencies(two_on_a_band()).with(|s| {
         s.kept_tx_powers = vec![power("20m", 50)];
-        s.kept_tx_levels = vec![level("20m", -17)];
+        s.kept_audio_drives = vec![level("20m", -17)];
     });
     let mut w = World::linked(setup);
     w.until("the output power of 20 m", 2 * FT8_PERIOD_MS, |w| {
         w.radio.state.borrow().output_power == 0.5
     });
-    let kept = |w: &World| (w.twin().tx_levels, w.twin().tx_powers);
+    let kept = |w: &World| (w.twin().audio_drives, w.twin().tx_powers);
     let (mark, before) = (w.mark(), kept(&w));
     assert!(before.0.contains(&level("20m", -17)), "{before:?}");
     assert!(before.1.contains(&power("20m", 50)), "{before:?}");
