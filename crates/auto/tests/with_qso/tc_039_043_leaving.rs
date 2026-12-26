@@ -345,31 +345,6 @@ fn a_qso_that_sends_no_more_at_the_start_is_halted_at_the_first_list() {
     assert_eq!(b.asked(), [called(OTHER)]);
 }
 
-// Factor: origin=goesOnAtSelectionChange
-// Proves: TC-039-043-P
-#[test]
-fn a_started_qso_that_goes_on_at_a_change_is_counted_anew() {
-    let mut b = Bench::new(keys());
-    called_him(&mut b);
-    nothing_for(&mut b, 1, &[to_me("-12")]);
-    nothing_for(&mut b, 2, &[]);
-    b.select_contest(Some(contest(CONTEST, keys())));
-    assert_eq!(b.asked(), []);
-    nothing_for(&mut b, 2, &[]);
-    b.round(vec![]);
-    assert_eq!(b.asked(), [Asked::Halt]);
-    // Until logged, his newest message before the change counts.
-    let mut b = Bench::new(until_logged());
-    called_him(&mut b);
-    let answered_at = b.round(vec![to_me("-12")]);
-    nothing_for(&mut b, 2, &[]);
-    b.select_contest(Some(contest(CONTEST, until_logged())));
-    nothing_for(&mut b, 1, &[]);
-    let left_at = b.round(vec![]);
-    assert_eq!(left_at - answered_at, 2 * MINUTES);
-    assert_eq!(b.asked(), [Asked::Halt]);
-}
-
 // Factor: origin=calledAgainAfterLeaving
 // Proves: TC-039-043-P
 #[test]
@@ -669,21 +644,6 @@ fn a_qso_in_progress_at_autos_start_is_not_left_for_a_caller() {
     assert_eq!(b.auto.left(), None);
 }
 
-// Factor: caller=callerInList, origin=goesOnAtSelectionChange; from the requirement
-// Proves: TC-039-043-N
-#[test]
-fn a_qso_going_on_across_a_change_of_the_selection_is_not_left_for_a_caller() {
-    let mut b = Bench::new(keys());
-    called_him(&mut b);
-    // Started (QSO::started): an own transmission and his answer are in the dialogue.
-    nothing_for(&mut b, 1, &[to_me("-12")]);
-    b.select_contest(Some(contest(CONTEST, keys())));
-    assert_eq!(b.asked(), [], "a started QSO goes on");
-    nothing_for(&mut b, 2, &[caller(OTHER)]);
-    assert_eq!(b.other().as_deref(), Some(HIS));
-    assert_eq!(b.auto.left(), None);
-}
-
 // Factor: caller=callerWhileContextReason
 // Proves: TC-039-043-N
 #[test]
@@ -780,17 +740,6 @@ fn after_a_start_of_auto_he_can_be_called_again() {
     let mut b = Bench::new(keys());
     left_alone(&mut b);
     b.off_and_on();
-    b.list(vec![cq(HIS)]);
-    assert_eq!(b.asked(), [called(HIS)]);
-}
-
-// Factor: retry=clearedBySelectionChange
-// Proves: TC-039-043-P
-#[test]
-fn after_a_change_of_the_selection_he_can_be_called_again() {
-    let mut b = Bench::new(keys());
-    left_alone(&mut b);
-    b.select_contest(Some(contest(CONTEST, keys())));
     b.list(vec![cq(HIS)]);
     assert_eq!(b.asked(), [called(HIS)]);
 }

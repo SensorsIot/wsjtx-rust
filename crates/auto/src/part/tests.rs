@@ -32,7 +32,6 @@ const CALL_HZ: f64 = 1500.0;
 struct World {
     given: Vec<String>,
     active: bool,
-    started: bool,
     other: Option<String>,
     message: Option<String>,
     busy: Option<String>,
@@ -76,9 +75,6 @@ impl QsoSeam for Fake {
     }
     fn qso_active(&self) -> bool {
         self.0.borrow().active
-    }
-    fn started(&self) -> bool {
-        self.0.borrow().started
     }
     fn other_callsign(&self) -> Option<String> {
         self.0.borrow().other.clone()
@@ -173,7 +169,6 @@ impl StationSeam for Fake {
 impl World {
     fn end(&mut self) {
         self.active = false;
-        self.started = false;
         self.other = None;
         self.message = None;
         self.busy = None;
@@ -215,7 +210,6 @@ impl Bench {
         let mut start = World {
             given: Vec::new(),
             active: false,
-            started: false,
             other: None,
             message: None,
             busy: None,
@@ -619,27 +613,23 @@ fn a_qso_found_while_receive_is_not_ready_is_halted_at_once() {
     assert_eq!(bench.auto.wait_reason(), Some(WaitReason::NoReceive));
 }
 
+/// A SelectContest judged while Auto was off can be kept once Auto is on.
 #[test]
-fn the_end_of_the_contest_restarts_the_counts_of_a_started_qso() {
+fn a_contest_kept_after_the_switching_on_gives_its_keys_and_starts_nothing_anew() {
     let mut contest = contest_table().remove(0);
     contest.auto_keys.leave_mode = LeaveMode::Calls;
-    contest.auto_keys.leave_calls = Some(4);
-    let mut bench = Bench::with(|_| {}, |world| world.contest = Some(contest));
+    contest.auto_keys.leave_calls = Some(2);
+    let mut bench = Bench::new(|s| s.auto_keys.leave_calls = Some(9));
     bench.list(0, vec![ranked(cq("K1ABC", 0, 800.0), 0)]);
     bench.transmit(1);
     bench.list(2, Vec::new());
     bench.given();
-    {
-        let mut world = bench.world.borrow_mut();
-        world.contest = None;
-        world.started = true;
-    }
+    bench.world.borrow_mut().contest = Some(contest);
     bench
         .auto
         .settings_changed(SettingsAttribute::SelectedContest);
     assert!(bench.given().is_empty());
-    assert_eq!(bench.auto.leave_count(), None);
     bench.transmit(3);
-    let remaining = bench.auto.leave_count().map(|count| count.remaining);
-    assert_eq!(remaining, Some(4));
+    bench.list(4, Vec::new());
+    assert_eq!(bench.given(), ["halt"], "the second unanswered call");
 }

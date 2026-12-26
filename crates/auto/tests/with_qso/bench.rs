@@ -155,9 +155,8 @@ pub fn contest(id: &str, auto_keys: AutoKeys) -> Contest {
     contest
 }
 
-/// Two contests without a special activity.
+/// A contest without a special activity.
 pub const CONTEST: &str = "ft8_activity";
-pub const OTHER_CONTEST: &str = "iaru_50_mgm";
 
 /// What the settings, the station and the band picture give Auto. What the QSO reads too stands in
 /// the values of its Bench: the OperatingMode, the activity, the QSO exchange, the own parity, the
@@ -220,9 +219,6 @@ impl QsoSeam for Around {
     }
     fn qso_active(&self) -> bool {
         self.of_qso(|q| q.a_priori_context().qso_active)
-    }
-    fn started(&self) -> bool {
-        self.of_qso(|q| q.started())
     }
     fn other_callsign(&self) -> Option<String> {
         self.of_qso(|q| q.a_priori_context().other_callsign)
@@ -562,16 +558,9 @@ impl Bench {
         self.hand_on();
     }
 
-    pub fn select_contest(&mut self, contest: Option<Contest>) {
-        self.settings(SettingsAttribute::SelectedContest, |v| v.contest = contest);
-    }
-
-    /// The strategy selected is given with these keys.
+    /// The strategy selected has these keys from now on; Auto is told nothing.
     pub fn change_keys(&mut self, auto_keys: AutoKeys) {
         self.values.borrow_mut().strategy.auto_keys = auto_keys;
-        self.auto
-            .station_changed(StationAttribute::SelectedStrategy);
-        self.hand_on();
     }
 
     pub fn set_activity(&mut self, activity: Activity) {
