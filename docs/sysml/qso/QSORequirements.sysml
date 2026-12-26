@@ -1504,6 +1504,50 @@ package WsjtRustQSORequirements {
         objective { verify 'CL-111-10'; }
     }
 
+    verification <'TC-010-028'>
+    'What the QSO and the manual selector say reaches the StationUI'
+    {
+        subject station : WsjtRustShack::OwnStation;
+        @CaseLevel { level = 2; }
+        enum def ToldToStationUI {
+            enum otherStationAndCount {
+                doc /* otherCallsign, busyWith, repetitionCount and repetitionLimitReached come to
+                       the controls as they change; before the QSO and after it the first three are
+                       absent and repetitionLimitReached is false. */
+            }
+            enum houndLimitAndHeldCQ {
+                doc /* In a Hound's QSO houndLimitReached becomes true at the limit, and false when
+                       the QSO has ended. A CQ held in that QSO shows in the controls as
+                       waitingStart; refused when it is given on, it shows as heldStartRefused until
+                       the operator's next choice. */
+            }
+            enum startRefusedAtOnce {
+                doc /* The operator's StationChosen in Band Activity and his StartCQ in the controls
+                       each begin nothing: one StartRefused with its reason answers each, at the
+                       place it came from alone. The next start that begins gets none. */
+            }
+        }
+        in told : ToldToStationUI default ToldToStationUI::otherStationAndCount {
+            ref :> station.ui.controls.haltQSOPort.otherCallsign;
+            ref :> station.ui.controls.haltQSOPort.busyWith;
+            ref :> station.ui.controls.haltQSOPort.repetitionCount;
+            ref :> station.ui.controls.haltQSOPort.repetitionLimitReached;
+            ref :> station.ui.controls.haltQSOPort.houndLimitReached;
+            ref :> station.ui.controls.manualCQPort.startCQ;
+            ref :> station.ui.controls.manualCQPort.startRefused;
+            ref :> station.ui.controls.manualCQPort.waitingStart;
+            ref :> station.ui.controls.manualCQPort.heldStartRefused;
+            ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
+            ref :> station.ui.bandActivity.manualChoicePort.startRefused; }
+        objective {
+            verify 'CL-039-06' { subject :>> qso = station.qso; }
+            verify 'CL-010-28' { subject :>> qso = station.qso; }
+            verify 'CL-111-10' { subject :>> qso = station.qso; }
+            verify WsjtRustManualSelectorRequirements::'CL-010-29' {
+                subject :>> manualSelector = station.manualSelector; }
+        }
+    }
+
     requirement <'CL-024-07'> 'A Fox\'s code checked' {
         subject qso : WsjtRustQSO::QSO;
         doc /* While activityInForce is hound, the QSO MUST ask the Fox verifier for each Fox's
