@@ -6,9 +6,11 @@ use crate::prelude::*;
 use crate::tc_010_023_radio::{give_radio_list, ic705};
 use crate::tc_010_027_new_settings as new_settings;
 use crate::tc_039_021_shack_settings::{
-    first_dial, new_wanted, not_signed_counts, not_signed_lines, not_signed_place, not_signed_qso,
-    opened, refusal, save, section, setting, shack_with, wanted, working_frequencies,
+    asks_before_leaving, first_dial, new_wanted, not_signed_counts, not_signed_lines,
+    not_signed_place, not_signed_qso, opened, refusal, save, section, setting, shack_with, type_in,
+    wanted, working_frequencies,
 };
+use crate::tc_073_001_request::{fail_held, given, hold, station_settings, tx_power};
 use crate::tc_097_020_editor as editor;
 use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
 use wsjt_rust_settings::{
@@ -62,7 +64,7 @@ fn callsign_typed() -> Page {
 }
 
 /// The tabs asked for that wait for the answer to a change.
-fn waiting(page: &mut Page) -> Vec<String> {
+pub fn waiting(page: &mut Page) -> Vec<String> {
     match page.eval(&format!(
         "__wsjtRust.all({}).map(e => e.dataset.choice)",
         quoted(&format!(
@@ -469,6 +471,126 @@ fn a_tab_opens_only_when_every_change_has_its_answer() {
     assert_eq!(tab_shown(&mut page), "shack", "the first is not answered");
     release(&mut page);
     assert_eq!(tab_shown(&mut page), "radio");
+}
+
+/// The callsign given with Enter and held, corrected before its answer, and the tab radio asked for.
+#[track_caller]
+fn corrected_and_tab_asked_for(page: &mut Page) {
+    for callsign in [TYPED, "HB9ABC"] {
+        type_in(page, &setting("callsign"), callsign);
+    }
+    page.click(&tab("radio"));
+    given(page, 1);
+    assert_eq!(tab_shown(page), "shack");
+    assert_eq!(waiting(page), ["radio"]);
+}
+
+// Proves: TC-039-021-P
+// Factor: course=openedWhenAnswered; a further change of the field waits, from the requirement
+#[test]
+fn a_tab_opens_only_once_the_change_that_waited_is_answered_too() {
+    let mut page = opened("shack", shack_base());
+    hold(&mut page, "save_shack");
+    hold(&mut page, "save_shack");
+    corrected_and_tab_asked_for(&mut page);
+    release(&mut page);
+    given(&mut page, 2);
+    assert_eq!(tab_shown(&mut page), "shack", "the second is not answered");
+    assert_eq!(waiting(&mut page), ["radio"]);
+    release(&mut page);
+    assert_eq!(tab_shown(&mut page), "radio");
+    given(&mut page, 2);
+}
+
+/// The outcome of the first does not show ('CL-073-01').
+// Proves: TC-039-021-P
+// Factor: change=refused, course=openedWhenAnswered; a refusal and a missing answer that do not show, from the requirement
+#[test]
+fn an_outcome_that_does_not_show_holds_back_no_tab() {
+    for is_refused in [true, false] {
+        let mut page = opened("shack", shack_base());
+        let refusal = refused(SettingsRefusal::InvalidSettings, Some("callsign"));
+        hold_with(&mut page, "save_shack", &refusal);
+        corrected_and_tab_asked_for(&mut page);
+        if is_refused {
+            release(&mut page);
+        } else {
+            fail_held(&mut page);
+        }
+        given(&mut page, 2);
+        assert_eq!(tab_shown(&mut page), "radio", "refused: {is_refused}");
+        assert_eq!(result(&mut page), "", "refused: {is_refused}");
+    }
+}
+
+// Proves: TC-039-021-N
+// Factor: change=refused, course=keptByRefusal; the change that waited is refused, from the requirement
+#[test]
+fn a_change_refused_after_it_has_waited_keeps_the_tab() {
+    let mut page = opened("shack", shack_base());
+    hold(&mut page, "save_shack");
+    let answer = refused(SettingsRefusal::InvalidSettings, Some("callsign"));
+    answer_with(&mut page, "save_shack", &answer);
+    corrected_and_tab_asked_for(&mut page);
+    release(&mut page);
+    given(&mut page, 2);
+    assert_eq!(tab_shown(&mut page), "shack");
+    assert_eq!(page.shown_text(&refusal("callsign")), reason_of(&answer));
+    page.click(&tab("radio"));
+    assert_eq!(tab_shown(&mut page), "radio", "the next click");
+    given(&mut page, 2);
+}
+
+/// A change given and not answered yet brings no question; one that waits does, typed or chosen.
+// Proves: TC-039-021-P
+// Factor: change=typedNotGiven; a change that waits, from the requirement
+#[test]
+fn a_change_that_waits_brings_the_question_before_leaving_until_it_is_given() {
+    let typed: Change = |page| type_in(page, &setting("callsign"), TYPED);
+    let typed_again: Change = |page| type_in(page, &setting("callsign"), "HB9ABC");
+    let chosen: Change = |page| page.choose(&setting("shack_continent"), "na");
+    let chosen_again: Change = |page| page.choose(&setting("shack_continent"), "sa");
+    for (first, second) in [(typed, typed_again), (chosen, chosen_again)] {
+        let mut page = opened("shack", shack_base());
+        hold(&mut page, "save_shack");
+        first(&mut page);
+        given(&mut page, 1);
+        assert!(!asks_before_leaving(&mut page), "given, not answered");
+        second(&mut page);
+        assert!(asks_before_leaving(&mut page), "it waits");
+        release(&mut page);
+        given(&mut page, 2);
+        assert!(!asks_before_leaving(&mut page), "given");
+    }
+}
+
+/// One in Settings and one in a station's Settings ('CL-010-40').
+// Proves: TC-039-021-N
+// Factor: change=typedNotGiven; the question for new settings while a change waits, from the requirement
+#[test]
+fn the_question_for_new_settings_drops_a_change_that_waits() {
+    let in_settings = || (opened("shack", shack_base()), setting("callsign"));
+    let in_a_stations = || (station_settings(), tx_power());
+    type Place<'a> = &'a dyn Fn() -> (Page, String);
+    let places: [(&str, Place); 2] = [
+        ("save_shack", &in_settings),
+        ("set_log_fields", &in_a_stations),
+    ];
+    for (name, place) in places {
+        let (mut page, field) = place();
+        hold(&mut page, name);
+        for text in ["50", "25"] {
+            type_in(&mut page, &field, text);
+        }
+        given(&mut page, 1);
+        new_settings::ask_on_the_open_socket(&mut page);
+        assert!(!asks_before_leaving(&mut page), "{name}: dropped");
+        release(&mut page);
+        given(&mut page, 1);
+        new_settings::create(&mut page);
+        let posts = given(&mut page, 2);
+        assert_eq!(posts[1].name, "create_settings", "{name}");
+    }
 }
 
 /// Does one change in the page of a tab.

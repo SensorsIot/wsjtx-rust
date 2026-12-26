@@ -3,6 +3,7 @@
 
 use crate::prelude::*;
 use crate::spectrum::*;
+use crate::tc_073_001_request::hold;
 use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, SetTxOffset};
 use wsjt_rust_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
 use wsjt_rust_receive::SetRxOffset;
@@ -248,6 +249,132 @@ fn the_buttons_the_arrow_keys_and_the_wheel_step_by_step_hz() {
             tx(1500.0 - step),
             rx(1500.0 + step),
         ]
+    );
+}
+
+/// The offset 900 typed in this field is given and waits for its answer, and 950 typed after it
+/// waits. Before the answers are released, this act is done.
+#[track_caller]
+fn act_while_typed_waits(name: &str, act: impl FnOnce(&mut Page)) -> Page {
+    let mut page = open(with_station(
+        with_station(
+            base_with(StationValue::RxOffset(1200)),
+            StationValue::TxOffset(1500.0),
+        ),
+        free_slots(&[(800, 1000)]),
+    ));
+    let field = a(&control(&format!("{name}_offset")));
+    hold(&mut page, &format!("set_{name}_offset"));
+    for typed in ["900", "950"] {
+        page.fill(&field, typed);
+        page.key(Key::Enter, 0);
+    }
+    let set = if name == "tx" { tx } else { rx };
+    assert_eq!(acts(&mut page), vec![set(900.0)], "950 waits");
+    act(&mut page);
+    page
+}
+
+/// The act was given at once, before the answer to the typed offset; the offset that waited is never
+/// given, neither at the answer nor at the owner's value nor later.
+#[track_caller]
+fn assert_waiting_offset_dropped(page: &mut Page, all: &[StationAct]) {
+    assert_eq!(acts(page), all, "given at once");
+    release(page);
+    page.station(
+        A,
+        vec![StationValue::RxOffset(900), StationValue::TxOffset(900.0)],
+    );
+    page.advance_with_heartbeats(60_000);
+    assert_eq!(acts(page), all, "950 is never given");
+}
+
+/// By a button, an arrow key and the wheel.
+// Proves: TC-010-008-P
+// Factor: input=steppedWhileTypedWaits
+#[test]
+fn a_step_while_a_typed_offset_waits_is_given_at_once_and_drops_it() {
+    let step = page_constant("RX_TX_STRIP", "STEP_HZ");
+    let field = a(&control("tx_offset"));
+    type Step<'a> = Box<dyn Fn(&mut Page) + 'a>;
+    let steps: [Step; 3] = [
+        Box::new(|page| page.click(&a(&control("tx_plus")))),
+        Box::new(|page| page.key(Key::ArrowUp, 0)),
+        Box::new(|page| page.wheel(&field, -100.0, 0)),
+    ];
+    for by in steps {
+        let mut page = act_while_typed_waits("tx", by);
+        assert_waiting_offset_dropped(&mut page, &[tx(900.0), tx(1500.0 + step)]);
+    }
+}
+
+/// Its SetTxOffset is that of the slot's low end.
+// Proves: TC-010-008-P
+// Factor: input=slotClicked; while a typed Tx offset waits, from the requirement
+#[test]
+fn a_click_on_a_bar_while_a_typed_offset_waits_is_given_at_once_and_drops_it() {
+    let mut page = act_while_typed_waits("tx", |page| {
+        let bar = middle(page, (800, 1000));
+        click(page, bar);
+    });
+    assert_waiting_offset_dropped(&mut page, &[tx(900.0), tx(800.0)]);
+}
+
+/// Free, Tx=Rx and a Shift-click set the Tx offset, Rx=Tx and a click the Rx offset.
+// Proves: TC-010-008-P
+// Factor: input=freePressed; while a typed Tx offset waits, from the requirement
+// Factor: input=txEqualsRx; while a typed Tx offset waits, from the requirement
+// Factor: input=shiftClick; while a typed Tx offset waits, from the requirement
+// Factor: input=rxEqualsTx; while a typed Rx offset waits, from the requirement
+// Factor: input=click; while a typed Rx offset waits, from the requirement
+#[test]
+fn every_act_that_sets_the_offset_drops_the_typed_one_that_waits() {
+    type Act = fn(&mut Page) -> StationAct;
+    let acts: [(&str, Act); 5] = [
+        ("tx", |page| {
+            page.click(&a(&act("move_to_free_slot")));
+            StationAct::MoveToFreeSlot(MoveToFreeSlot)
+        }),
+        ("tx", |page| {
+            page.click(&a(&control("tx_equals_rx")));
+            tx(1200.0)
+        }),
+        ("tx", |page| {
+            let (x, y, hz) = spot(page, 0.7);
+            page.click_at(x, y, "left", SHIFT);
+            tx(hz)
+        }),
+        ("rx", |page| {
+            page.click(&a(&control("rx_equals_tx")));
+            rx(1500.0)
+        }),
+        ("rx", |page| {
+            let (x, y, hz) = spot(page, 0.7);
+            page.click_at(x, y, "left", 0);
+            rx(hz)
+        }),
+    ];
+    for (name, done) in acts {
+        let mut wanted = None;
+        let mut page = act_while_typed_waits(name, |page| wanted = Some(done(page)));
+        let typed = if name == "tx" { tx(900.0) } else { rx(900.0) };
+        let all = [typed, wanted.expect("the act is done")];
+        assert_waiting_offset_dropped(&mut page, &all);
+    }
+}
+
+/// A step of the Rx offset sets another value: the typed Tx offset still waits and is given.
+// Proves: TC-010-008-E
+// Factor: input=stepped; the other offset while a typed one waits, from the requirement
+#[test]
+fn a_step_of_the_other_offset_leaves_the_typed_one_that_waits() {
+    let step = page_constant("RX_TX_STRIP", "STEP_HZ");
+    let mut page = act_while_typed_waits("tx", |page| page.click(&a(&control("rx_plus"))));
+    assert_eq!(acts(&mut page), vec![tx(900.0), rx(1200.0 + step)]);
+    release(&mut page);
+    assert_eq!(
+        acts(&mut page),
+        vec![tx(900.0), rx(1200.0 + step), tx(950.0)]
     );
 }
 
