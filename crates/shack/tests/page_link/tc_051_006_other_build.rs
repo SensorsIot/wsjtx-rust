@@ -768,6 +768,25 @@ fn a_text_for_the_ignore_list_holds_the_reload_until_its_box_is_emptied() {
     }
 }
 
+/// Blanks are no text: they take the place of a text that held the load, and the page loads. A box of
+/// Settings, and that of the ignore list.
+// Proves: TC-051-006-E
+// Factor: build=other, hold=newMemberTyped; the box holds only blanks, from the requirement
+#[test]
+fn a_box_for_a_new_member_that_holds_only_blanks_holds_no_reload() {
+    const BLANKS: &str = "   ";
+    let (section, label) = BOXES[0];
+    waits_for_the_act(
+        |page| type_new_member(page, section, label),
+        |page| type_in(page, &box_of(label), BLANKS),
+    );
+    let window = WINDOWS[0];
+    waits_for_the_act(
+        |page| type_new_ignored(page, window),
+        |page| type_in(page, &ignore_box(window), BLANKS),
+    );
+}
+
 // Proves: TC-051-006-E
 // Factor: build=other, hold=newMemberTyped; the ignore list is closed over the text, from the requirement
 #[test]

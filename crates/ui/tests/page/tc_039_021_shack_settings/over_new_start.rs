@@ -315,6 +315,62 @@ fn a_level_or_a_power_that_waits_is_dropped_when_the_server_stops() {
     }
 }
 
+/// Settings is closed over a text that waits, so the text has no field to go back into: a value and a
+/// member of a list. The owner has taken the earlier change, whether or not its answer comes, and
+/// what becomes of it does not show in place of the reason.
+// Proves: TC-039-021-N
+// Factor: change=waitingOverNewStart; Settings is closed while a text waits, from the requirement
+#[test]
+fn a_text_that_waits_is_dropped_when_settings_was_closed_before_the_server_stops() {
+    let callsign = |text: &str| ShackValue::Callsign(text.into());
+    let log = |text: &str| ShackValue::UdpTargets(vec![log_at(text)]);
+    let result = shack_at(&line("result"));
+    for (section, field, [before, taken, waits], value) in [
+        (
+            "shack",
+            setting("callsign"),
+            ["HB9BLA", "HB9XYZ", "HB9ABC"],
+            &callsign as &dyn Fn(&str) -> ShackValue,
+        ),
+        (
+            "files",
+            setting("udp_targets[1].address"),
+            ["127.0.0.1", "127.0.0.2", "127.0.0.3"],
+            &log,
+        ),
+    ] {
+        for (end, ends) in ENDS {
+            let mut page = opened(section, shack_with(vec![value(before)]));
+            hold(&mut page, "save_shack");
+            type_in(&mut page, &field, taken);
+            type_in(&mut page, &field, waits);
+            page.click(&format!("{} {}", drawer(), control("close")));
+            page.settle();
+            assert!(!page.visible(&drawer()), "{field}, {end}: closed");
+            given(&mut page, 1);
+            assert!(asks_before_leaving(&mut page), "{field}, {end}: it waits");
+
+            stops(&mut page);
+            assert_server_stops(&mut page, &result);
+            assert!(!asks_before_leaving(&mut page), "{field}, {end}: dropped");
+            ends(&mut page);
+            assert_server_stops(&mut page, &result);
+
+            loses_the_socket(&mut page);
+            new_socket_with(&mut page, shack_with(vec![value(taken)]));
+            page.advance_with_heartbeats(60_000);
+            given(&mut page, 1);
+            assert_server_stops(&mut page, &result);
+
+            open_tab(&mut page, section);
+            assert_text(&mut page, &field, taken);
+            finish(&mut page, &field);
+            given(&mut page, 1);
+            assert!(!asks_before_leaving(&mut page), "{field}, {end}: no text");
+        }
+    }
+}
+
 /// The slice count stands on the bar and the place of a StationUI at its tab: neither in Settings, so
 /// the reason shows in the result line ('CL-010-16').
 // Proves: TC-039-021-N
