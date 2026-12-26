@@ -1119,13 +1119,13 @@ package WsjtRustSettings {
                the present form with, in the file of shackSettings, kept_tx_levels in the place of
                kept_audio_drives and kept_common_tx_level in the place of kept_common_audio_drive,
                each value with the same form and range. Form 2 is form 3 with the member
-               lotw_station_location, one text or none, in place of lotw_station_locations. Form 1
-               is form 2 without the form number. A file of an earlier form is read as 'CL-005-21'
-               says; its lotw_station_location that is not empty is the name of the
-               LoTWStationLocation of the callsign the file keeps, and is passed over while that
-               callsign is empty.
-               A member the rules of a file's form do not name, as a former name of a drive in form
-               4, a present one in forms 1 to 3, lotw_station_location in forms 3 and 4 and
+               lotw_station_location, one text or none, in place of lotw_station_locations in the
+               file of shackSettings. Form 1 is form 2 without the form number. A file of an earlier
+               form is read as 'CL-005-21' says; the lotw_station_location of a file of form 1 or 2
+               that is not empty is the name of the LoTWStationLocation of the callsign the file
+               keeps, and is passed over while that callsign is empty.
+               A member the rules of a file's form do not name, as a former name of an audio drive
+               in form 4, a present one in forms 1 to 3, lotw_station_location in forms 3 and 4 and
                lotw_station_locations in forms 1 and 2, is passed over, whatever its value, in every
                object of every JSON file of the settings, and is gone from the file once that file
                is next written.

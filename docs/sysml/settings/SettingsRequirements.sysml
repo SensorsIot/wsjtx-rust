@@ -443,7 +443,7 @@ package WsjtRustSettingsRequirements {
             what = "a file that is owed a copy but is not there at its first change gets none, and "
                 + "the change is kept";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-014'> 'Kept settings of another version read and changed' {
