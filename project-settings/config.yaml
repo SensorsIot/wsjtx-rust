@@ -1,4 +1,4 @@
-# The project's settings of the harness.
+# The ProductSpecificHarness: its settings.
 project: wsjtx-rust
 packs: [python, rust, rust-supply-chain]
 main: main
@@ -15,16 +15,19 @@ machines:
   HB9BLA: {}
   RadioPC: {}
 outside_names: [Log4OM, WireGuard, SmartSDR, FlexLib]
-reservations: [simulator, IC-7300, live-service]
-# The identity of each simulator, for the reuse of a TestRun on it.
-simulators: {simulator: {identity: python project-settings/tools/simulator_identity.py}}
+reservations: [simulator, serial-pair, IC-7300, live-service]
+# The identity of each simulator, for the reuse of a TestRun on it. `serial-pair`: the one com0com pair of a PC,
+# which the tests of the serial line hold beside a place of the simulator.
+simulators:
+  simulator: &simulator {identity: python project-settings/tools/simulator_identity.py}
+  serial-pair: *simulator
 # What says whether a RealDevice is there; the factory asks it by itself.
 real_devices: {IC-7300: {there: python project-settings/tools/ic7300_radio.py --there}}
 # How each simulator a suite needs is reached and what counts as its answer, checked before the
 # suite's tests (project-settings/tools/simulator_ready.py).
 simulator_answers:
   # The PSK Reporter simulator of the band simulator, which project-settings/tools/pskr_simulator.py
-  # starts and checks, MQTT without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
+  # starts and checks on this port or, on another place of the simulator, on the next ones, MQTT without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
   pskreporter: {tcp: 127.0.0.1:1883, send: "101100044d5154540402003c00057265616479", expect: "2002"}
 # The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py,
 # band_simulator.py and pskr_simulator.py). `machine:NAME` is a value of the PC
@@ -33,7 +36,7 @@ simulator_runs:
   ic7300:
     folder: ../IC-7300 simulator
     python: ../IC-7300 simulator/.venv/Scripts/python.exe
-    # The two ends of a com0com pair: the simulator's, and the one the product's tests open.
+    # The two ends of a com0com pair, for `ic7300_simulator.py --pair` alone: the simulator's, and the one the tests open.
     port: machine:serial-pair-simulator
     tests_port: machine:serial-pair-product
     # Never an end of the pair: the real IC-7300's port.
@@ -52,7 +55,7 @@ radio_runs:
     baud: 9600
     # A live run writes below the folder of its ProductChangeRequest in it.
     live_folder: machine:scratch/live
-# The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
+# The parts of the product and of its SysmlModel.
 parts:
   shack: [docs/sysml/shack/, crates/shack/]
   shacktime: [docs/sysml/shacktime/, crates/shacktime/]
@@ -216,7 +219,7 @@ factory:
     installation:
       - project-settings/tools/install.py
       - project-settings/tools/installer/
-# What the project adds to the access of the roles.
+# What this product adds to the access of the roles.
 roles:
   definer: &model
     commands:

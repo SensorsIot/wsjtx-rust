@@ -1,6 +1,6 @@
-# The tests of the project's settings (project-settings/tests/): the filter forms of the registry, the
+# The tests of the ProductSpecificHarness (project-settings/tests/): the filter forms of the registry, the
 # check that a simulator answers, the tools that start the simulators around a suite, the install tool,
-# and what the project adds to the roles.
+# and what this product adds to the roles.
 - suite: settings-tests
   run: python -m unittest discover -s project-settings/tests -v
   filter: >-

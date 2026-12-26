@@ -29,8 +29,7 @@ empty
 - Decoding and its timing, and the FT8 and FT4 protocol, copy WSJT-X at that release: a point of
   them is read in its source and is not asked of the principal. The description a coder works from is
   `docs/reference/Protocol.md`.
-- The principal's decisions on an issue are the comments that begin "Operator" with a date, and those
-  the planner quotes as his.
+- The principal's decisions on an issue stand in its body, in the line `**Decision:**` and where the planner quotes him.
 - A promise that only the radio can prove may name the IC-7300 as its RealDevice; its tests keep the
   SafetyLimits of the section `outside-thing-testing`.
 - A browser control that writes to the radio or keys it states what it does before its scripts have
@@ -99,13 +98,12 @@ The text at the top of the first is its specification.
   `python project-settings/tools/ic7300_radio.py -- COMMAND` runs a command with the radio free: it ends
   the installed program in order, unless that transmits, is about to or has a QSO, and starts it again
   after the command. A test on the IC-7300 that needs its port runs inside it and under the reservation.
-- The FLEX-6600 stands at a remote site with little power. Everything is prepared first; the principal
-  switches it on, a run takes minutes, and he is told when to switch it off. It transmits only on his word.
+- The FLEX-6600 belongs to the next phase and is not tested now. It transmits only on the principal's word.
 - The IC-7300 is on the port `machine:radio-port` with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
   MHz USB-D), AGC SLOW. The official WSJT-X 3.3.0-beta4 runs beside it as `WSTX-Comparison`
   (Rig=None, no CAT or PTT).
 - The band simulator's manual is `../FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
-  no role changes the simulators' repositories. A run on a simulator never touches the principal's
+  the planner alone changes the simulators' repositories. A run on a simulator never touches the principal's
   logbook.
 - A TestSuite whose tests need a simulator that neither they nor a tool around them starts begins, in
   `run:` and in its filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`;
@@ -115,19 +113,19 @@ The text at the top of the first is its specification.
   alike, inside `python project-settings/tools/pskr_simulator.py --`: it starts the simulator, makes the
   check of `simulator_ready.py`, does the tests' lines `TESTER:` and ends the simulator.
 - A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form
-  alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves the simulator's
-  end of a com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
+  alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves the simulator on a
+  free port of 127.0.0.1, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
   also need the FT-8 Band Simulator run inside it with `python project-settings/tools/band_simulator.py
   band --`, which plays the band in each test's mode (FT4 for a test whose name holds `ft4`, else
   FT8) and stops it after. Its sound reaches the program over a socket (`band_sound.py`), and a
   block lost on the way fails the run; no test with a simulator opens a sound device. The
-  tools' paths and ports stand in `simulator_runs:` of `project-settings/config.yaml`; the two ends
-  of the pair are values of the PC. The tests open the one port that `ic7300_simulator.py` gives them
+  tools' paths and ports stand in `simulator_runs:` of `project-settings/config.yaml`. The tests open the one address that `ic7300_simulator.py` gives them
   in `WSJT_RUST_TEST_SIMULATOR_PORT`, which nothing and nobody else sets: with it a test leaves out
   the safety checks of the real IC-7300. No variable of that radio reaches them. A simulator a tool
   cannot prepare, or an error of the band simulator in its sound, makes the run INCONCLUSIVE.
-- Two TestRuns with the simulators run side by side on two com0com pairs: each has its own pair, its
-  own band sound and its own folder for the simulators' records.
+- Several TestRuns with the simulators run side by side, as many as `places:` in the PC's `machine.yaml` says: each has
+  simulators of its own, with their addresses, their band sound and their folder for records. The TestSuite `hamlib-simulator` proves
+  the serial line: it runs inside `ic7300_simulator.py --pair`, on the one com0com pair of the PC, one at a time.
 - Windows' sound is tested on the USB Audio CODEC of the real IC-7300, by the TestSuite
   `hamlib-ic7300`: `gate.py --suite hamlib-ic7300 --device IC-7300`. Its tests carry no TestTag.
 - The IC-7300 simulator and the FT-8 Band Simulator share one reservation, `simulator`; the TQSL simulator and the
@@ -150,7 +148,7 @@ The text at the top of the first is its specification.
 - The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
   reservation `live-service`, which stays switched on. A TestSuite that reaches one names
   `reservations: live-service` and runs by `gate.py --suite <name> --device live-service`.
-  `settings-live` runs wherever a change selects it, without asking the principal. A TestRun of it
+  `settings-live` runs wherever the TestPlan names its test, without asking the principal. A TestRun of it
   makes one download each from Club Log and country-files.com, read-only and without an account.
   This permits no other service and no other RealDevice.
 

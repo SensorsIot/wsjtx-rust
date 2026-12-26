@@ -9,7 +9,9 @@ Used by: gate, tester, TestWriter
 
 `simulator_runs: band` of the project's settings (FILE, default project-settings/config.yaml)
 names the MCP server that holds the simulator (band_simulator.py), and
-`simulator_answers: pskreporter` its address and what counts as its answer (simulator_ready.py).
+`simulator_answers: pskreporter` its address and what counts as its answer (simulator_ready.py). A run on
+another place of the simulator (HARNESS_PLACE, reserve.py) has the port as many higher, so that several
+runs go side by side; COMMAND gets the address in TESTS_ADDRESS.
 The server is this tool's own process. COMMAND starts once the simulator answers.
 
 Every line of COMMAND's output and error stream passes through. A line that holds one of these
@@ -50,6 +52,7 @@ from processes import NO_WINDOW, end_tree   # noqa: E402
 from simulator_ready import probes, silence   # noqa: E402
 
 NAME = "pskreporter"     # of simulator_answers:
+TESTS_ADDRESS = "WSJT_RUST_TEST_PSKREPORTER_ADDRESS"   # where the tests reach the simulator, for COMMAND
 SPOT = {"sender_call": "HB9BLA", "sender_grid": "JN37VL", "receiver_call": "K1ABC", "receiver_grid": "FN42",
         "frequency_hz": 14075500, "snr_db": -12, "mode": "FT8", "band": "20m"}
 SPOT_SECONDS = 2         # between two spots
@@ -330,7 +333,10 @@ def main(argv=None):
     if not command:
         parser.error("no COMMAND")
     try:
-        simulator = Simulator(settings(args.config)["server"], probes(args.config, [NAME])[NAME])
+        host, port, *answer = probes(args.config, [NAME])[NAME]
+        port += int(os.environ.get("HARNESS_PLACE", "1")) - 1
+        simulator = Simulator(settings(args.config)["server"], (host, port, *answer))
+        os.environ[TESTS_ADDRESS] = f"{simulator.host}:{simulator.port}"
     except Exception as e:      # an unreadable file, YAML, JSON or entry: a fault of the suite
         say(e, error=True)
         return 2
