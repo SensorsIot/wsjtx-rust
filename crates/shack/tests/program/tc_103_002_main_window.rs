@@ -305,12 +305,13 @@ fn a_window_that_never_stands_is_not_opened_again_and_holds_up_no_end() {
     assert_eq!(program.close(), ExitCode::SUCCESS);
 }
 
-/// It comes as Edge brings it: at first a window whose page has not loaded.
+/// It comes as Edge brings it: at first a window whose page has not loaded. None is connected, since
+/// the shack listens no longer.
 // Proves: TC-103-002-E
 // Factor: from the requirement: a window asked for appears during the closing
 #[test]
 fn a_window_asked_for_that_appears_during_the_closing_is_closed_too() {
-    for kind in [CONNECTED, NOT_CONNECTED, WindowKind::Unloaded] {
+    for kind in [NOT_CONNECTED, WindowKind::Unloaded] {
         println!("{kind:?}");
         let folder = TestFolder::new();
         let (start, _) = known_origin(&folder);
@@ -336,7 +337,7 @@ fn a_window_asked_for_that_appears_during_the_closing_is_closed_too() {
 // Factor: windowsAtEnd=doesNotClose; from the requirement: a window asked for appears during the closing
 #[test]
 fn a_window_that_appears_during_the_closing_and_does_not_close_at_once_is_awaited() {
-    for kind in [CONNECTED, NOT_CONNECTED, WindowKind::Unloaded] {
+    for kind in [NOT_CONNECTED, WindowKind::Unloaded] {
         println!("{kind:?}");
         let folder = TestFolder::new();
         let (start, _) = known_origin(&folder);
@@ -517,6 +518,46 @@ fn a_window_that_does_not_close_is_awaited_closes_ms_and_is_the_next_starts_left
     assert_eq!(done_with_windows(&next), [], "the left one, connected");
 }
 
+/// While its page still shows the link it may not know that the shack closes, and its browser could
+/// ask about a typed change ('CL-227-01'): it is asked to close only once that is over.
+// Proves: TC-103-002-E
+// Factor: from the requirement: the page of the main window loses the link late in the closing
+#[test]
+fn a_main_window_whose_page_loses_the_link_late_is_closed_only_then() {
+    let folder = TestFolder::new();
+    let (start, _) = known_origin(&folder);
+    let mut program = listening(&start);
+    let main = start.desktop.ids()[0];
+    start.desktop.shows_no_end_of_the_link(main);
+    program.wait_in_service();
+    program.closes_to_its_windows();
+    assert!(program.closes_on(CLOSES_MS / 4), "it is awaited");
+    assert_eq!(start.desktop.window(main).asked_to_close, None, "not yet");
+    start.desktop.loses_the_link(main);
+    assert!(!program.closes_on(0), "closed at once");
+    assert!(start.desktop.windows().is_empty());
+    assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
+}
+
+/// As one whose page hangs. How long the shack waits for the page is its own choice, within closesMs.
+// Proves: TC-103-002-E
+// Factor: from the requirement: the page of the main window never shows that it has lost the link
+#[test]
+fn a_main_window_whose_page_never_shows_the_end_of_the_link_is_closed_within_closes_ms() {
+    let folder = TestFolder::new();
+    let (start, _) = known_origin(&folder);
+    let mut program = listening(&start);
+    let main = start.desktop.ids()[0];
+    start.desktop.shows_no_end_of_the_link(main);
+    program.wait_in_service();
+    program.closes_to_its_windows();
+    assert!(!program.closes_on(CLOSES_MS - 1), "closed before closesMs");
+    let closed = Happened::WindowToClose(main);
+    assert_eq!(done_with_windows(&program).last(), Some(&closed));
+    assert!(start.desktop.windows().is_empty());
+    assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
+}
+
 // ---------------------------------------------------------------------------------------------
 // With the PC's Edge.
 
@@ -566,7 +607,7 @@ pub(super) mod edge {
         free_port, own_edge_arguments, Browser, Happened, RadioSetup, Start, TestProgram,
     };
     use crate::common::web::{self, Request, Socket};
-    use crate::common::{wait_for, TestFolder, HANGS};
+    use crate::common::{wait_for, wait_until, TestFolder, HANGS};
 
     /// What the process on the desktop does, by the name of its test; it is given the test's folder.
     pub type Scenario = (&'static str, fn(&Path));
@@ -932,8 +973,20 @@ pub(super) mod edge {
                 page.is_shown(detach).then_some(())
             });
             page.click(detach);
+            let begun = Instant::now();
             waits(program, "the detached window", || {
-                windows().into_iter().find(|w| self.is_detached(w))
+                let detached = windows().into_iter().find(|w| self.is_detached(w));
+                if detached.is_none() && begun.elapsed() > HANGS - Duration::from_secs(1) {
+                    let said = page.eval(
+                        "[...document.querySelectorAll('[data-text=result]')]\
+                         .map((e) => e.textContent).join(' / ')",
+                    );
+                    panic!(
+                        "no detached window came; the page says {said:?}: {:?}",
+                        told()
+                    );
+                }
+                detached
             })
         }
     }
@@ -1098,9 +1151,15 @@ pub(super) mod edge {
             self.eval(&script) == Json::Bool(true)
         }
 
-        /// A click of the mouse in the middle of the element, which counts as the operator's own.
+        /// A click of the mouse in the middle of the element, which counts as the operator's own. Edge
+        /// drops all input to a page it has not painted yet, on which an operator sees nothing to
+        /// click: the click waits for the first paint, and is given once.
         #[track_caller]
         pub fn click(&self, selector: &str) {
+            wait_until("the first paint of the page", || {
+                let painted = "performance.getEntriesByName('first-contentful-paint').length > 0";
+                self.eval(painted) == Json::Bool(true)
+            });
             let of = quoted(selector);
             let script = format!(
                 "(() => {{ const e = document.querySelector({of}); window.clickOfTheTest = 'none'; \

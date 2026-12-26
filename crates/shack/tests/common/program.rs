@@ -71,9 +71,9 @@ use wsjt_rust_settings::{
 use wsjt_rust_shack::{
     socket_protocol, AppWindowId, AppWindowSeam, AppWindowsThere, FileMoveSeam, MainWindow,
     OperatingSystemAppWindow, OperatingSystemFileMove, OperatingSystemOtherShack,
-    OperatingSystemPcSession, OperatingSystemStartProgram, PageOpening, PcSessionSeam,
-    ProgramSeams, ShackLife, ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam,
-    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
+    OperatingSystemPcSession, OperatingSystemStartProgram, OtherShackSeam, PageOpening,
+    PcSessionSeam, ProgramSeams, ShackLife, ShackProgram, ShackStartRefusal, ShackThread,
+    StartErrorSeam, StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
     LinkOpening, LogFolder, OperatingSystemTqsl, ShackLogFile, StoreSeam, TqslCommand, TqslProcess,
@@ -1624,6 +1624,25 @@ pub struct TestWindow {
     pub asked_to_close: Option<i64>,
     /// It takes no request to close, as one whose browser asks the operator first.
     stays: bool,
+    link: PageLink,
+}
+
+/// How the page of a main window that is connected goes with the link of its shack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PageLink {
+    /// It shows at once that the link has ended.
+    Follows,
+    /// It goes on showing itself connected after the end of the link.
+    ShowsNoEnd,
+    /// It has lost the link and connects again once its origin is served.
+    Lost,
+}
+
+impl TestWindow {
+    fn loses_the_link(&mut self) {
+        self.kind = WindowKind::Main { connected: false };
+        self.link = PageLink::Lost;
+    }
 }
 
 #[derive(Default)]
@@ -1642,8 +1661,9 @@ struct Desktop {
 }
 
 /// The desktop of one Windows user, on which the programs of the test that are given it find each
-/// other's app windows: a TestFake at AppWindowSeam. A page opened stands at once and is connected,
-/// and a window asked to close is gone at once, unless the test says otherwise.
+/// other's app windows: a TestFake at AppWindowSeam. A page opened stands at once and is connected;
+/// it loses its socket when the shack listens no longer and opens it again when that origin is served
+/// anew; and a window asked to close is gone at once, unless the test says otherwise.
 #[derive(Clone, Default)]
 pub struct TestDesktop(Arc<Mutex<Desktop>>);
 
@@ -1682,6 +1702,7 @@ impl TestDesktop {
             minimised: false,
             asked_to_close: None,
             stays: false,
+            link: PageLink::Follows,
         };
         desktop.windows.insert(0, window);
         id
@@ -1714,6 +1735,40 @@ impl TestDesktop {
     #[track_caller]
     pub fn connects(&self, id: AppWindowId) {
         self.change(id, |w| w.kind = WindowKind::Main { connected: true });
+    }
+
+    /// From now on the page goes on showing itself connected when the link ends, until
+    /// `loses_the_link`.
+    #[track_caller]
+    pub fn shows_no_end_of_the_link(&self, id: AppWindowId) {
+        self.change(id, |w| w.link = PageLink::ShowsNoEnd);
+    }
+
+    /// The page shows that it has lost the link.
+    #[track_caller]
+    pub fn loses_the_link(&self, id: AppWindowId) {
+        self.change(id, TestWindow::loses_the_link);
+    }
+
+    /// The shack that serves the origin listens no longer.
+    fn link_ends(&self, origin: &str) {
+        let connected = WindowKind::Main { connected: true };
+        for window in &mut lock(&self.0).windows {
+            let is_of_it = window.origin == origin && window.kind == connected;
+            if is_of_it && window.link != PageLink::ShowsNoEnd {
+                window.loses_the_link();
+            }
+        }
+    }
+
+    /// A shack serves the origin: the pages that have lost it connect again.
+    fn link_serves(&self, origin: &str) {
+        for window in &mut lock(&self.0).windows {
+            if window.origin == origin && window.link == PageLink::Lost {
+                window.kind = WindowKind::Main { connected: true };
+                window.link = PageLink::Follows;
+            }
+        }
     }
 
     #[track_caller]
@@ -1759,6 +1814,45 @@ impl TestDesktop {
         let mut windows = self.windows().into_iter();
         let found = windows.find(|window| window.id == id);
         found.expect("the window stands")
+    }
+}
+
+/// The product's OtherShackSeam of a program on a TestDesktop, whose pages have the link as long as the
+/// shack gives its origin.
+pub struct OtherShackOnDesktop {
+    product: OperatingSystemOtherShack,
+    desktop: TestDesktop,
+    served: Option<String>,
+}
+
+impl OtherShackOnDesktop {
+    pub fn new(lock_file: PathBuf, desktop: TestDesktop) -> Self {
+        Self {
+            product: OperatingSystemOtherShack::at(lock_file),
+            desktop,
+            served: None,
+        }
+    }
+}
+
+impl OtherShackSeam for OtherShackOnDesktop {
+    fn claim(&mut self) -> bool {
+        self.product.claim()
+    }
+
+    fn origin(&self) -> Option<String> {
+        self.product.origin()
+    }
+
+    fn give_origin(&mut self, origin: Option<&str>) {
+        self.product.give_origin(origin);
+        if let Some(served) = self.served.take() {
+            self.desktop.link_ends(&served);
+        }
+        if let Some(origin) = origin {
+            self.desktop.link_serves(origin);
+            self.served = Some(origin.to_owned());
+        }
     }
 }
 
@@ -2850,6 +2944,7 @@ impl TestProgram {
             };
             let (most_wanted, country) = (most_wanted_file.clone(), country_file.clone());
             let (browser, desktop) = (start.browser, start.desktop.clone());
+            let linked_desktop = start.desktop.clone();
             let (edge_profile, window_clock) = (start.edge_profile.clone(), clock.clone());
             let (gate, between_runs) = (listen_gate.clone(), restart_gate.clone());
             let (product_session, made) = (start.product_session, window.clone());
@@ -2878,7 +2973,8 @@ impl TestProgram {
                 thread_pace: pace.clone(),
                 decoder_pace: pace.clone(),
                 other_shack: Arc::new(move || {
-                    Box::new(OperatingSystemOtherShack::at(lock_file.clone()))
+                    let desktop = linked_desktop.clone();
+                    Box::new(OtherShackOnDesktop::new(lock_file.clone(), desktop))
                 }),
                 pc_session: Arc::new(move || -> Box<dyn PcSessionSeam> {
                     let test = session.clone();
@@ -3990,6 +4086,7 @@ impl TestProgram {
         self.life_ends();
     }
 
+    /// Returns once the closing of the windows has begun, at the clock as it is now.
     #[track_caller]
     pub fn life_ends(&self) {
         let limit = self.clock.now() + 4 * PERIOD_MS;
@@ -3997,6 +4094,7 @@ impl TestProgram {
             assert!(self.clock.now() < limit, "the shack did not end");
             self.run(STEP_MS);
         }
+        self.closes_on(0);
     }
 
     /// Whether the PC's session may go on with its end, which is the shack's last act.

@@ -13,9 +13,9 @@ use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
     self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Gate, Happened, Keepings,
-    OnlyPort, RadioSetup, Record, SessionWindow, Start, TestAudio, TestDesktop, TestDownload,
-    TestFileMove, TestPace, TestProgram, TestStartProgram, TestStorage, WindowKind, WrittenDown,
-    PERIOD_MS,
+    OnlyPort, OtherShackOnDesktop, RadioSetup, Record, SessionWindow, Start, TestAudio,
+    TestDesktop, TestDownload, TestFileMove, TestPace, TestProgram, TestStartProgram, TestStorage,
+    WindowKind, WrittenDown, PERIOD_MS,
 };
 use common::relay::Relay;
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
@@ -34,9 +34,9 @@ use wsjt_rust_settings::{
     OperatingMode, SettingChange, StorageSeam,
 };
 use wsjt_rust_shack::{
-    app_window_limits, FileMoveSeam, MainWindow, PageOpening, PassedTimeMs, PassedTimeSeam,
-    PcSessionSeam, ShackLife, ShackThread, StartProgramSeam, ThreadPaceSeam, UiAct, UiChange,
-    UisSeam, WindowPlace,
+    app_window_limits, FileMoveSeam, MainWindow, OtherShackSeam, PageOpening, PassedTimeMs,
+    PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread, StartProgramSeam, ThreadPaceSeam, UiAct,
+    UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wsjt_rust_ui::{ActAnswer, SetAuto, ShackValue, ShackValueName, StationAct, StationValue};
@@ -247,6 +247,39 @@ fn two_programs_on_a_test_desktop_find_each_others_windows_and_asking() {
     assert_eq!((desktop.awaited(), desktop.ids().len()), (0, 3));
     let closed = record.count(|h| matches!(h, Happened::WindowToClose(_)));
     assert_eq!(closed, 2);
+}
+
+/// Only those connected lose the link, but for one that shows no end of it, and only those that have
+/// lost it connect again, each with its own origin.
+#[test]
+fn the_pages_on_a_test_desktop_have_the_link_as_long_as_their_origin_is_given() {
+    let folder = TestFolder::new();
+    let desktop = TestDesktop::default();
+    let mut shack = OtherShackOnDesktop::new(folder.join("shack.lock"), desktop.clone());
+    let origin = "http://127.0.0.1:1";
+    let main = |connected| WindowKind::Main { connected };
+    let connected = desktop.stands(origin, main(true));
+    let late = desktop.stands(origin, main(true));
+    desktop.shows_no_end_of_the_link(late);
+    let never = desktop.stands(origin, main(false));
+    let of_other = desktop.stands("http://127.0.0.1:2", main(true));
+    let are = |kinds: [bool; 4]| {
+        let ids = [connected, late, never, of_other];
+        assert_eq!(ids.map(|id| desktop.window(id).kind), kinds.map(main));
+    };
+    assert!(shack.claim());
+    shack.give_origin(Some(origin));
+    assert_eq!(shack.origin().as_deref(), Some(origin));
+    are([true, true, false, true]);
+    shack.give_origin(None);
+    assert_eq!(shack.origin(), None);
+    are([false, true, false, true]);
+    desktop.loses_the_link(late);
+    are([false, false, false, true]);
+    shack.give_origin(Some(origin));
+    are([true, true, false, true]);
+    shack.give_origin(None);
+    are([false, false, false, true]);
 }
 
 /// Its clock stands while the shack still closes its windows, and only its steps end that.
