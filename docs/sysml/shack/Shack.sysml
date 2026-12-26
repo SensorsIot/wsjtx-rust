@@ -392,8 +392,9 @@ package WsjtRustShack {
             entry; then startup;
             state startup {
                 doc /* The starting shack finds whether another shack holds the PC. While one does,
-                       the starting shack waits, and ends once it has opened that shack's page for
-                       the operator or told him why not ('CL-005-22'). Once it holds the PC itself,
+                       the starting shack waits, and ends once it has shown the operator the main
+                       window of that shack or told him why not ('CL-005-22'). Once it holds the PC
+                       itself,
                        it makes the dataDirectory ready ('CL-005-19', 'CL-005-20'), then waits for
                        the shack log's read at its start ('CL-005-09'), and it and its stations take
                        up the state they kept ('CL-045-04'). */
@@ -436,7 +437,8 @@ package WsjtRustShack {
             }
             state ended {
                 doc /* The run is over. While startsAgain is true a new run follows, which begins in
-                       startup with every part new. */
+                       startup with every part new. After a confirmed closing the shack's app
+                       windows close before the program ends ('CL-103-02'). */
             }
 
             transition started first startup
@@ -547,8 +549,9 @@ package WsjtRustShack {
     enum def ShackStartRefusal {
         doc /* Why a start of the shack ended. */
         enum otherShack {
-            doc /* Another shack holds the PC: the program started second ends once it has opened
-                   the page of that other shack, or has told the operator why not ('CL-005-22'). */
+            doc /* Another shack holds the PC: the program started second ends once it has shown the
+                   operator the main window of that other shack, or told him why not ('CL-005-22').
+                   */
         }
         enum dataDirectoryNotReady {
             doc /* The dataDirectory could not be created ('CL-005-19') or is not ready for one of
@@ -897,6 +900,21 @@ package WsjtRustShack {
     attribute def UploadLimits {
         doc /* How long an upload in uploading keeps another from being reserved. */
         attribute idleSeconds : Integer = 60;
+    }
+
+    attribute def AppWindowLimits {
+        doc /* How long the shack waits for its windows on its PC ('CL-103-02'), of the time that
+               has passed. */
+        attribute returnMs : Integer = 12000 {
+            doc /* From the beginning of the listening: a main window left by an earlier run
+                   connects within it. */
+        }
+        attribute opensMs : Integer = 10000 {
+            doc /* From the moment a main window is asked for: it counts as standing so long. */
+        }
+        attribute closesMs : Integer = 2000 {
+            doc /* From the moment the shack begins to close its app windows at its end. */
+        }
     }
 
     attribute def LinkTrafficLog {
