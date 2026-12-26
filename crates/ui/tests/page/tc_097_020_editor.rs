@@ -3,6 +3,7 @@
 //! (wsjt_rust_ui::ShackAct::read), and the TestFake `Settings` keeps it and gives the values after it.
 
 use crate::prelude::*;
+use crate::tc_010_027_new_settings::{ask_on_the_open_socket, question};
 use crate::tc_039_021_tabs::result;
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, AutoKeys, Contest, ContestKeys, Continent,
@@ -979,6 +980,76 @@ fn a_change_made_while_delete_waits_is_given_only_where_the_delete_is_not_taken(
     });
 }
 
+/// The Delete held is taken, and its answer and the settings' values after it come in either order.
+fn take_held_delete(page: &mut Page, settings: &mut Settings, count: usize, values_first: bool) {
+    let delete = given(page, count).shack_act();
+    assert_deletes_strategy(delete.clone(), OWN);
+    settings.keep(delete);
+    if values_first {
+        settings.give(page);
+        release(page);
+    } else {
+        release(page);
+        settings.give(page);
+    }
+}
+
+/// Default, or the entry chosen while the Delete waited.
+// Proves: TC-097-020-E
+// Factor: edit=deleted; what shows after it, from the requirement
+#[test]
+fn after_a_delete_taken_the_editor_shows_default_or_the_entry_chosen_meanwhile() {
+    let other = builtin_operating_strategies().remove(1).name;
+    for chosen in [None, Some(other.as_str())] {
+        for values_first in [false, true] {
+            let mut settings = Settings::with_own();
+            let mut page = settings.open_at_own();
+            hold_with(&mut page, "delete_entry", &taken());
+            page.click(&editor_control("delete"));
+            if let Some(name) = chosen {
+                choose_entry(&mut page, name);
+            }
+            take_held_delete(&mut page, &mut settings, 1, values_first);
+            assert_entry(&mut page, chosen.unwrap_or("Default"));
+            assert!(!listed(&mut page).contains(&OWN.to_owned()));
+            assert_eq!(reasons(&mut page), Vec::<String>::new());
+            given(&mut page, 1);
+        }
+    }
+}
+
+/// The strategy Copy was pressed at is gone: nothing is copied, not the entry shown instead either.
+/// The Delete waits for its answer, or still to be given after a change.
+// Proves: TC-097-020-E
+// Factor: edit=deleted; Copy pressed while Delete waits, from the requirement
+#[test]
+fn a_copy_pressed_while_the_delete_of_its_strategy_waits_copies_nothing_once_it_is_taken() {
+    for is_after_a_change in [false, true] {
+        for values_first in [false, true] {
+            let mut settings = Settings::with_own();
+            let mut page = if is_after_a_change {
+                retry_awaited(&settings, &taken())
+            } else {
+                settings.open_at_own()
+            };
+            hold_with(&mut page, "delete_entry", &taken());
+            page.click(&editor_control("delete"));
+            page.click(&editor_control("copy"));
+            let mut count = 1;
+            if is_after_a_change {
+                settings.keep(given(&mut page, 1).shack_act());
+                release(&mut page);
+                settings.give(&mut page);
+                count = 2;
+            }
+            take_held_delete(&mut page, &mut settings, count, values_first);
+            given(&mut page, count);
+            assert_entry(&mut page, "Default");
+            assert_eq!(reasons(&mut page), Vec::<String>::new());
+        }
+    }
+}
+
 /// Delete's refusal and that of a rename, each with what runs.
 // Proves: TC-097-020-N
 // Factor: edit=selectedDeleted
@@ -1213,6 +1284,41 @@ fn a_value_not_taken_stays_with_its_reason_until_another_entry_was_open() {
         assert_shows(&mut page, RETRY, &minutes);
         assert_eq!(reasons(&mut page), Vec::<String>::new());
         given(&mut page, 2);
+    }
+}
+
+/// Settings stays open behind the question, its control at the settings' value.
+// Proves: TC-097-020-E
+// Factor: edit=refusedValue; the question for new settings shows before the answer, from the requirement
+#[test]
+fn a_value_not_taken_after_the_question_for_new_settings_shows_its_reason_in_the_result_line() {
+    for (answer, reason) in not_taken(refused_at("autoKeys.retryMinutes")) {
+        let settings = Settings::with_own();
+        let mut page = settings.open_at_own();
+        let minutes = control_value(&mut page, &field(RETRY)).expect("a value");
+        assert_ne!(minutes, "0");
+        hold_with(
+            &mut page,
+            "update_entry",
+            answer.as_ref().unwrap_or(&taken()),
+        );
+        enter(&mut page, RETRY, "0");
+        given(&mut page, 1);
+        ask_on_the_open_socket(&mut page);
+        assert!(page.visible(&question()), "inconclusive: nothing asks");
+        assert_shows(&mut page, RETRY, &minutes);
+        assert_eq!(result(&mut page), "", "not answered yet");
+
+        if answer.is_some() {
+            release(&mut page);
+        } else {
+            page.eval("__wsjtRust.failHeld()");
+            page.settle();
+        }
+        assert_eq!(result(&mut page), reason);
+        assert_shows(&mut page, RETRY, &minutes);
+        assert_eq!(reasons(&mut page), Vec::<String>::new(), "{reason}");
+        given(&mut page, 1);
     }
 }
 
@@ -1917,14 +2023,14 @@ fn a_background_is_given_once_chosen_and_its_line_shows_the_colours_passed_over(
         page.settle();
         assert_eq!(look(page, &named).ground, rgb(colour), "passed over");
     };
-    pass(&mut page, "#123456");
+    pass(&mut page, "#12345f");
     pass(&mut page, WHITE_ON);
     page.assert_no_post();
     page.click(&field(CQ_CALLS));
     assert_lines(&mut page, &highlights);
     page.assert_no_post();
 
-    pass(&mut page, "#123456");
+    pass(&mut page, "#12345f");
     page.choose(&background, WHITE_ON);
     highlights[1].background = WHITE_ON.into();
     assert_lines(&mut page, &highlights);
