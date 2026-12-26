@@ -109,7 +109,7 @@ stand_ins:
   - {paths: [crates/transmit/tests/common/], tests: [crates/transmit/tests/fakes.rs]}
   - {paths: [crates/qso/tests/with_tls/fox_verifier.rs], tests: [crates/qso/tests/with_tls/fakes.rs]}
   - {paths: [crates/transmit/tests/with_radio/bench.rs, crates/transmit/tests/with_radio/ear.rs], tests: [crates/transmit/tests/with_radio/fakes.rs]}
-  - {paths: [crates/ui/tests/page/test_fakes.js, crates/ui/tests/page/browser.rs, crates/ui/tests/page/page.rs, crates/ui/tests/page/port.rs, crates/ui/tests/page/server.rs], tests: [crates/ui/tests/page/self_tests.rs]}
+  - {paths: [crates/ui/tests/page/test_fakes.js, crates/ui/tests/page/browser.rs, crates/ui/tests/page/page.rs, crates/ui/tests/page/port.rs, crates/ui/tests/page/prelude.rs, crates/ui/tests/page/server.rs], tests: [crates/ui/tests/page/self_tests.rs]}
 model:
   paths: [docs/sysml/, tools/sysml/architecture-oracle.json]
   needs: [docs/sysml/needs/]

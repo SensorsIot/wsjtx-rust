@@ -613,7 +613,7 @@ pub mod fit {
 
     /// What of the parts, the controls and the lines this window shows does not stand whole and
     /// uncovered, and whether the page scrolls.
-    fn not_whole(page: &mut Page, window: Window) -> Vec<String> {
+    pub fn not_whole(page: &mut Page, window: Window) -> Vec<String> {
         texts_of(window.run(
             page,
             "const wrong = []; const all = [...controls(), ...lines()]; \
@@ -638,52 +638,6 @@ pub mod fit {
              if (page.scrollHeight > page.clientHeight || page.scrollWidth > page.clientWidth) wrong.push('the page scrolls'); \
              return wrong;",
         ))
-    }
-
-    /// The checks above see what they are for: a box laid over a row and a control, and a control moved
-    /// out of the window. A DetailTest.
-    #[test]
-    fn the_checks_notice_what_is_covered_and_what_is_cut_off() {
-        let window = Window::Smallest;
-        let mut page = window.open();
-        give_many_rows(&mut page, T0);
-        assert_eq!(not_whole(&mut page, window), Vec::<String>::new());
-        let seen = rows_seen(&mut page, window);
-        let halt = a(&act("halt_qso"));
-        for covered in [
-            a(&format!(
-                "{} {}",
-                part("band_activity"),
-                rows_of("received")
-            )),
-            halt.clone(),
-        ] {
-            let [left, top, right, bottom] = place(&mut page, &covered);
-            let (left, top) = ((left + right) / 2.0 - 2.0, (top + bottom) / 2.0 - 2.0);
-            page.eval(&format!(
-                "(() => {{ const e = document.createElement('div'); e.className = 'wsjtRustTestCover'; \
-                 e.style.cssText = 'position: fixed; width: 4px; height: 4px; z-index: 999; left: {left}px; top: {top}px'; \
-                 document.documentElement.append(e); }})()"
-            ));
-        }
-        assert_eq!(rows_seen(&mut page, window), seen - 1, "one row is covered");
-        let wrong = not_whole(&mut page, window);
-        assert!(
-            matches!(wrong.as_slice(), [one] if one.contains("halt_qso") && one.ends_with("covered")),
-            "{wrong:?}"
-        );
-        page.eval("document.querySelectorAll('.wsjtRustTestCover').forEach((e) => e.remove())");
-        page.eval(&format!(
-            "__wsjtRust.one({}).style.transform = 'translateX(-3000px)'",
-            quoted(&halt)
-        ));
-        let wrong = not_whole(&mut page, window);
-        assert!(
-            wrong
-                .iter()
-                .any(|one| one.contains("halt_qso") && one.ends_with("cut by the window")),
-            "{wrong:?}"
-        );
     }
 
     /// A click in the middle of each control that can be pressed meets that control. The clicks are real

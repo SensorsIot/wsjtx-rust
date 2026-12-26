@@ -155,6 +155,54 @@ fn a_look_has_the_nearest_ground_and_the_colours_of_the_texts() {
     assert_eq!(string(&theme.texts[0]), text, "the text of the page");
 }
 
+/// The checks of the layout see what they are for: a box laid over a row and a control, and a control
+/// moved out of the window.
+#[test]
+fn the_checks_notice_what_is_covered_and_what_is_cut_off() {
+    use crate::prelude::fit::{give_many_rows, not_whole, rows_seen, Window};
+    use crate::prelude::{a, act, part, place, quoted, rows_of};
+    let window = Window::Smallest;
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    assert_eq!(not_whole(&mut page, window), Vec::<String>::new());
+    let seen = rows_seen(&mut page, window);
+    let halt = a(&act("halt_qso"));
+    for covered in [
+        a(&format!(
+            "{} {}",
+            part("band_activity"),
+            rows_of("received")
+        )),
+        halt.clone(),
+    ] {
+        let [left, top, right, bottom] = place(&mut page, &covered);
+        let (left, top) = ((left + right) / 2.0 - 2.0, (top + bottom) / 2.0 - 2.0);
+        page.eval(&format!(
+            "(() => {{ const e = document.createElement('div'); e.className = 'wsjtRustTestCover'; \
+             e.style.cssText = 'position: fixed; width: 4px; height: 4px; z-index: 999; left: {left}px; top: {top}px'; \
+             document.documentElement.append(e); }})()"
+        ));
+    }
+    assert_eq!(rows_seen(&mut page, window), seen - 1, "one row is covered");
+    let wrong = not_whole(&mut page, window);
+    assert!(
+        matches!(wrong.as_slice(), [one] if one.contains("halt_qso") && one.ends_with("covered")),
+        "{wrong:?}"
+    );
+    page.eval("document.querySelectorAll('.wsjtRustTestCover').forEach((e) => e.remove())");
+    page.eval(&format!(
+        "__wsjtRust.one({}).style.transform = 'translateX(-3000px)'",
+        quoted(&halt)
+    ));
+    let wrong = not_whole(&mut page, window);
+    assert!(
+        wrong
+            .iter()
+            .any(|one| one.contains("halt_qso") && one.ends_with("cut by the window")),
+        "{wrong:?}"
+    );
+}
+
 /// The browser answers, the fakes record and the clock runs only when stepped. The page itself is
 /// not started: its modules may not be built yet.
 #[test]

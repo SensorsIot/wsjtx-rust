@@ -265,6 +265,7 @@ fn a_sample_beyond_full_scale_is_limited_to_it() {
     assert_eq!(heard[..5], [0.75, 1.0, 1.0, -1.0, -1.0]);
 }
 
+// Factor: base; from the requirement: the silence before any audio is given
 // Proves: TC-008-004-E
 #[test]
 fn silence_is_written_no_further_ahead_than_its_time() {
