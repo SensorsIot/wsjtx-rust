@@ -247,7 +247,7 @@ fn in_the_smallest_window_a_gap_shows_wherever_it_falls() {
 
 /// The thin line at a period's start shows also where a row is lower than a pixel, wherever it falls.
 // Proves: TC-010-003-E
-// Factor: rowFlow=inTime; the line of a period in a window of 800x600, from the requirement
+// Factor: rowFlow=continuous; the line of a period in a window of 800x600, from the requirement
 #[test]
 fn in_the_smallest_window_the_line_of_a_period_shows_wherever_it_falls() {
     let mut page = open_smallest();
