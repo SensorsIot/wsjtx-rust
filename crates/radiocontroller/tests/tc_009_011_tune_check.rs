@@ -247,6 +247,89 @@ fn a_link_that_goes_missing_in_the_first_poll_fails_the_check_that_waits() {
     assert_eq!(w.halt_causes(mark), []);
 }
 
+/// The input AudioEndpoint goes missing, and no opening of it finds it again.
+fn input_goes_missing(w: &mut World) {
+    w.input.opens(IN, Opens::Missing);
+    w.input.gives(AudioInputEvent::Missing);
+}
+
+// Factor: atCheck=firstPollUnanswered finding=faultFound; from the requirement
+// Proves: TC-009-011-N
+#[test]
+fn an_input_that_goes_missing_in_the_first_poll_fails_the_check_that_waits_at_once() {
+    let (mut w, _) = first_poll_unanswered(1);
+    assert_eq!(w.twin().transmitting, Some(false), "confirmed released");
+    let mark = w.mark();
+    w.request(A, ForTune);
+    w.run_ms(LATE_MS);
+    assert_eq!(w.refusals(mark, A), [], "it waits for the first poll");
+    input_goes_missing(&mut w);
+    w.run_ms(LATE_MS);
+    refused_at_first_step(&w, mark);
+    assert!(w.radio.in_work(X::ReadFrequency), "the first poll runs on");
+    w.run_ms(10_000);
+    refused_at_first_step(&w, mark);
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+/// The other side of the edge: the first reading, which confirms the radio released, is in work
+/// when the input goes missing.
+// Factor: atCheck=whileConnecting finding=faultFound; from the requirement
+// Proves: TC-009-011-E
+#[test]
+fn an_input_missing_before_the_radio_is_confirmed_released_fails_the_check_only_then() {
+    let mut w = linked();
+    link_goes_missing(&mut w);
+    // The attempt reads the dial once, and then the first poll does.
+    w.radio.once(X::ReadFrequency, Does::AnswersAfter(5));
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    w.radio.once(X::ReadTransmitting, Does::AnswersAfter(500));
+    w.until("the first reading", 10_000, |w| {
+        w.radio.in_work(X::ReadTransmitting)
+    });
+    let mark = w.mark();
+    w.request(A, ForTune);
+    input_goes_missing(&mut w);
+    w.until("the end of the first reading", 1000, |w| {
+        assert!(!w.radio.in_work(X::ReadTransmitting) || w.refusals(mark, A).is_empty());
+        !w.ends_of(mark, X::ReadTransmitting).is_empty()
+    });
+    w.run_ms(LATE_MS);
+    refused_at_first_step(&w, mark);
+    assert!(w.radio.in_work(X::ReadFrequency), "the first poll runs on");
+}
+
+/// The radio is found keyed on a new link while keyNotConfirmed lasts already: its release that
+/// fails begins no fault, so no halt ends the check, and the link stays.
+// Factor: atCheck=firstPollUnanswered finding=faultFound; from the requirement
+// Proves: TC-009-011-N
+#[test]
+fn a_release_in_work_before_the_check_that_fails_in_the_first_poll_fails_it() {
+    for fails in [REFUSED, Does::TakesOnly] {
+        let mut w = key_not_confirmed();
+        link_goes_missing(&mut w);
+        w.radio.set(|r| r.transmitting = true);
+        w.radio.once(X::Release, fails.clone());
+        let link = w.mark();
+        w.until("the release", 10_000, |w| w.radio.in_work(X::Release));
+        let mark = w.mark();
+        w.request(A, ForTune);
+        assert!(w.radio.in_work(X::Release), "{fails:?}: before the check");
+        assert_eq!(w.refusals(mark, A), [], "{fails:?}: it waits");
+        assert!(!check_ended(&mut w, mark), "{fails:?}: refused");
+        assert_eq!(w.ends_of(link, X::Release).len(), 1, "{fails:?}");
+        assert_eq!(w.ends_of(link, X::ReadVox), [], "{fails:?}: the first poll");
+        w.run_ms(10_000);
+        assert_eq!(w.refusals(mark, A), [NotReady], "{fails:?}");
+        assert!(w.approvals(mark, A).is_empty(), "{fails:?}");
+        assert_eq!(w.count(mark, X::Key), 0, "{fails:?}");
+        assert_eq!(w.halt_causes(link), [], "{fails:?}: no halt ended it");
+        assert_eq!(w.count(link, X::Close), 0, "{fails:?}: the link stays");
+        assert_eq!(w.not_ready(), [RadioNotReady::KeyNotConfirmed], "{fails:?}");
+    }
+}
+
 /// The third step makes each reading once: a refused one leaves the link, and one without an answer
 /// or not understood ends it at once, with no row of failed readings.
 // Factor: finding=faultFound; from the requirement
