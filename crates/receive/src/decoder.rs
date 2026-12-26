@@ -104,7 +104,7 @@ impl Decoder {
 
     /// The table of hashed callsigns.
     pub fn hashed_callsigns(&self) -> HashedCallsignTable {
-        self.callsigns.table().entries()
+        self.callsigns.table().hashed_callsign_table()
     }
 }
 

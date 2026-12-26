@@ -44,7 +44,7 @@ fn a_path_is_a_route_only_where_it_is_exactly_one() {
         "/shack/save_shack/",
         "/stations/halt_qso",
         "/stations//halt_qso",
-        "/stations/A/set_tx_level",
+        "/stations/A/set_audio_drive",
         "/stations/A/b/halt_qso",
         "*",
         "shack/save_shack",

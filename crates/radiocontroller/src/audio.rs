@@ -54,19 +54,14 @@ pub struct NativeBuffer {
     pub discontinuity: bool,
 }
 
-/// WsjtRustRadioController::AudioPacket.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioPacket {
     /// samples: those of every channel of a frame, then those of the next frame, on full scale 1;
     /// zeros when it is silent.
     pub samples: Vec<f32>,
-    /// firstFrame.
     pub first_frame: u64,
-    /// arrivalTimeMs.
     pub arrival_time_ms: Option<f64>,
-    /// silent.
     pub silent: bool,
-    /// discontinuity.
     pub discontinuity: bool,
 }
 

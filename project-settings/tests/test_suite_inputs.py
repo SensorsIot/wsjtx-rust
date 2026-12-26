@@ -218,8 +218,8 @@ class Selection(unittest.TestCase):
     def test_a_change_of_the_model_and_the_code_starts_both_slow_suites_of_the_model_tool(self):
         self.assertLessEqual(set(NARROW), self.selected("docs/sysml/shack/Shack.sysml", "crates/shack/src/main.rs"))
 
-    def test_a_file_no_entry_names_selects_every_functional_suite(self):
-        functional = {name for name, row in self.rows.items() if not registry.timed(row)}
+    def test_a_file_no_entry_names_selects_every_functional_suite_without_a_reservation(self):
+        functional = {name for name, row in self.rows.items() if not registry.timed(row) and not row.get("reservations")}
         self.assertEqual(self.selected("no-entry-names-this.txt"), functional)
         self.assertLess(self.selected("README.md"), functional)
 

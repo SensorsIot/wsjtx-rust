@@ -4,18 +4,19 @@
 use wsjt_rust_settings::{BandLevel, BandPower, SettingChange};
 use wsjt_rust_transmit::TransmitterRefusal;
 
-use crate::limits::tx_level::{LEVEL_MAX_DB, LEVEL_MIN_DB, STEP_DB};
+use crate::limits::audio_drive::{LEVEL_MAX_DB, LEVEL_MIN_DB, STEP_DB};
 use crate::limits::{level_finding, level_monitor};
-use crate::port::{SetTxLevel, SetTxPower};
+use crate::port::{SetAudioDrive, SetTxPower};
 use crate::values::{
     ALCKnown, LevelMode, LevelResult, LevelWarning, MeterReadings, RadioControllerSettings,
 };
 
 pub(crate) struct Levels {
     remember_tune_level: bool,
-    pub(crate) tx_levels: Vec<BandLevel>,
-    /// commonTxLevel: the last level set outside a tone, which a band without an entry starts from.
-    pub(crate) common_tx_level: i64,
+    pub(crate) audio_drives: Vec<BandLevel>,
+    /// commonAudioDrive: the last level set outside a tone, which a band without an entry starts
+    /// from.
+    pub(crate) common_audio_drive: i64,
     pub(crate) tune_levels: Vec<BandLevel>,
     pub(crate) tx_powers: Vec<BandPower>,
     pub(crate) alc_known: ALCKnown,
@@ -37,7 +38,7 @@ pub(crate) struct Levels {
 /// The entries the settings are to keep.
 #[derive(Default)]
 struct ToKeep {
-    tx_levels: bool,
+    audio_drives: bool,
     common: bool,
     tune_levels: bool,
     tx_powers: bool,
@@ -65,7 +66,7 @@ pub(crate) enum ToneGoes {
     SwrFault,
 }
 
-/// The entry of a band: txLevels, tuneLevels and the ceilings hold at most one for a band.
+/// The entry of a band: audioDrives, tuneLevels and the ceilings hold at most one for a band.
 fn entry<'a>(levels: &'a [BandLevel], band: &str) -> Option<&'a BandLevel> {
     levels.iter().find(|e| e.band == band)
 }
@@ -89,8 +90,8 @@ impl Levels {
     pub(crate) fn new(settings: &RadioControllerSettings) -> Self {
         Levels {
             remember_tune_level: settings.remember_tune_level,
-            tx_levels: settings.kept_tx_levels.clone(),
-            common_tx_level: settings.kept_common_tx_level,
+            audio_drives: settings.kept_audio_drives.clone(),
+            common_audio_drive: settings.kept_common_audio_drive,
             tune_levels: if settings.remember_tune_level {
                 settings.kept_tune_levels.clone()
             } else {
@@ -124,8 +125,8 @@ impl Levels {
     pub(crate) fn changes_to_keep(&mut self) -> Vec<SettingChange> {
         let keep = std::mem::take(&mut self.to_keep);
         let mut changes = Vec::new();
-        if keep.tx_levels {
-            changes.push(SettingChange::KeptTxLevels(self.tx_levels.clone()));
+        if keep.audio_drives {
+            changes.push(SettingChange::KeptAudioDrives(self.audio_drives.clone()));
         }
         if keep.tune_levels && self.remember_tune_level {
             changes.push(SettingChange::KeptTuneLevels(self.tune_levels.clone()));
@@ -134,7 +135,7 @@ impl Levels {
             changes.push(SettingChange::KeptTxPowers(self.tx_powers.clone()));
         }
         if keep.common {
-            changes.push(SettingChange::KeptCommonTxLevel(self.common_tx_level));
+            changes.push(SettingChange::KeptCommonAudioDrive(self.common_audio_drive));
         }
         changes
     }
@@ -170,45 +171,44 @@ impl Levels {
         Some(entry.power_pct)
     }
 
-    /// The entry of txLevels of the band.
+    /// The entry of audioDrives of the band.
     fn tx_entry(&self, band: &str) -> Option<&BandLevel> {
-        entry(&self.tx_levels, band)
+        entry(&self.audio_drives, band)
     }
 
     /// The level that counts for a station on the band, outside a tone.
     pub(crate) fn counting_db(&self, band: Option<&str>) -> i64 {
         band.and_then(|band| self.tx_entry(band))
-            .map_or(self.common_tx_level, |e| e.drive_db)
+            .map_or(self.common_audio_drive, |e| e.drive_db)
     }
 
-    /// toneLevel.
-    pub(crate) fn tone_db(&self) -> Option<i64> {
+    pub(crate) fn tone_level(&self) -> Option<i64> {
         self.tone.as_ref().map(|t| t.level_db)
     }
 
-    /// A station's band has become this one: a band without an entry takes commonTxLevel as its
+    /// A station's band has become this one: a band without an entry takes commonAudioDrive as its
     /// entry.
     pub(crate) fn band_became(&mut self, band: &str) {
         if self.tx_entry(band).is_none() {
-            put(&mut self.tx_levels, band, self.common_tx_level);
-            self.to_keep.tx_levels = true;
+            put(&mut self.audio_drives, band, self.common_audio_drive);
+            self.to_keep.audio_drives = true;
         }
     }
 
     fn set_level(&mut self, band: Option<&str>, drive_db: i64) {
-        if self.common_tx_level != drive_db {
-            self.common_tx_level = drive_db;
+        if self.common_audio_drive != drive_db {
+            self.common_audio_drive = drive_db;
             self.to_keep.common = true;
         }
         if let Some(band) = band {
             if self.tx_entry(band).map(|e| e.drive_db) != Some(drive_db) {
-                put(&mut self.tx_levels, band, drive_db);
-                self.to_keep.tx_levels = true;
+                put(&mut self.audio_drives, band, drive_db);
+                self.to_keep.audio_drives = true;
             }
         }
     }
 
-    pub(crate) fn set_tx_level(&mut self, set: &SetTxLevel) {
+    pub(crate) fn set_audio_drive(&mut self, set: &SetAudioDrive) {
         if self.level_mode() != LevelMode::Manual
             || !(LEVEL_MIN_DB..=LEVEL_MAX_DB).contains(&set.drive_db)
         {

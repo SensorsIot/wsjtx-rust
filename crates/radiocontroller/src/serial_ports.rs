@@ -4,22 +4,14 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
 use crate::windows_serial_ports;
 
-/// WsjtRustRadioController::SerialPortEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SerialPortEntry {
-    /// name.
     pub name: String,
-    /// number.
     pub number: i64,
-    /// friendlyName.
     pub friendly_name: Option<String>,
-    /// usbVendor.
     pub usb_vendor: Option<String>,
-    /// usbProduct.
     pub usb_product: Option<String>,
-    /// container.
     pub container: Option<String>,
-    /// usbParent.
     pub usb_parent: Option<String>,
 }
 
@@ -29,15 +21,10 @@ pub struct SerialPortEntry {
 pub struct PcSerialPort {
     /// Its name.
     pub name: String,
-    /// SerialPortEntry::friendlyName.
     pub friendly_name: Option<String>,
-    /// SerialPortEntry::usbVendor.
     pub usb_vendor: Option<String>,
-    /// SerialPortEntry::usbProduct.
     pub usb_product: Option<String>,
-    /// SerialPortEntry::container.
     pub container: Option<String>,
-    /// SerialPortEntry::usbParent.
     pub usb_parent: Option<String>,
 }
 

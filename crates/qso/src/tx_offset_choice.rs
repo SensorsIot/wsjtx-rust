@@ -9,28 +9,20 @@ use crate::limits::free_slot_choice_limits;
 #[cfg(test)]
 mod tests;
 
-/// WsjtRustQSO::ChoicePurpose.
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChoicePurpose {
-    /// forCall.
     ForCall,
-    /// forCQ.
     ForCq,
-    /// forMove.
     ForMove,
-    /// forCallFromCQ.
     ForCallFromCq,
     /// forFreeSlot: a move that takes no offset outside the free slots.
     ForFreeSlot,
 }
 
-/// WsjtRustQSO::TxChoice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TxChoice {
-    /// txOffsetHz.
     pub tx_offset_hz: i64,
-    /// levelDb.
     pub level_db: Option<i32>,
 }
 

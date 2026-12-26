@@ -6,16 +6,16 @@ mod common;
 use common::radio::{Does, X};
 use common::{cat_settings, level, power, Setup, World, A, TRANSMISSION_MS};
 use wsjt_rust_radiocontroller::{
-    level_monitor, tx_level, BandLevel, ExchangeFailure, LevelMode, RadioControllerSettings,
+    audio_drive, level_monitor, BandLevel, ExchangeFailure, LevelMode, RadioControllerSettings,
 };
 use wsjt_rust_settings::{OperatingMode, SettingChange};
 use wsjt_rust_transmit::TransmitterUse::{ForLevelFinding, ForMessage, ForTune};
 
 /// The common level the settings keep at first.
 const KEPT_DB: i64 = -10;
-const STEP_DB: i64 = tx_level::STEP_DB;
-const MIN_DB: i64 = tx_level::LEVEL_MIN_DB;
-const MAX_DB: i64 = tx_level::LEVEL_MAX_DB;
+const STEP_DB: i64 = audio_drive::STEP_DB;
+const MIN_DB: i64 = audio_drive::LEVEL_MIN_DB;
+const MAX_DB: i64 = audio_drive::LEVEL_MAX_DB;
 
 fn linked_with(change: impl FnOnce(&mut RadioControllerSettings)) -> World {
     World::linked(Setup::cat().with(change).direct())
@@ -33,7 +33,7 @@ fn manual_with(change: impl FnOnce(&mut RadioControllerSettings)) -> World {
 }
 
 fn common_level(w: &World) -> i64 {
-    w.twin().common_tx_level
+    w.twin().common_audio_drive
 }
 
 /// The audio drive in dB of what the output has played from that frame on, for an audio with this
@@ -41,7 +41,7 @@ fn common_level(w: &World) -> i64 {
 fn drive_heard(w: &World, from_frame: usize, peak: f64) -> f64 {
     let heard = w.output.last(|s| s.heard(0));
     let loudest = heard[from_frame..].iter().fold(0.0_f32, |a, b| a.max(*b));
-    let scale = f64::from(loudest) / peak / tx_level::PLAYBACK_SCALE;
+    let scale = f64::from(loudest) / peak / audio_drive::PLAYBACK_SCALE;
     20.0 * scale.log10()
 }
 
@@ -85,14 +85,14 @@ const ALC_ABOVE: (f64, f64) = (0.2, TARGET);
 /// An ALC above 0 and below the limit, and an output power below the target.
 const PO_BELOW_TARGET: (f64, f64) = (ALC_LIMIT - 0.01, 0.5);
 
-/// The last KeptTxLevels the transmitter twin asked the settings to keep since the mark.
+/// The last KeptAudioDrives the transmitter twin asked the settings to keep since the mark.
 #[track_caller]
 fn last_kept_levels(w: &World, mark: usize) -> Vec<BandLevel> {
     let mut kept = w.saved(mark).into_iter().filter_map(|c| match c {
-        SettingChange::KeptTxLevels(levels) => Some(levels),
+        SettingChange::KeptAudioDrives(levels) => Some(levels),
         _ => None,
     });
-    kept.next_back().expect("KeptTxLevels asked for")
+    kept.next_back().expect("KeptAudioDrives asked for")
 }
 
 // Proves: TC-044-013-P
@@ -102,22 +102,22 @@ fn a_level_set_becomes_the_bands_and_the_common_one_and_a_new_band_starts_from_i
     let mark = w.mark();
     w.set_level("20m", -15);
     assert_eq!(common_level(&w), -15);
-    assert_eq!(w.twin().tx_levels, [level("20m", -15)]);
+    assert_eq!(w.twin().audio_drives, [level("20m", -15)]);
     let saved = w.saved(mark);
     assert!(
-        saved.contains(&SettingChange::KeptCommonTxLevel(-15)),
+        saved.contains(&SettingChange::KeptCommonAudioDrive(-15)),
         "{saved:?}"
     );
     assert_eq!(last_kept_levels(&w, mark), [level("20m", -15)]);
     transmission_plays_at(&mut w, -15);
     w.choose_band(A, "40m");
-    assert!(w.twin().tx_levels.contains(&level("40m", -15)));
+    assert!(w.twin().audio_drives.contains(&level("40m", -15)));
     w.run_ms(1000);
     transmission_plays_at(&mut w, -15);
     assert_eq!(w.twin().tone_level, None);
     w.set_level("40m", -30);
     assert_eq!(common_level(&w), -30);
-    let levels = w.twin().tx_levels;
+    let levels = w.twin().audio_drives;
     assert_eq!(levels.len(), 2, "{levels:?}");
     assert!(levels.contains(&level("20m", -15)), "{levels:?}");
     assert!(levels.contains(&level("40m", -30)), "{levels:?}");
@@ -134,7 +134,7 @@ fn a_level_set_becomes_the_bands_and_the_common_one_and_a_new_band_starts_from_i
 #[test]
 fn the_entry_of_the_band_counts() {
     let mut w = linked_with(|s| {
-        s.kept_tx_levels = vec![level("40m", -25), level("20m", -20)];
+        s.kept_audio_drives = vec![level("40m", -25), level("20m", -20)];
         s.kept_tx_powers = vec![power("20m", 60)];
     });
     transmission_plays_at(&mut w, -20);
@@ -180,7 +180,7 @@ fn a_transmission_keeps_the_level_of_its_start() {
 fn a_tune_tone_follows_the_level_at_once_and_after_it_the_bands_level_counts() {
     let mut w = manual_with(|_| ());
     assert_eq!(w.twin().tone_level, None);
-    let levels = w.twin().tx_levels;
+    let levels = w.twin().audio_drives;
     w.tone_for(A, ForTune);
     assert_eq!(w.twin().tone_level, Some(KEPT_DB));
     w.set_level("20m", -20);
@@ -190,10 +190,10 @@ fn a_tune_tone_follows_the_level_at_once_and_after_it_the_bands_level_counts() {
     w.run_ms(500);
     let heard = drive_heard(&w, from, 1.0);
     assert!((heard + 20.0).abs() < 0.01, "{heard} dB");
-    assert_eq!(w.twin().tx_levels, levels, "the tone leaves txLevels");
+    assert_eq!(w.twin().audio_drives, levels, "the tone leaves audioDrives");
     w.tone_off(A);
     assert_eq!(w.twin().tone_level, None);
-    assert_eq!(w.twin().tx_levels, levels);
+    assert_eq!(w.twin().audio_drives, levels);
     assert_eq!(common_level(&w), KEPT_DB, "no level set outside a tone");
     transmission_plays_at(&mut w, KEPT_DB);
 }
@@ -284,14 +284,14 @@ fn an_alc_above_its_limit_lowers_the_level_one_step() {
     let lower = KEPT_DB - STEP_DB;
     let mark = w.mark();
     assert_eq!(levels_after(&mut w, &[ALC_ABOVE, WITHIN]), [lower; 2]);
-    assert_eq!(w.twin().tx_levels, [level("20m", lower)]);
+    assert_eq!(w.twin().audio_drives, [level("20m", lower)]);
     let saved = w.saved(mark);
     assert_eq!(saved.len(), 2, "{saved:?}");
     assert!(
-        saved.contains(&SettingChange::KeptCommonTxLevel(lower)),
+        saved.contains(&SettingChange::KeptCommonAudioDrive(lower)),
         "{saved:?}"
     );
-    let kept = SettingChange::KeptTxLevels(vec![level("20m", lower)]);
+    let kept = SettingChange::KeptAudioDrives(vec![level("20m", lower)]);
     assert!(saved.contains(&kept), "{saved:?}");
     transmission_plays_at(&mut w, lower);
 }
@@ -341,7 +341,7 @@ fn the_level_rises_only_below_the_target_of_the_bands_power_and_below_the_alc_li
 #[test]
 fn a_correction_stops_at_the_ends_of_the_range() {
     for (kept, reading) in [(MIN_DB, ALC_ABOVE), (MAX_DB, PO_BELOW_TARGET)] {
-        let mut w = linked_with(|s| s.kept_common_tx_level = kept);
+        let mut w = linked_with(|s| s.kept_common_audio_drive = kept);
         w.set_power("20m", 100);
         assert_eq!(levels_after(&mut w, &[reading]), [kept]);
     }
@@ -459,8 +459,8 @@ fn the_next_run_starts_with_the_levels_kept() {
     w.tone_off(A);
     let (before, kept) = (w.twin(), w.settings.clone());
     let next = World::new(Setup::cat().with(|s| *s = kept)).twin();
-    assert_eq!(next.common_tx_level, before.common_tx_level);
-    assert_eq!(next.tx_levels, before.tx_levels);
+    assert_eq!(next.common_audio_drive, before.common_audio_drive);
+    assert_eq!(next.audio_drives, before.audio_drives);
     assert_eq!(next.tune_levels, before.tune_levels);
     assert_eq!(next.tx_powers, before.tx_powers);
     assert_eq!(next.tune_levels, [level("20m", -33)]);
@@ -472,14 +472,14 @@ fn the_next_run_starts_with_the_levels_kept() {
 fn in_the_next_run_a_band_without_a_level_starts_from_the_last_level_set() {
     let mut w = manual_with(|_| ());
     w.set_level("20m", -22);
-    assert!(!w.twin().tx_levels.iter().any(|l| l.band == "40m"));
+    assert!(!w.twin().audio_drives.iter().any(|l| l.band == "40m"));
     let kept = w.settings.clone();
-    assert_eq!(kept.kept_common_tx_level, -22);
+    assert_eq!(kept.kept_common_audio_drive, -22);
     let mut next = World::linked(Setup::cat().with(|s| *s = kept).direct());
     next.becomes_manual();
     assert_eq!(common_level(&next), -22);
     next.choose_band(A, "40m");
-    assert!(next.twin().tx_levels.contains(&level("40m", -22)));
+    assert!(next.twin().audio_drives.contains(&level("40m", -22)));
     next.run_ms(1000);
     transmission_plays_at(&mut next, -22);
 }
@@ -508,7 +508,7 @@ fn a_remembered_tune_level_is_the_tones_own() {
 #[test]
 fn while_the_tune_memory_is_off_kept_tune_levels_count_for_nothing_and_stay() {
     let kept = RadioControllerSettings {
-        kept_tx_levels: vec![level("20m", -20)],
+        kept_audio_drives: vec![level("20m", -20)],
         kept_tune_levels: vec![level("20m", -21)],
         kept_tx_powers: vec![power("20m", 50)],
         ..cat_settings()
@@ -519,7 +519,7 @@ fn while_the_tune_memory_is_off_kept_tune_levels_count_for_nothing_and_stay() {
     let twin = w.twin();
     assert_eq!(twin.tune_levels, []);
     assert_eq!(
-        twin.tx_levels,
+        twin.audio_drives,
         [level("20m", -20)],
         "kept levels count always"
     );
@@ -573,7 +573,7 @@ fn a_reading_that_fails_moves_no_level() {
 #[test]
 fn another_operating_mode_on_the_band_keeps_its_level() {
     let mut w = linked_with(|s| {
-        s.kept_tx_levels = vec![level("20m", -20)];
+        s.kept_audio_drives = vec![level("20m", -20)];
     });
     w.station_changes(A, |s| s.operating_mode = OperatingMode::Ft4);
     w.run_ms(1000);

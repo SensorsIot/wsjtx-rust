@@ -12,9 +12,9 @@ use wsjt_rust_ui::{ShackAct, ShackValue, ShackValueName};
 use crate::common::program::{kept_settings, taken, RadioSetup, Start, TestProgram, PERIOD_MS};
 use crate::common::TestFolder;
 
-fn tx_levels(program: &TestProgram) -> Vec<BandLevel> {
-    match program.shack_value(ShackValueName::TxLevels) {
-        Some(ShackValue::TxLevels(levels)) => levels,
+fn audio_drives(program: &TestProgram) -> Vec<BandLevel> {
+    match program.shack_value(ShackValueName::AudioDrives) {
+        Some(ShackValue::AudioDrives(levels)) => levels,
         _ => Vec::new(),
     }
 }
@@ -56,9 +56,11 @@ fn levels_taken_while_the_settings_ask_hold_and_are_kept_with_the_next_change_of
     // The station's band takes its level ('CL-044-12'), and the operator sets an output power.
     program.run_until("the level of A's band", |p| {
         let band = p.band_of(A);
-        tx_levels(p).iter().any(|l| Some(&l.band) == band.as_ref())
+        audio_drives(p)
+            .iter()
+            .any(|l| Some(&l.band) == band.as_ref())
     });
-    let levels = tx_levels(&program);
+    let levels = audio_drives(&program);
     let first = power("20m", 50);
     set_power(&program, &first);
     program.run(PERIOD_MS);
@@ -71,9 +73,9 @@ fn levels_taken_while_the_settings_ask_hold_and_are_kept_with_the_next_change_of
     program.wait_in_service();
     program.run(PERIOD_MS);
     let kept = program.settings_kept();
-    assert_eq!(kept.kept_tx_levels, [], "their keeping failed");
+    assert_eq!(kept.kept_audio_drives, [], "their keeping failed");
     assert_eq!(kept.kept_tx_powers, [], "their keeping failed");
-    assert_eq!(tx_levels(&program), levels);
+    assert_eq!(audio_drives(&program), levels);
     assert_eq!(tx_powers(&program), std::slice::from_ref(&first));
 
     // The twin's next request for each names what it took before too.
@@ -84,16 +86,16 @@ fn levels_taken_while_the_settings_ask_hold_and_are_kept_with_the_next_change_of
     let answer = program.choose_band(A, "40m");
     assert!(taken(&answer), "{answer:?}");
     program.run_until("the level of 40m", |p| {
-        tx_levels(p).iter().any(|l| l.band == "40m")
+        audio_drives(p).iter().any(|l| l.band == "40m")
     });
-    program.wait_tx_levels_kept();
-    let shown = tx_levels(&program);
+    program.wait_audio_drives_kept();
+    let shown = audio_drives(&program);
     assert!(levels.iter().all(|l| shown.contains(l)), "{shown:?}");
     let kept = program.settings_kept();
-    assert_eq!(kept.kept_tx_levels, shown);
+    assert_eq!(kept.kept_audio_drives, shown);
     assert_eq!(kept.kept_tx_powers, [first, second]);
 
     let next = program.restart(&start);
-    assert_eq!(tx_levels(&next), kept.kept_tx_levels, "taken up");
+    assert_eq!(audio_drives(&next), kept.kept_audio_drives, "taken up");
     assert_eq!(tx_powers(&next), kept.kept_tx_powers, "taken up");
 }

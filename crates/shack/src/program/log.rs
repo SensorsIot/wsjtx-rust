@@ -2,14 +2,14 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 
 use wsjt_rust_bandpicture::{ShackLogSeam, StationStatus};
 use wsjt_rust_settings::{
-    CabrilloHeader, Contest, OperatingSystemRandom, StationLetter, UDPTarget,
+    CabrilloHeader, Contest, LoTWStationLocation, OperatingSystemRandom, StationLetter, UDPTarget,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, ImportRefused, ImportResult, LogAgainAnswer,
@@ -26,23 +26,32 @@ use crate::station::letter_name;
 use crate::threads::{LogEvent, ShackEvent, ShackThread, StationEvent};
 
 /// What the log thread reaches of the PC.
+#[derive(Clone)]
 pub(super) struct LogFillers {
     pub udp: Filler<dyn UdpSeam>,
     pub tqsl: Filler<dyn TqslSeam>,
 }
 
-/// The log thread, until the program ends. The shack log stands in `folder`.
+/// What the settings held for the shack log at the shack's start.
+pub(super) struct LogStart {
+    /// Where its files stand.
+    pub folder: PathBuf,
+    /// Shack::callsignAtStart.
+    pub callsign: String,
+}
+
+/// The log thread, until the run ends.
 pub(super) fn run(
     shared: Arc<Shared>,
     events: &Receiver<LogEvent>,
-    folder: PathBuf,
+    at_start: LogStart,
     fillers: LogFillers,
 ) {
     let _ends_all = EndsAllAtPanic(Arc::clone(&shared));
     // The shack log reads its file as it is made: a hold from the program's first moment comes
     // before it (ThreadPaceSeam).
     shared.thread_pace.before_events(ShackThread::Log);
-    let mut log = LogThread::new(Arc::clone(&shared), folder, fillers);
+    let mut log = LogThread::new(Arc::clone(&shared), at_start, fillers);
     log.publish();
     while !shared.ended() {
         shared.thread_pace.before_events(ShackThread::Log);
@@ -69,6 +78,7 @@ struct Given {
     log_import: VecDeque<ActId>,
     selected_contest: Option<Contest>,
     contest_selected_at: Option<String>,
+    callsign_at_start: String,
 }
 
 impl Given {
@@ -87,11 +97,12 @@ struct LogThread {
 }
 
 impl LogThread {
-    fn new(shared: Arc<Shared>, folder: PathBuf, fillers: LogFillers) -> Self {
+    fn new(shared: Arc<Shared>, at_start: LogStart, fillers: LogFillers) -> Self {
         let settings = shared.settings();
         let given = Rc::new(RefCell::new(Given {
             selected_contest: settings.values.selected_contest.clone(),
             contest_selected_at: settings.values.contest_selected_at.clone(),
+            callsign_at_start: at_start.callsign,
             ..Given::default()
         }));
         let ends = || LogEnds(Arc::clone(&shared), Rc::clone(&given));
@@ -104,7 +115,7 @@ impl LogThread {
             controls: Box::new(ends()),
             shack_ui: Box::new(ends()),
             readers: Box::new(ends()),
-            store: Box::new(LogFolder::new(folder)),
+            store: Box::new(LogFolder::new(at_start.folder)),
             udp: (fillers.udp)(),
             tqsl: (fillers.tqsl)(),
             upload_file: Box::new(UploadFolder::new(std::env::temp_dir())),
@@ -200,7 +211,14 @@ impl LogThread {
                 next_contest_serial: log.next_contest_serial(),
                 udp_conditions: log.udp_conditions().to_vec(),
                 lotw_upload_done: log.lotw_upload_done(),
-                lotw_upload_failure: log.lotw_upload_failure(),
+                lotw_upload_failures: log.lotw_upload_failures(),
+                logs_without_station_location: log.logs_without_station_location(),
+                unusable_log_file: log.unusable_log_file().map(Path::to_owned),
+                unreadable_callsign_logs: log
+                    .unreadable_callsign_logs()
+                    .iter()
+                    .map(|path| path.display().to_string())
+                    .collect(),
             });
             if log_file_read == Some(LogFileRead::ReadError) {
                 self.log = None;
@@ -238,8 +256,9 @@ impl LogThread {
 struct LogEnds(Arc<Shared>, Rc<RefCell<Given>>);
 
 impl wsjt_rust_shacklog::SettingsSeam for LogEnds {
+    /// callsignAtStart: one that has changed since is that of the next run.
     fn callsign(&self) -> String {
-        self.0.settings().values.callsign.clone()
+        self.1.borrow().callsign_at_start.clone()
     }
 
     fn cabrillo_header(&self) -> CabrilloHeader {
@@ -254,8 +273,8 @@ impl wsjt_rust_shacklog::SettingsSeam for LogEnds {
         self.0.settings().values.tqsl_path.clone()
     }
 
-    fn lotw_station_location(&self) -> Option<String> {
-        self.0.settings().values.lotw_station_location.clone()
+    fn lotw_station_locations(&self) -> Vec<LoTWStationLocation> {
+        self.0.settings().values.lotw_station_locations.clone()
     }
 
     fn selected_contest(&self) -> Option<Contest> {

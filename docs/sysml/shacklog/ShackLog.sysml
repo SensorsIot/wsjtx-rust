@@ -17,7 +17,8 @@ package WsjtRustShackLog {
     part def ShackLog {
         @ImplementedIn {
             module = "crates/shacklog/src/lib.rs; crates/shacklog/src/adif_read.rs; "
-                + "crates/shacklog/src/cabrillo.rs; crates/shacklog/src/dates.rs; "
+                + "crates/shacklog/src/cabrillo.rs; crates/shacklog/src/callsign_logs.rs; "
+                + "crates/shacklog/src/dates.rs; "
                 + "crates/shacklog/src/external_log.rs; crates/shacklog/src/figures.rs; "
                 + "crates/shacklog/src/import.rs; crates/shacklog/src/import_read.rs; "
                 + "crates/shacklog/src/import_text.rs; crates/shacklog/src/import_value.rs; "
@@ -38,12 +39,28 @@ package WsjtRustShackLog {
         port shackTimePort : ~ShackTimePort;
         port lotwUploadPort : LoTWUploadPort;
         attribute logFileRead : LogFileRead[0..1] {
-            doc /* How the read of the log file at the shack's start ended ('CL-010-23'); absent
+            doc /* How the read of the log files at the shack's start ended ('CL-010-23'); absent
                    until then, the same for the rest of the run. The shack log owns it; the shack
                    reads it at its start, and the ShackUI shows noLogFile. */
         }
+        attribute unusableLogFile : String[0..1] {
+            doc /* The path of the log file at which the start ended with readError
+                   ('CL-010-23', 'CL-010-38'); absent otherwise. The shack log owns it; the shack
+                   names it to the operator ('CL-005-09'). */
+        }
+        attribute unreadableCallsignLogs : String[0..*] ordered {
+            doc /* The path of each file of another callsign than the present one that the read at
+                   the start could not use ('CL-010-23'), in the order of the paths as text; the
+                   same for the rest of the run. The shack log owns it; the ShackUI shows it. */
+        }
+        attribute callsignLogs : CallsignLog[0..*] {
+            doc /* The log of each callsign of the shack, one for a callsign ('CL-010-37'), but for
+                   those of unreadableCallsignLogs. The shack log owns them and keeps each in its
+                   own file. */
+        }
         attribute records : ShackLogRecord[0..*] ordered {
-            doc /* The records of the shack log, in its order. The shack log owns them. */
+            doc /* The records of the present callsign log, in its order; none in a run without one
+                   ('CL-010-37'). */
         }
         attribute shackInService : Boolean {
             doc /* The shack owns it and binds the shack log to it ('CL-040-01'). */
@@ -54,18 +71,16 @@ package WsjtRustShackLog {
                    ShackUI shows it. */
         }
         attribute nextContestSerial : Integer {
-            doc /* The contest serial the shack transmits next ('CL-085-03'). The shack log owns
-                   it and keeps it from one run to the next with its records; each station's QSO
-                   reads it. */
+            doc /* The contest serial the shack transmits next, that of the present callsign log
+                   ('CL-085-03'); 1 in a run without one. Each station's QSO reads it. */
         }
         attribute lastQSOOfStation : StationLastQSO[0..6] {
             doc /* The last record each station's QSO handed in this run and the shack log kept,
                    at most one for a station's letter ('CL-112-05'). The shack log owns it. */
         }
         attribute contestSelections : ContestSelection[0..*] {
-            doc /* For each contest ever selected, where its Cabrillo file starts ('CL-010-21').
-                   The shack log owns it and keeps it from one run to the next with its
-                   records. */
+            doc /* The contestSelections of the present callsign log ('CL-010-21'); none in a run
+                   without one. */
         }
         attribute autoOnAtStations : Boolean[0..6] {
             doc /* Whether Auto is on, of each station ('CL-010-18'). The stations own it; the
@@ -77,18 +92,24 @@ package WsjtRustShackLog {
                    station's controls show it. */
         }
         attribute lotwUploadDone : Boolean {
-            doc /* The upload to LoTW at the shack's end and the change that follows it have ended,
-                   or, where there is no upload, the upload would have begun ('CL-010-33'); false
-                   until then. The shack log owns it; the shack waits for it at its end. */
+            doc /* The last upload to LoTW at the shack's end and the change that follows it have
+                   ended, or, where there is no upload, the first would have begun ('CL-010-33');
+                   false until then. The shack log owns it; the shack waits for it at its end. */
         }
-        attribute lotwUploadFailure : LoTWUploadFailure[0..1] {
-            doc /* Why the last upload to LoTW failed, as the log file keeps it; absent while none
-                   failed since the last one taken ('CL-010-33'). The shack log owns it and keeps
-                   it from one run to the next with its records; the ShackUI shows it. */
+        attribute lotwUploadFailures : LoTWUploadFailure[0..*] ordered {
+            doc /* The lotwUploadFailure of each callsign log that has one, in the order of the
+                   callsigns as text ('CL-010-33'). The ShackUI shows them. */
+        }
+        attribute logsWithoutStationLocation : LogWithoutStationLocation[0..*] ordered {
+            doc /* Each callsign log with records not yet sent whose callsign has no
+                   LoTWStationLocation, in the order of the callsigns as text ('CL-010-33'). The
+                   shack log owns it; the ShackUI shows it. */
         }
         attribute logLimits : LogLimits;
-        bind logFilePort.lotwUploadFailure = lotwUploadFailure;
+        bind logFilePort.lotwUploadFailures = lotwUploadFailures;
+        bind logFilePort.logsWithoutStationLocation = logsWithoutStationLocation;
         bind logFilePort.logFileRead = logFileRead;
+        bind logFilePort.unreadableCallsignLogs = unreadableCallsignLogs;
         bind logFilePort.notLoggedQSOs = notLoggedQSOs;
         bind workedBeforePort.records = records;
         bind completedQSOPort.nextContestSerial = nextContestSerial;
@@ -96,25 +117,65 @@ package WsjtRustShackLog {
     }
 
     enum def LogFileRead {
-        doc /* How the read of the log file at the shack's start ended ('CL-010-23'). */
+        doc /* How the read of the log files at the shack's start ended ('CL-010-23'). */
         enum recordsRead;
         enum noLogFile {
-            doc /* The PC's operating system answers that the file or its directory does not
-                   exist; the shack log starts empty. */
+            doc /* The PC's operating system answers that the file of the present callsign log or
+                   its directory does not exist, or the settings hold no callsign; the shack log
+                   starts empty. */
         }
         enum readError {
-            doc /* The read failed in any other way, a directory that stands there but cannot be
-                   read among them, or the file is not as the shack log keeps it. */
+            doc /* The read of the present callsign log's file or of the file without a callsign
+                   failed in any other way, a directory that stands there but cannot be read among
+                   them, or that file is not as the shack log keeps it. */
+        }
+    }
+
+    attribute def CallsignLog {
+        doc /* The log of one callsign of the shack ('CL-010-37'), kept whole in its own file from
+               one run to the next ('CL-010-23'). */
+        attribute callsign : String {
+            doc /* In capitals: 1 to 32 characters of A to Z, 0 to 9 and "/". */
+        }
+        attribute records : ShackLogRecord[0..*] ordered {
+            doc /* Each names the callsign in its 'station_callsign', in either case. */
+        }
+        attribute contestSelections : ContestSelection[0..*] {
+            doc /* For each contest ever selected in this log, where its Cabrillo file starts
+                   ('CL-010-21'). */
+        }
+        attribute nextContestSerial : Integer[0..1] {
+            doc /* The contest serial next under this callsign ('CL-085-03'); absent while none is
+                   kept, which counts as 1. */
+        }
+        attribute lotwUploadFailure : LoTWUploadFailure[0..1] {
+            doc /* Why the last upload of this log to LoTW failed; absent while none failed since
+                   the last one taken ('CL-010-33'). */
         }
     }
 
     attribute def LogFile {
-        doc /* The shack log's file in the settings' runDirectory ('CL-010-23').
-               The present form number is 2. It stands in the file's header as the field
-               'app_wsjtrust_form_number'; an export carries none. Form 1 is the present form
-               without the form number. A copy of a file of an earlier form ('CL-010-39') is named
-               as SettingsFiles names one (wsjt-rust-shacklog.form-1-1.adi). */
-        attribute fileName : String = "wsjt-rust-shacklog.adi";
+        doc /* The names and the forms of the shack log's files in the settings' runDirectory
+               ('CL-010-23').
+               The present form number is 3. It stands in a file's header as the field
+               'app_wsjtrust_form_number'; an export carries none. Form 3 is the present form, in a
+               file for each callsign. Form 2 is the present form in the one file without a
+               callsign, for every callsign. Form 1 is form 2 without the form number.
+               A copy of a file of an earlier form ('CL-010-39') is named as SettingsFiles names one
+               (wsjt-rust-shacklog-HB9BLA.form-2-1.adi), and the file without a callsign that is
+               kept aside ('CL-010-38') as SettingsFiles names a part kept aside
+               (wsjt-rust-shacklog.aside-1.adi). Neither is a file of a callsign log or the file
+               without a callsign, so the shack log reads neither. */
+        attribute fileName : String = "wsjt-rust-shacklog-<callsign>.adi" {
+            doc /* The file of a callsign log: its callsign in capitals, each "/" written "_",
+                   which no callsign has ('CL-010-37'). */
+        }
+        attribute fileNameWithoutCallsign : String = "wsjt-rust-shacklog.adi" {
+            doc /* One log file for every callsign, whose records the shack log takes into the
+                   callsign logs, or of the records that wait for a callsign log that cannot be
+                   read ('CL-010-38'). */
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     port def WorkedBeforePort {
@@ -126,8 +187,7 @@ package WsjtRustShackLog {
     attribute def ShackLogRecord {
         doc /* One QSO of the shack log, as its ADIF fields in the order the shack log writes
                them, each named as ADIF names it and absent while the record has none. A record
-               of a CompletedQSO has the fields the QSO gave ('CL-010-04'); one of a log import
-               keeps what its file says ('CL-010-18'). */
+               of a CompletedQSO has the fields the QSO gave ('CL-010-04'). */
         @FollowsSource {
             reference = "ADIF 3.1.8: the QSO fields of these names; WSJT-X at the behaviour "
                 + "baseline: AdifQso::to_adif (logbook/AdifQso.cpp), the field set and its order";
@@ -137,7 +197,7 @@ package WsjtRustShackLog {
                 + "'lotw_qsl_sent' and 'lotw_qslsdate', by which the shack log uploads each record "
                 + "to LoTW until an upload with it is taken ('CL-010-33'), 'lotw_qsl_rcvd' to "
                 + "'eqsl_qslrdate', which a log import brings, and 'app_wsjtrust_contact_id', the "
-                + "QSO's identity, of which the shack log has one record each ('CL-010-23').";
+                + "QSO's identity, of which a callsign log has one record each ('CL-010-23').";
         }
         attribute call : String;
         attribute gridsquare : String[0..1];
@@ -200,8 +260,9 @@ package WsjtRustShackLog {
             doc /* The longest wait for a file another program has locked ('CL-010-23'). */
         }
         attribute fieldCharactersMax : Integer = 1024 {
-            doc /* The longest value of a field: a value at the limit is taken, one over is not.
-                   */
+            doc /* The longest value of a field. In the shack's own requests a value at the limit is
+                   taken and one over it is not; what a log import does with a longer value,
+                   'CL-010-18' says. */
         }
         attribute consolidationSeconds : Integer = 120 {
             doc /* The longest time between the starts of two records that count as one QSO in a
@@ -213,7 +274,11 @@ package WsjtRustShackLog {
     }
 
     attribute def LoTWUploadFailure {
-        doc /* Why an upload to LoTW failed, and how many records it left not yet sent. */
+        doc /* Why the upload of one callsign log to LoTW failed, and how many records it left not
+               yet sent. */
+        attribute callsign : String {
+            doc /* That of the callsign log. */
+        }
         attribute cause : LoTWUploadCause;
         attribute exitCode : Integer[0..1] {
             doc /* TQSL's exit code; present only for tqslFailed. */
@@ -221,6 +286,15 @@ package WsjtRustShackLog {
         attribute notSent : Integer;
         assert constraint codeWithFailure {
             (cause == LoTWUploadCause::tqslFailed) == (size(exitCode) == 1)
+        }
+    }
+
+    attribute def LogWithoutStationLocation {
+        doc /* A callsign log that is not uploaded to LoTW, since its callsign has no
+               LoTWStationLocation. */
+        attribute callsign : String;
+        attribute notSent : Integer {
+            doc /* The number of its records not yet sent, one at least. */
         }
     }
 
@@ -376,26 +450,31 @@ package WsjtRustShackLog {
     }
 
     connection def LoTWUploadLink :> TQSL {
-        doc /* The shack log's records not yet sent to LoTW, as one ADIF file, carried by TQSL:
-               the shack log runs it as
-               tqsl -d -u -a compliant -x -l "<lotwStationLocation>" <file>
+        doc /* The records of a callsign log not yet sent to LoTW, as one ADIF file, carried by
+               TQSL: for each such log the shack log runs it as
+               tqsl -d -u -a compliant -x -l "<station location>" -c <callsign> <file>
                (-d no dialog of the date range, -u upload after signing, -a compliant no
                duplicate signed, -x batch mode: no dialog, its messages to stderr, its result as
-               its exit code); TQSL signs with the callsign certificate of the station location
-               and uploads over HTTPS. */
+               its exit code, -l the LoTWStationLocation of the log's callsign, -c that callsign);
+               TQSL signs with the callsign certificate of that callsign and uploads over
+               HTTPS. */
+        @FollowsSource {
+            reference = "The help of TQSL 2.8.8, Command Line: -c, the callsign whose callsign "
+                + "certificate signs";
+        }
         end shackLog : LoTWUploadPort :>> shackSide;
         end lotw : ~LoTWUploadPort :>> farSide;
     }
 
     port def LoTWUploadPort {
         doc /* Written from the shack log's side: the records not yet sent go out as one ADIF
-               file. LoTW uses the conjugate. */
+               file for each callsign log. LoTW uses the conjugate. */
         out item lotwUploadFile : LoTWUploadFile;
     }
 
     item def LoTWUploadFile {
-        doc /* The records not yet sent to LoTW, in the order of the shack log, as one ADIF file
-               as an export writes them ('CL-010-33'). */
+        doc /* The records of one callsign log not yet sent to LoTW, in its order, as one ADIF
+               file as an export writes them ('CL-010-33'). */
         attribute text : String;
     }
 
@@ -414,11 +493,14 @@ package WsjtRustShackLog {
     port def LogFilePort {
         doc /* Written from the shack log's side: a request for a Cabrillo file or an ADIF file,
                and a log import, come in; the file, the result or a refusal goes out, and so do how
-               the read of the log file at the shack's start ended, the QSOs not logged and why the
-               last upload to LoTW failed. Each answer names, by its ref item, the request it
-               answers. The ShackUI uses the conjugate. */
-        out attribute lotwUploadFailure : LoTWUploadFailure[0..1];
+               the read of the log files at the shack's start ended, the files of other callsigns
+               it could not use, the QSOs not logged, why the last upload of each callsign log to
+               LoTW failed and the callsign logs without a LoTWStationLocation. Each answer names,
+               by its ref item, the request it answers. The ShackUI uses the conjugate. */
+        out attribute lotwUploadFailures : LoTWUploadFailure[0..*] ordered;
+        out attribute logsWithoutStationLocation : LogWithoutStationLocation[0..*] ordered;
         out attribute logFileRead : LogFileRead[0..1];
+        out attribute unreadableCallsignLogs : String[0..*] ordered;
         out attribute notLoggedQSOs : LogQSO[0..*] ordered;
         in item exportCabrillo : ExportCabrillo;
         out item cabrilloFile : CabrilloFile;
@@ -447,7 +529,7 @@ package WsjtRustShackLog {
     }
 
     item def ExportLog {
-        doc /* Give every record of the shack log as an ADIF file ('CL-010-23'). */
+        doc /* Give every record of the present callsign log as an ADIF file ('CL-010-23'). */
     }
 
     item def ADIFFile {
@@ -479,6 +561,10 @@ package WsjtRustShackLog {
             doc /* The file's present records that gave the record there a confirmation it did
                    not have; two that give one record a confirmation count two. */
         }
+        attribute callsignLogCounts : CallsignLogCount[0..*] ordered {
+            doc /* One for each callsign log that a record of the file went to, in the order of
+                   the callsigns as text. */
+        }
         attribute valuesCorrected : Integer {
             doc /* The entries of faults with a takenValue. */
         }
@@ -490,8 +576,20 @@ package WsjtRustShackLog {
         }
     }
 
+    attribute def CallsignLogCount {
+        doc /* What a log import did in one callsign log. */
+        attribute callsign : String;
+        attribute added : Integer {
+            doc /* The records added to it. */
+        }
+        attribute present : Integer {
+            doc /* The file's records that were present in it already. */
+        }
+    }
+
     item def ImportRefused {
-        doc /* A LogImport refused whole; it changed nothing. */
+        doc /* A LogImport refused; it changed nothing but the callsign logs that
+               callsignLogCounts names. */
         ref item logImport : LogImport;
         attribute reason : ImportRefusalReason {
             doc /* The first reason that applies, in the order of 'CL-010-18'. */
@@ -503,6 +601,13 @@ package WsjtRustShackLog {
         assert constraint oneCause {
             (reason == ImportRefusalReason::qsoUnreadable) == (size(fault) == 1)
         }
+        attribute callsignLogCounts : CallsignLogCount[0..*] ordered {
+            doc /* The callsign logs written before the write error, which keep what the import did
+                   in them, in the order of the callsigns as text. */
+        }
+        assert constraint writtenBeforeWriteError {
+            size(callsignLogCounts) == 0 or reason == ImportRefusalReason::writeError
+        }
     }
 
     enum def ImportRefusalReason {
@@ -512,6 +617,10 @@ package WsjtRustShackLog {
         enum notADIF { doc /* Its file has neither an "<eoh>" nor an "<eor>". */ }
         enum cutOff { doc /* Its file has a QSO or a tag without its end. */ }
         enum qsoUnreadable { doc /* What defines a QSO of its file cannot be read. */ }
+        enum noCallsign {
+            doc /* The run has no present callsign log, and a record of the file names no
+                   callsign. */
+        }
         enum writeError { doc /* Its change met a write error ('CL-010-23'). */ }
     }
 

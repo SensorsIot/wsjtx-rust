@@ -154,15 +154,12 @@ pub mod layout {
         given as u32
     }
 
-    /// minWidthPx.
     pub fn min_width_px() -> u32 {
         bound("MIN_WIDTH_PX", "minWidthPx")
     }
-    /// minHeightPx.
     pub fn min_height_px() -> u32 {
         bound("MIN_HEIGHT_PX", "minHeightPx")
     }
-    /// phoneWidthPx.
     pub fn phone_width_px() -> u32 {
         bound("PHONE_WIDTH_PX", "phoneWidthPx")
     }
@@ -487,11 +484,9 @@ impl Page {
     /// The BrowserPage in an idle page, else in a new one that is laid idle at the end of the test;
     /// started with the TestFakes: it has begun its first socket.
     pub fn load(width: u32, height: u32) -> Self {
-        let browser = match Browser::idle_or_new(width, height) {
+        let browser = match Browser::idle_or_new(&address(), width, height) {
             Place::Idle(browser) => browser,
             Place::New(mut browser) => {
-                let load = browser.navigate(&address());
-                browser.wait_loaded(&load);
                 let first = browser
                     .forget_history()
                     .and_then(|()| state_of(&mut browser))
@@ -862,8 +857,33 @@ impl Page {
 
     /// A click at a place of the window, with these modifiers (8 Shift, 2 Ctrl, 1 Alt).
     pub fn click_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
+        self.press_at(x, y, button, modifiers);
+        self.release_at(x, y, button, modifiers);
+    }
+
+    /// The pointer moves to a place of the window and the button goes down there; `release_at`
+    /// completes the click, there or at another place.
+    pub fn press_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
         self.mouse("mouseMoved", x, y, "none", 0, modifiers);
         self.mouse("mousePressed", x, y, button, 1, modifiers);
+    }
+
+    /// The pointer moves to a place of the window with the first button held down.
+    pub fn move_held_to(&mut self, x: f64, y: f64) {
+        self.browser.page(
+            "Input.dispatchMouseEvent",
+            object(vec![
+                ("type", string("mouseMoved")),
+                ("x", Json::Number(format!("{x}"))),
+                ("y", Json::Number(format!("{y}"))),
+                ("button", string("left")),
+                ("buttons", Json::Number("1".into())),
+            ]),
+        );
+    }
+
+    /// The button that `press_at` pressed goes up at a place of the window.
+    pub fn release_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
         self.mouse("mouseReleased", x, y, button, 1, modifiers);
         self.settle();
     }
@@ -927,14 +947,48 @@ impl Page {
         );
     }
 
-    /// A double tap on the element. The page's `performance.now` stands still from before the first
-    /// tap until the page has had the click of the second: a page that measures the time between
-    /// them finds none, however slow the PC is.
-    pub fn double_tap(&mut self, selector: &str) {
+    /// The tab takes touches.
+    fn take_touches(&mut self) {
         self.browser.page(
             "Emulation.setTouchEmulationEnabled",
             object(vec![("enabled", Json::Bool(true))]),
         );
+    }
+
+    /// A finger comes down at a place of the window; `touch_end` completes the tap. The browser
+    /// takes a finger held for about half a second for a long press, so `touch_end` follows at once:
+    /// what shall happen while the finger is down, the page is told before.
+    pub fn touch_start(&mut self, x: f64, y: f64) {
+        self.take_touches();
+        self.touch("touchStart", x, y);
+    }
+
+    /// The finger that `touch_start` put down goes up. The browser makes the click of a tap only
+    /// afterwards: the test waits for what the click gives.
+    pub fn touch_end(&mut self) {
+        self.touch("touchEnd", 0.0, 0.0);
+    }
+
+    /// A tap at a place of the window, until the browser has given its click, wherever it gave it: what
+    /// the page gives for the tap it has given then, or it gives nothing.
+    pub fn tap_at(&mut self, x: f64, y: f64) {
+        self.eval(
+            "(() => { window.wsjtRustTestTaps = 0; \
+             window.wsjtRustTestTap = () => { window.wsjtRustTestTaps += 1; }; \
+             window.addEventListener('click', window.wsjtRustTestTap, true); })()",
+        );
+        self.touch_start(x, y);
+        self.touch_end();
+        self.wait("window.wsjtRustTestTaps === 1", "the click of the tap");
+        self.settle();
+        self.eval("window.removeEventListener('click', window.wsjtRustTestTap, true)");
+    }
+
+    /// A double tap on the element. The page's `performance.now` stands still from before the first
+    /// tap until the page has had the click of the second: a page that measures the time between
+    /// them finds none, however slow the PC is.
+    pub fn double_tap(&mut self, selector: &str) {
+        self.take_touches();
         let (x, y) = self.centre(selector);
         self.eval(
             "(() => { const at = performance.now(); performance.now = () => at; \
@@ -952,6 +1006,60 @@ impl Page {
             "window.removeEventListener('click', window.wsjtRustTestTap, true); \
              delete performance.now",
         );
+    }
+
+    /// A long press by touch in the middle of the element, on text: the finger goes down, stays until
+    /// the browser counts the touch as long, and goes up. The browser tells the first by the
+    /// `selectstart` it gives while the finger is still down, so no time of the PC decides. It asks
+    /// for the menu when the finger goes up, with a `contextmenu` of its own whose pointer is the
+    /// touch and which names no button; it does so for a touch it makes of the mouse, and for none of
+    /// `Input.dispatchTouchEvent`.
+    pub fn long_press(&mut self, selector: &str) {
+        let (x, y) = self.centre(selector);
+        let number = |n: f64| Json::Number(format!("{n}"));
+        let emulated = |page: &mut Page, on: bool| {
+            for method in [
+                "Emulation.setTouchEmulationEnabled",
+                "Emulation.setEmitTouchEventsForMouse",
+            ] {
+                let enabled = object(vec![("enabled", Json::Bool(on))]);
+                page.browser.page(method, enabled);
+            }
+        };
+        self.eval(
+            "(() => { window.wsjtRustTestLong = false; window.wsjtRustTestHeld = null; \
+             window.addEventListener('selectstart', () => { window.wsjtRustTestLong = true; }, \
+               { capture: true, once: true }); \
+             window.addEventListener('contextmenu', (e) => { window.wsjtRustTestHeld = \
+               `${e.pointerType} ${e.isTrusted}`; }, { capture: true, once: true }); })()",
+        );
+        emulated(self, true);
+        for kind in ["mousePressed", "mouseReleased"] {
+            self.browser.page(
+                "Input.emulateTouchFromMouseEvent",
+                object(vec![
+                    ("type", string(kind)),
+                    // Whole numbers alone.
+                    ("x", number(x.round())),
+                    ("y", number(y.round())),
+                    ("button", string("left")),
+                    ("clickCount", number(1.0)),
+                ]),
+            );
+            if kind == "mousePressed" {
+                self.wait(
+                    "window.wsjtRustTestLong",
+                    "the browser counts the touch as long",
+                );
+            }
+        }
+        self.wait(
+            "window.wsjtRustTestHeld !== null",
+            "the browser asks for the menu at the long press",
+        );
+        assert_eq!(self.eval("window.wsjtRustTestHeld"), string("touch true"));
+        emulated(self, false);
+        self.settle();
     }
 
     /// A turn of the wheel over the element: up is negative.
@@ -979,16 +1087,7 @@ impl Page {
         self.mouse("mousePressed", x, y, "left", 1, 0);
         for step in 1..=4 {
             let at = y + down * f64::from(step) / 4.0;
-            self.browser.page(
-                "Input.dispatchMouseEvent",
-                object(vec![
-                    ("type", string("mouseMoved")),
-                    ("x", Json::Number(format!("{x}"))),
-                    ("y", Json::Number(format!("{at}"))),
-                    ("button", string("left")),
-                    ("buttons", Json::Number("1".into())),
-                ]),
-            );
+            self.move_held_to(x, at);
         }
         self.mouse("mouseReleased", x, y + down, "left", 1, 0);
         self.settle();

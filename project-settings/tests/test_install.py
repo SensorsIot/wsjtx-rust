@@ -2,6 +2,7 @@
 
 The PC of the tests is that of install_stand_ins.py; the first install is tested in test_first_install.py.
 """
+import functools
 import json
 import os
 import stat
@@ -12,7 +13,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import yaml
-from install_stand_ins import NEW, NEXT, OLD, PC, Behaviour, Cut, calls_in
+from install_stand_ins import NEW, NEXT, OLD, PC, Behaviour, Cut, calls_in, log_of, qso
 
 from installer import limits, outcome, places
 
@@ -42,6 +43,17 @@ class Case(unittest.TestCase):
                 self.assertGreater(number, 5)
                 return
         self.fail("the act does not end")
+
+    @staticmethod
+    def after_the_start(pc, act):
+        """Do `act` with the new version's program each time it has started."""
+        start = pc.windows.start_program
+
+        def start_and_act(places):
+            start(places)
+            if pc.runs() == [NEW]:
+                act(pc.programs[0])
+        pc.windows.start_program = start_and_act
 
     def assert_startup_refuses_while_unfinished(self, pc, commit=NEW):
         if pc.record["install"]:
@@ -187,6 +199,19 @@ class NextVersion(Case):
         self.assertEqual(self.pc.do("startup", NEW), 0, self.pc.said)
 
 
+def in_each_place(test):
+    """Do the test on a PC whose logs stand in the data folder, and on one whose logs stand in a settings directory of
+    the operator's own. No program runs yet."""
+    @functools.wraps(test)
+    def in_both(self):
+        for name in (None, "my settings"):
+            with self.subTest(settings_directory=name):
+                pc = PC(self)
+                pc.install_version(run=False, settings_directory=name and pc.places.local / name)
+                test(self, pc)
+    return in_both
+
+
 class WayBack(Case):
     FAULTS = {
         "does not start": Behaviour(starts=False), "does not answer": Behaviour(answers=False),
@@ -248,18 +273,111 @@ class WayBack(Case):
         pc = PC(self)
         pc.install_version()
         pc.behaviours[NEW] = Behaviour(names=NEXT)
-        start = pc.windows.start_program
-
-        def start_and_log(places):
-            start(places)
-            if pc.runs() == [NEW]:
-                pc.programs[0].log_qso("I1CCC")
-        pc.windows.start_program = start_and_log
+        self.after_the_start(pc, lambda program: program.log_qso("I1CCC"))
         self.assertEqual(pc.install(), 1)
         self.assertEqual(calls_in((pc.places.data / "wsjt-rust-shacklog.adi").read_bytes()), ["DL1AAA"])
         self.assertEqual(calls_in(pc.set_aside()["wsjt-rust-shacklog.adi"]), ["DL1AAA", "I1CCC"])
-        self.assertIn("holds 1 QSOs that the present log lacks; log_import", pc.output[-1])
+        self.assertIn(self.LACKING.format(1), pc.output[-1])
         self.assertIn("set-aside", pc.output[-1])
+
+    # One log for each callsign
+
+    LACKING = ("The logs there hold {} QSOs that the present logs lack; log_import of each log file there takes them"
+               " in")
+
+    @staticmethod
+    def logs(pc):
+        """{name: bytes} of the files in the settings folder that are named like a log."""
+        return {path.name: path.read_bytes() for path in pc.settings_folder.iterdir()
+                if path.name.lower().startswith("wsjt-rust-shacklog")}
+
+    def assert_taken_back(self, pc, act=lambda program: None):
+        """An install fails whose new version keeps one log for each callsign and did `act` after its start."""
+        pc.behaviours[NEW] = Behaviour(names=NEXT, callsign_logs=True)
+        self.after_the_start(pc, act)
+        self.assertEqual(pc.install(), 1)
+        self.assertIn("The previous version is back and runs", pc.output[-1])
+
+    @in_each_place
+    def test_the_log_of_each_callsign_comes_back(self, pc):
+        folder = pc.settings_folder
+        (folder / "wsjt-rust-shacklog.adi").unlink()
+        present, other = "wsjt-rust-shacklog-N0CALL.adi", "WSJT-Rust-ShackLog-ea8_n0call.ADI"
+        beside = ("wsjt-rust-shacklog.aside-1.adi", "WSJT-RUST-SHACKLOG-N0CALL.FORM-2-1.ADI")
+        for number, name in enumerate((present, other, *beside)):
+            (folder / name).write_bytes(log_of(f"DL{number}AAA"))
+        foreign = [folder / name for name in ("holiday.txt", "wsjt-rust-shacklog-N0CALL copy.adi",
+                                              "wsjt-rust-shacklogs-N0CALL.adi")]
+        for path in foreign:
+            path.write_text("not of the program", encoding="utf-8")
+        pc.behaviours[OLD].callsign_logs = True
+        pc.run(OLD)
+        before = self.logs(pc)
+
+        def change(program):
+            program.log_qso("I1CCC")
+            program.log_qso("S51DX", own="EA8/N0CALL")
+            program.log_qso("F1BBB", own="F/N0CALL")
+            for name in beside:
+                (folder / name).write_bytes(b"altered")
+        self.assert_taken_back(pc, change)
+        self.assertEqual(self.logs(pc), before)
+        aside = pc.set_aside()
+        self.assertEqual({name: calls_in(aside[name]) for name in aside if name.endswith("CALL.adi")}, {
+            present: ["DL0AAA", "I1CCC"], "wsjt-rust-shacklog-EA8_N0CALL.adi": ["DL1AAA", "S51DX"],
+            "wsjt-rust-shacklog-F_N0CALL.adi": ["F1BBB"]})
+        self.assertIn(self.LACKING.format(3), pc.output[-1])
+        for path in foreign:
+            self.assertEqual(path.read_text(encoding="utf-8"), "not of the program")
+            self.assertNotIn(path.name, aside)
+
+    def test_a_file_of_the_operator_beside_his_logs_keeps_what_he_wrote_meanwhile(self):
+        """In a settings directory of his own the files that are not the program's are not touched."""
+        pc = PC(self)
+        folder = pc.places.local / "my settings"
+        pc.install_version(settings_directory=folder)
+        names = ("holiday.txt", "wsjt-rust-shacklog-N0CALL copy.adi", "wsjt-rust-shacklogs-N0CALL.adi")
+
+        def write(_):
+            for name in names:
+                (folder / name).write_text("written meanwhile", encoding="utf-8")
+        self.assert_taken_back(pc, write)
+        self.assertEqual({(folder / name).read_text(encoding="utf-8") for name in names}, {"written meanwhile"})
+
+    def divided_and_taken_back(self, pc, *calls):
+        """The version taken back divided the old log, whose first record names no own callsign and whose second names
+        another one than the present, and logged a QSO with each of `calls`, the first under the present callsign
+        and the second under the other one. The old log is back, and the divided ones are set aside."""
+        old = log_of("DL1AAA") + qso("F1BBB", 1, "EA8/N0CALL").encode()
+        (pc.settings_folder / "wsjt-rust-shacklog.adi").write_bytes(old)
+        pc.run(OLD)
+
+        def log(program):
+            for call, own in zip(calls, ("N0CALL", "EA8/N0CALL")):
+                program.log_qso(call, own=own)
+        self.assert_taken_back(pc, log)
+        self.assertEqual(self.logs(pc), {"wsjt-rust-shacklog.adi": old})
+        aside = pc.set_aside()
+        self.assertEqual(aside["wsjt-rust-shacklog.aside-1.adi"], old)
+        self.assertIn(qso("DL1AAA", 0, "N0CALL").encode(), aside["wsjt-rust-shacklog-N0CALL.adi"])
+        self.assertEqual([calls_in(aside[f"wsjt-rust-shacklog-{own}.adi"]) for own in ("N0CALL", "EA8_N0CALL")],
+                         [["DL1AAA", *calls[:1]], ["F1BBB", *calls[1:]]])
+
+    @in_each_place
+    def test_an_old_log_that_was_divided_comes_back_and_lacks_no_qso(self, pc):
+        self.divided_and_taken_back(pc)
+        self.assertIn("set-aside", pc.output[-1])
+        self.assertNotIn("QSOs", pc.output[-1])
+
+    @in_each_place
+    def test_new_qsos_in_the_logs_of_two_callsigns_are_both_counted(self, pc):
+        self.divided_and_taken_back(pc, "I1CCC", "S51DX")
+        self.assertIn(self.LACKING.format(2), pc.output[-1])
+
+    @in_each_place
+    def test_a_new_qso_that_stands_in_two_logs_counts_once(self, pc):
+        self.divided_and_taken_back(pc, "I1CCC", "I1CCC")
+        self.assertIn(self.LACKING.format(1), pc.output[-1])
 
     def test_no_program_starts_while_the_one_taken_back_runs(self):
         pc = PC(self)

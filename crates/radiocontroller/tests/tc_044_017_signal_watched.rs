@@ -191,7 +191,7 @@ fn a_reading_that_fails_changes_nothing() {
     transmission(&mut w, |r| r.swr = Some(FAULT_SWR));
     let after = w.twin();
     assert!(after.meter_read_failed);
-    assert_eq!(after.common_tx_level, before.common_tx_level);
+    assert_eq!(after.common_audio_drive, before.common_audio_drive);
     assert_eq!(after.warnings, []);
     transmission(&mut w, |r| r.swr = Some(HIGH_SWR));
     assert_eq!(w.twin().warnings, [LevelWarning::SwrHigh], "the row stands");
@@ -240,13 +240,13 @@ fn without_a_power_of_the_band_no_power_is_low() {
 fn a_reading_counts_also_after_the_audio_of_its_transmission() {
     let mut w = linked();
     w.radio.set(|r| r.alc = Some(0.5));
-    let before = w.twin().common_tx_level;
+    let before = w.twin().common_audio_drive;
     reading_in_work(&mut w, 200);
     w.halt_audio(A);
     assert_eq!(w.twin().meters, None);
     w.run_ms(500);
     assert_eq!(w.twin().meters.and_then(|m| m.alc), Some(50));
-    assert!(w.twin().common_tx_level < before);
+    assert!(w.twin().common_audio_drive < before);
 }
 
 // Factor: watchReading=swrAtFaultLevel readingAt=laterTransmission

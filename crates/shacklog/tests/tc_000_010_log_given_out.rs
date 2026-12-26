@@ -40,11 +40,12 @@ fn adif_file_holds_every_record_dated_by_the_shack_time_and_changes_nothing() {
 // Factor: form=cabrillo
 // Proves: TC-000-010-P
 #[test]
-fn cabrillo_file_has_the_contest_the_header_and_the_callsign_the_settings_hold() {
+fn cabrillo_file_has_the_contest_and_the_header_of_the_settings_and_the_callsign_of_its_log() {
     let mut b = bench();
     let mut header = full_header();
     header.club = Some("Real Settings Club".into());
     b.real_settings().save(vec![
+        // It counts from the next start.
         SettingChange::Callsign("HB9XYZ".into()),
         SettingChange::CabrilloHeader(Box::new(header.clone())),
     ]);
@@ -72,7 +73,7 @@ fn cabrillo_file_has_the_contest_the_header_and_the_callsign_the_settings_hold()
         "14075",
         &q.qso_date,
         &q.time_on,
-        "HB9XYZ",
+        SHACK_CALL,
         "1 JN47",
         &q.call,
         "11 JO62",

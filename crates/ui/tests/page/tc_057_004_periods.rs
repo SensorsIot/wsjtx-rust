@@ -379,6 +379,145 @@ fn band_activity_jumps_to_the_top_at_a_new_period_wherever_it_was_scrolled() {
     assert!(first(&mut page, 61) <= 0.5, "at the top at the new period");
 }
 
+/// A RankedList of the period that starts then, without its RankedMessages before it.
+fn list_again(start: i64, messages: Vec<RankedMessage>) -> SourcedItem {
+    sourced(StationItem::RankedList(Box::new(ranked_list(
+        start, messages,
+    ))))
+}
+
+/// The list given again is that of the period on top or of the one below it: the rows take its
+/// order, the other period stays, and the list stays where the operator scrolled it.
+// Proves: TC-057-004-P
+// Factor: next=listGivenAgain, scrolled=true
+#[test]
+fn a_list_given_again_in_another_order_orders_its_rows_and_moves_nothing_else() {
+    let many = |start: i64, first: u32| -> Vec<RankedMessage> {
+        (0..40)
+            .map(|n| {
+                let mut m = cq(first + n, &format!("K{}AA", first + n), start);
+                m.rank = Some(n + 1);
+                m
+            })
+            .collect()
+    };
+    let turned = |mut messages: Vec<RankedMessage>| {
+        messages.reverse();
+        for (n, m) in messages.iter_mut().enumerate() {
+            m.rank = Some(n as u32 + 1);
+        }
+        messages
+    };
+    let texts = |messages: &[RankedMessage]| -> Vec<String> {
+        let of = |m: &RankedMessage| m.decoded_message.content.clone();
+        messages.iter().map(of).collect()
+    };
+    let (below, top) = (many(T0, 1), many(T0 + 15_000, 41));
+    let mut page = periods(
+        station_base(A),
+        vec![period(T0, below.clone()), period(T0 + 15_000, top.clone())],
+    );
+    let both = [texts(&top), texts(&below)].concat();
+    assert_eq!(messages(&mut page), both);
+    let list = a(&part("band_activity"));
+    page.wheel(&format!("{list} [data-row]"), 400.0, 0);
+    let scrolled = |page: &mut Page| {
+        let header = place(page, &a(&line("divider")));
+        place(page, &list)[1] - header[1]
+    };
+    let before = scrolled(&mut page);
+    let first = place(&mut page, &message_row(41))[1];
+    assert!(first < place(&mut page, &list)[1], "he scrolled it");
+
+    let (below_again, top_again) = (turned(below), turned(top.clone()));
+    page.item(A, list_again(T0 + 15_000, top_again.clone()));
+    assert_eq!(
+        messages(&mut page),
+        [texts(&top_again), both[40..].to_vec()].concat()
+    );
+    assert_eq!(scrolled(&mut page), before, "it stays where he scrolled it");
+
+    page.item(A, list_again(T0, below_again.clone()));
+    assert_eq!(
+        messages(&mut page),
+        [texts(&top_again), texts(&below_again)].concat()
+    );
+    assert_eq!(scrolled(&mut page), before, "it stays where he scrolled it");
+}
+
+/// The BrowserPage is the one the period came to: the rows stay, of the period on top and of the
+/// one below.
+// Proves: TC-057-004-P
+// Factor: next=listGivenAgainEmpty
+#[test]
+fn a_list_given_again_without_a_message_leaves_the_rows_of_an_open_page() {
+    let mut page = periods(
+        station_base(A),
+        vec![
+            period(T0, vec![cq(1, "K1EVN", T0)]),
+            period(T0 + 15_000, vec![cq(2, "K1ODD", T0 + 15_000)]),
+        ],
+    );
+    let shown = vec!["CQ K1ODD FN42", "CQ K1EVN FN42"];
+    assert_eq!(messages(&mut page), shown);
+    for start in [T0 + 15_000, T0] {
+        page.item(A, list_again(start, Vec::new()));
+        assert_eq!(messages(&mut page), shown);
+        let text = page.shown_text(&a(&part("band_activity")));
+        assert!(!text.contains("No stations decoded"), "{text}");
+    }
+    // The first list of a period without a message is said so.
+    page.item(A, list_again(T0 + 30_000, Vec::new()));
+    let text = page.shown_text(&a(&part("band_activity")));
+    assert!(text.contains("No stations decoded"), "{text}");
+}
+
+/// A period erased stays hidden, whether its list comes again with its messages or without one.
+// Proves: TC-057-004-P
+// Factor: next=listGivenAgainAfterErase, erased=true
+#[test]
+fn a_list_given_again_after_erase_leaves_band_activity_empty() {
+    let top = vec![cq(2, "K1ODD", T0 + 15_000)];
+    let mut page = periods(
+        station_base(A),
+        vec![
+            period(T0, vec![cq(1, "K1EVN", T0)]),
+            period(T0 + 15_000, top.clone()),
+        ],
+    );
+    page.double_click(&a(&control("erase")));
+    page.settle();
+    assert_eq!(page.count(&rows()), 0, "erased");
+    for messages in [top, Vec::new()] {
+        page.item(A, list_again(T0 + 15_000, messages));
+        assert_eq!(page.count(&rows()), 0);
+        let text = page.shown_text(&a(&part("band_activity")));
+        assert!(!text.contains("No stations decoded"), "{text}");
+    }
+    for item in period(T0 + 30_000, vec![cq(3, "K1NEW", T0 + 30_000)]) {
+        page.item(A, item);
+    }
+    assert_eq!(
+        messages(&mut page),
+        vec!["CQ K1NEW FN42"],
+        "the next period"
+    );
+}
+
+/// A period hidden by a new band stays hidden, too.
+// Proves: TC-057-004-N
+// Factor: next=listGivenAgain, source=bandOrOperatingMode
+#[test]
+fn a_list_given_again_after_a_new_band_leaves_band_activity_empty() {
+    let old = vec![cq(1, "K1EVN", T0)];
+    let mut page = periods(station_base(A), vec![period(T0, old.clone())]);
+    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
+    page.settle();
+    assert_eq!(page.count(&rows()), 0, "hidden");
+    page.item(A, list_again(T0, old));
+    assert_eq!(page.count(&rows()), 0);
+}
+
 /// Hound in force, with these results of the Fox verifier, and the period of the code's message.
 fn hound(results: Vec<FoxVerificationResult>) -> Page {
     let values = with_station(

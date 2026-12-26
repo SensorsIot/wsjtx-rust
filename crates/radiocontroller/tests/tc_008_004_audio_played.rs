@@ -6,7 +6,7 @@ use common::radio::{Does, X};
 use common::sound::{same, scale, FakeOutput, Opens, FLOAT_STEREO};
 use common::{waveform_of, Clock, Event, Events, Setup, World, A, OUT, TRANSMISSION_MS};
 use wsjt_rust_radiocontroller::{
-    keying_limits, output_limits, tx_level, AudioOutputSeam, AudioOutputState, HamlibAnswer,
+    audio_drive, keying_limits, output_limits, AudioOutputSeam, AudioOutputState, HamlibAnswer,
     HamlibExchange, NativeFormat,
 };
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
@@ -248,11 +248,11 @@ fn audio_of_a_station_without_the_approval_is_not_played() {
 // Proves: TC-008-004-E
 #[test]
 fn a_sample_beyond_full_scale_is_limited_to_it() {
-    let loud = Setup::cat().with(|s| s.kept_common_tx_level = tx_level::LEVEL_MAX_DB);
+    let loud = Setup::cat().with(|s| s.kept_common_audio_drive = audio_drive::LEVEL_MAX_DB);
     let mut w = World::linked(loud.direct());
     w.keyed_for(A, ForMessage);
     let mark = w.mark();
-    let full = (1.0 / tx_level::PLAYBACK_SCALE) as f32;
+    let full = (1.0 / audio_drive::PLAYBACK_SCALE) as f32;
     let samples = [full - 0.5, full, full + 0.5, -full, -full - 0.5].repeat(2000);
     let waveform = Waveform {
         samples,

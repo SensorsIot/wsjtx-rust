@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::capture::{gaps, moved_ms, new_starts, Feed};
+use common::capture::{gaps, moved_ms, new_starts, Feed, PER_MS};
 use common::STEP_MS;
 use wsjt_rust_radiocontroller::{capture_clock, AudioBlock};
 
@@ -19,10 +19,16 @@ fn one_stream(blocks: &[AudioBlock]) {
     assert_eq!((new_starts(blocks), gaps(blocks)), (1, 0));
 }
 
-/// The blocks from first to last keep their time but for one move by `by_ms`, if any.
+/// The blocks of one stream without a gap keep their time but for one move by `by_ms`, if any.
 #[track_caller]
 fn moves_once(blocks: &[AudioBlock], by_ms: f64) {
     one_stream(blocks);
+    tie_moves_once(blocks, by_ms);
+}
+
+/// The blocks from first to last keep their time but for one move by `by_ms`, if any.
+#[track_caller]
+fn tie_moves_once(blocks: &[AudioBlock], by_ms: f64) {
     let moved = moved_ms(blocks);
     assert!(
         moved[0].abs() < EXACT_MS && (moved[moved.len() - 1] - by_ms).abs() < EXACT_MS,
@@ -56,6 +62,39 @@ fn without_an_arrival_time_the_first_sample_stands_where_its_packet_is_taken() {
     let off = blocks[0].first_sample_time_ms - taken;
     assert!(off.abs() < EXACT_MS, "{off} ms");
     moves_once(&blocks, 0.0);
+}
+
+// Proves: TC-007-011-P
+#[test]
+fn a_gap_by_itself_leaves_the_tie_where_it_is() {
+    // Longer than the distance that moves the tie.
+    let gap_ms = 2 * capture_clock::REANCHOR_MS;
+    let by_frames: fn(&mut Feed, i64) = |feed, ms| {
+        feed.lose_ms(ms);
+        feed.step_with(|_| ());
+    };
+    let by_arrival_time: fn(&mut Feed, i64) = |feed, ms| {
+        feed.w.run_ms(ms);
+        feed.step_with(|b| b.discontinuity = true);
+    };
+    for (told, gap) in [("frames", by_frames), ("arrival time", by_arrival_time)] {
+        // A distance too small to move the tie is not taken up at the gap either.
+        for distance_ms in [0.0, REANCHOR_MS / 2.0, -REANCHOR_MS / 2.0] {
+            let mut feed = feed();
+            // No packet comes before its frames.
+            feed.early_ms = REANCHOR_MS;
+            feed.run_ms(500);
+            feed.early_ms += distance_ms;
+            feed.run_ms(500);
+            gap(&mut feed, gap_ms);
+            feed.run_ms(500);
+            let blocks = feed.blocks();
+            let one_gap = (1, (gap_ms as f64 * PER_MS) as u64);
+            let marks = (new_starts(&blocks), gaps(&blocks));
+            assert_eq!(marks, one_gap, "{told}, {distance_ms} ms");
+            tie_moves_once(&blocks, 0.0);
+        }
+    }
 }
 
 // Factor: drift=moving

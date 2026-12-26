@@ -1,0 +1,9 @@
+Switzerland:              14:  28:  EU:   46.87:    -8.12:    -1.0:  HB:
+    HB,HB0(15)[29]<47.10/-9.50>{AF},=Q1ABC/P{AS},
+    =VER20261201;
+Sicily:                   15:  28:  EU:   37.50:   -14.00:    -1.0:  *IT9:
+    IT9;
+United States:            05:  08:  NA:   37.60:    91.87:     5.0:  K:
+    K,W,N;
+Guantanamo Bay:           08:  11:  NA:   20.00:    75.00:     5.0:  KG4:
+    KG4;

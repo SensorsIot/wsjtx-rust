@@ -86,7 +86,7 @@ package WsjtRustCarriers {
 
     connection def TQSL {
         doc /* ARRL's program TQSL on the shack's PC, run in batch mode: it signs an ADIF file
-               with the callsign certificate of a station location, uploads it to LoTW over
+               for a station location with a callsign certificate, uploads it to LoTW over
                HTTPS, and says by its exit code how it went. */
         @FollowsSource {
             reference = "ARRL, TQSL's command line (lotw.arrl.org/lotw-help/cmdline); its exit "

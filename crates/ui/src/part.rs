@@ -57,7 +57,6 @@ pub trait StationOwnersSeam {
 pub trait LinksSeam<V> {
     /// shownValue: an owner gave the value.
     fn shown_value(&mut self, value: &V);
-    /// actAnswer.
     fn act_answer(&mut self, id: ActId, answer: ActAnswer);
 }
 
@@ -67,7 +66,6 @@ pub trait StationLinksSeam: LinksSeam<StationValue> {
     fn shown_item(&mut self, item: &SourcedItem);
 }
 
-/// WsjtRustUI::ShackUI.
 pub struct ShackUI {
     seams: ShackUISeams,
     /// The values given so far, by their place in the list.
@@ -89,7 +87,6 @@ impl ShackUI {
         self.values.insert(value.name() as usize, value);
     }
 
-    /// UIPort::act.
     pub fn act(&mut self, id: ActId, act: ShackAct) {
         self.seams.owners.request(id, act);
     }
@@ -154,7 +151,6 @@ impl StationUI {
         self.items.new_source();
     }
 
-    /// UIPort::act.
     pub fn act(&mut self, id: ActId, act: StationAct) {
         self.seams.owners.request(id, act);
     }

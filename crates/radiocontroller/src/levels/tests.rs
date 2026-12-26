@@ -13,10 +13,10 @@ fn settings() -> RadioControllerSettings {
         input_audio_endpoint: None,
         output_audio_endpoint: None,
         remember_tune_level: false,
-        kept_tx_levels: Vec::new(),
+        kept_audio_drives: Vec::new(),
         kept_tune_levels: Vec::new(),
         kept_tx_powers: Vec::new(),
-        kept_common_tx_level: -20,
+        kept_common_audio_drive: -20,
         gui_client: None,
         flex_radio_address: None,
         flex_discovery_address: None,
@@ -66,24 +66,24 @@ fn a_correction_moves_one_step_at_each_edge() {
         let mut levels = Levels::new(&settings());
         power(&mut levels, "20m", 100);
         assert!(!levels.transmission_read(reading(alc, po, 11), Some("20m")));
-        assert_eq!(levels.common_tx_level, -20 + moved, "alc {alc} po {po}");
+        assert_eq!(levels.common_audio_drive, -20 + moved, "alc {alc} po {po}");
     }
     let mut levels = Levels::new(&settings());
     power(&mut levels, "20m", 50);
     levels.transmission_read(reading(0, 51, 11), Some("20m"));
-    assert_eq!(levels.common_tx_level, -21);
+    assert_eq!(levels.common_audio_drive, -21);
     // At 50 % the target is 45 %.
     levels.transmission_read(reading(limit - 1, 45, 11), Some("20m"));
-    assert_eq!(levels.common_tx_level, -21);
+    assert_eq!(levels.common_audio_drive, -21);
     levels.transmission_read(reading(limit - 1, 44, 11), Some("20m"));
-    assert_eq!(levels.common_tx_level, -20);
+    assert_eq!(levels.common_audio_drive, -20);
     // Without the band nothing moves; without its output power the target counts against 100.
     levels.transmission_read(reading(0, 1, 11), None);
-    assert_eq!(levels.common_tx_level, -20);
+    assert_eq!(levels.common_audio_drive, -20);
     levels.transmission_read(reading(0, target, 11), Some("40m"));
-    assert_eq!(levels.common_tx_level, -20);
+    assert_eq!(levels.common_audio_drive, -20);
     levels.transmission_read(reading(0, target - 1, 11), Some("40m"));
-    assert_eq!(levels.common_tx_level, -19);
+    assert_eq!(levels.common_audio_drive, -19);
 }
 
 #[test]
@@ -98,12 +98,12 @@ fn a_level_is_kept_for_each_band_whatever_its_output_power() {
     // Another output power keeps the band's entry and adds none.
     power(&mut levels, "20m", 100);
     assert_eq!(levels.counting_db(Some("20m")), -21);
-    // A band taken without an entry takes commonTxLevel; one with an entry keeps its own.
+    // A band taken without an entry takes commonAudioDrive; one with an entry keeps its own.
     levels.band_became("40m");
     levels.transmission_read(reading(0, 10, 11), Some("40m"));
     levels.band_became("20m");
     let entries: Vec<_> = levels
-        .tx_levels
+        .audio_drives
         .iter()
         .map(|e| (e.band.as_str(), e.drive_db))
         .collect();
@@ -202,7 +202,7 @@ fn a_finding_ends_by_the_first_rule_that_applies() {
         levels.tone_begins(true, Some("20m".to_owned()));
         assert_eq!(levels.tone_read(read), goes, "{read:?}");
         assert_eq!(levels.result, result, "{read:?}");
-        assert_eq!(levels.common_tx_level, level, "{read:?}");
+        assert_eq!(levels.common_audio_drive, level, "{read:?}");
         let warned = levels.warnings().contains(&LevelWarning::PowerNotReached);
         assert_eq!(
             warned,
@@ -231,7 +231,7 @@ fn power_not_reached_lasts_until_the_next_finding_or_a_level_set() {
     levels.tone_read(over);
     levels.tone_ended();
     levels.take_meters(NO_ALC);
-    levels.set_tx_level(&SetTxLevel {
+    levels.set_audio_drive(&SetAudioDrive {
         band: "20m".to_owned(),
         drive_db: -10,
     });
@@ -246,10 +246,10 @@ fn a_finding_without_alc_drive_goes_to_the_top() {
     for _ in level_finding::START_DB..LEVEL_MAX_DB {
         assert_eq!(levels.tone_read(reading(0, 5, 11)), ToneGoes::OnSettling);
     }
-    assert_eq!(levels.tone_db(), Some(LEVEL_MAX_DB));
+    assert_eq!(levels.tone_level(), Some(LEVEL_MAX_DB));
     levels.tone_read(reading(0, 5, 11));
     assert_eq!(levels.result, Some(LevelResult::MaxWithoutAlc));
-    assert_eq!(levels.common_tx_level, LEVEL_MAX_DB);
+    assert_eq!(levels.common_audio_drive, LEVEL_MAX_DB);
 }
 
 #[test]
@@ -260,19 +260,19 @@ fn a_tune_clears_an_swr_fault_at_its_own_level_only() {
     let fault = reading(0, level_monitor::TARGET_PCT, level_finding::SWR_FAULT_X10);
     assert!(levels.transmission_read(fault, Some("20m")));
     levels.tone_begins(false, Some("20m".to_owned()));
-    assert_eq!(levels.tone_db(), Some(level_finding::START_DB));
+    assert_eq!(levels.tone_level(), Some(level_finding::START_DB));
     for _ in level_finding::START_DB..-20 {
         assert_eq!(levels.tone_read(clean), ToneGoes::OnSettling);
         assert!(levels.swr_fault);
     }
-    assert_eq!(levels.tone_db(), Some(-20));
+    assert_eq!(levels.tone_level(), Some(-20));
     assert_eq!(levels.tone_read(clean), ToneGoes::On);
     assert!(!levels.swr_fault);
 }
 
 #[test]
 fn a_level_set_during_a_tone_goes_where_the_memory_says() {
-    let set = |drive_db| SetTxLevel {
+    let set = |drive_db| SetAudioDrive {
         band: "20m".to_owned(),
         drive_db,
     };
@@ -285,8 +285,8 @@ fn a_level_set_during_a_tone_goes_where_the_memory_says() {
         levels.band_became("20m");
         levels.take_meters(NO_ALC);
         levels.tone_begins(false, Some("20m".to_owned()));
-        levels.set_tx_level(&set(-5));
-        assert_eq!(levels.tone_db(), Some(-5));
+        levels.set_audio_drive(&set(-5));
+        assert_eq!(levels.tone_level(), Some(-5));
         levels.tone_ended();
         assert_eq!(levels.counting_db(Some("20m")), counting, "{tune}");
         assert_eq!(
@@ -300,11 +300,11 @@ fn a_level_set_during_a_tone_goes_where_the_memory_says() {
 #[test]
 fn a_level_is_taken_in_manual_and_within_its_range_only() {
     let set = |levels: &mut Levels, drive_db| {
-        levels.set_tx_level(&SetTxLevel {
+        levels.set_audio_drive(&SetAudioDrive {
             band: "20m".to_owned(),
             drive_db,
         });
-        levels.common_tx_level
+        levels.common_audio_drive
     };
     let mut levels = Levels::new(&settings());
     assert_eq!(set(&mut levels, -5), -20);
@@ -323,7 +323,7 @@ fn only_what_changed_and_is_remembered_is_kept() {
     assert!(matches!(
         levels.changes_to_keep()[..],
         [
-            SettingChange::KeptTxLevels(_),
+            SettingChange::KeptAudioDrives(_),
             SettingChange::KeptTxPowers(_)
         ]
     ));

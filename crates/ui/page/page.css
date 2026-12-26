@@ -81,7 +81,8 @@ button {
 
 button:disabled,
 select:disabled,
-input:disabled {
+input:disabled,
+textarea:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -586,6 +587,11 @@ body.detached[data-layout="wide"] {
   bottom: 0;
   background: var(--slot);
   border-radius: 2px;
+  cursor: pointer;
+}
+
+.slots.held .slot {
+  cursor: not-allowed;
 }
 
 canvas.spectrum-line {

@@ -16,7 +16,7 @@ pub mod real;
 pub mod wire;
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
-use wsjt_rust_settings::{CabrilloHeader, Contest, UDPMessage, UDPTarget};
+use wsjt_rust_settings::{CabrilloHeader, Contest, LoTWStationLocation, UDPMessage, UDPTarget};
 use wsjt_rust_shacklog::*;
 use wsjt_rust_shacktime::CurrentTimeMs;
 
@@ -59,7 +59,7 @@ pub struct SettingsValues {
     pub cabrillo_header: CabrilloHeader,
     pub udp_targets: Vec<UDPTarget>,
     pub tqsl_path: Option<String>,
-    pub lotw_station_location: Option<String>,
+    pub lotw_station_locations: Vec<LoTWStationLocation>,
     /// The shack's contest and the moment of its selection, absent together ('CL-063-10').
     pub selected_contest: Option<Contest>,
     pub contest_selected_at: Option<String>,
@@ -81,8 +81,8 @@ impl SettingsSeam for Settings {
     fn tqsl_path(&self) -> Option<String> {
         self.0.borrow().tqsl_path.clone()
     }
-    fn lotw_station_location(&self) -> Option<String> {
-        self.0.borrow().lotw_station_location.clone()
+    fn lotw_station_locations(&self) -> Vec<LoTWStationLocation> {
+        self.0.borrow().lotw_station_locations.clone()
     }
     fn selected_contest(&self) -> Option<Contest> {
         self.0.borrow().selected_contest.clone()
@@ -257,22 +257,41 @@ pub enum StoreAnswer {
     /// The copy of the log file cannot be kept, which leaves the file as it is; every call that
     /// keeps none is answered as the product's LogFolder answers.
     CopyNotKept,
+    /// The file is read as ever; each write of it, and the keeping aside, fails and leaves it.
+    NotWritten,
 }
 
 #[derive(Clone, Default)]
 pub struct StoreControl {
     answer: Rc<Cell<StoreAnswer>>,
-    calls: Rc<Cell<usize>>,
+    /// The answers for one file each, before the one for all.
+    answers_at: Rc<RefCell<HashMap<ShackLogFile, StoreAnswer>>>,
+    /// The files the calls named, in their order.
+    called: Rc<RefCell<Vec<ShackLogFile>>>,
     writes: Rc<Cell<usize>>,
 }
 
 impl StoreControl {
+    /// The answer for every file that has none of its own. The list of the files is answered as
+    /// the product's LogFolder answers it.
     pub fn answers(&self, answer: StoreAnswer) {
         self.answer.set(answer);
     }
+    /// The answer for this file alone, until `answers_at` says another.
+    pub fn answers_at(&self, file: &ShackLogFile, answer: StoreAnswer) {
+        self.answers_at.borrow_mut().insert(file.clone(), answer);
+    }
+    fn answer_at(&self, file: &ShackLogFile) -> StoreAnswer {
+        let own = self.answers_at.borrow().get(file).copied();
+        own.unwrap_or(self.answer.get())
+    }
     /// The number of calls, reads and writes alike.
     pub fn calls(&self) -> usize {
-        self.calls.get()
+        self.called.borrow().len()
+    }
+    /// The number of calls for this file.
+    pub fn calls_at(&self, file: &ShackLogFile) -> usize {
+        self.called.borrow().iter().filter(|f| *f == file).count()
     }
     /// The number of writes asked for.
     pub fn writes(&self) -> usize {
@@ -287,39 +306,62 @@ pub struct Store {
 }
 
 impl Store {
-    fn called(&self) -> Result<(), StoreError> {
-        self.control.calls.set(self.control.calls.get() + 1);
-        match self.control.answer.get() {
-            StoreAnswer::Product | StoreAnswer::CopyNotKept => Ok(()),
+    fn called(&self, file: &ShackLogFile) -> Result<(), StoreError> {
+        self.control.called.borrow_mut().push(file.clone());
+        match self.control.answer_at(file) {
+            StoreAnswer::Product | StoreAnswer::CopyNotKept | StoreAnswer::NotWritten => Ok(()),
             StoreAnswer::Locked => Err(StoreError::Locked),
-            StoreAnswer::Failed => Err(StoreError::Failed(io::ErrorKind::PermissionDenied.into())),
+            StoreAnswer::Failed => Err(refused()),
         }
     }
-    fn written(&self) -> Result<(), StoreError> {
+    fn written(&self, file: &ShackLogFile) -> Result<(), StoreError> {
         self.control.writes.set(self.control.writes.get() + 1);
-        self.called()
+        self.called(file)?;
+        match self.control.answer_at(file) {
+            StoreAnswer::NotWritten => Err(refused()),
+            _ => Ok(()),
+        }
     }
 }
 
+fn refused() -> StoreError {
+    StoreError::Failed(io::ErrorKind::PermissionDenied.into())
+}
+
 impl StoreSeam for Store {
-    fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError> {
-        self.called()?;
-        self.inner.read()
+    fn path(&self, file: &ShackLogFile) -> PathBuf {
+        self.inner.path(file)
     }
-    fn create(&mut self, content: &[u8]) -> Result<(), StoreError> {
-        self.written()?;
-        self.inner.create(content)
+    fn callsigns(&mut self) -> Result<Vec<String>, StoreError> {
+        self.inner.callsigns()
     }
-    fn replace(&mut self, content: &[u8]) -> Result<(), StoreError> {
-        self.written()?;
-        self.inner.replace(content)
+    fn read(&mut self, file: &ShackLogFile) -> Result<Option<Vec<u8>>, StoreError> {
+        self.called(file)?;
+        self.inner.read(file)
     }
-    fn replace_with_copy(&mut self, content: &[u8], form: i64) -> Result<(), StoreError> {
-        self.written()?;
-        if self.control.answer.get() == StoreAnswer::CopyNotKept {
-            return Err(StoreError::Failed(io::ErrorKind::PermissionDenied.into()));
+    fn create(&mut self, file: &ShackLogFile, content: &[u8]) -> Result<(), StoreError> {
+        self.written(file)?;
+        self.inner.create(file, content)
+    }
+    fn replace(&mut self, file: &ShackLogFile, content: &[u8]) -> Result<(), StoreError> {
+        self.written(file)?;
+        self.inner.replace(file, content)
+    }
+    fn replace_with_copy(
+        &mut self,
+        file: &ShackLogFile,
+        content: &[u8],
+        form: i64,
+    ) -> Result<(), StoreError> {
+        self.written(file)?;
+        if self.control.answer_at(file) == StoreAnswer::CopyNotKept {
+            return Err(refused());
         }
-        self.inner.replace_with_copy(content, form)
+        self.inner.replace_with_copy(file, content, form)
+    }
+    fn keep_aside(&mut self, waiting: Option<&[u8]>) -> Result<(), StoreError> {
+        self.written(&ShackLogFile::WithoutCallsign)?;
+        self.inner.keep_aside(waiting)
     }
 }
 
@@ -588,6 +630,8 @@ pub enum TqslEnd {
 #[derive(Debug)]
 pub struct TqslState {
     pub end: TqslEnd,
+    /// How the next runs end, the first one first, before `end` holds again.
+    pub next_ends: VecDeque<TqslEnd>,
     pub commands: Vec<TqslCommand>,
     /// The passed time of each start.
     pub started_at: Vec<i64>,
@@ -608,6 +652,7 @@ struct TqslRun {
     state: Rc<RefCell<TqslState>>,
     passed: Passed,
     started_at: i64,
+    end: TqslEnd,
     ended_by_shack_log: bool,
 }
 
@@ -615,7 +660,8 @@ impl TqslSeam for Tqsl {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
         let mut s = self.state.borrow_mut();
         s.commands.push(command.clone());
-        if s.end == TqslEnd::NotFound {
+        let end = s.next_ends.pop_front().unwrap_or(s.end);
+        if end == TqslEnd::NotFound {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no TQSL"));
         }
         let started_at = self.passed.0.get();
@@ -625,6 +671,7 @@ impl TqslSeam for Tqsl {
             state: self.state.clone(),
             passed: self.passed.clone(),
             started_at,
+            end,
             ended_by_shack_log: false,
         }))
     }
@@ -632,8 +679,7 @@ impl TqslSeam for Tqsl {
 
 impl TqslProcess for TqslRun {
     fn exit_code(&mut self) -> Option<i32> {
-        let end = self.state.borrow().end;
-        match end {
+        match self.end {
             _ if self.ended_by_shack_log => Some(1),
             TqslEnd::Exit { after_ms, code }
                 if self.passed.0.get() >= self.started_at + after_ms =>
@@ -811,7 +857,7 @@ impl Bench {
                 cabrillo_header: full_header(),
                 udp_targets: Vec::new(),
                 tqsl_path: None,
-                lotw_station_location: None,
+                lotw_station_locations: Vec::new(),
                 selected_contest: None,
                 contest_selected_at: None,
             }))),
@@ -834,6 +880,7 @@ impl Bench {
                         after_ms: 2000,
                         code: 0,
                     },
+                    next_ends: VecDeque::new(),
                     commands: Vec::new(),
                     started_at: Vec::new(),
                     ended: 0,
@@ -877,9 +924,47 @@ impl Bench {
         LogFolder::new(self.run_directory.clone())
     }
 
-    /// The path of the log file.
+    /// The path of the file of the callsign log of SHACK_CALL.
     pub fn log_file(&self) -> PathBuf {
-        self.log_folder().log_file()
+        self.file_of(SHACK_CALL)
+    }
+
+    /// The path of the file of the callsign log of this callsign.
+    pub fn file_of(&self, callsign: &str) -> PathBuf {
+        self.log_folder().path(&of_callsign(callsign))
+    }
+
+    /// The path of the log file without a callsign.
+    pub fn file_without_callsign(&self) -> PathBuf {
+        self.log_folder().path(&ShackLogFile::WithoutCallsign)
+    }
+
+    /// Puts a file of the callsign log of `callsign` in the present form there, with these records.
+    pub fn put_log(&self, callsign: &str, records: &[ShackLogRecord]) {
+        let text = kept_text(Some(PRESENT_FORM), "", records);
+        std::fs::write(self.file_of(callsign), text).expect("a file of the test");
+    }
+
+    /// The settings' callsign, which counts from the next start.
+    pub fn set_callsign(&self, callsign: &str) {
+        self.settings.0.borrow_mut().callsign = callsign.into();
+    }
+
+    /// The shack ends and starts again with this callsign in the settings.
+    pub fn restart_as(&mut self, callsign: &str) {
+        self.set_callsign(callsign);
+        self.restart();
+    }
+
+    /// Each of these callsigns has a LoTWStationLocation, and no other has one.
+    pub fn station_locations(&self, of: &[(&str, &str)]) {
+        self.settings.0.borrow_mut().lotw_station_locations = of
+            .iter()
+            .map(|(callsign, name)| LoTWStationLocation {
+                callsign: callsign.to_string(),
+                name: name.to_string(),
+            })
+            .collect();
     }
 
     /// The runDirectory at the next start is this one, which does not exist.
@@ -1126,6 +1211,11 @@ pub fn decoded(content: &str, period_start_ms: i64) -> bp::DecodedMessage {
         message_number: 0,
         for_rx_frequency: false,
     }
+}
+
+/// The file of the callsign log of this callsign.
+pub fn of_callsign(callsign: &str) -> ShackLogFile {
+    ShackLogFile::OfCallsign(callsign.into())
 }
 
 /// The LogQSO the controls get of a CompletedQSO of a station.

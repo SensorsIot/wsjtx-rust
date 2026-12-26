@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use support::adif::*;
 use support::folder::TestFolder;
 use support::*;
-use wsjt_rust_settings::SettingChange;
+use wsjt_rust_settings::{LoTWStationLocation, SettingChange};
 use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
@@ -47,12 +47,20 @@ fn simulator(control: &str) -> (TestFolder, PathBuf) {
     (folder, program)
 }
 
+/// The station location of this name, for the shack's callsign.
+fn of_shack(name: String) -> LoTWStationLocation {
+    LoTWStationLocation {
+        callsign: SHACK_CALL.into(),
+        name,
+    }
+}
+
 /// The shack log on the real neighbours, with the LoTW values the settings hold.
 fn bench(location: Option<String>, program: &Path, uploads: &TestFolder) -> Bench {
     let mut b = Bench::with_real_neighbours(vec![
         SettingChange::Callsign(SHACK_CALL.into()),
         SettingChange::TqslPath(Some(program.to_string_lossy().into_owned())),
-        SettingChange::LotwStationLocation(location),
+        SettingChange::LotwStationLocations(Vec::from_iter(location.map(of_shack))),
     ]);
     b.pc.tqsl_upload_folder = Some(uploads.path().to_path_buf());
     b
@@ -89,7 +97,7 @@ fn qsos_taken_by_tqsl_are_marked_sent_on_the_day_of_the_shack_time() {
         assert_eq!(r.lotw_qsl_sent, "Y");
         assert_eq!(r.lotw_qslsdate.as_deref(), Some(day.as_str()));
     }
-    assert_eq!(b.log().lotw_upload_failure(), None);
+    assert_eq!(b.log().lotw_upload_failures(), []);
     assert!(tqsl.join(ARGUMENTS).exists(), "TQSL ran");
     assert!(uploads.files().is_empty());
 }
@@ -106,23 +114,24 @@ fn failed_upload_keeps_the_records_and_the_next_end_sends_them() {
     keep(&mut b, &[qso(1), qso(2)]);
     end_shack(&mut b);
     assert_eq!(
-        b.log().lotw_upload_failure(),
-        Some(LoTWUploadFailure {
+        b.log().lotw_upload_failures(),
+        [LoTWUploadFailure {
+            callsign: SHACK_CALL.into(),
             cause: LoTWUploadCause::TqslFailed { exit_code: 1 },
             not_sent: 2,
-        })
+        }]
     );
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
 
     fs::write(tqsl.join(CONTROL), "0").expect("the control file");
     b.restart();
     assert!(
-        b.log().lotw_upload_failure().is_some(),
+        !b.log().lotw_upload_failures().is_empty(),
         "shown from the next start"
     );
     end_shack(&mut b);
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "Y"));
-    assert_eq!(b.log().lotw_upload_failure(), None);
+    assert_eq!(b.log().lotw_upload_failures(), []);
 }
 
 /// The calls of the records in the file TQSL got last, in their order.
@@ -152,18 +161,19 @@ fn upload_with_skipped_qsos_marks_none_and_the_next_end_sends_them_with_a_new_on
     keep(&mut b, &qsos[..3]);
     end_shack(&mut b);
     assert_eq!(calls_given(&tqsl), calls[..3]);
-    let skipped = Some(LoTWUploadFailure {
+    let skipped = [LoTWUploadFailure {
+        callsign: SHACK_CALL.into(),
         cause: LoTWUploadCause::TqslSkippedQSOs,
         not_sent: 3,
-    });
-    assert_eq!(b.log().lotw_upload_failure(), skipped);
+    }];
+    assert_eq!(b.log().lotw_upload_failures(), skipped);
     assert_eq!(b.records().len(), 3);
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
 
     fs::write(tqsl.join(CONTROL), "0").expect("the control file");
     b.restart();
     assert_eq!(
-        b.log().lotw_upload_failure(),
+        b.log().lotw_upload_failures(),
         skipped,
         "it stands from the next start"
     );
@@ -176,7 +186,7 @@ fn upload_with_skipped_qsos_marks_none_and_the_next_end_sends_them_with_a_new_on
         assert_eq!(r.lotw_qsl_sent, "Y");
         assert_eq!(r.lotw_qslsdate.as_deref(), Some(day.as_str()));
     }
-    assert_eq!(b.log().lotw_upload_failure(), None);
+    assert_eq!(b.log().lotw_upload_failures(), []);
 }
 
 // Factor: uploadEnd=noStationLocation
@@ -192,7 +202,7 @@ fn without_a_station_location_nothing_is_uploaded() {
     end_shack(&mut b);
     assert!(!tqsl.join(ARGUMENTS).exists(), "TQSL did not run");
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
-    assert_eq!(b.log().lotw_upload_failure(), None);
+    assert_eq!(b.log().lotw_upload_failures(), []);
 }
 
 // Factor: leftFromBefore=true
@@ -207,9 +217,9 @@ fn records_left_from_an_earlier_run_go_with_this_end() {
     keep(&mut b, &[qso(1)]);
     end_shack(&mut b);
     b.real_settings()
-        .save(vec![SettingChange::LotwStationLocation(Some(
+        .save(vec![SettingChange::LotwStationLocations(vec![of_shack(
             station_location(),
-        ))]);
+        )])]);
     b.restart();
     keep(&mut b, &[qso(2)]);
     end_shack(&mut b);

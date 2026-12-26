@@ -146,7 +146,6 @@ impl Auto {
         auto
     }
 
-    /// RankedListPort::rankedList.
     pub fn ranked_list(&mut self, ranked_list: RankedList) {
         self.note_transmission();
         let period = ranked_list.period_decoded;
@@ -174,7 +173,6 @@ impl Auto {
         }
     }
 
-    /// StartPort::qsoEnded.
     pub fn qso_ended(&mut self, qso_ended: QSOEnded) {
         self.note_transmission();
         let work = self.work.take();
@@ -218,32 +216,26 @@ impl Auto {
         self.values_changed();
     }
 
-    /// Auto::waitReason.
     pub fn wait_reason(&self) -> Option<WaitReason> {
         self.wait_reason
     }
 
-    /// Auto::left.
     pub fn left(&self) -> Option<&Leaving> {
         self.memory.left.as_ref()
     }
 
-    /// Auto::retryPauses.
     pub fn retry_pauses(&self) -> &[RetryPause] {
         &self.memory.retry_pauses
     }
 
-    /// Auto::leaveCount.
     pub fn leave_count(&self) -> Option<LeaveCount> {
         self.leave_count
     }
 
-    /// Auto::cqPauseLeft.
     pub fn cq_pause_left(&self) -> Option<i64> {
         self.memory.cq_pause_left
     }
 
-    /// Auto::txChoice.
     pub fn tx_choice(&self) -> Option<TxChoice> {
         self.tx_choice
     }

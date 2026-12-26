@@ -9,7 +9,7 @@ use wsjt_rust_transmit::{
 
 use crate::core::{index, Core, Fault, Life, LETTERS};
 use crate::levels::ToneGoes;
-use crate::limits::{level_finding, output_limits, split_rule, tx_level};
+use crate::limits::{audio_drive, level_finding, output_limits, split_rule};
 use crate::port::{HaltCause, HaltCauseSeen};
 use crate::values::{
     LevelMode, LevelResult, MeterReadings, RadioAbility, RadioNotReady, TransmitterTwinValues,
@@ -484,7 +484,7 @@ impl Core {
         match reading.of {
             ReadingOf::Transmission(_) => self.transmitter.meter_reading = None,
             ReadingOf::Tone if steps_up => reading.due_ms = now + level_finding::SETTLE_MS,
-            ReadingOf::Tone => reading.due_ms += tx_level::TUNE_READ_MS,
+            ReadingOf::Tone => reading.due_ms += audio_drive::TUNE_READ_MS,
         }
     }
 
@@ -514,12 +514,12 @@ impl Core {
         };
         let now = self.now();
         let due_ms = match goes {
-            ToneGoes::On => (reading.due_ms + tx_level::TUNE_READ_MS).max(now),
+            ToneGoes::On => (reading.due_ms + audio_drive::TUNE_READ_MS).max(now),
             ToneGoes::OnSettling => now + level_finding::SETTLE_MS,
             ToneGoes::Ends(reason) => return self.take_approval_back(reason),
             ToneGoes::SwrFault => return self.swr_fault(),
         };
-        if self.levels.tone_db().is_some() {
+        if self.levels.tone_level().is_some() {
             self.transmitter.meter_reading = Some(MeterReading {
                 of: ReadingOf::Tone,
                 due_ms,
@@ -559,9 +559,9 @@ impl Core {
         let (transmitter, levels) = (&self.transmitter, &self.levels);
         TransmitterTwinValues {
             current_slice: self.current_slice,
-            tx_levels: levels.tx_levels.clone(),
-            common_tx_level: levels.common_tx_level,
-            tone_level: levels.tone_db(),
+            audio_drives: levels.audio_drives.clone(),
+            common_audio_drive: levels.common_audio_drive,
+            tone_level: levels.tone_level(),
             tune_levels: levels.tune_levels.clone(),
             tx_powers: levels.tx_powers.clone(),
             level_mode: levels.level_mode(),

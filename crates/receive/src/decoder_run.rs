@@ -43,7 +43,6 @@ pub struct Knowledge {
     pub depth: DecodeDepth,
     /// The activity in force.
     pub activity: Activity,
-    /// cqOnly.
     pub cq_only: bool,
 }
 

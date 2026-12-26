@@ -255,8 +255,8 @@ fn a_fault_in_a_change_names_its_place() {
             "changes[1]",
         ),
         (
-            r#"{"changes":[{"kept_tx_levels":[{"band":"20m","drive_db":-3,"colour":1}]}]}"#,
-            "changes[1].kept_tx_levels[1].colour",
+            r#"{"changes":[{"kept_audio_drives":[{"band":"20m","drive_db":-3,"colour":1}]}]}"#,
+            "changes[1].kept_audio_drives[1].colour",
         ),
     ] {
         assert_eq!(saved(text), Err(path.to_owned()), "{text}");

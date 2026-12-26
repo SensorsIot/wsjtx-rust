@@ -105,8 +105,8 @@ fn list_paths_count_members_from_one() {
         },
     ];
     assert_eq!(
-        band_levels(&levels, "keptTxLevels"),
-        Err("keptTxLevels[2].band".into())
+        band_levels(&levels, "keptAudioDrives"),
+        Err("keptAudioDrives[2].band".into())
     );
 }
 
