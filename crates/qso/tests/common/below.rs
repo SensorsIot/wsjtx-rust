@@ -5,132 +5,20 @@ use std::cell::{Cell, RefCell};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use wsjt_rust_receive as rx;
 use wsjt_rust_settings::{Activity, OperatingMode};
 use wsjt_rust_shacklog as sl;
 use wsjt_rust_shacktime as sh;
 
+use super::around_receive::{self, StationNow};
 use super::folder::TestFolder;
-use super::real::{RealSettings, RealSettingsPort};
+use super::real::RealSettings;
+use super::real_port::RealSettingsPort;
 use super::{SharedMs, Values};
 
 // ---------------------------------------------------------------------------------------------
 // Receive.
-
-/// The shack as the real Receive sees it.
-#[derive(Clone)]
-struct AroundReceive {
-    shack_time: Rc<RefCell<sh::ShackTime>>,
-    settings: Rc<RealSettings>,
-    values: Rc<RefCell<Values>>,
-    context: Rc<RefCell<rx::APrioriContext>>,
-    passed: SharedMs,
-}
-
-impl rx::ShackTimeSeam for AroundReceive {
-    fn read(&self) -> rx::ShackTimeReading {
-        let values = self.shack_time.borrow().read_receive_shack_time();
-        rx::ShackTimeReading {
-            current_time: rx::CurrentTimeMs(values.current_time.0),
-            clock_correction: rx::ClockCorrectionMs(values.clock_correction.0),
-        }
-    }
-    fn band_timing(&mut self, _: rx::BandTiming) {}
-    fn clock_correction_request(&mut self, _: rx::ClockCorrectionRequest) {}
-}
-
-impl rx::SliceAudioSeam for AroundReceive {
-    fn audio_ready(&self) -> bool {
-        false
-    }
-    fn actual_dial_frequency_hz(&self) -> Option<f64> {
-        self.values.borrow().dial_hz
-    }
-}
-
-impl rx::SettingsSeam for AroundReceive {
-    fn callsign(&self) -> String {
-        self.settings.values(|v| v.callsign.clone())
-    }
-    fn enable_ap(&self) -> bool {
-        false
-    }
-    fn decode_depth(&self) -> rx::DecodeDepth {
-        rx::DecodeDepth::Fast
-    }
-    fn flatten(&self) -> bool {
-        false
-    }
-}
-
-impl rx::StationSeam for AroundReceive {
-    fn operating_mode(&self) -> rx::OperatingMode {
-        match self.values.borrow().mode {
-            OperatingMode::Ft8 => rx::OperatingMode::Ft8,
-            OperatingMode::Ft4 => rx::OperatingMode::Ft4,
-        }
-    }
-    fn activity_in_force(&self) -> rx::Activity {
-        match self.values.borrow().activity {
-            Activity::None => rx::Activity::None,
-            Activity::NaVhf => rx::Activity::NaVhf,
-            Activity::EuVhf => rx::Activity::EuVhf,
-            Activity::WwDigi => rx::Activity::WwDigi,
-            Activity::ArrlDigi => rx::Activity::ArrlDigi,
-            Activity::FieldDay => rx::Activity::FieldDay,
-            Activity::Rtty => rx::Activity::Rtty,
-            Activity::Hound => rx::Activity::Hound,
-        }
-    }
-    fn transmit_allowed(&self) -> bool {
-        false
-    }
-    fn auto_on(&self) -> bool {
-        self.values.borrow().auto_on
-    }
-    fn own_parity(&self) -> rx::PeriodParity {
-        self.values.borrow().own_parity
-    }
-    fn last_transmission_start_ms(&self) -> Option<i64> {
-        self.values.borrow().last_transmission_start_ms
-    }
-    fn tx_offset_hz(&self) -> f64 {
-        self.values.borrow().tx_offset_hz
-    }
-    fn on_air(&self) -> bool {
-        false
-    }
-    fn latest_start_pct(&self) -> i64 {
-        60
-    }
-}
-
-impl rx::QsoSeam for AroundReceive {
-    fn a_priori_context(&self) -> rx::APrioriContext {
-        self.context.borrow().clone()
-    }
-}
-
-impl rx::BandPictureSeam for AroundReceive {
-    fn receive_ready_changed(&mut self, _: bool) {}
-    fn decoder_run_in_work_changed(&mut self, _: bool) {}
-    fn new_source(&mut self, _: rx::NewSource) {}
-    fn decoded_message(&mut self, _: rx::DecodedMessage) {}
-    fn period_decoded(&mut self, _: rx::PeriodDecoded) {}
-}
-
-impl rx::WaterfallSeam for AroundReceive {
-    fn spectrum_row(&mut self, _: rx::SpectrumRow) {}
-    fn detailed_spectrum_row(&mut self, _: rx::DetailedSpectrumRow) {}
-}
-
-impl rx::PassedTimeSeam for AroundReceive {
-    fn read(&self) -> rx::PassedTimeMs {
-        rx::PassedTimeMs(self.passed.get())
-    }
-}
 
 /// The real Receive of the station; it reads the QSO's aPrioriContext from `context`.
 pub fn receive(
@@ -140,25 +28,37 @@ pub fn receive(
     context: &Rc<RefCell<rx::APrioriContext>>,
     passed: &SharedMs,
 ) -> rx::Receive {
-    let around = AroundReceive {
-        shack_time: shack_time.clone(),
-        settings: settings.clone(),
-        values: values.clone(),
-        context: context.clone(),
-        passed: passed.clone(),
+    let (settings, values) = (settings.clone(), values.clone());
+    let (context, passed) = (context.clone(), passed.clone());
+    let station = move || {
+        let values = values.borrow();
+        StationNow {
+            callsign: settings.values(|v| v.callsign.clone()),
+            operating_mode: match values.mode {
+                OperatingMode::Ft8 => rx::OperatingMode::Ft8,
+                OperatingMode::Ft4 => rx::OperatingMode::Ft4,
+            },
+            activity_in_force: match values.activity {
+                Activity::None => rx::Activity::None,
+                Activity::NaVhf => rx::Activity::NaVhf,
+                Activity::EuVhf => rx::Activity::EuVhf,
+                Activity::WwDigi => rx::Activity::WwDigi,
+                Activity::ArrlDigi => rx::Activity::ArrlDigi,
+                Activity::FieldDay => rx::Activity::FieldDay,
+                Activity::Rtty => rx::Activity::Rtty,
+                Activity::Hound => rx::Activity::Hound,
+            },
+            transmit_allowed: false,
+            auto_on: values.auto_on,
+            own_parity: values.own_parity,
+            last_transmission_start_ms: values.last_transmission_start_ms,
+            tx_offset_hz: values.tx_offset_hz,
+            dial_frequency_hz: values.dial_hz,
+            latest_start_pct: 60,
+            a_priori_context: context.borrow().clone(),
+        }
     };
-    let seams = rx::ReceiveSeams {
-        slice_audio: Box::new(around.clone()),
-        shack_time: Box::new(around.clone()),
-        settings: Box::new(around.clone()),
-        station: Box::new(around.clone()),
-        qso: Box::new(around.clone()),
-        band_picture: Box::new(around.clone()),
-        waterfall: Box::new(around.clone()),
-        passed_time: Box::new(around),
-        decoder_pace: Arc::new(rx::OperatingSystemDecoderPace),
-    };
-    rx::Receive::new(seams, None)
+    around_receive::receive(shack_time, move || passed.get(), station)
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -333,6 +333,33 @@ impl wsjt_rust_transmit::RxFrequencySeam for TransmitEnd {
     fn sent_message(&mut self, _: Message) {}
 }
 
+/// What the seams of a station's transmit are made of.
+#[derive(Clone)]
+struct ForTransmit {
+    shack_time: SharedShackTime,
+    clock: Clock,
+    events: Events,
+    to_twin: Queue<(StationLetter, FromTransmit)>,
+}
+
+impl ForTransmit {
+    fn seams(&self, letter: StationLetter) -> TransmitSeams {
+        let end = TransmitEnd {
+            letter,
+            events: self.events.clone(),
+            to_twin: Rc::clone(&self.to_twin),
+        };
+        TransmitSeams {
+            shack_time: Box::new(self.shack_time.clone()),
+            passed_time: Box::new(self.clock.clone()),
+            qso: Box::new(end.clone()),
+            receive: Box::new(end.clone()),
+            transmitter_twin: Box::new(end.clone()),
+            rx_frequency: Box::new(end),
+        }
+    }
+}
+
 struct Station {
     letter: StationLetter,
     /// None: the test gives the items of the station's transmit itself.
@@ -488,7 +515,7 @@ pub struct World {
     /// The shack gives every Transmit its halt at a cause of an emergency halt.
     pub shack_halts: bool,
     to_transmit: Queue<(StationLetter, FromTwin)>,
-    to_twin: Queue<(StationLetter, FromTransmit)>,
+    for_transmit: ForTransmit,
     halts: Rc<Cell<usize>>,
     halts_taken: usize,
     saves: Queue<SaveShack>,
@@ -533,22 +560,15 @@ impl World {
             flex_session: Box::new(flex.clone()),
         };
         fill(&mut seams);
-        let to_twin = Queue::default();
+        let for_transmit = ForTransmit {
+            shack_time,
+            clock: clock.clone(),
+            events: events.clone(),
+            to_twin: Queue::default(),
+        };
         let mut stations = Vec::new();
         for letter in setup.stations {
-            let end = TransmitEnd {
-                letter,
-                events: events.clone(),
-                to_twin: Rc::clone(&to_twin),
-            };
-            let seams = || TransmitSeams {
-                shack_time: Box::new(shack_time.clone()),
-                passed_time: Box::new(clock.clone()),
-                qso: Box::new(end.clone()),
-                receive: Box::new(end.clone()),
-                transmitter_twin: Box::new(end.clone()),
-                rx_frequency: Box::new(end.clone()),
-            };
+            let seams = || for_transmit.seams(letter);
             let transmit = setup
                 .real_transmit
                 .then(|| Transmit::new(seams(), setup.operating_mode, Some(1500)));
@@ -583,7 +603,7 @@ impl World {
             settings_take: true,
             shack_halts: true,
             to_transmit: end.to_transmit,
-            to_twin,
+            for_transmit,
             halts: end.halts,
             halts_taken: 0,
             saves: end.saves,
@@ -591,6 +611,12 @@ impl World {
         };
         world.pump();
         world
+    }
+
+    /// The seams of a Transmit the test itself runs in a direct World: what it gives the radio
+    /// controller is handed on by `pump`, and the test gives it what `since` shows.
+    pub fn transmit_seams(&self, letter: StationLetter) -> TransmitSeams {
+        self.for_transmit.seams(letter)
     }
 
     /// The shack in service with its radio link there, the radio released and every value read.
@@ -692,7 +718,7 @@ impl World {
                 self.give_transmit(letter, item);
                 continue;
             }
-            let item = self.to_twin.borrow_mut().pop_front();
+            let item = self.for_transmit.to_twin.borrow_mut().pop_front();
             if let Some((letter, item)) = item {
                 self.give_twin(letter, item);
                 continue;
@@ -857,21 +883,10 @@ impl World {
         self.message(letter, "K1ABC HB9BLA -07", Some("K1ABC"));
     }
 
-    /// The station calls CQ from the next period on.
-    pub fn call_cq(&mut self, letter: StationLetter) {
-        self.message(letter, "CQ HB9BLA JN37", None);
-    }
-
     /// The station has this message to send in the next period and each second one after it.
     pub fn message(&mut self, letter: StationLetter, text: &str, other: Option<&str>) {
         let next = self.clock.pc_ms().div_euclid(FT8_PERIOD_MS) + 1;
         self.message_in(letter, text, other, next);
-    }
-
-    /// The station has this message to send at once, in the period that runs.
-    pub fn send_now(&mut self, letter: StationLetter) {
-        let period = self.clock.pc_ms().div_euclid(FT8_PERIOD_MS);
-        self.message_in(letter, "K1ABC HB9BLA -07", Some("K1ABC"), period);
     }
 
     fn message_in(&mut self, letter: StationLetter, text: &str, other: Option<&str>, period: i64) {
@@ -1183,16 +1198,6 @@ impl World {
         let mark = self.mark();
         self.send(letter);
         self.until("the audio of a message", 32_000, |w| {
-            w.happened(mark, &Event::AudioStarted(letter)) == 1
-        });
-    }
-
-    /// A Tune tone of the station plays.
-    #[track_caller]
-    pub fn tone_plays(&mut self, letter: StationLetter) {
-        let mark = self.mark();
-        self.tune(letter, true);
-        self.until("the tone", 10_000, |w| {
             w.happened(mark, &Event::AudioStarted(letter)) == 1
         });
     }

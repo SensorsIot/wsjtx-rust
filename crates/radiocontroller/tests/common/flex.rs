@@ -133,13 +133,9 @@ impl FakeFlex {
         self.set(|f| f.scripts.push((on, does, Some(1))));
     }
 
-    /// Every command that matches goes so until `cure`.
+    /// Every command that matches goes so.
     pub fn always(&self, on: Matcher, does: FlexDoes) {
         self.set(|f| f.scripts.push((on, does, None)));
-    }
-
-    pub fn cure(&self) {
-        self.set(|f| f.scripts.clear());
     }
 
     /// The session ends by itself.
@@ -175,19 +171,6 @@ impl FakeFlex {
         self.set(|f| {
             f.slices.insert(letter, f.new_slice);
             f.reports.push_back((now, FlexReport::SliceThere(letter)));
-        });
-    }
-
-    /// The dial of a slice is changed at the radio, which reports it by itself.
-    pub fn dial_moves(&self, letter: char, dial_frequency_hz: f64) {
-        let now = self.clock.passed_ms();
-        self.set(|f| {
-            f.slices.get_mut(&letter).expect("the slice").dial_hz = dial_frequency_hz;
-            let report = FlexReport::DialFrequency {
-                letter,
-                dial_frequency_hz,
-            };
-            f.reports.push_back((now, report));
         });
     }
 

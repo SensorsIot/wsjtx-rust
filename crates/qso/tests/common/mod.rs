@@ -14,18 +14,20 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
+#[path = "../../../transmit/tests/common/around_receive.rs"]
+mod around_receive;
 pub mod below;
 #[path = "../../../shacklog/tests/support/folder.rs"]
 pub mod folder;
 pub mod messages;
 #[path = "../../../shacklog/tests/support/real.rs"]
 pub mod real;
+#[path = "../../../shacklog/tests/support/real_port.rs"]
+mod real_port;
 
 use std::cell::{Cell, RefCell};
 use std::mem::discriminant;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
-use std::sync::Arc;
 
 use wsjt_rust_bandpicture::{DecodedMessage, PeriodDecoded};
 use wsjt_rust_qso::*;
@@ -38,6 +40,7 @@ use folder::TestFolder;
 use real::RealSettings;
 
 pub use messages::*;
+pub use real::SharedMs;
 pub use wsjt_rust_qso::Activity;
 pub use wsjt_rust_qso::PeriodParity::{Even, Odd};
 pub use wsjt_rust_qso::StartRefusal;
@@ -54,22 +57,6 @@ pub const OTHER: &str = "W9XYZ";
 /// The Tx offset before any move.
 pub const TX_HZ: f64 = 1700.0;
 pub const DIAL_HZ: f64 = 14_074_000.0;
-
-/// A time in ms that the test steps.
-#[derive(Clone)]
-pub struct SharedMs(Arc<AtomicI64>);
-
-impl SharedMs {
-    pub fn new(ms: i64) -> SharedMs {
-        SharedMs(Arc::new(AtomicI64::new(ms)))
-    }
-    pub fn get(&self) -> i64 {
-        self.0.load(SeqCst)
-    }
-    pub fn set(&self, ms: i64) {
-        self.0.store(ms, SeqCst);
-    }
-}
 
 /// One call the QSO made, in the order of all of them.
 #[derive(Debug, Clone, PartialEq)]

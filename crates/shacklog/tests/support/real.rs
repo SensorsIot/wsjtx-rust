@@ -1,22 +1,39 @@
-//! The real neighbours of the shack log: the real ShackSettings and the real ShackTime, wired as
-//! docs/sysml/shack/Shack.sysml connects them (shackLogSettings, shackLogShackTime). TestFakes
-//! stand in for what the settings need of the parts that are not built and of the PC.
+//! The real ShackSettings and the real ShackTime for the tests of the parts that read them, the
+//! shack log, the QSO and Receive: what stands in for the PC and for the other parts the settings
+//! need. Each of these parts' tests connects its part with them as docs/sysml/shack/Shack.sysml
+//! does.
 //!
 //! Safety: the settings start with udpTargets 127.0.0.1:2237; `start` empties them in the
-//! operator's first save, before the shack log starts, and stops as inconclusive where they are
-//! not empty then.
+//! operator's first save, before the part of the test starts, and stops as inconclusive where they
+//! are not empty then.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+use std::sync::Arc;
 
 use wsjt_rust_settings as st;
 use wsjt_rust_shacktime as sh;
 
-use super::SharedMs;
-
 type Queue<T> = Rc<RefCell<VecDeque<T>>>;
+
+/// A time in ms that the test moves, read from any thread.
+#[derive(Clone)]
+pub struct SharedMs(Arc<AtomicI64>);
+
+impl SharedMs {
+    pub fn new(ms: i64) -> SharedMs {
+        SharedMs(Arc::new(AtomicI64::new(ms)))
+    }
+    pub fn get(&self) -> i64 {
+        self.0.load(SeqCst)
+    }
+    pub fn set(&self, ms: i64) {
+        self.0.store(ms, SeqCst);
+    }
+}
 
 /// The files of the settings, the settingsDirectory the test's folder: only the operating
 /// strategies are kept, with none of the operator's, so every value is that of new settings; and
@@ -56,12 +73,29 @@ impl st::StorageSeam for Files {
     }
 }
 
-/// The shack time as the settings read it: the real ShackTime.
-struct SettingsClock(Rc<RefCell<sh::ShackTime>>);
+/// The shack time a test gives the settings.
+pub trait GivesShackTime {
+    fn now_ms(&self) -> i64;
+}
 
-impl st::ShackTimeSeam for SettingsClock {
+impl GivesShackTime for Rc<RefCell<sh::ShackTime>> {
+    fn now_ms(&self) -> i64 {
+        self.borrow().read_shack_time().0
+    }
+}
+
+impl GivesShackTime for Rc<dyn Fn() -> i64> {
+    fn now_ms(&self) -> i64 {
+        self()
+    }
+}
+
+/// The shack time as the settings read it.
+struct SettingsClock<T>(T);
+
+impl<T: GivesShackTime> st::ShackTimeSeam for SettingsClock<T> {
     fn current_time_ms(&self) -> i64 {
-        self.0.borrow().read_shack_time().0
+        self.0.now_ms()
     }
 }
 
@@ -136,7 +170,7 @@ impl st::RandomSeam for Outside {
     }
 }
 
-/// The PC clock's time of day: the bench's shack time, which the test steps.
+/// The PC clock's time of day, which the test steps.
 struct PcClock(SharedMs);
 
 impl sh::PcTimeSeam for PcClock {
@@ -163,7 +197,7 @@ impl RealSettings {
     /// A start of the shack with the settingsDirectory `directory` and the values of new settings;
     /// then the operator empties udpTargets and gives his values.
     pub fn start(
-        shack_time: Rc<RefCell<sh::ShackTime>>,
+        shack_time: impl GivesShackTime + 'static,
         directory: &Path,
         values: Vec<st::SettingChange>,
     ) -> Rc<RealSettings> {
@@ -251,33 +285,5 @@ impl RealSettings {
 
     pub fn values<T>(&self, of: impl FnOnce(&st::SettingsValues) -> T) -> T {
         of(self.part.borrow().values())
-    }
-}
-
-/// The settings as the shack log reads them (shackLogSettings).
-#[derive(Clone)]
-pub struct RealSettingsPort(pub Rc<RealSettings>);
-
-impl wsjt_rust_shacklog::SettingsSeam for RealSettingsPort {
-    fn callsign(&self) -> String {
-        self.0.values(|v| v.callsign.clone())
-    }
-    fn cabrillo_header(&self) -> st::CabrilloHeader {
-        self.0.values(|v| v.cabrillo_header.clone())
-    }
-    fn udp_targets(&self) -> Vec<st::UDPTarget> {
-        self.0.values(|v| v.udp_targets.clone())
-    }
-    fn tqsl_path(&self) -> Option<String> {
-        self.0.values(|v| v.tqsl_path.clone())
-    }
-    fn lotw_station_locations(&self) -> Vec<st::LoTWStationLocation> {
-        self.0.values(|v| v.lotw_station_locations.clone())
-    }
-    fn selected_contest(&self) -> Option<st::Contest> {
-        self.0.values(|v| v.selected_contest.clone())
-    }
-    fn contest_selected_at(&self) -> Option<String> {
-        self.0.values(|v| v.contest_selected_at.clone())
     }
 }
