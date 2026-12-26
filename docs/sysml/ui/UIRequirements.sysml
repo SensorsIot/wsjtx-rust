@@ -1019,8 +1019,8 @@ package WsjtRustUIRequirements {
              controls. It shows a scroll bar only while its entries do not fit into it, and never
              one sideways: a text too long for its width goes on in the next line. An entry takes
              no input, but a click on shackUpdated loads the BrowserPage again. After an emergency
-             halt, the entry of its cause says what clears it: a Tune tone that runs clean for swrFault; a Tune for radioDiffers and
-             radioError; nothing for operatorAsked.
+             halt, the entry of its cause says what clears it: a Tune tone that runs clean for
+             swrFault; a Tune for radioDiffers and radioError; nothing for operatorAsked.
              Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
              */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
