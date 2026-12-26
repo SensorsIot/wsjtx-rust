@@ -647,13 +647,15 @@ fn a_change_of_a_value_of_the_shack_ui_goes_without_a_station() {
     );
 }
 
+/// The audio drives are given with the tab radio: their change goes to the page that has it open.
 // Proves: TC-003-001-P
 // Factor: pushed=valueChange
-// Factor: uiKind=shackUI
+// Factor: uiKind=shackUI, settingsTab=opened
 #[test]
-fn a_change_of_the_audio_drives_goes_under_their_name() {
+fn a_change_of_the_audio_drives_goes_under_their_name_to_the_open_tab_radio() {
     let link = TestLink::start();
     let (socket, _) = link.opened();
+    link.open_tab(&socket, "radio", 1);
     let level = BandLevel {
         band: "20m".into(),
         drive_db: -12,
