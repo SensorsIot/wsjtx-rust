@@ -176,8 +176,9 @@ pub struct ExchangeTimes {
     pub exchange_max_ms: i64,
 }
 
-/// The linked Hamlib, one radio at a time. Its filler needs `unsafe` and stands in a crate of its
-/// own.
+/// The linked Hamlib, one radio at a time: RadioController::catPort (~CatPort) of a radio through
+/// CAT, and the rigs of RadioController::hamlibRigs. Its filler needs `unsafe` and stands in a crate
+/// of its own.
 ///
 /// What the filler owes beyond each operation:
 ///
