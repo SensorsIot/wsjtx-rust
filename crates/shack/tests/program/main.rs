@@ -2,9 +2,10 @@
 //! product, with TestFakes only at the OutsideThings and at the clock (`common::program`).
 //!
 //! No test here starts the plain program: each hands ShackProgram::start a list of serial ports
-//! that holds one port alone: an invented one beside the TestFakes, the IC-7300 simulator's in the
-//! tests on the simulators. Those that need a simulator carry `#[ignore]` and say what must be
-//! prepared. The LiveTest on the real IC-7300 is the test target `ic7300`.
+//! that holds one port alone: an invented one beside the TestFakes, and in the tests on the
+//! simulators the IC-7300 simulator's, or a made-up one that stands for its address. Those that
+//! need a simulator carry `#[ignore]` and say what must be prepared. The LiveTest on the real
+//! IC-7300 is the test target `ic7300`.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -29,7 +30,6 @@ mod tc_000_008_highlights;
 mod tc_000_008_taking_effect;
 mod tc_000_008_wanted_callsign;
 mod tc_000_012_shared_setting;
-mod tc_000_013_two_logs;
 mod tc_000_015_callsign_changed;
 mod tc_003_002_lines;
 mod tc_005_004_callsign_kept;

@@ -1,20 +1,20 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
-//! Simulator, in the PC's own time. `OnSimulators` starts the program on the port the simulator's
-//! tool gives (`simulator_port_given`) with the radio named and station A on 20 m, gives the shack
-//! another callsign where the test asks for it, and closes the program with the port free and the
-//! simulator receiving; a loss of the band's sound on its way fails the test.
-//! `qso_on_the_simulators` puts one whole QSO between the start and the close, from StartCQ until
-//! it is kept. The output shows what station A receives and sends.
+//! Simulator, in the PC's own time. `OnSimulators` starts the program on the serial port or the
+//! address the simulator's tool gives (`simulator_port_given`) with the radio named and station A on
+//! 20 m, and closes the program with the port free and the simulator receiving; a loss of the band's
+//! sound on its way fails the test. `qso_on_the_simulators` puts one whole QSO between the start and
+//! the close, from StartCQ until it is kept. The output shows what station A receives and sends.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
-use std::io::{stderr, Read, Write};
+use std::io::{self, stderr, ErrorKind, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, TryRecvError};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -23,7 +23,6 @@ use wsjt_rust_qso::{Message, StartCQ};
 use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, ChooseBand, HamlibAnswer, HamlibExchange,
 };
-use wsjt_rust_ranking::WorkedBeforeResult;
 use wsjt_rust_receive::operating_mode_figures;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
@@ -37,14 +36,16 @@ use wsjt_rust_ui::{
 
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
-    first_settings, free_port, judges_its_port_first, on_the_pc, put_settings, save_anew_on_the_pc,
-    simulator_port_given, taken, HamlibEnd, INPUT, SIMULATOR_PORT_VARIABLE,
+    bound_tcp, first_settings, free_port, judges_its_port_first, on_the_pc, put_settings,
+    save_anew_on_the_pc, simulator_address, simulator_port_given, taken, HamlibEnd, INPUT,
+    SIMULATOR_PORT_VARIABLE,
 };
 use crate::common::uis::ranked_list;
 use crate::common::{TestFolder, T0};
 
 /// What the run needs, all of it on this PC, under the reservation `simulator`. It stands in the
-/// messages for the band's address or sound that is missing and for the looks before the program starts.
+/// messages for the band's address or sound that is missing and for the looks before the program
+/// starts.
 fn prepare(mode: OperatingMode) -> String {
     let band_mode = match mode {
         OperatingMode::Ft8 => "FT8",
@@ -52,10 +53,11 @@ fn prepare(mode: OperatingMode) -> String {
     };
     format!(
         "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator at 115200 \
-         baud and CI-V address 94, and the port that reaches it in {SIMULATOR_PORT_VARIABLE}, as \
-         project-settings/tools/ic7300_simulator.py gives it; the FT-8 Band Simulator in \
-         {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
-         its sound in {ADDRESS_VARIABLE}, as project-settings/tools/band_simulator.py gives it"
+         baud and CI-V address 94, and the serial port or the address that reaches it in \
+         {SIMULATOR_PORT_VARIABLE}, as project-settings/tools/ic7300_simulator.py gives it; the \
+         FT-8 Band Simulator in {band_mode} with the callsign K1ABC and one station that answers a \
+         CQ, and the address of its sound in {ADDRESS_VARIABLE}, as \
+         project-settings/tools/band_simulator.py gives it"
     )
 }
 
@@ -78,9 +80,7 @@ pub const STEP_MAX: Duration = Duration::from_secs(180);
 /// A QSO with one answer: CQ, report, RRR and the 73 heard, with periods of FT8 missed; a period
 /// of FT4 is shorter.
 const QSO_MAX: Duration = Duration::from_secs(8 * 60);
-/// The time in which the band simulator's stations, which work each other, let each be heard.
-const HEARD_MAX: Duration = Duration::from_secs(10 * 60);
-/// The longest a run of the shack takes to start or to end.
+/// The longest the shack takes to start or to end.
 const LIFE_MAX: Duration = Duration::from_secs(60);
 
 /// HH:MM:SS.mmm in UTC of a time in ms since the Unix epoch.
@@ -189,39 +189,27 @@ impl Printed {
     }
 }
 
-/// What the UIs of one run of the shack were given, in order.
+/// What the UIs of the shack were given, in order.
 pub struct Shown {
     changes: Arc<Mutex<Vec<Arc<UiChange>>>>,
-    /// The run has ended and dropped its followers.
-    ended: Arc<AtomicBool>,
 }
 
 impl Shown {
-    /// Follows the UIs of a run; none where that run has ended, which keeps no follower.
-    fn follow(uis: &Arc<dyn UisSeam>) -> Option<Shown> {
+    /// Follows the UIs until the shack has ended.
+    fn follow(uis: &Arc<dyn UisSeam>) -> Shown {
         let (changes, coming) = mpsc::channel();
-        let mut first = uis.follow(changes);
-        match coming.try_recv() {
-            Ok(change) => first.push(change),
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => return None,
-        }
+        let first = uis.follow(changes);
         let mut printed = Printed::default();
         first.iter().for_each(|change| printed.print(change));
         let shown = Arc::new(Mutex::new(first));
-        let ended = Arc::new(AtomicBool::new(false));
-        let (kept, over) = (Arc::clone(&shown), Arc::clone(&ended));
+        let kept = Arc::clone(&shown);
         thread::spawn(move || {
             for change in coming {
                 printed.print(&change);
                 kept.lock().expect("shown").push(change);
             }
-            over.store(true, Ordering::SeqCst);
         });
-        Some(Shown {
-            changes: shown,
-            ended,
-        })
+        Shown { changes: shown }
     }
 
     /// How many changes were shown: the place from which a test looks on.
@@ -265,28 +253,6 @@ impl Shown {
             _ => None,
         }
     }
-}
-
-/// The callsign of the station that sends this message: the word after the addressee, or after the
-/// CQ and its directive.
-pub fn sender(content: &str) -> Option<&str> {
-    let mut words = content.split_whitespace();
-    let is_cq = words.next()? == "CQ";
-    let second = words.next()?;
-    let is_directive = |word: &str| !word.chars().any(|c| c.is_ascii_digit()) || word.len() < 3;
-    if is_cq && is_directive(second) {
-        return words.next();
-    }
-    Some(second)
-}
-
-#[test]
-fn the_sender_of_a_message_is_found() {
-    assert_eq!(sender("CQ W9XYZ EN37"), Some("W9XYZ"));
-    assert_eq!(sender("CQ DX W9XYZ EN37"), Some("W9XYZ"));
-    assert_eq!(sender("CQ W9XYZ"), Some("W9XYZ"));
-    assert_eq!(sender("K1ABC W9XYZ -10"), Some("W9XYZ"));
-    assert_eq!(sender("CQ"), None);
 }
 
 /// Whether it holds before the time is up.
@@ -518,7 +484,6 @@ mod qso_wait_ends {
     fn ends(mode: OperatingMode, shows: Vec<(i64, UiChange)>) -> Option<(i64, QsoEnd)> {
         let shown = Shown {
             changes: Arc::default(),
-            ended: Arc::default(),
         };
         let mut wait = QsoWait::new(mode);
         let mut coming = shows.into_iter().peekable();
@@ -759,16 +724,67 @@ extern "system" {
     fn SetCommTimeouts(file: *mut c_void, timeouts: *const CommTimeouts) -> i32;
 }
 
-/// The test's own end of the port, open for nobody else; a reading ends after 50 ms with nothing.
-/// It opens only where no other holds the port: before the program starts and once it has ended.
-fn open_port(name: &str) -> std::io::Result<File> {
+/// The test's own end of the way to the IC-7300 simulator, as `simulator_port_given` names it.
+pub enum OwnEnd {
+    /// Open for nobody else: it opens only where no other holds the port, before the program starts
+    /// and once it has ended.
+    SerialPort(File),
+    Network(TcpStream),
+}
+
+/// How long a reading of the test's own end waits for a byte.
+const BYTE_MAX: Duration = Duration::from_millis(50);
+/// How long the simulator's address has to take a connection.
+const CONNECT_MAX: Duration = Duration::from_secs(5);
+
+impl OwnEnd {
+    fn open(given: &str) -> io::Result<OwnEnd> {
+        let Some(address) = simulator_address(given) else {
+            return open_port(given).map(OwnEnd::SerialPort);
+        };
+        let stream = TcpStream::connect_timeout(&address, CONNECT_MAX)?;
+        stream.set_nodelay(true)?;
+        stream.set_read_timeout(Some(BYTE_MAX))?;
+        Ok(OwnEnd::Network(stream))
+    }
+
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        match self {
+            OwnEnd::SerialPort(port) => port.write_all(bytes),
+            OwnEnd::Network(stream) => stream.write_all(bytes),
+        }
+    }
+
+    /// The next byte; none where none came within BYTE_MAX.
+    fn next_byte(&mut self) -> io::Result<Option<u8>> {
+        let mut byte = [0];
+        let count = match self {
+            OwnEnd::SerialPort(port) => port.read(&mut byte)?,
+            OwnEnd::Network(stream) => {
+                // The wait only looks: Windows can lose what comes just as a read that takes it
+                // runs out of time.
+                match stream.peek(&mut byte) {
+                    Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+                    Ok(_) => stream.read(&mut byte)?,
+                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => 0,
+                    Err(e) => return Err(e),
+                }
+            }
+        };
+        Ok((count > 0).then_some(byte[0]))
+    }
+}
+
+/// The serial port of this name; a reading ends after BYTE_MAX with nothing.
+#[allow(unsafe_code, reason = "std sets no timeouts of a serial port")]
+fn open_port(name: &str) -> io::Result<File> {
     let options = &mut OpenOptions::new();
     let options = options.read(true).write(true).share_mode(0);
     let port = options.open(format!(r"\\.\{name}"))?;
     let timeouts = CommTimeouts {
         read_interval: 0,
         read_multiplier: 0,
-        read_constant: 50,
+        read_constant: BYTE_MAX.as_millis() as u32,
         write_multiplier: 0,
         write_constant: 50,
     };
@@ -778,28 +794,28 @@ fn open_port(name: &str) -> std::io::Result<File> {
     Ok(port)
 }
 
-/// The IC-7300 simulator's own answer to a CI-V command, asked by the test at its port: the data
+/// The IC-7300 simulator's own answer to a CI-V command, asked by the test at its own end: the data
 /// after the command, empty for a command taken. It is asked `tries` times for 1 s each; a failed
 /// write or read is no answer.
 #[track_caller]
-fn answer_within(port: &mut File, command: &[u8], tries: u64) -> Option<Vec<u8>> {
+fn answer_within(port: &mut OwnEnd, command: &[u8], tries: u64) -> Option<Vec<u8>> {
     let ask = [&[0xFE, 0xFE, 0x94, 0xE0], command, &[0xFD]].concat();
     for _ in 0..tries {
         let _ = port.write_all(&ask);
         let until = Instant::now() + Duration::from_secs(1);
         let mut frame = Vec::new();
-        let mut byte = [0];
         while Instant::now() < until {
-            match port.read(&mut byte) {
-                Ok(0) => continue,
-                Ok(_) => {}
+            let byte = match port.next_byte() {
+                Ok(Some(byte)) => byte,
+                Ok(None) => continue,
+                // Also a connection the other end has closed: each reading of it ends at once.
                 Err(_) => {
-                    thread::sleep(Duration::from_millis(50));
+                    thread::sleep(BYTE_MAX);
                     continue;
                 }
-            }
-            frame.push(byte[0]);
-            if byte[0] != 0xFD {
+            };
+            frame.push(byte);
+            if byte != 0xFD {
                 continue;
             }
             if let [0xFE, 0xFE, 0xE0, 0x94, body @ .., 0xFD] = &frame[..] {
@@ -817,14 +833,74 @@ fn answer_within(port: &mut File, command: &[u8], tries: u64) -> Option<Vec<u8>>
     None
 }
 
+/// The test's own end at an address, with a listener of the test in the simulator's place.
+mod own_end_at_an_address {
+    use super::*;
+
+    /// The listener's end of a connection, and the test's.
+    fn connected() -> (TcpStream, OwnEnd) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port");
+        let address = listener.local_addr().expect("its address").to_string();
+        let own = OwnEnd::open(&address).expect("connected");
+        let (simulator, _) = listener.accept().expect("the test's own end");
+        (simulator, own)
+    }
+
+    /// As on the CI-V bus: the question comes back first, then the answer, here in two pieces with
+    /// more than BYTE_MAX between them. The listener answers every question until the test's own end
+    /// closes: on a busy PC an answer can come after its try has ended.
+    #[test]
+    fn a_question_gets_the_answer_that_comes_over_the_connection() {
+        let (mut simulator, mut own) = connected();
+        let answers = thread::spawn(move || {
+            let answer = [0xFE, 0xFE, 0xE0, 0x94, 0x1C, 0x00, 0x01, 0xFD];
+            let mut questions = Vec::new();
+            let mut asked = [0; 7];
+            while simulator.read_exact(&mut asked).is_ok() {
+                questions.push(asked);
+                // A write fails only once the test has its answer and has closed its end.
+                let _ = simulator.write_all(&asked);
+                let _ = simulator.write_all(&answer[..5]);
+                thread::sleep(2 * BYTE_MAX);
+                let _ = simulator.write_all(&answer[5..]);
+            }
+            questions
+        });
+        assert_eq!(answer_within(&mut own, &TRANSMITS, 10), Some(vec![1]));
+        drop(own);
+        let questions = answers.join().expect("the listener");
+        assert_eq!(questions[0], [0xFE, 0xFE, 0x94, 0xE0, 0x1C, 0x00, 0xFD]);
+    }
+
+    /// No byte yet and the end of the connection are two things: a wait goes on after the first
+    /// alone.
+    #[test]
+    fn a_connection_the_simulator_has_closed_is_an_error_and_gives_no_answer() {
+        let (simulator, mut own) = connected();
+        assert!(matches!(own.next_byte(), Ok(None)), "nothing yet");
+        drop(simulator);
+        assert!(own.next_byte().is_err(), "closed");
+        assert_eq!(answer_within(&mut own, &TRANSMITS, 1), None);
+    }
+
+    #[test]
+    fn an_address_where_nobody_listens_gives_an_error() {
+        let port = free_port();
+        // Bound without listening, so that no other program listens there meanwhile.
+        let _held = bound_tcp(Ipv4Addr::LOCALHOST, port).expect("the port");
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        assert!(OwnEnd::open(&address.to_string()).is_err());
+    }
+}
+
 /// Whether a sample of the band is not zero within STEP_MAX, heard at an input of the test's own
 /// that is closed again. The band has noise at all times, so silence is the simulator's fault.
 #[track_caller]
 fn band_heard(sound: &BandSound) -> bool {
     let mut input = AudioInputSeam::open(&mut sound.clone(), INPUT);
     let not_zero = |data: &[u8]| {
-        let mut samples = data.chunks_exact(4);
-        samples.any(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]) != 0.0)
+        let (samples, _) = data.as_chunks::<4>();
+        samples.iter().any(|s| f32::from_le_bytes(*s) != 0.0)
     };
     comes_within(STEP_MAX, || {
         assert_whole(sound);
@@ -838,13 +914,13 @@ fn band_heard(sound: &BandSound) -> bool {
 /// CI-V 1C 00: whether the radio transmits.
 const TRANSMITS: [u8; 2] = [0x1C, 0x00];
 
-/// The test's own end of the port before the program starts, where the IC-7300 simulator answers:
-/// without it the TestRun can judge nothing.
+/// The test's own end before the program starts, where the IC-7300 simulator answers: without it the
+/// TestRun can judge nothing.
 #[track_caller]
-pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> File {
+pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> OwnEnd {
     let name = simulator_port_given();
     let prepare = prepare(band_mode);
-    let mut port = open_port(&name)
+    let mut port = OwnEnd::open(&name)
         .unwrap_or_else(|e| panic!("{prepare}. {name} is not there or not free: {e}"));
     assert!(
         answer_within(&mut port, &TRANSMITS, STEP_MAX.as_secs()).is_some(),
@@ -855,7 +931,7 @@ pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> File {
 
 /// The simulator's answer to a CI-V command; where it gives none, the TestRun can judge nothing.
 #[track_caller]
-pub fn simulator_answers(port: &mut File, command: &[u8]) -> Vec<u8> {
+pub fn simulator_answers(port: &mut OwnEnd, command: &[u8]) -> Vec<u8> {
     answer_within(port, command, 10).unwrap_or_else(|| {
         panic!("inconclusive: the IC-7300 simulator did not answer {command:02X?}")
     })
@@ -863,7 +939,7 @@ pub fn simulator_answers(port: &mut File, command: &[u8]) -> Vec<u8> {
 
 /// Whether the simulator transmits, by its own answer.
 #[track_caller]
-pub fn simulator_transmits(port: &mut File) -> bool {
+pub fn simulator_transmits(port: &mut OwnEnd) -> bool {
     match simulator_answers(port, &TRANSMITS)[..] {
         [on] => on == 1,
         ref other => panic!("whether the simulator transmits: {other:02X?}"),
@@ -880,20 +956,20 @@ pub fn tester(does: &str) {
 /// that is dropped without `close`, by a test that fails, is ended by the end of the PC's session,
 /// so that the next test finds the port free.
 pub struct OnSimulators {
-    /// The one serial port of the program, which reaches the IC-7300 simulator.
+    /// The serial port or the address given, which alone reaches the IC-7300 simulator.
     port: String,
     /// The OperatingMode of the band, which station A has for a QSO too.
     band_mode: OperatingMode,
     program: Option<ShackProgram>,
     uis: Arc<dyn UisSeam>,
-    /// The exchanges with the radio, over every run of the shack.
+    /// The exchanges with the radio.
     ends: Arc<Mutex<Vec<HamlibEnd>>>,
     session_ends: Arc<AtomicBool>,
-    /// The band's sound, one over every run of the shack.
+    /// The band's sound.
     sound: BandSound,
-    /// What the present run of the shack has shown.
+    /// What the shack has shown.
     pub shown: Shown,
-    pub data_directory: PathBuf,
+    data_directory: PathBuf,
     folder: Option<TestFolder>,
 }
 
@@ -926,7 +1002,7 @@ impl OnSimulators {
         let session_ends = Arc::clone(&on.pc_session_ends);
         let program = ShackProgram::start(on.seams);
         let uis = program.uis();
-        let shown = Shown::follow(&uis).expect("the run goes on");
+        let shown = Shown::follow(&uis);
         let run = OnSimulators {
             port,
             band_mode,
@@ -1031,7 +1107,7 @@ impl OnSimulators {
     /// One QSO, once Receive decodes the band: the CQ, the answer of the band simulator's station,
     /// and the QSO logged. Its call.
     #[track_caller]
-    pub fn qso(&self) -> String {
+    fn qso(&self) -> String {
         self.until("a message of the band decoded", STEP_MAX, || {
             self.decoded_since(0)
         });
@@ -1049,70 +1125,10 @@ impl OnSimulators {
         }
     }
 
-    /// Nothing has transmitted since: no key was given, and the simulator answered no reading of
-    /// its transmission with on.
+    /// The link's release and close since `from`, in this order.
     #[track_caller]
-    pub fn nothing_transmitted_since(&self, from: usize) {
-        let ends = self.exchanges().split_off(from);
-        let transmits = |(x, a): &HamlibEnd| {
-            matches!(x, HamlibExchange::Key { .. })
-                || (*x == HamlibExchange::ReadTransmitting && *a == Ok(HamlibAnswer::Switch(true)))
-        };
-        let on = ends.iter().find(|end| transmits(end));
-        assert_eq!(on, None, "nothing transmits");
-        let read = |(x, a): &HamlibEnd| {
-            *x == HamlibExchange::ReadTransmitting && *a == Ok(HamlibAnswer::Switch(false))
-        };
-        assert!(ends.iter().any(read), "the simulator says that it receives");
-        let sending = self.shown.find(|c| match c {
-            UiChange::StationValue(
-                A,
-                value @ (StationValue::OnAir(true)
-                | StationValue::TuneOn(true)
-                | StationValue::AutoOn(true)),
-            ) => Some(value.clone()),
-            _ => None,
-        });
-        assert_eq!(sending, None, "nothing transmits by itself");
-    }
-
-    /// The operator gives the shack another callsign: the shack ends, the release before the close
-    /// of the link, and starts again. Returns once station A is active in the new run, with the
-    /// exchanges that had ended when the run before had.
-    #[track_caller]
-    pub fn callsign_changed(&mut self, callsign: &str) -> usize {
-        let from = self.exchanges().len();
-        let answer = self.save(vec![SettingChange::Callsign(callsign.into())]);
-        assert!(taken(&answer), "the callsign {callsign}: {answer:?}");
-        self.until("the end of the run before", LIFE_MAX, || {
-            self.shown.ended.load(Ordering::SeqCst)
-        });
-        let closed = self.released_before_closed(from);
-        let started = Instant::now();
-        loop {
-            assert_eq!(self.program().start_refusal(), None);
-            let uis = self.program().uis();
-            if let Some(shown) = Shown::follow(&uis) {
-                (self.uis, self.shown) = (uis, shown);
-                break;
-            }
-            assert!(started.elapsed() < LIFE_MAX, "no new start of the shack");
-            thread::sleep(Duration::from_millis(20));
-        }
-        self.wait_in_service();
-        self.wait_active();
-        assert_eq!(
-            self.shown.last_shack_value(ShackValueName::Callsign),
-            Some(ShackValue::Callsign(callsign.into()))
-        );
-        closed + 1
-    }
-
-    /// The link's release and close since `from`, in this order; the place of the close.
-    #[track_caller]
-    fn released_before_closed(&self, from: usize) -> usize {
+    fn released_before_closed(&self, from: usize) {
         let since = self.exchanges().split_off(from);
-        // The first close: a new run may have opened the link already.
         let closed = since.iter().position(|(x, _)| *x == HamlibExchange::Close);
         let closed = closed.unwrap_or_else(|| panic!("closed: {since:?}"));
         let released =
@@ -1121,43 +1137,12 @@ impl OnSimulators {
             since[..closed].iter().any(released),
             "released, then closed: {since:?}"
         );
-        from + closed
     }
 
-    /// The standing of the station of this call, as the first message it sends in this run of the
-    /// shack is ranked.
+    /// The close: the program ends, the port is free and the simulator receives. The test has its own
+    /// end then.
     #[track_caller]
-    pub fn standing_of(&self, call: &str) -> WorkedBeforeResult {
-        let ranked = || {
-            self.shown.find(|c| match c {
-                UiChange::StationItem(A, sourced) => match &sourced.item {
-                    StationItem::RankedMessage(ranked)
-                        if sender(&ranked.decoded_message.content) == Some(call) =>
-                    {
-                        Some((**ranked).clone())
-                    }
-                    _ => None,
-                },
-                _ => None,
-            })
-        };
-        let what = format!("inconclusive: {call} heard again");
-        self.until(&what, HEARD_MAX, || ranked().is_some());
-        let ranked = ranked().expect("its message");
-        let content = &ranked.decoded_message.content;
-        println!(
-            "{call} heard again: {content}: {:?}",
-            ranked.callsign_standing
-        );
-        ranked
-            .callsign_standing
-            .unwrap_or_else(|| panic!("a standing for {content}"))
-    }
-
-    /// The close: the program ends, the port is free and the simulator receives. The port is the
-    /// test's then.
-    #[track_caller]
-    pub fn close(&mut self) -> File {
+    pub fn close(&mut self) -> OwnEnd {
         let _closing = self.act(UiAct::Shack(ShackAct::ShackCloseAnswer(ShackCloseAnswer)));
         self.until("the shack ended", LIFE_MAX, || {
             self.program().life() == ShackLife::Ended
@@ -1165,7 +1150,7 @@ impl OnSimulators {
         let _ = self.program.take().expect("the program").wait();
         assert_whole(&self.sound);
         let name = &self.port;
-        let mut port = open_port(name)
+        let mut port = OwnEnd::open(name)
             .unwrap_or_else(|e| panic!("{name} is free once the program has ended: {e}"));
         let transmits = simulator_transmits(&mut port);
         assert!(!transmits, "the simulator still transmits");
@@ -1174,7 +1159,7 @@ impl OnSimulators {
 
     /// The close after the QSO with this call, the release before the close of the link.
     #[track_caller]
-    pub fn close_after(mut self, call: String) -> RunOnSimulators {
+    fn close_after(mut self, call: String) -> RunOnSimulators {
         let _port = self.close();
         let ends = self.exchanges();
         let keyed = ends
@@ -1261,15 +1246,5 @@ fn the_tests_of_a_lost_link_judge_their_port_before_the_sound() {
         "a_key_not_confirmed_halts_the_station_and_stays_when_the_radio_would_transmit_again",
     ] {
         judges_its_port_first(&format!("tc_000_005_radio_link::{test}"));
-    }
-}
-
-#[test]
-fn the_tests_of_another_callsign_judge_their_port_before_the_sound() {
-    for test in [
-        "a_station_worked_under_the_callsign_before_is_not_worked_under_the_new_one",
-        "a_station_worked_under_the_first_callsign_is_worked_again_under_it_after_the_change_back",
-    ] {
-        judges_its_port_first(&format!("tc_000_015_callsign_changed::{test}"));
     }
 }

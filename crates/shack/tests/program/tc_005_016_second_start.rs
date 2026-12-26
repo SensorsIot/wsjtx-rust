@@ -596,11 +596,13 @@ mod covering {
         text.encode_utf16().chain([0]).collect()
     }
 
+    #[allow(unsafe_code, reason = "std has nothing for windows and input")]
     pub fn in_front() -> isize {
         // SAFETY: the call takes nothing.
         unsafe { GetForegroundWindow() as isize }
     }
 
+    #[allow(unsafe_code, reason = "std has nothing for windows and input")]
     fn rect(window: isize) -> RECT {
         let mut at = RECT::default();
         // SAFETY: the call takes any handle, and the structure lives through it.
@@ -625,6 +627,7 @@ mod covering {
     }
 
     /// Whether a click at this point is one on this window.
+    #[allow(unsafe_code, reason = "std has nothing for windows and input")]
     pub fn is_at(window: isize, point: POINT) -> bool {
         // SAFETY: the call takes any point.
         unsafe { WindowFromPoint(point) as isize == window }
@@ -632,6 +635,7 @@ mod covering {
 
     /// When the mouse or the keyboard was last used, by the operator or by a program, in the ms of
     /// GetTickCount.
+    #[allow(unsafe_code, reason = "std has nothing for windows and input")]
     pub fn last_input() -> u32 {
         let mut last = LASTINPUTINFO {
             cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
@@ -645,6 +649,7 @@ mod covering {
 
     /// The operator uses nothing: no input for QUIET_MS, no key or button held, and in the window he
     /// works in no menu, no moving and no dragging, which a click elsewhere would end.
+    #[allow(unsafe_code, reason = "std has nothing for windows and input")]
     pub fn is_quiet() -> bool {
         // SAFETY: the calls take these values, zero is a value of every field of the structure, and
         // it lives through its call and tells its size.
@@ -677,6 +682,7 @@ mod covering {
         }
     }
 
+    #[allow(unsafe_code, reason = "std has nothing for windows and input")]
     fn cursor() -> Option<POINT> {
         let mut at = POINT::default();
         // SAFETY: the structure lives through the call.
@@ -706,6 +712,7 @@ mod covering {
         /// Clicks once in the middle of this window of the test, and only in a quiet moment in which
         /// that window is the one there; says whether it did. Windows lets no input of the operator
         /// between the move and the click.
+        #[allow(unsafe_code, reason = "std has nothing for windows and input")]
         pub fn clicks(&self, window: isize) -> bool {
             let to = middle(window);
             let mut within = RECT::default();
@@ -773,6 +780,7 @@ mod covering {
         }
 
         /// Whether no window is in front, or one of this test or of its shack.
+        #[allow(unsafe_code, reason = "std has nothing for windows and input")]
         fn front_is_the_tests(&self) -> bool {
             let front = in_front();
             let mut process = 0;
@@ -785,6 +793,7 @@ mod covering {
     }
 
     impl Drop for Operators {
+        #[allow(unsafe_code, reason = "std has nothing for windows and input")]
         fn drop(&mut self) {
             if let (Some((from, to)), Some(at)) = (self.mouse.get(), cursor()) {
                 if (at.x - to.x).abs() <= 1 && (at.y - to.y).abs() <= 1 {
@@ -801,6 +810,7 @@ mod covering {
 
     /// The window, above all others without the focus, which only a click gives it. It goes with the
     /// process.
+    #[allow(unsafe_code, reason = "std has nothing for windows and input")]
     pub fn opens_over(main: isize) -> isize {
         let (made, window) = mpsc::channel();
         thread::spawn(move || {
@@ -885,6 +895,7 @@ mod covering {
     }
 
     /// Starts the shortcut as the desktop does and waits for the end of its program.
+    #[allow(unsafe_code, reason = "std starts no shortcut as the desktop does")]
     pub fn starts(link: &Path) {
         let file = wide(&link.to_string_lossy());
         // SAFETY: the structure is plain data, for which zero is a value; it and the text live

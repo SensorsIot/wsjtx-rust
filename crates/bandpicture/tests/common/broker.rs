@@ -843,6 +843,26 @@ pub fn tls_front_of(simulator: SocketAddr) -> Front {
     }
 }
 
+/// The variable that gives the address of the PSK Reporter simulator, such as 127.0.0.1:1883.
+pub const SIMULATOR_ADDRESS_VARIABLE: &str = "WSJT_RUST_TEST_PSKREPORTER_ADDRESS";
+
+/// The address of the PSK Reporter simulator from the value of SIMULATOR_ADDRESS_VARIABLE:
+/// 127.0.0.1:1883 where it is not set or empty.
+#[track_caller]
+pub fn simulator_address(given: Option<&str>) -> SocketAddr {
+    let address = given.filter(|value| !value.is_empty());
+    let address = address.unwrap_or("127.0.0.1:1883");
+    address.parse().unwrap_or_else(|_| {
+        panic!("inconclusive: {SIMULATOR_ADDRESS_VARIABLE} holds no address: {address:?}")
+    })
+}
+
+/// `simulator_address` of the environment.
+#[track_caller]
+pub fn simulator_address_given() -> SocketAddr {
+    simulator_address(std::env::var(SIMULATOR_ADDRESS_VARIABLE).ok().as_deref())
+}
+
 /// The longest a step asked of `pskr_simulator.py` takes: a protection against hanging, after
 /// which the run is INCONCLUSIVE.
 pub const TESTER_HANGS: Duration = Duration::from_secs(180);

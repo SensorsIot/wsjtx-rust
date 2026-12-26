@@ -468,7 +468,7 @@ impl Link {
                 let each_poll = matches!(kept, Kept::Dial | Kept::RadioMode);
                 let last = core.cat.read_at.iter().find(|(k, _)| *k == kept);
                 let period = core.reading_period_ms();
-                let gone_by = last.map_or(true, |(_, at)| core.now() - at >= period);
+                let gone_by = last.is_none_or(|(_, at)| core.now() - at >= period);
                 !core.is_unreadable(kept)
                     && (each_poll || (core.desired(kept, SLICE).is_some() && (every || gone_by)))
             });

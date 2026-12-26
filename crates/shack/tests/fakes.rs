@@ -1010,6 +1010,44 @@ fn the_written_down_hamlib_opens_no_other_port() {
     hamlib.begin(open_at(program::COM4), times());
 }
 
+/// An address of the simulator; nothing connects to it here.
+const ADDRESS: &str = "127.0.0.1:12926";
+
+#[test]
+fn the_program_given_an_address_has_the_made_up_port_alone_and_hamlib_gets_the_address() {
+    let folder = TestFolder::new();
+    let (_band, sound) = BandEnd::joined();
+    let record = Record::default();
+    let asked = record.clone();
+    let cat = move || -> Box<dyn HamlibSeam> {
+        Box::new(CatRadio::new(TestClock::at(T0), asked.clone()))
+    };
+    let (data, lock) = (folder.join("data"), folder.join("shack.lock"));
+    let on = program::on_the_pc(&sound, ADDRESS, data, lock, cat);
+    let mut ports = (on.seams.serial_ports)();
+    ports.begin_reading();
+    let read = ports.reading().expect("the reading's end").expect("read");
+    let names: Vec<&str> = read.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["COM200"]);
+    let mut hamlib = (on.seams.hamlib)();
+    hamlib.begin(open_at("COM200"), times());
+    assert_eq!(record.all(), [Happened::Exchange(open_at(ADDRESS))]);
+}
+
+#[test]
+fn the_written_down_hamlib_given_an_address_refuses_every_port_but_the_made_up_one() {
+    for port in ["COM7", ADDRESS] {
+        let record = Record::default();
+        let cat = CatRadio::new(TestClock::at(T0), record.clone());
+        let mut hamlib = WrittenDown::new(ADDRESS, Box::new(cat), Arc::default());
+        let opens = std::panic::AssertUnwindSafe(|| hamlib.begin(open_at(port), times()));
+        let refused = std::panic::catch_unwind(opens).expect_err("refused");
+        let why = refused.downcast_ref::<String>().expect("a text");
+        assert!(why.contains("no other port is opened"), "{port}: {why}");
+        assert_eq!(record.all(), [], "Hamlib is asked nothing");
+    }
+}
+
 #[test]
 fn a_silent_radio_times_out_and_a_close_that_hangs_holds_hamlib() {
     let clock = TestClock::at(T0);
@@ -1058,10 +1096,8 @@ fn the_band_gives_its_period_at_the_rate_of_the_audio_endpoint() {
     assert_eq!((buffer.first_frame, buffer.frames), (0, 48_000));
     assert_eq!(buffer.data.len(), 48_000 * 8);
     let samples = |buffer: &wsjt_rust_radiocontroller::NativeBuffer| -> Vec<f32> {
-        let bytes = buffer.data.chunks_exact(4);
-        bytes
-            .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
-            .collect()
+        let bytes = buffer.data.as_chunks::<4>().0.iter();
+        bytes.map(|s| f32::from_le_bytes(*s)).collect()
     };
     assert!(samples(buffer).iter().any(|&s| s != 0.0), "the period put");
     clock.step(15_000);
@@ -1288,10 +1324,8 @@ fn bytes(samples: &[f32]) -> Vec<u8> {
 }
 
 fn samples(bytes: &[u8]) -> Vec<f32> {
-    let samples = bytes.chunks_exact(4);
-    samples
-        .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
-        .collect()
+    let samples = bytes.as_chunks::<4>().0.iter();
+    samples.map(|s| f32::from_le_bytes(*s)).collect()
 }
 
 fn band_block(number: u64) -> Vec<u8> {

@@ -10,7 +10,10 @@
 //! Both begin before the `main` of the test program, whose arguments are those of the program it
 //! stands for, and only where the variable REPORTS names the folder of a test.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test program compiles this module for itself and uses a part of it"
+)]
 
 use std::ffi::OsString;
 use std::fs;
@@ -43,6 +46,10 @@ extern "system" {
 
 /// This process loses its standard input, output and error, as a program started from the desktop has
 /// none.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the console and the standard handles of a process"
+)]
 pub fn without_standard_handles() {
     for which in [-10_i32, -11, -12] {
         // SAFETY: the call takes these three numbers and a null handle; the ones left stay open.
@@ -52,6 +59,10 @@ pub fn without_standard_handles() {
 }
 
 /// Windows calls it before `main`, as the initialiser of a static of C.
+#[allow(
+    unsafe_code,
+    reason = "only the start of the C runtime calls a function before main"
+)]
 #[used]
 #[link_section = ".CRT$XCU"]
 static BEFORE_MAIN: extern "C" fn() = before_main;
@@ -86,6 +97,10 @@ fn play_host(folder: &Path) {
     (found.expect("a role of this program").1)(folder);
 }
 
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the console and the standard handles of a process"
+)]
 fn stand_in(name: &str, folder: &Path) {
     // SAFETY: the call takes nothing and gives a handle that is only compared.
     let window = !unsafe { GetConsoleWindow() }.is_null();

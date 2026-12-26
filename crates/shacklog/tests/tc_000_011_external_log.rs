@@ -15,11 +15,9 @@
 //! the test bound and freed itself, never 2237; they are checked before the link opens.
 
 #[path = "../../receive/tests/common/mod.rs"]
-#[allow(unused_imports)]
 mod common;
 mod external_log_simulator;
 #[path = "../../receive/tests/shack/mod.rs"]
-#[allow(unused_imports)]
 mod shack;
 mod support;
 

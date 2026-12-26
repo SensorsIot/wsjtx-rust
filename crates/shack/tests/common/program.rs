@@ -3,7 +3,8 @@
 //!
 //! - The radio over CAT answers at Hamlib on COM4 alone, and the list of serial ports holds COM4
 //!   alone, an invented port. On the simulators (`on_the_pc`) and in the LiveTest on the real
-//!   IC-7300 (`on_the_pc_at`) the test names the port, again as the one port of the list.
+//!   IC-7300 (`on_the_pc_at`) the test names the port, again as the one port of the list. Where it
+//!   names an address in its place, the list holds MADE_UP_PORT alone, and Hamlib gets the address.
 //! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): as many slices as the test
 //!   gives it, and no keyOverLink, as the model's link reports while CL-013-09 is NotStated, so
 //!   nothing transmits on it. It proves the stations, not the FlexRadio's link. A tuning its slice
@@ -76,8 +77,8 @@ use wsjt_rust_shack::{
     StartErrorSeam, StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
-    LinkOpening, LogFolder, OperatingSystemTqsl, ShackLogFile, StoreSeam, TqslCommand, TqslProcess,
-    TqslProgram, TqslSeam, UdpOpening, UdpSeam,
+    LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess, TqslSeam,
+    UdpOpening, UdpSeam,
 };
 use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::SetTune;
@@ -784,7 +785,8 @@ impl AudioOutputStream for OutputHandle {
             self.tick_ms = self.audio.clock.now();
         }
         let frames = (data.len() / 8) as u64;
-        let first_channel = data.chunks_exact(8).map(|f| [f[0], f[1], f[2], f[3]]);
+        let (each_frame, _) = data.as_chunks::<8>();
+        let first_channel = each_frame.iter().map(|f| [f[0], f[1], f[2], f[3]]);
         self.unplayed.extend(first_channel.map(f32::from_le_bytes));
         self.written += frames;
         *lock(&self.audio.written) += frames;
@@ -1467,6 +1469,7 @@ impl SessionWindow {
         (product, new[0])
     }
 
+    #[allow(unsafe_code, reason = "std has nothing for the windows of a process")]
     fn of_this_process() -> Vec<SessionWindow> {
         unsafe extern "system" fn take(window: HWND, found: LPARAM) -> BOOL {
             let window = SessionWindow(window as isize);
@@ -1483,6 +1486,7 @@ impl SessionWindow {
     }
 
     /// Whether it is a session window of this process.
+    #[allow(unsafe_code, reason = "std has nothing for the windows of a process")]
     pub fn is_there(self) -> bool {
         let mut process = 0;
         let mut class = [0; 64];
@@ -1495,6 +1499,7 @@ impl SessionWindow {
             && String::from_utf16_lossy(&class[..length as usize]) == "WsjtRustShackSession"
     }
 
+    #[allow(unsafe_code, reason = "std has nothing for the windows of a process")]
     #[track_caller]
     fn send(self, message: u32, wparam: usize) -> isize {
         assert!(self.is_there(), "the session window is there");
@@ -2153,8 +2158,7 @@ impl UdpOpening for NoUdpOpening {
 }
 
 /// TQSL: its first run goes on until the test lets it end, and signs every QSO of its file; those
-/// after it end at once. With `simulator` the program tqslPath names is run instead, the TQSL
-/// simulator of the shack log.
+/// after it end at once.
 #[derive(Clone)]
 pub struct TestTqsl {
     pub ends: Arc<AtomicBool>,
@@ -2164,19 +2168,7 @@ pub struct TestTqsl {
     pub signed: Arc<Mutex<Vec<PathBuf>>>,
     /// TQSL can sign no QSO: its signed file holds none, and it ends with exit code 8.
     pub signs_none: Arc<AtomicBool>,
-    /// The program tqslPath names is run by the PC, as the product runs it.
-    pub simulator: Arc<AtomicBool>,
-    /// The runs of the simulator so far.
-    pub runs: Arc<Mutex<Vec<TqslSimulatorRun>>>,
     record: Record,
-}
-
-/// What the TQSL simulator wrote down of one run.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TqslSimulatorRun {
-    pub arguments: Vec<String>,
-    /// The content of the file it was given.
-    pub file: String,
 }
 
 struct TqslRun {
@@ -2240,34 +2232,8 @@ impl TestTqsl {
             given: Arc::default(),
             signed: Arc::default(),
             signs_none: Arc::default(),
-            simulator: Arc::default(),
-            runs: Arc::default(),
             record,
         }
-    }
-
-    /// Runs the simulator to its end, and keeps what it wrote down of this run.
-    fn run_simulator(&self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
-        let TqslProgram::Path(path) = &command.program else {
-            panic!("no TQSL but the simulator tqslPath names is run");
-        };
-        let mut process = OperatingSystemTqsl::new().start(command)?;
-        wait_until("the end of the TQSL simulator", || {
-            process.exit_code().is_some()
-        });
-        let folder = path.parent().expect("the simulator's folder");
-        let mut runs = lock(&self.runs);
-        let number = runs.len() + 1;
-        let read = |what: &str| {
-            let name = format!("tqsl-simulator-run-{number}-{what}");
-            std::fs::read_to_string(folder.join(name)).expect("the simulator's record")
-        };
-        let arguments = read("arguments.txt");
-        runs.push(TqslSimulatorRun {
-            arguments: arguments.lines().map(str::to_owned).collect(),
-            file: read("file.adi"),
-        });
-        Ok(process)
     }
 }
 
@@ -2276,9 +2242,6 @@ impl TqslSeam for TestTqsl {
         let file = command.arguments.last().expect("the file for TQSL");
         lock(&self.given).push(file.into());
         self.record.push(Happened::TqslStarted);
-        if self.simulator.load(Ordering::SeqCst) {
-            return self.run_simulator(command);
-        }
         Ok(Box::new(TqslRun {
             tqsl: self.clone(),
             arguments: command.arguments.clone(),
@@ -3525,7 +3488,7 @@ impl TestProgram {
             RadioSetup::Flex(n) => n,
         };
         let choice = SettingChange::Radio(Some(self.radio_choice(radio)));
-        let more = self.slice_count().map_or(true, |shown| slices > shown);
+        let more = self.slice_count().is_none_or(|shown| slices > shown);
         if !more {
             let answer = self.save(vec![choice, SettingChange::SliceCount(slices)]);
             assert!(taken(&answer), "the radio named: {answer:?}");
@@ -4347,8 +4310,25 @@ fn waited_for(program: ShackProgram) -> Receiver<ExitCode> {
 /// One exchange of the linked Hamlib as it ended.
 pub type HamlibEnd = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
 
-/// The linked Hamlib, each exchange written down as it ends; it opens its one port alone.
+/// The serial port in the list of a program that reaches the IC-7300 simulator at an address:
+/// wsjt-rust opens only a port of its list. No PC has it.
+pub const MADE_UP_PORT: &str = "COM200";
+
+/// The address, where the simulator's port given is an IP address with a port; none for the name of
+/// a serial port.
+pub fn simulator_address(port: &str) -> Option<SocketAddr> {
+    port.parse().ok()
+}
+
+/// The one port in the list of serial ports of a program that is given this port or address.
+fn listed_port(port: &str) -> &str {
+    simulator_address(port).map_or(port, |_| MADE_UP_PORT)
+}
+
+/// The linked Hamlib, each exchange written down as it ends; it opens its one port alone, and where
+/// it is given an address, that address in place of MADE_UP_PORT.
 pub struct WrittenDown {
+    /// The port or the address given.
     port: String,
     hamlib: Box<dyn HamlibSeam>,
     running: Option<HamlibExchange>,
@@ -4371,11 +4351,13 @@ impl HamlibSeam for WrittenDown {
         self.hamlib.rigs()
     }
 
-    fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
-        if let HamlibExchange::Open { serial_port, .. } = &exchange {
-            assert_eq!(serial_port, &self.port, "no other port is opened");
-        }
+    fn begin(&mut self, mut exchange: HamlibExchange, times: ExchangeTimes) {
         self.running = Some(exchange.clone());
+        if let HamlibExchange::Open { serial_port, .. } = &mut exchange {
+            let listed = listed_port(&self.port);
+            assert_eq!(serial_port, listed, "no other port is opened");
+            serial_port.clone_from(&self.port);
+        }
         self.hamlib.begin(exchange, times);
     }
 
@@ -4402,13 +4384,14 @@ pub struct OnThePc {
     pub pc_session_ends: Arc<AtomicBool>,
 }
 
-/// The variable by which `project-settings/tools/ic7300_simulator.py` alone gives the port of the
-/// IC-7300 simulator, and the one that names the real IC-7300's port to other tests.
+/// The variable by which `project-settings/tools/ic7300_simulator.py` alone gives the serial port or
+/// the address of the IC-7300 simulator, and the one that names the real IC-7300's port to other
+/// tests.
 pub const SIMULATOR_PORT_VARIABLE: &str = "WSJT_RUST_TEST_SIMULATOR_PORT";
 pub const RADIO_PORT_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_PORT";
 
-/// The one serial port of a test that calls CQ or installs the program, from the values of
-/// SIMULATOR_PORT_VARIABLE and RADIO_PORT_VARIABLE; else why it stops. Only the simulator's port
+/// The one serial port or address of a test that calls CQ or installs the program, from the values
+/// of SIMULATOR_PORT_VARIABLE and RADIO_PORT_VARIABLE; else why it stops. Only the simulator's port
 /// counts: these tests complete a QSO without a limit on the RF power, so none may run while the
 /// real radio's port is named. An empty value counts as not set.
 pub fn simulator_port(simulator: Option<&str>, radio: Option<&str>) -> Result<String, String> {
@@ -4460,8 +4443,9 @@ pub fn judges_its_port_first(test: &str) {
     assert!(!said.contains(ADDRESS_VARIABLE), "the sound first: {said}");
 }
 
-/// The seams of `on_the_pc_at` at the simulator's port, with the band simulator's `sound` in place
-/// of the PC's audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
+/// The seams of `on_the_pc_at` at the simulator's port or address, with the band simulator's
+/// `sound` in place of the PC's audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound
+/// device is opened.
 pub fn on_the_pc(
     sound: &BandSound,
     port: &str,
@@ -4479,9 +4463,9 @@ pub fn on_the_pc(
 
 /// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
 /// `hamlib` and written down, and the list of serial ports that holds `port` alone, the one port
-/// Hamlib may open. Nothing reaches the network, and the settings are the product's files in the
-/// dataDirectory, which the test fills before; the program's directory is an empty folder beside
-/// it.
+/// Hamlib may open, or MADE_UP_PORT where `port` is an address. Nothing else reaches the network,
+/// and the settings are the product's files in the dataDirectory, which the test fills before; the
+/// program's directory is an empty folder beside it.
 pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,
@@ -4503,7 +4487,7 @@ pub fn on_the_pc_at(
     let (r1, r2, r3) = (record.clone(), record.clone(), record);
     let ends = Arc::clone(&hamlib_ends);
     let storage_directory = data_directory.clone();
-    let (port, hamlib_port) = (port.to_owned(), port.to_owned());
+    let (port, hamlib_port) = (listed_port(port).to_owned(), port.to_owned());
     let seams = ProgramSeams {
         data_directory,
         program_directory,

@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # The values and the items the UIs take from these parts, and the requests they give them; from the
 # settings also the JSON they are written in.

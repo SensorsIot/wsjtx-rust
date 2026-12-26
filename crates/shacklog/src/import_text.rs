@@ -217,7 +217,7 @@ fn field_tag(inside: &str) -> Option<TagKind> {
     let is_length = !length.is_empty() && length.bytes().all(|b| b.is_ascii_digit());
     let is_indicator =
         |text: &str| text.len() == 1 && text.bytes().all(|b| b.is_ascii_alphabetic());
-    if !is_name || !is_length || !indicator.map_or(true, is_indicator) {
+    if !is_name || !is_length || !indicator.is_none_or(is_indicator) {
         return None;
     }
     let name = match place_of(name) {
