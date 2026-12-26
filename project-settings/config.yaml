@@ -33,10 +33,11 @@ simulator_runs:
   ic7300:
     folder: ../IC-7300 simulator
     python: ../IC-7300 simulator/.venv/Scripts/python.exe
-    # The simulator's end of the com0com pair; the product's tests open COM4.
+    # The two ends of a com0com pair: the simulator's, and the one the product's tests open.
     port: machine:serial-pair-simulator
-    # Never the simulator's: the real IC-7300's port, and the product's end of the pair.
-    not_ports: [machine:radio-port, COM4]
+    tests_port: machine:serial-pair-product
+    # Never an end of the pair: the real IC-7300's port.
+    not_ports: [machine:radio-port]
     baud: 115200
   band:
     mcp: project-settings/mcp/station.json
@@ -83,6 +84,22 @@ parts:
   tools: [tools/]
   workspace: [Cargo.toml, Cargo.lock, deny.toml]
   repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md, docs/user/]
+# The TestFakes and simulators, each with the files of its own tests. These run where a ProductChangeRequest
+# alters it or them, and when the coordinator asks for them (handovers.py stand-ins).
+stand_ins:
+  - {paths: [crates/bandpicture/tests/common/], tests: [crates/bandpicture/tests/fakes.rs]}
+  - {paths: [crates/hamlib/tests/common/], tests: [crates/hamlib/tests/fakes.rs]}
+  - {paths: [crates/qso/tests/common/], tests: [crates/qso/tests/fakes.rs]}
+  - {paths: [crates/radiocontroller/tests/common/], tests: [crates/radiocontroller/tests/fakes.rs]}
+  - {paths: [crates/ranking/tests/common/], tests: [crates/ranking/tests/fakes.rs]}
+  - {paths: [crates/receive/tests/common/], tests: [crates/receive/tests/fakes.rs]}
+  - {paths: [crates/settings/tests/common/], tests: [crates/settings/tests/fakes.rs]}
+  - {paths: [crates/shack/tests/common/], tests: [crates/shack/tests/fakes.rs]}
+  - {paths: [crates/shacktime/tests/common/], tests: [crates/shacktime/tests/fakes.rs]}
+  - {paths: [crates/transmit/tests/common/], tests: [crates/transmit/tests/fakes.rs]}
+  - {paths: [crates/qso/tests/with_tls/fox_verifier.rs], tests: [crates/qso/tests/with_tls/fakes.rs]}
+  - {paths: [crates/transmit/tests/with_radio/bench.rs, crates/transmit/tests/with_radio/ear.rs], tests: [crates/transmit/tests/with_radio/fakes.rs]}
+  - {paths: [crates/ui/tests/page/test_fakes.js, crates/ui/tests/page/browser.rs, crates/ui/tests/page/page.rs, crates/ui/tests/page/server.rs], tests: [crates/ui/tests/page/self_tests.rs]}
 model:
   paths: [docs/sysml/, tools/sysml/architecture-oracle.json]
   needs: [docs/sysml/needs/]
@@ -90,6 +107,9 @@ model:
   drawing: true
   check: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py check {rev}
   bindings: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/model_links.py --inventory
+  # The TestSuites that compare the SysmlModel with a change of the code, and those that check a change of the SysmlModel.
+  with_code: [source-model-traces, product-knows-no-test]
+  with_model: [sysml-checkout-tests, sysml-documentation, sysml-equivalence, model-drawing, product-ontology]
   protected: 2
   # What the model tool sysml.py reads (the template config.yaml of the harness describes each key).
   folder: docs/sysml
@@ -128,6 +148,22 @@ factory:
   # Where a HarnessChangeRequest has its issue, and where the experiments stand.
   harness: SensorsIot/harness
   experiments: machine:scratch/experiments
+  # The tests of the tools: the planner alone alters them, as project-settings/tools/.
+  tool_tests:
+    - project-settings/tests/install_simulator.py
+    - project-settings/tests/install_stand_ins.py
+    - project-settings/tests/test_band_simulator.py
+    - project-settings/tests/test_band_sound.py
+    - project-settings/tests/test_first_install.py
+    - project-settings/tests/test_ic7300_radio.py
+    - project-settings/tests/test_ic7300_simulator.py
+    - project-settings/tests/test_install.py
+    - project-settings/tests/test_install_windows.py
+    - project-settings/tests/test_pskr_simulator.py
+    - project-settings/tests/test_simulator_identity.py
+    - project-settings/tests/test_simulator_ready.py
+    - project-settings/model-tests/test_tool_on_checkout.py
+    - project-settings/model-tests/test_tool_on_history.py
   launcher: {command: claude, permission_mode: auto, mcp: {tester: project-settings/mcp/station.json, test-writer: project-settings/mcp/station.json}}
   trailer: "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   # How the ShipBay installs a shipped version at `HB9BLA` (rule 2.4 of docs/2-factory.project.md).

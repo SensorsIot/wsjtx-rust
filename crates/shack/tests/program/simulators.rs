@@ -1,9 +1,10 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
-//! Simulator, in the PC's own time. `OnSimulators` starts the program on COM4 with the radio named
-//! and station A on 20 m, gives the shack another callsign where the test asks for it, and closes
-//! the program with COM4 free and the simulator receiving; a loss of the band's sound on its way
-//! fails the test. `qso_on_the_simulators` puts one whole QSO between the start and the close, from
-//! StartCQ until it is kept. The output shows what station A receives and sends.
+//! Simulator, in the PC's own time. `OnSimulators` starts the program on the port the simulator's
+//! tool gives (`simulator_port_given`) with the radio named and station A on 20 m, gives the shack
+//! another callsign where the test asks for it, and closes the program with the port free and the
+//! simulator receiving; a loss of the band's sound on its way fails the test.
+//! `qso_on_the_simulators` puts one whole QSO between the start and the close, from StartCQ until
+//! it is kept. The output shows what station A receives and sends.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -36,8 +37,8 @@ use wsjt_rust_ui::{
 
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
-    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken, HamlibEnd,
-    INPUT,
+    first_settings, free_port, judges_its_port_first, on_the_pc, put_settings, save_anew_on_the_pc,
+    simulator_port_given, taken, HamlibEnd, INPUT, SIMULATOR_PORT_VARIABLE,
 };
 use crate::common::uis::ranked_list;
 use crate::common::{TestFolder, T0};
@@ -50,9 +51,10 @@ fn prepare(mode: OperatingMode) -> String {
         OperatingMode::Ft4 => "FT4",
     };
     format!(
-        "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator on COM5 of \
-         the com0com pair COM4/COM5 at 115200 baud and CI-V address 94; the FT-8 Band Simulator \
-         in {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
+        "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator at 115200 \
+         baud and CI-V address 94, and the port that reaches it in {SIMULATOR_PORT_VARIABLE}, as \
+         project-settings/tools/ic7300_simulator.py gives it; the FT-8 Band Simulator in \
+         {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
          its sound in {ADDRESS_VARIABLE}, as project-settings/tools/band_simulator.py gives it"
     )
 }
@@ -757,12 +759,12 @@ extern "system" {
     fn SetCommTimeouts(file: *mut c_void, timeouts: *const CommTimeouts) -> i32;
 }
 
-/// The test's own end of COM4, open for nobody else; a reading ends after 50 ms with nothing.
+/// The test's own end of the port, open for nobody else; a reading ends after 50 ms with nothing.
 /// It opens only where no other holds the port: before the program starts and once it has ended.
-fn open_com4() -> std::io::Result<File> {
+fn open_port(name: &str) -> std::io::Result<File> {
     let options = &mut OpenOptions::new();
     let options = options.read(true).write(true).share_mode(0);
-    let port = options.open(r"\\.\COM4")?;
+    let port = options.open(format!(r"\\.\{name}"))?;
     let timeouts = CommTimeouts {
         read_interval: 0,
         read_multiplier: 0,
@@ -772,13 +774,13 @@ fn open_com4() -> std::io::Result<File> {
     };
     // SAFETY: the handle is open, and Windows only reads the structure during the call.
     let set = unsafe { SetCommTimeouts(port.as_raw_handle(), &timeouts) };
-    assert_ne!(set, 0, "the timeouts of COM4");
+    assert_ne!(set, 0, "the timeouts of {name}");
     Ok(port)
 }
 
-/// The IC-7300 simulator's own answer to a CI-V command, asked by the test at COM4: the data after
-/// the command, empty for a command taken. It is asked `tries` times for 1 s each; a failed write
-/// or read is no answer.
+/// The IC-7300 simulator's own answer to a CI-V command, asked by the test at its port: the data
+/// after the command, empty for a command taken. It is asked `tries` times for 1 s each; a failed
+/// write or read is no answer.
 #[track_caller]
 fn answer_within(port: &mut File, command: &[u8], tries: u64) -> Option<Vec<u8>> {
     let ask = [&[0xFE, 0xFE, 0x94, 0xE0], command, &[0xFD]].concat();
@@ -836,16 +838,17 @@ fn band_heard(sound: &BandSound) -> bool {
 /// CI-V 1C 00: whether the radio transmits.
 const TRANSMITS: [u8; 2] = [0x1C, 0x00];
 
-/// The test's own end of COM4 before the program starts, where the IC-7300 simulator answers:
+/// The test's own end of the port before the program starts, where the IC-7300 simulator answers:
 /// without it the TestRun can judge nothing.
 #[track_caller]
 pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> File {
+    let name = simulator_port_given();
     let prepare = prepare(band_mode);
-    let mut port =
-        open_com4().unwrap_or_else(|e| panic!("{prepare}. COM4 is not there or not free: {e}"));
+    let mut port = open_port(&name)
+        .unwrap_or_else(|e| panic!("{prepare}. {name} is not there or not free: {e}"));
     assert!(
         answer_within(&mut port, &TRANSMITS, STEP_MAX.as_secs()).is_some(),
-        "{prepare}. The IC-7300 simulator did not answer at COM4 within {STEP_MAX:?}"
+        "{prepare}. The IC-7300 simulator did not answer at {name} within {STEP_MAX:?}"
     );
     port
 }
@@ -854,7 +857,7 @@ pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> File {
 #[track_caller]
 pub fn simulator_answers(port: &mut File, command: &[u8]) -> Vec<u8> {
     answer_within(port, command, 10).unwrap_or_else(|| {
-        panic!("inconclusive: the IC-7300 simulator did not answer {command:02X?} at COM4")
+        panic!("inconclusive: the IC-7300 simulator did not answer {command:02X?}")
     })
 }
 
@@ -875,8 +878,10 @@ pub fn tester(does: &str) {
 
 /// The program in service on the simulators, with the IC-7300 named and station A on 20 m. One
 /// that is dropped without `close`, by a test that fails, is ended by the end of the PC's session,
-/// so that the next test finds COM4 free.
+/// so that the next test finds the port free.
 pub struct OnSimulators {
+    /// The one serial port of the program, which reaches the IC-7300 simulator.
+    port: String,
     /// The OperatingMode of the band, which station A has for a QSO too.
     band_mode: OperatingMode,
     program: Option<ShackProgram>,
@@ -893,10 +898,11 @@ pub struct OnSimulators {
 }
 
 impl OnSimulators {
-    /// `band_mode` is the OperatingMode of the band simulator. Both simulators are looked at before
-    /// the program starts.
+    /// `band_mode` is the OperatingMode of the band simulator. The port is judged before all else,
+    /// and both simulators are looked at before the program starts.
     #[track_caller]
     pub fn start(band_mode: OperatingMode) -> OnSimulators {
+        let port = simulator_port_given();
         let prepare = prepare(band_mode);
         let sound = joined(&prepare);
         drop(ic_7300_before_the_start(band_mode));
@@ -913,7 +919,7 @@ impl OnSimulators {
         put_settings(&directory, settings);
 
         let lock_file = folder.join("shack.lock");
-        let on = on_the_pc(&sound, directory.clone(), lock_file, || {
+        let on = on_the_pc(&sound, &port, directory.clone(), lock_file, || {
             Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
         });
         let ends = Arc::clone(&on.hamlib_ends);
@@ -922,6 +928,7 @@ impl OnSimulators {
         let uis = program.uis();
         let shown = Shown::follow(&uis).expect("the run goes on");
         let run = OnSimulators {
+            port,
             band_mode,
             program: Some(program),
             uis,
@@ -1147,7 +1154,7 @@ impl OnSimulators {
             .unwrap_or_else(|| panic!("a standing for {content}"))
     }
 
-    /// The close: the program ends, COM4 is free and the simulator receives. The port is the
+    /// The close: the program ends, the port is free and the simulator receives. The port is the
     /// test's then.
     #[track_caller]
     pub fn close(&mut self) -> File {
@@ -1157,7 +1164,9 @@ impl OnSimulators {
         });
         let _ = self.program.take().expect("the program").wait();
         assert_whole(&self.sound);
-        let mut port = open_com4().expect("COM4 is free once the program has ended");
+        let name = &self.port;
+        let mut port = open_port(name)
+            .unwrap_or_else(|e| panic!("{name} is free once the program has ended: {e}"));
         let transmits = simulator_transmits(&mut port);
         assert!(!transmits, "the simulator still transmits");
         port
@@ -1224,4 +1233,43 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     }
     let call = run.qso();
     run.close_after(call)
+}
+
+// Each test of this program that uses the frame judges its serial port before all else, so that its
+// CQ never reaches the real IC-7300. No simulator is needed: the child stops at the port.
+
+#[test]
+fn the_qso_on_the_simulators_judges_its_port_before_the_sound() {
+    judges_its_port_first(
+        "tc_005_008_simulator::the_program_on_the_simulators_runs_a_qso_and_frees_the_port",
+    );
+}
+
+#[test]
+fn the_ft4_qso_on_the_simulators_judges_its_port_before_the_sound() {
+    judges_its_port_first(
+        "tc_000_001_ft4_simulator::\
+         an_ft4_qso_started_on_the_simulators_is_carried_on_and_in_the_shack_log",
+    );
+}
+
+#[test]
+fn the_tests_of_a_lost_link_judge_their_port_before_the_sound() {
+    for test in [
+        "a_lost_link_is_shown_with_the_wait_and_a_start_transmits_nothing_without_a_halt",
+        "a_link_that_is_back_has_the_stations_dial_and_radio_mode_without_an_act",
+        "a_key_not_confirmed_halts_the_station_and_stays_when_the_radio_would_transmit_again",
+    ] {
+        judges_its_port_first(&format!("tc_000_005_radio_link::{test}"));
+    }
+}
+
+#[test]
+fn the_tests_of_another_callsign_judge_their_port_before_the_sound() {
+    for test in [
+        "a_station_worked_under_the_callsign_before_is_not_worked_under_the_new_one",
+        "a_station_worked_under_the_first_callsign_is_worked_again_under_it_after_the_change_back",
+    ] {
+        judges_its_port_first(&format!("tc_000_015_callsign_changed::{test}"));
+    }
 }

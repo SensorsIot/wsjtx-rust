@@ -1,0 +1,21 @@
+# The model tool on fixed revisions of this checkout's history: project-settings/model-tests/test_tool_on_history.py.
+# No change of the product alters what it reads, so its `select` names files of the harness only.
+- suite: sysml-history-tests
+  run: "python -m unittest discover -s project-settings/model-tests -p \"test_tool_on_history.py\" -q"
+  filter: >-
+    python $HARNESS_PATH/core/tools/filter_run.py sysml-history-tests {filter}
+    @unittest python -m unittest discover -s project-settings/model-tests -p "test_tool_on_history.py" -q
+  paths: &inputs
+  - harness:core/skills/sysml-authoring/scripts/sysml.py
+  - harness:core/skills/sysml-authoring/scripts/sysml/
+  - harness:core/tools/proofs.py
+  - harness:core/tools/project.py
+  - harness:core/tools/machine.py
+  - harness:core/tools/registry.py
+  - harness:core/tools/crate_suites.py
+  - harness:core/tools/route.py
+  - harness:core/tools/text_proof.py
+  - project-settings/model-tests/test_tool_on_history.py
+  - project-settings/model-tests/checkout.py
+  select: *inputs
+  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the full git history of the checkout: TV-110 reads 05e1a0e3b, E1 (TV-072) 5da7aab02 and its parent, E10 b (TV-071) 8245ec5f0 and 0e4b4c73a. No radio or live service."

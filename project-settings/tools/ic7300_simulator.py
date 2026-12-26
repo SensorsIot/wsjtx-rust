@@ -8,11 +8,11 @@ Used by: gate, tester, TestWriter
     python project-settings/tools/ic7300_simulator.py [--config FILE] -- COMMAND...
 
 `simulator_runs: ic7300` of the project's settings (FILE, default project-settings/config.yaml)
-names the simulator's checkout (`folder`) and its Python (`python`), the serial port the
-simulator serves (`port`, its end of the com0com pair, never COM3 of the real IC-7300 nor COM4,
-which the product's tests open)
-at `baud`. COMMAND never gets a variable of WITHHELD, which would point a test at the
-real IC-7300.
+names the simulator's checkout (`folder`) and its Python (`python`), and the two ends of a com0com
+pair: the one the simulator serves (`port`) at `baud`, and the one the product's tests open
+(`tests_port`), which COMMAND gets in TESTS_PORT. Neither may be one of `not_ports`, the port of the
+real IC-7300, nor both the same. COMMAND never gets a variable of WITHHELD, which would point a
+test at the real IC-7300.
 
 The simulator runs in this tool's own process under its Python, with its own classes; nothing of
 its checkout changes, and its records go to a temporary folder removed at the end. There it also
@@ -47,6 +47,7 @@ import machine   # noqa: E402
 
 # They point a test at the real IC-7300.
 WITHHELD = ("WSJT_RUST_TEST_RADIO_", "WSJT_RUST_TEST_IC7300_")
+TESTS_PORT = "WSJT_RUST_TEST_SIMULATOR_PORT"   # the port the tests open, for COMMAND
 GRACE_SECONDS = 30    # how long a child is given to set back what it started after Ctrl-C
 OPEN_SECONDS = 10     # how long the first opening of the port is tried
 ALC_SECONDS = 60      # how long a raised ALC stays
@@ -68,14 +69,17 @@ def settings(config):
     entry = runs.get("ic7300") if isinstance(runs, dict) else None
     if not isinstance(entry, dict):
         raise Fault("simulator_runs: ic7300 is not described")
-    for key in ("folder", "python", "port"):
+    for key in ("folder", "python", "port", "tests_port"):
         if not isinstance(entry.get(key), str) or not entry[key]:
             raise Fault(f"simulator_runs: ic7300: {key} is not a text")
     others = entry.get("not_ports")
     if not isinstance(others, list) or not others:
-        raise Fault("simulator_runs: ic7300: not_ports names no port that is never the simulator's")
-    if entry["port"].upper() in (str(p).upper() for p in others):
-        raise Fault(f"simulator_runs: ic7300: port {entry['port']} is one of not_ports: the real radio's or the product's")
+        raise Fault("simulator_runs: ic7300: not_ports does not name the real radio's port")
+    for key in ("port", "tests_port"):
+        if entry[key].upper() in (str(p).upper() for p in others):
+            raise Fault(f"simulator_runs: ic7300: {key} {entry[key]} is one of not_ports: the real radio's")
+    if entry["port"].upper() == entry["tests_port"].upper():
+        raise Fault(f"simulator_runs: ic7300: port and tests_port are both {entry['port']}, not the two ends of a pair")
     if not isinstance(entry.get("baud"), int):
         raise Fault("simulator_runs: ic7300: baud is not a number")
     return entry
@@ -213,6 +217,8 @@ def serve(sim, port, baud, command, seconds=OPEN_SECONDS):
         print(f"ic7300_simulator: INCONCLUSIVE: the IC-7300 simulator does not serve {port}: {e}",
               file=sys.stderr, flush=True)
         return INCONCLUSIVE
+    # COMMAND inherits this environment: the line names the port its tests open.
+    print(f"ic7300_simulator: serves {port}; the tests open {os.environ.get(TESTS_PORT)}", flush=True)
 
     def follow(stream, shown):
         out = getattr(shown, "buffer", None)
@@ -309,7 +315,8 @@ def main(argv=None):
               file=sys.stderr, flush=True)
         return INCONCLUSIVE
     child = subprocess.Popen([s["python"], str(Path(__file__).resolve()), "--serve", s["folder"], s["port"],
-                              str(s["baud"]), "--", *command], env=environment(os.environ))
+                              str(s["baud"]), "--", *command],
+                             env={**environment(os.environ), TESTS_PORT: s["tests_port"]})
     return wait_for(child)
 
 

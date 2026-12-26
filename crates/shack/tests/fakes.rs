@@ -909,6 +909,61 @@ fn the_written_down_hamlib_writes_each_end_of_its_port() {
     );
 }
 
+/// The tests with the simulators call CQ, so the real radio's port stops them, alone or beside the
+/// simulator's.
+#[test]
+fn only_the_simulators_port_alone_is_a_port_for_a_qso() {
+    for unset in [None, Some("")] {
+        assert_eq!(
+            program::simulator_port(Some("COM7"), unset),
+            Ok("COM7".into())
+        );
+    }
+    let cases = [
+        (None, Some("COM3")),
+        (Some(""), Some("COM3")),
+        (Some("COM7"), Some("COM3")),
+        (Some("COM7"), Some("COM7")),
+        (None, None),
+        (Some(""), None),
+        (None, Some("")),
+        (Some(""), Some("")),
+    ];
+    for (simulator, radio) in cases {
+        let why = program::simulator_port(simulator, radio).expect_err("no port");
+        assert!(why.starts_with("inconclusive:"), "{why}");
+        for name in ["WSJT_RUST_TEST_SIMULATOR_PORT", "WSJT_RUST_TEST_RADIO_PORT"] {
+            assert!(why.contains(name), "{why}");
+        }
+    }
+}
+
+/// A test of another name, or none, would leave the order unproven.
+#[test]
+#[should_panic(expected = "no_such_test: ")]
+fn the_order_of_a_test_that_is_not_there_is_not_proven() {
+    program::judges_its_port_first("no_such_test");
+}
+
+#[test]
+fn the_program_on_the_simulators_has_the_port_given_as_its_only_one() {
+    let folder = TestFolder::new();
+    let (_band, sound) = BandEnd::joined();
+    let cat =
+        || -> Box<dyn HamlibSeam> { Box::new(CatRadio::new(TestClock::at(T0), Record::default())) };
+    let (data, lock) = (folder.join("data"), folder.join("shack.lock"));
+    let on = program::on_the_pc(&sound, "COM7", data, lock, cat);
+    let mut ports = (on.seams.serial_ports)();
+    ports.begin_reading();
+    let read = ports.reading().expect("the reading's end").expect("read");
+    let names: Vec<&str> = read.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["COM7"]);
+    // Hamlib is asked for that port; another one stops the test (WrittenDown).
+    let mut hamlib = (on.seams.hamlib)();
+    hamlib.begin(open_at("COM7"), times());
+    assert!(hamlib.ended().is_some());
+}
+
 #[test]
 #[should_panic(expected = "no other port is opened")]
 fn the_written_down_hamlib_opens_no_other_port() {
