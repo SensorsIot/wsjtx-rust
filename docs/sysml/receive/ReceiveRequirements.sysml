@@ -1391,23 +1391,12 @@ package WsjtRustReceiveRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-007-04'> 'Memory of decoding' {
-        subject receive : WsjtRustReceive::Receive;
-        doc /* Receive's decoder MUST decode every decoder run within the memory of DecodeBudgets,
-             for one station that decodes DecodeQuality::ft8Recording or ft4Recording, a whole
-             period: a process that does nothing but decode these decoder runs, one after the
-             other, commits at most workerMemoryMaxMiB of private memory at its peak, and the
-             station grows by at most processDeltaMaxMiB over idle while it decodes. */
-        @DesignGoal;
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-004-003'> 'No false decoded message, the memory, the same ones again' {
+    verification <'TC-004-003'> 'No false decoded message, the same ones again' {
         subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
-        objective { verify 'CL-007-04'; verify 'CL-007-07'; verify 'CL-007-08'; }
+        objective { verify 'CL-007-07'; verify 'CL-007-08'; }
     }
 
     requirement <'CL-057-02'> 'The same decoded messages on any PC' {

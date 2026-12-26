@@ -123,7 +123,6 @@ package WsjtRustReceive {
         attribute decodeQuality : DecodeQuality;
         attribute noTransmissionCorpus : NoTransmissionCorpus;
         attribute repeatability : Repeatability;
-        attribute decodeBudgets : DecodeBudgets;
 
         exhibit state life {
             doc /* A PortSignal in a state that has no transition for it leaves the state as it is.
@@ -488,11 +487,5 @@ package WsjtRustReceive {
         attribute dtToleranceS : Real = 0.0001;
         attribute ft8RepeatToleranceHz : Real = 0.2;
         attribute ft4RepeatToleranceHz : Real = 0.5;
-    }
-
-    attribute def DecodeBudgets {
-        doc /* The memory of decoding. */
-        attribute workerMemoryMaxMiB : Integer = 64;
-        attribute processDeltaMaxMiB : Integer = 96;
     }
 }

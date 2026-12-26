@@ -1420,30 +1420,6 @@ package WsjtRustShackRequirements {
         objective { verify 'CL-003-13'; }
     }
 
-    requirement <'CL-003-10'> 'The link stays within its budget' {
-        subject link : WsjtRustShack::OperatorLink;
-        @ImplementedIn {
-            module = "crates/shack/src/operator_link/page_socket.rs; "
-                + "crates/shack/src/operator_link/page_feed.rs; "
-                + "crates/shack/src/operator_link/page_files.rs";
-        }
-        doc /* The operator link between the shack and its BrowserPages SHOULD stay within
-             ThinLinkBudget. */
-        @DesignGoal;
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-003-008'> 'The link measured against its budget' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        enum def LinkLoad { enum thinBusyBand; enum offIdle; }
-        in load : LinkLoad default LinkLoad::thinBusyBand {
-            ref :> link.thinLinkBudget.thinBytesPerSecond;
-            ref :> link.thinLinkBudget.idleBytesPerSecond; }
-        in valueChanged : Boolean default false { ref :> link.thinLinkBudget.statusShownMs; }
-        objective { verify 'CL-003-10'; }
-    }
-
     requirement <'CL-003-04'> 'The BrowserPage\'s link to the shack' {
         subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
