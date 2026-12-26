@@ -1478,9 +1478,14 @@ fn without_a_qso_not_signed_the_files_section_names_nothing_to_check() {
 
 /// A log file chosen in the import of the files section.
 fn import_a_file(page: &mut Page) {
+    import_file(page, "<EOH>");
+}
+
+/// The same with a file of this text.
+fn import_file(page: &mut Page, text: &str) {
     page.eval(&format!(
         "(() => {{ const input = __wsjtRust.one({}); const data = new DataTransfer(); \
-         data.items.add(new File(['<EOH>'], 'old.adi')); input.files = data.files; \
+         data.items.add(new File([{}], 'old.adi')); input.files = data.files; \
          input.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()",
         quoted(&format!(
             "{} input[type=\"file\"]{}, {} {} input[type=\"file\"]",
@@ -1488,7 +1493,8 @@ fn import_a_file(page: &mut Page) {
             control("import_log"),
             section("files"),
             control("import_log")
-        ))
+        )),
+        quoted(text)
     ));
     page.wait(
         "__wsjtRust.records.posts.some(p => p.name === 'log_import')",
@@ -2081,7 +2087,7 @@ fn import_link_stays_down(page: &mut Page) {
 
 /// CL-073-01: it shows where a refusal in the answer would, and the import runs no more.
 // Proves: TC-039-021-N
-// Factor: section=files, logFile=importRefused
+// Factor: section=files; the answers of the upload stay lost, from the requirement
 #[test]
 fn an_import_without_an_answer_says_so_at_the_import() {
     let mut page = opened("files", shack_base());
@@ -2097,7 +2103,7 @@ fn an_import_without_an_answer_says_so_at_the_import() {
 
 /// The link fails while the import waits and its tab is not open.
 // Proves: TC-039-021-N
-// Factor: section=files, logFile=importRefused, course=closed
+// Factor: section=files, course=closed; the answers of the upload stay lost, from the requirement
 #[test]
 fn an_import_without_an_answer_says_so_in_the_result_line_where_files_is_not_open() {
     let leavings: [(&str, Change); 2] = [
@@ -2113,6 +2119,156 @@ fn an_import_without_an_answer_says_so_in_the_result_line_where_files_is_not_ope
         page.settle();
         assert_eq!(result(&mut page), "No answer from the server", "{way}");
     }
+}
+
+/// LinkLimits::uploadChunkBytes of the SysmlModel, the most bytes of a part.
+fn upload_chunk_bytes() -> usize {
+    let bytes = model_integer("shack/Shack.sysml", "LinkLimits", "uploadChunkBytes");
+    usize::try_from(bytes).expect("a count of bytes")
+}
+
+/// A file of more than two whole parts, in which no two places read alike.
+fn file_of_three_parts() -> String {
+    let mut text: String = (0..upload_chunk_bytes())
+        .map(|n| format!("{n:07}\n"))
+        .collect();
+    text.truncate(2 * upload_chunk_bytes() + 100);
+    text
+}
+
+/// The shack answers each log_import by 'CL-003-13', from the bytes it has taken, and the last part
+/// with this result. It takes the request of the number `lost`, counted from 0, as every other, but
+/// its answer does not come.
+fn shack_loses_one_answer(page: &mut Page, lost: usize, result: &AnswerItem) {
+    const POSTS: usize = 50;
+    let (_, result) = answer_body(result);
+    page.eval(&format!(
+        "(() => {{ const result = {}; let upload = null; \
+         const refused = (code) => ({{ status: 409, body: {{ v: 1, code, message: code }} }}); \
+         const taken = (status) => ({{ status, body: {{ v: 1, ...upload }} }}); \
+         const take = ({{ id, total_bytes, start, bytes }}) => {{ \
+           if (start === undefined) {{ \
+             if (upload === null) {{ upload = {{ id, total_bytes, taken: 0 }}; return taken(201); }} \
+             if (id !== upload.id) return refused('busy'); \
+             return total_bytes === upload.total_bytes ? taken(200) : refused('stateConflict'); \
+           }} \
+           if (upload === null || start !== upload.taken) return refused('stateConflict'); \
+           upload.taken += atob(bytes).length; \
+           return upload.taken < upload.total_bytes ? taken(202) : {{ status: 201, body: result }}; \
+         }}; \
+         for (let n = 0; n < {POSTS}; n += 1) {{ let answer = null; \
+           __wsjtRust.answer('log_import', {{ \
+             get fail() {{ answer = take(__wsjtRust.records.posts.at(-1).body); return n === {lost}; }}, \
+             get status() {{ return answer.status; }}, \
+             get body() {{ return answer.body; }} }}); }} }})()",
+        result.text()
+    ));
+}
+
+/// One log_import the page gave.
+#[derive(Debug)]
+struct UploadRequest {
+    id: String,
+    total_bytes: usize,
+    /// Of a part, its start and the text of its bytes; none for a reservation.
+    part: Option<(usize, String)>,
+}
+
+/// Every request the page gave, each of them a log_import.
+fn upload_requests(page: &mut Page) -> Vec<UploadRequest> {
+    let texts = page.eval(
+        "__wsjtRust.records.posts.map(p => p.body.bytes === undefined ? null : atob(p.body.bytes))",
+    );
+    let Json::Array(texts) = texts else {
+        panic!("the bytes of the parts: {}", texts.text());
+    };
+    let count = |post: &Post, name: &str| match post.get(name) {
+        Some(Json::Number(n)) => n.parse::<usize>().expect("a count of bytes"),
+        other => panic!("{name}: {other:?}"),
+    };
+    page.posts()
+        .iter()
+        .zip(texts)
+        .map(|(post, text)| {
+            assert_eq!(post.name, "log_import");
+            UploadRequest {
+                id: match post.get("id") {
+                    Some(Json::String(id)) => id.clone(),
+                    other => panic!("id: {other:?}"),
+                },
+                total_bytes: count(post, "total_bytes"),
+                part: match text {
+                    Json::String(text) => Some((count(post, "start"), text)),
+                    _ => {
+                        assert_eq!(post.get("start"), None, "a reservation has no start");
+                        None
+                    }
+                },
+            }
+        })
+        .collect()
+}
+
+/// A file is imported while the answer to the request of the number `lost` is lost: the next request
+/// reserves the upload again, no other one but the first does, and every part begins at the bytes
+/// taken, so that the parts together are the file. The result shows as without the loss.
+#[track_caller]
+fn assert_import_outlives_one_lost_answer(lost: usize) {
+    let file = file_of_three_parts();
+    let mut page = opened("files", shack_base());
+    let taken = import_taken([1201, 302, 53], Vec::new());
+    shack_loses_one_answer(&mut page, lost, &taken);
+    import_file(&mut page, &file);
+    page.wait(
+        &format!(
+            "__wsjtRust.disabled({}) === false",
+            quoted(&import_control())
+        ),
+        "the import ended",
+    );
+    page.settle();
+
+    let requests = upload_requests(&mut page);
+    let mut bytes_taken = 0;
+    for (at, request) in requests.iter().enumerate() {
+        assert_eq!(request.id, requests[0].id, "the id of request {at}");
+        assert_eq!(request.total_bytes, file.len(), "the size of request {at}");
+        let is_reservation = at == 0 || at == lost + 1;
+        assert_eq!(request.part.is_none(), is_reservation, "request {at}");
+        if let Some((start, text)) = &request.part {
+            assert_eq!(*start, bytes_taken, "the start of request {at}");
+            assert!((1..=upload_chunk_bytes()).contains(&text.len()));
+            assert!(file[*start..].starts_with(text), "the bytes of {at}");
+            bytes_taken += text.len();
+        }
+    }
+    assert_eq!(bytes_taken, file.len(), "the whole file");
+
+    assert_counts(&page.shown_text(&import_result()), &[1201, 302, 53, 0]);
+    assert_eq!(page.count(&import_faults()), 0, "no entry");
+    assert_log_counts(&mut page, &[log_count("HB9BLA", 1201, 302)]);
+    let at_import = page.text(&refusal("log_import")).unwrap_or_default();
+    assert_eq!(at_import, "", "no refusal at the import");
+    assert_eq!(result(&mut page), "", "no refusal in the result line");
+}
+
+/// CL-073-01: the first part is answered, and the second is taken but its answer lost, so the upload
+/// goes on neither at byte 0 nor at the bytes the page was last told of.
+// Proves: TC-039-021-P
+// Factor: section=files, logFile=importAnswerLost
+#[test]
+fn an_import_whose_part_loses_its_answer_goes_on_at_the_bytes_taken_and_shows_its_result() {
+    const SECOND_PART: usize = 2;
+    assert_import_outlives_one_lost_answer(SECOND_PART);
+}
+
+/// CL-073-01 says the same of a reservation as of a part.
+// Proves: TC-039-021-E
+// Factor: section=files; the answer to the reservation is lost once, from the requirement
+#[test]
+fn an_import_whose_reservation_loses_its_answer_is_reserved_again_and_shows_its_result() {
+    const RESERVATION: usize = 0;
+    assert_import_outlives_one_lost_answer(RESERVATION);
 }
 
 /// An import is a file chosen, which holds back no tab.
