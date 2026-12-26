@@ -28,7 +28,7 @@ empty
   (`../wsjtx`), and cited.
 - Decoding and its timing, and the FT8 and FT4 protocol, copy WSJT-X at that release: a point of
   them is read in its source and is not asked of the principal. The description a coder works from is
-  the SysmlModel's `Protocol.md`.
+  `docs/reference/Protocol.md`.
 - The principal's decisions on an issue are the comments that begin "Operator" with a date, and those
   the planner quotes as his.
 - A promise that only the radio can prove may name the IC-7300 as its RealDevice; its tests keep the
@@ -186,8 +186,9 @@ empty
 - The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
   `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
   baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
-  `shared/Protocol.md` the FT8 and FT4 protocol as WSJT-X does it, with its data in `fixtures/`,
   and `ontology.yaml` the ProductOntology.
+- `docs/reference/Protocol.md` describes the FT8 and FT4 protocol as WSJT-X does it, with its data
+  in `fixtures/`.
 - A package is `WsjtRust` plus its folder's name (`WsjtRustShack`); the marks stand in
   `WstxMarks`. A file is named after its part, its requirements file adds `Requirements`.
 - The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence

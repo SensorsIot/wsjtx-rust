@@ -43,10 +43,10 @@ package WsjtRustRankingRequirements {
              the latest NewSource (newSource) and while receive was ready (receiveReady), and
              gives one RankedList that names that PeriodDecoded (rankedListPort, rankingPort); a
              decoded message of the span not given so has no RankedMessage in the list.
-             Ranking keeps the latest PeriodDecoded, the decoded messages of its span and those given
-             since it, until a PeriodDecoded of their own comes, and drops all those messages with
-             each NewSource and when receiveReady becomes false, as the
-             band picture drops its own ('CL-008-03').
+             Ranking keeps the latest PeriodDecoded, the decoded messages of its span and those
+             given since it, until a PeriodDecoded of their own comes, and drops all those messages
+             with each NewSource and when receiveReady becomes false, as the band picture drops its
+             own ('CL-008-03').
              When a worked set changes (CL-010-13) ranking evaluates the latest
              PeriodDecoded again, with what it reads then, and gives its RankedList again; after
              such a drop that RankedList names the PeriodDecoded and holds no RankedMessage.

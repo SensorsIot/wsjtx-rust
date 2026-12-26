@@ -83,10 +83,6 @@ package WsjtRustShackLog {
             doc /* The contestSelections of the present callsign log ('CL-010-21'); none in a run
                    without one. */
         }
-        attribute autoOnAtStations : Boolean[0..6] {
-            doc /* Whether Auto is on, of each station ('CL-010-18'). The stations own it; the
-                   shack binds the shack log to it. */
-        }
         attribute udpConditions : UDPTargetCondition[0..*] {
             doc /* Each UDPTarget whose link cannot be opened or whose last datagram could not be
                    sent ('CL-040-01'); empty while there is none. The shack log owns it; each
@@ -692,7 +688,6 @@ package WsjtRustShackLog {
     enum def ImportRefusalReason {
         doc /* Why a LogImport was refused ('CL-010-18'). */
         enum shackClosing { doc /* It came after ShackEnds. */ }
-        enum autoOn { doc /* Auto is on at a station ('CL-119-09'). */ }
         enum notADIF { doc /* Its file has neither an "<eoh>" nor an "<eor>". */ }
         enum cutOff { doc /* Its file has a QSO or a tag without its end. */ }
         enum qsoUnreadable { doc /* What defines a QSO of its file cannot be read. */ }

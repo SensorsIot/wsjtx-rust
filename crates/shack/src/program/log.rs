@@ -108,7 +108,6 @@ impl LogThread {
         let ends = || LogEnds(Arc::clone(&shared), Rc::clone(&given));
         let log = ShackLog::new(ShackLogSeams {
             settings: Box::new(ends()),
-            shack: Box::new(ends()),
             station_reports: Box::new(ends()),
             shack_time: Box::new(shared.clock.clone()),
             passed_time: Box::new(shared.clock.clone()),
@@ -285,12 +284,6 @@ impl wsjt_rust_shacklog::SettingsSeam for LogEnds {
 
     fn contest_selected_at(&self) -> Option<String> {
         self.1.borrow().contest_selected_at.clone()
-    }
-}
-
-impl wsjt_rust_shacklog::ShackSeam for LogEnds {
-    fn auto_on_at_stations(&self) -> Vec<bool> {
-        self.0.stations.read(|station| station.auto_on)
     }
 }
 

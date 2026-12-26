@@ -1,5 +1,5 @@
 //! The signal maker of the tests: the audio of FT8 and FT4 transmissions in noise, made by parts 1
-//! and 2 of docs/sysml/shared/Protocol.md, independently of the product's decoder.
+//! and 2 of docs/reference/Protocol.md, independently of the product's decoder.
 //!
 //! A transmission is the noise-free output of WSJT-X's ft8sim or ft4sim for its message, lowest
 //! tone and DT, scaled to its level ('CL-007-06'): made in the single-precision order of
