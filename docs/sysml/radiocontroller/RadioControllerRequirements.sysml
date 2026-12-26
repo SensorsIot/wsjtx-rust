@@ -1157,9 +1157,8 @@ package WsjtRustRadioControllerRequirements {
              once, while connecting the attempt in work, and then the first reading of whether
              the radio transmits or the release in its place (CL-008-09). On a radio through CAT the
              step waits, whether the check began before the link was there or on it, until the
-             first poll of the link has ended (CL-008-06); it fails when the link goes missing, or
-             when a release that follows a failed first reading (CL-008-09) fails. A fault
-             valueNotSetBack that the first poll begins does not fail it: step 4 judges that.
+             first poll of the link has ended (CL-008-06); during this wait it fails when the link
+             goes missing or any release to the radio made meanwhile (CL-008-09) fails.
              The step fails too while the radio cannot be keyed over its link
              (cannotKey, CL-009-09), and while on a radio through CAT the output AudioEndpoint is
              not open after one attempt to open it at once ('CL-009-14') or the input
@@ -1203,6 +1202,12 @@ package WsjtRustRadioControllerRequirements {
         enum def CheckMoment {
             enum whileLinked; enum afterKeyNotConfirmed; enum whileWaiting;
             enum afterValueNotSetBack; enum afterLinkError; enum whileConnecting;
+            enum firstPollUnanswered {
+                doc /* On a link made anew, with the slice still live, the check begins while a
+                       reading of the first poll has got no answer: its release (step 2) goes out
+                       only when that reading has been answered and the first poll has ended, and
+                       the check passes. */
+            }
             enum whileCannotKey {
                 doc /* The radio cannot be keyed over its link, as a FlexRadio while 'CL-009-12' is
                        NotStated: the request is refused with radioNotReady (cannotKey), and a
