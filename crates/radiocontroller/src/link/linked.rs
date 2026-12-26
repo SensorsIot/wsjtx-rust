@@ -279,7 +279,11 @@ impl Link {
     /// release, it is called again and goes on with what is left ('CL-008-06').
     async fn first_poll(&self) -> Result<(), Stop> {
         let by = By::Release;
-        if !self.with(|core| core.transmitter.released_on_link) {
+        let to_ask = self.with(|core| {
+            let asked = &core.cat.poll_made;
+            !core.transmitter.released_on_link && !asked.contains(&HamlibExchange::ReadTransmitting)
+        });
+        if to_ask {
             let answered = self.first_reading(by).await?;
             if !answered {
                 if self.with(|core| core.can(RadioAbility::KeyOverLink)) {
