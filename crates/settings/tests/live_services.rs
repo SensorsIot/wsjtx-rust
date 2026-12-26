@@ -2,9 +2,9 @@
 //! TC-039-055 'The MostWantedList fetched from Club Log' (CL-039-30) and TC-055-009 'The
 //! CountryFile fetched from country-files.com' (CL-055-06).
 //!
-//! They run only on request, in the suite settings-live (`gate.py --suite settings-live --device
-//! live-service`), never in the gate's run: they reach two web services outside the factory,
-//! read-only.
+//! They run in the TestSuite settings-live, wherever a change selects it (`gate.py --suite
+//! settings-live --device live-service`), never in the gate's own run: they reach two web services
+//! outside the factory, read-only.
 //!
 //! The product's own fillers, HttpMostWantedList and HttpCountryFile, fill mostWantedListPort
 //! and countryFilePort: the settings' query goes out through them to the real service, and the
@@ -31,7 +31,7 @@ fn before_the_limit<T>(downloads: &Receiver<T>, max_seconds: i64) -> T {
 
 // Proves: TC-039-055-P
 #[test]
-#[ignore = "reaches the live Club Log; run on request only"]
+#[ignore = "reaches the live Club Log; runs in the TestSuite settings-live"]
 fn most_wanted_list_is_fetched_from_club_log_and_taken() {
     let (sender, downloads) = channel();
     let storage = StorageState::with_first_values();
@@ -68,7 +68,7 @@ fn most_wanted_list_is_fetched_from_club_log_and_taken() {
 
 // Proves: TC-055-009-P
 #[test]
-#[ignore = "reaches the live country-files.com; run on request only"]
+#[ignore = "reaches the live country-files.com; runs in the TestSuite settings-live"]
 fn country_file_is_fetched_from_country_files_and_in_use() {
     let (sender, downloads) = channel();
     let storage = StorageState::with_first_values();

@@ -14,9 +14,12 @@ use crate::strategy::{
     RankingKeys, RegionKind, USStateFilter, WindowKind, WorkedSince,
 };
 use crate::values::{
-    CabrilloHeader, CatPlace, DisplaySettings, RadioChoice, RadioKind, StationRecord,
-    StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency, SERIAL_RATES,
+    CabrilloHeader, CatPlace, DisplaySettings, LoTWStationLocation, RadioChoice, RadioKind,
+    StationRecord, StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency, SERIAL_RATES,
 };
+
+/// The most characters of LoTWStationLocation::callsign.
+const LOTW_CALLSIGN_MAX: usize = 32;
 
 /// The path of the first value outside its rule.
 pub(crate) type Check = Result<(), String>;
@@ -497,6 +500,20 @@ pub(crate) fn udp_targets(targets: &[UDPTarget], name: &str) -> Check {
                 || (all_of(i, |c| c.is_ascii_digit()) && i.parse::<u64>().is_ok_and(|n| n >= 1))
         });
         rule(interface_ok, || format!("{at}.multicastInterface"))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn lotw_station_locations(locations: &[LoTWStationLocation], name: &str) -> Check {
+    let mut seen = HashSet::new();
+    for (i, location) in locations.iter().enumerate() {
+        let at = member("", name, i);
+        let callsign = &location.callsign;
+        let callsign_ok = (1..=LOTW_CALLSIGN_MAX).contains(&callsign.len())
+            && all_of(callsign, callsign_char)
+            && seen.insert(callsign);
+        rule(callsign_ok, || format!("{at}.callsign"))?;
+        rule(!location.name.is_empty(), || format!("{at}.name"))?;
     }
     Ok(())
 }

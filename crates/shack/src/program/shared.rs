@@ -16,7 +16,9 @@ use wsjt_rust_settings::{
     HamlibRig, OperatingStrategy, RadioChoice, RadioPlace, SettingsValues, StationLetter,
     StationRecord,
 };
-use wsjt_rust_shacklog::{LoTWUploadFailure, LogFileRead, LogQSO, UDPTargetCondition};
+use wsjt_rust_shacklog::{
+    LoTWUploadFailure, LogFileRead, LogQSO, LogWithoutStationLocation, UDPTargetCondition,
+};
 use wsjt_rust_shacktime::{
     CurrentTimeMs, ShackTime, TimeConditionValues, TimeOfDayMs, TxBeginValues,
 };
@@ -316,7 +318,11 @@ pub(super) struct LogValues {
     pub next_contest_serial: i64,
     pub udp_conditions: Vec<UDPTargetCondition>,
     pub lotw_upload_done: bool,
-    pub lotw_upload_failure: Option<LoTWUploadFailure>,
+    pub lotw_upload_failures: Vec<LoTWUploadFailure>,
+    pub logs_without_station_location: Vec<LogWithoutStationLocation>,
+    pub unusable_log_file: Option<PathBuf>,
+    /// The paths as text, as the ShackUI shows them.
+    pub unreadable_callsign_logs: Vec<String>,
 }
 
 impl Default for LogValues {
@@ -328,7 +334,10 @@ impl Default for LogValues {
             next_contest_serial: 1,
             udp_conditions: Vec::new(),
             lotw_upload_done: false,
-            lotw_upload_failure: None,
+            lotw_upload_failures: Vec::new(),
+            logs_without_station_location: Vec::new(),
+            unusable_log_file: None,
+            unreadable_callsign_logs: Vec::new(),
         }
     }
 }

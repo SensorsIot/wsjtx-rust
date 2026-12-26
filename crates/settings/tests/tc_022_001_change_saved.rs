@@ -1274,10 +1274,6 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
         (SettingChange::TqslPath(Some(s("C:/TQSL/tqsl.exe"))), None),
         (SettingChange::TqslPath(Some(s(""))), Some("tqslPath")),
         (
-            SettingChange::LotwStationLocation(Some(s(""))),
-            Some("lotwStationLocation"),
-        ),
-        (
             SettingChange::FoxVerificationUrl(s("http://fox.example")),
             None,
         ),
@@ -1297,11 +1293,68 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
             SettingChange::FoxVerificationUrl(s("")),
             Some("foxVerificationURL"),
         ),
-        (SettingChange::LotwStationLocation(Some(s("H"))), None),
         (SettingChange::GuiClient(Some(s("S"))), None),
         (SettingChange::GuiClient(Some(s(""))), Some("guiClient")),
     ];
     check_rows(&mut bench, rows);
+}
+
+/// The change of lotwStationLocations to these, each a callsign and a name.
+fn station_locations(of: &[(&str, &str)]) -> SettingChange {
+    let location = |(callsign, name): &(&str, &str)| LoTWStationLocation {
+        callsign: s(callsign),
+        name: s(name),
+    };
+    SettingChange::LotwStationLocations(of.iter().map(location).collect())
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn station_locations_take_their_rules_at_each_edge() {
+    let mut bench = Bench::new();
+    let (longest, too_long) = ("A1/".repeat(10) + "Z9", "A1/".repeat(11));
+    assert_eq!((longest.len(), too_long.len()), (32, 33));
+    let first = ("Q1ABC", "Home");
+    let callsign = Some("lotwStationLocations[2].callsign");
+    let name = Some("lotwStationLocations[2].name");
+    let rows: Vec<Row> = vec![
+        (station_locations(&[("A", "H")]), None),
+        (station_locations(&[first, (&longest, "Home")]), None),
+        (station_locations(&[first, ("Q1ABC/P", " ")]), None),
+        (station_locations(&[]), None),
+        (station_locations(&[first, ("", "Hut")]), callsign),
+        (station_locations(&[first, (&too_long, "Hut")]), callsign),
+        (station_locations(&[first, ("Q2abc", "Hut")]), callsign),
+        (station_locations(&[first, ("Q2ABC-1", "Hut")]), callsign),
+        (station_locations(&[first, ("Q2ÄBC", "Hut")]), callsign),
+        (station_locations(&[first, ("Q1ABC", "Hut")]), callsign),
+        (station_locations(&[first, ("Q2ABC", "")]), name),
+        (
+            station_locations(&[("Q1ABC", ""), ("Q2ABC", "Hut")]),
+            Some("lotwStationLocations[1].name"),
+        ),
+    ];
+    check_rows(&mut bench, rows);
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn station_locations_are_kept_in_their_order_and_a_new_list_takes_the_place_of_the_whole() {
+    let mut bench = Bench::new();
+    for list in [
+        &[("Q2ABC", "Hut"), ("Q1ABC", "Home")][..],
+        &[("Q1ABC", "Attic")],
+    ] {
+        assert_taken(&bench.save(vec![station_locations(list)]));
+        bench = bench.restart();
+        let v = bench.values();
+        let kept: Vec<_> = v
+            .lotw_station_locations
+            .iter()
+            .map(|l| (l.callsign.as_str(), l.name.as_str()))
+            .collect();
+        assert_eq!(kept, list);
+    }
 }
 
 /// A host name of this many characters, from 193 on, its labels of at most 63.

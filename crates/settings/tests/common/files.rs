@@ -24,7 +24,11 @@ pub const FORM_NUMBER_MEMBER: &str = "form_number";
 /// The present form number (SettingsFiles).
 pub const FORM_NUMBER: i64 = 3;
 
+<<<<<<< HEAD
 /// The text of a file of the present form, from its members of the present names.
+=======
+/// The members of a file, written without a form number, as a file of the present form.
+>>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
 #[track_caller]
 pub fn in_present_form(text: &str) -> String {
     let members = text.strip_prefix('{').expect("an object with members");

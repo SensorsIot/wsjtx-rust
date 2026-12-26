@@ -33,6 +33,7 @@ use crate::threads::{
 const ROUND_PAUSE: Duration = Duration::from_millis(5);
 
 /// What the radio thread reaches of the PC and of the radio.
+#[derive(Clone)]
 pub(super) struct RadioFillers {
     pub hamlib: Filler<dyn HamlibSeam>,
     pub serial_ports: Filler<dyn SerialPortsSeam>,

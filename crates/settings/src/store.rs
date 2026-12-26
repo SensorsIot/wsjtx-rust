@@ -111,7 +111,7 @@ impl Store {
             flex_register_port: None,
             udp_targets: defaults::udp_targets(),
             tqsl_path: None,
-            lotw_station_location: None,
+            lotw_station_locations: Vec::new(),
             web_bind: ShackSettings::WEB_BIND.to_owned(),
             web_origin: None,
         };
@@ -267,7 +267,7 @@ impl Store {
             flex_register_port: v.flex_register_port,
             udp_targets: v.udp_targets,
             tqsl_path: v.tqsl_path,
-            lotw_station_location: v.lotw_station_location,
+            lotw_station_locations: v.lotw_station_locations,
             web_bind: v.web_bind,
             web_origin: v.web_origin,
             selected_contest: self.selected_contest.clone(),
@@ -328,7 +328,7 @@ impl Store {
         v.flex_register_port = k.flex_register_port;
         v.udp_targets = k.udp_targets;
         v.tqsl_path = k.tqsl_path;
-        v.lotw_station_location = k.lotw_station_location;
+        v.lotw_station_locations = k.lotw_station_locations;
         v.web_bind = k.web_bind;
         v.web_origin = k.web_origin;
         self.selected_contest = k.selected_contest;
@@ -634,12 +634,7 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
         k.tqsl_path.as_deref().map_or(true, |p| !p.is_empty()),
         || "tqslPath".into(),
     )?;
-    rule(
-        k.lotw_station_location
-            .as_deref()
-            .map_or(true, |p| !p.is_empty()),
-        || "lotwStationLocation".into(),
-    )?;
+    rules::lotw_station_locations(&k.lotw_station_locations, "lotwStationLocations")?;
     rule(rules::web_bind_ok(&k.web_bind), || "webBind".into())?;
     rule(
         k.web_origin.as_deref().map_or(true, rules::web_origin_ok),
