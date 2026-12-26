@@ -1,22 +1,5 @@
-//! The ExternalLog simulator: an external log on the shack's PC in the test's own process, which
-//! receives what the shack log's externalLogMessages connection sends over UDP
-//! (WsjtRustShackLog::ExternalLogLink, 'CL-040-01'). It records and never judges, builds no message
-//! of the protocol and keeps nothing outside the test's process.
-//!
-//! It binds a port of its own, chosen by the PC (port 0), on which no other socket of the PC
-//! receives unless it shares the port on purpose:
-//! - `Listening::Unicast`: on 127.0.0.1;
-//! - `Listening::MulticastV4`: on the interface's address and joined to the group there, or on
-//!   0.0.0.0 and joined where the system chooses;
-//! - `Listening::MulticastV6`: on `::` and joined to the group on the interface of that index, or
-//!   where the system chooses.
-//!
-//! A receiving thread records each datagram that arrives, from start to drop: its bytes, its
-//! source, and its destination address, arrival interface index and received TTL or hop limit
-//! where the PC reports them. On the test's command it sends the bytes the test gives to the
-//! source of the last datagram.
-//!
-//! A start whose bind or join fails returns the PC's error, which names why; so does a send.
+//! The ExternalLog simulator: an external log in the test's own process, reached over UDP. Its
+//! specification, with its test cases, is `external_log_simulator.md` beside this file.
 
 #![allow(dead_code, reason = "each test file uses a part of the simulator")]
 

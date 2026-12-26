@@ -1,38 +1,5 @@
-//! The TQSL simulator: a program the tests of the shack log run in place of ARRL's TQSL
-//! (WsjtRustShackLog::LoTWUploadLink, 'CL-010-33'). It signs with no certificate, uploads nothing and
-//! opens no network connection; it records and never judges. The product never runs it, and no
-//! installation carries it.
-//!
-//! A test copies it as `tqsl.exe` into a folder of its own and writes the control file
-//! `tqsl-simulator-control.txt` next to it. Each line of it, none needed, is one of
-//!
-//! - `leave out: <call>`: a QSO with this call cannot be signed;
-//! - `signed before: <call>`: a QSO with this call was signed in an earlier run. With `-a all` it is
-//!   signed again and stands in the signed file twice, as TQSL 2.8.2 and later write it; with any
-//!   other `-a` it is left out;
-//! - `seconds: 00`: the signed file has 00 for the seconds of every QSO;
-//! - `sign: <end>` and `upload: <end>`: the end of a run without `-u` and of one with it. Several
-//!   lines of a kind are for the runs of that kind in their order, and the last for every later one.
-//!   An end is an exit code, a whole number, or `no end`.
-//!
-//! A run reads the ADIF file its last argument names, each length counted in bytes. A QSO without a
-//! call, band, date or time cannot be signed. Without an end in the control file a run without `-u`
-//! ends with 0 where every QSO is signed, 9 where some are and 8 where none is, and one with `-u`
-//! with 0 where any is signed, else 8. A run without `-u` that ends with 0 or 9 has written the
-//! signed file to the path `-o` names (WsjtRustCarriers::TQSL, signedFile); like TQSL it does not
-//! empty a file that stands there.
-//!
-//! Before it ends or waits, run n of the folder, counted from 1, writes into the folder, each file
-//! whole and in this order:
-//!
-//! - `tqsl-simulator-run-<n>-file.adi`: a copy of the file its last argument names, where that file
-//!   can be read;
-//! - `tqsl-simulator-run-<n>-arguments.txt`: its arguments without the program's own path, one per
-//!   line, each line ending with a line feed, in UTF-8 (a character that is not Unicode becomes
-//!   U+FFFD).
-//!
-//! A test that takes these files out has the runs counted from 1 again. Without a control file it can
-//! read and understand, a run ends with exit code 255.
+//! The TQSL simulator: a program the tests of the shack log run in place of ARRL's TQSL. Its
+//! specification, with its test cases, is `tqsl_simulator.md` beside this file.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
