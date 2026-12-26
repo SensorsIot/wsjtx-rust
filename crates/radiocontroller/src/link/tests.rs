@@ -1,4 +1,8 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use wsjt_rust_settings::{BandLevel, CatPlace, SettingChange, SplitOperation, StationLetter};
+use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::{
     HaltAudio, ReleaseTransmitter, Tone, TransmitterNeed, TransmitterRefusal, TransmitterUse,
     Waveform,
@@ -8,6 +12,7 @@ use crate::audio::{AudioInputEvent, AudioOutputState, NativeBuffer, NativeFormat
 use crate::flex_session::{FlexCommand, FlexReport, SessionEnd};
 use crate::hamlib::{ExchangeFailure, HamlibAnswer, HamlibExchange};
 use crate::port::{HaltCause, HaltTransmitter, SliceLostAnswer};
+use crate::seams::RadioLinkLine;
 use crate::values::{
     AudioCondition, LevelResult, NamedAudioEndpoints, RadioAbility, RadioNotReady, Sideband,
 };
@@ -660,6 +665,242 @@ fn a_value_that_cannot_be_read_is_set_once_on_a_link() {
     let set = HamlibExchange::SetVox(false);
     assert_eq!(commands.iter().filter(|c| **c == set).count(), 1);
     assert_eq!(shack.part.transmitter_twin().actual_vox, None);
+}
+
+// The readings that fail ('CL-008-06') and the radio link log ('CL-008-21').
+
+/// The readings begun, and a rule that lets those fail that `fails` says, by their number and kind.
+fn failing(
+    failure: ExchangeFailure,
+    fails: impl Fn(usize, &HamlibExchange) -> bool + 'static,
+) -> (Rc<RefCell<Vec<HamlibExchange>>>, Rule) {
+    let made = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&made);
+    let rule = Box::new(move |exchange: &HamlibExchange| {
+        let mut seen = seen.borrow_mut();
+        seen.push(exchange.clone());
+        fails(seen.len(), exchange).then_some(Err(failure))
+    });
+    (made, rule)
+}
+
+fn count(made: &RefCell<Vec<HamlibExchange>>, of: &HamlibExchange) -> usize {
+    made.borrow().iter().filter(|e| *e == of).count()
+}
+
+#[test]
+fn a_failed_reading_is_made_first_by_the_next_poll_and_the_third_in_a_row_ends_the_link() {
+    for failure in [ExchangeFailure::Rejected, ExchangeFailure::Protocol] {
+        let mode = HamlibExchange::ReadRadioMode;
+        let mut shack = Shack::linked(cat_radio(), |_| ());
+        let (made, rule) = failing(failure, |_, e| *e == HamlibExchange::ReadRadioMode);
+        shack.world.borrow_mut().rule = Some(rule);
+        shack.run_until("the first", |_| count(&made, &mode) == 1);
+        let took = shack.run_until("the second", |_| count(&made, &mode) == 2);
+        assert!((400..=520).contains(&took), "{took}");
+        assert_eq!(made.borrow()[3], mode, "{made:?}");
+        assert!(is_linked(&shack) && shack.part.attached_letters() == [A]);
+        shack.run_until("the link missing", |s| !is_linked(s));
+        assert_eq!(count(&made, &mode), 3);
+        assert!(shack.world.borrow().causes.is_empty());
+        let logged = shack.world.borrow().logged.clone();
+        assert_eq!(logged.len(), 3);
+        assert!(logged.iter().all(|l| l.asked == mode && l.ended == failure));
+    }
+}
+
+#[test]
+fn a_reading_answered_between_begins_the_row_anew() {
+    let mode = HamlibExchange::ReadRadioMode;
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    let modes = std::cell::Cell::new(0);
+    let (made, rule) = failing(ExchangeFailure::Protocol, move |_, e| {
+        let is_mode = *e == HamlibExchange::ReadRadioMode;
+        modes.set(modes.get() + usize::from(is_mode));
+        is_mode && modes.get() % 3 != 0
+    });
+    shack.world.borrow_mut().rule = Some(rule);
+    shack.run_until("ten readings", |_| count(&made, &mode) == 10);
+    assert!(is_linked(&shack));
+}
+
+#[test]
+fn the_first_poll_goes_on_after_a_failed_reading_and_then_the_slice_is_live() {
+    let (made, rule) = failing(ExchangeFailure::Protocol, {
+        let failed = std::cell::Cell::new(false);
+        move |_, e| *e == HamlibExchange::ReadSplit && !failed.replace(true)
+    });
+    let mut shack = Shack::new(Some(cat_radio()), |w| w.rule = Some(rule));
+    shack.part.shack_in_service_changed(true);
+    let split = HamlibExchange::ReadSplit;
+    // Whether the radio transmits, the dial frequency and the RadioMode are read before split.
+    shack.run_until("the failure", |_| count(&made, &split) == 1);
+    shack.run_ms(300);
+    assert!(is_linked(&shack));
+    assert!(shack.part.attached_letters().is_empty());
+    assert!(shack.commands().iter().all(|c| !is_setting(c)));
+    let before = made.borrow().len();
+    shack.run_until("the slice live", |s| s.part.attached_letters() == [A]);
+    let expected = [split, HamlibExchange::ReadVox];
+    assert_eq!(made.borrow()[before..before + 2], expected, "{made:?}");
+    assert_eq!(count(&made, &HamlibExchange::ReadTransmitting), 1);
+    assert!(!shack.world.borrow().split);
+}
+
+fn is_setting(command: &HamlibExchange) -> bool {
+    matches!(
+        command,
+        HamlibExchange::SetFrequency(_)
+            | HamlibExchange::SetRadioMode { .. }
+            | HamlibExchange::SetSplit(_)
+            | HamlibExchange::SetVox(_)
+            | HamlibExchange::SetOutputPower(_)
+    )
+}
+
+#[test]
+fn a_readback_without_an_answer_is_made_again_and_the_value_set_once() {
+    for (unanswered, stays) in [(1, true), (2, true), (3, false)] {
+        let mut shack = Shack::linked(cat_radio(), |_| ());
+        let left = std::cell::Cell::new(unanswered);
+        let set = HamlibExchange::SetFrequency(7_074_000.0);
+        let was_set = std::cell::Cell::new(false);
+        let (_, rule) = failing(ExchangeFailure::Protocol, move |_, e| {
+            was_set.set(was_set.get() || matches!(e, HamlibExchange::SetFrequency(_)));
+            let fails = was_set.get() && *e == HamlibExchange::ReadFrequency && left.get() > 0;
+            left.set(left.get() - usize::from(fails));
+            fails
+        });
+        shack.world.borrow_mut().rule = Some(rule);
+        let choose_band = crate::ChooseBand {
+            band: "40m".to_owned(),
+            dial_frequency_hz: None,
+        };
+        shack.part.choose_band(A, choose_band);
+        shack.run_ms(900);
+        assert_eq!(is_linked(&shack), stays, "{unanswered}");
+        let commands = shack.commands();
+        assert_eq!(commands.iter().filter(|c| **c == set).count(), 1);
+        assert!(shack.world.borrow().causes.is_empty());
+    }
+}
+
+#[test]
+fn a_release_owed_goes_out_after_a_first_reading_without_an_answer() {
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    shack.key();
+    let refused = |e: &HamlibExchange| {
+        matches!(e, HamlibExchange::Release | HamlibExchange::Key { .. })
+            || *e == HamlibExchange::ReadTransmitting
+    };
+    let (_, rule) = failing(ExchangeFailure::Protocol, move |_, e| refused(e));
+    shack.world.borrow_mut().rule = Some(rule);
+    shack.part.release_transmitter(A, RELEASE);
+    shack.run_until("the close", |s| s.part.link_closed());
+    assert!(shack.world.borrow().transmitting);
+    let (made, rule) = failing(ExchangeFailure::Protocol, {
+        let failed = std::cell::Cell::new(false);
+        move |_, e| *e == HamlibExchange::ReadTransmitting && !failed.replace(true)
+    });
+    shack.world.borrow_mut().rule = Some(rule);
+    shack.run_until("the link", is_linked);
+    let made = made.borrow();
+    let first = made
+        .iter()
+        .position(|e| *e == HamlibExchange::ReadTransmitting);
+    let first = first.expect("the first reading");
+    assert_eq!(made[first + 1], HamlibExchange::Release, "{made:?}");
+    assert!(!shack.world.borrow().transmitting);
+}
+
+#[test]
+fn a_release_that_fails_in_the_first_poll_fails_the_tune_check_that_waits_for_it() {
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    shack.key();
+    let (_, rule) = failing(ExchangeFailure::Protocol, |_, e| {
+        matches!(
+            e,
+            HamlibExchange::Release | HamlibExchange::ReadTransmitting
+        )
+    });
+    shack.world.borrow_mut().rule = Some(rule);
+    shack.part.release_transmitter(A, RELEASE);
+    shack.run_until("the close", |s| s.part.link_closed());
+    let (_, rule) = failing(ExchangeFailure::Rejected, |_, e| {
+        matches!(
+            e,
+            HamlibExchange::Release | HamlibExchange::ReadTransmitting
+        )
+    });
+    shack.world.borrow_mut().rule = Some(rule);
+    shack.part.release_transmitter(A, AT_HALT);
+    shack.forget();
+    shack.request(A, TransmitterUse::ForTune);
+    shack.run_until("the refusal", |s| !s.got().is_empty());
+    assert_eq!(shack.got(), [NOT_READY]);
+    assert!(shack.commands().contains(&HamlibExchange::Release));
+}
+
+#[test]
+fn a_call_that_never_returns_ends_the_link_after_its_time() {
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    shack.world.borrow_mut().hangs = true;
+    shack.run_until("the failure", |s| !s.world.borrow().logged.is_empty());
+    let took = shack.run_until("the link missing", |s| !is_linked(s));
+    assert!((4990..=5010).contains(&took), "{took}");
+    assert_eq!(shack.world.borrow().logged.len(), 1);
+}
+
+#[test]
+fn a_cancelled_exchange_has_no_line_but_one_whose_port_fails_has() {
+    for (failure, lines) in [
+        (ExchangeFailure::Timeout, 0),
+        (ExchangeFailure::PortFailed, 1),
+    ] {
+        let mut shack = Shack::linked(cat_radio(), |_| ());
+        // The first reading gets no end before the shack ends.
+        let ends = Rc::new(std::cell::Cell::new(false));
+        let ended = Rc::clone(&ends);
+        shack.world.borrow_mut().rule = Some(Box::new(move |e| {
+            (*e != HamlibExchange::Close).then_some(Err(if ended.get() {
+                failure
+            } else {
+                ExchangeFailure::Timeout
+            }))
+        }));
+        shack.run_ms(550);
+        assert!(shack.world.borrow().logged.is_empty());
+        shack.part.shack_ends();
+        ends.set(true);
+        shack.run_until("the close", |s| s.part.link_closed());
+        assert_eq!(shack.world.borrow().logged.len(), lines, "{failure:?}");
+    }
+}
+
+#[test]
+fn a_line_of_the_radio_link_log_names_the_time_what_was_asked_and_the_end() {
+    let line = |ms, asked, ended| {
+        let at = TimeOfDayMs(ms);
+        RadioLinkLine { at, asked, ended }.text()
+    };
+    let open = HamlibExchange::Open {
+        model: crate::RigModel(1),
+        serial_port: "COM5".to_owned(),
+        serial_rate: 9600,
+    };
+    let set = HamlibExchange::SetFrequency(14_074_000.0);
+    assert_eq!(
+        line(951_782_399_999, open, ExchangeFailure::Timeout),
+        "2000-02-28 23:59:59.999Z opening COM5 at 9600 baud: timeout"
+    );
+    assert_eq!(
+        line(951_782_400_000, set, ExchangeFailure::Rejected),
+        "2000-02-29 00:00:00.000Z setting the dial frequency to 14074000 Hz: rejected"
+    );
+    assert_eq!(
+        line(951_868_800_005, KEY, ExchangeFailure::PortFailed),
+        "2000-03-01 00:00:00.005Z key: port failed"
+    );
 }
 
 // The audio, the meters and the levels.

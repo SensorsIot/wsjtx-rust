@@ -30,7 +30,8 @@ use crate::hamlib::{
 use crate::part::{RadioController, RadioControllerSeams};
 use crate::port::{HaltCause, HaltCauseSeen};
 use crate::seams::{
-    ReceiveSeam, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, TransmitSeam,
+    RadioLinkLine, RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam, SliceAudioValues,
+    SliceTwinTimeSeam, TransmitSeam,
 };
 use crate::serial_ports::{PcSerialPort, SerialPortsSeam, SerialPortsUnreadable};
 use crate::values::{
@@ -107,6 +108,7 @@ pub(super) struct World {
     pub(super) blocks: Vec<AudioBlock>,
     pub(super) causes: Vec<HaltCause>,
     pub(super) saved: Vec<SaveShack>,
+    pub(super) logged: Vec<RadioLinkLine>,
 }
 
 #[derive(Clone)]
@@ -505,6 +507,12 @@ impl SettingsSeam for Fake {
     }
 }
 
+impl RadioLinkLogSeam for Fake {
+    fn line(&mut self, line: RadioLinkLine) {
+        self.0.borrow_mut().logged.push(line);
+    }
+}
+
 impl SliceTwinTimeSeam for Fake {
     fn time_of_day(&self) -> TimeOfDayMs {
         TimeOfDayMs(1_700_000_000_000 + self.0.borrow().now)
@@ -602,6 +610,7 @@ impl Shack {
             blocks: Vec::new(),
             causes: Vec::new(),
             saved: Vec::new(),
+            logged: Vec::new(),
         };
         change(&mut world);
         let world = Rc::new(RefCell::new(world));
@@ -614,6 +623,7 @@ impl Shack {
             slice_twin_time: fake(),
             passed_time: fake(),
             hamlib: fake(),
+            radio_link_log: fake(),
             serial_ports: fake(),
             audio_input: fake(),
             audio_output: fake(),
@@ -687,6 +697,7 @@ impl Shack {
         world.transmit.clear();
         world.causes.clear();
         world.saved.clear();
+        world.logged.clear();
         world.receive.clear();
     }
 

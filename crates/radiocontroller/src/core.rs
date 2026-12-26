@@ -164,6 +164,15 @@ pub(crate) struct Cat {
     /// When each value that is read once in a period was read last.
     pub(crate) read_at: Vec<(crate::link::Kept, i64)>,
     pub(crate) second_vfo_mode_set: bool,
+    /// When the last exchange ended.
+    pub(crate) exchange_ended_ms: i64,
+    /// The failed readings in a row, of the polls and of the settings back together ('CL-008-06').
+    pub(crate) failed_readings: i64,
+    /// The reading of a poll that failed: the next poll makes it first.
+    pub(crate) failed_reading: Option<HamlibExchange>,
+    /// The readings the poll in work has made; the first poll of a link can last over several times
+    /// of a poll.
+    pub(crate) poll_made: Vec<HamlibExchange>,
     /// Where the last search found the radio, at which the attempt that follows it asks
     /// ('CL-008-04').
     pub(crate) found: Option<CatPlace>,
@@ -301,6 +310,10 @@ impl Core {
                 taken: Vec::new(),
                 read_at: Vec::new(),
                 second_vfo_mode_set: false,
+                exchange_ended_ms: 0,
+                failed_readings: 0,
+                failed_reading: None,
+                poll_made: Vec::new(),
                 found: None,
                 keeping: None,
             },
@@ -438,6 +451,9 @@ impl Core {
         self.failures = 0;
         self.first_poll_done = false;
         self.next_poll_ms = self.now();
+        self.cat.failed_readings = 0;
+        self.cat.failed_reading = None;
+        self.cat.poll_made.clear();
         let before = |since: Option<u32>| since.is_some_and(|since| since < self.changes);
         for slice in &mut self.slices {
             if before(slice.fault) {

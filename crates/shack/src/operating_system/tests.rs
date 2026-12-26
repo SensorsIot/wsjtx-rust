@@ -318,9 +318,9 @@ fn the_traffic_log_counts_the_bytes_that_are_there_and_moves_at_its_size() {
     fs::write(&file, vec![b'x'; there]).unwrap();
 
     let log = TrafficLogFolder::new(folder.0.clone());
-    log.write("abc".to_owned());
-    log.write("def".to_owned());
-    log.write("ghi".to_owned());
+    log.0.write("abc".to_owned());
+    log.0.write("def".to_owned());
+    log.0.write("ghi".to_owned());
     drop(log);
 
     let moved = fs::read(&older).unwrap();
@@ -333,9 +333,24 @@ fn the_traffic_log_counts_the_bytes_that_are_there_and_moves_at_its_size() {
 fn a_traffic_log_without_its_folder_loses_its_lines_only() {
     let folder = Folder::new();
     let log = TrafficLogFolder::new(folder.0.join("missing"));
-    log.write("abc".to_owned());
+    log.0.write("abc".to_owned());
     drop(log);
     assert!(!folder.0.join("missing").exists());
+}
+
+#[test]
+fn the_radio_link_log_stands_in_files_of_its_own() {
+    let folder = Folder::new();
+    let there = usize::try_from(radio_link_log::ROTATE_BYTES).unwrap() - 4;
+    let file = folder.0.join(radio_link_log::FILE_NAME);
+    fs::write(&file, vec![b'x'; there]).unwrap();
+    let log = RadioLinkLogFolder::new(folder.0.clone());
+    log.0.write("abc".to_owned());
+    log.0.write("def".to_owned());
+    drop(log);
+    assert_eq!(fs::read_to_string(&file).unwrap(), "def\n");
+    let moved = fs::read(folder.0.join("radio-link.1.log")).unwrap();
+    assert_eq!(moved.len() as u64, radio_link_log::ROTATE_BYTES);
 }
 
 #[test]

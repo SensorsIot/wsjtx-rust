@@ -33,7 +33,7 @@ pub use log_import::{
 };
 pub use operating_system::{
     OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
-    OperatingSystemPcSession, OperatingSystemStartProgram, TrafficLogFolder,
+    OperatingSystemPcSession, OperatingSystemStartProgram, RadioLinkLogFolder, TrafficLogFolder,
 };
 pub use operator_link::{
     source_commit, Answered, AppWindowSeam, ListenRefusal, ListenRefusalCode, Listening,
