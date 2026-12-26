@@ -704,6 +704,49 @@ fn another_tab_opens_once_every_change_of_the_editor_is_taken() {
     editor::given(&mut page, 2);
 }
 
+/// The value is changed again before the first change of it has its outcome, which then shows nowhere:
+/// the tab asked for meanwhile opens by itself once the second is taken.
+// Proves: TC-039-021-P
+// Factor: section=strategies, change=refused, course=openedWhenAnswered; an outcome that does not show, from the requirement
+#[test]
+fn an_outcome_of_the_editor_that_does_not_show_holds_back_no_tab() {
+    for (answer, reason) in editor::not_taken(editor::refused_at("autoKeys.retryMinutes")) {
+        let mut settings = editor::Settings::with_own();
+        let mut page = settings.open_at_own();
+        hold_with(
+            &mut page,
+            "update_entry",
+            answer.as_ref().unwrap_or(&taken()),
+        );
+        hold_with(&mut page, "update_entry", &taken());
+        editor::enter(&mut page, RETRY, "0");
+        editor::enter(&mut page, RETRY, "12");
+        page.click(&tab("operating"));
+        editor::given(&mut page, 1);
+        assert_eq!(waiting(&mut page), ["operating"]);
+
+        if answer.is_some() {
+            release(&mut page);
+        } else {
+            fail_held(&mut page);
+        }
+        let second = settings.assert_asked(&mut page, 2, &editor::own(), |k| {
+            k.auto_keys.retry_minutes = 12;
+        });
+        assert_eq!(tab_shown(&mut page), "strategies", "{reason}: the second");
+        assert_eq!(waiting(&mut page), ["operating"], "{reason}");
+        assert_eq!(editor::reason_at(&mut page, RETRY), "", "{reason}");
+        assert_eq!(result(&mut page), "", "{reason}");
+
+        settings.keep(second);
+        release(&mut page);
+        settings.give(&mut page);
+        assert_eq!(tab_shown(&mut page), "operating", "{reason}");
+        assert_eq!(result(&mut page), "", "{reason}");
+        editor::given(&mut page, 2);
+    }
+}
+
 /// Unlike the field of a setting, the editor's keeps the text that was not taken; it goes, with its
 /// reason, as the other tab opens.
 // Proves: TC-039-021-N

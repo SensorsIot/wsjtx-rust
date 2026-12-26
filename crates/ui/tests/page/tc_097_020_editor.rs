@@ -4,6 +4,7 @@
 
 use crate::prelude::*;
 use crate::tc_010_027_new_settings::{ask_on_the_open_socket, question};
+use crate::tc_039_021_shack_settings::{setting, type_in};
 use crate::tc_039_021_tabs::result;
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, AutoKeys, Contest, ContestKeys, Continent,
@@ -1613,6 +1614,103 @@ fn a_change_made_while_one_waits_goes_after_it_with_the_new_revision_and_carries
         assert_eq!(settings.keys(&own()).auto_keys.retry_minutes, 12);
         assert_shows(&mut page, RETRY, "12");
         assert_shows(&mut page, CQ_CALLS, "7");
+    }
+}
+
+/// A setting was taken just before, and its revision comes only after the first change of the contest
+/// is answered: that revision is not the one after the contest's change.
+// Proves: TC-097-020-E
+// Factor: edit=changedWhileAwaited; of a contest, the values of a setting taken before come between, from the requirement
+#[test]
+fn a_change_of_a_contest_waits_for_the_values_after_the_one_before_it_not_for_those_of_a_setting() {
+    let mut settings = Settings::with_own();
+    let (name, of) = first_contest();
+    let mut page = open_shack(settings.in_shack(shack_base()));
+    open_tab(&mut page, "shack");
+    type_in(&mut page, &setting("callsign"), "HB9XYZ");
+    assert_eq!(given(&mut page, 1).name, "save_shack");
+    settings.revision += 1;
+    page.click(&tab("strategies"));
+    choose_entry(&mut page, &name);
+
+    hold_with(&mut page, "update_entry", &taken());
+    let minutes = settings.keys(&of).auto_keys.retry_minutes + 1;
+    enter(&mut page, RETRY, &minutes.to_string());
+    page.click(&field(CQ_WHEN_IDLE));
+    let first = settings.assert_asked(&mut page, 2, &of, |k| {
+        k.auto_keys.retry_minutes = minutes;
+    });
+    let after_the_setting = settings.values();
+    settings.keep(first);
+    release(&mut page);
+    given(&mut page, 2);
+    page.shack(after_the_setting);
+    page.settle();
+    given(&mut page, 2);
+
+    settings.give(&mut page);
+    settings.take(&mut page, 3, &of, |k| {
+        k.auto_keys.cq_when_idle = !k.auto_keys.cq_when_idle;
+    });
+    assert_eq!(settings.keys(&of).auto_keys.retry_minutes, minutes);
+    assert_eq!(reasons(&mut page), Vec::<String>::new());
+}
+
+/// One change waits for the Copy or the Delete, another for that change: neither is a next request
+/// where the reason shows, at the list or, with Settings closed as it comes, in the result line.
+// Proves: TC-097-020-N
+// Factor: edit=copyRefused; changes that wait, from the requirement
+// Factor: edit=selectedDeleted; changes that wait, from the requirement
+#[test]
+fn the_reason_of_a_refused_copy_or_delete_stays_while_changes_that_waited_are_given() {
+    for (press, name, refusal) in [
+        (
+            "copy",
+            "create_entry",
+            refused_for(SettingsRefusal::EntryExists, None),
+        ),
+        ("delete", "delete_entry", refused_as_selected()),
+    ] {
+        for is_closed in [false, true] {
+            let what = format!("{press}, closed: {is_closed}");
+            let shown = |page: &mut Page| {
+                if is_closed {
+                    result(page)
+                } else {
+                    reason_at(page, LIST)
+                }
+            };
+            let mut settings = Settings::with_own();
+            let mut page = settings.open_at_own();
+            hold_with(&mut page, name, &refusal);
+            hold_with(&mut page, "update_entry", &taken());
+            page.click(&editor_control(press));
+            enter(&mut page, RETRY, "12");
+            assert_eq!(given(&mut page, 1).name, name);
+            if is_closed {
+                close_settings(&mut page);
+            }
+            release(&mut page);
+            let first = settings.assert_asked(&mut page, 2, &own(), |k| {
+                k.auto_keys.retry_minutes = 12;
+            });
+            let reason = shown(&mut page);
+            assert!(reason.contains(&reason_of(&refusal)), "{what}: {reason}");
+
+            if is_closed {
+                open_at_the_editor(&mut page);
+                assert_entry(&mut page, OWN);
+            }
+            enter(&mut page, CQ_CALLS, "7");
+            given(&mut page, 2);
+            assert_eq!(shown(&mut page), reason, "{what}: the second waits");
+
+            settings.keep(first);
+            release(&mut page);
+            settings.give(&mut page);
+            settings.take(&mut page, 3, &own(), |k| k.auto_keys.cq_calls = 7);
+            assert_eq!(shown(&mut page), reason, "{what}: the second is given");
+        }
     }
 }
 
