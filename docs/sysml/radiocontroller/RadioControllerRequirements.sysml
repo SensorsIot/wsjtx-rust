@@ -1270,9 +1270,9 @@ package WsjtRustRadioControllerRequirements {
              A waveform or a tone of a station whose approval does not hold is not played.
              The audio goes out as transmit gives it, multiplied by the scale of the audio drive
              (audioDrive::playbackScale at 0 dB) and limited to full scale, each sample to every
-             channel of the output AudioEndpoint (CL-009-08). A tone follows a change of the
-             level from its next sample and keeps its phase; a transmission keeps the level of
-             its start ('CL-044-12').
+             channel of the output AudioEndpoint (CL-009-08). A tone follows a change of what it
+             plays at (toneLevel) from its next sample and keeps its phase; a transmission keeps
+             the audio drive of its start ('CL-044-12').
              While the output AudioEndpoint is open and nothing plays, the twin writes silence to
              it, at most OutputLimits::silencePrefillMs ahead of what it has played.
              An audio of the transmitter that goes missing while audio plays, a loss of the
@@ -1800,13 +1800,14 @@ package WsjtRustRadioControllerRequirements {
              The transmission, its audio and its release do not wait for the reading, and a
              reading that fails changes nothing.
              A reading counts wherever it arrives, also after the audio of its transmission has
-             ended: for the correction of the level (CL-044-12), the warnings and the SWR fault.
+             ended: for the correction of the audio drive (CL-044-12), the warnings and the SWR
+             fault.
              A condition of a reading that needs a value the reading does not have (alc, poPct,
              swrTimesTen of MeterReadings), or that needs the band's output power while the band
              has no entry of txPowers (the power target of CL-044-12 needs none), is not true for
-             that reading: the level does not move by
-             it, the row of readings of a warning that needs it ends with that reading of a
-             transmission, and without an SWR value the reading is no SWR fault and ends none.
+             that reading: the audio drive does not move by it, the row of readings of a warning
+             that needs it ends with that reading of a transmission, and without an SWR value the
+             reading is no SWR fault and ends none.
              This applies to every reading the transmitter twin judges: of a transmission, of a
              tone (CL-044-21) and of a finding (CL-044-23).
              In both LevelModes a LevelWarning is shown from the reading that makes
@@ -1871,7 +1872,7 @@ package WsjtRustRadioControllerRequirements {
              whatever levelMode is, shows them as meters and knows from them whether the radio
              gives its ALC (alcKnown).
              A reading that falls due while one is open is made when that one is answered; while
-             the level steps up under an SWR fault, the next reading is made
+             the tone's level steps up under an SWR fault, the next reading is made
              levelFinding::settleMs after the answer to the last.
              A reading of the tone with an SWR of levelFinding::swrFaultX10 or more is an SWR
              fault (CL-044-14): the tone ends.

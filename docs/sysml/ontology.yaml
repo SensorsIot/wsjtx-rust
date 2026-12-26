@@ -177,8 +177,8 @@ ShackUI:
     controls."
   for: "What the shack owns once is worked in one place, and the stations' UIs stay free of it."
   limits: "Its controls: the slice count, the radio and the shack's settings, the transmitter's
-    levels and power, the shack time, the shack log's files, the emergency halt and the closing;
-    it shows the radio's warning, and asks for the radio and about a slice lost.
+    audio drives and output powers, the shack time, the shack log's files, the emergency halt and
+    the closing; it shows the radio's warning, and asks for the radio and about a slice lost.
     It places each StationUI as a tab or, detached, as its own window, and has no connection to
     them; tab A is always there."
   specializes: [UI]
@@ -307,9 +307,9 @@ TransmitterTwin:
   is: "The twin of the radio's one transmitter and the keeper of it: it gives the transmitter
     to one station at a time and plays that station's audio at the audio drive that counts for
     it."
-  for: "Several stations share one transmitter safely: no two transmit at once, the level and
-    the power of a band are one for all stations, and a fault of the transmit signal halts
-    everything at once."
+  for: "Several stations share one transmitter safely: no two transmit at once, the audio drive
+    and the output power of a band are one for all stations, and a fault of the transmit signal
+    halts everything at once."
   limits: "It approves one station at a time and keeps the transmitter with a station's QSO until
     that QSO ends; stations refused meanwhile are served in the order they asked. Transmit
     sends only while approved. It moves the transmitter to a slice only between transmissions,
@@ -419,9 +419,9 @@ ShackSettings:
   limits: "Only it creates, changes and deletes a setting, and it keeps every setting from one
     run to the next in the settingsDirectory, at each change. Every other part reads a setting,
     may ask for a change as an event, and keeps no copy. It also keeps the MostWantedList, the
-    CountryFile, the transmitter twin's levels and powers, each station's StationRecord, the
-    contests, the one selected and the StationUI shown. A value kept for another owner stays that
-    owner's while the shack runs: no copy."
+    CountryFile, the transmitter twin's audio drives, Tune levels and output powers, each
+    station's StationRecord, the contests, the one selected and the StationUI shown. A value kept
+    for another owner stays that owner's while the shack runs: no copy."
   has: [setting]
   replaces: [config, profile (as the settings)]
   also: the settings
@@ -1544,9 +1544,10 @@ rememberTuneLevel:
   group: value
   is: "A setting: a Tune tone has a level of its own on each band, kept from one run to the
     next."
-  for: "The operator tunes at a gentler level than he transmits, as in WSJT-X."
-  limits: "Off at first. While off, a Tune tone plays at the audio drive that counts, and a level
-    changed during it goes back when the Tune ends."
+  for: "The operator tunes with a tone at a gentler level than the audio drive he transmits at, as
+    in WSJT-X."
+  limits: "Off at first. While off, a Tune tone plays at the audio drive that counts, and an audio
+    drive changed during it goes back when the Tune ends."
   also: "Remember power settings by band, Tune"
   source: "WSJT-X (Remember power settings by band, Tune)"
 
@@ -1563,11 +1564,11 @@ output power:
 LevelMode:
   group: value
   is: "Who sets the audio drive: the operator (manual) or the transmitter twin (automatic)."
-  for: "The level is found and corrected by the meters where the radio allows it, and left to
-    the operator where it does not."
+  for: "The audio drive is found and corrected by the meters where the radio allows it, and left
+    to the operator where it does not."
   limits: "The transmitter twin owns it: manual while the radio gives no ALC, automatic
-    otherwise. In manual it finds and corrects nothing; in automatic the operator's level is
-    refused."
+    otherwise. In manual it finds and corrects nothing; in automatic the operator's audio drive
+    is not taken."
   source: "ours: WSJT-X's drive is always the operator's"
 
 LevelWarning:

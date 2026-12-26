@@ -696,10 +696,10 @@ package WsjtRustShackRequirements {
              'CL-039-01'). A change the settings fail ('CL-005-02', 'CL-005-01', 'CL-005-24') is
              not kept, and the state kept is the one before it.
              Each kept value is given as 'CL-005-07' names its sender: a station's
-             StationRecord, the slice count the radio controller lowers and the levels and output
-             powers of the transmitter twin are a part's own request, which passes 'CL-119-09';
-             stationUIShown and stationUIPlaces come as the operator's view change, which the
-             ShackUI gives ('CL-010-30').
+             StationRecord, the slice count the radio controller lowers and the audio drives, the
+             Tune levels and the output powers of the transmitter twin are a part's own request,
+             which passes 'CL-119-09'; stationUIShown and stationUIPlaces come as the operator's
+             view change, which the ShackUI gives ('CL-010-30').
              The shack's own state is the shack's settings (ShackSettings), among them the slice
              count, the contest selected with the moment of its selection ('CL-063-10'), where each
              StationUI shows (stationUIPlaces) and the StationUI the frame shows (stationUIShown,
@@ -797,7 +797,8 @@ package WsjtRustShackRequirements {
              UseShippedContests, also while Auto is on and while a contest is selected
              ('CL-005-18'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
-             transmitter twin keeping a level it found, a station's update of its StationRecord. */
+             transmitter twin keeping an audio drive it found, a station's update of its
+             StationRecord. */
         @DiffersFromSource {
             what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
                 + "(MainWindow::nominalFrequencyChangeAllowed) and reopens the rig at a change of "
