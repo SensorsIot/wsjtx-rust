@@ -676,6 +676,26 @@ fn a_tap_in_the_ruler_beside_a_bar_gives_nothing() {
     assert_eq!(acts(&mut page), vec![tx(800.0)]);
 }
 
+/// 1 px above the bar, still in the ruler; a tap on the bar then gives its request.
+// Proves: TC-010-008-N
+// Factor: input=besideSlotClicked
+#[test]
+fn a_tap_in_the_ruler_close_above_a_bar_gives_nothing() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let [_, top, _, _] = place(&mut page, &slot(800, 1000));
+    let (x, y) = middle(&mut page, (800, 1000));
+    let above = top - 1.0;
+    let [left, ruler_top, right, ruler_bottom] = place(&mut page, &a(".ruler"));
+    assert!(
+        left <= x && x < right && ruler_top <= above && above < ruler_bottom,
+        "the place tapped is in the ruler: {above} in {ruler_top} to {ruler_bottom}"
+    );
+    page.tap_at(x, above);
+    page.assert_no_post();
+    page.tap_at(x, y);
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
 /// The pointer over a bar with Auto on, off and on again.
 // Proves: TC-010-008-P
 // Factor: input=slotClicked, autoOn=true
