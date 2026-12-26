@@ -660,7 +660,7 @@ package WsjtRustRankingRequirements {
                 + "Frequency show them: another station of the shack can log a QSO into the "
                 + "one shack log during a period ('CL-010-23').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
@@ -787,7 +787,7 @@ package WsjtRustRankingRequirements {
                 + "too (DisplayText::displayDecodedText); here a message names a callsign only by "
                 + "a field, so a free text has no highlight ('CL-055-07').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-011'> 'The highlight by its list, its selection and its occasion' {
