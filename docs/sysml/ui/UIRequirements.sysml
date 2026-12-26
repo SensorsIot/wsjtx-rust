@@ -474,9 +474,15 @@ package WsjtRustUIRequirements {
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
              come after show, also one whose RankedMessages came before Erase. A BrowserPage
              opened later begins with the periods shown ('CL-003-08').
-             A change of the station's band or OperatingMode begins an empty Band Activity: a
-             period whose RankedMessages came before the change does not show, also when its
-             RankedList comes after it. A change of the dial frequency alone, the band staying,
+             A change of the station's band or OperatingMode begins an empty Band Activity and
+             hides each period that had a RankedMessage or a RankedList before the change. A
+             RankedList that comes after it is one of a hidden period when it names that period
+             and is of its source, or when it is of a later source, holds no RankedMessage and
+             names a period whose RankedList had come before the change, as ranking gives it again
+             after a NewSource ('CL-039-02'). A period of a later source with a RankedMessage is
+             another period, also with the same start. A hidden period stays hidden also on a
+             BrowserPage opened after the change, by the mark hidden of its RankedList
+             ('CL-003-08'). A change of the dial frequency alone, the band staying,
              leaves the shown periods: they go as the next periods come, and until then their rows
              act as every row does. A loss of the slice audio leaves the shown periods until the
              next period comes.
@@ -508,7 +514,7 @@ package WsjtRustUIRequirements {
                 + "the latest period of each parity, each in ranking's order, and begins empty at "
                 + "each change of the band or OperatingMode, the rule of 'CL-057-03'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-057-004'> 'The latest even and odd periods' {
@@ -536,6 +542,12 @@ package WsjtRustUIRequirements {
             enum listGivenAgainAfterErase {
                 doc /* The period's RankedList comes again after Erase: Band Activity stays empty;
                        its run: erased true. */
+            }
+            enum listGivenAgainToLaterPage {
+                doc /* The BrowserPage is opened after the change of the band, and then the
+                       RankedList of the hidden period comes again with its RankedMessages: Band
+                       Activity stays empty, without 'No stations decoded', and the next period
+                       shows; its run: source bandOrOperatingMode. */
             }
         }
         enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
@@ -780,7 +792,14 @@ package WsjtRustUIRequirements {
         }
         enum def IgnoreChange { enum 'none'; enum added; enum removed; enum cleared;
             enum refused; }
-        enum def RankedGiven { enum given; enum notYet { doc /* its run: selection contest */ } }
+        enum def RankedGiven {
+            enum given; enum notYet { doc /* its run: selection contest */ }
+            enum ofHiddenPeriod {
+                doc /* The latest RankedList is one of a hidden period (CL-057-03) and has another
+                       tally than the one before: the line shows that tally; its run: selection
+                       contest. */
+            }
+        }
         in selection : SelectionKind default SelectionKind::operatingStrategy {
             ref :> ui.controls.strategySelectionPort.selectedStrategy;
             ref :> ui.controls.strategySelectionPort.setOperatingStrategy;
