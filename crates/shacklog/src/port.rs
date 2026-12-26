@@ -194,7 +194,6 @@ pub struct ImportRefused {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ImportRefusalReason {
     ShackClosing,
-    AutoOn,
     /// notADIF: the file has neither an `<eoh>` nor an `<eor>`.
     NotADIF,
     /// cutOff: the file has a QSO or a tag without its end.

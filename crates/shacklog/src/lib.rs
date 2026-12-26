@@ -39,7 +39,7 @@ pub use port::{
 };
 pub use seams::{
     ControlsSeam, FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
-    PassedTimeSeam, RandomSeam, ReadersSeam, SettingsSeam, ShackLogFile, ShackSeam, ShackTimeSeam,
+    PassedTimeSeam, RandomSeam, ReadersSeam, SettingsSeam, ShackLogFile, ShackTimeSeam,
     ShackUISeam, StationReportsSeam, StoreError, StoreSeam, TqslCommand, TqslProcess, TqslProgram,
     TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
 };

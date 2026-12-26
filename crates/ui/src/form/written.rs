@@ -889,7 +889,6 @@ impl OnLink for ImportRefused {
     fn json(&self) -> Json {
         let (reason, fault) = match &self.reason {
             ImportRefusalReason::ShackClosing => ("shack_closing", None),
-            ImportRefusalReason::AutoOn => ("auto_on", None),
             ImportRefusalReason::NotADIF => ("not_adif", None),
             ImportRefusalReason::CutOff => ("cut_off", None),
             ImportRefusalReason::QsoUnreadable(fault) => ("qso_unreadable", Some(fault)),
