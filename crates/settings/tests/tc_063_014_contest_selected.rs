@@ -205,14 +205,17 @@ fn end_asked_while_no_contest_is_selected_is_taken_and_changes_nothing() {
     assert_eq!(bench.values(), before);
 }
 
-// Factor: contestEvent=leftOut
+// Factor: contestEvent=leftOutAtStart
 // Proves: TC-063-014-P
 #[test]
-fn selection_ends_when_the_shipped_file_in_use_again_lacks_the_contest() {
-    let mut bench = own_contest_selected();
-    assert_taken(&bench.use_shipped());
+fn kept_contest_the_file_in_use_at_the_start_lacks_is_ended_and_its_end_kept() {
+    let storage = files_with(OWN, KeptRead::Unreadable);
+    let mut bench = Bench::start(Setup::default(), storage.clone());
+    assert_eq!(bench.values().unusable_saved, vec![SavedPart::ContestFile]);
+    assert_eq!(bench.values().contests, contest_table());
     assert_eq!(selection(&bench), LEFT_OUT);
-    assert_eq!(kept(&bench.storage), (None, None), "kept as one asked for");
+    assert_eq!(kept(&storage), (None, None), "kept as one asked for");
+    assert_eq!(bench.values().revision, 3, "revision as it was kept");
     assert_eq!(
         selection(&bench.restart()),
         NONE,
@@ -227,55 +230,8 @@ fn selection_ends_when_the_shipped_file_in_use_again_lacks_the_contest() {
         selected(&next, AT_LATER),
         "selectionEnd is absent from the next selection on"
     );
-}
-
-// Factor: contestEvent=leftOut, while Auto is on
-// Proves: TC-063-014-E
-#[test]
-fn contest_left_out_ends_also_while_auto_is_on() {
-    let mut bench = own_contest_selected();
-    auto_on(&mut bench, vec![true, true]);
-    assert_taken(&bench.use_shipped());
-    assert_eq!(selection(&bench), LEFT_OUT);
-}
-
-// Factor: contestEvent=leftOut, the shipped file holds the contest
-// Proves: TC-063-014-E
-#[test]
-fn contest_the_shipped_file_holds_stays_selected_with_its_moment() {
-    let mut bench = own_contest_selected();
-    let held = shipped(1).id;
-    assert_taken(&bench.select_contest(Some(&held)));
-    bench.set_time(T0 + HOUR_MS);
-    assert_taken(&bench.use_shipped());
-    assert_eq!(selection(&bench), selected(&held, AT_T0));
-}
-
-// Factor: contestEvent=leftOut, the UseShippedContests cannot be kept
-// Proves: TC-063-014-N
-#[test]
-fn contest_stays_selected_when_the_return_to_the_shipped_file_fails() {
-    let mut bench = own_contest_selected();
-    let before = bench.values();
-    bench.fail_keepings();
-    let f = failed(&bench.use_shipped());
-    assert_eq!(f.reason, SettingsFailure::StorageUnavailable);
-    assert_eq!(bench.values(), before);
-    bench.keep_keepings();
-    assert_eq!(selection(&bench.restart()), selected(OWN, AT_T0));
-}
-
-// Factor: contestEvent=leftOutAtStart
-// Proves: TC-063-014-P
-#[test]
-fn kept_contest_the_file_in_use_at_the_start_lacks_is_ended_and_its_end_kept() {
-    let storage = files_with(OWN, KeptRead::Unreadable);
-    let bench = Bench::start(Setup::default(), storage.clone());
-    assert_eq!(bench.values().unusable_saved, vec![SavedPart::ContestFile]);
-    assert_eq!(bench.values().contests, contest_table());
-    assert_eq!(selection(&bench), LEFT_OUT);
-    assert_eq!(kept(&storage), (None, None), "kept as one asked for");
-    assert_eq!(bench.values().revision, 3, "revision as it was kept");
+    assert_taken(&bench.select_contest(None));
+    assert_eq!(selection(&bench), NONE, "also once that one has ended");
 }
 
 // Factor: contestEvent=leftOutAtStart, no ContestFile kept

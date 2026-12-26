@@ -188,7 +188,7 @@ impl OwnStation {
         let own = Own {
             operating_mode: kept.operating_mode,
             band: None,
-            selected_strategy: strategy_named(&strategies, &kept.selected_strategy.name)
+            selected_strategy: strategy_named(&strategies, &kept.selected_strategy_name)
                 .unwrap_or_else(|| default_strategy(&strategies)),
             special_activity: kept.special_activity,
             qso_exchange: kept.qso_exchange,
@@ -527,7 +527,7 @@ impl OwnStation {
             station_letter: letter_name(self.letter).to_owned(),
             band: self.record_band.clone(),
             operating_mode: self.own.operating_mode,
-            selected_strategy: self.own.selected_strategy.clone(),
+            selected_strategy_name: self.own.selected_strategy.name.clone(),
             special_activity: self.own.special_activity,
             qso_exchange: self.own.qso_exchange.clone(),
             rx_offset_hz: Some(self.seams.receive.rx_offset_hz()),
@@ -607,7 +607,7 @@ impl OwnStation {
             }
         }
         let record = self.record();
-        if !same_record(&record, &self.sent) {
+        if record != self.sent {
             self.sent = record.clone();
             self.seams.settings.update_station_record(record);
         }
@@ -635,16 +635,6 @@ fn whole_hz(offset_hz: f64) -> i64 {
     offset_hz.round() as i64
 }
 
-/// Whether nothing the station would send has changed. Its strategy counts by its name: the keys
-/// are the settings', so a change of them is none of the record.
-fn same_record(one: &StationRecord, other: &StationRecord) -> bool {
-    one.selected_strategy.name == other.selected_strategy.name
-        && StationRecord {
-            selected_strategy: other.selected_strategy.clone(),
-            ..one.clone()
-        } == *other
-}
-
 fn strategy_named(strategies: &[OperatingStrategy], name: &str) -> Option<OperatingStrategy> {
     strategies
         .iter()
@@ -663,7 +653,7 @@ fn first_record(letter: StationLetter, strategies: &[OperatingStrategy]) -> Stat
         station_letter: letter_name(letter).to_owned(),
         band: None,
         operating_mode: OperatingMode::Ft8,
-        selected_strategy: default_strategy(strategies),
+        selected_strategy_name: default_strategy(strategies).name,
         special_activity: Activity::None,
         qso_exchange: None,
         rx_offset_hz: Some(FIRST_OFFSET_HZ),

@@ -6,6 +6,8 @@ export const SCREEN_LAYOUT = Object.freeze({
   MIN_WIDTH_PX: 1366,
   MIN_HEIGHT_PX: 800,
   PHONE_WIDTH_PX: 360,
+  FULL_SIZE_WIDTH_PX: 2560,
+  FULL_SIZE_HEIGHT_PX: 1372,
 });
 
 /** WsjtRustUI::TxLine. */

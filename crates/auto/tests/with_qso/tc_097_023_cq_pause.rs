@@ -96,15 +96,6 @@ fn a_start_of_auto_ends_the_pause() {
     the_cq_wait_follows(&mut b);
 }
 
-// Factor: pauseEnd=selectionChanged
-// Proves: TC-097-023-P
-#[test]
-fn a_change_of_the_selection_ends_the_pause() {
-    let mut b = in_the_pause(Bench::new(cq_keys()));
-    b.select_contest(Some(contest(CONTEST, cq_keys())));
-    the_cq_wait_follows(&mut b);
-}
-
 // Factor: quietPeriods=0; from the requirement
 // Proves: TC-097-023-N
 #[test]

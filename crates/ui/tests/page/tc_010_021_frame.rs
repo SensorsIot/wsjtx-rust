@@ -2,6 +2,7 @@
 //! StationUI's window is the browser TestFake's: a frame of this origin, `[data-test-window]`,
 //! whose size stands for the window's; an act in it is a press of its element.
 
+use crate::prelude::fit::{assert_no_part_covers_another, give_many_rows, Window};
 use crate::prelude::*;
 use crate::server::PAGE_BUILD;
 use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
@@ -623,6 +624,223 @@ fn while_an_overlay_covers_the_bar_a_second_emergency_halt_stands_at_the_top() {
     page.click("[data-test-halt]");
     let post = page.one_post();
     assert_eq!(post.name, "emergency_halt_request");
+}
+
+/// The Emergency halts that lie at the top of the window, whole and uncovered, but for that of a
+/// StationUI's controls: the middle of each.
+fn halts_at_the_top(page: &mut Page) -> Vec<(f64, f64)> {
+    let halts = page.eval(&format!(
+        "__wsjtRust.all({}).filter((e) => !e.closest('[data-part]')).map((e) => {{ \
+         const b = e.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + b.height / 2; \
+         const isMet = (down) => {{ const met = document.elementFromPoint(x, down); return met !== null && e.contains(met); }}; \
+         return b.height > 0 && b.top >= 0 && y < innerHeight / 4 && b.left >= 0 && b.right <= innerWidth \
+           && [b.top + b.height / 4, y, b.bottom - b.height / 4].every(isMet) \
+           ? [x, y] : null; }}).filter((one) => one !== null)",
+        quoted(&act("emergency_halt_request"))
+    ));
+    let Json::Array(halts) = halts else {
+        panic!("the halts: {}", halts.text());
+    };
+    halts
+        .iter()
+        .map(|place| match place {
+            Json::Array(two) => (number(&two[0]), number(&two[1])),
+            other => panic!("a place: {}", other.text()),
+        })
+        .collect()
+}
+
+/// The page scrolls the bar away: a second Emergency halt stands at the top of the window, where the
+/// bar's own was, and a press of it gives the request at once.
+#[track_caller]
+fn assert_second_halt_once_the_bar_is_away(page: &mut Page) {
+    let bar = shack_at(&control("settings"));
+    assert_eq!(halts_at_the_top(page).len(), 1, "the bar's own alone");
+    page.eval("window.scrollTo(0, document.scrollingElement.scrollHeight)");
+    page.settle();
+    let [_, _, _, bottom] = place(page, &bar);
+    assert!(bottom <= 0.0, "the bar is scrolled away: {bottom}");
+    page.wait(
+        "__wsjtRust.all('[data-act=\"emergency_halt_request\"]').some((e) => { \
+         const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom < innerHeight / 4; })",
+        "the second Emergency halt shows",
+    );
+    let halts = halts_at_the_top(page);
+    assert_eq!(halts.len(), 1, "{halts:?}");
+    page.click_at(halts[0].0, halts[0].1, "left", 0);
+    let post = page.one_post();
+    assert_eq!(post.name, "emergency_halt_request");
+    assert_eq!(post.station, None);
+    assert!(!page.exists("[data-overlay]"), "nothing asks");
+}
+
+/// On a phone, whose page scrolls.
+// Proves: TC-010-021-P
+// Factor: halt=coveredOrScrolled
+#[test]
+fn while_the_bar_is_scrolled_away_a_second_emergency_halt_stands_at_the_top() {
+    let mut page = Window::Phone.open();
+    assert_second_halt_once_the_bar_is_away(&mut page);
+}
+
+/// A touch device with its parts side by side, on which the waterfall leaves no room for a row of Band
+/// Activity: its page scrolls too.
+// Proves: TC-010-021-E
+// Factor: halt=coveredOrScrolled; a touch device of 1366x800 with a very high waterfall, from the requirement
+#[test]
+fn a_very_high_waterfall_on_a_touch_device_brings_the_second_emergency_halt_too() {
+    let window = Window::TouchAtMin;
+    let high = display_with(|d| d.signal_height_px = Some(1_500));
+    let mut page = window.open_with(with_shack(shack_base(), high));
+    give_many_rows(&mut page, T0);
+    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("wide"));
+    assert_eq!(page.eval("__wsjtRust.scrollsDown()"), Json::Bool(true));
+    assert_no_part_covers_another(&mut page, window);
+    assert_second_halt_once_the_bar_is_away(&mut page);
+}
+
+/// The page is scrolled to this place, and it has followed.
+fn scroll_to(page: &mut Page, down: f64) {
+    page.eval(&format!("window.scrollTo(0, {down})"));
+    page.settle();
+}
+
+/// The bar's own Emergency halt: left, top, right, bottom in the window.
+fn halt_of_the_bar(page: &mut Page) -> [f64; 4] {
+    place(page, &shack_at(&act("emergency_halt_request")))
+}
+
+/// The bar's own Emergency halt cannot be pressed whole, yet exactly one stands at the top of the
+/// window, and a tap of it gives the request at once.
+#[track_caller]
+fn assert_one_at_the_top_gives_the_request(page: &mut Page, when: &str) {
+    let own = halt_of_the_bar(page);
+    assert!(own[1] < 0.0, "{when}: the bar's own is cut: {own:?}");
+    let halts = halts_at_the_top(page);
+    assert_eq!(halts.len(), 1, "{when}: {halts:?}");
+    page.assert_no_post();
+    page.tap_at(halts[0].0, halts[0].1);
+    let post = page.one_post();
+    assert_eq!(post.name, "emergency_halt_request", "{when}");
+    assert_eq!(post.station, None, "{when}");
+    assert!(
+        !page.exists("[data-question]:not([data-overlay=\"row_choices\"])"),
+        "{when}: nothing asks"
+    );
+    page.eval("__wsjtRust.records.posts.length = 0");
+}
+
+/// The menu of a row has no Emergency halt of its own.
+// Proves: TC-010-021-P
+// Factor: halt=coveredOrScrolled; the menu of a row open, the bar scrolled away, from the requirement
+#[test]
+fn with_the_menu_of_a_row_open_and_the_bar_scrolled_away_an_emergency_halt_stands_at_the_top() {
+    let mut page = Window::Phone.open();
+    give_many_rows(&mut page, T0);
+    let row = a(&format!(
+        "{} {}[data-message=\"20\"]",
+        part("band_activity"),
+        rows_of("received")
+    ));
+    page.eval(&format!(
+        "__wsjtRust.one({}).scrollIntoView({{ block: 'center', inline: 'center' }})",
+        quoted(&row)
+    ));
+    page.settle();
+    let at = number(&page.eval("window.scrollY"));
+    let bottom = halt_of_the_bar(&mut page)[3];
+    assert!(bottom <= 0.0, "the bar is scrolled away: {bottom}");
+    page.long_press(&row);
+    let menu = a(&overlay("row_choices"));
+    let offered = page.texts(&format!("{menu} button"));
+    assert_eq!(offered, ["Ignore K20AA", "Wanted K20AA"]);
+    let halts = halts_at_the_top(&mut page);
+    assert_eq!(halts.len(), 1, "as the menu opens: {halts:?}");
+    // Whether the page keeps its place as the menu opens is not said; here it has that place.
+    scroll_to(&mut page, at);
+    let bottom = halt_of_the_bar(&mut page)[3];
+    assert!(bottom <= 0.0, "the bar is scrolled away: {bottom}");
+    assert!(page.visible(&menu), "the menu is still open");
+    assert_one_at_the_top_gives_the_request(&mut page, "the menu is open");
+}
+
+/// How many Emergency halts the ShackUI itself shows, in sight or scrolled away: that of its bar and
+/// the second one.
+fn halts_of_the_shack(page: &mut Page) -> f64 {
+    number(&page.eval(&format!(
+        "__wsjtRust.all({}).filter((e) => !e.closest('[data-ui=\"station\"]') && e.getClientRects().length > 0).length",
+        quoted(&act("emergency_halt_request"))
+    )))
+}
+
+/// Help carries an Emergency halt in its head, which scrolls away with the page.
+// Proves: TC-010-021-P
+// Factor: halt=coveredOrScrolled; an overlay of the StationUI open, its head scrolled away, from the requirement
+#[test]
+fn with_the_page_scrolled_past_the_head_of_an_overlay_an_emergency_halt_stands_at_the_top() {
+    let mut page = Window::Phone.open();
+    page.click(&a(&control("help")));
+    let help = a(&overlay("help"));
+    assert!(page.visible(&help));
+    let own = format!("{help} {}", act("emergency_halt_request"));
+    scroll_to(&mut page, 0.0);
+    assert_eq!(
+        halts_of_the_shack(&mut page),
+        1.0,
+        "with the bar in sight its own alone, beside that of Help"
+    );
+    let past_the_bar = halt_of_the_bar(&mut page)[3] + 1.0;
+    let past_the_head = place(&mut page, &own)[3] + 1.0;
+    scroll_to(&mut page, past_the_bar);
+    let [left, top, right, bottom] = place(&mut page, &own);
+    assert_eq!(
+        halts_at_the_top(&mut page),
+        [((left + right) / 2.0, (top + bottom) / 2.0)],
+        "the bar scrolled away, the head of Help in sight: that of Help alone"
+    );
+    scroll_to(&mut page, past_the_head);
+    let bottom = place(&mut page, &own)[3];
+    assert!(
+        bottom <= 0.0,
+        "the overlay's own is scrolled away: {bottom}"
+    );
+    assert!(page.visible(&help), "Help is still open");
+    assert_one_at_the_top_gives_the_request(&mut page, "past the head of Help");
+}
+
+/// Cut by half, and by one pixel alone.
+// Proves: TC-010-021-E
+// Factor: halt=coveredOrScrolled; the bar's own cut by the upper edge of the window, from the requirement
+#[test]
+fn while_the_upper_edge_of_the_window_cuts_the_bars_emergency_halt_another_stands_whole() {
+    let mut page = Window::Phone.open();
+    let [_, top, _, bottom] = halt_of_the_bar(&mut page);
+    for cut in [(bottom - top) / 2.0, 1.0] {
+        scroll_to(&mut page, top + cut);
+        let own = halt_of_the_bar(&mut page);
+        assert!(own[1] < 0.0 && own[3] > 0.0, "cut by {cut}: {own:?}");
+        assert_one_at_the_top_gives_the_request(&mut page, &format!("cut by {cut}"));
+    }
+}
+
+// Proves: TC-010-021-E
+// Factor: halt=coveredOrScrolled; the page scrolled back to its top, from the requirement
+#[test]
+fn back_at_the_top_of_the_page_the_bars_emergency_halt_stands_alone() {
+    let mut page = Window::Phone.open();
+    let own = halt_of_the_bar(&mut page);
+    assert_eq!(halts_of_the_shack(&mut page), 1.0, "at first");
+    scroll_to(&mut page, own[3] + 1.0);
+    assert_eq!(
+        halts_of_the_shack(&mut page),
+        2.0,
+        "the bar's own, out of sight, and the second one"
+    );
+    scroll_to(&mut page, 0.0);
+    assert_eq!(halts_of_the_shack(&mut page), 1.0, "the second one is gone");
+    assert_eq!(halt_of_the_bar(&mut page), own);
+    let middle = ((own[0] + own[2]) / 2.0, (own[1] + own[3]) / 2.0);
+    assert_eq!(halts_at_the_top(&mut page), [middle], "the bar's own alone");
 }
 
 // Proves: TC-010-021-P

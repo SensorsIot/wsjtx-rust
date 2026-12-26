@@ -270,7 +270,7 @@ package WsjtRustSettings {
         attribute selectedContest : Contest[0..1] {
             doc /* The contest of contests selected for the shack and all its stations, as
                    contests holds it now; absent while none is ('CL-063-10'). While one is selected
-                   a ReplaceContestFile is refused ('CL-005-18'). */
+                   a ReplaceContestFile and a UseShippedContests are refused ('CL-005-18'). */
         }
         attribute contestSelectedAt : String[0..1] {
             doc /* The moment selectedContest was selected, in UTC by the shack time, written
@@ -1033,7 +1033,8 @@ package WsjtRustSettings {
     enum def SettingsRefusal {
         doc /* Why the settings refuse a request: a value outside its rule; made from another
                revision; a key the collection has; a key it lacks; a full collection; a
-               contest selected, for another ContestFile; something that uses the value runs. */
+               contest selected, for a change of the ContestFile in use; something that uses the
+               value runs. */
         enum invalidSettings;
         enum revisionConflict;
         enum entryExists;
@@ -1120,9 +1121,12 @@ package WsjtRustSettings {
                after a small letter or a digit, and before the last capital of a run of capitals
                that a small letter follows (retain_qso_comment, treat73_as_cq,
                one_plus_per3000_km, ft8_ft4).
-               These are the rules of the present form, and the present form number is 5. Form 4 is
-               the present form without the member highlights. Form 3 is form 4 with, in the file of
-               shackSettings, kept_tx_levels in the place of kept_audio_drives and
+               These are the rules of the present form, and the present form number is 6. Form 5 is
+               the present form with, in each StationRecord, the member selected_strategy in place
+               of selected_strategy_name: an object whose member name is the selectedStrategyName
+               and whose other members are passed over, whatever their value, also where they are
+               missing. Form 4 is form 5 without the member highlights. Form 3 is form 4 with, in
+               the file of shackSettings, kept_tx_levels in the place of kept_audio_drives and
                kept_common_tx_level in the place of kept_common_audio_drive, each value with the
                same form and range. Form 2 is form 3 with the member lotw_station_location, one
                text or none, in place of lotw_station_locations in the file of shackSettings. Form 1
@@ -1131,8 +1135,9 @@ package WsjtRustSettings {
                name of the LoTWStationLocation of the callsign the file keeps, and is passed over
                while that callsign is empty.
                A member the rules of a file's form do not name, as highlights in forms 1 to 4, a
-               former name of an audio drive in forms 4 and 5, a present one in forms 1 to 3,
-               lotw_station_location in forms 3 to 5 and lotw_station_locations in forms 1 and 2, is
+               former name of an audio drive in forms 4 to 6, a present one in forms 1 to 3,
+               lotw_station_location in forms 3 to 6, lotw_station_locations in forms 1 and 2,
+               selected_strategy in form 6 and selected_strategy_name in forms 1 to 5, is
                passed over, whatever its value, in every object of every JSON file of the settings,
                and is gone from the file once that file is next written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
@@ -1142,25 +1147,25 @@ package WsjtRustSettings {
                setting that the file of shackSettings lacks, a value of displaySettings among
                them, counts as never kept by itself ('CL-005-01'), so that an update of the
                program that adds or drops a setting leaves every other setting as kept;
-               a StationRecord without its selectedStrategy has Default; an AutoKeys object
-               without leave_for_calling_stations has leaveForCallingStations true, in every file
-               (an operating strategy, a StationRecord's selectedStrategy, contestKeys, the
-               ContestFile), so that what was kept before reads as the shipped value; the
-               RankingKeys object of an operating strategy or of a StationRecord's
-               selectedStrategy without minimum_snr_db, or without skip_worked, has the
-               minimumSnrDb, or the skipWorked, BuiltinOperatingStrategies::base ships, and that of
-               a contest (contestKeys, the ContestFile) has none; without shackId or
-               revision the file is not of its form. selectedContest and contestSelectedAt are
-               the exception: they stand in the file both or neither, and with one of them alone
-               it holds a value outside the rule of its definition (contestMoment), so the part
-               shackSettings cannot be used ('CL-005-01').
-               An operating strategy and a StationRecord's selectedStrategy without the member
-               highlights have those of BuiltinOperatingStrategies::base, a contest of a
-               ContestFile and a ContestKeys without it have ContestTable::contestHighlights, and
-               each has every other value as it is written, wherever such an object is
-               read: in every file, and in every request whose text is of this form
-               ('CL-003-08'), such as a ReplaceContestFile whose contests have none. A member
-               highlights that the form names and that is empty is a list outside its rule.
+               a StationRecord without its selectedStrategyName, and one of form 1 to 5 whose
+               selected_strategy has no member name, has the name of Default
+               (BuiltinOperatingStrategies::defaultName); an AutoKeys object without
+               leave_for_calling_stations has leaveForCallingStations true, in every file (an
+               operating strategy, contestKeys, the ContestFile), so that what was kept before
+               reads as the shipped value; the RankingKeys object of an operating strategy without
+               minimum_snr_db, or without skip_worked, has the minimumSnrDb, or the skipWorked,
+               BuiltinOperatingStrategies::base ships, and that of a contest (contestKeys, the
+               ContestFile) has none; without shackId or revision the file is not of its form.
+               selectedContest and contestSelectedAt are the exception: they stand in the file both
+               or neither, and with one of them alone it holds a value outside the rule of its
+               definition (contestMoment), so the part shackSettings cannot be used ('CL-005-01').
+               An operating strategy without the member highlights has those of
+               BuiltinOperatingStrategies::base, a contest of a ContestFile and a ContestKeys
+               without it have ContestTable::contestHighlights, and each has every other value as
+               it is written, wherever such an object is read: in every file, and in every request
+               whose text is of this form ('CL-003-08'), such as a ReplaceContestFile whose
+               contests have none. A member highlights that the form names and that is empty is a
+               list outside its rule.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames,
                a part kept aside and a copy of a file of an earlier form do not count. At the
@@ -2473,9 +2478,10 @@ package WsjtRustSettings {
     attribute def StationRecord {
         doc /* What the settings keep for one station under its letter from one run to the next:
                its whole state but what would transmit by itself ('CL-045-04'): its band, its
-               OperatingMode, its operating strategy, its special activity and QSO exchange, its
-               Rx offset, its Tx offset, its Tx power and its propagation mode. The station and its
-               slice twin own these values while the shack runs; the record is no copy. */
+               OperatingMode, the name of its operating strategy, its special activity and QSO
+               exchange, its Rx offset, its Tx offset, its Tx power and its propagation mode. The
+               station and its slice twin own these values while the shack runs; the record is no
+               copy. */
         attribute stationLetter : String {
             doc /* A to F; the key of the record. */
         }
@@ -2483,9 +2489,11 @@ package WsjtRustSettings {
             doc /* Absent, or a band name of ADIF 3.1.8 in lower case. */
         }
         attribute operatingMode : OperatingMode;
-        attribute selectedStrategy : OperatingStrategy {
-            doc /* Held to the rules of OperatingStrategy; not checked against
-                   operatingStrategies, since the record is the station's ('CL-045-04'). */
+        attribute selectedStrategyName : String {
+            doc /* The name of the station's selectedStrategy: any text, as the station gives it.
+                   It is checked neither against operatingStrategies nor against the rule of
+                   OperatingStrategy::name, since the record is the station's ('CL-045-04'); a
+                   name the settings do not hold gives Default at the start ('CL-063-03'). */
         }
         attribute specialActivity : Activity;
         attribute qsoExchange : String[0..1] {
@@ -2682,8 +2690,8 @@ package WsjtRustSettings {
     }
 
     enum def SelectionEnd {
-        doc /* What ended the selection of a contest without a request: the ContestFile in use
-               leaves the contest out. */
+        doc /* What ended the selection of a contest without a request, at the shack's start: the
+               ContestFile then in use leaves the contest out. */
         enum contestLeftOut;
     }
 

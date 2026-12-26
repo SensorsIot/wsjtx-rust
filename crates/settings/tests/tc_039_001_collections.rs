@@ -1434,7 +1434,7 @@ fn working_frequency_takes_the_limits_of_each_band_and_refuses_the_next_hz() {
 #[test]
 fn station_record_takes_its_rule_at_each_edge() {
     type Change = fn(&mut StationRecord);
-    let rows: [(&str, Change, Option<&str>); 10] = [
+    let rows: [(&str, Change, Option<&str>); 11] = [
         ("rxOffset 0", |r| r.rx_offset_hz = Some(0), None),
         (
             "rxOffset -1",
@@ -1456,18 +1456,19 @@ fn station_record_takes_its_rule_at_each_edge() {
             Some("band"),
         ),
         (
-            "a strategy of its rules, off the operator's list",
-            |r| r.selected_strategy = own_strategy("Mine"),
+            "the name of a strategy the settings do not hold",
+            |r| r.selected_strategy_name = "Mine".into(),
             None,
         ),
         (
-            "a strategy with cqCalls 100",
-            |r| {
-                let mut strategy = own_strategy("Mine");
-                strategy.auto_keys.cq_calls = 100;
-                r.selected_strategy = strategy;
-            },
-            Some("selectedStrategy.autoKeys.cqCalls"),
+            "an empty strategy name",
+            |r| r.selected_strategy_name = String::new(),
+            None,
+        ),
+        (
+            "a strategy name outside the rule of OperatingStrategy::name",
+            |r| r.selected_strategy_name = " Zürich\n".repeat(strategy_limits::NAME_MAX),
+            None,
         ),
     ];
     let mut bench = Bench::new();

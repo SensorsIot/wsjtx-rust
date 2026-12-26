@@ -1442,6 +1442,9 @@ fn leave_everything(page: &mut Page) {
          window.name = 'left'; window.open('', 'opened', 'popup,width=300,height=200'); \
          window.setTimeout(() => { throw new Error('left'); }, 0); })()",
     );
+    // The touch emulation; before the page is wider than its window, where two quick taps can be the
+    // browser's own to zoom and give no click.
+    page.double_tap(&shack_at("[data-setting=\"callsign\"]"));
     // A page that is scrolled, in a window of another size.
     page.browser.page(
         "Emulation.setDeviceMetricsOverride",
@@ -1458,8 +1461,7 @@ fn leave_everything(page: &mut Page) {
          document.documentElement.style.height = 'auto'; document.body.style.height = 'auto'; \
          document.body.append(e); window.scrollTo(0, 100); })()",
     );
-    // The touch emulation, the pointer on a control, a button and a key held.
-    page.double_tap(&shack_at("[data-setting=\"callsign\"]"));
+    // The pointer on a control, a button and a key held.
     let point = |kind: &str| {
         vec![
             ("type", string(kind)),

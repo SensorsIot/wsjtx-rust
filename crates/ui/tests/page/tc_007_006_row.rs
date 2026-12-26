@@ -1,5 +1,6 @@
 //! TC-007-006 'A decoded message's row' (CL-010-09), in Band Activity on the page.
 
+use crate::prelude::fit::Window;
 use crate::prelude::*;
 use wsjt_rust_ranking::{DXpeditionAddressee, RankedMessage, WhyText};
 use wsjt_rust_settings::{Activity, OperatingMode, Theme};
@@ -102,13 +103,49 @@ fn where_ranking_gives_miles_the_distance_is_in_miles() {
     assert!(!distance.contains("km"), "not in km: {distance}");
 }
 
+/// The columns stand one beside the other, each below its header.
 // Proves: TC-007-006-P
-// Factor: window=narrow
+// Factor: window=smallest
 #[test]
-fn a_narrow_window_shows_a_compact_row_of_two_lines_without_headers() {
+fn the_smallest_window_shows_the_columns_and_their_headers() {
+    let window = Window::Smallest;
+    let (width, height) = window.size();
     let opening = Opening::new(shack_base(), station_base(A))
         .items(period(T0, vec![ranked(1, "CQ K1ABC FN42", T0)]))
-        .sized(layout::phone_width_px(), 800);
+        .sized(width, height);
+    let mut page = Page::open(opening);
+    let columns = ["utc", "db", "dt", "freq", "message", "dxcc", "distance"];
+    let places = columns.map(|name| place(&mut page, &cell(name)));
+    assert!(
+        places.windows(2).all(|two| two[0][2] <= two[1][0] + 0.5),
+        "side by side: {places:?}"
+    );
+    let shown = columns.map(|name| page.shown_text(&cell(name)));
+    let expected = [
+        &utc(T0),
+        "-7",
+        "+0.2",
+        "1200",
+        "CQ K1ABC FN42",
+        "United States",
+        "4523 km 285°",
+    ];
+    assert_eq!(shown, expected);
+    let headers = page.shown_text(&a(&part("band_activity")));
+    for header in ["UTC", "dB", "DT", "Freq", "Message"] {
+        assert!(headers.contains(header), "the header {header}");
+    }
+}
+
+// Proves: TC-007-006-P
+// Factor: window=phone
+#[test]
+fn a_phone_shows_a_compact_row_of_two_lines_without_headers() {
+    let (width, height) = Window::Phone.size();
+    let opening = Opening::new(shack_base(), station_base(A))
+        .items(period(T0, vec![ranked(1, "CQ K1ABC FN42", T0)]))
+        .sized(width, height)
+        .touch();
     let mut page = Page::open(opening);
     let [_, top, _, bottom] = place(&mut page, &row());
     let line = number(&page.eval(&format!(

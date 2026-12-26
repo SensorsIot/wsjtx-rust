@@ -5,7 +5,9 @@ use wsjt_rust_qso::SetTxOffset;
 use wsjt_rust_radiocontroller::SliceLostAnswer;
 use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::StationLetter::{self, A, B};
-use wsjt_rust_settings::{Activity, OperatingMode, OperatingStrategy, StationRecord};
+use wsjt_rust_settings::{
+    builtin_operating_strategies, Activity, OperatingMode, OperatingStrategy, StationRecord,
+};
 use wsjt_rust_ui::{SetLogFields, ShackAct, StationAct, StationValue, StationValueName};
 
 use crate::common::program::{
@@ -45,13 +47,14 @@ fn propagation_mode(program: &TestProgram) -> Option<Option<String>> {
     }
 }
 
-/// A record of the letter with values other than those of the first start.
-fn record_of(letter: &str, strategy: OperatingStrategy) -> StationRecord {
+/// A record of the letter that names this strategy, with values other than those of the first
+/// start.
+fn record_of(letter: &str, strategy_name: &str) -> StationRecord {
     StationRecord {
         station_letter: letter.into(),
         band: Some("40m".into()),
         operating_mode: OperatingMode::Ft4,
-        selected_strategy: strategy,
+        selected_strategy_name: strategy_name.into(),
         special_activity: Activity::FieldDay,
         qso_exchange: Some("1A EMA".into()),
         rx_offset_hz: Some(1200),
@@ -62,24 +65,15 @@ fn record_of(letter: &str, strategy: OperatingStrategy) -> StationRecord {
 }
 
 /// The program started once to hold the strategy Mine, closed, its settings then given the
-/// records and the retains, and started again on them with the radio over CAT.
-fn started_on(
-    folder: &TestFolder,
-    records: impl FnOnce(OperatingStrategy) -> Vec<StationRecord>,
-    retain_on: bool,
-) -> TestProgram {
+/// record and the retains, and started again on them with the radio over CAT.
+fn started_on(folder: &TestFolder, record: StationRecord, retain_on: bool) -> TestProgram {
     let start = Start::in_folder(folder, RadioSetup::Cat);
     let mut first = TestProgram::start_active(&start);
     first.create_strategy(MINE);
-    let mine = first
-        .strategies()
-        .into_iter()
-        .find(|s| s.name == MINE)
-        .expect("Mine held");
     let later = first.clock.now() + 60_000;
     first.close();
     let mut kept = kept_settings(&start.data_directory).expect("the settings kept");
-    kept.station_records = records(mine);
+    kept.station_records = vec![record];
     kept.retain_tx_power = retain_on;
     kept.retain_propagation_mode = retain_on;
     put_settings(&start.data_directory, kept);
@@ -110,13 +104,13 @@ fn first_start_values(program: &TestProgram) {
 // Proves: TC-045-001-P
 // Factor: recordOf=ownLetter
 // Factor: changed=noChange
-// Factor: keptStrategyHeld=true
+// Factor: keptStrategy=operatorsOwn
 // Factor: retainOn=false
 // Factor: sliceAttachedAgain=false
 #[test]
 fn the_record_of_its_letter_is_taken_up() {
     let folder = TestFolder::new();
-    let program = started_on(&folder, |mine| vec![record_of("A", mine)], false);
+    let program = started_on(&folder, record_of("A", MINE), false);
     program.run_until("FT4 taken up", |p| {
         p.operating_mode(A) == Some(OperatingMode::Ft4)
     });
@@ -153,7 +147,7 @@ fn without_a_record_the_first_start_values_hold() {
 #[test]
 fn a_record_of_another_letter_alone_is_not_taken_up() {
     let folder = TestFolder::new();
-    let program = started_on(&folder, |mine| vec![record_of("B", mine)], false);
+    let program = started_on(&folder, record_of("B", MINE), false);
     first_start_values(&program);
 }
 
@@ -196,7 +190,7 @@ fn a_strategy_change_is_kept() {
             p.create_strategy(MINE);
             assert!(taken(&p.select_strategy(A, MINE)));
         },
-        |r| r.selected_strategy.name == MINE,
+        |r| r.selected_strategy_name == MINE,
     );
 }
 
@@ -262,24 +256,45 @@ fn a_change_of_the_log_fields_is_kept() {
     );
 }
 
-// Proves: TC-045-001-N
-// Factor: keptStrategyHeld=false
-#[test]
-fn a_kept_strategy_no_longer_held_gives_default() {
+/// The operating strategy station A has after a start on a record that names this one.
+#[track_caller]
+fn strategy_after_a_start_on(kept_name: &str) -> OperatingStrategy {
     let folder = TestFolder::new();
-    let program = started_on(
-        &folder,
-        |mine| {
-            let mut gone = mine;
-            gone.name = "Gone".into();
-            vec![record_of("A", gone)]
-        },
-        false,
-    );
+    let program = started_on(&folder, record_of("A", kept_name), false);
     program.run_until("FT4 taken up", |p| {
         p.operating_mode(A) == Some(OperatingMode::Ft4)
     });
-    assert_eq!(program.selected_strategy(A).as_deref(), Some(DEFAULT));
+    match program.station_value(A, StationValueName::SelectedStrategy) {
+        Some(StationValue::SelectedStrategy(strategy)) => *strategy,
+        other => panic!("the strategy of A: {other:?}"),
+    }
+}
+
+// Proves: TC-045-001-P
+// Factor: keptStrategy=builtin
+#[test]
+fn a_kept_name_of_a_builtin_gives_that_strategy_whole() {
+    let mut builtins = builtin_operating_strategies().into_iter();
+    let other = builtins
+        .find(|s| s.name != DEFAULT)
+        .expect("a built-in other than Default");
+    assert_eq!(strategy_after_a_start_on(&other.name), other);
+}
+
+// Proves: TC-045-001-N
+// Factor: keptStrategy=notHeld
+#[test]
+fn a_kept_strategy_no_longer_held_gives_default() {
+    assert_eq!(strategy_after_a_start_on("Gone").name, DEFAULT);
+}
+
+// Proves: TC-045-001-E
+// Factor: keptStrategy=notHeld, a name that differs in its case alone, and an empty one
+#[test]
+fn a_kept_name_that_is_not_exactly_a_held_one_gives_default() {
+    for name in [MINE.to_lowercase().as_str(), ""] {
+        assert_eq!(strategy_after_a_start_on(name).name, DEFAULT, "{name:?}");
+    }
 }
 
 // Proves: TC-045-001-P
@@ -287,7 +302,7 @@ fn a_kept_strategy_no_longer_held_gives_default() {
 #[test]
 fn with_retain_on_the_log_fields_are_taken_up() {
     let folder = TestFolder::new();
-    let program = started_on(&folder, |mine| vec![record_of("A", mine)], true);
+    let program = started_on(&folder, record_of("A", MINE), true);
     program.run_until("the Tx power taken up", |p| {
         tx_power(p) == Some(Some("100".into()))
     });

@@ -37,7 +37,7 @@ fn full_shack_settings() -> KeptShackSettings {
             station_letter: "A".into(),
             band: text("20m"),
             operating_mode: OperatingMode::Ft4,
-            selected_strategy: builtin_operating_strategies().remove(5),
+            selected_strategy_name: "Mine".into(),
             special_activity: Activity::NaVhf,
             qso_exchange: text("JN47"),
             rx_offset_hz: Some(1500),
@@ -108,7 +108,7 @@ fn every_part_comes_back_from_its_text() {
         r#""shack_id":"0abcdef""#,
         r#""rx_offset":1500"#,
         r#""special_activity":"na_vhf""#,
-        r#""treat73_as_cq":true"#,
+        r#""selected_strategy_name":"Mine""#,
         r#""selected_contest":"ww_digi""#,
         r#""dial_frequency":14074000"#,
         r#""speed":2.5"#,
@@ -118,13 +118,14 @@ fn every_part_comes_back_from_its_text() {
         assert!(text.contains(member), "{member} in {text}");
     }
     assert!(!text.contains("flex_radio_address") && !text.contains("null"));
-    there_and_back(
+    let text = there_and_back(
         KeptPartKind::OperatingStrategies,
         KeptPart::OperatingStrategies {
             strategies: builtin_operating_strategies(),
             strategies_revision: 7,
         },
     );
+    assert!(text.contains(r#""treat73_as_cq":true"#), "{text}");
     there_and_back(
         KeptPartKind::WantedList,
         KeptPart::WantedList {
@@ -233,8 +234,7 @@ fn a_setting_without_a_member_has_its_first_value_but_not_the_shack_id_or_the_re
 }
 
 #[test]
-fn a_station_record_without_a_strategy_has_the_default_one() {
-    let first = builtin_operating_strategies().remove(0);
+fn a_station_record_without_the_name_of_a_strategy_has_that_of_default() {
     for more in [
         "",
         r#","selected_contest":{"id":"ww_digi"},"contest_selected_at":"2026-12-15T00:00:00Z""#,
@@ -243,10 +243,63 @@ fn a_station_record_without_a_strategy_has_the_default_one() {
             r#"{{"station_letter":"A","operating_mode":"ft8","special_activity":"none"{more}}}"#
         );
         let record = StationRecord::from_json(Json::parse(&text).unwrap()).unwrap();
-        assert_eq!(record.selected_strategy, first);
+        assert_eq!(
+            record.selected_strategy_name,
+            builtin_operating_strategies::DEFAULT_NAME
+        );
     }
-    let strange = r#"{"station_letter":"A","operating_mode":"ft8","selected_strategy":7,"special_activity":"none"}"#;
-    assert_eq!(path_of::<StationRecord>(strange), "selected_strategy");
+    let strange = r#"{"station_letter":"A","operating_mode":"ft8","selected_strategy_name":7,"special_activity":"none"}"#;
+    assert_eq!(path_of::<StationRecord>(strange), "selected_strategy_name");
+}
+
+#[test]
+fn the_whole_strategy_of_an_earlier_form_becomes_its_name() {
+    let read = |form: i64, strategies: [&str; 2]| {
+        let [a, b] = strategies
+            .map(|more| format!(r#""operating_mode":"ft8","special_activity":"none"{more}"#));
+        let text = format!(
+            r#"{{"form_number":{form},"shack_id":"0abcdef","revision":4,"station_records":[{{"station_letter":"A",{a}}},{{"station_letter":"B",{b}}}]}}"#
+        );
+        let read = part_of(KeptPartKind::ShackSettings, text.into_bytes())?;
+        let KeptPart::ShackSettings(kept) = read.value else {
+            return None;
+        };
+        let records = kept.station_records.into_iter();
+        Some(
+            records
+                .map(|r| r.selected_strategy_name)
+                .collect::<Vec<_>>(),
+        )
+    };
+    let default = builtin_operating_strategies::DEFAULT_NAME;
+    let mine = r#","selected_strategy":{"name":"Mine","auto_keys":7},"selected_strategy_name":7"#;
+    for form in FIRST_FORM_NUMBER..=LAST_FORM_OF_WHOLE_STRATEGIES {
+        for (other, name) in [
+            ("", default),
+            (r#","selected_strategy":{}"#, default),
+            (r#","selected_strategy_name":"Other""#, default),
+            (r#","selected_strategy":{"name":""}"#, ""),
+        ] {
+            let names = Some(vec!["Mine".to_owned(), name.to_owned()]);
+            assert_eq!(read(form, [mine, other]), names, "{form}: {other}");
+        }
+        for faulty in [
+            r#","selected_strategy":7"#,
+            r#","selected_strategy":null"#,
+            r#","selected_strategy":{"name":7}"#,
+            r#","selected_strategy":{"name":"Mine","a":1,"a":1}"#,
+        ] {
+            assert_eq!(read(form, [mine, faulty]), None, "{form}: {faulty}");
+        }
+    }
+    let present = r#","selected_strategy":7,"selected_strategy_name":"Mine""#;
+    assert_eq!(
+        read(
+            FORM_NUMBER,
+            [present, r#","selected_strategy":{"name":"Mine"}"#]
+        ),
+        Some(vec!["Mine".to_owned(), default.to_owned()])
+    );
 }
 
 /// A member added to every object of every part, and to the small file, changes nothing that is
@@ -370,7 +423,7 @@ fn a_faulty_field_is_named_by_its_path() {
         (
             r#""leave_mode":"#,
             r#""leave_mode":0,"was":"#,
-            "station_records[1].selected_strategy.auto_keys.leave_mode",
+            "contest_keys[1].keys.auto_keys.leave_mode",
         ),
         (
             r#""drive_db":-12"#,
@@ -461,6 +514,7 @@ fn a_form_number_is_an_integer_from_1_to_the_present_one() {
     assert_eq!(written("2"), Some(Some(2)));
     assert_eq!(written("3"), Some(Some(3)));
     assert_eq!(written("4"), Some(Some(4)));
+    assert_eq!(written("5"), Some(Some(5)));
     assert_eq!(written(&FORM_NUMBER.to_string()), Some(None));
     let newer = (FORM_NUMBER + 1).to_string();
     for number in [
@@ -510,6 +564,7 @@ fn the_one_location_of_an_earlier_form_becomes_that_of_the_callsign_kept() {
         r#""form_number":3,"#,
         r#""form_number":4,"#,
         r#""form_number":5,"#,
+        r#""form_number":6,"#,
     ] {
         let later = read(number, &format!("{callsign}{home}"));
         assert_eq!(later, Some(Vec::new()), "{number}");

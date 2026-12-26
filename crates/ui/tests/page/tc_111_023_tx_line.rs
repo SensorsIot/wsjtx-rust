@@ -164,7 +164,8 @@ fn the_transmit_line_takes_no_input() {
 #[test]
 fn the_transmit_line_stands_on_a_phone_too() {
     let opening = Opening::new(shack_base(), condition(TransmitCondition::On))
-        .sized(layout::phone_width_px(), 700);
+        .sized(layout::phone_width_px(), 700)
+        .touch();
     let mut page = Page::open(opening);
     assert!(page.exists(&a(&line("tx_line"))));
     assert_eq!(

@@ -235,7 +235,7 @@ package WsjtRustNeeds {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-057-03' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WsjtRustUIRequirements::'CL-057-01' {
+        require WsjtRustUIRequirements::'CL-055-04' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-113-01' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
@@ -421,10 +421,10 @@ package WsjtRustNeeds {
              ('CL-005-24', 'CL-010-40').
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): the settings with the contest selected, and
-             a station with the band, OperatingMode, operating strategy, special activity and
-             offsets its StationRecord keeps ('CL-045-01'), and its slice twin gives the radio the
-             dial of that band and OperatingMode ('CL-005-15'). A station's selections hold also
-             while its slice is gone. */
+             a station with the band, OperatingMode, special activity and offsets its StationRecord
+             keeps and the operating strategy it names ('CL-045-01'), and its slice twin gives the
+             radio the dial of that band and OperatingMode ('CL-005-15'). A station's selections
+             hold also while its slice is gone. */
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }

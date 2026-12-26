@@ -1,7 +1,6 @@
 //! WsjtRustSettings: the definitions of the values of ShackSettings.
 
 use crate::neighbours::Activity;
-use crate::strategy::OperatingStrategy;
 
 /// The letter of a station, A to F: the key of its StationRecord and the station a request
 /// over its own connection comes from.
@@ -127,7 +126,8 @@ pub struct StationRecord {
     pub station_letter: String,
     pub band: Option<String>,
     pub operating_mode: OperatingMode,
-    pub selected_strategy: OperatingStrategy,
+    /// selectedStrategyName: any text, also one no strategy of the settings has ('CL-063-03').
+    pub selected_strategy_name: String,
     pub special_activity: Activity,
     pub qso_exchange: Option<String>,
     /// rxOffset, in whole Hz.

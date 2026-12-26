@@ -812,11 +812,11 @@ package WsjtRustShackRequirements {
              goes out on the band chosen.
              A value the stations share is refused while it is used at any station. What uses
              each such value: Auto uses the contest selected for the shack, so no contest is
-             selected or ended while Auto is on at any station ('CL-063-10'), but for the selection
-             a UseShippedContests ends when the shipped file lacks that contest; a station uses its
+             selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
              operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
              selection, 'CL-039-01'); a selected contest uses the contest file, so a
-             ReplaceContestFile is refused while one is selected ('CL-005-18'); the radio settings
+             ReplaceContestFile and a UseShippedContests are refused while one is selected
+             ('CL-005-18'); the radio settings
              ('CL-005-02') are refused while at any station Auto is on, a QSO is active, a
              transmission is on the air or a Tune, a level finding among them, runs, since no slice
              stays live at such a change ('CL-008-04'): the QSO, the transmission and the Tune would
@@ -832,10 +832,9 @@ package WsjtRustShackRequirements {
              or of a contest's keys ('CL-216-01'), each applied at once: they hurt nothing that
              runs, the next period uses them, and an edit of the highlights shows at once
              ('CL-055-02'); a change of the working frequencies, which moves no dial ('CL-008-11');
-             a UseShippedContests, also while Auto is on and while a contest is selected
-             ('CL-005-18'); and a part's own request, which is no request of the operator: Auto's
-             starts and its requests for a Tx offset, the transmitter twin keeping an audio drive
-             it found, a station's update of its StationRecord. */
+             and a part's own request, which is no request of the operator: Auto's starts and its
+             requests for a Tx offset, the transmitter twin keeping an audio drive it found, a
+             station's update of its StationRecord. */
         @DiffersFromSource {
             what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
                 + "(MainWindow::nominalFrequencyChangeAllowed) and reopens the rig at a change of "

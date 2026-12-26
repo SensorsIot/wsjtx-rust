@@ -1059,7 +1059,7 @@ pub fn record(letter: &str) -> StationRecord {
         station_letter: letter.into(),
         band: Some("20m".into()),
         operating_mode: OperatingMode::Ft8,
-        selected_strategy: builtin_operating_strategies().remove(0),
+        selected_strategy_name: builtin_operating_strategies::DEFAULT_NAME.into(),
         special_activity: Activity::None,
         qso_exchange: None,
         rx_offset_hz: Some(1500),

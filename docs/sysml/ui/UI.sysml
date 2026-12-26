@@ -216,6 +216,8 @@ package WsjtRustUI {
         attribute minWidthPx : Integer = 1366;
         attribute minHeightPx : Integer = 800;
         attribute phoneWidthPx : Integer = 360;
+        attribute fullSizeWidthPx : Integer = 2560;
+        attribute fullSizeHeightPx : Integer = 1372;
     }
 
     attribute def TxLine {

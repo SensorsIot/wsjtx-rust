@@ -49,20 +49,6 @@ fn auto_switched_off_and_on_again_has_forgotten_whom_it_left() {
     assert_eq!(b.asked(), [called(HIS)]);
 }
 
-// Factor: trigger=selectionChanged
-// Proves: TC-039-042-P
-#[test]
-fn another_contest_or_none_starts_auto_anew() {
-    for next in [Some(contest(OTHER_CONTEST, keys())), None] {
-        let mut b = Bench::under(contest(CONTEST, keys()));
-        left_him(&mut b);
-        b.select_contest(next);
-        assert_memory_empty(&b);
-        b.list(vec![cq(HIS)]);
-        assert_eq!(b.asked(), [called(HIS)]);
-    }
-}
-
 /// The keys with which a station is left after this many unanswered calls.
 fn leave_after(calls: i64) -> AutoKeys {
     AutoKeys {
@@ -110,44 +96,33 @@ fn with_a_qso(b: &mut shack::Bench, started: bool) {
     assert_eq!(b.qso.started(), started);
 }
 
-// Factor: holding=notStarted
-// Factor: trigger=selectionChanged, holding=notStarted; from the requirement
+// Factor: holding=qsoInProgress
 // Proves: TC-039-042-P
 #[test]
-fn a_qso_not_started_stays_at_the_switching_on_and_goes_at_a_change_of_the_selection() {
-    let mut b = Bench::with(keys(), |_| {}, |_| {}, |q| with_a_qso(q, false));
-    assert_eq!(b.asked(), []);
-    assert_eq!(b.other().as_deref(), Some(HIS));
-    b.select_contest(Some(contest(CONTEST, keys())));
-    assert_eq!(b.asked(), [Asked::Halt]);
-    assert!(!b.active());
-    assert_memory_empty(&b);
+fn a_qso_in_progress_started_or_not_stays_at_the_switching_on_and_auto_works_on_it() {
+    for started in [false, true] {
+        let mut b = Bench::with(keys(), |_| {}, |_| {}, |q| with_a_qso(q, started));
+        assert_memory_empty(&b);
+        assert_eq!(b.asked(), [], "started: {started}");
+        assert_eq!(b.other().as_deref(), Some(HIS), "started: {started}");
+        for _ in 0..2 {
+            b.round(vec![cq(OTHER)]);
+            assert_eq!(b.asked(), [], "started: {started}");
+        }
+        b.round(vec![cq(OTHER)]);
+        let left_for_the_next = [Asked::Halt, called(OTHER)];
+        assert_eq!(b.asked(), left_for_the_next, "started: {started}");
+    }
 }
 
-// Factor: holding=startedQSO
-// Factor: trigger=selectionChanged, holding=startedQSO; from the requirement
+// Factor: base; a CQ in progress, from the requirement
 // Proves: TC-039-042-P
 #[test]
-fn a_started_qso_stays_at_both_and_its_count_begins_anew() {
-    let mut b = Bench::with(keys(), |_| {}, |_| {}, |q| with_a_qso(q, true));
-    assert_eq!(b.asked(), []);
-    b.round(vec![]);
-    assert_eq!(b.remaining(), 2);
-    b.select_contest(Some(contest(CONTEST, keys())));
-    assert_eq!(b.asked(), []);
-    assert_eq!(b.other().as_deref(), Some(HIS));
-    b.round(vec![]);
-    assert_eq!(b.remaining(), 2, "one unanswered call since the change");
-}
-
-// Factor: trigger=selectionChanged, holding=noQSO; a CQ in progress, from the requirement
-// Proves: TC-039-042-P
-#[test]
-fn a_cq_stays_at_the_switching_on_and_goes_at_a_change_of_the_selection() {
+fn a_cq_in_progress_stays_at_the_switching_on_and_auto_calls_from_it() {
     let mut b = Bench::with(cq_keys(), |_| {}, |_| {}, |q| q.start_cq());
     assert_eq!(b.asked(), []);
     assert!(b.active());
-    b.select_contest(Some(contest(CONTEST, cq_keys())));
-    assert_eq!(b.asked(), [Asked::Halt]);
-    assert!(!b.active());
+    assert_eq!(b.other(), None);
+    b.round(vec![cq(HIS)]);
+    assert_eq!(b.asked(), [called(HIS)], "from the CQ, without a HaltQSO");
 }

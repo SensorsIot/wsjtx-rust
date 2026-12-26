@@ -18,6 +18,7 @@ import {
   setRows,
   setText,
   showChoice,
+  sizeOf,
 } from "./dom.mjs";
 import { LICENCE_TEXT } from "./licence.mjs";
 import { passedSince } from "./link.mjs";
@@ -372,7 +373,8 @@ export function buildStationUI(place, letter, act, now) {
     });
   }
 
-  /** The choices on a row while they are open; they stay as they were opened ('CL-037-05'). */
+  /** The choices on a row while they are open; they stay as they were opened, and only those opened
+   * while Auto was off close when it goes on ('CL-037-05'). */
   let rowChoices = null;
   function offerChoices(callsign, event) {
     const choice = (label, help, name, features) =>
@@ -401,12 +403,15 @@ export function buildStationUI(place, letter, act, now) {
           // The settings set the moment it was added.
           wanted: { pattern: callsign, added_utc_ms: 0 },
         }));
-    rowChoices = openOverlay(layer, { name: "row_choices", question: true }, [ignore, wanted]);
+    const isUnderAuto = isAuto();
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true }, isUnderAuto ? [wanted] : [ignore, wanted]);
+    rowChoices.isUnderAuto = isUnderAuto;
     const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
-    panel.style.left = `${Math.max(0, event.clientX - box.left)}px`;
-    panel.style.top = `${Math.max(0, event.clientY - box.top)}px`;
+    const size = sizeOf(ui.ownerDocument);
+    panel.style.left = `${Math.max(0, event.clientX - box.left) / size}px`;
+    panel.style.top = `${Math.max(0, event.clientY - box.top) / size}px`;
   }
 
   /** Gives a choice of the selector of the strategies and the contests, which is one value; what is
@@ -958,7 +963,7 @@ export function buildStationUI(place, letter, act, now) {
       showPeriod();
       return;
     }
-    if (isAuto()) rowChoices?.close();
+    if (isAuto() && !rowChoices?.isUnderAuto) rowChoices?.close();
     bandActivity.show(shown, shackShown);
     rxFrequency.show(shown, shackShown);
     waterfall.show(shown, shackShown, names);
@@ -999,6 +1004,7 @@ export function buildStationUI(place, letter, act, now) {
       ask(ui, "after", { call, ms: MESSAGE_LINES.LOGGED_SECONDS * 1000 });
     }
   });
+  hear(place, "sized", waterfall.redraw);
   hear(place, "updated", ({ isUpdated }) => {
     link.isUpdated = isUpdated;
     showProblems();

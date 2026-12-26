@@ -99,13 +99,13 @@ package WsjtRustSettingsRequirements {
              so after an update of the program the one of the new program. A file he put in place
              stays his also when its contests are those of the shipped file, and stays in use
              after an update.
-             A ContestFile the operator puts in place of the one in use is taken as 'CL-005-18'
-             says, unless 'CL-119-09' refuses it.
+             A ContestFile the operator puts in place of the one in use, and his request for the
+             shipped one, are taken as 'CL-005-18' says, unless 'CL-119-09' refuses them.
              A change of the file in use applies at once: contests holds its contests, each with
              the keys the settings keep for its id (contestKeys), else with the keys it ships with
              ('CL-216-01').
-             A file in use that lacks the contest selected for the shack ends its selection
-             ('CL-063-10').
+             A file in use that lacks the contest selected for the shack ends its selection, at
+             the shack's start only ('CL-063-10').
              The keys the operator gave a contest are kept by its id while the file in use lacks
              the contest, and are that contest's again once a file in use holds it.
              Ranking reads every contest of the file in use, by which it counts and ranks under a
@@ -168,9 +168,8 @@ package WsjtRustSettingsRequirements {
              its Cabrillo file and the contest serial begin anew ('CL-063-09', 'CL-010-21',
              'CL-085-03'); selectionEnd is absent from then. The request carries no revision and
              leaves revision as it is ('CL-005-07').
-             Without a request the selection ends when the ContestFile in use lacks the contest: at
-             a UseShippedContests ('CL-005-18'), also while Auto is on, and at the shack's start
-             when the file then in use lacks the contest kept. No contest is selected then, and
+             Without a request the selection ends only at the shack's start, when the ContestFile
+             then in use lacks the contest kept. No contest is selected then, and
              selectionEnd is contestLeftOut. That end is kept as one asked for is; one the settings
              cannot keep at the start holds for the run.
              At the shack's start the settings take up the contest kept, with its moment: this is
@@ -190,10 +189,6 @@ package WsjtRustSettingsRequirements {
                 doc /* A contest selected, ended and selected later: it has the later moment. */
             }
             enum ended;
-            enum leftOut {
-                doc /* A UseShippedContests while a contest only the operator's file holds is
-                       selected. */
-            }
             enum leftOutAtStart {
                 doc /* The kept ContestFile cannot be used at the start, and the shipped one lacks
                        the contest kept. */
@@ -212,7 +207,7 @@ package WsjtRustSettingsRequirements {
         in contestEvent : ContestEvent default ContestEvent::selected {
             ref :> settings.settingsPort.selectContest; ref :> settings.selectedContest;
             ref :> settings.contestSelectedAt; ref :> settings.selectionEnd;
-            ref :> settings.settingsPort.useShippedContests; ref :> settings.unusableSaved;
+            ref :> settings.unusableSaved;
             ref :> settings.shackTimePort.currentTimeMs; ref :> settings.revision; }
         in answer : SelectAnswer default SelectAnswer::taken {
             ref :> settings.autoOnAtStations; ref :> settings.contests;
@@ -370,40 +365,36 @@ package WsjtRustSettingsRequirements {
         enum def AutoKeysKept {
             enum withLeaveForCallingStations;
             enum withoutLeaveForCallingStations {
-                doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
-                       contestKeys and a kept ContestFile whose AutoKeys lack the member
-                       leave_for_calling_stations: each part is used, with leaveForCallingStations
-                       true. */
+                doc /* A kept operating strategy, kept contestKeys and a kept ContestFile whose
+                       AutoKeys lack the member leave_for_calling_stations: each part is used, with
+                       leaveForCallingStations true. */
             }
         }
         in autoKeysKept : AutoKeysKept default AutoKeysKept::withLeaveForCallingStations {
-            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.operatingStrategies;
             ref :> settings.contestKeys; ref :> settings.contests; }
         enum def RankingKeysKept {
             enum withMinimumSnrDb;
             enum withoutMinimumSnrDb {
-                doc /* A kept operating strategy and a StationRecord's selectedStrategy whose
-                       RankingKeys lack the member minimum_snr_db: each part is used, with
-                       minimumSnrDb -15; kept contestKeys and a kept ContestFile without it are
-                       used without a minimum. */
+                doc /* A kept operating strategy whose RankingKeys lack the member
+                       minimum_snr_db: the part is used, with minimumSnrDb -15; kept contestKeys
+                       and a kept ContestFile without it are used without a minimum. */
             }
             enum withoutSkipWorked {
-                doc /* A kept operating strategy and a StationRecord's selectedStrategy whose
-                       RankingKeys lack the member skip_worked: each part is used, with
-                       skipWorked true; kept contestKeys and a kept ContestFile without it are
-                       used without one. */
+                doc /* A kept operating strategy whose RankingKeys lack the member skip_worked:
+                       the part is used, with skipWorked true; kept contestKeys and a kept
+                       ContestFile without it are used without one. */
             }
         }
         in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
-            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.operatingStrategies;
             ref :> settings.contestKeys; ref :> settings.contests; }
         enum def HighlightsKept {
             enum withHighlights;
             enum withoutHighlights {
-                doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
-                       contestKeys and a kept ContestFile that lack the member highlights: each part
-                       is used, with the highlights SettingsFiles gives its kind and all its other
-                       values. */
+                doc /* A kept operating strategy, kept contestKeys and a kept ContestFile that
+                       lack the member highlights: each part is used, with the highlights
+                       SettingsFiles gives its kind and all its other values. */
             }
             enum emptyHighlights {
                 doc /* A kept operating strategy whose member highlights is empty: the part
@@ -411,7 +402,7 @@ package WsjtRustSettingsRequirements {
             }
         }
         in highlightsKept : HighlightsKept default HighlightsKept::withHighlights {
-            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.operatingStrategies;
             ref :> settings.contestKeys; ref :> settings.contests;
             ref :> settings.unusableSaved; }
         assert constraint unusableSmallFileNamesNone {
@@ -507,6 +498,16 @@ package WsjtRustSettingsRequirements {
             enum converted;
             enum notConverted { doc /* its run: keptForm earlier */ }
         }
+        enum def StrategyCopy {
+            doc /* The other members of the selected_strategy of a StationRecord, beside its
+                   name (SettingsFiles). */
+            enum withinRules;
+            enum outsideRules {
+                doc /* One holds a value outside its rule, one a value of another kind, and one is
+                       missing: the file is used, the record has the name, and every other value of
+                       the file is as kept; its run: keptForm earlier. */
+            }
+        }
         in keptForm : KeptForm default KeptForm::present {
             ref :> settings.settingsPort; ref :> settings.unusableSaved; }
         in changeAfter : ChangeAfter default ChangeAfter::'none' {
@@ -514,6 +515,10 @@ package WsjtRustSettingsRequirements {
             ref :> settings.settingsPort.settingsFailed; }
         in conversion : Conversion default Conversion::converted {
             ref :> settings.unusableSaved; }
+        in strategyCopy : StrategyCopy default StrategyCopy::withinRules {
+            ref :> settings.stationRecords; }
+        assert constraint strategyCopyOfAnEarlierFormOnly {
+            strategyCopy == StrategyCopy::withinRules or keptForm == KeptForm::earlier }
         assert constraint copyOfAnEarlierFormOnly {
             (changeAfter != ChangeAfter::copyNotKept and conversion == Conversion::converted)
                 or keptForm == KeptForm::earlier }
@@ -1195,25 +1200,27 @@ package WsjtRustSettingsRequirements {
              (ReplaceContestFile), the settings MUST keep its contests as the shack's ContestFile
              and answer with it, or refuse or fail it and change nothing; when he asks for the
              shipped contests (UseShippedContests), they MUST put the shack back on the
-             ContestFile it ships and answer, or fail and change nothing; the ContestFile kept is
-             kept from one run of the shack to the next ('CL-098-02').
+             ContestFile it ships and answer, or refuse or fail it and change nothing; the
+             ContestFile kept is kept from one run of the shack to the next ('CL-098-02').
+             contestInForce refuses each of the two requests while a contest is selected
+             ('CL-119-09'), whether Auto is on or off; it is the only refusal of a
+             UseShippedContests that its connection carries ('CL-005-07').
              The contests of a ReplaceContestFile are those of his file, in its order. The first
-             that applies refuses it, in this order, and the order counts: contestInForce, while a
-             contest is selected ('CL-119-09'); invalidSettings, with the first value
+             that applies refuses it, in this order, and the order counts: contestInForce;
+             invalidSettings, with the first value
              outside its rule (SettingsRefused::field): a value of a Contest outside the rule of
              its definition, or an id, or a name letter case aside, that a contest before it has.
              Every two neighbouring reasons can both apply, and the first decides.
              A ReplaceContestFile not refused is kept, and only then answered; one that cannot be
              kept fails with storageUnavailable.
-             A UseShippedContests, carried out also while a contest is selected, takes the kept
-             ContestFile away, durably and in one step, and only then is answered; from then on
-             the part contestFile counts as never kept ('CL-005-01'). Where the shipped file lacks
-             the selected contest, the same step keeps that its selection ended ('CL-063-10'). A
+             A UseShippedContests not refused takes the kept ContestFile away, durably and in one
+             step, and only then is answered; from then on the part contestFile counts as never
+             kept ('CL-005-01'). A
              kept ContestFile that could not be used is kept aside under another name instead
              ('CL-005-01'), and nothing is kept in its place. One that cannot be taken away, or
              cannot be kept aside, fails the request with storageUnavailable. While no ContestFile
-             is kept, there is nothing to take away, and the request is taken, but in a run with a
-             missing directory it fails with storageUnavailable ('CL-005-01'). While
+             is kept, there is nothing to take away, and a request not refused is taken, but in a
+             run with a missing directory it fails with storageUnavailable ('CL-005-01'). While
              settingsQuestion is not none, each of the two requests that nothing refuses fails with
              settingsNotCreated ('CL-005-24').
              The later of two requests stands: the ContestFile has no revision. */
