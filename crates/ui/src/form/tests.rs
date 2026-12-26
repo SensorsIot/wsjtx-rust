@@ -357,8 +357,12 @@ fn member<'a>(features: &'a Features, name: &str) -> Option<&'a Json> {
     found.map(|(_, value)| value)
 }
 
-#[test]
-fn a_ranked_list_has_the_decoded_message_only_where_no_other_station_is_named() {
+/// The JSON of the RankedList with these three RankedMessages, of source 2, of a period not hidden.
+fn ranked_list(ranked_messages: [RankedMessage; 3]) -> Features {
+    ranked_list_of(ranked_messages.into(), false)
+}
+
+fn ranked_list_of(ranked_messages: Vec<RankedMessage>, hidden: bool) -> Features {
     let list = RankedList {
         period_decoded: PeriodDecoded {
             period_start_ms: 15_000,
@@ -368,31 +372,69 @@ fn a_ranked_list_has_the_decoded_message_only_where_no_other_station_is_named() 
             transmit_period: false,
             decoded_late: false,
         },
-        ranked_messages: vec![
-            ranked_message(0, Some(field("K1JT"))),
-            ranked_message(1, None),
-            ranked_message(2, Some(unresolved())),
-        ],
+        ranked_messages,
         off_band: false,
         tally: None,
     };
-    let features = SourcedItem {
+    SourcedItem {
         source: Some(2),
+        hidden,
         item: StationItem::RankedList(Box::new(list)),
     }
-    .json();
-    assert_eq!(member(&features, "source"), Some(&json("2")));
-    let Some(Json::Array(messages)) = member(&features, "ranked_messages") else {
+    .json()
+}
+
+/// This member of each RankedMessage of the list, none where it is left out.
+fn in_ranked_messages<'a>(features: &'a Features, name: &str) -> Vec<Option<&'a Json>> {
+    let Some(Json::Array(messages)) = member(features, "ranked_messages") else {
         panic!("{features:?}");
     };
-    let whole: Vec<bool> = messages
+    messages
         .iter()
         .map(|message| match message {
-            Json::Object(members) => member(members, "decoded_message").is_some(),
+            Json::Object(members) => member(members, name),
             other => panic!("{other:?}"),
         })
+        .collect()
+}
+
+#[test]
+fn a_ranked_list_has_the_decoded_message_only_where_no_other_station_is_named() {
+    let features = ranked_list([
+        ranked_message(0, Some(field("K1JT"))),
+        ranked_message(1, None),
+        ranked_message(2, Some(unresolved())),
+    ]);
+    assert_eq!(member(&features, "source"), Some(&json("2")));
+    let whole: Vec<bool> = in_ranked_messages(&features, "decoded_message")
+        .iter()
+        .map(Option::is_some)
         .collect();
     assert_eq!(whole, [false, true, true]);
+}
+
+#[test]
+fn a_ranked_list_has_the_highlight_only_where_no_other_station_is_named_and_one_is_there() {
+    let highlighted = |number, from| RankedMessage {
+        highlight: Some("#12345a".to_owned()),
+        ..ranked_message(number, Some(from))
+    };
+    let features = ranked_list([
+        highlighted(0, field("K1JT")),
+        ranked_message(1, None),
+        highlighted(2, unresolved()),
+    ]);
+    assert_eq!(
+        in_ranked_messages(&features, "highlight"),
+        [None, None, Some(&json(r##""#12345a""##))]
+    );
+}
+
+#[test]
+fn only_the_ranked_list_of_a_hidden_period_has_the_mark() {
+    let of = |hidden| ranked_list_of(Vec::new(), hidden);
+    assert_eq!(member(&of(true), "hidden"), Some(&json("true")));
+    assert_eq!(member(&of(false), "hidden"), None);
 }
 
 #[test]
@@ -400,6 +442,7 @@ fn a_ranked_message_carries_its_decoded_message_whole() {
     let item = StationItem::RankedMessage(Box::new(ranked_message(4, Some(field("K1JT")))));
     let features = SourcedItem {
         source: Some(1),
+        hidden: false,
         item,
     }
     .json();
