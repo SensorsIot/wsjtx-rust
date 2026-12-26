@@ -49,6 +49,8 @@ radio_runs:
     device: IC-7300
     port: machine:radio-port
     baud: 9600
+    # A live run writes below the folder of its ProductChangeRequest in it.
+    live_folder: machine:scratch/live
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
   shack: [docs/sysml/shack/, crates/shack/]
