@@ -45,17 +45,20 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 socket2 = "0.6"
 
 # The end of the PC's session comes only by a window's messages ('CL-005-09'), and only a call of
-# Windows reports whether the default browser opened ('CL-103-01'); std gives neither.
+# Windows reports whether the default browser opened ('CL-103-01') and reaches the windows of Edge
+# ('CL-103-02'); std gives none of them.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_Shutdown",
     "Win32_System_Threading",
+    "Win32_UI_HiDpi",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
@@ -69,14 +72,18 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 # A bind that does not listen, which std does not have, to find a free port.
 socket2 = "0.6"
 
-# The UI's browser of the page tests starts in a Job Object (ui/tests/page/browser.rs).
+# The UI's browser of the page tests starts in a Job Object (ui/tests/page/browser.rs), and so do the
+# tests with the app windows of a real Edge, on a Windows desktop of their own.
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_JobObjects",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
 # What the code (inputs) and the tests read beside the crates this one depends on.

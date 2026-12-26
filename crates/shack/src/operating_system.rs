@@ -41,8 +41,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_ENDSESSION, WM_QUERYENDSESSION, WNDCLASSW, WS_OVERLAPPED,
 };
 
+mod app_windows;
+
+pub use app_windows::OperatingSystemAppWindow;
+pub(crate) use app_windows::PlaceFile;
+
 use crate::limits::link_traffic_log;
-use crate::operator_link::{AppWindowSeam, StartProgramSeam, TrafficLine, TrafficLogSeam};
+use crate::operator_link::{StartProgramSeam, TrafficLine, TrafficLogSeam};
 use crate::shack::{OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, StartErrorSeam};
 
 /// OtherShackSeam by a file every user of the PC reaches, opened so that no other process opens
@@ -459,28 +464,6 @@ impl Default for OperatingSystemPassedTime {
 impl PassedTimeSeam for OperatingSystemPassedTime {
     fn read(&self) -> PassedTimeMs {
         PassedTimeMs(i64::try_from(self.origin.elapsed().as_millis()).unwrap_or(i64::MAX))
-    }
-}
-
-/// AppWindowSeam by the program `msedge` with the argument `--app=<origin>`; where that does not
-/// start, by the default browser.
-pub struct OperatingSystemAppWindow {
-    start_program: Box<dyn StartProgramSeam>,
-}
-
-impl OperatingSystemAppWindow {
-    /// Nothing is opened yet; in the product with OperatingSystemStartProgram.
-    pub fn new(start_program: Box<dyn StartProgramSeam>) -> Self {
-        Self { start_program }
-    }
-}
-
-impl AppWindowSeam for OperatingSystemAppWindow {
-    fn open(&mut self, origin: &str) -> bool {
-        let app_window = [format!("--app={origin}")];
-        let programs = &mut self.start_program;
-        programs.start("msedge", &app_window).is_ok()
-            || programs.open_in_default_browser(origin).is_ok()
     }
 }
 

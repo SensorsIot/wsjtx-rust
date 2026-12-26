@@ -53,8 +53,8 @@ Shack:
   for: "The operator works several bands at once from one PC with one identity and one log;
     what all stations share stands once in the shack, so no station can differ from another on
     it."
-  limits: "One runs on a PC: a second start opens the first one's page and ends, or goes on once
-    that one has gone. A shack owns its life: its stations start with it; it ends at the closing,
+  limits: "One runs on a PC: a second start shows that one's main window and ends, or goes on
+    once it has gone. A shack owns its life: its stations start with it; it ends at the closing,
     radio link closed and all kept; a changed callsign ends it so and restarts it. It and each
     station keep their state at every change and reopen with it, but nothing that would transmit
     by itself. It owns the one emergency halt and refuses through each owner a change that would
@@ -458,12 +458,13 @@ dataDirectory:
     Windows names for the data of that user's programs on this PC."
   for: "Every version of the program finds what the operator has, wherever its own file stands, and
     removing or replacing the program takes nothing of it away."
-  limits: "Windows names the folder; no path is built from a drive or a user name. The shack
+  limits: "No path is built from a drive or a user name. The shack
     creates it at its start and takes over the files an earlier version kept in the program's
     directory, where the running file stands; the program writes nothing there, unless that is
     the dataDirectory or the operator names it. In the dataDirectory stand the small file that
     names the settingsDirectory, the settings and the shack log while none is named, the record
-    of a change of the settings, and the logs. Without it no shack starts."
+    of a change of the settings, the place of the main window, and the logs. Without it no shack
+    starts."
   not: [settingsDirectory, runDirectory]
   source: "ours, as Windows wants it; WSJT-X keeps its files in the same folder of the user"
 
@@ -906,8 +907,31 @@ BrowserPage:
     slow link."
   limits: "It shows what the UIs give and decides nothing; several may be open at once, each with
     its own socket. Closing one, also the last, leaves the shack and its stations running."
-  not: [UI]
+  not: [UI, app window, main window]
   source: "ours: WSJT-X's main window"
+
+app window:
+  group: thing
+  is: "A window of Microsoft Edge without tabs that shows a BrowserPage of the shack's origin, or a
+    StationUI that such a page has detached."
+  for: "The operator has the shack in windows of its own, as he has any other program of the PC, and
+    the shack knows which windows are its own to close."
+  limits: "A page in a tab of a browser, also of Edge, is none, and neither is a window of another
+    origin."
+  not: [BrowserPage]
+  source: "ours"
+
+main window:
+  group: thing
+  is: "The app window with the ShackUI on the desktop of a Windows user of the shack's PC."
+  for: "The operator has one window there from which he works the shack, and never wonders which of
+    two is the right one."
+  limits: "At most one on each desktop, whichever user runs the shack, but for one that does not
+    close at the shack's start or that appears late. No main window is the window of a detached
+    StationUI, a page in a tab of a browser, or a page on another device. Closing it ends nothing."
+  specializes: [app window]
+  not: [BrowserPage]
+  source: "WSJT-X (its main window), which ends the program when it is closed; ours does not"
 
 # --- On the air ---
 

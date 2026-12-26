@@ -130,6 +130,10 @@ package WsjtRustUIRequirements {
                 + "of that StationUI, in place of what stood there, until its next request or "
                 + "until its window opens";
         }
+        @CoderChoice {
+            what = "in the title of a detached StationUI's window ' · wsjt-rust · <origin>' "
+                + "follows the text this rule gives, whether its BrowserPage is connected or not";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1356,7 +1360,8 @@ package WsjtRustUIRequirements {
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
              no number, or empty, says 'Frequency must be a number in MHz'.
              While a typed change has not been given, a close or a reload of the window brings
-             the browser's own question whether to leave the page; none comes otherwise.
+             the browser's own question whether to leave the page, but not from shackClosing true
+             until the ShackUI is given it as false; none comes otherwise.
              The audio drives, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; an audio drive or an output power changed gives it
              SetAudioDrive or SetTxPower. The field of a band's output power offers 1 to 100. While

@@ -2,7 +2,7 @@
 
 use std::ffi::OsString;
 use std::sync::{Arc, Mutex};
-use std::thread::ThreadId;
+use std::thread::{self, JoinHandle, ThreadId};
 
 use wsjt_rust_settings::StationLetter;
 use wsjt_rust_shack::{
@@ -13,7 +13,7 @@ use wsjt_rust_shack::{
 use super::json::Json;
 use super::uis::TestUis;
 use super::web::{self, Answer, Request, Settling, Socket};
-use super::{wait_until, TestClock, TestFolder, T0};
+use super::{wait_for, wait_until, TestClock, TestFolder, T0};
 
 /// The commit of the program under test, as a build has it.
 pub const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -253,6 +253,43 @@ impl TestLink {
     /// The shack has ended.
     pub fn end(&mut self) {
         self.link.take().expect("the link has not ended").end();
+    }
+
+    /// The shack has ended; its link ends on a thread of its own, while the test goes on.
+    pub fn begin_end(&mut self) -> Ending {
+        let link = self.link.take().expect("the link has not ended");
+        Ending {
+            thread: thread::spawn(move || link.end()),
+            clock: self.clock.clone(),
+        }
+    }
+}
+
+/// A link on its way to its end.
+pub struct Ending {
+    thread: JoinHandle<()>,
+    clock: TestClock,
+}
+
+impl Ending {
+    /// Whether the link still waits at the time on the clock: it has looked at this time and then
+    /// once more, so the first look did not end it. False once it has ended.
+    #[track_caller]
+    pub fn waits(&self) -> bool {
+        let thread = self.thread.thread().id();
+        wait_for("a link that waits or has ended", || {
+            if self.thread.is_finished() {
+                return Some(false);
+            }
+            (self.clock.reads_now(thread) >= 2).then_some(true)
+        })
+    }
+
+    /// Waits until the link has ended.
+    #[track_caller]
+    pub fn wait_ended(self) {
+        wait_until("the end of the link", || self.thread.is_finished());
+        self.thread.join().expect("the link ends in order");
     }
 }
 
