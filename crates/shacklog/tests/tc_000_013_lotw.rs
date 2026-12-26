@@ -15,7 +15,6 @@ use std::time::{Duration, Instant};
 
 use support::adif::*;
 use support::folder::TestFolder;
-use support::real::{station_location, TqslSimulator};
 use support::*;
 use wsjt_rust_settings::{LoTWStationLocation, SettingChange};
 use wsjt_rust_shacklog::*;
