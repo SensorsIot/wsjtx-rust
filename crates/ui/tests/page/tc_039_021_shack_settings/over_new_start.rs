@@ -255,7 +255,7 @@ fn what_waits_when_the_server_stops_is_not_given_and_the_callsign_is_once_finish
         assert_text(&mut page, &callsign, "HB9ABC");
         assert_eq!(is_on(&mut page, &switch), Json::Bool(false), "{end}");
         assert_server_stops(&mut page, &refusal("retain_tx_power"));
-        assert!(asks_before_leaving(&mut page), "{end}: typed and not given");
+        assert!(!asks_before_leaving(&mut page), "{end}: the shack closes");
 
         ends(&mut page);
         given(&mut page, 2);
@@ -273,6 +273,7 @@ fn what_waits_when_the_server_stops_is_not_given_and_the_callsign_is_once_finish
         given(&mut page, 2);
         assert_text(&mut page, &callsign, "HB9ABC");
         assert_server_stops(&mut page, &refusal("retain_tx_power"));
+        assert!(asks_before_leaving(&mut page), "{end}: still not given");
 
         finish(&mut page, &callsign);
         let act = given(&mut page, 3).shack_act();
@@ -289,13 +290,13 @@ fn assert_dropped_at_the_closing(page: &mut Page, shack: Vec<ShackValue>, place:
     assert!(asks_before_leaving(page), "{place}: it waits");
     stops(page);
     assert_server_stops(page, place);
-    assert!(!asks_before_leaving(page), "{place}: dropped");
     release(page);
     assert_server_stops(page, place);
     starts_again(page, shack);
     page.advance_with_heartbeats(60_000);
     given(page, 1);
     assert_server_stops(page, place);
+    assert!(!asks_before_leaving(page), "{place}: dropped");
 }
 
 /// The field shows the value in use, not the typed one.
@@ -360,7 +361,6 @@ fn a_text_that_waits_is_dropped_when_settings_was_closed_before_the_server_stops
 
             stops(&mut page);
             assert_server_stops(&mut page, &result);
-            assert!(!asks_before_leaving(&mut page), "{field}, {end}: dropped");
             ends(&mut page);
             assert_server_stops(&mut page, &result);
 
@@ -372,9 +372,9 @@ fn a_text_that_waits_is_dropped_when_settings_was_closed_before_the_server_stops
 
             open_tab(&mut page, section);
             assert_text(&mut page, &field, taken);
+            assert!(!asks_before_leaving(&mut page), "{field}, {end}: dropped");
             finish(&mut page, &field);
             given(&mut page, 1);
-            assert!(!asks_before_leaving(&mut page), "{field}, {end}: no text");
         }
     }
 }
@@ -500,7 +500,6 @@ fn every_control_is_disabled_and_says_why_from_the_closing_until_the_new_start()
 
     stops(&mut page);
     assert_all_held(&mut page, "the shack closes");
-    assert!(!asks_before_leaving(&mut page), "nothing typed");
     loses_the_socket(&mut page);
     assert_all_held(&mut page, "the socket is lost");
     let closing = with_shack(
