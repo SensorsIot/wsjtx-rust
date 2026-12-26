@@ -1755,6 +1755,8 @@ pub struct TestTqsl {
     pub given: Arc<Mutex<Vec<PathBuf>>>,
     /// The signed files written so far, each where the run's `-o` names it.
     pub signed: Arc<Mutex<Vec<PathBuf>>>,
+    /// TQSL can sign no QSO: its signed file holds none, and it ends with exit code 8.
+    pub signs_none: Arc<AtomicBool>,
     /// The program tqslPath names is run by the PC, as the product runs it.
     pub simulator: Arc<AtomicBool>,
     /// The runs of the simulator so far.
@@ -1785,7 +1787,9 @@ impl TqslRun {
         };
         let given = self.arguments.last().expect("the file for TQSL");
         let given = std::fs::read_to_string(given).expect("the file for TQSL");
-        let contacts: String = given.lines().filter_map(signed_contact).collect();
+        let none = self.tqsl.signs_none.load(Ordering::SeqCst);
+        let lines = given.lines().filter(|_| !none);
+        let contacts: String = lines.filter_map(signed_contact).collect();
         let file = std::fs::File::create(&signed).expect("the signed file");
         let mut gzip = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
         gzip.write_all(contacts.as_bytes())
@@ -1828,6 +1832,7 @@ impl TestTqsl {
             ends: Arc::default(),
             given: Arc::default(),
             signed: Arc::default(),
+            signs_none: Arc::default(),
             simulator: Arc::default(),
             runs: Arc::default(),
             record,
@@ -1879,7 +1884,8 @@ impl TqslProcess for TqslRun {
         if self.tqsl.ends.load(Ordering::SeqCst) {
             self.sign();
             self.tqsl.record.push(Happened::TqslEnded);
-            return Some(0);
+            let none = self.tqsl.signs_none.load(Ordering::SeqCst);
+            return Some(if none { 8 } else { 0 });
         }
         None
     }
