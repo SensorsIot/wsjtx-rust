@@ -12,8 +12,9 @@ export const NO_ANSWER = "No answer from the server";
  * @param {(name: string, features: object) => Promise<object>} act
  * @returns {{line: HTMLElement, say(text: string): void, follow(textNow: () => string): void,
  *   showFollowed(): void, endFollowed(): void,
- *   give(name: string, features: object, refused?: (text: string, answer: object) => void):
- *   Promise<object>}} give never rejects; `refused` shows a refusal elsewhere than in the line.
+ *   give(name: string, features: object, refused?: (text: string, answer: object) => void,
+ *   isLater?: boolean): Promise<object>}} give never rejects; `refused` shows a refusal elsewhere than
+ *   in the line; a request given later than the operator made it leaves the line as it is.
  *   After follow the line shows what textNow gives, anew at each showFollowed, until the next
  *   request or say; endFollowed empties it of that and leaves any other text */
 export function buildAsking(document, act) {
@@ -38,8 +39,8 @@ export function buildAsking(document, act) {
     endFollowed() {
       if (followed) say("");
     },
-    async give(name, features, refused = say) {
-      say("");
+    async give(name, features, refused = say, isLater = false) {
+      if (!isLater) say("");
       let answer;
       try {
         answer = await act(name, features);

@@ -6,6 +6,7 @@ import {
   ask,
   button,
   countPresses,
+  dropTypedText,
   hasTyped,
   hasTypedText,
   hear,
@@ -68,7 +69,7 @@ const CHOOSE_RADIO = "Choose the radio";
 
 /** The overlays of the ShackUI that are held while the server stops, and their controls that stay
  * usable ('CL-227-01'). */
-const HELD_OVERLAYS = "[data-overlay=settings], [data-overlay=leave_edited], [data-overlay=factory_reset]";
+const HELD_OVERLAYS = "[data-overlay=settings], [data-overlay=factory_reset]";
 const NEVER_HELD = "[data-act=emergency_halt_request], [data-control=section], [data-control=close], [data-control=cancel]";
 
 /** The entries of a log import that are laid out together, and about how high one of them is. */
@@ -135,6 +136,69 @@ const AUTO_KEYS = Object.freeze([
   { key: "cq_quiet_periods", label: "CQ pause (periods)", kind: "number" },
   { key: "cq_calls", label: "CQ calls without an answer", kind: "number" },
 ]);
+
+/** The values of an operating strategy that are valid only together: a choice, the others, and which
+ * of these each of its values has. They are one group of the editor, and every other value is a group
+ * of its own ('CL-097-12'). */
+const TOGETHER = Object.freeze([
+  { choice: "ranking_keys.region", others: ["ranking_keys.region_continents"], has: { selected: ["ranking_keys.region_continents"] } },
+  {
+    choice: "auto_keys.leave_mode",
+    others: ["auto_keys.leave_calls", "auto_keys.leave_calls_heard", "auto_keys.gone_minutes", "auto_keys.tx_changes"],
+    has: {
+      calls: ["auto_keys.leave_calls", "auto_keys.leave_calls_heard"],
+      until_logged: ["auto_keys.gone_minutes"],
+      contest: ["auto_keys.tx_changes"],
+    },
+  },
+  {
+    choice: "ranking_keys.worked_since.kind",
+    others: ["ranking_keys.worked_since.first_date", "ranking_keys.worked_since.last_date"],
+    has: { from_to: ["ranking_keys.worked_since.first_date", "ranking_keys.worked_since.last_date"] },
+  },
+]);
+
+/** The group of the value of a path, by the path of its choice or by its own. */
+const groupOf = (path) => TOGETHER.find(({ choice, others }) => choice === path || others.includes(path))?.choice ?? path;
+
+/** The paths of the values that a value given to this path takes away. */
+function withoutOf(path, next) {
+  const { others, has } = TOGETHER.find(({ choice }) => choice === path) ?? { others: [], has: {} };
+  return others.filter((other) => !has[next]?.includes(other));
+}
+
+const valueAt = (whole, path) => path.split(".").reduce((inside, name) => inside?.[name], whole);
+
+/** Sets the value of a path, or takes it away at undefined: a list is then empty, since the settings
+ * know no strategy without it, and an object of which nothing is left goes too. */
+function setAt(whole, path, next) {
+  const names = path.split(".");
+  const last = names.pop();
+  const inside = names.reduce((outer, name) => (outer[name] ??= {}), whole);
+  if (next !== undefined) inside[last] = next;
+  else if (Array.isArray(inside[last])) inside[last] = [];
+  else delete inside[last];
+  if (names.length > 1 && Object.keys(inside).length === 0) setAt(whole, names.join("."), undefined);
+}
+
+/** The DXCCEntityList a text is as JSON; null where it has not that form. */
+function entityListOf(text) {
+  let read;
+  try {
+    read = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const isObject = (one) => one !== null && typeof one === "object" && !Array.isArray(one);
+  const areTexts = (all) => Array.isArray(all) && all.every((one) => typeof one === "string");
+  const isEntry = (one) =>
+    isObject(one) &&
+    ["prefix", "dxcc_entity"].includes(one.kind) &&
+    typeof one.value === "string" &&
+    (one.bands === undefined || (isObject(one.bands) && areTexts(one.bands.bands)));
+  const isList = isObject(read) && [read.included, read.excluded].every((all) => Array.isArray(all) && all.every(isEntry));
+  return isList ? read : null;
+}
 
 /** Builds the ShackUI.
  * @param {HTMLElement} place
@@ -729,7 +793,23 @@ export function buildShackUI(place, act, now) {
   /** Whether the server stops, also while a socket lost since has no successor. */
   const isStopping = () => value("shack_closing") === true;
 
-  /** Holds the controls of Settings and of its editor's questions while the server stops, and lets
+  /** The tab last asked for that the socket is not yet asked for; undefined where there is none, null
+   * for none open. */
+  let nextSection;
+  /** Asks the socket for the values of a tab, or closes the one open at null; while a change waits in
+   * the editor of the strategies, their tab stays open there ('CL-227-01'). */
+  function askSection(section) {
+    nextSection = section;
+    releaseSection();
+  }
+  function releaseSection() {
+    if (nextSection === undefined || (nextSection !== "strategies" && editor.isBusy())) return;
+    const section = nextSection;
+    nextSection = undefined;
+    ask(ui, "settings_tab", { section });
+  }
+
+  /** Holds the controls of Settings and of its editor's question while the server stops, and lets
    * them go after it. A text typed stays in its field and is not given. */
   function holdSettings() {
     const reason = isStopping() ? "The server is stopping" : null;
@@ -765,8 +845,6 @@ export function buildShackUI(place, act, now) {
     let asked = null;
     /** Whether a field has refused its text itself since it was left. */
     let isOwnRefused = false;
-    /** The editor of the tab strategies, once that has been opened; it keeps its edit on every tab. */
-    let editor = null;
     /** The fields for a new member, which its Add alone gives. */
     const newMemberFields = [];
     for (const [name, title] of SECTIONS) {
@@ -784,7 +862,7 @@ export function buildShackUI(place, act, now) {
     };
     const proceed = () => {
       if (asked !== null && leaveField()) asked = null;
-      if (asked !== null && waiting === 0) showTab(asked);
+      if (asked !== null && waiting === 0 && !editor.isBusy()) showTab(asked);
       for (const [name, control] of buttons) {
         setMark(control, "aria-selected", name === shownTab.name ? "true" : "false");
         setMark(control, "data-waiting", name === asked);
@@ -802,7 +880,7 @@ export function buildShackUI(place, act, now) {
       if (!built.has(name)) built.set(name, buildTab(name));
       shownTab = built.get(name);
       place.replaceChildren(shownTab.element);
-      ask(ui, "settings_tab", { section: name });
+      askSection(name);
       shownTab.opened();
       handle.element.firstChild.scrollTop = 0;
       showValues();
@@ -814,13 +892,14 @@ export function buildShackUI(place, act, now) {
       holdSettings();
     }
 
-    /** What stands in a tab. Kept until Settings closes, so that what is typed for a new member, an
-     * edit in the editor and a text kept over a stop of the server stay. */
+    /** What stands in a tab. Kept until Settings closes, so that what is typed for a new member and a
+     * text kept over a stop of the server stay. */
     function buildTab(tabName) {
       const fields = [];
       const element = el("section", { "data-section": tabName, role: "tabpanel" });
       const tab = { name: tabName, element, opened() {} };
-      tab.refusals = buildRefusals(asking.say, presses, element, () => handle.isOpen() && shownTab === tab);
+      const isTabShown = () => handle.isOpen() && shownTab === tab;
+      tab.refusals = tabName === "strategies" ? editor.refusals : buildRefusals(asking.say, presses, element, isTabShown);
       tab.show = () => {
         for (const show of fields) show();
       };
@@ -975,9 +1054,9 @@ export function buildShackUI(place, act, now) {
           setting("reception_reports_sent", "Enable PSK Reporter Spotting", "check"),
         ],
         strategies: () => {
-          editor = buildEditor(change);
-          fields.push(() => editor.show(isStale("operating_strategies", "contests")));
-          return [el("p", { text: "The operating strategies and the contests' keys; saving one selects nothing." }), editor.element];
+          editor.openedAnew();
+          fields.push(editor.show);
+          return [el("p", { text: "The operating strategies and the contests' keys; a change of one selects nothing." }), editor.element];
         },
         display: () => [
           setting("display_settings.theme", "Theme", "select", { choices: () => ["dark", "day", "night"].map((one) => ({ value: one, text: one })) }),
@@ -1558,19 +1637,22 @@ export function buildShackUI(place, act, now) {
     const closing = () => {
       asked = null;
       shownTab.refusals.leave();
-      ask(ui, "settings_tab", { section: null });
+      editor.left();
+      askSection(null);
     };
     const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [lineText, nav, place]);
     // A text kept over a stop of the server may stand in a tab that is not shown.
-    handle.element.wsjtRustIsEdited = () => editor?.isEdited() === true || [...built.values()].some((tab) => hasTypedText(tab.element));
+    handle.element.wsjtRustIsEdited = () => [...built.values()].some((tab) => hasTypedText(tab.element));
     handle.element.wsjtRustDrop = () => {
-      for (const { element } of built.values()) {
-        for (const input of element.querySelectorAll("input")) input.wsjtRustDrop?.();
-      }
+      for (const { element } of built.values()) dropTypedText(element);
       for (const field of newMemberFields) field.value = "";
-      editor?.drop();
     };
     handle.open = open;
+    handle.shows = (name) => handle.isOpen() && shownTab?.name === name;
+    /** A field of the editor has refused its text itself. */
+    handle.refusedOwn = () => {
+      isOwnRefused = true;
+    };
     handle.show = showValues;
     /** The refusals of a tab; undefined where it has not been opened since Settings opened. */
     handle.refusalsOf = (name) => built.get(name)?.refusals;
@@ -1588,415 +1670,647 @@ export function buildShackUI(place, act, now) {
   }
 
   // --- The editor of the operating strategies ('CL-097-12'), in Settings' tab strategies ---------
-  /** Builds the editor.
-   * @param {(name: string, features: object, path: string) => Promise<object>} change gives a request
-   *   whose refusal shows at the field it names, else at `path` */
-  function buildEditor(change) {
+  /** Builds the editor. It is there from the start, not only while Settings shows it: what waits in it
+   * is given also after Settings has closed. */
+  function buildEditor() {
+    const LIST = "operating_strategies";
+    const KINDS = Object.freeze({
+      strategy: { values: "operating_strategies", revision: "strategies_revision", collection: "operating_strategies", keyOf: (one) => one.name },
+      contest: { values: "contests", revision: "revision", collection: "contest_keys", keyOf: (one) => one.id },
+    });
     const list = el("div", { class: "strategy-list", role: "list" });
     const form = el("div", { class: "strategy-form" });
-    const reason = el("div", { class: "refusal", "data-refusal": "operating_strategies" });
-    /** What the form edits: { kind: "strategy"|"contest"|"copy", key, draft }. */
-    let editing = null;
-    let isEdited = false;
-    /** The question whether to leave an edit, once it has been asked. */
-    let leaving = null;
-    /** What the form was drawn of. */
-    let drawn = "";
-    const REASON = "operating_strategies";
+    const listReason = el("div", { class: "refusal", "data-refusal": LIST });
+    const element = el("div", { class: "editor-place" }, listReason, el("div", { class: "editor" }, list, form));
+
+    const isBuiltIn = (name) => BUILT_INS.includes(name);
+    const firstEntry = () => ({ kind: "strategy", key: "Default" });
+    /** The entry shown, { kind, key, last }: a rename taken gives it its new key, and `last` is what
+     * the settings gave of it last. */
+    let entry = firstEntry();
+
+    /** What waits to be given, in order: { act: "change"|"copy"|"delete"|"reset", entry, press, order }.
+     * A change has beside these its path, its group, the `next` value, undefined for none, the text it
+     * was typed as, the paths of the values it takes away, and its state: waiting, given, taken or
+     * refused, which a failure is too. */
+    const steps = [];
+    let stepsMade = 0;
+    /** The step whose answer is awaited. */
+    let given = null;
+    /** The request taken whose values the settings have not given yet. */
+    let awaited = null;
+    /** What stands at the controls of the entry shown beside the settings' values, by path in the order
+     * it was made: the changes, and the texts a field refused itself. */
+    const edits = new Map();
+    const faults = new Map();
+    /** The one reason of each group: { text, at, path, order } with the place it shows at. */
+    const reasons = new Map();
+    let listText = "";
+    /** The refusal that came last, and the press it is of. */
+    let lastRefused = null;
+    /** The reason the result line shows while Settings does not show the editor. */
+    let said = null;
+    /** The entry or the copy asked for last, { isCopy, isThere, open }, while a change waits. */
+    let wanted = null;
 
     const isKnown = () => value("operating_strategies") !== undefined && value("contests") !== undefined;
-    const strategies = () => value("operating_strategies") ?? [];
-    const contests = () => value("contests") ?? [];
-    const isBuiltIn = (name) => BUILT_INS.includes(name);
+    const isStale = () => link.isStale || ["operating_strategies", "contests"].some((name) => shown?.stale.has(name));
+    const isFresh = () => isKnown() && !isStale();
+    const isBusy = () => given !== null || steps.length > 0;
+    const isShown = () => drawer?.shows("strategies") === true;
 
-    function choose(next) {
-      if (isEdited) {
-        leaving = openQuestion(ui, {
-          name: "leave_edited",
-          text: "Leave this without saving? Your changes to it are lost.",
-          halt: haltButton(document, give),
-          answers: [
-            { control: "yes", label: "Leave", help: "Drops the changes.", press: () => {
-              isEdited = false;
-              choose(next);
-            } },
-            { control: "cancel", label: "Cancel", help: "Keeps editing." },
-          ],
-        });
+    const inSettings = ({ kind, key }) => (value(KINDS[kind].values) ?? []).find((one) => KINDS[kind].keyOf(one) === key);
+    /** An entry as the settings hold it. One that was renamed is not among their values until those
+     * after the answer have come: it is then as it was last. */
+    function currentOf(one) {
+      const found = inSettings(one);
+      if (found) one.last = found;
+      const isAwaited = isKnown() && (isBusy() || awaited !== null || !isFresh());
+      return found ?? (isAwaited ? one.last : undefined);
+    }
+    /** An entry with these changes; null where it is not there. */
+    function draftOf(one, changes) {
+      const current = currentOf(one);
+      if (!current) return null;
+      const draft = structuredClone(current);
+      for (const { path, next, without } of changes) {
+        for (const taken of without) setAt(draft, taken, undefined);
+        setAt(draft, path, next);
+      }
+      return draft;
+    }
+
+    // --- What is given, one after the other ---
+    /** Whether the values after the last request taken are there. */
+    function hasCome() {
+      if (!isFresh()) return false;
+      const { kind, revision, values, isLost } = awaited;
+      return isLost || (revision === undefined ? value(kind.values) !== values : value(kind.revision) !== revision);
+    }
+
+    /** Goes on with what can go on now. */
+    function goOn() {
+      if (awaited !== null && hasCome()) {
+        awaited = null;
+        for (const [path, { state }] of edits) if (state === "taken") edits.delete(path);
+      }
+      followRename();
+      if (isStopping()) giveUp();
+      if (given === null && awaited === null && isFresh() && steps.length > 0) giveStep(steps.shift());
+      if (!isBusy() && wanted?.isThere()) {
+        const { open } = wanted;
+        wanted = null;
+        open();
+      }
+      if (isBusy()) return;
+      if (!isShown()) dropRefused();
+      releaseSection();
+    }
+
+    function enqueue(step) {
+      asking.say("");
+      said = null;
+      steps.push(step);
+      goOn();
+      show();
+    }
+    const stepOf = (act, of = entry) => ({ act, entry: of, press: presses(), order: (stepsMade += 1) });
+
+    async function giveStep(step) {
+      given = step;
+      const kind = KINDS[step.entry.kind];
+      const features = { collection: kind.collection, ...revisionOf(kind.revision) };
+      const sent = { kind, revision: value(kind.revision), values: value(kind.values) };
+      let name = "delete_entry";
+      let carried = [];
+      if (step.act === "change") {
+        name = "update_entry";
+        carried = [...edits.values()].filter((one) => one.state === "refused" && one.group === step.group);
+        step.state = "given";
+        const whole = draftOf(step.entry, [...carried, step]);
+        features.key = step.entry.key;
+        if (step.entry.kind === "strategy") features.operating_strategy = whole;
+        else {
+          const { ranking_keys, auto_keys, highlights, operator_alert_sound } = whole;
+          features.contest_keys = { ranking_keys, auto_keys, highlights, ...(operator_alert_sound ? { operator_alert_sound } : {}) };
+        }
+      } else if (step.act === "copy") {
+        name = "create_entry";
+        features.operating_strategy = { ...structuredClone(currentOf(step.entry)), name: `${step.entry.key} copy` };
+      } else {
+        features.key = step.entry.key;
+        if (step.act === "reset" && step.entry === entry) dropRefused();
+      }
+      let refusal = null;
+      const answer = await give(name, features, (text, { field, code }) => {
+        refusal = { text, field, isUnanswered: code === "noAnswer" };
+      }, true);
+      given = null;
+      if (answer.taken) {
+        awaited = { ...sent, isLost: link.isStale };
+        take(step, carried, features.operating_strategy?.name);
+      } else refuse(step, refusal);
+      goOn();
+      drawer?.answered(answer.taken);
+      showAll();
+    }
+
+    function take(step, carried, name) {
+      if (step.act === "copy") {
+        const copy = { kind: "strategy", key: name };
+        wanted ??= { isCopy: false, isThere: () => inSettings(copy) !== undefined, open: () => openEntry(copy) };
+      }
+      if (step.act === "delete") {
+        // What was changed after the Delete goes with the strategy.
+        steps.splice(0, steps.length, ...steps.filter((one) => one.entry !== step.entry));
+        if (entry === step.entry) openEntry(firstEntry());
+      }
+      if (step.act !== "change") return;
+      for (const one of [...carried, step]) one.state = "taken";
+      if (reasons.get(step.group)?.order <= step.order) reasons.delete(step.group);
+      if (said?.group === step.group) {
+        if (asking.line.textContent === said.text) asking.say("");
+        said = null;
+      }
+      if (step.path === "name") {
+        step.entry.last = { ...step.entry.last, name };
+        step.entry.key = name;
+      }
+    }
+
+    function refuse(step, { text, field, isUnanswered }) {
+      wanted = null;
+      lastRefused = { press: step.press, text };
+      if (step.act !== "change") {
+        refuseAtList(text);
         return;
       }
-      editing = next;
-      setText(reason, "");
-      drawForm();
+      step.state = "refused";
+      step.isUnanswered = isUnanswered;
+      if (step.isDropped) asking.say(text);
+      followRename();
+      // Changed again, or taken away by a choice, meanwhile: the reason is of a value that is gone.
+      if (edits.get(step.path) !== step) return;
+      if (isFresh() && !inSettings(step.entry)) {
+        edits.delete(step.path);
+        refuseAtList(text);
+        return;
+      }
+      if (!(reasons.get(step.group)?.order > step.order)) {
+        reasons.set(step.group, { text, at: placeOf(field, step.path), path: step.path, order: step.order });
+      }
+      if (isShown()) return;
+      said = { group: step.group, text };
+      asking.say(text);
+    }
+    function refuseAtList(text) {
+      if (isShown()) listText = text;
+      else asking.say(text);
+    }
+
+    /** What still waits when the server stops is never given ('CL-097-12'). */
+    function giveUp() {
+      const isCopyWanted = wanted?.isCopy === true;
+      if (steps.length === 0 && !isCopyWanted) return;
+      for (const step of steps.splice(0)) refuse(step, { text: NO_ANSWER, isUnanswered: false });
+      if (isCopyWanted) {
+        wanted = null;
+        refuseAtList(NO_ANSWER);
+      }
+      drawer?.answered(false);
+    }
+
+    /** Goes on under the new name where a rename left without an answer was taken all the same. */
+    function followRename() {
+      const rename = edits.get("name");
+      if (!rename?.isUnanswered || !isFresh() || inSettings(entry) || !inSettings({ ...entry, key: rename.next })) return;
+      entry.key = rename.next;
+      edits.delete("name");
+      reasons.delete("name");
+    }
+
+    // --- What the operator does ---
+    /** The operator has changed the value of a path; `text` is what it was typed as. */
+    function change(path, next, text) {
+      const step = { ...stepOf("change"), path, group: groupOf(path), next, text, without: withoutOf(path, next), state: "waiting" };
+      for (const gone of [path, ...step.without]) {
+        edits.delete(gone);
+        faults.delete(gone);
+      }
+      for (const [group, { at }] of reasons) if (step.without.includes(at)) reasons.delete(group);
+      edits.set(path, step);
+      enqueue(step);
+    }
+
+    /** A field refuses its text itself. */
+    function refuseOwn(path, text, reason) {
+      wanted = null;
+      lastRefused = { press: presses(), text: reason };
+      drawer?.refusedOwn();
+      if (!isShown()) {
+        asking.say(reason);
+        return;
+      }
+      edits.delete(path);
+      if (reasons.get(groupOf(path))?.path === path) reasons.delete(groupOf(path));
+      faults.set(path, { text, reason });
+      show();
+    }
+
+    /** Leaves the field the operator is in, and opens what he asks for once no change waits; not after
+     * a refusal that this very press brought. */
+    function want(next) {
+      const active = document.activeElement;
+      if (form.contains(active)) active.blur();
+      if (lastRefused?.press === presses()) return;
+      wanted = next;
+      goOn();
+      show();
+    }
+    function choose(kind, key) {
+      if (entry.kind === kind && entry.key === key) wanted = null;
+      else want({ isCopy: false, isThere: () => true, open: () => openEntry({ kind, key }) });
+    }
+
+    function openEntry(next) {
+      entry = next;
+      edits.clear();
+      dropRefused();
+      show();
+    }
+
+    /** The values that stand refused go, and with them every reason. */
+    function dropRefused() {
+      for (const [path, { state }] of edits) if (state === "refused") edits.delete(path);
+      faults.clear();
+      reasons.clear();
+      listText = "";
+    }
+
+    // --- What shows ---
+    /** The entry the form is built for, with the changes at its controls; null without a form. */
+    let drawn = null;
+    let drawnEntry = null;
+    let shows = [];
+    /** The places of the reasons, by path. */
+    const places = new Map();
+
+    /** The place of the field a refusal names, or of the nearest value it stands in; that of the
+     * control the change was made in where the form shows neither. */
+    function placeOf(field, path) {
+      const parts = (field ?? "").split(/(?=[.[])/);
+      for (let count = parts.length; count > 0; count -= 1) {
+        const at = parts.slice(0, count).join("");
+        if (places.has(at)) return at;
+      }
+      return path;
+    }
+    function placeAt(path) {
+      const place = el("div", { class: "refusal", "data-refusal": path });
+      places.set(path, place);
+      return place;
+    }
+
+    function show() {
+      setMark(list, "data-stale", isStale());
       showList();
+      drawn = draftOf(entry, edits.values());
+      if (drawn === null) {
+        drawnEntry = null;
+        shows = [];
+        places.clear();
+        form.replaceChildren();
+        if (isKnown()) form.append(el("p", { text: "Choose an operating strategy or a contest." }));
+      } else if (drawnEntry !== entry) buildForm();
+      for (const showOne of shows) showOne();
+      setText(listReason, listText);
+      for (const [path, place] of places) {
+        const ofGroups = [...reasons.values()].filter(({ at }) => at === path).map(({ text }) => text);
+        const texts = new Set([faults.get(path)?.reason, ...ofGroups]);
+        setText(place, [...texts].filter(Boolean).join(" · "));
+      }
     }
 
     function showList() {
       const entries = [
-        ...strategies().map((one) => ({ kind: "strategy", key: one.name, text: one.name, note: isBuiltIn(one.name) ? "built-in" : "" })),
-        ...contests().map((one) => ({ kind: "contest", key: one.id, text: one.name, note: "contest" })),
+        ...(value("operating_strategies") ?? []).map((one) => ({ kind: "strategy", key: one.name, text: one.name, note: isBuiltIn(one.name) ? "built-in" : "" })),
+        ...(value("contests") ?? []).map((one) => ({ kind: "contest", key: one.id, text: one.name, note: "contest" })),
       ];
       // Default first, then the built-ins, then the operator's own, then the contests.
+      const order = ({ kind, key }) => {
+        if (kind === "contest") return 3;
+        if (key === "Default") return 0;
+        return isBuiltIn(key) ? 1 : 2;
+      };
       entries.sort((one, other) => order(one) - order(other));
-      function order(entry) {
-        if (entry.kind === "contest") return 3;
-        if (entry.key === "Default") return 0;
-        return isBuiltIn(entry.key) ? 1 : 2;
-      }
       const unknown = { key: "-", content: "", build: () => el("p", { text: `Operating strategies ${NOT_KNOWN}` }) };
       const rows = isKnown() ? [] : [unknown];
       setRows(
         list,
-        rows.concat(entries.map((entry) => ({
-          key: `${entry.kind}/${entry.key}`,
-          content: [entry, editing?.kind === entry.kind && editing?.key === entry.key],
-          build: () => {
-            const pick = button(document, "", `Edits ${entry.text}.`, { role: "listitem", "data-entry": entry.key, "data-kind": entry.kind }, () =>
-              choose({ kind: entry.kind, key: entry.key, draft: null }),
-            );
-            pick.append(el("span", { text: entry.text }));
-            if (editing?.kind === entry.kind && editing?.key === entry.key) pick.setAttribute("aria-current", "true");
-            if (entry.note) pick.append(el("span", { class: "note", text: ` · ${entry.note}` }));
-            return pick;
-          },
-        }))),
+        rows.concat(entries.map(({ kind, key, text, note }) => {
+          const isCurrent = entry.kind === kind && entry.key === key;
+          return {
+            key: `${kind}/${key}`,
+            content: [text, note, isCurrent],
+            build: () => {
+              const pick = button(document, "", `Edits ${text}.`, { role: "listitem", "data-entry": key, "data-kind": kind }, () => choose(kind, key));
+              pick.append(el("span", { text }));
+              if (isCurrent) pick.setAttribute("aria-current", "true");
+              if (note) pick.append(el("span", { class: "note", text: ` · ${note}` }));
+              return pick;
+            },
+          };
+        })),
       );
     }
 
-    function currentOf(target) {
-      if (!target) return null;
-      if (target.draft) return target.draft;
-      if (target.kind === "contest") {
-        const contest = contests().find((one) => one.id === target.key);
-        return contest && { name: contest.name, ranking_keys: contest.ranking_keys, auto_keys: contest.auto_keys, operator_alert_sound: contest.operator_alert_sound, highlights: contest.highlights };
-      }
-      return strategies().find((one) => one.name === target.key) ?? null;
+    /** A field of text of one value: `format` gives the text of the value, and `read` the value of a
+     * text, { next }, or why it is none, { fault }. What was typed stays while its change or its
+     * refusal stands. */
+    function textField(field, path, format, read) {
+      const own = () => faults.get(path)?.text ?? edits.get(path)?.text ?? format(valueAt(drawn, path));
+      shows.push(
+        keepField(field, own, (text) => {
+          const { next, fault } = read(text);
+          if (fault !== undefined) refuseOwn(path, text, fault);
+          else change(path, next, text);
+          return fault === undefined;
+        }),
+      );
+      return field;
     }
 
-    const signature = () => JSON.stringify([editing, currentOf(editing) ?? null, isKnown()]);
-    function drawForm() {
-      drawn = signature();
-      form.replaceChildren();
-      const current = currentOf(editing);
-      if (!current) {
-        if (isKnown()) form.append(el("p", { text: "Choose an operating strategy or a contest." }));
-        return;
-      }
-      const draft = structuredClone(current);
-      const isContest = editing.kind === "contest";
-      const builtIn = editing.kind === "strategy" && isBuiltIn(editing.key);
-      const mark = () => {
-        isEdited = true;
-      };
+    function buildForm() {
+      const mine = entry;
+      drawnEntry = mine;
+      shows = [];
+      places.clear();
+      const isContest = mine.kind === "contest";
+      const isShipped = isContest || isBuiltIn(mine.key);
       const name = el("input", { type: "text", size: "24", "data-setting": "name", "aria-label": "Name" });
-      name.value = draft.name;
-      if (isContest || builtIn) setDisabled(name, isContest ? "A contest's name is not edited." : "A built-in's name is not edited.");
-      name.addEventListener("input", () => {
-        draft.name = name.value.trim();
-        mark();
-      });
-      form.append(el("label", { class: "field" }, "Name ", name), el("div", { class: "refusal", "data-refusal": "name" }));
-      const keyRows = (keys, object, path) => {
-        for (const spec of keys) {
-          if (isContest && path === "ranking_keys" && !spec.contest) continue;
-          form.append(keyControl(spec, object, `${path}.${spec.key}`, mark));
-        }
-      };
-      form.append(el("h4", { text: "Ranking" }));
-      keyRows(RANKING_KEYS, draft.ranking_keys, "ranking_keys");
-      form.append(el("h4", { text: "Auto" }));
-      keyRows(AUTO_KEYS, draft.auto_keys, "auto_keys");
+      textField(name, "name", (text) => text ?? "",(text) => ({ next: text }));
+      if (isShipped) setDisabled(name, isContest ? "A contest's name is not edited." : "A built-in's name is not edited.");
+      const keyRows = (keys, group) => keys.map((spec) => keyControl(spec, `${group}.${spec.key}`));
+
       const sound = el("select", { "data-setting": "operator_alert_sound", "aria-label": "OperatorAlert" });
-      showChoice(sound, [{ value: "", text: "Off" }, ...SOUNDS.map((one) => ({ value: one, text: one.replaceAll("_", " ") }))], draft.operator_alert_sound ?? "");
       setHelp(sound, "The sound of this strategy's OperatorAlerts; Off: they are listed and not heard.");
+      const sounds = [{ value: "", text: "Off" }, ...SOUNDS.map((one) => ({ value: one, text: one.replaceAll("_", " ") }))];
+      shows.push(() => showChoice(sound, sounds, drawn.operator_alert_sound ?? ""));
       sound.addEventListener("change", () => {
-        if (sound.value === "") delete draft.operator_alert_sound;
-        else {
-          draft.operator_alert_sound = sound.value;
-          ask(ui, "play_sound", { name: sound.value });
-        }
-        mark();
+        if (sound.value !== "") ask(ui, "play_sound", { name: sound.value });
+        change("operator_alert_sound", sound.value === "" ? undefined : sound.value);
       });
-      form.append(el("label", { class: "field" }, "OperatorAlert ", sound));
-      form.append(
-        el("h4", { text: "Highlights" }),
-        el("p", { class: "note", text: "A message has the colour of the first line that is on and applies to it." }),
-        highlightLines(draft.highlights, mark),
-        el("div", { class: "refusal", "data-refusal": "highlights" }),
-      );
 
       const actions = el("div", { class: "row" });
-      const saveButton = button(document, "Save", "Saves this; it selects nothing.", { "data-control": "save" }, async () => {
-        // A text without the form its key needs is refused here, and nothing is given.
-        const faulty = [...form.querySelectorAll("[data-setting]")].filter((control) => control.wsjtRustFault);
-        for (const control of faulty) control.wsjtRustFault();
-        if (faulty.length > 0) return;
-        let answer;
-        if (isContest) {
-          const keys = { ranking_keys: draft.ranking_keys, auto_keys: draft.auto_keys, highlights: draft.highlights };
-          if (draft.operator_alert_sound) keys.operator_alert_sound = draft.operator_alert_sound;
-          answer = await change("update_entry", { collection: "contest_keys", ...revisionOf("revision"), key: editing.key, contest_keys: keys }, REASON);
-        } else if (editing.kind === "copy") {
-          answer = await change("create_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), operating_strategy: draft }, REASON);
-        } else {
-          answer = await change("update_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), key: editing.key, operating_strategy: draft }, REASON);
-        }
-        if (!answer.taken) return;
-        isEdited = false;
-        editing = { kind: isContest ? "contest" : "strategy", key: isContest ? editing.key : draft.name, draft: null };
-        drawForm();
-        showList();
-      });
-      actions.append(saveButton);
-      if (!isContest && editing.kind !== "copy") {
-        actions.append(
-          button(document, "Copy", `Makes a new operating strategy as a copy of ${draft.name}.`, { "data-control": "copy" }, () =>
-            choose({ kind: "copy", key: `${current.name} copy`, draft: { ...structuredClone(current), name: `${current.name} copy` } }),
-          ),
+      if (!isContest) {
+        const copy = button(document, "Copy", "", { "data-control": "copy" }, () =>
+          want({ isCopy: true, isThere: () => true, open: () => enqueue(stepOf("copy")) }),
         );
+        shows.push(() => setHelp(copy, `Makes a new operating strategy as a copy of ${mine.key}.`));
+        actions.append(copy);
       }
-      if (!isContest && !builtIn && editing.kind !== "copy") {
+      if (!isShipped) {
+        const remove = button(document, "Delete", "", { "data-control": "delete", "data-act": "delete_entry" }, () => enqueue(stepOf("delete", mine)));
+        shows.push(() => setHelp(remove, `Deletes ${mine.key}.`));
+        actions.append(remove);
+      } else {
+        const title = drawn.name;
         actions.append(
-          button(document, "Delete", `Deletes ${draft.name}.`, { "data-control": "delete", "data-act": "delete_entry" }, async () => {
-            const answer = await change("delete_entry", { collection: "operating_strategies", ...revisionOf("strategies_revision"), key: editing.key }, REASON);
-            if (answer.taken) {
-              isEdited = false;
-              choose({ kind: "strategy", key: "Default", draft: null });
-            }
-          }),
-        );
-      }
-      if (isContest || builtIn) {
-        const target = editing;
-        actions.append(
-          button(document, "Factory reset", `Sets ${draft.name} back to the values it ships with.`, { "data-control": "factory_reset" }, () =>
+          button(document, "Factory reset", `Sets ${title} back to the values it ships with.`, { "data-control": "factory_reset" }, () =>
             openQuestion(ui, {
               name: "factory_reset",
-              text: `Set ${draft.name} back to the values it ships with? Your changes to it are lost.`,
+              text: `Set ${title} back to the values it ships with? Your changes to it are lost.`,
               halt: haltButton(document, give),
               answers: [
-                {
-                  control: "factory_reset",
-                  label: "Factory reset",
-                  help: "Sets it back.",
-                  press: async () => {
-                    const collection = target.kind === "contest" ? "contest_keys" : "operating_strategies";
-                    const revision = revisionOf(target.kind === "contest" ? "revision" : "strategies_revision");
-                    const answer = await change("delete_entry", { collection, ...revision, key: target.key }, REASON);
-                    if (answer.taken) {
-                      isEdited = false;
-                      drawForm();
-                    }
-                  },
-                },
+                { control: "factory_reset", label: "Factory reset", help: "Sets it back.", press: () => enqueue(stepOf("reset", mine)) },
                 { control: "cancel", label: "Cancel", help: "Keeps it as it is." },
               ],
             }),
           ),
         );
       }
-      form.append(actions);
+
+      form.replaceChildren(
+        el("label", { class: "field" }, "Name ", name),
+        placeAt("name"),
+        el("h4", { text: "Ranking" }),
+        ...keyRows(RANKING_KEYS.filter((spec) => !isContest || spec.contest), "ranking_keys"),
+        el("h4", { text: "Auto" }),
+        ...keyRows(AUTO_KEYS, "auto_keys"),
+        el("label", { class: "field" }, "OperatorAlert ", sound),
+        placeAt("operator_alert_sound"),
+        el("h4", { text: "Highlights" }),
+        el("p", { class: "note", text: "A message has the colour of the first line that is on and applies to it." }),
+        highlightLines(),
+        placeAt("highlights"),
+        actions,
+      );
       // An answer can draw it while the server stops.
       holdSettings();
     }
 
-    const element = el("div", { class: "editor-place" }, reason, el("div", { class: "editor" }, list, form));
-    choose({ kind: "strategy", key: "Default", draft: null });
+    /** The lines of the highlights, one for each entry in the order of the list. Each change gives the
+     * whole list. */
+    function highlightLines() {
+      const lines = el("div", { role: "list", "aria-label": "Highlights", "data-setting": "highlights" });
+      const setLine = (key, changed) => change("highlights", drawn.highlights.map((one) => (one.highlight_class === key ? { ...one, ...changed } : one)));
+      const line = (key) => {
+        let at = 0;
+        const text = words("highlight_class", key);
+        const name = el("span", { class: "highlight-name", text });
+        const on = el("input", { type: "checkbox", "data-control": "highlight_on", "aria-label": `${text} on` });
+        setHelp(on, "Whether a message of this kind gets the colour.");
+        on.addEventListener("change", () => setLine(key, { on: on.checked }));
+        const background = el("input", { type: "color", "data-control": "highlight_background", "aria-label": `${text} colour` });
+        setHelp(background, "The colour of the row; its text is black or white, whichever reads better.");
+        /** Whether a colour is being chosen: the line shows it, and only the one chosen in the end is
+         * given. */
+        let isChoosing = false;
+        background.addEventListener("input", () => {
+          isChoosing = true;
+          setHighlight(name, background.value.toLowerCase());
+        });
+        background.addEventListener("change", () => {
+          isChoosing = false;
+          setLine(key, { background: background.value.toLowerCase() });
+        });
+        background.addEventListener("blur", () => {
+          // The window alone loses the focus where the control keeps it.
+          if (!isChoosing || document.activeElement === background) return;
+          isChoosing = false;
+          show();
+        });
+        const move = (by, control) => {
+          const next = [...drawn.highlights];
+          next.splice(at + by, 0, ...next.splice(at, 1));
+          change("highlights", next);
+          // The focus goes with the line, to its other button where it has come to an end of the list.
+          (control.disabled ? [up, down].find((one) => !one.disabled) : control)?.focus();
+        };
+        const up = button(document, "↑", "Moves this one place up.", { "data-control": "highlight_up", "aria-label": `${text} up` }, () => move(-1, up));
+        const down = button(document, "↓", "Moves this one place down.", { "data-control": "highlight_down", "aria-label": `${text} down` }, () => move(1, down));
+        return {
+          element: el("div", { class: "highlight-line", role: "listitem", "data-highlight-class": key }, on, name, background, up, down),
+          show(one, place) {
+            at = place;
+            on.checked = one.on;
+            if (!isChoosing) {
+              setHighlight(name, one.background);
+              if (background.value !== one.background) background.value = one.background;
+            }
+            setDisabled(up, at === 0 ? "This is the first." : null);
+            setDisabled(down, at === drawn.highlights.length - 1 ? "This is the last." : null);
+          },
+        };
+      };
+      shows.push(() => keepRows(lines, drawn.highlights, (one) => one.highlight_class, line));
+      return lines;
+    }
+
+    /** The control of one key of an operating strategy or a contest. */
+    function keyControl(spec, path) {
+      const given = () => valueAt(drawn, path);
+      const wordsOf = (text) => text.split(/[\s,]+/).filter(Boolean);
+      const line = (size) => el("input", { type: "text", size });
+      const under = [placeAt(path)];
+      let control;
+      switch (spec.kind) {
+        case "check":
+        case "check?":
+          control = el("input", { type: "checkbox" });
+          shows.push(() => {
+            control.checked = given() === true;
+          });
+          control.addEventListener("change", () => change(path, control.checked));
+          break;
+        case "number":
+        case "number?":
+          control = el("input", { type: "text", inputmode: "numeric", size: "6" });
+          textField(control, path, (number) => String(number ?? ""), (text) => {
+            if (text === "" && spec.kind === "number?") return { next: undefined };
+            const number = text === "" ? NaN : Number(text);
+            return Number.isFinite(number) ? { next: number } : { fault: `${spec.label} must be a number` };
+          });
+          break;
+        case "one":
+        case "one?": {
+          control = el("select");
+          const options = spec.choices.map((one) => ({ value: one, text: one.replaceAll("_", " ") }));
+          if (spec.kind === "one?") options.unshift({ value: "", text: "none" });
+          shows.push(() => showChoice(control, options, given() ?? ""));
+          control.addEventListener("change", () => change(path, control.value === "" ? undefined : control.value));
+          break;
+        }
+        case "many": {
+          control = el("span", { class: "many" });
+          const boxes = spec.choices.map((choice) => {
+            const box = el("input", { type: "checkbox", "aria-label": choice });
+            box.addEventListener("change", () => change(path, spec.choices.filter((_, at) => boxes[at].checked)));
+            control.append(el("label", {}, box, ` ${choice.replaceAll("_", " ")}`));
+            return box;
+          });
+          shows.push(() => {
+            for (const [at, box] of boxes.entries()) box.checked = (given() ?? []).includes(spec.choices[at]);
+          });
+          break;
+        }
+        case "bands":
+          control = textField(line("30"), path, (bands) => bands?.bands?.join(" ") ?? "", (text) => {
+            const bands = wordsOf(text);
+            return { next: bands.length > 0 ? { bands } : undefined };
+          });
+          break;
+        case "list":
+          control = textField(line("40"), path, (all) => (all ?? []).join(" "), (text) => ({ next: wordsOf(text) }));
+          break;
+        case "inout": {
+          control = el("span", { class: "inout" });
+          for (const which of ["included", "excluded"]) {
+            const field = line("20");
+            field.setAttribute("aria-label", `${spec.label} ${which}`);
+            const own = () => (given()?.[which] ?? []).join(" ");
+            shows.push(
+              keepField(field, own, (text) => {
+                change(path, { included: [], excluded: [], ...given(), [which]: wordsOf(text).map((one) => one.toUpperCase()) });
+              }),
+            );
+            control.append(el("label", {}, `${which} `, field));
+          }
+          break;
+        }
+        case "since": {
+          control = el("span", { class: "since" });
+          const kind = el("select", { "aria-label": "Worked since", "data-setting": `${path}.kind` });
+          const kinds = [{ value: "", text: "none" }, { value: "all", text: "all" }, { value: "today", text: "today" }, { value: "from_to", text: "from … to" }];
+          shows.push(() => showChoice(kind, kinds, given()?.kind ?? ""));
+          kind.addEventListener("change", () => change(`${path}.kind`, kind.value === "" ? undefined : kind.value));
+          control.append(kind);
+          under.push(placeAt(`${path}.kind`));
+          for (const [member, label] of [["first_date", "First date"], ["last_date", "Last date"]]) {
+            const at = `${path}.${member}`;
+            const date = el("input", { type: "date", "aria-label": label, "data-setting": at });
+            control.append(textField(date, at, (day) => day ?? "", (text) => ({ next: text === "" ? undefined : text })));
+            under.push(placeAt(at));
+          }
+          break;
+        }
+        default:
+          control = el("textarea", { rows: "3", cols: "40" });
+          textField(control, path, (all) => JSON.stringify(all ?? { included: [], excluded: [] }), (text) => {
+            const next = entityListOf(text);
+            return next === null ? { fault: "This is no list of DXCC entities: { \"included\": [...], \"excluded\": [...] }" } : { next };
+          });
+      }
+      control.setAttribute("data-setting", path);
+      if (!control.hasAttribute("aria-label")) control.setAttribute("aria-label", spec.label);
+      return el("div", { class: "setting" }, el("label", { class: "field" }, `${spec.label} `, control), ...under);
+    }
+
     return {
       element,
-      /** Whether it holds an edit that is not saved. */
-      isEdited: () => isEdited,
-      /** Drops the edit, and a copy that is not saved. */
+      show,
+      isBusy,
+      goOn,
+      /** Whether a change waits for the one before it, and is so a typed change not given. */
+      hasWaiting: () => steps.length > 0 || wanted?.isCopy === true,
+      /** Settings has opened anew: at the first entry, but at the one whose changes still wait. */
+      openedAnew() {
+        if (!isBusy()) openEntry(firstEntry());
+      },
+      /** Another tab is opened or Settings closes: what stands refused goes, what waits does not. */
+      left() {
+        if (wanted?.isCopy === false) wanted = null;
+        dropRefused();
+        dropTypedText(form);
+      },
+      /** Drops everything that is not given ('CL-010-40'). */
       drop() {
-        leaving?.close();
-        isEdited = false;
-        if (editing.draft) choose({ kind: "strategy", key: "Default", draft: null });
-        else drawForm();
+        steps.length = 0;
+        wanted = null;
+        if (given !== null) given.isDropped = true;
+        edits.clear();
+        dropRefused();
+        dropTypedText(form);
+        goOn();
+        show();
       },
-      show(isStale) {
-        setMark(list, "data-stale", isStale);
-        showList();
-        // Drawn again only at another value: each tick of the clock comes here, and drawing takes an
-        // open choice of a colour away.
-        if (!isEdited && drawn !== signature()) drawForm();
+      /** The socket is lost: the next values of the settings are those after every answer before. */
+      lost() {
+        if (awaited !== null) awaited.isLost = true;
+      },
+      /** As those of buildRefusals, for the tab the editor stands in. */
+      refusals: {
+        clear: () => editor.left(),
+        isOfPress: () => lastRefused !== null && lastRefused.press === presses(),
+        leave() {
+          if (lastRefused !== null && lastRefused.press === presses()) asking.say(lastRefused.text);
+        },
       },
     };
   }
-
-  /** The lines of the highlights, one for each entry in the order of the list ('CL-097-12').
-   * @param {object[]} highlights changed in place
-   * @param {() => void} mark called at each change
-   * @returns {HTMLElement} */
-  function highlightLines(highlights, mark) {
-    const lines = el("div", { role: "list", "aria-label": "Highlights", "data-setting": "highlights" });
-    const move = (from, to, control) => {
-      highlights.splice(to, 0, ...highlights.splice(from, 1));
-      mark();
-      draw();
-      // The focus goes with the line, to its other button where it has come to an end of the list.
-      const buttons = [...lines.children[to].querySelectorAll("button")];
-      const same = buttons.find((one) => one.dataset.control === control);
-      (same.disabled ? buttons.find((one) => !one.disabled) : same)?.focus();
-    };
-    const line = (entry, at) => {
-      const text = words("highlight_class", entry.highlight_class);
-      const name = el("span", { class: "highlight-name", text });
-      setHighlight(name, entry.background);
-      const on = el("input", { type: "checkbox", "data-control": "highlight_on", "aria-label": `${text} on` });
-      setHelp(on, "Whether a message of this kind gets the colour.");
-      on.checked = entry.on;
-      on.addEventListener("change", () => {
-        entry.on = on.checked;
-        mark();
-      });
-      const background = el("input", { type: "color", "data-control": "highlight_background", "aria-label": `${text} colour` });
-      setHelp(background, "The colour of the row; its text is black or white, whichever reads better.");
-      background.value = entry.background;
-      background.addEventListener("input", () => {
-        entry.background = background.value.toLowerCase();
-        setHighlight(name, entry.background);
-        mark();
-      });
-      const up = button(document, "↑", "Moves this one place up.", { "data-control": "highlight_up", "aria-label": `${text} up` }, () => move(at, at - 1, "highlight_up"));
-      if (at === 0) setDisabled(up, "This is the first.");
-      const down = button(document, "↓", "Moves this one place down.", { "data-control": "highlight_down", "aria-label": `${text} down` }, () => move(at, at + 1, "highlight_down"));
-      if (at === highlights.length - 1) setDisabled(down, "This is the last.");
-      return el("div", { class: "highlight-line", role: "listitem", "data-highlight-class": entry.highlight_class }, on, name, background, up, down);
-    };
-    const draw = () => lines.replaceChildren(...highlights.map(line));
-    draw();
-    return lines;
-  }
-
-  /** The control of one key of an operating strategy. */
-  function keyControl(spec, object, path, mark) {
-    const label = el("label", { class: "field" }, `${spec.label} `);
-    const refusal = el("div", { class: "refusal", "data-refusal": path });
-    const given = object[spec.key];
-    let control;
-    /** Keeps why the control's text cannot be given, or null where it can. */
-    const setFault = (text) => {
-      control.wsjtRustFault = text === null ? undefined : () => setText(refusal, text);
-      if (text === null) setText(refusal, "");
-    };
-    const set = (next) => {
-      if (next === null || next === undefined) delete object[spec.key];
-      else object[spec.key] = next;
-      mark();
-    };
-    switch (spec.kind) {
-      case "check":
-      case "check?":
-        control = el("input", { type: "checkbox" });
-        control.checked = given === true;
-        control.addEventListener("change", () => set(control.checked));
-        break;
-      case "number":
-      case "number?":
-        control = el("input", { type: "text", inputmode: "numeric", size: "6" });
-        control.value = given ?? "";
-        control.addEventListener("input", () => {
-          const text = control.value.trim();
-          const isAbsent = text === "" && spec.kind === "number?";
-          const number = text === "" ? NaN : Number(text);
-          setFault(isAbsent || Number.isFinite(number) ? null : `${spec.label} must be a number`);
-          if (isAbsent) set(null);
-          else if (Number.isFinite(number)) set(number);
-          else mark();
-        });
-        break;
-      case "one":
-      case "one?": {
-        control = el("select");
-        const options = spec.choices.map((one) => ({ value: one, text: one.replaceAll("_", " ") }));
-        showChoice(control, spec.kind === "one?" ? [{ value: "", text: "none" }, ...options] : options, given ?? "");
-        control.addEventListener("change", () => set(control.value === "" ? null : control.value));
-        break;
-      }
-      case "many":
-        control = el("span", { class: "many" });
-        for (const choice of spec.choices) {
-          const box = el("input", { type: "checkbox", "aria-label": choice });
-          box.checked = (given ?? []).includes(choice);
-          box.addEventListener("change", () => set(spec.choices.filter((one) => control.querySelector(`[aria-label="${one}"]`).checked)));
-          control.append(el("label", {}, box, ` ${choice.replaceAll("_", " ")}`));
-        }
-        break;
-      case "bands":
-        control = el("input", { type: "text", size: "30" });
-        control.value = given?.bands?.join(" ") ?? "";
-        control.addEventListener("input", () => {
-          const bands = control.value.split(/[\s,]+/).filter(Boolean);
-          set(bands.length > 0 ? { bands } : null);
-        });
-        break;
-      case "list":
-        control = el("input", { type: "text", size: "40" });
-        control.value = (given ?? []).join(" ");
-        control.addEventListener("input", () => set(control.value.split(/[\s,]+/).filter(Boolean)));
-        break;
-      case "inout": {
-        control = el("span", { class: "inout" });
-        const part = (which) => {
-          const input = el("input", { type: "text", size: "20", "aria-label": `${spec.label} ${which}` });
-          input.value = (given?.[which] ?? []).join(" ");
-          input.addEventListener("input", () => {
-            const next = { included: given?.included ?? [], excluded: given?.excluded ?? [], ...object[spec.key] };
-            next[which] = input.value.split(/[\s,]+/).filter(Boolean).map((one) => one.toUpperCase());
-            set(next);
-          });
-          return el("label", {}, `${which} `, input);
-        };
-        control.append(part("included"), part("excluded"));
-        break;
-      }
-      case "since": {
-        control = el("span", { class: "since" });
-        const kind = el("select", { "aria-label": "Worked since" });
-        showChoice(kind, [{ value: "", text: "none" }, { value: "all", text: "all" }, { value: "today", text: "today" }, { value: "from_to", text: "from … to" }], given?.kind ?? "");
-        const first = el("input", { type: "date", "aria-label": "First date" });
-        const last = el("input", { type: "date", "aria-label": "Last date" });
-        first.value = given?.first_date ?? "";
-        last.value = given?.last_date ?? "";
-        const update = () => {
-          if (kind.value === "") {
-            set(null);
-            return;
-          }
-          const next = { kind: kind.value };
-          if (kind.value === "from_to") {
-            if (first.value) next.first_date = first.value;
-            if (last.value) next.last_date = last.value;
-          }
-          set(next);
-        };
-        for (const input of [kind, first, last]) input.addEventListener("change", update);
-        control.append(kind, first, last);
-        break;
-      }
-      default: {
-        control = el("textarea", { rows: "3", cols: "40" });
-        control.value = JSON.stringify(given ?? { included: [], excluded: [] });
-        control.addEventListener("input", () => {
-          let next;
-          try {
-            next = JSON.parse(control.value);
-          } catch {
-            setFault("This is no JSON: { \"included\": [...], \"excluded\": [...] }");
-            mark();
-            return;
-          }
-          setFault(null);
-          set(next);
-        });
-        control.addEventListener("change", () => control.wsjtRustFault?.());
-      }
-    }
-    control.setAttribute?.("data-setting", path);
-    if (!control.hasAttribute("aria-label")) control.setAttribute("aria-label", spec.label);
-    label.append(control);
-    return el("div", { class: "setting" }, label, refusal);
-  }
+  const editor = buildEditor();
+  ui.wsjtRustIsEdited = editor.hasWaiting;
+  ui.wsjtRustDrop = editor.drop;
 
   // --- Showing it all ----------------------------------------------------------------------------
   function showAll() {
@@ -2006,6 +2320,7 @@ export function buildShackUI(place, act, now) {
     showProblems();
     showSlicesLost();
     showNewSettings();
+    editor.goOn();
     if (drawer?.isOpen()) drawer.show();
   }
 
@@ -2027,6 +2342,7 @@ export function buildShackUI(place, act, now) {
     },
     stale(stale) {
       link.isStale = stale;
+      if (stale) editor.lost();
       setMark(ui, "data-stale", stale);
       showProblems();
       if (!stale && drawer?.isOpen()) drawer.connected();

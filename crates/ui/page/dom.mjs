@@ -254,8 +254,9 @@ export function keepRows(place, members, keyOf, build) {
 
 /** Keeps a field of text of a setting: it shows its owner's value, and gives a text typed once, with
  * Enter or, where Enter was not pressed on it, when the operator leaves it, as the browser's own
- * event change comes. Left, it shows the owner's value again ('CL-227-01').
- * @param {HTMLInputElement} input `wsjtRustTyped` says whether a text typed in it is not given yet;
+ * event change comes. Left, it shows the owner's value again ('CL-227-01'). In a field of several
+ * lines Enter begins a new line, and only leaving it gives the text ('CL-097-12').
+ * @param {HTMLInputElement|HTMLTextAreaElement} input `wsjtRustTyped` says whether a text typed in it is not given yet;
  *   `wsjtRustDrop` drops that text; `wsjtRustKeep` leaves the field and gives nothing: a text typed
  *   stays until the operator, in the field again, presses Enter or leaves it
  * @param {() => string} own the text of its owner's value
@@ -266,6 +267,10 @@ export function keepRows(place, members, keyOf, build) {
  *   until the field is left
  * @returns {() => void} shows the owner's value as it is now */
 export function keepField(input, own, give, isAtOnce = false) {
+  // Of a date the browser tells event change at every digit that makes one: Enter and the leaving are
+  // seen here instead.
+  const isDate = input.type === "date";
+  const isEnterText = input.localName === "textarea";
   let last;
   let isKeeping = false;
   /** Whether the text typed was kept: the browser gives no event change for it. */
@@ -307,43 +312,54 @@ export function keepField(input, own, give, isAtOnce = false) {
     isFinished = false;
   });
   input.addEventListener("change", (event) => {
-    if (isKeeping || (event.isTrusted && isFinished)) return;
+    if (isDate || isKeeping || (event.isTrusted && isFinished)) return;
     finish();
   });
   input.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.repeat || !isKept) return;
+    if (event.key !== "Enter" || event.repeat || isEnterText) return;
+    if (!isKept && !(isDate && input.wsjtRustTyped)) return;
     finish();
     isFinished = true;
   });
   input.addEventListener("blur", () => {
     // The window alone loses the focus where the field keeps it.
-    if (isKeeping || (isKept && input.ownerDocument.activeElement === input)) return;
-    if (isKept) finish();
+    const isWindowAlone = input.ownerDocument.activeElement === input;
+    if (isKeeping || ((isKept || isDate) && isWindowAlone)) return;
+    if (isKept || (isDate && input.wsjtRustTyped)) finish();
     drop();
   });
   show();
   return show;
 }
 
-/** Whether a text typed in an input inside this element has not been given yet, as its
+/** The elements a text is typed in. */
+const TEXT_FIELDS = "input, textarea";
+
+/** Whether a text typed in a field inside this element has not been given yet, as its
  * `wsjtRustTyped` says. */
 export function hasTypedText(element) {
-  return [...element.querySelectorAll("input")].some((input) => input.wsjtRustTyped === true);
+  return [...element.querySelectorAll(TEXT_FIELDS)].some((field) => field.wsjtRustTyped === true);
 }
 
-/** Whether a change typed in an open overlay has not been given yet: a text in an input, or an edit
- * the overlay keeps, as its `wsjtRustIsEdited` says. */
+/** Whether a typed change has not been given yet: a text in a field of an open overlay, or a change
+ * that an overlay or a UI keeps, as its `wsjtRustIsEdited` says. */
 export function hasTyped(document) {
-  return [...document.querySelectorAll("[data-overlay]")].some((overlay) => overlay.wsjtRustIsEdited?.() || hasTypedText(overlay));
+  return (
+    [...document.querySelectorAll("[data-overlay]")].some(hasTypedText) ||
+    [...document.querySelectorAll("[data-overlay], [data-ui]")].some((keeper) => keeper.wsjtRustIsEdited?.() === true)
+  );
 }
 
-/** Drops what is typed in the open overlays and not given: the text of each field of keepField, whose
- * leaving then gives nothing, and what an overlay keeps beside them, by its `wsjtRustDrop`. */
+/** Drops the text of each field of keepField inside this element: its leaving then gives nothing. */
+export function dropTypedText(element) {
+  for (const field of element.querySelectorAll(TEXT_FIELDS)) field.wsjtRustDrop?.();
+}
+
+/** Drops what is typed and not given: what a UI or an open overlay keeps, by its `wsjtRustDrop`, and
+ * the texts in the fields of the open overlays. */
 export function dropTyped(document) {
-  for (const overlay of document.querySelectorAll("[data-overlay]")) {
-    overlay.wsjtRustDrop?.();
-    for (const input of overlay.querySelectorAll("input")) input.wsjtRustDrop?.();
-  }
+  for (const keeper of document.querySelectorAll("[data-overlay], [data-ui]")) keeper.wsjtRustDrop?.();
+  for (const overlay of document.querySelectorAll("[data-overlay]")) dropTypedText(overlay);
 }
 
 /** Counts the operator's presses, of the pointer and of a key: what follows from one press has its
