@@ -1,7 +1,7 @@
 //! TC-007-006 'A decoded message's row' (CL-010-09), in Band Activity on the page.
 
 use crate::prelude::*;
-use wsjt_rust_ranking::{DXpeditionAddressee, RankedMessage};
+use wsjt_rust_ranking::{DXpeditionAddressee, RankedMessage, WhyText};
 use wsjt_rust_settings::{Activity, OperatingMode, Theme};
 
 /// A row of Band Activity.
@@ -362,60 +362,36 @@ fn a_ranked_list_given_again_leaves_the_highlight_given_by_itself() {
     }
 }
 
-/// The RankedList of the period T0, given alone: none of its RankedMessages comes by itself.
-fn list_alone(messages: Vec<RankedMessage>) -> SourcedItem {
-    sourced(StationItem::RankedList(Box::new(ranked_list(T0, messages))))
-}
-
 // Proves: TC-007-006-P
 // Factor: message=unresolvedHash
 #[test]
-fn a_message_from_an_unresolved_hash_is_on_the_highlight_of_the_ranked_list() {
-    let list = list_alone(vec![from_unresolved_hash(1, "-10", T0)]);
-    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(vec![list]));
+fn a_message_from_an_unresolved_hash_is_on_the_highlight_given_by_itself() {
+    let mut page = one(from_unresolved_hash(1, "-10", T0));
     assert_eq!(page.texts(&cell("message")), ["HB9BLA <...> -10"]);
     assert_eq!(look(&mut page, &row()), Look::on(BLACK_ON, BLACK));
+    let mut again = from_unresolved_hash(1, "-10", T0);
+    again.highlight = Some(WHITE_ON.into());
+    given_again(&mut page, again);
+    assert_eq!(page.texts(&cell("message")), ["HB9BLA <...> -10"]);
+    assert_eq!(look(&mut page, &row()), Look::on(WHITE_ON, WHITE));
 }
 
-/// The page with a CQ, given by itself too, and two messages from unresolved hashes, 2 and 3; then
-/// the RankedList again with this highlight for the first of the two. The rows keep their places, and
-/// the two others their look.
-fn list_given_again(highlight: Option<&str>) -> Page {
-    let cq = ranked(1, "CQ K1ABC FN42", T0);
-    let mut messages = vec![
-        cq.clone(),
-        from_unresolved_hash(2, "-10", T0),
-        from_unresolved_hash(3, "-12", T0),
-    ];
-    let by_itself = sourced(StationItem::RankedMessage(Box::new(cq)));
-    let items = vec![by_itself, list_alone(messages.clone())];
-    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(items));
-    let contents = ["CQ K1ABC FN42", "HB9BLA <...> -10", "HB9BLA <...> -12"];
-    assert_eq!(page.texts(&cell("message")), contents);
-    messages[1].highlight = highlight.map(Into::into);
-    page.item(A, list_alone(messages));
-    assert_eq!(page.texts(&cell("message")), contents, "each in its place");
-    for other in [1, 3] {
-        assert_eq!(look(&mut page, &row_of(other)), Look::on(BLACK_ON, BLACK));
-    }
-    page
-}
-
+/// It names no other station: the row has no DXCC entity and shows no rank.
 // Proves: TC-007-006-P
-// Factor: rowGround=listGivenAgain, message=unresolvedHash
+// Factor: message=unresolvedHashWithGrid
 #[test]
-fn a_ranked_list_given_again_gives_a_message_from_an_unresolved_hash_its_other_highlight() {
-    let mut page = list_given_again(Some(WHITE_ON));
-    assert_eq!(look(&mut page, &row_of(2)), Look::on(WHITE_ON, WHITE));
-}
-
-// Proves: TC-007-006-E
-// Factor: rowGround=listGivenAgain, message=unresolvedHash
-#[test]
-fn a_ranked_list_given_again_without_the_highlight_gives_the_row_the_theme() {
-    let mut page = list_given_again(None);
-    let theme = theme_look(&mut page, &row_of(2));
-    assert_eq!(look(&mut page, &row_of(2)), theme);
+fn a_cq_from_an_unresolved_hash_shows_the_distance_to_its_grid() {
+    let mut message = ranked(1, "CQ <...> FN42", T0);
+    message.rank = None;
+    message.result_kind = None;
+    message.why = Some(WhyText::NO_OTHER_STATION.into());
+    message.dxcc_entity = None;
+    let mut page = one(message);
+    assert_eq!(page.texts(&cell("message")), ["CQ <...> FN42"]);
+    assert_eq!(page.shown_text(&cell("distance")), "4523 km 285°");
+    let text = page.shown_text(&row());
+    assert!(!text.contains("United States"), "no DXCC entity: {text}");
+    assert!(!page.exists(&format!("{} [data-value=\"rank\"]", row())));
 }
 
 // Proves: TC-007-006-P

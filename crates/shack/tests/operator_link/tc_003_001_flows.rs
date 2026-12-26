@@ -16,7 +16,7 @@ use wsjt_rust_shack::UiAct;
 use wsjt_rust_shacklog::{ADIFFile, ExportLog};
 use wsjt_rust_ui::{
     ActAnswer, AnswerItem, EmergencyHaltRequest, SetAuto, SetLogFields, ShackAct, ShackValue,
-    StationAct, StationValue,
+    StationAct, StationItem, StationValue,
 };
 
 use crate::common::json::Json;
@@ -617,6 +617,80 @@ fn at_its_opening_a_socket_is_given_every_value_but_a_tabs_and_the_events_in_ord
         .map(|l| l.at(&["period_decoded", "period_start_ms"]).clone())
         .collect();
     assert_eq!(starts, [number(T0), number(T0 + 15_000)]);
+}
+
+/// A period with two rows, then twice its RankedList without a RankedMessage, off the band and not
+/// complete, before each a NewSource where `after_a_new_source`: a socket that opens is given the two
+/// RankedMessages and one RankedList, which has both and their source and all else of the latest.
+#[track_caller]
+fn assert_given_with_its_rows(after_a_new_source: bool) {
+    let link = TestLink::start();
+    link.uis.new_source(A);
+    let rows = [
+        ranked_message(3, "CQ K1ABC FN42", T0),
+        ranked_message(4, "CQ W9XYZ EN52", T0),
+    ];
+    for row in &rows {
+        let by_itself = StationItem::RankedMessage(Box::new(row.clone()));
+        link.uis.item(A, by_itself);
+    }
+    link.uis.item(A, ranked_list(T0, 3, rows.to_vec()));
+    for _ in 0..2 {
+        if after_a_new_source {
+            link.uis.new_source(A);
+        }
+        let StationItem::RankedList(mut empty) = ranked_list(T0, 3, Vec::new()) else {
+            unreachable!("ranked_list gives a RankedList");
+        };
+        empty.off_band = true;
+        empty.period_decoded.complete = false;
+        link.uis.item(A, StationItem::RankedList(empty));
+    }
+
+    let (_socket, mut messages) = link.opened();
+    let mut given = Vec::new();
+    for message in messages.iter_mut() {
+        if *message.at(&["type"]) == Json::text("item") {
+            given.push((message.at(&["name"]).clone(), message.at(&["item"]).clone()));
+        }
+    }
+    let names: Vec<Json> = given.iter().map(|(name, _)| name.clone()).collect();
+    let expected = ["ranked_message", "ranked_message", "ranked_list"];
+    assert_eq!(names, expected.map(Json::text));
+    for (_, item) in &mut given {
+        assert_eq!(item.at(&["source"]).clone(), number(1), "{item:?}");
+    }
+    for ((_, item), expected) in given.iter_mut().zip([3, 4]) {
+        let of = item.at(&["decoded_message", "message_number"]).clone();
+        assert_eq!(of, number(expected));
+    }
+    let list = &mut given[2].1;
+    let Json::Array(in_list) = list.at(&["ranked_messages"]).clone() else {
+        panic!("a list: {list:?}");
+    };
+    let numbers = in_list
+        .into_iter()
+        .map(|mut ranked| ranked.at(&["message_number"]).clone());
+    assert_eq!(numbers.collect::<Vec<_>>(), [number(3), number(4)]);
+    assert_eq!(list.at(&["off_band"]).clone(), Json::Bool(true));
+    let mut period = list.at(&["period_decoded"]).clone();
+    assert_eq!(period.at(&["period_start_ms"]).clone(), number(T0));
+    assert_eq!(period.at(&["complete"]).clone(), Json::Bool(false));
+    assert_eq!(period.at(&["next_number"]).clone(), number(3), "the latest");
+}
+
+// Proves: TC-003-001-P
+// Factor: pushed=atOpeningAfterEmptyList
+#[test]
+fn a_period_whose_list_came_again_empty_is_given_at_an_opening_with_its_rows() {
+    assert_given_with_its_rows(false);
+}
+
+// Proves: TC-003-001-P
+// Factor: pushed=atOpeningAfterEmptyList
+#[test]
+fn a_period_whose_list_came_empty_after_a_new_source_is_given_at_an_opening_with_its_rows() {
+    assert_given_with_its_rows(true);
 }
 
 /// strategy_names of these strategies: the name of each, in their order.

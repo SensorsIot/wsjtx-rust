@@ -523,7 +523,7 @@ fn periods_transmitted_in_leave_the_other_parity_once_the_last_received_is_too_o
     let mut a = Band::new(|w| w.mode = Ft4);
     let samples = period_samples(Ft4);
     a.periods(&[&[undecodable(500.0)], &[undecodable(700.0)]]);
-    for n in 1..=PERIODS_PER_PARITY as usize {
+    for n in 1..=PERIODS_PER_PARITY {
         a.b.transmit();
         a.feed(&vec![0.0; samples - BLOCK]);
         a.b.on_air(false);
@@ -531,7 +531,7 @@ fn periods_transmitted_in_leave_the_other_parity_once_the_last_received_is_too_o
         a.periods(&[&[undecodable(700.0 + 300.0 * n as f64)]]);
         // The next even period begins; the due ones reach back to the first until the last turn.
         let now = a.audio.len() - BLOCK;
-        let counted: Vec<PeriodRows> = if n < PERIODS_PER_PARITY as usize {
+        let counted: Vec<PeriodRows> = if n < PERIODS_PER_PARITY {
             vec![a.rows(T0, now)]
         } else {
             // A row finished on the air is marked as of a transmit period.
