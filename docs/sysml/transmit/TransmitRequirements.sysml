@@ -495,46 +495,27 @@ package WsjtRustTransmitRequirements {
     requirement <'CL-009-10'> 'A text packed as WSJT-X packs it' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST pack the text of every message to send into the 77 bits that WSJT-X's
-             packer gives for it, in the form in which WSJT-X transmits it, and refuse only a text
-             that it cannot transmit at all (messageTextLimits, freeTextLimits, encodeReference).
-             The text is normalized as WSJT-X does: letters to upper case, NUL as a blank in FT8
-             and in FT4, runs of blanks to one blank, no blank at either end.
-             The family is chosen in WSJT-X's order, and a form other than telemetry and free
-             text fits only when it passes WSJT-X's round-trip check; a form that fails it is no
-             refusal, and the next family is tried, as WSJT-X's packer does. The check runs with
-             the table of hashed callsigns ('CL-024-01') as receive gives it
+             packer gives for it, in the form in which WSJT-X transmits it, and refuse a text that
+             this packer cannot encode (encodeReference).
+             The family is chosen in WSJT-X's order. A form that fails WSJT-X's round-trip check
+             is no refusal, and the next family is tried, as WSJT-X's packer does. The check runs
+             with the table of hashed callsigns ('CL-024-01') as receive gives it
              (hashedCallsignTable) before this message, without the callsigns WSJT-X's packer
              adds to its tables for this message, which it adds only after the form is chosen; a
              hashed callsign that the table does not hold unpacks as '<...>', which the check
              takes for the callsign this form hashed.
-             A text that fits no other family goes out as free text, as WSJT-X's packer makes it:
-             its first freeTextLimits::maxCharacters characters. A telemetry word of fewer than 18
-             digits, and a Field Day or RTTY Roundup message with a callsign that is not a
-             standard one, go out in the form WSJT-X's packer gives them.
-             The packed text is the text that goes on the air: the normalized text in the form
-             WSJT-X transmits it, each hashed callsign written as the callsign in angle brackets.
-             It is the content of the transmission's Message (CL-009-03).
-             A text is not packed, and its transmission is refused with packRefused: when nothing
-             is left of it after it is normalized; when the normalized text has more than
-             messageTextLimits::maxCharacters characters; when it is a DXpedition message, which
-             a semicolon other than one leading TU; marks; when it fits no other family and one
-             of its first freeTextLimits::maxCharacters characters is outside
-             freeTextLimits::alphabet.
-             A text that is not packed changes nothing. Transmit gives receive each text it
-             packs (packedText), from which the table of 'CL-024-01' learns. */
+             A Field Day or RTTY Roundup message with a callsign that is not a standard one goes
+             out in the form WSJT-X's packer gives it.
+             The packed text is the text that goes on the air, in the form WSJT-X transmits it,
+             each hashed callsign written as the callsign in angle brackets. It is the content of
+             the transmission's Message (CL-009-03).
+             A text that WSJT-X's packer cannot encode is not packed and changes nothing, and its
+             transmission is refused with packRefused. A text the QSO gives can come to this when
+             the table holds another callsign with the same hash as one that the text names in
+             angle brackets.
+             Transmit gives receive each text it packs (packedText), from which the table of
+             'CL-024-01' learns. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.8, 1.9"; }
-        @DiffersFromSource {
-            what = "WSJT-X transmits the DXpedition message of a Fox; transmit does not, since "
-                + "the station never operates as a Fox ('CL-024-06').";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X cuts a text of more than 37 characters to 37 and transmits what is "
-                + "left; transmit refuses it ('CL-009-10').";
-        }
-        @DiffersFromSource {
-            what = "genft4 ends an FT4 text at its first NUL; transmit takes NUL as a blank in "
-                + "both OperatingModes, as WSJT-X's FT8 packer does ('CL-009-10').";
-        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -567,25 +548,20 @@ package WsjtRustTransmitRequirements {
         @CaseLevel { level = 1; }
         @ForRegressionTests;
         enum def TransmittedFamily {
-            enum standardText; enum portableText; enum nonstandardText; enum freeTextText;
-            enum telemetryText; enum fieldDayText; enum rttyRoundupText; enum euVHFText;
-            enum wsprText; enum shortTelemetry; enum contestNonstandard; enum nextFamily;
-            enum emptyText; enum textTooLong; enum dxpeditionText;
-            enum characterOutsideAlphabet {
-                doc /* A text that fits no other family, with a character outside the alphabet
-                       among its first 13. */
-            }
-            enum laterCharacterOutside {
-                doc /* The same with that character after the first 13: the text is packed. */
+            enum standardText; enum portableText; enum nonstandardText; enum fieldDayText;
+            enum rttyRoundupText; enum euVHFText; enum contestNonstandard;
+        }
+        enum def TableBefore {
+            enum tableWithoutOther;
+            enum otherCallsignSameHash {
+                doc /* The table holds another callsign with the same hash as the one the text
+                       names in angle brackets: the text is refused; its run: transmittedFamily
+                       nonstandardText. */
             }
         }
-        enum def TableBefore { enum tableWithoutOther; enum otherCallsignSameHash; }
-        enum def TextForm { enum normalized; enum toNormalize; enum withNUL; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> transmit.operatingMode; }
         in transmittedFamily : TransmittedFamily default TransmittedFamily::standardText {
-            ref :> transmit.messageToSendPort.messageToSend; }
-        in textForm : TextForm default TextForm::normalized {
             ref :> transmit.messageToSendPort.messageToSend; }
         in tableBefore : TableBefore default TableBefore::tableWithoutOther {
             ref :> transmit.hashedCallsignsPort.hashedCallsignTable; }
