@@ -919,10 +919,10 @@ app window:
 
 main window:
   group: thing
-  is: "The app window with the ShackUI on the desktop of the Windows user who runs the shack."
+  is: "The app window with the ShackUI on the desktop of a Windows user of the shack's PC."
   for: "The operator has one window there from which he works the shack, and never wonders which of
     two is the right one."
-  limits: "No main window is the window of a detached StationUI, a page in a tab of a browser, or a
+  limits: "At most one on each desktop, whichever user runs the shack. No main window is the window of a detached StationUI, a page in a tab of a browser, or a
     page on another device. Closing it ends nothing."
   specializes: [app window]
   not: [BrowserPage]

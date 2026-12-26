@@ -248,7 +248,7 @@ package WsjtRustShackRequirements {
              LoTW has ended (lotwUploadDone), which begins only after all that was handed to the
              shack log has been carried out ('CL-010-33').
              Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends, and
-             before the program ends the shack's app windows close as 'CL-103-02' says.
+             before the program ends app windows close as 'CL-103-02' says.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
              confirmed closing (life), asks no question and waits the same.
              The callsign has changed when the settings have kept another one than the shack
@@ -485,16 +485,16 @@ package WsjtRustShackRequirements {
              'CL-103-02' say what it does and how it ends, and no rule here on a second start
              applies to it.
              Where the shack that holds the PC listens ('CL-003-07'), in startup, in
-             awaitingSettings, in service or closing, the second start goes by that shack's main
-             window, connected or not ('CL-103-02'), and ends without an error:
+             awaitingSettings, in service or closing, the second start goes by the main window on
+             the desktop of its own Windows user, whoever runs that shack, connected or not
+             ('CL-103-02'), and ends without an error:
              Where it stands, the second start brings it to the front, also when it is minimised or
              covered, and opens none, also where Windows refuses the front. The window keeps its
              size and place.
              Where it is asked for and does not stand yet, the second start awaits it as
              'CL-103-02' says and then does the same.
              Where none stands, the second start opens one as 'CL-103-01' says, at the origin that
-             shack listens under now. For another Windows user than the one who runs that shack it
-             opens one too, since the main window on the other desktop cannot be shown to him.
+             shack listens under now.
              While that shack closes, the window shows the closing ('CL-010-31').
              The origin is never one taken from the settings, since a webBind changed since counts
              only from that shack's next start, and never one an earlier run left. One an earlier
@@ -573,8 +573,8 @@ package WsjtRustShackRequirements {
             doc /* Whether the PC can open the page of the shack that holds it. */
             ref :> otherShack.shackUI.uiPort; }
         in mainWindow : MainWindowThere default MainWindowThere::open {
-            doc /* What there is of the main window of the shack that holds the PC at the second
-                   start. */
+            doc /* What there is at the second start of the main window on the desktop of its
+                   Windows user. */
             ref :> otherShack.shackUI.uiPort; }
         objective { verify 'CL-005-22'; }
     }
@@ -1420,8 +1420,8 @@ package WsjtRustShackRequirements {
              The operator's acts go as requests, not on the socket, and their answers come
              whatever the socket does ('CL-073-01'). */
         @LeftOpen {
-            what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
-                + "while it is open";
+            what = "the wait between two attempts at a new socket, at most 5000 ms by the "
+                + "BrowserPage's timers; the BrowserPage keeps trying while it is open";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -1526,16 +1526,17 @@ package WsjtRustShackRequirements {
         subject link : WsjtRustShack::OperatorLink;
         doc /* The operator link MUST show the BrowserPage in a window of its own, without
              tabs, address bar or toolbars, and each window the BrowserPage opens for a detached
-             StationUI ('CL-010-30') as one more such window, and open each on a PC at the size and
-             place it had when it was last closed.
+             StationUI ('CL-010-30') as one more such window, and open the main window of the
+             Windows user who runs the shack at the size and place it had when it was last closed.
              On the shack's PC the main window is opened, when 'CL-103-02' or 'CL-005-22' says so,
              with Microsoft Edge as an app of the shack's origin (msedge --app=<origin>); where
              Edge cannot be started, the origin is opened in the default browser. Where neither can
              be started, the program tells the operator, on the PC it runs on:
              'Page not opened · <origin>', and the shack goes on.
-             The main window there opens maximised where it was closed so, and keeps its size and
-             place over an install too and whoever opens it, the shack or a second start of the
-             same Windows user. The shack sees to it and keeps the place in a file of its own in
+             The main window on the desktop of the user who runs the shack opens maximised where it
+             was closed so, and keeps its size and place over an install too and whoever opens it,
+             the shack or a second start of that user; one on another user's desktop opens where
+             Edge puts it. The shack sees to it and keeps the place in a file of its own in
              the dataDirectory ('CL-005-19'), since Edge keeps none for the origin
              http://127.0.0.1:<port>. The file is neither a setting nor one of the files
              'CL-005-20' takes over or counts.
@@ -1598,11 +1599,11 @@ package WsjtRustShackRequirements {
     requirement <'CL-103-02'> 'One main window, which closes with the program' {
         subject link : WsjtRustShack::OperatorLink;
         doc /* While the shack listens on its PC, however it was started, the operator link MUST
-             give the operator there at most one main window that the shack or a second start
-             ('CL-005-22') has opened, and leave none of the shack's app windows once the shack has
-             ended in order.
+             keep on the desktop of each Windows user there at most one main window that the shack
+             or a second start ('CL-005-22') has opened, and leave no app window on the desktop of
+             the user who runs the shack once it has ended in order.
              At the shack's start, once the listener listens ('CL-003-07'), the shack goes by the
-             main windows that stand:
+             main windows that stand on the desktop of the user who runs it:
              Where none stands, it opens one at once, as 'CL-103-01' says.
              Where one stands, left by an earlier run, it opens none and waits until the
              BrowserPage of that one is connected ('CL-003-04'), which is then the main window.
@@ -1610,28 +1611,33 @@ package WsjtRustShackRequirements {
              others.
              Where none that stands is connected within AppWindowLimits::returnMs of the beginning
              of the listening, the shack closes what stands and opens one.
+             The one exception to at most one: a main window that the shack closes at its start and
+             that does not close within AppWindowLimits::closesMs, as with a typed change not given
+             and the browser's question ('CL-227-01'), stays, and the shack goes on and opens its
+             own where none is connected.
              A BrowserPage in a tab of a browser, on another device or on the desktop of another
              Windows user counts for nothing here, connected or not. The new start after a change
              of the callsign ('CL-005-09') opens, closes and awaits no window: the BrowserPages
              open their socket again ('CL-003-04').
              A main window that the shack or a second start has asked for and that does not stand
-             yet counts as standing for at most AppWindowLimits::opensMs, so that a double click on
-             the program's icon gives one window; after that it counts as none.
-             From then on, while the shack runs, it opens no window by itself: where the operator
-             has closed the main window, a second start opens the next. It closes no window of a
+             yet counts as standing on its desktop for at most AppWindowLimits::opensMs, so that a
+             double click on the program's icon gives one window; after that it counts as none.
+             From then on, while the shack runs, it opens no window by itself: where a main window
+             has been closed, a second start on its desktop opens the next. It closes no window of a
              detached StationUI while it runs.
              When its life has ended after a confirmed closing ('CL-005-09'), one confirmed in
              awaitingSettings among them, the shack stops listening and then closes all its app
-             windows on the desktop of the Windows user who runs it, those of detached StationUIs
-             too, also where their main window is gone already. The program ends, and the end of the
-             PC's session goes on, once they are closed or AppWindowLimits::closesMs have passed. A
+             windows on the desktop of the user who runs it, those of detached StationUIs too, also
+             where their main window is gone already. The program ends, and the end of the PC's
+             session goes on, once they are closed or AppWindowLimits::closesMs have passed. A
              window that does not close in that time stays, and the next start takes it as one left
              by an earlier run. This closing asks the operator nothing ('CL-227-01'), and a typed
              change not given is lost with its window.
              The shack closes no window at an end that a new start follows (startsAgain), at a
              refused start and at the end of a second start; for an end of the process by force
-             this rule promises nothing. It never closes a tab of a browser or a window on another
-             device: their BrowserPages open their socket again ('CL-003-04').
+             this rule promises nothing. It never closes a tab of a browser, a window on another
+             device or one on another user's desktop: their BrowserPages open their socket again
+             ('CL-003-04').
              Where Edge cannot be started, the page opens in the default browser ('CL-103-01') at
              each start and at each second start; a page there is no app window, so it is neither
              found, brought to the front nor closed. */

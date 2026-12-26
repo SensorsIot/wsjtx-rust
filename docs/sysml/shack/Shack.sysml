@@ -437,8 +437,8 @@ package WsjtRustShack {
             }
             state ended {
                 doc /* The run is over. While startsAgain is true a new run follows, which begins in
-                       startup with every part new. After a confirmed closing the shack's app
-                       windows close before the program ends ('CL-103-02'). */
+                       startup with every part new. After a confirmed closing app windows close as
+                       'CL-103-02' says before the program ends. */
             }
 
             transition started first startup
@@ -913,7 +913,8 @@ package WsjtRustShack {
             doc /* From the moment a main window is asked for: it counts as standing so long. */
         }
         attribute closesMs : Integer = 2000 {
-            doc /* From the moment the shack begins to close its app windows at its end. */
+            doc /* From the moment the shack begins to close app windows, at its end or those left
+                   at its start. */
         }
     }
 
