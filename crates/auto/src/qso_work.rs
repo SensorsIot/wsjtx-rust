@@ -96,7 +96,7 @@ impl QsoWork {
     }
 
     /// Puts every count back to 0.
-    pub(crate) fn restart_counts(&mut self) {
+    fn restart_counts(&mut self) {
         self.unanswered = 0;
         self.since_move = 0;
         self.changes = 0;
