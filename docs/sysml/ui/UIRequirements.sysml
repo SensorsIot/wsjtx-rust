@@ -179,13 +179,19 @@ package WsjtRustUIRequirements {
             what = "in the title of a detached StationUI's window ' · wsjt-rust · <origin>' "
                 + "follows the text this rule gives, whether its BrowserPage is connected or not";
         }
+        @CoderChoice {
+            what = "on a touch device with the parts side by side the room for one row of Band "
+                + "Activity is that of its headers and of a row of three lines of text, 72 CSS "
+                + "pixels in all, whatever rows stand at the moment; so the page already scrolls "
+                + "where a row of one line, 40 CSS pixels high, would still fit below the headers";
+        }
         @LeftOpen {
             what = "how much room is kept for each line this rule names on a device that is no "
                 + "touch device, as long as it is at least one line of text for each and a window "
                 + "of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has room for "
                 + "all at full size where this rule says so";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def WideOrSmallestWindow {
@@ -326,7 +332,7 @@ package WsjtRustUIRequirements {
              as well (CL-037-04), so that a detached StationUI has one; both ask for the same one
              halt of every station. After an emergency halt each station's controls show its cause
              (CL-037-02). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-08'> 'The keyboard' {
@@ -483,7 +489,7 @@ package WsjtRustUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def RowColumn {
@@ -983,7 +989,7 @@ package WsjtRustUIRequirements {
              the parts side by side no number of rows is promised; what holds there says CL-010-16.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-050-09'> 'Rx Frequency' {
@@ -1099,7 +1105,7 @@ package WsjtRustUIRequirements {
              swrFault; a Tune for radioDiffers and radioError; nothing for operatorAsked.
              Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
              */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def EntrySeverity {
@@ -2510,7 +2516,13 @@ package WsjtRustUIRequirements {
                 + "period as one thin dark red band in the place of its time, the rule of "
                 + "'CL-006-08'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice {
+            what = "where a row is lower than a pixel of the screen, as a detailed row can be at "
+                + "full size too, a pixel shows one row alone, and a row that falls between two "
+                + "pixels is not seen; a grey gap row and the thin line at the start of a period "
+                + "always keep a pixel";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-003'> 'The waterfall, its rows and its marks' {
