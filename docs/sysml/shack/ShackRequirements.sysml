@@ -749,7 +749,7 @@ package WsjtRustShackRequirements {
              and a contest selected, for the contest file. A refused change takes nothing half-way
              and changes nothing, so that a transmission on the air runs on, and its refusal names
              what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
-             offset or for a free slot is told by no item: the StationUI gives no such request
+             offset, and that of Free, is told by no item: the StationUI gives no such request
              while Auto is on ('CL-010-16'), and one an agent gives then ('CL-012-02') is ignored.
              It changes nothing, its answer is v alone ('CL-003-08'), and the offset among the
              values shows it.
@@ -761,9 +761,9 @@ package WsjtRustShackRequirements {
              SetOperatingStrategy ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
              SetLogFields; transmit a Tune that switches on and a level finding ('CL-111-06'),
              and the waterfall's request for a Tx offset; receive the waterfall's request for an
-             Rx offset; the QSO Free ('CL-010-35'); ranking a
-             change of its ignore list and the clearing of its alerts ('CL-042-02', 'CL-042-04');
-             the station's slice twin a ChooseBand ('CL-008-11').
+             Rx offset; the QSO Free ('CL-010-35'); ranking a change of its ignore list and the
+             clearing of its alerts ('CL-042-02', 'CL-042-04'); the station's slice twin a
+             ChooseBand ('CL-008-11').
              The manual selector is not there while Auto is on (autoOrManual), so a double-click
              and CQ start nothing.
              A station's band and its OperatingMode are refused only by that station's Auto, QSO
@@ -778,12 +778,12 @@ package WsjtRustShackRequirements {
              a UseShippedContests ends when the shipped file lacks that contest; a station uses its
              operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
              selection, 'CL-039-01'); a selected contest uses the contest file, so a
-             ReplaceContestFile is refused while one is selected ('CL-005-18');
-             the radio settings ('CL-005-02') are refused while at any station Auto is on, a QSO is
-             active, a transmission is on the air or a Tune, a level finding among them, runs, since
-             the QSO, the transmission and the Tune end, and Auto stays on without a live slice,
-             when the radio controller closes a radio link that is there and connects anew
-             ('CL-008-04'); the callsign is refused while any station has Auto on or a QSO active.
+             ReplaceContestFile is refused while one is selected ('CL-005-18'); the radio settings
+             ('CL-005-02') are refused while at any station Auto is on, a QSO is active, a
+             transmission is on the air or a Tune, a level finding among them, runs, since the QSO,
+             the transmission and the Tune end, and Auto stays on without a live slice, when the
+             radio controller closes a radio link that is there and connects anew ('CL-008-04'); the
+             callsign is refused while any station has Auto on or a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
              The settings directory is never refused: a change of it takes effect at the next
              start of the program.

@@ -1283,10 +1283,10 @@ package WsjtRustUIRequirements {
              neither the closing nor a loss of the focus or another tab opened meanwhile nor the
              new start gives it. After the new start the operator finishes the change, also without
              typing anything more, and only then is it given. There are two exceptions. One is a
-             typed level of the audio drive when levelMode comes as automatic after the new start:
-             the field is disabled and shows the level in use, and the typed text goes and does not
-             count as a typed change not given. The other is the question for new settings, which
-             drops every typed change (CL-010-40).
+             typed audio drive when levelMode comes as automatic after the new start: the field is
+             disabled and shows the one in use, and the typed text goes and does not count as a
+             typed change not given. The other is the question for new settings, which drops every
+             typed change (CL-010-40).
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1299,11 +1299,10 @@ package WsjtRustUIRequirements {
              asked for opens once every change of a value or a member still waiting for its answer
              has been answered without a refusal or a failure, an audio drive or an output power
              also where the transmitter twin did not take it ('CL-044-12'); an Update, the Reset of
-             the working frequencies, a Refresh and a file chosen hold back no tab. After a
-             refusal, the field's
-             own among them, or a failure, or without an answer (CL-073-01), the tab shown stays; a
-             setting's field left, not one of that editor, shows its owner's value again, so the
-             next click opens the other tab.
+             the working frequencies, a Refresh and a file chosen hold back no tab. After a refusal,
+             the field's own among them, or a failure, or without an answer (CL-073-01), the tab
+             shown stays; a setting's field left, not one of that editor, shows its owner's value
+             again, so the next click opens the other tab.
              A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
              or one the tab does not show (revisionConflict, storageUnavailable), at the field or
              the list its change was made in; a change refused while something that uses its value
@@ -2299,10 +2298,10 @@ package WsjtRustUIRequirements {
              The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
              +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
              Tx offset).
-             Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and
-             transmit nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx
-             stays. Press Free again later or set Tx by hand.'; a move taken shows only in the Tx
-             offset as transmit gives it ('CL-073-01').
+             Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and transmit
+             nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx stays. Press
+             Free again later or set Tx by hand.'; a move taken shows only in the Tx offset as
+             transmit gives it ('CL-073-01').
              An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
              wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each change gives one
              request; the fields show the offsets only as their owners give them. A typed offset

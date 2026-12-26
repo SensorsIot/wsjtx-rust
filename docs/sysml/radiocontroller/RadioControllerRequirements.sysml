@@ -25,8 +25,8 @@ package WsjtRustRadioControllerRequirements {
              settings of its moment. The radio controller's own naming of the radio it found is
              no such change.
              An attempt ends within linkTimes::connectMaxMs, the time of a search not counted, that
-             of reading the serial ports for the kept place counted;
-             the link is there when the radio has reported a dial frequency (CL-008-05).
+             of reading the serial ports for the kept place counted; the link is there when the
+             radio has reported a dial frequency (CL-008-05).
              An attempt on a radio through CAT that follows a search asks at the serial port and
              the serial rate at which that search found the radio, and makes no search; where it
              found none, the attempt asks only at the kept place (catPlace), at its port as
@@ -1503,10 +1503,10 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-044-12'> 'The audio drive of the station' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* While the shack runs, the transmitter twin MUST keep the audio drive of each band
-             and play each station's audio at that of the station's band, set by the
-             operator in manual, and in automatic found with the Tune tone (CL-044-23) and
-             corrected from the reading of each transmission towards the power target within the
-             ALC limit (audioDrive, levelMonitor).
+             and play each station's audio at that of the station's band, set by the operator in
+             manual, and in automatic found with the Tune tone (CL-044-23) and corrected from the
+             reading of each transmission towards the power target within the ALC limit (audioDrive,
+             levelMonitor).
              The transmitter twin owns the audio drive of each band (audioDrives) and the output
              power of each band (txPowers), at most one entry for a band in each: the shack has one
              transmitter, so no station has an audio drive or an output power of its own; the
@@ -1523,10 +1523,10 @@ package WsjtRustRadioControllerRequirements {
              every change of them; while it is off, it starts without an entry of tuneLevels
              and asks for nothing: the kept ones stay as they are.
              The transmitter twin gives the ShackUI audioDrives, tuneLevels and txPowers and takes
-             its requests for another. A SetTxPower is taken at all times
-             for a powerPct from 1 to 100. A SetAudioDrive is taken while levelMode is manual, for
-             a driveDb from audioDrive::levelMinDb to audioDrive::levelMaxDb. A request outside its
-             range, and a SetAudioDrive while levelMode is automatic, changes nothing.
+             its requests for another. A SetTxPower is taken at all times for a powerPct from 1 to
+             100. A SetAudioDrive is taken while levelMode is manual, for a driveDb from
+             audioDrive::levelMinDb to audioDrive::levelMaxDb. A request outside its range, and a
+             SetAudioDrive while levelMode is automatic, changes nothing.
              One step of the audio drive is audioDrive::stepDb. A waveform with a peak of 1 is
              played at the scale audioDrive::playbackScale at the audio drive 0 dB.
              commonAudioDrive, which the transmitter twin owns, is the last audio drive it set for a
@@ -1640,7 +1640,7 @@ package WsjtRustRadioControllerRequirements {
             enum driveWithin; enum alcAboveLimit;
             enum poBelowTarget {
                 doc /* The output power below the power target with the ALC above 0 and below the
-                       ALC limit: the level goes one step up. */
+                       ALC limit: the audio drive goes one step up. */
             }
             enum raiseThenAboveLimit;
             enum alcAbsent;
@@ -1685,7 +1685,7 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-12'; }
     }
 
-    requirement <'CL-044-23'> 'The level found with the Tune tone' {
+    requirement <'CL-044-23'> 'The audio drive found with the Tune tone' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* On every request for the transmitter for a level finding that it approves, the
              transmitter twin MUST find with the Tune tone ('CL-111-06') and the radio's meters
@@ -1696,11 +1696,10 @@ package WsjtRustRadioControllerRequirements {
              this order, and the order counts: the refusals of CL-009-17 for a level finding;
              notAutomatic while levelMode is manual (CL-044-12); bandUnknown while the station's
              band is unknown. Every two neighbouring refusals can both apply, and the first
-             decides. A refused request
-             changes nothing, but for one: while levelMode is automatic and the station's band is
-             known, the finding begins with the Tune check of its request (CL-009-11), before the
-             approval, and a check that fails refuses the request with radioNotReady and ends the
-             finding with interrupted; the level stays.
+             decides. A refused request changes nothing, but for one: while levelMode is automatic
+             and the station's band is known, the finding begins with the Tune check of its request
+             (CL-009-11), before the approval, and a check that fails refuses the request with
+             radioNotReady and ends the finding with interrupted; the audio drive stays.
              An approved request starts the Tune tone of 'CL-111-06': the tone from the check to
              the end of the finding is the finding's tone, and the finding's readings of the
              meters belong to it. The finding asks the radio to set nothing.
@@ -1730,7 +1729,7 @@ package WsjtRustRadioControllerRequirements {
              off; the tone's limit; the station's or the shack's end. A missing input
              AudioEndpoint fails the check (CL-009-11), but ends no finding approved before
              (CL-009-09).
-             A finding that ends with metersNotRead or interrupted finds no level.
+             A finding that ends with metersNotRead or interrupted finds no audio drive.
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
              CL-044-14).
@@ -1738,9 +1737,8 @@ package WsjtRustRadioControllerRequirements {
              (CL-044-12), with the result levelSet, alcBeforeTarget or maxWithoutALC, by the rules
              above.
              From the begin of a finding, with its Tune check, to its end finding is true and
-             result is absent. result is that of
-             the last finding since the shack's start, whatever band it was found on; a change of
-             a station's band leaves it as it is.
+             result is absent. result is that of the last finding since the shack's start, whatever
+             band it was found on; a change of a station's band leaves it as it is.
              While result is alcBeforeTarget, in both LevelModes, warnings holds powerNotReached:
              the output power is not reached within the ALC limit. It ends when result changes:
              at the start of the next finding, and at a SetAudioDrive taken. */
@@ -1749,22 +1747,22 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-044-026'> 'A level found and its result' {
+    verification <'TC-044-026'> 'An audio drive found and its result' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def AlcCourse {
             enum targetReached {
                 doc /* The output power reaches the power target with the ALC within the ALC
-                       limit: that level, levelSet. */
+                       limit: that audio drive, levelSet. */
             }
             enum alcAboveLimitFirst {
-                doc /* The ALC goes above the ALC limit before the power target: the level one
-                       step below, alcBeforeTarget, and powerNotReached shown until the next
+                doc /* The ALC goes above the ALC limit before the power target: the audio drive
+                       one step below, alcBeforeTarget, and powerNotReached shown until the next
                        finding starts. */
             }
             enum poAboveBandPower {
-                doc /* The output power goes above the band's output power: the level one step
-                       below, levelSet. */
+                doc /* The output power goes above the band's output power: the audio drive one
+                       step below, levelSet. */
             }
             enum targetNotReachedAtTop {
                 doc /* At levelMaxDb neither the power target nor the ALC limit: maxWithoutALC. */
@@ -1777,8 +1775,8 @@ package WsjtRustRadioControllerRequirements {
             enum tuneCheckFails {
                 doc /* The finding has ended with alcBeforeTarget, and the Tune check of the next
                        request for one fails: the result is interrupted, powerNotReached is gone,
-                       the level stays, the request is refused with radioNotReady and no tone
-                       starts; its run: alcCourse alcAboveLimitFirst. */
+                       the audio drive stays, the request is refused with radioNotReady and no
+                       tone starts; its run: alcCourse alcAboveLimitFirst. */
             }
         }
         in alcCourse : AlcCourse default AlcCourse::targetReached {
@@ -1795,7 +1793,7 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-23'; }
     }
 
-    verification <'TC-044-028'> 'A level found on request and set' {
+    verification <'TC-044-028'> 'An audio drive found on request and set' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 3; }
         objective { verify 'CL-044-23'; }
