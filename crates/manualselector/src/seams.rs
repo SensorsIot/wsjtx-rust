@@ -14,24 +14,19 @@ pub trait QsoSeam {
     fn call_station(&mut self, received_message: DecodedMessage) -> Option<StartRefused>;
     /// StartPort::startCQ; gives the StartPort::startRefused that answers it, where one does.
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused>;
-    /// StartPort::qsoActive.
     fn qso_active(&self) -> bool;
-    /// StartPort::otherCallsign.
     fn other_callsign(&self) -> Option<String>;
 }
 
 /// ManualSelector::manualChoicePort or rxFrequencyChoicePort (~ManualChoicePort), its out items:
 /// one answers a StationChosen, within its call.
 pub trait ManualChoiceSeam {
-    /// ManualChoicePort::notForStation.
     fn not_for_station(&mut self, not_for_station: NotForStation);
-    /// ManualChoicePort::startRefused.
     fn start_refused(&mut self, start_refused: StartRefused);
 }
 
 /// ManualSelector::manualCQPort (~ManualCQPort), its out item, which answers a StartCQ within its
 /// call. The port's out attributes are values of ManualSelector.
 pub trait ManualCQSeam {
-    /// ManualCQPort::startRefused.
     fn start_refused(&mut self, start_refused: StartRefused);
 }

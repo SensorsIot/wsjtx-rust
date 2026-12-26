@@ -639,7 +639,7 @@ fn a_tab_taken_slowly_comes_whole_after_silent_ms_and_the_socket_stays() {
     });
     link.wait_output_held(thread, page);
     link.uis.shack_values(vec![
-        ShackValue::LotwStationLocation(Some("Home".into())),
+        ShackValue::WebOrigin(Some("https://shack.example".into())),
         ShackValue::Revision(2),
     ]);
 
@@ -670,7 +670,7 @@ fn a_tab_taken_slowly_comes_whole_after_silent_ms_and_the_socket_stays() {
 
     // What waited goes now, and the socket is no silent one at the next heartbeats.
     let mut change = slow.message_of("values");
-    let expected = Json::read(r#"{"lotw_station_location":"Home","revision":2}"#);
+    let expected = Json::read(r#"{"web_origin":"https://shack.example","revision":2}"#);
     assert_eq!(change.at(&["values"]).clone(), expected);
     for _ in 0..2 {
         link.clock.step(HEARTBEAT_MS);

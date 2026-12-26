@@ -1,7 +1,7 @@
 // WsjtRustUI::BandActivity and WsjtRustUI::RxFrequency on the page. The functions without a DOM stand first,
 // so that node runs them alone.
 
-import { make, setMark, setRows, setText } from "./dom.mjs";
+import { make, setHighlight, setMark, setRows, setText } from "./dom.mjs";
 import { messageKey } from "./link.mjs";
 import { utc, words } from "./words.mjs";
 
@@ -92,7 +92,8 @@ export function periodsOf(shown, mode, hidden) {
       // A DXpedition message has one row, in the place of the first of its two.
       if (!message || messages.has(message)) continue;
       const isSame = (one) => one.dxpedition_addressee === own.dxpedition_addressee;
-      const facts = message.ranked_messages.find(isSame);
+      // The tip is the RankedList's, also where that has none ('CL-010-09').
+      const { why, ...facts } = message.ranked_messages.find(isSame) ?? {};
       messages.set(message, { message, ranked: { ...facts, ...own } });
     }
     found.push({
@@ -180,11 +181,11 @@ function receivedRow(document, { message, ranked }, mode, { isRx, parity }) {
       "data-message": message.message_number,
       "data-dxpedition-addressee": ranked?.dxpedition_addressee,
       "data-period": parity,
-      "data-highlight": ranked?.highlight,
       "data-grey": ranked?.grey === true,
     },
     texts,
   );
+  setHighlight(row, ranked?.highlight);
   const cell = row.querySelector("[data-column=message]");
   cell.append(make(document, "span", { text: message.content }));
   const apart = [];
@@ -269,8 +270,10 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   });
   list.addEventListener("contextmenu", (event) => {
     // A key for a menu is no act of the pointer ('CL-010-08'). Some browsers name the mouse as its
-    // pointer, but with no button.
-    if (event.button === -1 || (event.pointerType === "" && event.button !== 2)) return;
+    // pointer, but with no button. A long press by touch is one, also where it names no button
+    // ('CL-037-05').
+    const isLongPress = event.pointerType === "touch";
+    if (!isLongPress && (event.button === -1 || (event.pointerType === "" && event.button !== 2))) return;
     event.preventDefault();
     const met = event.target.closest("[data-row=received]")?.wsjtRustMessage;
     const callsign = met && senderOf(met.message);

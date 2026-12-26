@@ -8,45 +8,32 @@ use wsjt_rust_ranking::DXpeditionAddressee;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ShackCloseAnswer;
 
-/// WsjtRustUI::EmergencyHaltRequest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EmergencyHaltRequest;
 
-/// WsjtRustUI::SetAuto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SetAuto {
-    /// on.
     pub on: bool,
 }
 
-/// WsjtRustUI::TransmitCondition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmitCondition {
-    /// on.
     On,
-    /// onAuto.
     OnAuto,
-    /// off.
     Off,
-    /// halted.
     Halted,
-    /// sliceNotLive.
     SliceNotLive,
 }
 
-/// WsjtRustUI::OffReason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OffReason {
-    /// offByEmergencyHalt.
     OffByEmergencyHalt,
-    /// offByOperator.
     OffByOperator,
 }
 
 /// WsjtRustSettings::MostWantedList as the link carries it, with its date alone ('CL-003-08').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedListDate {
-    /// date.
     pub date: String,
 }
 
@@ -54,9 +41,7 @@ pub struct MostWantedListDate {
 /// station gives the manual selector the RankedMessage itself (StationUI::ranked_message).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationChosen {
-    /// rankedMessage.
     pub ranked_message: RankedMessageRef,
-    /// cqDirectiveConfirmed.
     pub cq_directive_confirmed: bool,
 }
 

@@ -11,7 +11,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use wsjt_rust_bandpicture::StationStatus;
-use wsjt_rust_settings::{CabrilloHeader, Contest, UDPTarget};
+use wsjt_rust_settings::{CabrilloHeader, Contest, LoTWStationLocation, UDPTarget};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
 use crate::port::{
@@ -26,15 +26,12 @@ use crate::port::{
 pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
-    /// SettingsPort::cabrilloHeader.
     fn cabrillo_header(&self) -> CabrilloHeader;
     /// SettingsPort::udpTargets, in their order.
     fn udp_targets(&self) -> Vec<UDPTarget>;
-    /// SettingsPort::tqslPath.
     fn tqsl_path(&self) -> Option<String>;
-    /// SettingsPort::lotwStationLocation.
-    fn lotw_station_location(&self) -> Option<String>;
-    /// SettingsPort::selectedContest.
+    /// SettingsPort::lotwStationLocations, in their order.
+    fn lotw_station_locations(&self) -> Vec<LoTWStationLocation>;
     fn selected_contest(&self) -> Option<Contest>;
     /// SettingsPort::contestSelectedAt, YYYY-MM-DDTHH:MM:SSZ; present with selectedContest.
     fn contest_selected_at(&self) -> Option<String>;
@@ -80,23 +77,16 @@ pub trait PassedTimeSeam {
 /// gives a LogAgainAnswer to the controls of the station its request names, and a QSOKept to the
 /// controls of every station.
 pub trait ControlsSeam {
-    /// LogAgainPort::logAgainAnswer.
     fn log_again_answer(&mut self, log_again_answer: LogAgainAnswer);
-    /// LogAgainPort::qsoKept.
     fn qso_kept(&mut self, qso_kept: QSOKept);
 }
 
 /// ShackLog::logFilePort (LogFilePort), its out items, connection logFiles.
 pub trait ShackUISeam {
-    /// LogFilePort::cabrilloFile.
     fn cabrillo_file(&mut self, cabrillo_file: CabrilloFile);
-    /// LogFilePort::cabrilloRefused.
     fn cabrillo_refused(&mut self, cabrillo_refused: CabrilloRefused);
-    /// LogFilePort::adifFile.
     fn adif_file(&mut self, adif_file: ADIFFile);
-    /// LogFilePort::importResult.
     fn import_result(&mut self, import_result: ImportResult);
-    /// LogFilePort::importRefused.
     fn import_refused(&mut self, import_refused: ImportRefused);
 }
 
@@ -108,34 +98,58 @@ pub trait ReadersSeam {
     fn changed(&mut self, value: ShackLogValue);
 }
 
-/// The log file, the one file the shack log keeps from one run to the next ('CL-010-23'). The
-/// product fills it with a LogFolder.
+/// One of the files the shack log keeps from one run to the next (WsjtRustShackLog::LogFile).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ShackLogFile {
+    /// The file of the callsign log of this callsign, in capitals (fileName).
+    OfCallsign(String),
+    /// The log file without a callsign (fileNameWithoutCallsign).
+    WithoutCallsign,
+}
+
+/// The log files, which the shack log keeps from one run to the next ('CL-010-23'). The product
+/// fills it with a LogFolder.
 ///
 /// No call waits: for a file another program has locked it answers StoreError::Locked at once,
 /// and the shack log waits, by asking again. No call creates a directory. A write is made in one
 /// step: after an error the file is as it was before the call.
 pub trait StoreSeam {
-    /// The whole content of the log file. `Ok(None)` only where the PC's operating system answers
+    /// The path of `file`, whether or not it stands there.
+    fn path(&self, file: &ShackLogFile) -> PathBuf;
+    /// The callsigns, in capitals, of which a file stands there. None where the directory does not
+    /// exist; every other failure is an error.
+    fn callsigns(&mut self) -> Result<Vec<String>, StoreError>;
+    /// The whole content of `file`. `Ok(None)` only where the PC's operating system answers
     /// that the file or its directory does not exist; every other failed read is an error.
-    fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError>;
-    /// Creates the log file with `content`. A log file that stands there, locked or not, is
-    /// StoreError::Failed and is left as it is. The shack log calls it for each write after
-    /// LogFileRead::NoLogFile until one succeeds, and one of the other two for every other write.
-    fn create(&mut self, content: &[u8]) -> Result<(), StoreError>;
-    /// Makes `content` the whole content of the log file, whether or not it still stands there.
-    fn replace(&mut self, content: &[u8]) -> Result<(), StoreError>;
-    /// `replace` where the log file read is of an earlier form, the one of number `form`: the file
+    fn read(&mut self, file: &ShackLogFile) -> Result<Option<Vec<u8>>, StoreError>;
+    /// Creates `file` with `content`. One that stands there, locked or not, is
+    /// StoreError::Failed and is left as it is. The shack log calls it for each write of a file
+    /// that was not there at the start until one succeeds, and one of the next two for every
+    /// other write.
+    fn create(&mut self, file: &ShackLogFile, content: &[u8]) -> Result<(), StoreError>;
+    /// Makes `content` the whole content of `file`, whether or not it still stands there.
+    fn replace(&mut self, file: &ShackLogFile, content: &[u8]) -> Result<(), StoreError>;
+    /// `replace` where the file read is of an earlier form, the one of number `form`: the file
     /// that stands there stays beside it, unchanged, as its copy under the next free name
     /// ('CL-010-39'). A copy that cannot be kept is an error, and an error leaves no copy but one
-    /// that cannot be taken away. Without a log file there it keeps none. The shack log calls it
+    /// that cannot be taken away. Without a file there it keeps none. The shack log calls it
     /// for each write after the read of such a file until one succeeds.
-    fn replace_with_copy(&mut self, content: &[u8], form: i64) -> Result<(), StoreError>;
+    fn replace_with_copy(
+        &mut self,
+        file: &ShackLogFile,
+        content: &[u8],
+        form: i64,
+    ) -> Result<(), StoreError>;
+    /// Keeps the log file without a callsign aside, unchanged, under the next free name
+    /// ('CL-010-38'). With `waiting`, a file of that content takes its place in the same step: a
+    /// run that ends within the call leaves the one or the other in that place.
+    fn keep_aside(&mut self, waiting: Option<&[u8]>) -> Result<(), StoreError>;
 }
 
 /// Why a call of StoreSeam did nothing.
 #[derive(Debug)]
 pub enum StoreError {
-    /// Another program has the log file locked.
+    /// Another program has the file locked.
     Locked,
     /// Every other failure: a read error or a write error at once.
     Failed(io::Error),
@@ -178,7 +192,6 @@ pub struct LinkOpening {
     /// UDPTarget::address, as the settings give it: an IPv4 address, an IPv6 address without
     /// brackets, or a host name.
     pub address: String,
-    /// UDPTarget::port.
     pub port: u16,
     /// What the link sends with where `address` is, or resolves to, a multicast address; else
     /// it is not used.
@@ -213,7 +226,7 @@ pub trait TqslSeam {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>>;
 }
 
-/// TQSL's process of one upload. Dropping it leaves nothing of it running that `end` did not
+/// TQSL's process of one run. Dropping it leaves nothing of it running that `end` did not
 /// end.
 pub trait TqslProcess {
     /// TQSL's exit code once it has ended; absent while it runs. It does not wait.
@@ -240,16 +253,30 @@ pub enum TqslProgram {
     SearchPath,
 }
 
-/// The ADIF file of an upload to LoTW, which TQSL reads. Where it stands is the filler's. The
-/// product fills it with an UploadFolder.
+/// The files of an upload to LoTW: the ADIF file of each run of TQSL, which TQSL reads, and the
+/// signed file, which it writes. Where they stand is the filler's. The product fills it with an
+/// UploadFolder.
 pub trait UploadFileSeam {
-    /// Writes `text` as UTF-8 into a new file and gives its path.
+    /// Writes `text` as UTF-8 into a new file and gives its path. It has an extension, and no file
+    /// stands at the path with `.tq8` in its place, that of the signed file.
     fn write(&mut self, text: &str) -> Result<PathBuf, FileNotWritten>;
-    /// Takes the file out; a file that is not there is no error.
+    /// The whole content of the signed file at `path`, once TQSL's run has ended; an error where
+    /// none stands there or it cannot be read. A filler that starts no TQSL has none.
+    fn read_signed(&mut self, path: &Path) -> io::Result<Vec<u8>> {
+        let _ = path;
+        Err(io::ErrorKind::NotFound.into())
+    }
+    /// Takes an ADIF file or a signed file out; a file that is not there is no error.
     fn remove(&mut self, path: &Path) -> io::Result<()>;
 }
 
-/// The upload file could not be written whole (fileNotWritten).
+/// The path of the signed file of the run of TQSL that is given the ADIF file at `path`
+/// (LoTWUploadLink).
+pub(crate) fn signed_path(path: &Path) -> PathBuf {
+    path.with_extension("tq8")
+}
+
+/// An ADIF file for TQSL could not be written whole (fileNotWritten).
 #[derive(Debug)]
 pub struct FileNotWritten {
     /// The file that stands, not written whole; absent where none stands.

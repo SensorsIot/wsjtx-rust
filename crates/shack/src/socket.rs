@@ -108,7 +108,6 @@ pub enum ServerMessage {
     /// `station.tick`: current_time_ms of the shack and period_gone_pct of each station whose
     /// detail has it due. Neither goes as a `values` after the opening.
     StationTick {
-        /// TimeConditionPort::currentTimeMs.
         current_time_ms: i64,
         /// TunePort::periodGonePct of each station whose detail has it due.
         period_gone_pct: Vec<(StationLetter, i64)>,

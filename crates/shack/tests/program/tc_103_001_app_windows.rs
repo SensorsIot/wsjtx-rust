@@ -4,7 +4,7 @@
 //! `reopened` are manual, each with its reason at the end of this file.
 
 use super::tc_005_004_start_end::in_service;
-use crate::common::program::{Browser, Happened, RadioSetup, Start, TestProgram};
+use crate::common::program::{Browser, Happened, RadioSetup, Start, TestProgram, NEW_CALLSIGN};
 use crate::common::TestFolder;
 
 /// A start on a PC with these browsers, in service and some time on: the program, its origin and
@@ -16,6 +16,11 @@ fn started_with(folder: &TestFolder, browser: Browser) -> (TestProgram, String, 
     program.wait_in_service();
     let origin = program.program().origin().expect("the origin");
     program.run(1000);
+    let happened = opened_or_told(&program);
+    (program, origin, happened)
+}
+
+fn opened_or_told(program: &TestProgram) -> Vec<Happened> {
     let mut happened = program.record.all();
     happened.retain(|h| {
         matches!(
@@ -23,7 +28,7 @@ fn started_with(folder: &TestFolder, browser: Browser) -> (TestProgram, String, 
             Happened::ProgramStarted(..) | Happened::DefaultBrowser(_) | Happened::Told(_)
         )
     });
-    (program, origin, happened)
+    happened
 }
 
 // Proves: TC-103-001-P
@@ -34,6 +39,23 @@ fn the_shack_opens_its_origin_as_an_edge_app_once_it_listens() {
     let (_program, origin, happened) = started_with(&folder, Browser::Edge);
     let edge = Happened::ProgramStarted("msedge".into(), vec![format!("--app={origin}")]);
     assert_eq!(happened, [edge], "one app window of the origin");
+}
+
+/// A change of the callsign starts the shack again: the window stands already, and its origin is
+/// the same.
+// Proves: TC-103-001-N
+// Factor: device=shacksPC
+#[test]
+fn the_new_start_after_a_change_of_the_callsign_opens_no_window() {
+    let folder = TestFolder::new();
+    let (mut program, origin, opened) = started_with(&folder, Browser::Edge);
+    assert_eq!(opened.len(), 1, "the one of the first start: {opened:?}");
+    program.callsign_changed(NEW_CALLSIGN);
+    program.wait_in_service();
+    program.run(1000);
+    assert_eq!(program.callsign().as_deref(), Some(NEW_CALLSIGN));
+    assert_eq!(program.program().origin(), Some(origin));
+    assert_eq!(opened_or_told(&program), opened, "nothing more");
 }
 
 // Proves: TC-103-001-P

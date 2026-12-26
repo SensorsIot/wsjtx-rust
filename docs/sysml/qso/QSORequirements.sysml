@@ -88,6 +88,7 @@ package WsjtRustQSORequirements {
     verification <'TC-007-016'> 'The six messages' {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def MessageChange {
             enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
             enum serialChangedBeforeSent {
@@ -590,6 +591,7 @@ package WsjtRustQSORequirements {
     verification <'TC-007-010'> 'The QSO goes on' {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def GoOnTrigger { enum otherStationMessage; enum started; }
         enum def GoOnState {
             enum inRogers; enum inReplying; enum inSignalReport; enum inRogerSignalReport;
@@ -1328,7 +1330,8 @@ package WsjtRustQSORequirements {
              After the Fox's signal report, standard or inside a multi-message, Tx3 carries the
              SNR of the Fox's message. The Fox's RR73 to the shack's callsign, standard or inside
              a multi-message, completes the QSO in replying (foxRogersInReplying) as in
-             rogerSignalReport (foxRogersReceived), and it is logged.
+             rogerSignalReport (foxRogersReceived), and it is logged. An RRR of the Fox does not:
+             in both the state stays, and nothing is logged.
              The Hound's limits are those of CL-111-10.
              While the Hound runs, each Fox's code among the decoded messages is checked
              (CL-024-07). The decoded messages are those receive gives for each period
@@ -1352,6 +1355,10 @@ package WsjtRustQSORequirements {
             enum foxRr73 { doc /* After the Fox's signal report, in rogerSignalReport. */ }
             enum foxRr73InReplying;
             enum otherStationsRr73;
+            enum foxRrr {
+                doc /* The Fox's RRR to the shack's callsign, in replying and in rogerSignalReport:
+                       the state stays, and nothing is logged. */
+            }
         }
         enum def HoundStart {
             enum inForceBefore; enum becomesActive; enum becomesActiveTx3Due;

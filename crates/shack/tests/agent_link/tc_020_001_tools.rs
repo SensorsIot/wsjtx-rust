@@ -239,6 +239,7 @@ fn a_log_file_is_uploaded_in_parts_by_the_shack_tool() {
                 values_corrected: 0,
                 values_left_out: 1,
                 faults: vec![left_out],
+                callsign_log_counts: Vec::new(),
             },
         ))));
     let reserve = format!(r#"{{"v":1,"id":"{id}","total_bytes":{total}}}"#);
@@ -363,6 +364,7 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
                     "auto_on",
                     "ranked_list",
                     "radio_list",
+                    "audio_drives",
                     "strategy_names",
                     "contest_names",
                 ] {
@@ -374,6 +376,7 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
                 assert_eq!(required, ["body", "request"]);
                 let request = input.at(&["properties", "request"]).clone().write();
                 assert!(request.contains("\"log_import\""), "{request}");
+                assert!(request.contains("\"set_audio_drive\""), "{request}");
                 assert!(!request.contains("\"set_auto\""), "{request}");
             }
             _ => {

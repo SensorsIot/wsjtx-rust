@@ -65,5 +65,5 @@ fn a_packed_text_teaches_the_packers_and_then_the_unpackers_callsigns() {
 
     let mut table = CallsignTable::default();
     learn_packed("HELLO", &mut table, "K1ABC");
-    assert!(table.entries().hashed_callsigns.is_empty());
+    assert!(table.hashed_callsign_table().hashed_callsigns.is_empty());
 }

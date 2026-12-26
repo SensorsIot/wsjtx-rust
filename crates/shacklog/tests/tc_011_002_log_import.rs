@@ -82,12 +82,15 @@ fn refused(file: &[u8], reason: ImportRefusalReason) -> Vec<UiItem> {
             file: file.to_vec(),
         },
         reason,
+        callsign_log_counts: Vec::new(),
     })]
 }
 
-/// The record an import adds of these fields, with the id it was given.
+/// The record an import adds to the present callsign log of these fields, which name no callsign,
+/// with the id it was given.
 fn added_record(f: &Fields, id: &str) -> ShackLogRecord {
     let mut r = bare_record("", "", "", id);
+    r.station_callsign = Some(SHACK_CALL.into());
     for (name, value) in f.iter().filter(|(n, _)| *n != "app_wsjtrust_contact_id") {
         set_field(&mut r, name, value);
     }
