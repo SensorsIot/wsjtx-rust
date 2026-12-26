@@ -7,9 +7,8 @@
 //! this variable, never a person: it turns every safety check below off, and with the real radio's
 //! port in it a test started without that tool cannot notice so.
 //!
-//! **On the real IC-7300**, only while nobody else operates the radio (the official WSJT-X beside
-//! it with Rig=None does not count), and with the reservation IC-7300 held by the run. No test
-//! makes a QSO or calls CQ:
+//! **On the real IC-7300**, with the reservation IC-7300 held by the run and inside ic7300_radio.py,
+//! which ends the installed program for it and starts it again. No test makes a QSO or calls CQ:
 //! - the radio on, at its USB port COM3 with the USB Audio CODEC; CI-V address 94, at the rate
 //!   `WSJT_RUST_TEST_RADIO_BAUD` gives (115200 when unset; the principal's IC-7300 answers at
 //!   9600); USB SEND and USB Keying (CW and RTTY) OFF, so that a port opened does not key it; a
@@ -21,13 +20,12 @@
 //! command for the others, from the worktree, in PowerShell:
 //!
 //! ```text
-//! $env:WSJT_RUST_TEST_RADIO_PORT = 'COM3'
-//! $env:WSJT_RUST_TEST_RADIO_BAUD = '9600'
-//! python $HARNESS_PATH/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wsjt-rust-hamlib --test tc_009_019_exchanges --test tc_044_025_ports_read --test tc_044_028_level_found -- --ignored --show-output --test-threads=1
+//! $env:HARNESS_DEVICE = 'IC-7300'
+//! python $env:HARNESS_PATH/core/tools/reserve.py run IC-7300 --by tester --minutes 30 -- python project-settings/tools/ic7300_radio.py -- cargo test --locked -p wsjt-rust-hamlib --test tc_009_019_exchanges --test tc_044_025_ports_read --test tc_044_028_level_found -- --ignored --show-output --test-threads=1
 //! ```
 //!
 //! On the real radio a test that keys does so only after RF POWER (CI-V `14 0A`) is `0003` by
-//! read-back, or `0012` (5 %) in windows_output.rs, and only on 10, 15, 20 or 40 m; every test that
+//! read-back, or `0012` (4.7 %) in windows_output.rs, and only on 10, 15, 20 or 40 m; every test that
 //! opens it sets back the dial, the mode, the data mode, split, VOX and RF POWER it found, also
 //! when it fails (`civ::kept` and `civ::keying`). A setting that could not be set back is named in
 //! a line `SAFETY:`.
@@ -115,6 +113,26 @@ pub fn baud() -> i64 {
 #[track_caller]
 pub fn on_the_real_radio() -> bool {
     matches!(radio(), Radio::Real(_))
+}
+
+/// The longest the tester takes for one step: a protection against hanging.
+pub const TESTER_MS: i64 = 180_000;
+
+/// What the tester does now. The text goes past the capture of the test's output.
+pub fn tester(does: &str) {
+    let _ = writeln!(stderr(), "TESTER: {does}");
+}
+
+/// What the tester does, or the principal at the real radio, when the radio does not answer.
+pub fn wake_the_radio() {
+    if on_the_real_radio() {
+        let (port, baud) = (port(), baud());
+        tester(&format!(
+            "the real IC-7300 on {port}: on, CI-V {baud} baud, address 94"
+        ));
+    } else {
+        tester("transport_start of the IC-7300 simulator, if it does not run");
+    }
 }
 
 /// Whether a dial is inside a band a test may key on.

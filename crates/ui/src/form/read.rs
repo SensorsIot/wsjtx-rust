@@ -7,11 +7,11 @@ use crate::port::{
     EmergencyHaltRequest, RankedMessageRef, SetAuto, ShackCloseAnswer, StationChosen,
 };
 use wsjt_rust_qso::{HaltQSO, MoveToFreeSlot, SetTxOffset, StartCQ};
-use wsjt_rust_radiocontroller::{ChooseBand, SetTxLevel, SetTxPower, SliceLostAnswer};
+use wsjt_rust_radiocontroller::{ChooseBand, SetAudioDrive, SetTxPower, SliceLostAnswer};
 use wsjt_rust_ranking::{ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand};
 use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::{
-    CreateEntry, DeleteEntry, DisplaySettingChange, FaultyField, FromJson, Json,
+    CreateEntry, CreateSettings, DeleteEntry, DisplaySettingChange, FaultyField, FromJson, Json,
     ListAudioEndpoints, ReplaceContestFile, ResetFrequencies, SaveShack, SelectContest,
     SettingChange, SettingsCollection, StationLetter, ToJson, UpdateCountryFile, UpdateEntry,
     UpdateMostWanted, UseShippedContests,
@@ -166,9 +166,9 @@ pub(super) fn shack_act(name: ShackActName, given: Features) -> Read<ShackAct> {
             none(given)?;
             ShackAct::ShackCloseAnswer(ShackCloseAnswer)
         }
-        ShackActName::SetTxLevel => {
+        ShackActName::SetAudioDrive => {
             let mut body = Body::of(given, &["band", "drive_db"])?;
-            ShackAct::SetTxLevel(SetTxLevel {
+            ShackAct::SetAudioDrive(SetAudioDrive {
                 band: body.must("band")?,
                 drive_db: body.must("drive_db")?,
             })
@@ -202,6 +202,10 @@ pub(super) fn shack_act(name: ShackActName, given: Features) -> Read<ShackAct> {
         ShackActName::ListAudioEndpoints => {
             none(given)?;
             ShackAct::ListAudioEndpoints(ListAudioEndpoints)
+        }
+        ShackActName::CreateSettings => {
+            none(given)?;
+            ShackAct::CreateSettings(CreateSettings)
         }
         ShackActName::SaveShack => ShackAct::SaveShack(save_shack(given)?),
         ShackActName::CreateEntry => ShackAct::CreateEntry(Box::new(create_entry(given)?)),
@@ -567,10 +571,10 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
         "super_fox_tolerance" => C::SuperFoxTolerance(value(json)?),
         "split" => C::Split(value(json)?),
         "remember_tune_level" => C::RememberTuneLevel(value(json)?),
-        "kept_tx_levels" => C::KeptTxLevels(value(json)?),
+        "kept_audio_drives" => C::KeptAudioDrives(value(json)?),
         "kept_tune_levels" => C::KeptTuneLevels(value(json)?),
         "kept_tx_powers" => C::KeptTxPowers(value(json)?),
-        "kept_common_tx_level" => C::KeptCommonTxLevel(value(json)?),
+        "kept_common_audio_drive" => C::KeptCommonAudioDrive(value(json)?),
         "input_audio_endpoint" => C::InputAudioEndpoint(may_be_absent(json)?),
         "output_audio_endpoint" => C::OutputAudioEndpoint(may_be_absent(json)?),
         "flex_radio_address" => C::FlexRadioAddress(may_be_absent(json)?),
@@ -578,7 +582,7 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
         "flex_register_port" => C::FlexRegisterPort(may_be_absent(json)?),
         "udp_targets" => C::UdpTargets(value(json)?),
         "tqsl_path" => C::TqslPath(may_be_absent(json)?),
-        "lotw_station_location" => C::LotwStationLocation(may_be_absent(json)?),
+        "lotw_station_locations" => C::LotwStationLocations(value(json)?),
         _ => C::OtherName(name.to_owned()),
     })
 }

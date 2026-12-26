@@ -12,12 +12,13 @@ pub mod heard;
 pub mod real;
 #[path = "../../../radiocontroller/tests/common/mod.rs"]
 pub mod shack;
+pub mod steps;
 
 use std::cell::RefCell;
-use std::io::{stderr, Write};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use real::{wake_the_radio, TESTER_MS};
 use shack::radio::{kind, COM4, X};
 use shack::{Setup, World};
 use wsjt_rust_hamlib::LinkedHamlib;
@@ -25,26 +26,6 @@ use wsjt_rust_radiocontroller::{
     link_times, ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam,
     RadioControllerSeams, RegisteredRig,
 };
-
-/// The longest the tester takes for one step: a protection against hanging.
-pub const TESTER_MS: i64 = 180_000;
-
-/// What the tester does now. The text goes past the capture of the test's output.
-pub fn tester(does: &str) {
-    let _ = writeln!(stderr(), "TESTER: {does}");
-}
-
-/// What the tester does when the radio does not answer.
-pub fn wake_the_radio() {
-    if real::on_the_real_radio() {
-        let (port, baud) = (real::port(), real::baud());
-        tester(&format!(
-            "the real IC-7300 on {port}: on, CI-V {baud} baud, address 94"
-        ));
-    } else {
-        tester("transport_start of the IC-7300 simulator, if it does not run");
-    }
-}
 
 /// One exchange with the radio through Hamlib.
 #[derive(Debug, Clone)]
@@ -267,10 +248,34 @@ pub fn until_slice_live(w: &mut World, letter: wsjt_rust_settings::StationLetter
     });
 }
 
+/// Runs until it is so; false when it was not within `max_ms`. For a wait whose running out the
+/// test judges by a look at the simulator (`steps`).
+pub fn comes(w: &mut World, max_ms: i64, so: impl Fn(&World) -> bool) -> bool {
+    let end = w.clock.passed_ms() + max_ms;
+    while !so(w) {
+        if w.clock.passed_ms() >= end {
+            return false;
+        }
+        w.step();
+    }
+    true
+}
+
 /// The shack ends and closes the port, so that the test can ask the radio itself.
 #[track_caller]
-pub fn ends(mut w: World) {
+pub fn ends(w: World) {
+    ends_within(w, 2 * link_times::CONNECT_MAX_MS);
+}
+
+/// As `ends`, where the simulator may be silent: the close waits for Hamlib's running call, which
+/// can send several commands, each waiting up to connectMaxMs.
+#[track_caller]
+pub fn ends_beside_a_silent_radio(w: World) {
+    ends_within(w, 8 * link_times::CONNECT_MAX_MS);
+}
+
+#[track_caller]
+fn ends_within(mut w: World, max_ms: i64) {
     w.shack_ends();
-    let max_ms = 2 * link_times::CONNECT_MAX_MS;
     w.until("the port closed", max_ms, |w| w.rc.link_closed());
 }

@@ -17,15 +17,15 @@ use wsjt_rust_shack::{
     ShackStartRefusal, ShackThread,
 };
 
-use super::tc_005_004_start_end::{in_service, page, OtherProcess, OTHER_ORIGIN};
+use super::tc_005_004_start_end::{in_service, OtherProcess, OTHER_ORIGIN};
 use super::tc_005_015_taking_over::{
     ends_in_the_middle, hold_against_renaming, start_with_every_file, tree,
     works_on_with_every_file,
 };
 use crate::common::json::Json;
 use crate::common::program::{
-    free_port, is_link_close, listener_takes, log_file, Browser, Happened, RadioSetup, Start,
-    TestProgram, STEP_MS,
+    free_port, is_link_close, listener_takes, log_file, page, taken, Browser, Happened, RadioSetup,
+    Start, TestProgram, NEW_CALLSIGN, STEP_MS,
 };
 use crate::common::web::{self, Socket};
 use crate::common::{wait_until, TestFolder};
@@ -149,7 +149,7 @@ fn a_second_start_opens_the_page_of_the_shack_in_service_which_goes_on_transmitt
 #[test]
 fn a_second_start_that_cannot_open_the_page_tells_its_origin_and_ends_with_an_error() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let first = TestProgram::start(&start);
     first.wait_in_service();
     start.browser = Browser::Neither;
@@ -164,7 +164,7 @@ fn a_second_start_that_cannot_open_the_page_tells_its_origin_and_ends_with_an_er
 #[test]
 fn a_web_bind_changed_since_the_first_start_leaves_the_address_of_the_shack_that_runs() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let first = TestProgram::start(&start);
     first.wait_in_service();
     let changed = free_port();
@@ -178,7 +178,7 @@ fn a_web_bind_changed_since_the_first_start_leaves_the_address_of_the_shack_that
 #[test]
 fn every_further_start_opens_the_page_also_while_one_is_open() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let first = TestProgram::start(&start);
     first.wait_in_service();
     let open = page(&first);
@@ -189,6 +189,27 @@ fn every_further_start_opens_the_page_also_while_one_is_open() {
     // Fails where the page's socket has ended.
     open.messages_settled();
     in_service(&first);
+}
+
+// --- It awaits its settings.
+
+/// The shack that runs gives its origin while it asks for settings, before it is ever in service.
+/// The second start answers nothing for it: the question stays, and the operator can answer it.
+// Proves: TC-005-016-E
+// Factor: while the shack that runs awaits its settings
+#[test]
+fn a_second_start_opens_the_page_of_a_shack_that_awaits_its_settings_and_still_asks() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let first = TestProgram::start(&start);
+    let asked = first.wait_asking();
+    let mut second = TestProgram::start(&start);
+    opens_the_page_of(&mut second, &origin_of(&first));
+    first.run(STEP_MS);
+    assert_eq!(first.life(), ShackLife::AwaitingSettings);
+    assert_eq!(first.wait_asking(), asked, "it asks for the same directory");
+    assert!(taken(&first.create_settings()));
+    goes_into_service(&first);
 }
 
 // --- It is closing.
@@ -239,7 +260,7 @@ fn shack_closing_given(socket: &Socket) -> Json {
 #[test]
 fn a_second_start_waits_for_a_shack_that_does_not_listen_yet() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let first = not_listening_yet(&mut start);
     let mut second = TestProgram::start(&start);
     second.waits_for_the_pc();
@@ -256,7 +277,7 @@ fn a_second_start_waits_for_a_shack_that_does_not_listen_yet() {
 #[test]
 fn a_second_start_goes_on_where_the_first_ends_before_it_listens() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let taken_port = TcpListener::bind("127.0.0.1:0").expect("a port");
     start.web_bind = Some(taken_port.local_addr().expect("its address").to_string());
     let mut first = not_listening_yet(&mut start);
@@ -270,13 +291,72 @@ fn a_second_start_goes_on_where_the_first_ends_before_it_listens() {
     opens_the_page_of(&mut third, &origin_of(&second));
 }
 
-/// The dataDirectory of the second start is there only once it goes on.
+/// The second start looks at the PC while the shack stands between its two runs, where a PC let go
+/// at the end of the one and claimed again by the other would be free, and again while the new run
+/// does not listen yet.
+// Proves: TC-005-016-P
+// Factor: shackThatRuns=startsAgain
+#[test]
+fn a_second_start_between_two_runs_waits_and_opens_the_page_of_the_new_run() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut first = TestProgram::start(&start);
+    first.wait_in_service();
+    first.listen_gate.hold();
+    first.stops_between_two_runs(NEW_CALLSIGN);
+    let mut second = TestProgram::start(&start);
+    second.waits_for_the_pc();
+    first.restart_gate.release();
+    wait_until("the new run before it listens", || {
+        first.listen_gate.is_waiting()
+    });
+    second.waits_for_the_pc();
+    second.run(Shack::ORIGIN_WAIT_MS / 2);
+    second.waits_for_the_pc();
+    assert!(second.record.all().is_empty(), "nothing opened or told");
+    first.listen_gate.release();
+    first.runs_again();
+    wait_until("the new run listens", || first.program().origin().is_some());
+    opens_the_page_of(&mut second, &origin_of(&first));
+    // One page of its own over both runs, and nothing told.
+    goes_into_service(&first);
+    assert_eq!(first.callsign().as_deref(), Some(NEW_CALLSIGN));
+    let released = first.record.count(|h| *h == Happened::PcReleased);
+    assert_eq!(released, 0, "the PC is the first's still");
+}
+
+/// The run before listened, the new one never does: its address is taken between the two.
+// Proves: TC-005-016-E
+// Factor: shackThatRuns=endsBeforeListening
+#[test]
+fn a_second_start_between_two_runs_goes_on_where_the_new_run_is_refused() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut first = TestProgram::start(&start);
+    first.wait_in_service();
+    let origin = origin_of(&first);
+    first.stops_between_two_runs(NEW_CALLSIGN);
+    let second = TestProgram::start(&start);
+    second.waits_for_the_pc();
+    let address = origin.trim_start_matches("http://");
+    let _taken = TcpListener::bind(address).expect("the address, free between the runs");
+    first.restart_gate.release();
+    first.runs_again();
+    assert_eq!(first.run_to_end(), ExitCode::FAILURE);
+    let text = format!("Page not served \u{b7} another program uses the address \u{b7} {address}");
+    assert_eq!(first.texts(), [text], "refused before it listened");
+    goes_into_service(&second);
+    assert_eq!(second.callsign().as_deref(), Some(NEW_CALLSIGN));
+}
+
+/// The dataDirectory of the second start is there only once it goes on; it holds no settings, so the
+/// start asks for them as any ordinary start does ('CL-005-24').
 // Proves: TC-005-016-P
 // Factor: shackThatRuns=hasEnded
 #[test]
 fn a_second_start_goes_on_once_a_shack_that_has_ended_lets_the_pc_go() {
     let folder = TestFolder::new();
-    let first = ended_and_holding(&of_another_user(&folder, "first"));
+    let first = ended_and_holding(&of_another_user(&folder, "first").with_settings());
     let start = of_another_user(&folder, "second");
     let second = TestProgram::start(&start);
     second.waits_for_the_pc();
@@ -284,6 +364,8 @@ fn a_second_start_goes_on_once_a_shack_that_has_ended_lets_the_pc_go() {
     second.waits_for_the_pc();
     assert!(!start.data_directory.exists(), "nothing created");
     lets_the_pc_go(first);
+    second.wait_asking();
+    assert!(taken(&second.create_settings()));
     goes_into_service(&second);
     assert!(start.data_directory.join("Logs").is_dir(), "ready");
 }
@@ -293,7 +375,7 @@ fn a_second_start_goes_on_once_a_shack_that_has_ended_lets_the_pc_go() {
 #[test]
 fn a_second_start_without_an_address_ends_with_an_error_at_its_time_and_not_before() {
     let folder = TestFolder::new();
-    let first = not_listening_yet(&mut of_another_user(&folder, "first"));
+    let first = not_listening_yet(&mut of_another_user(&folder, "first").with_settings());
     let start = of_another_user(&folder, "second");
     let mut second = TestProgram::start(&start);
     second.waits_for_the_pc();
@@ -312,7 +394,7 @@ fn a_second_start_without_an_address_ends_with_an_error_at_its_time_and_not_befo
 /// Two starts that wait for the PC, `ms` on by their clocks when it becomes free.
 #[track_caller]
 fn two_waiting(folder: &TestFolder, start: &Start, ms: i64) -> [TestProgram; 2] {
-    let first = ended_and_holding(&of_another_user(folder, "first"));
+    let first = ended_and_holding(&of_another_user(folder, "first").with_settings());
     let waiting = [TestProgram::start(start), TestProgram::start(start)];
     for second in &waiting {
         second.waits_for_the_pc();
@@ -328,7 +410,7 @@ fn two_waiting(folder: &TestFolder, start: &Start, ms: i64) -> [TestProgram; 2] 
 #[test]
 fn of_two_waiting_starts_one_goes_on_and_the_other_opens_its_page() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let [one, two] = two_waiting(&folder, &start, STEP_MS);
     let ended = |p: &TestProgram| p.life() == ShackLife::Ended;
     wait_until("one of them ended", || ended(&one) || ended(&two));
@@ -344,7 +426,7 @@ fn of_two_waiting_starts_one_goes_on_and_the_other_opens_its_page() {
 #[test]
 fn a_waiting_start_counts_its_time_from_its_own_start_also_when_another_took_the_pc() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     start.hold_before_listening = true;
     let waited = Shack::ORIGIN_WAIT_MS / 2;
     let [one, two] = two_waiting(&folder, &start, waited);
@@ -368,7 +450,7 @@ fn a_waiting_start_counts_its_time_from_its_own_start_also_when_another_took_the
 #[test]
 fn an_address_left_by_an_earlier_run_is_not_opened_and_is_in_nobodys_way() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     let left = ["shack-1-1.origin", "shack-2-2.origin"].map(|name| folder.join(name));
     for file in &left {
         fs::write(file, format!("{OTHER_ORIGIN}\n")).expect("a file of the test");
@@ -389,7 +471,7 @@ fn an_address_left_by_an_earlier_run_is_not_opened_and_is_in_nobodys_way() {
 #[test]
 fn after_a_shack_ended_by_force_a_start_is_the_shack_and_the_next_opens_its_page() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
     // Its drop ends the process by force.
     drop(OtherProcess::holds_the_pc_of(&start));
     let first = TestProgram::start(&start);
@@ -422,7 +504,7 @@ fn a_waiting_start_leaves_its_data_directory_as_it_is_and_makes_it_ready_once_it
         };
         let (before, earlier) = (there(), tree(&start.program_directory));
         assert_eq!(before.is_some(), unfinished);
-        let first = ended_and_holding(&of_another_user(&folder, "first"));
+        let first = ended_and_holding(&of_another_user(&folder, "first").with_settings());
         let second = TestProgram::start(&start);
         second.waits_for_the_pc();
         second.run(Shack::ORIGIN_WAIT_MS / 2);
@@ -447,7 +529,7 @@ fn goes_on_and_is_refused(
     refusal: ShackStartRefusal,
     text: &str,
 ) {
-    let first = ended_and_holding(&of_another_user(folder, "first"));
+    let first = ended_and_holding(&of_another_user(folder, "first").with_settings());
     let mut second = TestProgram::start(start);
     second.waits_for_the_pc();
     assert!(

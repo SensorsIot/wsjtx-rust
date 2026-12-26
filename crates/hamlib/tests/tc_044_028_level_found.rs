@@ -3,17 +3,18 @@
 //! It runs in the suite hamlib-simulator, with what tc_009_019_exchanges.rs needs. What the product
 //! plays there is taken by the FakeOutput of the radio controller's tests. The simulator has:
 //! - the ALC of the simulator is at levelMonitor::alcLimitPct or below at levelFinding::startDb
-//!   and above it from some level below txLevel::levelMaxDb on, set by the tester when the test
+//!   and above it from some level below audioDrive::levelMaxDb on, set by the tester when the test
 //!   says so;
 //! - its output power stays below the power target (levelMonitor::targetPct of 100: the band has
 //!   no entry of txPowers) and its SWR below levelFinding::swrFaultX10.
 //!
-//! Without them the test fails: the VerificationCase is inconclusive then.
+//! Without the port or an answer of the simulator the test ends as inconclusive. An ALC not above its
+//! limit fails it: the test cannot tell it from a finding that ended too early.
 //!
 //! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER
 //! `0003` keeps the output power below the power target, and the ALC is the radio's own: it must
 //! be at the ALC limit or below at levelFinding::startDb and rise above it below
-//! txLevel::levelMaxDb with the radio's USB MOD level.
+//! audioDrive::levelMaxDb with the radio's USB MOD level.
 //!
 //! What it proves of 'CL-044-23' over the radio's own interface: the finding starts at startDb,
 //! reads the meters and goes one step up while neither the ALC limit nor the power target is
@@ -25,13 +26,13 @@
 mod common;
 
 use common::heard::codec;
-use common::real::on_the_real_radio;
+use common::real::{on_the_real_radio, tester};
 use common::shack::radio::X;
 use common::shack::sound::scale;
 use common::shack::{Setup, World, A};
-use common::{civ, ends, on_the_radio, tester, until_linked, until_slice_live};
+use common::{civ, ends, on_the_radio, until_linked, until_slice_live};
 use wsjt_rust_radiocontroller::{
-    level_finding, level_monitor, tx_level, HamlibAnswer, HamlibExchange, LevelResult,
+    audio_drive, level_finding, level_monitor, HamlibAnswer, HamlibExchange, LevelResult,
     LevelWarning, Meter, WindowsAudio,
 };
 use wsjt_rust_settings::AudioDirection;
@@ -87,7 +88,7 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
     let (mut w, log) = linked_with_an_output();
     assert!(
         w.twin().tx_powers.is_empty(),
-        "inconclusive: the band has an output power"
+        "the band has an output power, which the settings of the test do not hold"
     );
     let mark = log.mark();
     w.find_level(A);
@@ -124,22 +125,22 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
         "Po {po:?}"
     );
 
-    let last_db = level_finding::START_DB + (steps - 1) * tx_level::STEP_DB;
+    let last_db = level_finding::START_DB + (steps - 1) * audio_drive::STEP_DB;
     if !on_the_real_radio() {
         // The tone was played at each of those levels: a step changes it within a period, whose
         // peak then lies between the two.
         let played = peaks_played(&w);
         for step in 0..steps {
-            let expected = scale(level_finding::START_DB + step * tx_level::STEP_DB);
+            let expected = scale(level_finding::START_DB + step * audio_drive::STEP_DB);
             let there = played.iter().any(|p| (p - expected).abs() < 1e-4);
             assert!(there, "no tone at {expected}: {played:?}");
         }
         let highest = played.iter().copied().fold(0.0, f32::max);
         assert!((highest - scale(last_db)).abs() < 1e-4, "{played:?}");
     }
-    let found = (last_db - tx_level::STEP_DB).max(tx_level::LEVEL_MIN_DB);
+    let found = (last_db - audio_drive::STEP_DB).max(audio_drive::LEVEL_MIN_DB);
     assert_eq!(w.twin().result, Some(LevelResult::AlcBeforeTarget));
-    assert_eq!(w.twin().common_tx_level, found);
+    assert_eq!(w.twin().common_audio_drive, found);
     assert!(
         w.twin().warnings.contains(&LevelWarning::PowerNotReached),
         "{:?}",

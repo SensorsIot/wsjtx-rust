@@ -3,8 +3,11 @@
 //! FakeOutput of those tests at AudioOutputSeam.
 //!
 //! The product's list of serial ports holds the port of `real::port` alone, so no other radio is
-//! asked.
-//! What the radio says is read from the answers Hamlib gives, which come from the simulator.
+//! asked. What the radio says is read from the answers Hamlib gives, which come from the simulator.
+//!
+//! These tests need the IC-7300 simulator at 115200 baud behind the port in
+//! `WSJT_RUST_TEST_SIMULATOR_PORT`, with an SWR near 1. Without that port or its answer before the
+//! product starts they end as inconclusive.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -29,10 +32,6 @@ use crate::world::{Event, Setup, World, A, DIAL_20M_FT8, FT8_PERIOD_MS};
 /// Why the tests skip on the real IC-7300.
 pub const NOT_ON_THE_REAL_RADIO: &str =
     "plays the audio to a TestFake at AudioOutputSeam, so it reaches no radio";
-
-/// What these tests need, on this PC.
-pub const PREPARE: &str = "prepare the IC-7300 simulator at 115200 baud behind the port in \
-    WSJT_RUST_TEST_SIMULATOR_PORT, with an SWR near 1";
 
 pub type Answer = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
 
@@ -150,13 +149,15 @@ pub struct Bench {
 
 impl Bench {
     /// The radio linked and released on 20 m with this split operation, the station's slice live,
-    /// its Tx offset as given, and nothing but silence played.
+    /// its Tx offset as given, and nothing but silence played. The look at the simulator comes
+    /// before the product starts.
     #[track_caller]
     pub fn new(split: SplitOperation, tx_offset_hz: i64) -> Bench {
+        crate::civ::the_simulator_answers_before_the_start();
         let mut setup = Setup::cat().direct().with(|s| s.split = split);
         setup.real_time = true;
         setup.serial_ports = vec![port()];
-        let scale = scale(setup.settings.kept_common_tx_level);
+        let scale = scale(setup.settings.kept_common_audio_drive);
         let answers = Rc::default();
         let hamlib = WrittenDown {
             hamlib: LinkedHamlib::new(),
@@ -192,9 +193,7 @@ impl Bench {
         };
         b.w.in_service();
         b.hand_on();
-        // The simulator may be started once the product asks at its port.
-        let ready = format!("a radio ready to transmit ({PREPARE})");
-        b.until(&ready, 180_000, |b| {
+        b.until("a radio ready to transmit", 180_000, |b| {
             b.w.not_ready().is_empty() && b.w.slice(A).slice_live
         });
         b.w.choose_band(A, "20m");

@@ -15,7 +15,7 @@ use crate::core::Core;
 use crate::flex_session::FlexSessionSeam;
 use crate::hamlib::HamlibSeam;
 use crate::link::LinkCourse;
-use crate::port::{ChooseBand, HaltTransmitter, SetTxLevel, SetTxPower, SliceLostAnswer};
+use crate::port::{ChooseBand, HaltTransmitter, SetAudioDrive, SetTxPower, SliceLostAnswer};
 use crate::seams::{ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam};
 use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
 use crate::values::{
@@ -148,7 +148,6 @@ impl RadioController {
         self.change(Core::shack_ends);
     }
 
-    /// RadioControllerPort::sliceLostAnswer.
     pub fn slice_lost_answer(&mut self, slice_lost_answer: SliceLostAnswer) {
         self.change(|core| core.slice_lost_answer(slice_lost_answer));
     }
@@ -158,7 +157,6 @@ impl RadioController {
         self.change(|core| core.station_changed(letter, values));
     }
 
-    /// BandChoicePort::chooseBand.
     pub fn choose_band(&mut self, letter: StationLetter, choose_band: ChooseBand) {
         self.change(|core| core.choose_band(letter, choose_band));
     }
@@ -173,7 +171,6 @@ impl RadioController {
         self.change(|core| core.transmitter_need_changed(letter, transmitter_need));
     }
 
-    /// TransmitterSlicePort::requestTransmitter.
     pub fn request_transmitter(
         &mut self,
         letter: StationLetter,
@@ -205,33 +202,27 @@ impl RadioController {
         self.change(|core| core.tone(letter, tone));
     }
 
-    /// TransmissionAudioPort::haltAudio.
     pub fn halt_audio(&mut self, letter: StationLetter, halt_audio: HaltAudio) {
         let HaltAudio = halt_audio;
         self.change(|core| core.halt_audio(letter));
     }
 
-    /// TransmitterStatusPort::setTxLevel.
-    pub fn set_tx_level(&mut self, set_tx_level: SetTxLevel) {
-        self.change(|core| core.levels.set_tx_level(&set_tx_level));
+    pub fn set_audio_drive(&mut self, set_audio_drive: SetAudioDrive) {
+        self.change(|core| core.levels.set_audio_drive(&set_audio_drive));
     }
 
-    /// TransmitterStatusPort::setTxPower.
     pub fn set_tx_power(&mut self, set_tx_power: SetTxPower) {
         self.change(|core| core.levels.set_tx_power(&set_tx_power));
     }
 
-    /// RadioController::radioFound.
     pub fn radio_found(&self) -> Option<&RadioChoice> {
         self.shown.radio_found.as_ref()
     }
 
-    /// RadioController::radioDiffers.
     pub fn radio_differs(&self) -> bool {
         self.core.borrow().radio_differs()
     }
 
-    /// RadioController::noRadio.
     pub fn no_radio(&self) -> bool {
         self.core.borrow().no_radio()
     }
@@ -242,7 +233,6 @@ impl RadioController {
         self.core.borrow().slices_lost.clone()
     }
 
-    /// RadioController::slicesOffered.
     pub fn slices_offered(&self) -> i64 {
         self.core.borrow().slices_offered()
     }
@@ -252,12 +242,10 @@ impl RadioController {
         &self.shown.hamlib_rigs
     }
 
-    /// RadioController::radioPlace.
     pub fn radio_place(&self) -> Option<&RadioPlace> {
         self.shown.radio_place.as_ref()
     }
 
-    /// RadioController::attachedLetters.
     pub fn attached_letters(&self) -> Vec<StationLetter> {
         let core = self.core.borrow();
         let mut letters = core.attached();
@@ -265,7 +253,6 @@ impl RadioController {
         letters
     }
 
-    /// RadioController::retryAfterMs.
     pub fn retry_after_ms(&self) -> Option<i64> {
         self.core.borrow().retry_after_ms
     }
@@ -277,7 +264,6 @@ impl RadioController {
         self.core.borrow().link_closed
     }
 
-    /// RadioController::abilities.
     pub fn abilities(&self) -> &[RadioAbility] {
         &self.shown.abilities
     }

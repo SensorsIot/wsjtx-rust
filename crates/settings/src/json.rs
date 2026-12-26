@@ -9,7 +9,6 @@ use crate::kept_form::FaultyField;
 /// A JSON value; an object keeps its members in their order, a repeated name among them.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
-    /// null.
     Null,
     /// true or false.
     Bool(bool),

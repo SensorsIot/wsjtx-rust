@@ -2,17 +2,20 @@
 //! error leaves.
 
 use std::cell::{Cell, RefCell};
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 use std::rc::Rc;
 
 use wsjt_rust_bandpicture::StationStatus;
-use wsjt_rust_settings::{contest_table, CabrilloHeader, UDPTarget};
+use wsjt_rust_settings::{contest_table, CabrilloHeader, LoTWStationLocation, UDPTarget};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
 use super::*;
+use crate::adif_read;
+use crate::callsign_logs::FILE_WAIT_MS;
+use crate::limits::log_limits::LOTW_FIRST_PART_QSOS_MAX;
 use crate::record::tests::record;
-use crate::seams::{FileNotWritten, LinkOpening, UdpOpening};
+use crate::seams::{FileNotWritten, LinkOpening, ShackLogFile, UdpOpening};
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Answer {
@@ -27,13 +30,22 @@ enum Answer {
 struct World {
     now: Cell<i64>,
     answer: Cell<Answer>,
-    file: RefCell<Option<Vec<u8>>>,
-    /// The writes taken: whether each created the file, and what it holds.
+    files: RefCell<BTreeMap<ShackLogFile, Vec<u8>>>,
+    /// The callsign whose file refuses every write.
+    refused: RefCell<Option<String>>,
+    /// The writes taken: whether each created its file, and what it holds.
     writes: RefCell<Vec<(bool, Kept)>>,
     /// The form number of each write asked to keep a copy.
     copies: RefCell<Vec<i64>>,
     selected: RefCell<Option<(Contest, String)>>,
+    /// The callsign of each station location, "Home".
+    locations: RefCell<Vec<String>>,
+    /// The arguments of each start of TQSL from its "-l" on.
+    uploads: RefCell<Vec<Vec<OsString>>>,
     exit_code: Cell<Option<i32>>,
+    /// The file TQSL was given last. It signs each QSO of it but those with a call of `left_out`.
+    given: RefCell<String>,
+    left_out: RefCell<Vec<String>>,
     /// What went out: QSOKept, the answers and the values told.
     out: RefCell<Vec<String>>,
 }
@@ -50,9 +62,26 @@ impl Fake {
         }
     }
 
-    fn written(&self, created: bool, content: &[u8]) -> Result<(), StoreError> {
+    fn written(
+        &self,
+        created: bool,
+        file: &ShackLogFile,
+        content: &[u8],
+    ) -> Result<(), StoreError> {
         self.answer()?;
-        *self.0.file.borrow_mut() = Some(content.to_vec());
+        if self
+            .0
+            .refused
+            .borrow()
+            .clone()
+            .map(ShackLogFile::OfCallsign)
+            .as_ref()
+            == Some(file)
+        {
+            return Err(StoreError::Failed(io::Error::other("refused")));
+        }
+        let mut files = self.0.files.borrow_mut();
+        files.insert(file.clone(), content.to_vec());
         let read = kept::parse(content).expect("the log file as it is kept");
         self.0.writes.borrow_mut().push((created, read.kept));
         Ok(())
@@ -64,25 +93,44 @@ impl Fake {
 }
 
 impl StoreSeam for Fake {
-    fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError> {
+    fn path(&self, file: &ShackLogFile) -> PathBuf {
+        PathBuf::from(format!("{file:?}"))
+    }
+    fn callsigns(&mut self) -> Result<Vec<String>, StoreError> {
+        let files = self.0.files.borrow();
+        let of = |file: &ShackLogFile| match file {
+            ShackLogFile::OfCallsign(callsign) => Some(callsign.clone()),
+            ShackLogFile::WithoutCallsign => None,
+        };
+        Ok(files.keys().filter_map(of).collect())
+    }
+    fn read(&mut self, file: &ShackLogFile) -> Result<Option<Vec<u8>>, StoreError> {
         self.answer()?;
-        Ok(self.0.file.borrow().clone())
+        Ok(self.0.files.borrow().get(file).cloned())
     }
-    fn create(&mut self, content: &[u8]) -> Result<(), StoreError> {
-        self.written(true, content)
+    fn create(&mut self, file: &ShackLogFile, content: &[u8]) -> Result<(), StoreError> {
+        self.written(true, file, content)
     }
-    fn replace_with_copy(&mut self, content: &[u8], form: i64) -> Result<(), StoreError> {
+    fn replace(&mut self, file: &ShackLogFile, content: &[u8]) -> Result<(), StoreError> {
+        self.written(false, file, content)
+    }
+    fn replace_with_copy(
+        &mut self,
+        file: &ShackLogFile,
+        content: &[u8],
+        form: i64,
+    ) -> Result<(), StoreError> {
         self.0.copies.borrow_mut().push(form);
-        self.replace(content)
+        self.replace(file, content)
     }
-    fn replace(&mut self, content: &[u8]) -> Result<(), StoreError> {
-        self.written(false, content)
+    fn keep_aside(&mut self, _: Option<&[u8]>) -> Result<(), StoreError> {
+        unreachable!("no file without a callsign stands here")
     }
 }
 
 impl SettingsSeam for Fake {
     fn callsign(&self) -> String {
-        "W1AW".into()
+        CALLSIGN.into()
     }
     fn cabrillo_header(&self) -> CabrilloHeader {
         unreachable!("no Cabrillo file is asked for here")
@@ -93,8 +141,12 @@ impl SettingsSeam for Fake {
     fn tqsl_path(&self) -> Option<String> {
         None
     }
-    fn lotw_station_location(&self) -> Option<String> {
-        Some("Home".into())
+    fn lotw_station_locations(&self) -> Vec<LoTWStationLocation> {
+        let of = |callsign: &String| LoTWStationLocation {
+            callsign: callsign.clone(),
+            name: "Home".into(),
+        };
+        self.0.locations.borrow().iter().map(of).collect()
     }
     fn selected_contest(&self) -> Option<Contest> {
         let selected = self.0.selected.borrow();
@@ -146,10 +198,15 @@ impl ShackUISeam for Fake {
         self.out(format!("adif {}", file.text.matches("<eor>").count()));
     }
     fn import_result(&mut self, result: ImportResult) {
-        self.out(format!("imported {} {}", result.added, result.present));
+        let logs = counts(&result.callsign_log_counts);
+        self.out(format!(
+            "imported {} {}{logs}",
+            result.added, result.present
+        ));
     }
     fn import_refused(&mut self, refused: ImportRefused) {
-        self.out(format!("import refused {:?}", refused.reason));
+        let logs = counts(&refused.callsign_log_counts);
+        self.out(format!("import refused {:?}{logs}", refused.reason));
     }
 }
 
@@ -166,7 +223,11 @@ impl UdpSeam for Fake {
 }
 
 impl TqslSeam for Fake {
-    fn start(&mut self, _: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
+    fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
+        let mut from_location = command.arguments.clone();
+        let at = from_location.iter().position(|a| a == "-l");
+        from_location.drain(..at.expect("a station location"));
+        self.0.uploads.borrow_mut().push(from_location);
         Ok(Box::new(self.clone()))
     }
 }
@@ -179,8 +240,35 @@ impl TqslProcess for Fake {
 }
 
 impl UploadFileSeam for Fake {
-    fn write(&mut self, _: &str) -> Result<PathBuf, FileNotWritten> {
+    fn write(&mut self, text: &str) -> Result<PathBuf, FileNotWritten> {
+        *self.0.given.borrow_mut() = text.to_owned();
         Ok(PathBuf::from("upload.adi"))
+    }
+    fn read_signed(&mut self, path: &Path) -> io::Result<Vec<u8>> {
+        assert_eq!(path, Path::new("upload.tq8"));
+        let given = adif_read::read(self.0.given.borrow().as_bytes()).expect("the file given");
+        let mut content = String::new();
+        for fields in &given.records {
+            let of = |name| adif_read::value(fields, name).unwrap_or_default();
+            if !self
+                .0
+                .left_out
+                .borrow()
+                .iter()
+                .any(|call| call == of("call"))
+            {
+                let (date, time) = (of("qso_date"), of("time_on"));
+                content.push_str(&format!(
+                    "<Rec_Type:8>tCONTACT<CALL:{}>{}<BAND:3>20M<QSO_DATE:8>{date}<QSO_TIME:{}>{time}<eor>",
+                    of("call").len(),
+                    of("call"),
+                    time.len()
+                ));
+            }
+        }
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(content.as_bytes())?;
+        encoder.finish()
     }
     fn remove(&mut self, _: &Path) -> io::Result<()> {
         Ok(())
@@ -191,6 +279,52 @@ impl RandomSeam for Fake {
     fn random_u32(&mut self) -> u32 {
         7
     }
+}
+
+/// The counts of each callsign log, as " <callsign> <added> <present>".
+fn counts(counts: &[CallsignLogCount]) -> String {
+    let of = |c: &CallsignLogCount| format!(" {} {} {}", c.callsign, c.added, c.present);
+    counts.iter().map(of).collect()
+}
+
+/// The callsign of the shack.
+const CALLSIGN: &str = "W1AW";
+
+/// Puts the file of the callsign log of `callsign`, one record for each of `ids`.
+fn put(world: &World, callsign: &str, ids: &[&str]) {
+    let of = |id: &&str| {
+        let mut record = record("DL1ABC", "20240101", "1200", id);
+        record.station_callsign = Some(callsign.into());
+        record
+    };
+    let kept = Kept {
+        records: ids.iter().map(of).collect(),
+        ..Kept::default()
+    };
+    put_text(world, callsign, &kept::render(&kept));
+}
+
+fn put_text(world: &World, callsign: &str, text: &str) {
+    let file = ShackLogFile::OfCallsign(callsign.into());
+    world.files.borrow_mut().insert(file, text.into());
+}
+
+/// The QSO of `qso` worked under `callsign`.
+fn qso_of(callsign: &str, id: &str) -> CompletedQSO {
+    let station_callsign = callsign.into();
+    CompletedQSO {
+        station_callsign,
+        ..qso(id)
+    }
+}
+
+/// A shack log at its start on `world`, its present file created.
+fn started(world: &Rc<World>) -> ShackLog {
+    let log = start(world);
+    assert_eq!(writes(world), [(true, 0, 0, 1)]);
+    world.writes.borrow_mut().clear();
+    out(world);
+    log
 }
 
 /// A shack log at its start on `world`.
@@ -297,8 +431,7 @@ fn writes(world: &World) -> Vec<(bool, usize, usize, i64)> {
 #[test]
 fn changes_that_wait_are_written_in_their_order_each_as_it_leaves_the_file() {
     let world = Rc::new(World::default());
-    let mut log = start(&world);
-    out(&world);
+    let mut log = started(&world);
     world.answer.set(Answer::Locked);
     log.completed_qso("A".into(), qso("id-1"));
     log.log_import(import());
@@ -313,7 +446,7 @@ fn changes_that_wait_are_written_in_their_order_each_as_it_leaves_the_file() {
     assert_eq!(
         writes(&world),
         [
-            (true, 1, 0, 1),
+            (false, 1, 0, 1),
             (false, 1, 1, 1),
             (false, 1, 1, 2),
             (false, 2, 1, 2)
@@ -324,9 +457,10 @@ fn changes_that_wait_are_written_in_their_order_each_as_it_leaves_the_file() {
         [
             "NextContestSerial",
             "kept id-1",
-            "imported 0 1",
+            "imported 0 1 W1AW 0 1",
             "kept id-2",
-            "Records"
+            "Records",
+            "LogsWithoutStationLocation"
         ]
     );
 }
@@ -334,7 +468,7 @@ fn changes_that_wait_are_written_in_their_order_each_as_it_leaves_the_file() {
 #[test]
 fn each_change_waits_for_the_locked_file_on_its_own() {
     let world = Rc::new(World::default());
-    let mut log = start(&world);
+    let mut log = started(&world);
     world.answer.set(Answer::Locked);
     log.completed_qso("A".into(), qso("id-1"));
     log.completed_qso("A".into(), qso("id-2"));
@@ -353,11 +487,7 @@ fn each_change_waits_for_the_locked_file_on_its_own() {
 #[test]
 fn what_comes_while_the_read_waits_is_taken_after_it() {
     let world = Rc::new(World::default());
-    let kept = Kept {
-        records: vec![record("DL1ABC", "20240101", "1200", "id-0")],
-        ..Kept::default()
-    };
-    *world.file.borrow_mut() = Some(kept::render(&kept).into_bytes());
+    put(&world, CALLSIGN, &["id-0"]);
     world.answer.set(Answer::Locked);
     let mut log = start(&world);
     log.export_log(ExportLog);
@@ -370,7 +500,13 @@ fn what_comes_while_the_read_waits_is_taken_after_it() {
     assert_eq!(writes(&world), [(false, 2, 0, 1)]);
     assert_eq!(
         out(&world),
-        ["adif 1", "kept id-1", "LogFileRead", "Records"]
+        [
+            "adif 1",
+            "kept id-1",
+            "LogFileRead",
+            "Records",
+            "LogsWithoutStationLocation"
+        ]
     );
 }
 
@@ -378,9 +514,9 @@ fn what_comes_while_the_read_waits_is_taken_after_it() {
 fn the_writes_of_a_file_of_an_earlier_form_ask_for_its_copy_until_one_succeeds() {
     let world = Rc::new(World::default());
     let text = kept::render(&Kept::default());
-    let first_form = text.replace("<app_wsjtrust_form_number:1>2\n", "");
+    let first_form = text.replace("<app_wsjtrust_form_number:1>4\n", "");
     assert_ne!(first_form, text);
-    *world.file.borrow_mut() = Some(first_form.into_bytes());
+    put_text(&world, CALLSIGN, &first_form);
     let mut log = start(&world);
     world.answer.set(Answer::Fails);
     log.completed_qso("A".into(), qso("id-1"));
@@ -394,11 +530,11 @@ fn the_writes_of_a_file_of_an_earlier_form_ask_for_its_copy_until_one_succeeds()
 #[test]
 fn a_selection_and_a_serial_not_written_are_kept_with_the_next_write_which_creates_the_file() {
     let world = Rc::new(World::default());
+    *world.refused.borrow_mut() = Some(CALLSIGN.into());
     let mut log = start(&world);
-    world.answer.set(Answer::Fails);
     select(&world, &mut log, selected(0));
     sent(&mut log, 4);
-    world.answer.set(Answer::Takes);
+    *world.refused.borrow_mut() = None;
     log.run();
     assert_eq!(writes(&world), []);
     log.completed_qso("A".into(), qso("id-1"));
@@ -414,7 +550,10 @@ fn a_serial_sent_below_the_next_one_changes_and_writes_nothing() {
     sent(&mut log, 8);
     sent(&mut log, 3);
     assert_eq!(log.next_contest_serial(), 9);
-    assert_eq!(writes(&world), [(true, 0, 0, 9)]);
+    assert_eq!(
+        writes(&world),
+        [(true, 0, 0, 1), (false, 0, 1, 1), (false, 0, 1, 9)]
+    );
 }
 
 #[test]
@@ -442,6 +581,17 @@ fn the_serial_begins_anew_at_a_selection_and_not_at_its_end_or_when_taken_up_at_
 }
 
 #[test]
+fn a_contest_selected_at_the_start_counts_only_where_the_log_does_not_know_its_moment() {
+    let world = Rc::new(World::default());
+    *world.selected.borrow_mut() = selected(0);
+    let mut log = start(&world);
+    sent(&mut log, 6);
+    assert_eq!(start(&world).next_contest_serial(), 7);
+    *world.selected.borrow_mut() = selected(1);
+    assert_eq!(start(&world).next_contest_serial(), 1);
+}
+
+#[test]
 fn a_qso_handed_again_while_its_first_waits_is_judged_at_its_turn() {
     for (answer, logged, not_logged) in [(Answer::Takes, 1, 0), (Answer::Fails, 0, 2)] {
         let world = Rc::new(World::default());
@@ -460,12 +610,15 @@ fn a_qso_handed_again_while_its_first_waits_is_judged_at_its_turn() {
 fn a_marking_not_written_leaves_the_records_not_yet_sent() {
     for (answer, sent) in [(Answer::Takes, "Y"), (Answer::Fails, "N")] {
         let world = Rc::new(World::default());
+        world.locations.borrow_mut().push(CALLSIGN.into());
         let mut log = start(&world);
         log.completed_qso("A".into(), qso("id-1"));
         log.shack_ends();
         assert!(!log.lotw_upload_done());
         world.answer.set(answer);
         world.exit_code.set(Some(0));
+        log.run();
+        assert!(!log.lotw_upload_done(), "the second run goes on");
         log.run();
         assert!(log.lotw_upload_done());
         assert_eq!(log.records()[0].lotw_qsl_sent, sent);
@@ -475,11 +628,192 @@ fn a_marking_not_written_leaves_the_records_not_yet_sent() {
 #[test]
 fn a_failed_upload_tells_no_change_of_the_records() {
     let world = Rc::new(World::default());
+    world.locations.borrow_mut().push(CALLSIGN.into());
     let mut log = start(&world);
     log.completed_qso("A".into(), qso("id-1"));
     log.shack_ends();
     out(&world);
     world.exit_code.set(Some(1));
     log.run();
-    assert_eq!(out(&world), ["LotwUploadDone", "LotwUploadFailure"]);
+    assert_eq!(out(&world), ["LotwUploadDone", "LotwUploadFailures"]);
+}
+
+#[test]
+fn a_qso_goes_to_the_log_of_the_callsign_it_was_worked_under() {
+    let world = Rc::new(World::default());
+    let mut log = started(&world);
+    log.completed_qso("A".into(), qso_of("k1abc", "id-1"));
+    log.completed_qso("A".into(), qso_of("", "id-2"));
+    assert!(log.records().is_empty());
+    let not_logged = log.not_logged_qsos();
+    assert_eq!(not_logged.len(), 1);
+    assert_eq!(not_logged[0].contact_id, "id-2");
+    let files = world.files.borrow();
+    let other = &files[&ShackLogFile::OfCallsign("K1ABC".into())];
+    assert_eq!(kept::parse(other).unwrap().kept.records.len(), 1);
+}
+
+#[test]
+fn each_log_with_a_station_location_is_uploaded_once_the_one_before_it_has_ended() {
+    let world = Rc::new(World::default());
+    put(&world, CALLSIGN, &["id-1"]);
+    put(&world, "DL1ABC", &["id-2", "id-3"]);
+    put(&world, "K1ABC", &["id-4"]);
+    *world.locations.borrow_mut() = vec!["w1aw".into(), "DL1ABC".into()];
+    let mut log = start(&world);
+    log.shack_ends();
+    let of = |callsign: &str| -> Vec<OsString> {
+        [
+            "-l",
+            "Home",
+            "-c",
+            callsign,
+            "-o",
+            "upload.tq8",
+            "upload.adi",
+        ]
+        .map(OsString::from)
+        .to_vec()
+    };
+    assert_eq!(*world.uploads.borrow(), [of("DL1ABC")]);
+    world.exit_code.set(Some(1));
+    log.run();
+    assert_eq!(*world.uploads.borrow(), [of("DL1ABC"), of(CALLSIGN)]);
+    assert!(!log.lotw_upload_done());
+    log.run();
+    assert!(log.lotw_upload_done());
+    let failures = log.lotw_upload_failures();
+    let of: Vec<_> = failures
+        .iter()
+        .map(|f| (&f.callsign[..], f.not_sent))
+        .collect();
+    assert_eq!(of, [("DL1ABC", 2), (CALLSIGN, 1)]);
+    let without = log.logs_without_station_location();
+    assert_eq!(without.len(), 1);
+    assert_eq!(
+        (&without[0].callsign[..], without[0].not_sent),
+        ("K1ABC", 1)
+    );
+}
+
+/// A world with a station location for the shack's callsign and these QSOs in its log, all of the
+/// same start.
+fn world_with(ids: usize) -> Rc<World> {
+    let world = Rc::new(World::default());
+    let ids: Vec<String> = (0..ids).map(|n| format!("id-{n}")).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    put(&world, CALLSIGN, &ids);
+    world.locations.borrow_mut().push(CALLSIGN.into());
+    world
+}
+
+/// Runs the shack log until the uploads are done, at most `runs` times.
+fn finish(log: &mut ShackLog, runs: usize) {
+    for _ in 0..runs {
+        log.run();
+    }
+    assert!(log.lotw_upload_done());
+}
+
+#[test]
+fn a_part_not_written_ends_its_upload_alone() {
+    let world = world_with(LOTW_FIRST_PART_QSOS_MAX + 1);
+    put(&world, "DL1ABC", &["id-a", "id-b"]);
+    world.locations.borrow_mut().push("DL1ABC".into());
+    *world.refused.borrow_mut() = Some("DL1ABC".into());
+    let mut log = start(&world);
+    log.shack_ends();
+    world.exit_code.set(Some(0));
+    // Two runs of TQSL for DL1ABC, and two for each of the two parts of the other log.
+    finish(&mut log, 6);
+    assert_eq!(world.uploads.borrow().len(), 6);
+    assert!(log.records().iter().all(is_sent));
+    assert_eq!(log.lotw_upload_failures(), []);
+}
+
+#[test]
+fn the_time_of_an_upload_counts_from_its_first_run_and_the_parts_before_its_end_stay_sent() {
+    let world = world_with(LOTW_FIRST_PART_QSOS_MAX + 1);
+    let mut log = start(&world);
+    log.shack_ends();
+    world.exit_code.set(Some(0));
+    run_at(&world, &mut log, 1000);
+    run_at(&world, &mut log, LOTW_UPLOAD_MAX_MS - 1);
+    world.exit_code.set(None);
+    log.run();
+    assert!(!log.lotw_upload_done());
+    run_at(&world, &mut log, LOTW_UPLOAD_MAX_MS);
+    assert!(log.lotw_upload_done());
+    let failures = log.lotw_upload_failures();
+    assert_eq!(failures[0].cause, LoTWUploadCause::TimeLimit);
+    assert_eq!(failures[0].not_sent, 1);
+}
+
+#[test]
+fn no_run_begins_once_the_time_of_the_upload_is_over() {
+    let world = world_with(LOTW_FIRST_PART_QSOS_MAX + 1);
+    let mut log = start(&world);
+    log.shack_ends();
+    world.exit_code.set(Some(0));
+    log.run();
+    // LoTW took the first part, but its end is seen late, as after a sleep of the PC.
+    run_at(&world, &mut log, LOTW_UPLOAD_MAX_MS);
+    assert!(log.lotw_upload_done());
+    assert_eq!(world.uploads.borrow().len(), 2);
+    assert_eq!(log.lotw_upload_failures()[0].not_sent, 1);
+}
+
+#[test]
+fn a_qso_left_out_is_told_only_while_its_callsign_has_a_station_location() {
+    let world = world_with(1);
+    world.left_out.borrow_mut().push("DL1ABC".into());
+    let mut log = start(&world);
+    log.completed_qso("A".into(), qso("id-b"));
+    log.shack_ends();
+    out(&world);
+    world.exit_code.set(Some(9));
+    log.run();
+    world.exit_code.set(Some(0));
+    log.run();
+    let told = ["LotwUploadDone", "LotwNotSigned", "LotwNotSignedQSOs"];
+    assert_eq!(out(&world), [&["Records"][..], &told].concat());
+    assert_eq!(log.lotw_not_signed()[0].count, 1);
+    let shown = log.lotw_not_signed_qsos();
+    assert_eq!(
+        (&shown[0].call[..], shown[0].band.as_deref()),
+        ("DL1ABC", Some("20m"))
+    );
+
+    world.locations.borrow_mut().clear();
+    log.run();
+    let told = [
+        "LogsWithoutStationLocation",
+        "LotwNotSigned",
+        "LotwNotSignedQSOs",
+    ];
+    assert_eq!(out(&world), told);
+    assert!(log.lotw_not_signed().is_empty() && log.lotw_not_signed_qsos().is_empty());
+}
+
+#[test]
+fn a_write_error_of_an_import_names_the_logs_written_before_it() {
+    let world = Rc::new(World::default());
+    *world.refused.borrow_mut() = Some("K1ABC".into());
+    let mut log = started(&world);
+    let file = ["DL1ABC", "K1ABC", "W1AW"]
+        .map(|callsign| {
+            let text = String::from_utf8(import().file).unwrap();
+            let named = format!("<station_callsign:{}>{callsign} <eor>", callsign.len());
+            text.replace("<eor>", &named)
+        })
+        .concat();
+    log.log_import(LogImport { file: file.into() });
+    assert_eq!(
+        out(&world),
+        [
+            "import refused WriteError DL1ABC 1 0",
+            "LogsWithoutStationLocation"
+        ]
+    );
+    assert!(log.records().is_empty());
 }

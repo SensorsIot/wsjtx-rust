@@ -10,9 +10,9 @@
 //!    asked for again at each opening;
 //! 3. what a test asks for in a line `TESTER:` on the error stream, done within TESTER_MS.
 //!
-//! Without them the tests fail: the VerificationCase is inconclusive then. Each test asks the
-//! radio itself over CI-V before and after the product (common::civ) and leaves it released on
-//! 14.074 MHz.
+//! Each test asks the radio itself over CI-V before and after the product (common::civ) and leaves
+//! it released on 14.074 MHz. Without the port before the product starts, without an answer of the
+//! simulator, or where the test's own look shows that a step was not done, it ends as inconclusive.
 //!
 //! On the real IC-7300 (common::real), at the rate of `WSJT_RUST_TEST_RADIO_BAUD`, the tests of the readings, the dial set, the key and the
 //! release, the meters and the search run, each under the guard of common::civ that sets the
@@ -22,12 +22,12 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::real::{baud, port, skips_on_the_real_radio};
+use common::real::{baud, port, skips_on_the_real_radio, tester, wake_the_radio, TESTER_MS};
 use common::shack::radio::{kind, X};
 use common::shack::{
     working_frequency, Setup, World, A, DIAL_20M_FT8, DIAL_20M_FT8_OTHER, DIAL_40M_FT8,
 };
-use common::{civ, ends, linked, tester, until_linked, Log, TESTER_MS};
+use common::{civ, comes, ends, ends_beside_a_silent_radio, linked, steps, Log};
 
 /// Why a test of a fault of the simulator skips on the real radio.
 const NEEDS_A_FAULT: &str = "needs a fault of the IC-7300 simulator";
@@ -61,6 +61,31 @@ fn none_failed(log: &Log) {
     let since = log.since(linked.expect("a port opened"));
     let failed_since = since.iter().filter(|e| matches!(&e.end, Some((_, Err(_)))));
     assert_eq!(failed_since.count(), 0, "{failed:#?}");
+}
+
+/// The tests' own way to the port. A port keeps the rate the last program left there, and a com0com
+/// pair may carry data between two rates, so the rate is read back from Windows.
+#[test]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
+fn a_port_left_at_another_rate_is_opened_at_the_rate_given() {
+    let _radio = civ::kept();
+    let given = u32::try_from(baud()).expect("a rate in baud");
+    let left = if given == 19_200 { 4_800 } else { 19_200 };
+    civ::set_line(&civ::open_port(), left);
+    let as_left = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(format!(r"\\.\{}", port()))
+        .expect("the port");
+    assert_eq!(civ::line_of(&as_left).baud, left, "the port keeps its rate");
+    drop(as_left);
+    let opened = civ::open_port();
+    let line = civ::line_of(&opened);
+    let read_back = (line.baud, line.data_bits, line.parity, line.stop_bits);
+    assert_eq!(read_back, (given, 8, 0, 0));
+    drop(opened);
+    civ::set_dial_hz(DIAL_HZ);
+    assert_eq!(civ::dial_hz(), DIAL_HZ as f64, "the radio answers");
 }
 
 // Proves: TC-009-019-P
@@ -244,6 +269,7 @@ fn a_key_the_radio_does_not_carry_out_is_read_as_not_transmitting() {
     if skips_on_the_real_radio(NEEDS_A_FAULT) {
         return;
     }
+    civ::the_simulator_answers_before_the_start();
     tester("fault_inject: the simulator takes the key command (1C 00 01) and stays in receive");
     until_a_key_gives(false);
     let (mut w, log) = linked(Setup::cat().direct(), None);
@@ -276,7 +302,10 @@ fn until_a_key_gives(transmitting: bool) {
         if given == transmitting {
             return;
         }
-        assert!(Instant::now() < hangs, "the tester changed nothing");
+        assert!(
+            Instant::now() < hangs,
+            "inconclusive: the simulator did not change: a key gives transmitting = {given}"
+        );
         std::thread::sleep(Duration::from_secs(1));
     }
 }
@@ -292,13 +321,21 @@ fn a_dial_changed_at_the_radio_is_in_the_next_reading() {
         return;
     }
     let changed_hz = 14_076_500.0;
+    civ::the_simulator_answers_before_the_start();
     civ::set_dial_hz(DIAL_HZ);
     let (mut w, log) = linked(Setup::cat(), None);
     let mark = log.mark();
     tester("turn the dial of the simulator to 14.076500 MHz, at the simulator itself");
-    w.until("the new dial", TESTER_MS, |_| {
+    let read = comes(&mut w, TESTER_MS, |_| {
         frequencies(&log, mark).contains(&changed_hz)
     });
+    if !read {
+        ends_beside_a_silent_radio(w);
+        let of_set = |e: &common::Exchanged| kind(&e.exchange) == X::SetFrequency;
+        let set = log.since(mark).iter().any(of_set);
+        let why = steps::dial_not_read(changed_hz, civ::dial_hz(), set);
+        panic!("{why}; since the request {}", last_exchanges(&log, mark));
+    }
     let read = frequencies(&log, mark);
     let (last, before) = read.split_last().expect("readings");
     assert_eq!(*last, changed_hz);
@@ -337,14 +374,20 @@ const SLACK: Duration = Duration::from_millis(100);
 /// exchange has ended with timeout; the close goes out when it has returned ('CL-008-06').
 #[track_caller]
 fn stops_answering(model_ms: Option<i64>) {
+    civ::the_simulator_answers_before_the_start();
     let (mut w, log) = linked(Setup::cat(), model_ms);
     let (mark, events) = (in_work_or_mark(&log), w.mark());
     tester("the simulator answers nothing more, its transport still open");
     let mut silent = AnswersAgain { asked: false };
-    w.until("the link missing", TESTER_MS, |w| {
+    let missing = comes(&mut w, TESTER_MS, |w| {
         log.look();
         w.not_ready().contains(&RadioNotReady::LinkMissing)
     });
+    if !missing {
+        ends_beside_a_silent_radio(w);
+        let why = steps::link_not_missing(civ::answers_the_short_question());
+        panic!("{why}; since the request {}", last_exchanges(&log, mark));
+    }
     let connect_max = Duration::from_millis(link_times::CONNECT_MAX_MS as u64);
     let first_failed = || {
         log.failed(mark)
@@ -371,8 +414,23 @@ fn stops_answering(model_ms: Option<i64>) {
     assert_eq!(w.halt_causes(events), [], "no fault");
     assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
     silent.ask();
-    until_linked(&mut w);
+    let again = log.mark();
+    w.run_ms(1000);
+    wake_the_radio();
+    if !comes(&mut w, TESTER_MS, |w| w.not_ready().is_empty()) {
+        ends_beside_a_silent_radio(w);
+        let why = steps::link_not_back(civ::answers_the_short_question());
+        panic!("{why}; since the request {}", last_exchanges(&log, again));
+    }
+    w.run_ms(1000);
     ends(w);
+}
+
+/// The last exchanges since `mark`, for a test that fails.
+fn last_exchanges(log: &Log, mark: usize) -> String {
+    let all = log.since(mark);
+    let last = &all[all.len().saturating_sub(6)..];
+    format!("{} exchanges, the last {last:#?}", all.len())
 }
 
 /// The mark of the log, or of the exchange still in work at it: the radio may fall silent while

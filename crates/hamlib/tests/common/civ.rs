@@ -7,8 +7,10 @@
 //! the other way round, FB is a command taken and FA one refused.
 
 use std::ffi::c_void;
+use std::fmt::{Display, Formatter};
 use std::fs::{File, OpenOptions};
-use std::io::{stderr, Read, Write};
+use std::io::{stderr, Error, Read, Write};
+use std::mem::size_of;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::panic::Location;
@@ -16,8 +18,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
-use super::real::{keying_allowed_at, on_the_real_radio, port};
-use super::{tester, wake_the_radio, TESTER_MS};
+use super::real::{
+    baud, keying_allowed_at, on_the_real_radio, port, tester, wake_the_radio, TESTER_MS,
+};
 
 const TO_RADIO: [u8; 4] = [0xFE, 0xFE, 0x94, 0xE0];
 const FROM_RADIO: [u8; 4] = [0xFE, 0xFE, 0xE0, 0x94];
@@ -30,7 +33,7 @@ const TRANSMITTING: &[u8] = &[0x1C, 0x00];
 const RF_POWER: &[u8] = &[0x14, 0x0A];
 /// RF POWER `0003`, the most a test keys the real radio at.
 const LOWEST_POWER: u8 = 3;
-/// RF POWER `0012`, 5 % of the control, for the tests of SOUND_TESTS alone: the lowest at which
+/// RF POWER `0012`, 4.7 % of the control, for the tests of SOUND_TESTS alone: the lowest at which
 /// the radio's Po tells a tone from silence.
 const SOUND_POWER: u8 = 12;
 /// The file of the tests that key the real radio to hear Windows' sound in its Po.
@@ -41,6 +44,11 @@ const KEYING_DIAL_HZ: u64 = 14_074_000;
 const WAIT_MS: u32 = 50;
 /// The longest a setting back waits for the port and for each answer.
 const SET_BACK_MS: i64 = 10_000;
+/// The longest the look before the start waits for the port: Hamlib may still be closing it for
+/// the test before.
+const FREE_MS: u64 = 10_000;
+/// How long the short question asks.
+const SHORT_MS: i64 = 10_000;
 
 /// Windows' COMMTIMEOUTS.
 #[repr(C)]
@@ -52,15 +60,76 @@ struct CommTimeouts {
     write_constant: u32,
 }
 
+/// Windows' DCB, the settings of a serial port. They stay in the port when it is closed.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub struct Line {
+    length: u32,
+    pub baud: u32,
+    flags: u32,
+    reserved: u16,
+    xon_limit: u16,
+    xoff_limit: u16,
+    pub data_bits: u8,
+    /// 0 is no parity.
+    pub parity: u8,
+    /// 0 is one stop bit.
+    pub stop_bits: u8,
+    characters: [u8; 5],
+    reserved_too: u16,
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     fn SetCommTimeouts(file: *mut c_void, timeouts: *const CommTimeouts) -> i32;
+    fn GetCommState(file: *mut c_void, line: *mut Line) -> i32;
+    fn SetCommState(file: *mut c_void, line: *const Line) -> i32;
 }
 
-/// The test's own end of the port, open for nobody else. A reading ends after WAIT_MS with nothing.
+/// The settings of the port, as Windows tells them.
+pub fn line_of(port: &File) -> Line {
+    let mut line = Line {
+        length: size_of::<Line>() as u32,
+        ..Line::default()
+    };
+    // SAFETY: the handle is open, and Windows writes a DCB of the length given during the call.
+    let read = unsafe { GetCommState(port.as_raw_handle(), &mut line) };
+    assert_ne!(read, 0, "the port's settings: {}", Error::last_os_error());
+    line
+}
+
+/// Sets the port to the rate with 8 data bits, no parity and one stop bit.
+pub fn set_line(port: &File, baud: u32) {
+    let line = Line {
+        baud,
+        data_bits: 8,
+        parity: 0,
+        stop_bits: 0,
+        ..line_of(port)
+    };
+    // SAFETY: the handle is open, and Windows only reads the structure during the call.
+    let set = unsafe { SetCommState(port.as_raw_handle(), &line) };
+    assert_ne!(
+        set,
+        0,
+        "the port at {baud} baud: {}",
+        Error::last_os_error()
+    );
+}
+
+/// The test's own end of the port, open for nobody else, at the rate of `real::baud` whatever was
+/// left there. A reading ends after WAIT_MS with nothing.
+#[track_caller]
 pub fn open_port() -> File {
-    let name = port();
-    let port = try_open_port().unwrap_or_else(|e| panic!("{name} is there and free: {e}"));
+    match try_open_port() {
+        Ok(opened) => with_rate_and_timeouts(opened),
+        Err(e) => panic!("{} is there and free: {e}", port()),
+    }
+}
+
+fn with_rate_and_timeouts(port: File) -> File {
+    let name = super::real::port();
+    set_line(&port, u32::try_from(baud()).expect("a rate in baud"));
     let timeouts = CommTimeouts {
         read_interval: 0,
         read_multiplier: 0,
@@ -80,6 +149,42 @@ fn try_open_port() -> std::io::Result<File> {
     options.open(format!(r"\\.\{}", port()))
 }
 
+/// The look at the simulator before the product starts: without its port or its answer the TestRun
+/// can judge nothing. On the real radio nothing is asked.
+#[track_caller]
+pub fn the_simulator_answers_before_the_start() {
+    if on_the_real_radio() {
+        return;
+    }
+    let until = Instant::now() + Duration::from_millis(FREE_MS);
+    let opened = loop {
+        match try_open_port() {
+            Ok(opened) => break opened,
+            Err(e) if Instant::now() > until => {
+                panic!("inconclusive: {} is not there or not free: {e}", port())
+            }
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    };
+    let mut port = with_rate_and_timeouts(opened);
+    match within(&mut port, READ_DIAL, TESTER_MS, true) {
+        Err(NoData::Refused(e)) => panic!("{e}"),
+        Err(e) => panic!("inconclusive: {e}"),
+        Ok(_) => {}
+    }
+}
+
+/// The short question: whether the radio answers within SHORT_MS. It writes no line `TESTER:`: the
+/// tool makes a silent simulator answer again at the one `ask` writes.
+#[track_caller]
+pub fn answers_the_short_question() -> bool {
+    match within(&mut open_port(), READ_DIAL, SHORT_MS, false) {
+        Ok(_) | Err(NoData::Refused(_)) => true,
+        Err(NoData::Never(_)) => false,
+        Err(e @ NoData::Unread(_)) => panic!("{e}"),
+    }
+}
+
 /// For a test of the real IC-7300 alone, before anything else: without the radio, with it off, its
 /// port held by another program or somebody transmitting, the TestRun can judge nothing.
 #[track_caller]
@@ -92,7 +197,7 @@ pub fn the_real_radio_is_there_and_receives() {
     if let Err(e) = try_open_port() {
         panic!("inconclusive: {} is not there or not free: {e}", port());
     }
-    match within(&mut open_port(), TRANSMITTING, SET_BACK_MS) {
+    match within(&mut open_port(), TRANSMITTING, SET_BACK_MS, true) {
         Ok(on) => assert_eq!(on, [0], "inconclusive: the radio transmits before the test"),
         Err(e) => panic!("inconclusive: {e}"),
     }
@@ -121,22 +226,43 @@ pub fn key(on: bool) {
 }
 
 /// The data of the radio's answer to the command, empty for a command taken. The command is
-/// given again each second, with the port kept open, until the radio answers.
+/// given again each second, with the port kept open, until the radio answers. Without an answer the
+/// test can judge nothing.
 #[track_caller]
 fn ask(command: &[u8]) -> Vec<u8> {
     let mut port = open_port();
-    match within(&mut port, command, TESTER_MS) {
+    match within(&mut port, command, TESTER_MS, true) {
         Ok(data) => data,
+        Err(e @ NoData::Never(_)) => panic!("inconclusive: {e}"),
         Err(e) => panic!("{e}"),
     }
 }
 
-fn within(port: &mut File, command: &[u8], max_ms: i64) -> Result<Vec<u8>, String> {
+/// Why a command brought no data.
+#[derive(Debug, PartialEq)]
+enum NoData {
+    /// The radio never answered it.
+    Never(String),
+    /// The radio refused it.
+    Refused(String),
+    /// The port cannot be read.
+    Unread(String),
+}
+
+impl Display for NoData {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let (NoData::Never(why) | NoData::Refused(why) | NoData::Unread(why)) = self;
+        f.write_str(why)
+    }
+}
+
+/// `wakes`: at the third try the tester is asked to make the radio answer.
+fn within(port: &mut File, command: &[u8], max_ms: i64, wakes: bool) -> Result<Vec<u8>, NoData> {
     let sent = [&TO_RADIO, command, &[END]].concat();
     let hangs = Instant::now() + Duration::from_millis(max_ms as u64);
     let mut asked = 0;
     while Instant::now() < hangs {
-        if asked == 2 {
+        if wakes && asked == 2 {
             wake_the_radio();
         }
         asked += 1;
@@ -146,10 +272,13 @@ fn within(port: &mut File, command: &[u8], max_ms: i64) -> Result<Vec<u8>, Strin
             return answer;
         }
     }
-    Err(format!("the radio never answered {command:02X?}"))
+    let seconds = max_ms / 1000;
+    Err(NoData::Never(format!(
+        "the radio never answered {command:02X?} within {seconds} s"
+    )))
 }
 
-fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<u8>, String>> {
+fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<u8>, NoData>> {
     let until = Instant::now() + Duration::from_secs(1);
     let mut frame = Vec::new();
     let mut byte = [0];
@@ -157,7 +286,10 @@ fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<
         match port.read(&mut byte) {
             Ok(0) => continue,
             Ok(_) => {}
-            Err(e) => return Some(Err(format!("{} is read: {e}", super::real::port()))),
+            Err(e) => {
+                let why = format!("{} is read: {e}", super::real::port());
+                return Some(Err(NoData::Unread(why)));
+            }
         }
         frame.push(byte[0]);
         if byte[0] == END {
@@ -171,10 +303,11 @@ fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<
 }
 
 /// The data of a frame that is the radio's answer to this command; none for any other frame.
-fn answer_to(command: &[u8], frame: &[u8]) -> Option<Result<Vec<u8>, String>> {
+fn answer_to(command: &[u8], frame: &[u8]) -> Option<Result<Vec<u8>, NoData>> {
     let body = frame.strip_prefix(&FROM_RADIO)?.strip_suffix(&[END])?;
     if body == [REFUSED] {
-        return Some(Err(format!("the radio refused {command:02X?}")));
+        let why = format!("the radio refused {command:02X?}");
+        return Some(Err(NoData::Refused(why)));
     }
     if body == [TAKEN] {
         return Some(Ok(Vec::new()));
@@ -235,9 +368,11 @@ pub struct Kept {
     found: Vec<Vec<u8>>,
 }
 
-/// The guard of a test that opens the real radio and does not key it.
+/// The guard of a test that opens the real radio and does not key it, with the look at the
+/// simulator before the product starts.
 #[track_caller]
 pub fn kept() -> Kept {
+    the_simulator_answers_before_the_start();
     let mut kept = Kept { found: Vec::new() };
     if on_the_real_radio() {
         kept.found = SETTINGS.iter().map(|(_, read, _)| ask(read)).collect();
@@ -295,7 +430,7 @@ impl Kept {
             Err(e) => return vec![e],
         };
         let mut faults = Vec::new();
-        let mut exchange = |command: &[u8]| within(&mut port, command, SET_BACK_MS);
+        let mut exchange = |command: &[u8]| within(&mut port, command, SET_BACK_MS, true);
         let released =
             exchange(&[TRANSMITTING, &[0]].concat()).and_then(|_| exchange(TRANSMITTING));
         if released != Ok(vec![0]) {
@@ -372,5 +507,6 @@ pub fn frames_are_read_and_written() {
     let taken = [&FROM_RADIO[..], &[TAKEN, END]].concat();
     assert_eq!(answer_to(&[SET_DIAL], &taken), Some(Ok(Vec::new())));
     let refused = [&FROM_RADIO[..], &[REFUSED, END]].concat();
-    assert!(matches!(answer_to(&[SET_DIAL], &refused), Some(Err(_))));
+    let refusal = answer_to(&[SET_DIAL], &refused);
+    assert!(matches!(refusal, Some(Err(NoData::Refused(_)))));
 }

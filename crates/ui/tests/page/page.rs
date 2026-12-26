@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use wsjt_rust_settings::{Json, StationLetter};
-use wsjt_rust_ui::{ShackValue, SourcedItem, StationValue};
+use wsjt_rust_ui::{ShackValue, ShackValueName, SourcedItem, StationValue};
 
 use crate::browser::{member, object, string, test_name, Browser, Failure, Place, HANGS, HELPER};
 use crate::server::{Server, PAGE_BUILD};
@@ -52,6 +52,93 @@ pub fn model_integer(file: &str, definition: &str, name: &str) -> i64 {
     value.trim().parse().expect("an Integer")
 }
 
+/// The tabs of the shack's Settings in the order of WsjtRustUIRequirements::ShackSettingsSection,
+/// each by its name on the socket, with the values its doc names as given with it.
+pub fn tabs() -> &'static [(String, Vec<ShackValueName>)] {
+    static TABS: OnceLock<Vec<(String, Vec<ShackValueName>)>> = OnceLock::new();
+    TABS.get_or_init(read_tabs)
+}
+
+fn read_tabs() -> Vec<(String, Vec<ShackValueName>)> {
+    let path = format!(
+        "{}/../../docs/sysml/ui/UIRequirements.sysml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let (_, sections) = text
+        .split_once("enum def ShackSettingsSection {")
+        .expect("ShackSettingsSection");
+    let (sections, _) = sections.split_once("\n    }").expect("its end");
+    let plain = |name: &str| name.replace('_', "").to_lowercase();
+    sections
+        .split("enum ")
+        .skip(1)
+        .map(|section| {
+            let (name, doc) = section.split_once('{').expect("a section with a doc");
+            let (_, given) = doc.split_once("Given with it:").expect("its values");
+            let words: Vec<String> = given
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .map(plain)
+                .collect();
+            let names = ShackValueName::ALL.iter().copied();
+            let given: Vec<_> = if given.trim_start().starts_with("none") {
+                Vec::new()
+            } else {
+                names
+                    .filter(|value| words.contains(&plain(value.as_str())))
+                    .collect()
+            };
+            (snake_case(name.trim()), given)
+        })
+        .collect()
+}
+
+/// A name of the SysmlModel as the link writes it.
+fn snake_case(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() {
+            out.push('_');
+        }
+        out.push(c.to_ascii_lowercase());
+    }
+    out
+}
+
+/// The tab of Settings a value is given with; none where it is given at the opening.
+pub fn tab_of(name: ShackValueName) -> Option<&'static str> {
+    tabs()
+        .iter()
+        .find(|(_, values)| values.contains(&name))
+        .map(|(section, _)| section.as_str())
+}
+
+/// The names of the strategies and of the contests, as `values` carry them ('CL-003-08'), where
+/// these values are among those given.
+fn list_names(values: &[ShackValue]) -> Vec<(&'static str, Json)> {
+    let mut names = Vec::new();
+    for value in values {
+        match value {
+            ShackValue::OperatingStrategies(all) => names.push((
+                "strategy_names",
+                Json::Array(all.iter().map(|one| string(&one.name)).collect()),
+            )),
+            ShackValue::Contests(all) => names.push((
+                "contest_names",
+                Json::Array(
+                    all.iter()
+                        .map(|one| {
+                            object(vec![("id", string(&one.id)), ("name", string(&one.name))])
+                        })
+                        .collect(),
+                ),
+            )),
+            _ => {}
+        }
+    }
+    names
+}
+
 /// WsjtRustUI::ScreenLayout, in CSS pixels: the page's constant, which must be the SysmlModel's.
 pub mod layout {
     use super::{model_integer, page_constant};
@@ -67,15 +154,12 @@ pub mod layout {
         given as u32
     }
 
-    /// minWidthPx.
     pub fn min_width_px() -> u32 {
         bound("MIN_WIDTH_PX", "minWidthPx")
     }
-    /// minHeightPx.
     pub fn min_height_px() -> u32 {
         bound("MIN_HEIGHT_PX", "minHeightPx")
     }
-    /// phoneWidthPx.
     pub fn phone_width_px() -> u32 {
         bound("PHONE_WIDTH_PX", "phoneWidthPx")
     }
@@ -400,11 +484,9 @@ impl Page {
     /// The BrowserPage in an idle page, else in a new one that is laid idle at the end of the test;
     /// started with the TestFakes: it has begun its first socket.
     pub fn load(width: u32, height: u32) -> Self {
-        let browser = match Browser::idle_or_new(width, height) {
+        let browser = match Browser::idle_or_new(&address(), width, height) {
             Place::Idle(browser) => browser,
             Place::New(mut browser) => {
-                let load = browser.navigate(&address());
-                browser.wait_loaded(&load);
                 let first = browser
                     .forget_history()
                     .and_then(|()| state_of(&mut browser))
@@ -431,8 +513,9 @@ impl Page {
         self
     }
 
-    /// Gives the opening on the socket that is open: station.status, every value, the items and
-    /// values.whole.
+    /// Gives the opening on the socket that is open: station.status, every value but those of a tab
+    /// of Settings, which the fake keeps for the answer to `settings.<section>`, the names of the
+    /// strategies and the contests, the items and values.whole.
     pub fn give_opening(&mut self, opening: &Opening) {
         self.push(&status_message(&opening.build));
         self.shack(opening.shack.clone());
@@ -451,13 +534,61 @@ impl Page {
         self.eval(&format!("__wsjtRust.push({})", message.text()));
     }
 
-    /// The shack sends values of the ShackUI.
+    /// The shack has these values of the ShackUI now. It sends each, but one of a tab of Settings
+    /// only while that tab is open, and with the strategies and the contests their names.
     pub fn shack(&mut self, values: Vec<ShackValue>) {
-        let named: Vec<(&str, Json)> = values
+        for (section, _) in tabs() {
+            let of_tab: Vec<(&str, Json)> = values
+                .iter()
+                .filter(|v| tab_of(v.name()) == Some(section))
+                .map(|v| (v.name().as_str(), v.json()))
+                .collect();
+            if !of_tab.is_empty() {
+                self.eval(&format!(
+                    "__wsjtRust.pushTab({}, {})",
+                    quoted(section),
+                    object(of_tab).text()
+                ));
+            }
+        }
+        let mut named: Vec<(&str, Json)> = values
             .iter()
+            .filter(|v| tab_of(v.name()).is_none())
             .map(|v| (v.name().as_str(), v.json()))
             .collect();
-        self.push(&values_message(None, named));
+        named.extend(list_names(&values));
+        if !named.is_empty() {
+            self.push(&values_message(None, named));
+        }
+    }
+
+    /// The types of the `settings.` messages the page sent, in order, on any socket.
+    pub fn tabs_asked(&mut self) -> Vec<String> {
+        let sent = self.eval(
+            "__wsjtRust.records.sent.map(s => JSON.parse(s.text)) \
+             .filter(m => m.type.startsWith('settings.')).map(m => m.type)",
+        );
+        match sent {
+            Json::Array(types) => types
+                .into_iter()
+                .map(|t| match t {
+                    Json::String(t) => t,
+                    other => other.text(),
+                })
+                .collect(),
+            other => panic!("the messages: {}", other.text()),
+        }
+    }
+
+    /// From now on the answers to `settings.` messages wait for `answer_tab`, or come at once.
+    pub fn hold_tabs(&mut self, hold: bool) {
+        self.eval(&format!("__wsjtRust.holdTabs = {hold}"));
+    }
+
+    /// The answer to the last `settings.` message comes.
+    pub fn answer_tab(&mut self) {
+        self.eval("__wsjtRust.answerTab()");
+        self.settle();
     }
 
     /// The shack sends values of a StationUI.
@@ -726,8 +857,33 @@ impl Page {
 
     /// A click at a place of the window, with these modifiers (8 Shift, 2 Ctrl, 1 Alt).
     pub fn click_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
+        self.press_at(x, y, button, modifiers);
+        self.release_at(x, y, button, modifiers);
+    }
+
+    /// The pointer moves to a place of the window and the button goes down there; `release_at`
+    /// completes the click, there or at another place.
+    pub fn press_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
         self.mouse("mouseMoved", x, y, "none", 0, modifiers);
         self.mouse("mousePressed", x, y, button, 1, modifiers);
+    }
+
+    /// The pointer moves to a place of the window with the first button held down.
+    pub fn move_held_to(&mut self, x: f64, y: f64) {
+        self.browser.page(
+            "Input.dispatchMouseEvent",
+            object(vec![
+                ("type", string("mouseMoved")),
+                ("x", Json::Number(format!("{x}"))),
+                ("y", Json::Number(format!("{y}"))),
+                ("button", string("left")),
+                ("buttons", Json::Number("1".into())),
+            ]),
+        );
+    }
+
+    /// The button that `press_at` pressed goes up at a place of the window.
+    pub fn release_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
         self.mouse("mouseReleased", x, y, button, 1, modifiers);
         self.settle();
     }
@@ -791,14 +947,48 @@ impl Page {
         );
     }
 
-    /// A double tap on the element. The page's `performance.now` stands still from before the first
-    /// tap until the page has had the click of the second: a page that measures the time between
-    /// them finds none, however slow the PC is.
-    pub fn double_tap(&mut self, selector: &str) {
+    /// The tab takes touches.
+    fn take_touches(&mut self) {
         self.browser.page(
             "Emulation.setTouchEmulationEnabled",
             object(vec![("enabled", Json::Bool(true))]),
         );
+    }
+
+    /// A finger comes down at a place of the window; `touch_end` completes the tap. The browser
+    /// takes a finger held for about half a second for a long press, so `touch_end` follows at once:
+    /// what shall happen while the finger is down, the page is told before.
+    pub fn touch_start(&mut self, x: f64, y: f64) {
+        self.take_touches();
+        self.touch("touchStart", x, y);
+    }
+
+    /// The finger that `touch_start` put down goes up. The browser makes the click of a tap only
+    /// afterwards: the test waits for what the click gives.
+    pub fn touch_end(&mut self) {
+        self.touch("touchEnd", 0.0, 0.0);
+    }
+
+    /// A tap at a place of the window, until the browser has given its click, wherever it gave it: what
+    /// the page gives for the tap it has given then, or it gives nothing.
+    pub fn tap_at(&mut self, x: f64, y: f64) {
+        self.eval(
+            "(() => { window.wsjtRustTestTaps = 0; \
+             window.wsjtRustTestTap = () => { window.wsjtRustTestTaps += 1; }; \
+             window.addEventListener('click', window.wsjtRustTestTap, true); })()",
+        );
+        self.touch_start(x, y);
+        self.touch_end();
+        self.wait("window.wsjtRustTestTaps === 1", "the click of the tap");
+        self.settle();
+        self.eval("window.removeEventListener('click', window.wsjtRustTestTap, true)");
+    }
+
+    /// A double tap on the element. The page's `performance.now` stands still from before the first
+    /// tap until the page has had the click of the second: a page that measures the time between
+    /// them finds none, however slow the PC is.
+    pub fn double_tap(&mut self, selector: &str) {
+        self.take_touches();
         let (x, y) = self.centre(selector);
         self.eval(
             "(() => { const at = performance.now(); performance.now = () => at; \
@@ -816,6 +1006,60 @@ impl Page {
             "window.removeEventListener('click', window.wsjtRustTestTap, true); \
              delete performance.now",
         );
+    }
+
+    /// A long press by touch in the middle of the element, on text: the finger goes down, stays until
+    /// the browser counts the touch as long, and goes up. The browser tells the first by the
+    /// `selectstart` it gives while the finger is still down, so no time of the PC decides. It asks
+    /// for the menu when the finger goes up, with a `contextmenu` of its own whose pointer is the
+    /// touch and which names no button; it does so for a touch it makes of the mouse, and for none of
+    /// `Input.dispatchTouchEvent`.
+    pub fn long_press(&mut self, selector: &str) {
+        let (x, y) = self.centre(selector);
+        let number = |n: f64| Json::Number(format!("{n}"));
+        let emulated = |page: &mut Page, on: bool| {
+            for method in [
+                "Emulation.setTouchEmulationEnabled",
+                "Emulation.setEmitTouchEventsForMouse",
+            ] {
+                let enabled = object(vec![("enabled", Json::Bool(on))]);
+                page.browser.page(method, enabled);
+            }
+        };
+        self.eval(
+            "(() => { window.wsjtRustTestLong = false; window.wsjtRustTestHeld = null; \
+             window.addEventListener('selectstart', () => { window.wsjtRustTestLong = true; }, \
+               { capture: true, once: true }); \
+             window.addEventListener('contextmenu', (e) => { window.wsjtRustTestHeld = \
+               `${e.pointerType} ${e.isTrusted}`; }, { capture: true, once: true }); })()",
+        );
+        emulated(self, true);
+        for kind in ["mousePressed", "mouseReleased"] {
+            self.browser.page(
+                "Input.emulateTouchFromMouseEvent",
+                object(vec![
+                    ("type", string(kind)),
+                    // Whole numbers alone.
+                    ("x", number(x.round())),
+                    ("y", number(y.round())),
+                    ("button", string("left")),
+                    ("clickCount", number(1.0)),
+                ]),
+            );
+            if kind == "mousePressed" {
+                self.wait(
+                    "window.wsjtRustTestLong",
+                    "the browser counts the touch as long",
+                );
+            }
+        }
+        self.wait(
+            "window.wsjtRustTestHeld !== null",
+            "the browser asks for the menu at the long press",
+        );
+        assert_eq!(self.eval("window.wsjtRustTestHeld"), string("touch true"));
+        emulated(self, false);
+        self.settle();
     }
 
     /// A turn of the wheel over the element: up is negative.
@@ -843,16 +1087,7 @@ impl Page {
         self.mouse("mousePressed", x, y, "left", 1, 0);
         for step in 1..=4 {
             let at = y + down * f64::from(step) / 4.0;
-            self.browser.page(
-                "Input.dispatchMouseEvent",
-                object(vec![
-                    ("type", string("mouseMoved")),
-                    ("x", Json::Number(format!("{x}"))),
-                    ("y", Json::Number(format!("{at}"))),
-                    ("button", string("left")),
-                    ("buttons", Json::Number("1".into())),
-                ]),
-            );
+            self.move_held_to(x, at);
         }
         self.mouse("mouseReleased", x, y + down, "left", 1, 0);
         self.settle();
@@ -911,13 +1146,34 @@ impl Page {
         self.settle();
     }
 
-    /// The element is given the focus and its value is replaced by typing this text.
+    /// The element is given the focus and its value is replaced by typing this text; an empty one
+    /// is the value deleted.
     pub fn fill(&mut self, selector: &str, text: &str) {
         self.eval(&format!(
-            "(() => {{ const e = __wsjtRust.one({}); e.focus(); if ('select' in e) e.select(); }})()",
-            quoted(selector)
+            "(() => {{ const e = __wsjtRust.one({}); e.focus(); if ('select' in e) e.select(); \
+             if ({}) document.execCommand('delete'); }})()",
+            quoted(selector),
+            text.is_empty()
         ));
         self.type_text(text);
+    }
+
+    /// A click on an open overlay outside its panel.
+    pub fn click_outside(&mut self, overlay: &str) {
+        let found = self.eval(&format!(
+            "(() => {{ const o = __wsjtRust.one({}); \
+             for (let y = 2; y < innerHeight; y += 20) for (let x = 2; x < innerWidth; x += 20) \
+             if (document.elementFromPoint(x, y) === o) return [x, y]; return null; }})()",
+            quoted(overlay)
+        ));
+        let Json::Array(at) = found else {
+            panic!("a place of {overlay} outside its panel");
+        };
+        let number = |json: &Json| match json {
+            Json::Number(n) => n.parse::<f64>().expect("a coordinate"),
+            other => panic!("a coordinate: {}", other.text()),
+        };
+        self.click_at(number(&at[0]), number(&at[1]), "left", 0);
     }
 
     /// The element's control is set to this choice, as the operator chooses it, and the browser

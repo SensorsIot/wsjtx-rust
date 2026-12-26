@@ -31,8 +31,7 @@ pub(crate) struct ReceptionReports {
     pub dial: Dial,
     /// When a SenderRecord of a callsign was last kept.
     last_kept_seconds: HashMap<String, i64>,
-    /// BandPicture::senderRecords.
-    waiting: VecDeque<SenderRecord>,
+    sender_records: VecDeque<SenderRecord>,
     sending: Option<Sending>,
     /// How many times the sending has started.
     starts: u64,
@@ -42,7 +41,7 @@ pub(crate) struct ReceptionReports {
     outgoing: VecDeque<Outgoing>,
     collector: Collector,
     sequence_number: u32,
-    lost: bool,
+    reception_report_lost: bool,
 }
 
 /// The sending while the setting is on.
@@ -83,20 +82,19 @@ impl ReceptionReports {
                 .collect(),
             dial: Dial::default(),
             last_kept_seconds: HashMap::new(),
-            waiting: VecDeque::new(),
+            sender_records: VecDeque::new(),
             sending: None,
             starts: 0,
             send_moments: 0,
             outgoing: VecDeque::new(),
             collector: Collector::default(),
             sequence_number: 0,
-            lost: false,
+            reception_report_lost: false,
         }
     }
 
-    /// BandPicture::receptionReportLost.
-    pub(crate) fn lost(&self) -> bool {
-        self.lost
+    pub(crate) fn reception_report_lost(&self) -> bool {
+        self.reception_report_lost
     }
 
     pub(crate) fn start_sending(&mut self, now: MonotonicMs) {
@@ -111,8 +109,8 @@ impl ReceptionReports {
     pub(crate) fn end_sending(&mut self, now: ShackTimeReading, receiver: ReceiverNow) {
         self.send_moment(now.monotonic, Cause::BandOrSwitch, now, receiver);
         self.sending = None;
-        self.waiting.clear();
-        self.lost = false;
+        self.sender_records.clear();
+        self.reception_report_lost = false;
     }
 
     pub(crate) fn band_changed(&mut self, now: ShackTimeReading, receiver: ReceiverNow) {
@@ -159,7 +157,7 @@ impl ReceptionReports {
         let with_templates = sending.templates_left > 0;
         sending.templates_left = sending.templates_left.saturating_sub(1);
 
-        if self.waiting.is_empty()
+        if self.sender_records.is_empty()
             && cause == Cause::SendSeconds
             && !with_templates
             && self.send_moments % FLUSH_SEND_MOMENTS != 0
@@ -169,10 +167,14 @@ impl ReceptionReports {
         self.outgoing.push_back(Outgoing {
             start: self.starts,
             export_seconds: now.current_time.seconds(),
-            reports: ipfix::reports(&receiver, self.waiting.make_contiguous(), with_templates),
+            reports: ipfix::reports(
+                &receiver,
+                self.sender_records.make_contiguous(),
+                with_templates,
+            ),
             addresses: begin_to_resolve(&self.name_resolution, COLLECTOR_HOST, COLLECTOR_PORT),
         });
-        self.waiting.clear();
+        self.sender_records.clear();
     }
 
     /// Sends the ReceptionReports whose collector is resolved. A later send moment waits for
@@ -201,7 +203,7 @@ impl ReceptionReports {
                     self.sequence_number = self.sequence_number.wrapping_add(report.senders);
                 }
                 if of_this_sending {
-                    self.lost = !sent;
+                    self.reception_report_lost = !sent;
                 }
             }
         }
@@ -236,10 +238,10 @@ impl ReceptionReports {
         }
         self.last_kept_seconds
             .insert(sender.to_owned(), now_seconds);
-        if self.waiting.len() == WAITING_MAX {
-            self.waiting.pop_front();
+        if self.sender_records.len() == WAITING_MAX {
+            self.sender_records.pop_front();
         }
-        self.waiting.push_back(SenderRecord {
+        self.sender_records.push_back(SenderRecord {
             callsign: sender.to_owned(),
             grid: grid.map(str::to_owned),
             frequency_hz,

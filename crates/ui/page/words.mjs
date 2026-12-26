@@ -71,6 +71,10 @@ export const ERROR_ENTRIES = Object.freeze({
     text: "SWR fault · no transmission until a Tune tone runs clean",
   },
   no_log_file: { severity: "warn", text: "No log file · the shack log started empty" },
+  callsign_log_unreadable: {
+    severity: "error",
+    text: "Log file read error · <path> · its QSOs are not uploaded",
+  },
   log_write_error: {
     severity: "error",
     text: "Log file error · not logged: <stationLetter> <call> <qsoDate> <timeOn>",
@@ -83,8 +87,16 @@ export const ERROR_ENTRIES = Object.freeze({
   lotw_upload_failed: {
     severity: "warn",
     text:
-      "Not uploaded to LoTW · <notSent> QSOs · <cause in words, with the exit code> · " +
+      "Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with the exit code> · " +
       "they go when the server next stops",
+  },
+  lotw_qs_os_not_signed: {
+    severity: "warn",
+    text: "TQSL cannot sign <count> QSOs of <callsign> for LoTW · they are tried again when the server next stops",
+  },
+  lotw_station_location_missing: {
+    severity: "warn",
+    text: "No LoTW station location for <callsign> · <notSent> QSOs not uploaded",
   },
   settings_directory_missing: {
     severity: "error",
@@ -204,7 +216,7 @@ const WORDS = {
   lotw_upload_failure: {
     file_not_written: "the file for TQSL could not be written",
     tqsl_not_found: "TQSL was not found",
-    tqsl_skipped_qs_os: "TQSL skipped some or all of them",
+    signed_file_unreadable: "the file TQSL signed could not be read",
     tqsl_failed: "TQSL failed",
     time_limit: "TQSL did not end in time",
   },
@@ -258,6 +270,25 @@ const WORDS = {
   audio_endpoint_failure: {
     audio_endpoint_limit: "an entry has no usable name; unplug it and press Refresh",
     audio_unavailable: "the audio of the PC could not be read; press Refresh",
+  },
+  /** The HighlightClasses, by WSJT-X's own names where it has the class. */
+  highlight_class: {
+    to_own_callsign: "My call in message",
+    names_own_callsign: "My call elsewhere in message",
+    not_worked_before_continent: "New continent",
+    not_worked_before_continent_band: "New continent on band",
+    not_worked_before_cq_zone: "New CQ zone",
+    not_worked_before_cq_zone_band: "New CQ zone on band",
+    not_worked_before_itu_zone: "New ITU zone",
+    not_worked_before_itu_zone_band: "New ITU zone on band",
+    not_worked_before_dxcc_entity: "New DXCC",
+    not_worked_before_dxcc_entity_band: "New DXCC on band",
+    not_worked_before_grid: "New grid",
+    not_worked_before_grid_band: "New grid on band",
+    not_worked_before_callsign: "New call",
+    not_worked_before_callsign_band: "New call on band",
+    cq: "CQ in message",
+    new_multiplier: "New multiplier",
   },
   operating_mode: OPERATING_MODES,
   special_activity: ACTIVITIES,

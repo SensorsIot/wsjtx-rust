@@ -26,7 +26,7 @@ fn what_names_no_callsign_teaches_nothing() {
     for shown in ["", "<...>", "AB", "<AB>"] {
         table.learn(shown, "");
     }
-    assert!(table.entries().hashed_callsigns.is_empty());
+    assert!(table.hashed_callsign_table().hashed_callsigns.is_empty());
 }
 
 #[test]
@@ -45,5 +45,5 @@ fn a_callsign_learned_again_takes_no_second_22_bit_entry() {
     let mut table = CallsignTable::default();
     table.learn("<W9XYZ>", "");
     table.learn("W9XYZ", "");
-    assert_eq!(table.entries().hashed_callsigns.len(), 3);
+    assert_eq!(table.hashed_callsign_table().hashed_callsigns.len(), 3);
 }

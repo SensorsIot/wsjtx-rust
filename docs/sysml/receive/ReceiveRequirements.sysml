@@ -4,7 +4,6 @@ package WsjtRustReceiveRequirements {
     private import WstxMarks::*;
     private import WsjtRustSettings::OperatingMode;
     private import WsjtRustSettings::DecodeDepth;
-    private import WsjtRustQSO::PeriodParity;
     private import WsjtRustBandPicture::MessageFamily;
 
     requirement <'CL-006-02'> 'Receive readiness' {
@@ -857,6 +856,7 @@ package WsjtRustReceiveRequirements {
     verification <'TC-004-001'> 'Decoding FT8 and FT4' {
         subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def ActivityClass { enum noActivity; enum exchangeActivity; enum hound; }
         enum def During {
             enum nothingDuring; enum timeLimit; enum withdrawal; enum decoderRestart;
@@ -1129,40 +1129,6 @@ package WsjtRustReceiveRequirements {
                 + "Fox's callsign and sends a nonstandard one as its 22-bit hash";
         }
         @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-004-008'> 'A SuperFox decoded' {
-        subject receive : WsjtRustReceive::Receive;
-        @CaseLevel { level = 1; }
-        enum def SuperFoxContent { enum houndMessages; enum withCQ; enum withFreeText;
-            enum hashedFox {
-                doc /* The Fox's callsign is sent as its hash. The station has decoded an FT8
-                       message that names that callsign in full in an earlier odd period; then the
-                       SuperFox transmission comes, and its messages show the callsign in angle
-                       brackets. wsjt-codec --stream is given both periods, in that order. */
-            }
-            enum notDecoded {
-                doc /* The audio of a SuperFox transmission spoilt so that its check fails. */
-            }
-        }
-        enum def SuperFoxActivity { enum hound; enum otherActivity; }
-        enum def SuperFoxPlace { enum atRxOffset; enum awayFromRxOffset; }
-        enum def FT8RunMet { enum finalRun; enum firstOrSecondRun; }
-        in superFoxContent : SuperFoxContent default SuperFoxContent::houndMessages {
-            ref :> receive.sliceAudioPort.audioBlock; }
-        in parity : PeriodParity default PeriodParity::even {
-            ref :> receive.receiveShackTimePort.currentTimeMs; }
-        in activity : SuperFoxActivity default SuperFoxActivity::hound {
-            ref :> receive.activityInForce; }
-        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
-            ref :> receive.operatingMode; }
-        in place : SuperFoxPlace default SuperFoxPlace::atRxOffset {
-            ref :> receive.rxOffset; ref :> receive.settingsPort.superFoxTolerance; }
-        in decoderRun : FT8RunMet default FT8RunMet::finalRun {
-            ref :> receive.sliceAudioPort.audioBlock; }
-        assert constraint houndOnlyInFT8 {
-            activity == SuperFoxActivity::hound implies stationOperatingMode == OperatingMode::ft8 }
-        objective { verify 'CL-007-16'; }
     }
 
     requirement <'CL-007-09'> 'Text and fields of a decoded message' {

@@ -4,8 +4,7 @@
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::ops::{Deref, DerefMut};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,13 +13,16 @@ use wsjt_rust_radiocontroller::{
     RadioMode, RigModel, Sideband,
 };
 
-use crate::{exchange_end, ffi, rig, Call, LinkedHamlib};
+use crate::{exchange_end, ffi, locked, rig, Call, LinkedHamlib};
 
 const DUMMY: RigModel = RigModel(1);
 const NET_RIGCTL: RigModel = RigModel(2);
 const IC_7300: RigModel = RigModel(3073);
 /// Long enough for a busy PC; a test that meets it has failed.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// The answer_max_ms of a call whose answer the listener keeps back: far longer than its test takes,
+/// and still an end where the test never lets it go.
+const KEPT_BACK_MS: i64 = 120_000;
 
 const DATA_USB: RadioMode = RadioMode {
     sideband: Some(Sideband::Usb),
@@ -267,28 +269,66 @@ fn rigctld_answer(line: &str) -> &'static str {
     }
 }
 
-/// A listener on 127.0.0.1 that answers as rigctld until it is told to be silent.
+/// What becomes of the listener's answers.
+#[derive(Clone, Copy, PartialEq)]
+enum Answers {
+    Given,
+    /// None is given, also later.
+    Never,
+    /// Each waits until they are Given.
+    KeptBack,
+}
+
+/// The answers now, and whether one is kept back.
+struct Answering {
+    now: Mutex<(Answers, bool)>,
+    changed: Condvar,
+}
+
+impl Answering {
+    fn now(&self) -> MutexGuard<'_, (Answers, bool)> {
+        self.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the next answer is given; waits while it is kept back.
+    fn is_given(&self) -> bool {
+        let mut now = self.now();
+        while now.0 == Answers::KeptBack {
+            now.1 = true;
+            let changed = self.changed.wait(now);
+            now = changed.unwrap_or_else(PoisonError::into_inner);
+        }
+        now.0 == Answers::Given
+    }
+}
+
+/// A listener on 127.0.0.1 that answers as rigctld while its answers are given. A test that keeps
+/// them back makes it after its HamlibTurn: dropped first, also by a failure, it lets go the call
+/// that the turn waits for.
 struct Listener {
     address: String,
-    silent: Arc<AtomicBool>,
+    answering: Arc<Answering>,
 }
 
 impl Listener {
-    fn new(silent: bool) -> Self {
+    fn new(answers: Answers) -> Self {
         let socket = TcpListener::bind("127.0.0.1:0").expect("a free port");
         let address = socket.local_addr().expect("its address").to_string();
-        let silent = Arc::new(AtomicBool::new(silent));
-        let for_thread = Arc::clone(&silent);
+        let answering = Arc::new(Answering {
+            now: Mutex::new((answers, false)),
+            changed: Condvar::new(),
+        });
+        let for_thread = Arc::clone(&answering);
         thread::spawn(move || {
             while let Ok((mut stream, _)) = socket.accept() {
-                let silent = Arc::clone(&for_thread);
+                let answering = Arc::clone(&for_thread);
                 thread::spawn(move || {
                     let (mut waiting, mut buffer) = (String::new(), [0; 512]);
                     while let Ok(n @ 1..) = stream.read(&mut buffer) {
                         waiting.push_str(&String::from_utf8_lossy(&buffer[..n]));
                         while let Some(end) = waiting.find('\n') {
                             let line: String = waiting.drain(..=end).collect();
-                            if !silent.load(Ordering::SeqCst) {
+                            if answering.is_given() {
                                 let _ = stream.write_all(rigctld_answer(&line).as_bytes());
                             }
                         }
@@ -296,13 +336,33 @@ impl Listener {
                 });
             }
         });
-        Listener { address, silent }
+        Listener { address, answering }
+    }
+
+    fn set(&self, answers: Answers) {
+        *self.answering.now() = (answers, false);
+        self.answering.changed.notify_all();
+    }
+
+    /// Waits until a call of Hamlib waits for an answer that is kept back.
+    fn wait_kept_back(&self) {
+        let start = Instant::now();
+        while !self.answering.now().1 {
+            assert!(start.elapsed() < PATIENCE, "Hamlib asks nothing");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        self.set(Answers::Given);
     }
 }
 
 #[test]
 fn a_radio_that_falls_silent_ends_the_exchange_with_timeout() {
-    let radio = Listener::new(false);
+    let radio = Listener::new(Answers::Given);
     let mut hamlib = HamlibTurn::new();
     let hamlib = &mut hamlib;
     assert!(matches!(
@@ -313,7 +373,7 @@ fn a_radio_that_falls_silent_ends_the_exchange_with_timeout() {
         quick(hamlib, HamlibExchange::ReadFrequency),
         Ok(HamlibAnswer::Frequency(14_074_000.0))
     );
-    radio.silent.store(true, Ordering::SeqCst);
+    radio.set(Answers::Never);
     assert_eq!(
         exchange(hamlib, HamlibExchange::ReadFrequency, 100, 10_000),
         Err(ExchangeFailure::Timeout)
@@ -323,15 +383,16 @@ fn a_radio_that_falls_silent_ends_the_exchange_with_timeout() {
 
 #[test]
 fn the_exchange_ends_at_its_latest_end_while_the_call_still_runs() {
-    let radio = Listener::new(false);
     let mut hamlib = HamlibTurn::new();
     let hamlib = &mut hamlib;
+    let radio = Listener::new(Answers::Given);
     assert!(quick(hamlib, open(NET_RIGCTL, &radio.address)).is_ok());
-    radio.silent.store(true, Ordering::SeqCst);
-    let end = exchange(hamlib, HamlibExchange::ReadFrequency, 2000, 100);
+    radio.set(Answers::KeptBack);
+    let end = exchange(hamlib, HamlibExchange::ReadFrequency, KEPT_BACK_MS, 100);
     assert_eq!(end, Err(ExchangeFailure::Timeout));
-    assert!(!hamlib.ready(), "the call has 2000 ms for its answer");
+    assert!(!hamlib.ready(), "the call waits for its answer");
     assert_eq!(hamlib.ended(), None, "an end is given once");
+    radio.set(Answers::Given);
     wait_ready(hamlib);
     assert_eq!(hamlib.ended(), None, "what the call returned late is gone");
 }
@@ -340,7 +401,7 @@ fn the_exchange_ends_at_its_latest_end_while_the_call_still_runs() {
 /// radio has.
 #[test]
 fn a_command_the_radio_did_not_carry_out_is_read_so() {
-    let radio = Listener::new(false);
+    let radio = Listener::new(Answers::Given);
     let mut hamlib = HamlibTurn::new();
     let hamlib = &mut hamlib;
     assert!(quick(hamlib, open(NET_RIGCTL, &radio.address)).is_ok());
@@ -362,18 +423,20 @@ fn a_command_the_radio_did_not_carry_out_is_read_so() {
 
 #[test]
 fn dropping_it_waits_for_no_call() {
-    let radio = Listener::new(true);
     let mut hamlib = HamlibTurn::new();
+    let radio = Listener::new(Answers::KeptBack);
     hamlib.begin(
         open(NET_RIGCTL, &radio.address),
         ExchangeTimes {
-            answer_max_ms: 3000,
-            exchange_max_ms: 3000,
+            answer_max_ms: KEPT_BACK_MS,
+            exchange_max_ms: KEPT_BACK_MS,
         },
     );
-    let start = Instant::now();
+    radio.wait_kept_back();
     drop(hamlib.hamlib.take());
-    assert!(start.elapsed() < Duration::from_millis(1000));
+    let runs = |call: Arc<Mutex<Call>>| locked(&call).running;
+    assert!(hamlib.call.upgrade().is_some_and(runs), "the call runs");
+    radio.set(Answers::Given);
     let call = Weak::clone(&hamlib.call);
     drop(hamlib);
     assert_eq!(call.strong_count(), 0, "the turn lasts as long as the call");

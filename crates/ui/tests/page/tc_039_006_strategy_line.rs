@@ -106,6 +106,11 @@ fn under_contest() -> Vec<ShackValue> {
 #[test]
 fn a_strategy_chosen_without_a_contest_gives_set_operating_strategy_alone() {
     let mut page = open_base();
+    assert_eq!(
+        page.tabs_asked(),
+        Vec::<String>::new(),
+        "no tab of Settings"
+    );
     let offered = options(&mut page);
     let strategies = builtin_operating_strategies();
     let contests = contest_table();
@@ -143,6 +148,25 @@ fn a_strategy_chosen_without_a_contest_gives_set_operating_strategy_alone() {
         contest_line.trim().is_empty(),
         "no contest shows: {contest_line}"
     );
+}
+
+/// A strategy another page made is offered too, while Settings was not opened on this one.
+// Proves: TC-039-006-P
+#[test]
+fn a_new_strategy_is_offered_while_settings_is_closed() {
+    let mut page = open_base();
+    let mut strategies = builtin_operating_strategies();
+    let mut own = strategies[0].clone();
+    own.name = "My DX".into();
+    strategies.push(own);
+    page.shack(vec![ShackValue::OperatingStrategies(strategies)]);
+    page.settle();
+    let offered = options(&mut page);
+    assert!(
+        offered.contains(&("Strategy".to_owned(), "My DX".to_owned())),
+        "{offered:?}"
+    );
+    assert_eq!(page.tabs_asked(), Vec::<String>::new());
 }
 
 // Proves: TC-039-006-P
@@ -188,6 +212,71 @@ fn under_a_contest_before_any_ranked_list_the_line_shows_the_contest() {
     let line = page.shown_text(&a(&line("contest")));
     assert!(line.contains(&contest().name), "{line}");
     assert!(line.contains("11:00"), "{line}");
+}
+
+/// The page is open while the band changes, which hides its period. The period's RankedList, given
+/// again with the mark hidden, is the latest one, and the line shows its tally.
+///
+/// A RegressionTest: it fails where the RankedList of a hidden period is withheld from the page or
+/// left out of the tally.
+// Proves: TC-039-006-P
+// Factor: ranked=ofHiddenPeriod, selection=contest
+#[test]
+fn the_ranked_list_of_a_hidden_period_gives_the_contest_line_its_tally() {
+    let with_tally = |qsos, multipliers, points, score| {
+        let mut list = ranked_list(T0, three_cqs(T0, 1));
+        list.tally = Some(ContestTally {
+            qsos,
+            multipliers,
+            points,
+            score,
+        });
+        list
+    };
+    let mut page = open_shack(under_contest());
+    let before = with_tally(17, 9, 34, 306);
+    page.item(A, sourced(StationItem::RankedList(Box::new(before))));
+    let line_before = page.shown_text(&a(&line("contest")));
+    assert!(line_before.contains("306"), "{line_before}");
+
+    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
+    page.settle();
+    page.item(A, of_hidden_period(with_tally(28, 23, 56, 1288)));
+    let line_after = page.shown_text(&a(&line("contest")));
+    for part in ["28", "23", "1288"] {
+        assert!(line_after.contains(part), "{part} in {line_after}");
+    }
+    assert!(
+        !line_after.contains("306"),
+        "the tally before: {line_after}"
+    );
+}
+
+/// Two sources have given a period of the same start each. The empty RankedList of a third one is of
+/// the later of the two ('CL-057-03'), so its tally is the latest. A DetailTest.
+#[test]
+fn an_empty_list_of_a_third_source_gives_the_contest_line_its_tally() {
+    let given = |source, messages, score| {
+        let mut list = ranked_list(T0, messages);
+        list.tally = Some(ContestTally {
+            qsos: 17,
+            multipliers: 9,
+            points: 34,
+            score,
+        });
+        SourcedItem {
+            source: Some(source),
+            ..sourced(StationItem::RankedList(Box::new(list)))
+        }
+    };
+    let mut page = open_shack(under_contest());
+    page.item(A, given(1, three_cqs(T0, 1), 306));
+    page.item(A, given(2, three_cqs(T0, 1), 412));
+    let line_before = page.shown_text(&a(&line("contest")));
+    assert!(line_before.contains("412"), "{line_before}");
+    page.item(A, given(3, Vec::new(), 1288));
+    let line_after = page.shown_text(&a(&line("contest")));
+    assert!(line_after.contains("1288"), "{line_after}");
 }
 
 // Proves: TC-039-006-P
@@ -317,11 +406,8 @@ fn clear_gives_clear_ignore_list() {
     assert_eq!(page.one_post().name, "clear_ignore_list");
 }
 
-// Proves: TC-039-006-N
-// Factor: ignore=refused
-#[test]
-fn a_refused_entry_shows_its_reason() {
-    let mut page = ignored(&[]);
+/// The refusal of the entry K1A?C** by ranking, and its reason in words.
+fn entry_refused() -> (AnswerItem, String) {
     let refused = AnswerItem::RankingRefused(RankingRefused {
         request: RankingRequest::IgnoreCommand(IgnoreCommand {
             ignore_entry: "K1A?C**".into(),
@@ -329,15 +415,45 @@ fn a_refused_entry_shows_its_reason() {
         }),
         refusal_reason: RankingRefusalReason::InvalidEntry,
     });
+    let reason = refused.message().expect("its reason").to_owned();
+    (refused, reason)
+}
+
+/// The reason shows in the list, not in the result line, until the next request given in the list.
+// Proves: TC-039-006-N
+// Factor: ignore=refused
+#[test]
+fn a_refused_entry_shows_its_reason_in_the_list_until_the_next_request_there() {
+    let mut page = ignored(&["K1ABC"]);
+    let (refused, reason) = entry_refused();
     answer_with(&mut page, "ignore_command", &refused);
-    let before = page.shown_text(&ignore_list());
     page.fill(&format!("{} input", ignore_list()), "K1A?C**");
     page.key(Key::Enter, 0);
     page.one_post();
     page.settle();
-    let after = page.shown_text(&ignore_list());
-    assert_ne!(after, before, "the reason shows");
-    assert!(!after.contains("K1A?C**\n"), "not listed: {after}");
+    let text = page.shown_text(&ignore_list());
+    assert!(text.contains(&reason), "{text}");
+    assert_eq!(page.text(&result_a()).unwrap_or_default(), "");
+
+    page.click(&format!("{} {}", ignore_list(), act("clear_ignore_list")));
+    let text = page.shown_text(&ignore_list());
+    assert!(!text.contains(&reason), "{text}");
+}
+
+// Proves: TC-039-006-N
+// Factor: ignore=refused
+#[test]
+fn an_entry_refused_after_the_list_is_closed_shows_its_reason_in_the_result_line() {
+    let mut page = ignored(&[]);
+    let (refused, reason) = entry_refused();
+    hold_with(&mut page, "ignore_command", &refused);
+    page.fill(&format!("{} input", ignore_list()), "K1A?C**");
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.click(&format!("{} {}", ignore_list(), control("close")));
+    assert!(!page.exists(&ignore_list()), "closed");
+    release(&mut page);
+    assert_eq!(page.shown_text(&result_a()), reason);
 }
 
 // Proves: TC-039-006-P

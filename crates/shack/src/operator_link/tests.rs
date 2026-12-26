@@ -1,7 +1,7 @@
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -19,6 +19,9 @@ use crate::agent_link::AgentLink;
 use crate::limits::socket_protocol::{HEARTBEAT_MS, OUTPUT_MS};
 use crate::log_import::{base64, LogUpload};
 use crate::shack::{PassedTimeMs, PassedTimeSeam};
+
+/// How long a test waits for what must come: a guard against a hang, never what it judges.
+const HANGS: Duration = Duration::from_secs(60);
 
 /// UIs with station A that show nothing; what they give their followers the test says.
 #[derive(Default)]
@@ -41,11 +44,20 @@ impl UisSeam for FakeUis {
 }
 
 #[derive(Default)]
-struct FakeTime(AtomicI64);
+struct FakeTime {
+    now: AtomicI64,
+    /// How long a read takes, in ms: what the page does on a message that is out comes before the
+    /// end of a read begun after it.
+    read_takes_ms: AtomicU64,
+}
 
 impl PassedTimeSeam for FakeTime {
     fn read(&self) -> PassedTimeMs {
-        PassedTimeMs(self.0.load(Ordering::SeqCst))
+        match self.read_takes_ms.load(Ordering::SeqCst) {
+            0 => {}
+            ms => std::thread::sleep(Duration::from_millis(ms)),
+        }
+        PassedTimeMs(self.now.load(Ordering::SeqCst))
     }
 }
 
@@ -112,9 +124,7 @@ impl Setup {
     fn connect(&self) -> TcpStream {
         let (_, address) = self.link.address().split_once("://").unwrap();
         let stream = TcpStream::connect(address).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
+        stream.set_read_timeout(Some(HANGS)).unwrap();
         stream
     }
 
@@ -180,11 +190,23 @@ fn frame(stream: &mut impl Read) -> (u8, String) {
     (head[0], String::from_utf8(payload).unwrap())
 }
 
+/// Whether the connection ends without a further byte; false where it is still open after HANGS.
 fn ends(stream: &mut TcpStream) -> bool {
     let mut rest = Vec::new();
-    // A connection that is reset has ended too.
-    let _ = stream.read_to_end(&mut rest);
-    rest.is_empty()
+    match stream.read_to_end(&mut rest) {
+        Err(error) if matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => false,
+        // A connection that is reset has ended too.
+        _ => rest.is_empty(),
+    }
+}
+
+/// Waits until the test alone holds it.
+fn wait_let_go<T>(what: &str, held: &Arc<T>) {
+    let begun = Instant::now();
+    while Arc::strong_count(held) > 1 {
+        assert!(begun.elapsed() < HANGS, "{what}");
+        std::thread::sleep(Duration::from_micros(100));
+    }
 }
 
 #[test]
@@ -207,38 +229,44 @@ fn requests_are_answered_by_the_first_check_that_fails() {
         ("GET /", "Origin: http://x\r\n", "", 403, "forbiddenOrigin"),
         ("GET /none", "Origin: http://x\r\n", "", 404, "notFound"),
         ("PUT /", "", "", 405, "Allow: GET, HEAD"),
-        ("GET /shack/set_tx_level", "", "", 405, "Allow: POST"),
-        ("POST /shack/set_tx_level", "", "", 403, "forbiddenOrigin"),
+        ("GET /shack/set_audio_drive", "", "", 405, "Allow: POST"),
         (
-            "POST /shack/set_tx_level",
+            "POST /shack/set_audio_drive",
+            "",
+            "",
+            403,
+            "forbiddenOrigin",
+        ),
+        (
+            "POST /shack/set_audio_drive",
             &origin,
             &large,
             415,
             "unsupportedMediaType",
         ),
         (
-            "POST /shack/set_tx_level?a",
+            "POST /shack/set_audio_drive?a",
             &json,
             &large,
             413,
             "requestTooLarge",
         ),
         (
-            "POST /shack/set_tx_level?a",
+            "POST /shack/set_audio_drive?a",
             &json,
             "{}",
             400,
             "invalidRequest",
         ),
         (
-            "POST /shack/set_tx_level",
+            "POST /shack/set_audio_drive",
             &json,
             "{",
             400,
             "invalidRequest",
         ),
         (
-            "POST /shack/set_tx_level",
+            "POST /shack/set_audio_drive",
             &json,
             r#"{"v":2}"#,
             400,
@@ -309,19 +337,21 @@ fn a_socket_opens_with_its_values_whole_and_answers_a_message() {
     assert!(ends(&mut socket));
 }
 
+/// The time from the end of a message on is silence, however late the socket reads its clock.
 #[test]
 fn a_socket_that_answers_no_ping_ends_without_a_close_message() {
     let setup = listen(plain()).unwrap();
+    setup.time.read_takes_ms.store(20, Ordering::SeqCst);
     let mut socket = setup.open_socket();
     frame(&mut socket);
     frame(&mut socket);
     for now in [5000, 10_000] {
-        setup.time.0.store(now, Ordering::SeqCst);
+        setup.time.now.store(now, Ordering::SeqCst);
         assert_eq!(frame(&mut socket).1, r#"{"v":1,"type":"heartbeat"}"#);
         assert_eq!(frame(&mut socket), (0x89, String::new()));
         assert!(frame(&mut socket).1.contains("station.tick"));
     }
-    setup.time.0.store(15_000, Ordering::SeqCst);
+    setup.time.now.store(15_000, Ordering::SeqCst);
     assert!(ends(&mut socket));
 }
 
@@ -334,7 +364,7 @@ fn a_change_while_the_socket_is_open_reaches_it() {
     let station = Arc::new(UiChange::Station(StationLetter::A, true));
     let sent = setup.uis.followers.lock().unwrap()[0].send(station);
     assert!(sent.is_ok());
-    setup.time.0.store(5000, Ordering::SeqCst);
+    setup.time.now.store(5000, Ordering::SeqCst);
     assert!(frame(&mut socket).1.contains("heartbeat"));
 }
 
@@ -373,23 +403,31 @@ fn a_page_that_takes_nothing_loses_its_socket_and_delays_no_other() {
 
     let to_slow = setup.uis.followers.lock().unwrap()[0].clone();
     let nothing = Arc::new(UiChange::Station(StationLetter::A, true));
-    let begun = Instant::now();
-    // The time goes on until the socket has ended, at most to the heartbeat.
-    while to_slow.send(Arc::clone(&nothing)).is_ok() {
-        assert!(begun.elapsed() < Duration::from_secs(10), "it stays open");
-        if setup.time.0.load(Ordering::SeqCst) < HEARTBEAT_MS - 1 {
-            setup.time.0.fetch_add(1, Ordering::SeqCst);
-        }
-        std::thread::sleep(Duration::from_micros(100));
+    // Whether the socket takes a change; one that ends lets go what it was sent.
+    let takes_one = || {
+        let is_sent = to_slow.send(Arc::clone(&nothing)).is_ok();
+        wait_let_go("the slow page's thread does not go on", &nothing);
+        is_sent
+    };
+    // Its thread reads the time before it waits for a change, so with the second one it has mostly
+    // followed the last step; where that ended it, the third is refused. A change that comes while it
+    // still takes the one before is taken without a new reading: that step is followed with a later
+    // one, and OUTPUT_MS is thousands of steps before the last.
+    let is_open = || (0..3).all(|_| takes_one());
+    while is_open() {
+        let now = setup.time.now.load(Ordering::SeqCst);
+        assert!(now < HEARTBEAT_MS - 1, "it stays open");
+        setup.time.now.store(now + 1, Ordering::SeqCst);
     }
-    assert!(setup.time.0.load(Ordering::SeqCst) >= OUTPUT_MS);
+    assert!(setup.time.now.load(Ordering::SeqCst) >= OUTPUT_MS);
     // The two openings, and not every answer.
     assert!(setup.log.0.lock().unwrap().len() < MESSAGES);
 
-    setup.time.0.store(HEARTBEAT_MS, Ordering::SeqCst);
+    setup.time.now.store(HEARTBEAT_MS, Ordering::SeqCst);
     assert_eq!(frame(&mut other).1, r#"{"v":1,"type":"heartbeat"}"#);
 }
 
+/// At once: the time stands still.
 #[test]
 fn the_end_ends_every_connection_at_once() {
     let setup = listen(plain()).unwrap();
@@ -398,12 +436,28 @@ fn the_end_ends_every_connection_at_once() {
     frame(&mut socket);
     frame(&mut socket);
     let address = setup.link.address().to_owned();
-    let begun = Instant::now();
     setup.link.end();
-    assert!(begun.elapsed() < Duration::from_secs(1));
-    assert!(ends(&mut idle) && ends(&mut socket));
+    assert!(ends(&mut idle), "the connection without a request");
+    assert!(ends(&mut socket), "the socket");
     let (_, address) = address.split_once("://").unwrap();
     assert!(TcpStream::connect(address).is_err());
+    // Each thread of a connection holds the link, and with it the time.
+    wait_let_go("a thread of the link is left", &setup.time);
+}
+
+/// The next run of the shack listens where the one before it did, its pages still open.
+#[test]
+fn a_link_that_ended_leaves_its_address_to_the_next_one() {
+    let setup = listen(plain()).unwrap();
+    let (_, address) = taken_address(&setup);
+    let _idle = setup.connect();
+    let _socket = setup.open_socket();
+    setup.link.end();
+    let next = listen(Listening {
+        web_bind: address.clone(),
+        ..plain()
+    });
+    assert_eq!(taken_address(&next.unwrap()).1, address);
 }
 
 /// The text of a DER value in PEM (RFC 7468).

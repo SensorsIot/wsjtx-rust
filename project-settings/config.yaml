@@ -18,14 +18,16 @@ outside_names: [Log4OM, WireGuard, SmartSDR, FlexLib]
 reservations: [simulator, IC-7300, live-service]
 # The identity of each simulator, for the reuse of a TestRun on it.
 simulators: {simulator: {identity: python project-settings/tools/simulator_identity.py}}
+# What says whether a RealDevice is there; the factory asks it by itself.
+real_devices: {IC-7300: {there: python project-settings/tools/ic7300_radio.py --there}}
 # How each simulator a suite needs is reached and what counts as its answer, checked before the
 # suite's tests (project-settings/tools/simulator_ready.py).
 simulator_answers:
-  # The PSK Reporter simulator of the band simulator (started over its MCP, pskr_start), MQTT
-  # without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
+  # The PSK Reporter simulator of the band simulator, which project-settings/tools/pskr_simulator.py
+  # starts and checks, MQTT without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
   pskreporter: {tcp: 127.0.0.1:1883, send: "101100044d5154540402003c00057265616479", expect: "2002"}
-# The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py and
-# band_simulator.py). `machine:NAME` is a value of the PC
+# The simulators a suite starts around its tests (project-settings/tools/ic7300_simulator.py,
+# band_simulator.py and pskr_simulator.py). `machine:NAME` is a value of the PC
 # (~/.harness/machine.yaml), `../` a folder beside the main checkout.
 simulator_runs:
   ic7300:
@@ -48,6 +50,8 @@ radio_runs:
     device: IC-7300
     port: machine:radio-port
     baud: 9600
+    # A live run writes below the folder of its ProductChangeRequest in it.
+    live_folder: machine:scratch/live
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
   shack: [docs/sysml/shack/, crates/shack/]
@@ -111,16 +115,11 @@ model:
     wire: [web/StationLink.sysml, supervisor/StationCommands.sysml, mcp/McpEndpoint.sysml, mcp/McpTools.sysml,
            mcp/McpAgents.sysml, profile/ProfileDocument.sysml]
     names: WireNames
-ChangeClasses:
-  ToolChanges: {paths: [project-settings/tools/, project-settings/tests/]}
-  proof:
-    inventory: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py tests {rev}
-    traces: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py traces {rev}
-    equivalence: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py equivalence {base} {head}
 gate:
   parallel: 3
   timing_alone: false
   min_free_gb: 20
+  max_factory_gb: 150
   tools:
     - {name: gh logged in, run: gh auth status}
     # The fixtures of harness-tests build a Cargo crate and run node.
@@ -132,7 +131,7 @@ factory:
   experiments: machine:scratch/experiments
   launcher: {command: claude, permission_mode: auto, mcp: {tester: project-settings/mcp/station.json, test-writer: project-settings/mcp/station.json}}
   trailer: "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-  # How the ShipBay installs a shipped version on this PC (rule 2.4 of docs/2-factory.project.md).
+  # How the ShipBay installs a shipped version at `HB9BLA` (rule 2.4 of docs/2-factory.project.md).
   install:
     command: [python, project-settings/tools/install.py, install, "{commit}"]
     startup: [python, project-settings/tools/install.py, startup, "{commit}"]

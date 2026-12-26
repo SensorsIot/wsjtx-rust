@@ -6,7 +6,8 @@ use crate::audio::RadioPlace;
 use crate::country::AnswerBody;
 use crate::neighbours::HamlibRig;
 use crate::port::{
-    SaveShack, SelectContest, SelectionEnd, SettingChange, UpdateCountryFile, UpdateMostWanted,
+    CreateSettings, SaveShack, SelectContest, SelectionEnd, SettingChange, UpdateCountryFile,
+    UpdateMostWanted,
 };
 use crate::strategy::OperatingStrategy;
 use crate::values::{SavedPart, StationLetter};
@@ -24,6 +25,8 @@ struct World {
     radio_place: Option<RadioPlace>,
     /// Absent: NamedDirectory::NoneNamed.
     named: Option<NamedDirectory>,
+    /// The directories that hold no settings (None: the dataDirectory); every other holds some.
+    without_settings: Vec<Option<&'static str>>,
 }
 
 #[derive(Clone)]
@@ -85,8 +88,11 @@ impl StorageSeam for Fake {
         let named = self.0.borrow().named.clone();
         named.unwrap_or(NamedDirectory::NoneNamed)
     }
-    fn holds_settings(&self, _directory: Option<&str>) -> bool {
-        !self.0.borrow().kept.is_empty()
+    fn holds_settings(&self, directory: Option<&str>) -> bool {
+        !self.0.borrow().without_settings.contains(&directory)
+    }
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        directory.unwrap_or("D:/data").to_owned()
     }
     fn read(&self, _directory: Option<&str>, part: KeptPartKind) -> KeptRead {
         let world = self.0.borrow();
@@ -205,6 +211,62 @@ fn a_change_is_answered_once_it_is_kept_and_fails_when_it_cannot_be() {
 }
 
 #[test]
+fn while_the_settings_ask_the_requests_that_wait_are_taken_by_what_the_first_became() {
+    let create = || SettingsRequest::CreateSettings(CreateSettings);
+    let other = || {
+        let directory = Some("D:/other".to_owned());
+        save(vec![SettingChange::SettingsDirectory(directory)])
+    };
+    let failed = |answer: &SettingsAnswer, reason| matches!(answer, SettingsAnswer::Failed(f) if f.reason == reason);
+    let asking = || {
+        let (mut settings, world) = start(World {
+            without_settings: vec![None],
+            ..World::default()
+        });
+        read_endpoints(&mut settings, &world, Vec::new());
+        let values = settings.values();
+        assert_eq!(values.settings_question, SettingsQuestion::Open);
+        assert_eq!(values.question_directory.as_deref(), Some("D:/data"));
+        (settings, world)
+    };
+
+    // The creation fails, so the next one tries again; the third finds the settings there.
+    let (mut settings, world) = asking();
+    for _ in 0..3 {
+        settings.request(UI, create());
+    }
+    settings.kept(last_keeping(&world), KeepOutcome::Failed);
+    assert_eq!(settings.values().settings_question, SettingsQuestion::Open);
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    assert_eq!(settings.values().question_directory, None);
+    assert_eq!(settings.values().revision, 1);
+    assert_eq!(world.borrow().keeps.len(), 2);
+    let answers = world.borrow().answers.clone();
+    assert!(failed(&answers[0].1, SettingsFailure::StorageUnavailable));
+    let taken = |(_, answer): &(_, SettingsAnswer)| matches!(answer, SettingsAnswer::Taken(_));
+    assert!(answers[1..].iter().all(taken) && answers.len() == 3);
+
+    // Another directory is named first, so the creation that waited writes nothing.
+    let (mut settings, world) = asking();
+    settings.request(UI, other());
+    settings.request(UI, create());
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    let values = settings.values();
+    assert_eq!(
+        values.settings_question,
+        SettingsQuestion::OtherDirectoryNamed
+    );
+    assert_eq!(values.question_directory.as_deref(), Some("D:/other"));
+    assert!(matches!(
+        &world.borrow().keeps[..],
+        [(_, KeepStep::DirectoryName { .. })]
+    ));
+    let last = world.borrow().answers.last().unwrap().1.clone();
+    assert!(failed(&last, SettingsFailure::SettingsNotCreated));
+    assert!(!settings.saving());
+}
+
+#[test]
 fn an_unusable_part_is_kept_aside_once_at_its_next_change() {
     let world = World {
         kept: vec![(KeptPartKind::ShackSettings, KeptRead::Unreadable)],
@@ -244,7 +306,7 @@ fn a_directory_that_cannot_be_used_is_named_and_only_one_not_readable_holds_noth
         (named(false), Some("D:/shack"), true, false),
     ] {
         let list = KeptPart::WantedList {
-            entries: Vec::new(),
+            wanted_list: Vec::new(),
             wanted_list_revision: 3,
         };
         let (settings, _) = start(World {
@@ -271,6 +333,7 @@ fn with_the_directory_missing_only_a_change_of_the_directory_alone_is_kept() {
             directory: "D:/shack".into(),
             readable: false,
         }),
+        without_settings: vec![Some("D:/other")],
         ..World::default()
     });
     let mic = ReadAudioEndpoint {
@@ -313,7 +376,10 @@ fn with_the_directory_missing_only_a_change_of_the_directory_alone_is_kept() {
 
 #[test]
 fn a_directory_change_with_another_value_is_kept_whole_in_one_step_or_not_at_all() {
-    let (mut settings, world) = start(World::default());
+    let (mut settings, world) = start(World {
+        without_settings: vec![Some("D:/shack")],
+        ..World::default()
+    });
     read_endpoints(&mut settings, &world, Vec::new());
     let changes = vec![
         SettingChange::Callsign("HB9BLA".into()),
@@ -752,7 +818,7 @@ fn a_damaged_most_wanted_list_reads_within_its_form_or_not_at_all() {
 }
 
 #[test]
-fn audio_names_are_kept_once_and_again_after_a_renewal_while_open() {
+fn audio_last_names_are_kept_once_and_again_after_a_renewal_while_open() {
     let (mut settings, world) = start(World::default());
     read_endpoints(&mut settings, &world, Vec::new());
     let input = vec![SettingChange::InputAudioEndpoint(Some("mic".into()))];

@@ -81,7 +81,8 @@ button {
 
 button:disabled,
 select:disabled,
-input:disabled {
+input:disabled,
+textarea:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -426,19 +427,10 @@ body.detached[data-layout="wide"] {
   color: var(--dim);
 }
 
-/* The colours ranking gives a row (Highlight), as WSJT-X's defaults. */
-.list .row[data-highlight] {
-  color: #000;
+/* Every text on a highlight has the row's own colour, which stands with the highlight (dom.mjs). */
+.list .row[data-highlight] .apart {
+  color: inherit;
 }
-.list .row[data-highlight="cq"] { background: #66ff66; }
-.list .row[data-highlight="my_call"] { background: #ff6666; }
-.list .row[data-highlight="tx"] { background: #ffff00; }
-.list .row[data-highlight="dxcc"] { background: #ff00ff; }
-.list .row[data-highlight="dxcc_band"] { background: #ffaaff; }
-.list .row[data-highlight="continent"] { background: #ff9900; }
-.list .row[data-highlight="continent_band"] { background: #ffcc88; }
-.list .row[data-highlight="cq_zone"] { background: #00ccff; }
-.list .row[data-highlight="cq_zone_band"] { background: #99e6ff; }
 
 .list .row[data-row="sent"] {
   background: var(--sent);
@@ -586,6 +578,11 @@ body.detached[data-layout="wide"] {
   bottom: 0;
   background: var(--slot);
   border-radius: 2px;
+  cursor: pointer;
+}
+
+.slots.held .slot {
+  cursor: not-allowed;
 }
 
 canvas.spectrum-line {
@@ -747,6 +744,14 @@ canvas.rows {
   z-index: 60;
 }
 
+.overlay[data-overlay="settings_question"] {
+  z-index: 70;
+}
+
+.overlay[data-overlay="shack_close"] {
+  z-index: 80;
+}
+
 .drawer {
   background: var(--panel);
   border-left: 1px solid var(--line);
@@ -778,8 +783,6 @@ canvas.rows {
 .drawer section {
   border-bottom: 1px solid var(--line);
   padding: 6px 0 10px;
-  /* A section scrolled to stands below the sticky head. */
-  scroll-margin-top: 48px;
 }
 
 .drawer h3 {
@@ -803,6 +806,22 @@ canvas.rows {
   flex-wrap: wrap;
   gap: 4px;
   padding: 6px 0;
+}
+
+.sections button[aria-selected="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.sections button[data-waiting] {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.shack[data-stale] .drawer section,
+.drawer section [data-stale] {
+  opacity: 0.55;
+  filter: grayscale(0.6);
 }
 
 .setting {
@@ -902,6 +921,10 @@ canvas.rows {
   margin: 0 0 6px;
 }
 
+.question .path {
+  flex-basis: 100%;
+}
+
 .question.menu {
   position: absolute;
   padding: 4px;
@@ -931,6 +954,25 @@ canvas.rows {
 
 .strategy-list button[aria-current="true"] {
   border-color: var(--accent);
+}
+
+.highlight-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 2px 0;
+}
+
+.highlight-line .highlight-name {
+  flex: 1;
+  padding: 2px 6px;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.highlight-line input[type="color"] {
+  width: 44px;
+  padding: 1px 3px;
 }
 
 .many,

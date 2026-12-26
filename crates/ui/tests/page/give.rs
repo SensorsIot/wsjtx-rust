@@ -10,10 +10,11 @@ use wsjt_rust_ranking::band_picture::{
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::PeriodDecoded;
 use wsjt_rust_ranking::settings::Continent as RankingContinent;
-use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, Highlight, RankedList, RankedMessage};
+use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage, WhyText};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, Continent, DisplaySettings,
-    OperatingMode, RadioChoice, RadioKind, RunDirectory, StationLetter, Theme, WaterfallRows,
+    OperatingMode, RadioChoice, RadioKind, RunDirectory, SettingsQuestion, StationLetter, Theme,
+    WaterfallRows,
 };
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
@@ -21,6 +22,11 @@ use wsjt_rust_ui::{ShackValue, SourcedItem, StationItem, StationValue, TransmitC
 
 /// The start of the base period: 12:00:00 UTC, an even FT8 period.
 pub const T0: i64 = 1_797_768_000_000;
+
+/// The two highlights of TC-007-006's rowGround: one with black text, which the fixtures give, and
+/// one with white text.
+pub const BLACK_ON: &str = "#ff6666";
+pub const WHITE_ON: &str = "#0000ff";
 
 /// The UTC of a moment, HH:MM:SS.
 pub fn utc(ms: i64) -> String {
@@ -85,8 +91,13 @@ pub fn shack_base() -> Vec<ShackValue> {
         ShackValue::SlicesLost(Vec::new()),
         ShackValue::CurrentTimeMs(CurrentTimeMs(T0 + 3_000)),
         ShackValue::TimeCondition(ShackTimeCondition::Synchronized),
-        ShackValue::LotwUploadFailure(None),
+        ShackValue::LotwUploadFailures(Vec::new()),
+        ShackValue::LogsWithoutStationLocation(Vec::new()),
+        ShackValue::LotwNotSigned(Vec::new()),
+        ShackValue::LotwNotSignedQsos(Vec::new()),
+        ShackValue::LotwStationLocations(Vec::new()),
         ShackValue::LogFileRead(Some(LogFileRead::RecordsRead)),
+        ShackValue::UnreadableCallsignLogs(Vec::new()),
         ShackValue::NotLoggedQsos(Vec::new()),
         ShackValue::Callsign("HB9BLA".into()),
         ShackValue::GridLocator("JN47".into()),
@@ -99,6 +110,8 @@ pub fn shack_base() -> Vec<ShackValue> {
         ShackValue::SliceCount(1),
         ShackValue::StationUIPlaces(Vec::new()),
         ShackValue::StationUIShown(None),
+        ShackValue::SettingsQuestion(SettingsQuestion::None),
+        ShackValue::QuestionDirectory(None),
         ShackValue::RunDirectory(RunDirectory {
             path: None,
             missing: false,
@@ -260,12 +273,16 @@ pub fn rows(rows: WaterfallRows) -> ShackValue {
     display_with(|d| d.waterfall_rows = rows)
 }
 
-/// One callsign field as the decoder gives it: `<...>` a hashed callsign, else a callsign.
+/// The text of a hashed callsign that is not filled in.
+const NOT_FILLED_IN: &str = "<...>";
+
+/// One callsign field as the decoder gives it: `<CALLSIGN>` a hashed callsign, `<...>` one not filled
+/// in, which has no text, else a callsign.
 fn callsign_field(word: &str) -> CallsignField {
     match word.strip_prefix('<').and_then(|w| w.strip_suffix('>')) {
         Some(inner) => CallsignField {
             callsign_kind: CallsignFieldKind::IsHash,
-            text: Some(inner.into()),
+            text: (word != NOT_FILLED_IN).then(|| inner.into()),
             hash_bits: Some(22),
             hash_value: Some(1),
         },
@@ -339,7 +356,7 @@ fn fields_of(content: &str) -> (Option<MessageFamily>, Option<PayloadFields>) {
         [from, last] => (*from, Some(*last)),
         _ => return (None, None),
     };
-    if !is_callsign(from) {
+    if from != NOT_FILLED_IN && !is_callsign(from) {
         return (None, None);
     }
     let Some((exchange, ack)) = exchange_of(last) else {
@@ -411,7 +428,30 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
         }),
         flags: Vec::new(),
         callsign_standing: None,
-        highlight: Some(Highlight::Cq),
+        highlight: Some(BLACK_ON.into()),
+    }
+}
+
+/// The RankedMessage of a message to the shack's callsign from a hashed callsign not filled in, with
+/// this report: it names no other station, so it has no rank and no facts of one, and ranking gives it
+/// only in the RankedList.
+pub fn from_unresolved_hash(number: u32, report: &str, period_start_ms: i64) -> RankedMessage {
+    let content = format!("HB9BLA {NOT_FILLED_IN} {report}");
+    let decoded_message = decoded(number, &content, period_start_ms);
+    let Some(PayloadFields::Standard(fields)) = &decoded_message.fields else {
+        panic!("a standard message: {decoded_message:?}");
+    };
+    let sender = &fields.from_callsign;
+    assert_eq!(sender.callsign_kind, CallsignFieldKind::IsHash);
+    assert_eq!(sender.text, None, "not filled in");
+    RankedMessage {
+        decoded_message,
+        rank: None,
+        result_kind: None,
+        why: Some(WhyText::NO_OTHER_STATION.into()),
+        dxcc_entity: None,
+        grid_distance: None,
+        ..ranked(number, &content, period_start_ms)
     }
 }
 
@@ -450,7 +490,20 @@ pub fn sourced(item: StationItem) -> SourcedItem {
         | StationItem::RankedList(_) => Some(1),
         _ => None,
     };
-    SourcedItem { source, item }
+    SourcedItem {
+        source,
+        hidden: false,
+        item,
+    }
+}
+
+/// This RankedList as the StationUI gives it for a period that a change of the band or OperatingMode
+/// has hidden: with the mark hidden ('CL-003-08').
+pub fn of_hidden_period(list: RankedList) -> SourcedItem {
+    SourcedItem {
+        hidden: true,
+        ..sourced(StationItem::RankedList(Box::new(list)))
+    }
 }
 
 /// The items of one period: its RankedMessages and then its RankedList.

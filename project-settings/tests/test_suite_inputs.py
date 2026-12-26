@@ -58,9 +58,14 @@ STARTED_BY = {
         ("crates/shack/src/main.rs", "crates/shack/tests/program/tc_005_008_simulator.rs", "crates/shack/tests/common/mod.rs",
          "crates/ui/page/main.mjs", "crates/hamlib/vendor/stub/pthread.h", "crates/settings/data/cty.dat",
          "docs/sysml/settings/dxcc-entity-numbers.json", "project-settings/tools/band_simulator.py", "Cargo.lock"),
-        ("crates/shack/tests/operator_link/main.rs", "crates/receive/tests/common/corpus.rs",
+        ("crates/shack/tests/operator_link/main.rs", "crates/shack/tests/ic7300.rs", "crates/receive/tests/common/corpus.rs",
          "crates/ui/tests/modules/waterfall.test.js", "docs/sysml/shack/Shack.sysml", "fixtures/transmit/ft8code-vectors.json",
          "README.md")),
+    "shack-ic7300": (
+        ("crates/shack/tests/ic7300.rs",),
+        ("crates/shack/src/main.rs", "crates/shack/tests/common/program.rs", "crates/shack/tests/program/tc_005_008_simulator.rs",
+         "crates/radiocontroller/src/windows_audio.rs", "crates/hamlib/tests/windows_input.rs",
+         "project-settings/tools/ic7300_radio.py", "Cargo.lock")),
     "install-simulator": (
         ("project-settings/tools/install.py", "project-settings/tools/installer/procedure.py",
          "project-settings/tools/installer/start.ps1", "project-settings/tests/install_simulator.py",
@@ -218,8 +223,8 @@ class Selection(unittest.TestCase):
     def test_a_change_of_the_model_and_the_code_starts_both_slow_suites_of_the_model_tool(self):
         self.assertLessEqual(set(NARROW), self.selected("docs/sysml/shack/Shack.sysml", "crates/shack/src/main.rs"))
 
-    def test_a_file_no_entry_names_selects_every_functional_suite(self):
-        functional = {name for name, row in self.rows.items() if not registry.timed(row)}
+    def test_a_file_no_entry_names_selects_every_functional_suite_without_a_reservation(self):
+        functional = {name for name, row in self.rows.items() if not registry.timed(row) and not row.get("reservations")}
         self.assertEqual(self.selected("no-entry-names-this.txt"), functional)
         self.assertLess(self.selected("README.md"), functional)
 
