@@ -1,5 +1,5 @@
 # Removes the installed wsjt-rust: the program, its previous version, its Start menu entry and its entry under
-# "Installed apps". The operator's settings, log, Logs and TLS files stay.
+# "Installed apps". The operator's settings, his log of each callsign, Logs and TLS files stay.
 #
 # Task: uninstall the program
 # Used by: "Installed apps"
@@ -45,4 +45,4 @@ foreach ($folder in (Join-Path $PSScriptRoot 'previous'), $PSScriptRoot) {
 }
 if (Test-Path -LiteralPath $StartMenuEntry) { Remove-Item -LiteralPath $StartMenuEntry -Force }
 if (Test-Path -LiteralPath $AppEntry) { Remove-Item -LiteralPath $AppEntry -Recurse -Force }
-Write-Output 'wsjt-rust is uninstalled. Your settings and your log stay.'
+Write-Output 'wsjt-rust is uninstalled. Your settings and your logs stay.'

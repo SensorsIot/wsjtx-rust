@@ -1039,7 +1039,7 @@ fn levels() -> Vec<ShackValue> {
     let band = || "20m".to_owned();
     vec![
         ShackValue::LevelMode(LevelMode::Manual),
-        ShackValue::TxLevels(vec![BandLevel {
+        ShackValue::AudioDrives(vec![BandLevel {
             band: band(),
             drive_db: -18,
         }]),
@@ -1055,7 +1055,7 @@ fn levels() -> Vec<ShackValue> {
 // Factor: course=settingsTypedBefore; a level or a power, from the requirement
 #[test]
 fn a_level_or_a_power_typed_is_dropped_when_the_question_comes() {
-    for (path, own) in [("tx_levels.20m", "-18"), ("tx_powers.20m", "50")] {
+    for (path, own) in [("audio_drives.20m", "-18"), ("tx_powers.20m", "50")] {
         for typed in ["7", "-1e"] {
             let what = format!("{path}: {typed}");
             let mut page = open_shack(levels().into_iter().fold(shack_base(), with_shack));

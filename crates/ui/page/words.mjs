@@ -71,6 +71,10 @@ export const ERROR_ENTRIES = Object.freeze({
     text: "SWR fault · no transmission until a Tune tone runs clean",
   },
   no_log_file: { severity: "warn", text: "No log file · the shack log started empty" },
+  callsign_log_unreadable: {
+    severity: "error",
+    text: "Log file read error · <path> · its QSOs are not uploaded",
+  },
   log_write_error: {
     severity: "error",
     text: "Log file error · not logged: <stationLetter> <call> <qsoDate> <timeOn>",
@@ -83,8 +87,12 @@ export const ERROR_ENTRIES = Object.freeze({
   lotw_upload_failed: {
     severity: "warn",
     text:
-      "Not uploaded to LoTW · <notSent> QSOs · <cause in words, with the exit code> · " +
+      "Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with the exit code> · " +
       "they go when the server next stops",
+  },
+  lotw_station_location_missing: {
+    severity: "warn",
+    text: "No LoTW station location for <callsign> · <notSent> QSOs not uploaded",
   },
   settings_directory_missing: {
     severity: "error",

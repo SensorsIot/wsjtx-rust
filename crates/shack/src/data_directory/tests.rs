@@ -109,6 +109,32 @@ fn the_files_are_taken_over_once_and_nothing_of_it_is_left() {
 }
 
 #[test]
+fn every_file_of_the_shack_log_is_taken_over_and_one_of_them_there_leaves_all() {
+    let logs = [
+        "wsjt-rust-shacklog-EA8_W1AW.adi",
+        "wsjt-rust-shacklog-W1AW.form-2-1.adi",
+        "wsjt-rust-shacklog.aside-1.adi",
+        "wsjt-rust-shacklog.form-1-1.adi",
+    ];
+    let folder = Folder::new();
+    for name in logs {
+        fs::write(folder.program().join(name), name).unwrap();
+    }
+    folder.make_ready().unwrap();
+    for name in logs {
+        assert_eq!(fs::read_to_string(folder.data().join(name)).unwrap(), name);
+    }
+
+    for name in logs {
+        let folder = Folder::new();
+        fs::create_dir_all(folder.data()).unwrap();
+        fs::write(folder.data().join(name), "its own").unwrap();
+        folder.make_ready().unwrap();
+        assert!(!folder.data().join(LIST).exists(), "{name}");
+    }
+}
+
+#[test]
 fn a_move_that_fails_with_the_moves_back_is_undone_by_the_next_start() {
     // The moves back fail too: the seam moves nothing more.
     for moves in 0..2 {

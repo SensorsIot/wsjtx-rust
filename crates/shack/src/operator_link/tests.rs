@@ -229,38 +229,44 @@ fn requests_are_answered_by_the_first_check_that_fails() {
         ("GET /", "Origin: http://x\r\n", "", 403, "forbiddenOrigin"),
         ("GET /none", "Origin: http://x\r\n", "", 404, "notFound"),
         ("PUT /", "", "", 405, "Allow: GET, HEAD"),
-        ("GET /shack/set_tx_level", "", "", 405, "Allow: POST"),
-        ("POST /shack/set_tx_level", "", "", 403, "forbiddenOrigin"),
+        ("GET /shack/set_audio_drive", "", "", 405, "Allow: POST"),
         (
-            "POST /shack/set_tx_level",
+            "POST /shack/set_audio_drive",
+            "",
+            "",
+            403,
+            "forbiddenOrigin",
+        ),
+        (
+            "POST /shack/set_audio_drive",
             &origin,
             &large,
             415,
             "unsupportedMediaType",
         ),
         (
-            "POST /shack/set_tx_level?a",
+            "POST /shack/set_audio_drive?a",
             &json,
             &large,
             413,
             "requestTooLarge",
         ),
         (
-            "POST /shack/set_tx_level?a",
+            "POST /shack/set_audio_drive?a",
             &json,
             "{}",
             400,
             "invalidRequest",
         ),
         (
-            "POST /shack/set_tx_level",
+            "POST /shack/set_audio_drive",
             &json,
             "{",
             400,
             "invalidRequest",
         ),
         (
-            "POST /shack/set_tx_level",
+            "POST /shack/set_audio_drive",
             &json,
             r#"{"v":2}"#,
             400,
@@ -437,6 +443,21 @@ fn the_end_ends_every_connection_at_once() {
     assert!(TcpStream::connect(address).is_err());
     // Each thread of a connection holds the link, and with it the time.
     wait_let_go("a thread of the link is left", &setup.time);
+}
+
+/// The next run of the shack listens where the one before it did, its pages still open.
+#[test]
+fn a_link_that_ended_leaves_its_address_to_the_next_one() {
+    let setup = listen(plain()).unwrap();
+    let (_, address) = taken_address(&setup);
+    let _idle = setup.connect();
+    let _socket = setup.open_socket();
+    setup.link.end();
+    let next = listen(Listening {
+        web_bind: address.clone(),
+        ..plain()
+    });
+    assert_eq!(taken_address(&next.unwrap()).1, address);
 }
 
 /// The text of a DER value in PEM (RFC 7468).

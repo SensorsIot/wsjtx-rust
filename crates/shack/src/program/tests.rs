@@ -125,7 +125,7 @@ fn a_second_start_whose_page_does_not_open_ends_with_an_error() {
 #[track_caller]
 fn second_start(page_opens: bool, exit_code: ExitCode, texts: &[String]) {
     let told = Arc::new(Mutex::new(Vec::new()));
-    let teller = Texts(Arc::clone(&told));
+    let teller = Arc::clone(&told);
     let released = Arc::new(Mutex::new(0));
     let session = Arc::clone(&released);
     // Never the one of the PC's user, also where the shack should come to make it ready.
@@ -134,26 +134,26 @@ fn second_start(page_opens: bool, exit_code: ExitCode, texts: &[String]) {
         std::process::id()
     ));
     let program = ShackProgram::start(ProgramSeams {
-        other_shack: Box::new(|| Box::new(Taken)),
-        pc_session: Box::new(|| Box::new(Session(session))),
-        start_error: Box::new(|| Box::new(teller)),
+        other_shack: Arc::new(|| Box::new(Taken)),
+        pc_session: Arc::new(move || Box::new(Session(Arc::clone(&session)))),
+        start_error: Arc::new(move || Box::new(Texts(Arc::clone(&teller)))),
         data_directory: data.clone(),
         program_directory: data.clone(),
-        file_move: Box::new(|| unreachable!()),
-        app_window: Box::new(move || Box::new(Browser { opens: page_opens })),
-        settings_timer: Box::new(|_| unreachable!()),
-        settings_storage: Box::new(|_| unreachable!()),
-        pc_audio: Box::new(|_| unreachable!()),
-        most_wanted_list: Box::new(|_| unreachable!()),
-        country_file: Box::new(|_| unreachable!()),
-        hamlib: Box::new(|| unreachable!()),
-        serial_ports: Box::new(|| unreachable!()),
-        flex_session: Box::new(|| unreachable!()),
-        audio_input: Box::new(|| unreachable!()),
-        audio_output: Box::new(|| unreachable!()),
+        file_move: Arc::new(|| unreachable!()),
+        app_window: Arc::new(move || Box::new(Browser { opens: page_opens })),
+        settings_timer: Arc::new(|_| unreachable!()),
+        settings_storage: Arc::new(|_| unreachable!()),
+        pc_audio: Arc::new(|_| unreachable!()),
+        most_wanted_list: Arc::new(|_| unreachable!()),
+        country_file: Arc::new(|_| unreachable!()),
+        hamlib: Arc::new(|| unreachable!()),
+        serial_ports: Arc::new(|| unreachable!()),
+        flex_session: Arc::new(|| unreachable!()),
+        audio_input: Arc::new(|| unreachable!()),
+        audio_output: Arc::new(|| unreachable!()),
         fox_verification: Arc::new(|| unreachable!()),
-        udp: Box::new(|| unreachable!()),
-        tqsl: Box::new(|| unreachable!()),
+        udp: Arc::new(|| unreachable!()),
+        tqsl: Arc::new(|| unreachable!()),
         standard_output: Box::new(std::io::sink()),
         standard_error: Box::new(std::io::sink()),
         ..product()
@@ -161,7 +161,7 @@ fn second_start(page_opens: bool, exit_code: ExitCode, texts: &[String]) {
     let uis = program.uis();
     let (to_test, changes) = channel();
     uis.follow(to_test);
-    let shared = Arc::clone(&program.shared);
+    let shared = program.shared();
     assert_eq!(program.wait(), exit_code);
     assert_eq!(*told.lock().unwrap(), texts);
     assert_eq!(

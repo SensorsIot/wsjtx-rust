@@ -7,8 +7,8 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice, StationRecord,
-    StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    RadioChoice, StationRecord, StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency,
 };
 
 /// The identity of one keeping, by which StorageSeam reports its end.
@@ -50,8 +50,7 @@ pub enum KeptPart {
     },
     /// SavedPart::wantedList, with wantedListRevision.
     WantedList {
-        /// wantedList.
-        entries: Vec<WantedEntry>,
+        wanted_list: Vec<WantedEntry>,
         /// wantedListRevision.
         wanted_list_revision: i64,
     },
@@ -137,14 +136,14 @@ pub struct KeptShackSettings {
     pub split: SplitOperation,
     /// rememberTuneLevel.
     pub remember_tune_level: bool,
-    /// keptTxLevels.
-    pub kept_tx_levels: Vec<BandLevel>,
+    /// keptAudioDrives.
+    pub kept_audio_drives: Vec<BandLevel>,
     /// keptTuneLevels.
     pub kept_tune_levels: Vec<BandLevel>,
     /// keptTxPowers.
     pub kept_tx_powers: Vec<BandPower>,
-    /// keptCommonTxLevel.
-    pub kept_common_tx_level: i64,
+    /// keptCommonAudioDrive.
+    pub kept_common_audio_drive: i64,
     /// inputAudioEndpoint.
     pub input_audio_endpoint: Option<String>,
     /// outputAudioEndpoint.
@@ -161,8 +160,8 @@ pub struct KeptShackSettings {
     pub udp_targets: Vec<UDPTarget>,
     /// tqslPath.
     pub tqsl_path: Option<String>,
-    /// lotwStationLocation.
-    pub lotw_station_location: Option<String>,
+    /// lotwStationLocations.
+    pub lotw_station_locations: Vec<LoTWStationLocation>,
     /// webBind.
     pub web_bind: String,
     /// webOrigin.

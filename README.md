@@ -40,9 +40,11 @@ the PC down.
 ## Where the program keeps its files
 
 The settings and the shack log stand in the data folder, `%LOCALAPPDATA%\wsjt-rust`, and the link
-byte log in the folder `Logs` in it. Every version of the program uses this folder, wherever its
-own file stands. A settings directory named in the settings holds the settings and the shack log
-instead. Add or replace files in the data folder only while the program is ended.
+byte log in the folder `Logs` in it. The shack log is one file for each callsign,
+`wsjt-rust-shacklog-<callsign>.adi`, with "/" written as "_": `wsjt-rust-shacklog-HB9BLA_P.adi`
+is that of HB9BLA/P. Every version of the program uses the data folder, wherever its own file
+stands. A settings directory named in the settings holds the settings and all these logs instead.
+Add or replace files in the data folder only while the program is ended.
 
 **Files of a version that kept them beside the program.** The installed program stands in a folder of
 its own and does not find them: copy them into the data folder before the first install. Only a
@@ -57,11 +59,31 @@ the program that holds it, or make it readable, and start again.
 
 **Going back to an earlier version.** Before a new version first changes a file in an older form, it
 keeps that file as a copy beside it, named by the number of the form and a running number:
-`wanted_list.json` as `wanted_list.form-1-1.json`, the shack log `wsjt-rust-shacklog.adi` as
-`wsjt-rust-shacklog.form-1-1.adi`. To go back, end the program, move the present file to another
-folder and give the copy the name without `.form-1-1`. For a version that kept its files beside the
-program, put them there. Every change made after the copy, new QSOs too, stands only in the file
-you moved away; the QSOs can be brought back by exporting the log before and importing it after.
+`wanted_list.json` of form 1 as `wanted_list.form-1-1.json`, of form 2 as
+`wanted_list.form-2-1.json`, of form 3 as `wanted_list.form-3-1.json`. To go back, end the program,
+move the present file to another folder and give the copy the name without `.form-1-1`, `.form-2-1`
+or `.form-3-1`. Take the copy of the form the earlier version wrote: it refuses a file of a newer
+form. For a version that kept its files beside the program, put them there. Every change made after
+the copy stands only in the file you moved away.
+
+**Going back to a version with one shack log for every callsign.** That version kept the log as
+`wsjt-rust-shacklog.adi`. The first start of this version with a callsign divides it among the files
+of the callsigns and keeps the old file whole beside them as `wsjt-rust-shacklog.aside-1.adi`, or
+with the next free number if there was one already; it makes no `.form-` copy of it. To go back:
+
+1. Export the log once for each callsign, since an export holds only the log of the present
+   callsign and new QSOs stand only in the files of the callsigns: set the callsign, wait for the
+   restart, export.
+2. End the program. If a `wsjt-rust-shacklog.adi` stands there, move it to another folder: it holds
+   QSOs that wait for a damaged log.
+3. Give the file that the first start kept aside, normally `wsjt-rust-shacklog.aside-1.adi`, the
+   name `wsjt-rust-shacklog.adi`. A file kept aside later holds only QSOs that had waited, and an
+   earlier version refuses it.
+4. Put the other files back by their copies, as above, start the earlier version and import every
+   file exported.
+
+Leave the files of the callsigns where they are: an earlier version does not read them. When this
+version starts again, it divides `wsjt-rust-shacklog.adi` anew and adds no QSO twice.
 
 ## Repository layout
 

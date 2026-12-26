@@ -384,8 +384,8 @@ class Installer:
         if install["way_back"] == BEGUN:
             self.record.note(way_back=RESTORED)
         if install["lost_qsos"]:
-            said.append(f"The log there holds {install['lost_qsos']} QSOs that the present log lacks; log_import can"
-                        " take them in")
+            said.append(f"The logs there hold {install['lost_qsos']} QSOs that the present logs lack; log_import of"
+                        " each log file there takes them in")
         said.insert(0, self._start_before(install))
         self.record.close()
         return ". ".join(said)
@@ -424,12 +424,14 @@ class Installer:
         program_files.remove(self.places)
         aside = self.places.set_aside(install["stamp"])
         found = kept_files.put_back(install["folders"], self.places.data, self.places.own, self.places.copies, aside)
-        present = [kept_files.settings_folder(self.places.data) / kept_files.SHACK_LOG]
-        if install["takes_over"]:
-            present.append(self.former.profile / "contacts.adi")
-        known = [path.read_bytes() for path in present if path.is_file()]
-        lost = sum(adif.lacking(path.read_bytes(), *known) for path in found if path.name == kept_files.SHACK_LOG)
-        self.record.note(lost_qsos=lost)
+        folder = kept_files.settings_folder(self.places.data)
+        present = [folder / name for name in kept_files.kept_in(folder) if kept_files.is_log(name)]
+        former_log = self.former.profile / "contacts.adi"
+        if install["takes_over"] and former_log.is_file():
+            present.append(former_log)
+        logs = [path for path in found if kept_files.is_log(path.name)]
+        self.record.note(lost_qsos=adif.lacking([path.read_bytes() for path in logs],
+                                                [path.read_bytes() for path in present]))
         if install["previous"]:
             program_files.restore_previous(self.places)
             self.windows.write_entries(self.places, install["previous"]["version"])

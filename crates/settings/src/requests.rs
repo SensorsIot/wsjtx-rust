@@ -260,10 +260,10 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::SuperFoxTolerance(_) => "superFoxTolerance",
         C::Split(_) => "split",
         C::RememberTuneLevel(_) => "rememberTuneLevel",
-        C::KeptTxLevels(_) => "keptTxLevels",
+        C::KeptAudioDrives(_) => "keptAudioDrives",
         C::KeptTuneLevels(_) => "keptTuneLevels",
         C::KeptTxPowers(_) => "keptTxPowers",
-        C::KeptCommonTxLevel(_) => "keptCommonTxLevel",
+        C::KeptCommonAudioDrive(_) => "keptCommonAudioDrive",
         C::InputAudioEndpoint(_) => "inputAudioEndpoint",
         C::OutputAudioEndpoint(_) => "outputAudioEndpoint",
         C::CatPlace(_) => "catPlace",
@@ -272,7 +272,7 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::FlexRegisterPort(_) => "flexRegisterPort",
         C::UdpTargets(_) => "udpTargets",
         C::TqslPath(_) => "tqslPath",
-        C::LotwStationLocation(_) => "lotwStationLocation",
+        C::LotwStationLocations(_) => "lotwStationLocations",
     };
     name.to_owned()
 }
@@ -350,10 +350,10 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::SuperFoxTolerance(_) => 28,
         C::Split(_) => 29,
         C::RememberTuneLevel(_) => 31,
-        C::KeptTxLevels(_) => 32,
+        C::KeptAudioDrives(_) => 32,
         C::KeptTuneLevels(_) => 33,
         C::KeptTxPowers(_) => 34,
-        C::KeptCommonTxLevel(_) => 35,
+        C::KeptCommonAudioDrive(_) => 35,
         C::InputAudioEndpoint(_) => 36,
         C::OutputAudioEndpoint(_) => 37,
         // catPlace stands between outputAudioEndpoint and flexRadioAddress.
@@ -363,7 +363,7 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::FlexRegisterPort(_) => 40,
         C::UdpTargets(_) => 41,
         C::TqslPath(_) => 42,
-        C::LotwStationLocation(_) => 43,
+        C::LotwStationLocations(_) => 43,
     };
     (major, 0)
 }
@@ -395,10 +395,10 @@ fn carries(connection: SettingsConnection, change: &SettingChange) -> bool {
             C::Radio(_)
                 | C::CatPlace(_)
                 | C::SliceCount(_)
-                | C::KeptTxLevels(_)
+                | C::KeptAudioDrives(_)
                 | C::KeptTuneLevels(_)
                 | C::KeptTxPowers(_)
-                | C::KeptCommonTxLevel(_)
+                | C::KeptCommonAudioDrive(_)
         ),
         _ => false,
     }
@@ -542,9 +542,9 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::RepetitionLimit(n) => at(rules::repetition_limit_ok(*n)),
         C::FoxVerificationUrl(url) => at(rules::url_ok(url)),
         C::SuperFoxTolerance(n) => at(rules::super_fox_tolerance_ok(*n)),
-        C::KeptTxLevels(levels) | C::KeptTuneLevels(levels) => rules::band_levels(levels, &name),
+        C::KeptAudioDrives(levels) | C::KeptTuneLevels(levels) => rules::band_levels(levels, &name),
         C::KeptTxPowers(powers) => rules::band_powers(powers, &name),
-        C::KeptCommonTxLevel(db) => at(rules::level_ok(*db)),
+        C::KeptCommonAudioDrive(db) => at(rules::level_ok(*db)),
         C::InputAudioEndpoint(id) | C::OutputAudioEndpoint(id) => {
             at(present(id, rules::endpoint_id_ok))
         }
@@ -552,7 +552,8 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::FlexRadioAddress(a) | C::FlexDiscoveryAddress(a) => at(present(a, rules::ipv4_ok)),
         C::FlexRegisterPort(p) => at(rules::flex_register_port_ok(*p)),
         C::UdpTargets(targets) => rules::udp_targets(targets, &name),
-        C::TqslPath(p) | C::LotwStationLocation(p) => at(present(p, not_empty)),
+        C::TqslPath(p) => at(present(p, not_empty)),
+        C::LotwStationLocations(locations) => rules::lotw_station_locations(locations, &name),
         C::SettingsDirectory(d) => at(present(d, rules::settings_directory_ok)),
         C::RetainQsoComment(_)
         | C::RetainTxPower(_)
@@ -623,10 +624,10 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::SuperFoxTolerance(x) => v.super_fox_tolerance = x,
         C::Split(x) => v.split = x,
         C::RememberTuneLevel(x) => v.remember_tune_level = x,
-        C::KeptTxLevels(x) => v.kept_tx_levels = x,
+        C::KeptAudioDrives(x) => v.kept_audio_drives = x,
         C::KeptTuneLevels(x) => v.kept_tune_levels = x,
         C::KeptTxPowers(x) => v.kept_tx_powers = x,
-        C::KeptCommonTxLevel(x) => v.kept_common_tx_level = x,
+        C::KeptCommonAudioDrive(x) => v.kept_common_audio_drive = x,
         C::InputAudioEndpoint(x) => v.input_audio_endpoint = x,
         C::OutputAudioEndpoint(x) => v.output_audio_endpoint = x,
         C::CatPlace(x) => v.cat_place = x,
@@ -635,7 +636,7 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::FlexRegisterPort(x) => v.flex_register_port = x,
         C::UdpTargets(x) => v.udp_targets = x,
         C::TqslPath(x) => v.tqsl_path = x,
-        C::LotwStationLocation(x) => v.lotw_station_location = x,
+        C::LotwStationLocations(x) => v.lotw_station_locations = x,
     }
 }
 

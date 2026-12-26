@@ -31,7 +31,7 @@ fn an_install_replaces_a_program_that_receives() {
         slices_offered: 1,
     });
     assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
-    assert!(settings.udp_targets.is_empty() && settings.lotw_station_location.is_none());
+    assert!(settings.udp_targets.is_empty() && settings.lotw_station_locations.is_empty());
     put_settings(&folder.join("Local").join("wsjt-rust"), settings);
 
     let driver = Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -64,7 +64,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use wsjt_rust_bandpicture::{DecodesCleared, StationDecode};
 use wsjt_rust_qso::{Message, SetTxOffset, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
-    ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetTxLevel, SetTxPower,
+    ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetAudioDrive, SetTxPower,
     SliceAudioValues, SliceLostAnswer, StationValues,
 };
 use wsjt_rust_receive::{AudioBlock, HashedCallsignTable, PackedText, PeriodParity};
@@ -255,8 +255,8 @@ pub enum RadioEvent {
     ChooseBand(StationLetter, ChooseBand),
     /// RadioControllerPort::sliceLostAnswer.
     SliceLostAnswer(SliceLostAnswer),
-    /// TransmitterStatusPort::setTxLevel.
-    SetTxLevel(SetTxLevel),
+    /// TransmitterStatusPort::setAudioDrive.
+    SetAudioDrive(SetAudioDrive),
     /// TransmitterStatusPort::setTxPower.
     SetTxPower(SetTxPower),
     /// What the station gives its Transmit.

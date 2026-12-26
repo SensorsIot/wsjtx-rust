@@ -1,5 +1,5 @@
-//! The slice audio made of AudioPackets: channel 0 at captureStream::RATE_HZ, with every loss marked
-//! ('CL-008-02', 'CL-008-19') and tied to the PC clock ('CL-007-11').
+//! The slice audio made of AudioPackets: channel 0 at captureStream::RATE_HZ, with losses given as
+//! gaps ('CL-008-02', 'CL-008-19') and tied to the PC clock ('CL-007-11').
 //!
 //! Output sample n stands at the input frame n * step / phases. Each is a windowed sinc centred at
 //! that place, so the conversion shifts nothing in time.
@@ -21,19 +21,21 @@ pub(crate) struct SliceAudio {
     filter: Filter,
     /// The stream since its last new start.
     run: Option<Run>,
-    /// A loss of unknown length was met before the next packet.
+    /// Packets were dropped before the next one.
     loss: bool,
 }
 
-/// All frames count from the first one of the new start.
+/// All frames but `expected_first_frame` count from the first one of the new start, those of the
+/// gaps with them.
 struct Run {
-    first_frame: u64,
+    /// AudioPacket::first_frame of a packet that goes on from the one before.
+    expected_first_frame: u64,
     /// The PC clock time of frame 0.
     tie_ms: f64,
     /// Channel 0 of the frames kept, the first of them `kept_from`, without a gap between them.
     kept: Vec<f32>,
     kept_from: u64,
-    /// The frame expected next, and its time by the packet before.
+    /// The frame to take next, and its time by the packet before.
     next_frame: u64,
     next_time_ms: f64,
     /// The output sample to make next, and the one after the last given.
@@ -61,7 +63,7 @@ impl SliceAudio {
         self.run = None;
     }
 
-    /// Packets were lost, nobody knows how many.
+    /// Packets were dropped before the next one, nobody knows how many.
     pub(crate) fn packets_lost(&mut self) {
         self.loss = true;
     }
@@ -82,52 +84,55 @@ impl SliceAudio {
         if samples.is_empty() {
             return Vec::new();
         }
-        let loss = std::mem::take(&mut self.loss);
-        let continues = self.run.as_ref().is_some_and(|run| {
-            let expected = run.first_frame + run.next_frame;
-            let glitch = |arrival: f64| {
-                (arrival - run.next_time_ms).abs() > capture_stream::GLITCH_TOLERANCE_MS as f64
-            };
-            match packet.arrival_time_ms {
-                None => false,
-                Some(_) if loss || packet.first_frame < expected => false,
-                Some(arrival) => {
-                    !(packet.first_frame == expected && packet.discontinuity && glitch(arrival))
-                }
+        let run = self.run.get_or_insert_with(|| {
+            let time_ms = packet.arrival_time_ms.unwrap_or(now_ms);
+            Run {
+                expected_first_frame: packet.first_frame,
+                tie_ms: time_ms,
+                kept: Vec::new(),
+                kept_from: 0,
+                next_frame: 0,
+                next_time_ms: time_ms,
+                next_sample: 0,
+                given: 0,
+                new_start: true,
             }
         });
-        let time_ms = packet.arrival_time_ms.unwrap_or(now_ms);
-        if !continues {
-            self.run = None;
-        }
-        let run = self.run.get_or_insert_with(|| Run {
-            first_frame: packet.first_frame,
-            tie_ms: time_ms,
-            kept: Vec::new(),
-            kept_from: 0,
-            next_frame: 0,
-            next_time_ms: time_ms,
-            next_sample: 0,
-            given: 0,
-            new_start: true,
-        });
+        // For the first packet of a run every rule finds it in place and time: no gap.
+        let loss = std::mem::take(&mut self.loss)
+            || packet.discontinuity
+            || packet.first_frame < run.expected_first_frame;
+        let late_ms = packet
+            .arrival_time_ms
+            .map_or(0.0, |arrival| arrival - run.next_time_ms);
 
         let mut blocks = Vec::new();
-        let frame = packet.first_frame - run.first_frame;
-        if frame > run.next_frame {
-            // A gap of known length: what came before it is brought to its end.
+        let before_gap = run.next_frame;
+        if packet.first_frame > run.expected_first_frame {
             run.give(&self.filter, true, &mut blocks);
-            run.kept.clear();
-            run.kept_from = frame;
-            run.next_frame = frame;
-            run.next_sample = run.next_sample.max(self.filter.first_sample_from(frame));
+            let gap = packet.first_frame - run.expected_first_frame;
+            run.go_on_at(before_gap.saturating_add(gap), &self.filter);
+        } else if loss && late_ms > capture_stream::GLITCH_TOLERANCE_MS as f64 {
+            run.give(&self.filter, true, &mut blocks);
+            let gap = (late_ms * f64::from(capture_stream::RATE_HZ) / 1000.0).round() as u64;
+            // At 44100 Hz the gap is no whole number of frames. The frame is the one at or before
+            // its end from which the next output sample is exactly `gap` further on.
+            let end = before_gap.saturating_add(self.filter.place(gap).0);
+            let (last, _) = self.filter.place(run.next_sample.saturating_add(gap));
+            run.go_on_at(end.min(last), &self.filter);
         }
-        let moved = time_ms - (run.tie_ms + frame as f64 * frame_ms);
-        if moved.abs() > capture_clock::REANCHOR_MS as f64 {
-            run.tie_ms += moved;
+        let expected_time_ms = run.next_time_ms + (run.next_frame - before_gap) as f64 * frame_ms;
+        let time_ms = packet.arrival_time_ms.unwrap_or(expected_time_ms);
+        if packet.arrival_time_ms.is_some() {
+            let moved = time_ms - (run.tie_ms + run.next_frame as f64 * frame_ms);
+            if moved.abs() > capture_clock::REANCHOR_MS as f64 {
+                run.tie_ms += moved;
+            }
         }
-        run.next_frame += samples.len() as u64;
-        run.next_time_ms = time_ms + samples.len() as f64 * frame_ms;
+        let frames = samples.len() as u64;
+        run.expected_first_frame = packet.first_frame.saturating_add(frames);
+        run.next_frame += frames;
+        run.next_time_ms = time_ms + frames as f64 * frame_ms;
         run.kept.extend(samples);
         run.give(&self.filter, false, &mut blocks);
         blocks
@@ -135,6 +140,14 @@ impl SliceAudio {
 }
 
 impl Run {
+    /// Leaves out what lies before `frame`, once all of the frames before the gap is given.
+    fn go_on_at(&mut self, frame: u64, filter: &Filter) {
+        self.kept.clear();
+        self.kept_from = frame;
+        self.next_frame = frame;
+        self.next_sample = self.next_sample.max(filter.first_sample_from(frame));
+    }
+
     /// Makes every output sample whose input is there; with `to_end` also those whose place is
     /// there, with silence for what would follow.
     fn give(&mut self, filter: &Filter, to_end: bool, blocks: &mut Vec<AudioBlock>) {

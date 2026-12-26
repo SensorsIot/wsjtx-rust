@@ -64,9 +64,11 @@ pub fn file(records: &[String]) -> String {
 }
 
 /// The record the shack log adds of the nth QSO with these fields beside its four; its
-/// 'app_wsjtrust_contact_id' empty unless given.
+/// 'app_wsjtrust_contact_id' empty unless given, its 'station_callsign' that of the present
+/// callsign log unless given.
 pub fn expected(n: usize, fields: &[(&str, &str)]) -> ShackLogRecord {
     let mut record = bare_record(&call(n), DATE, &time(n), "");
+    record.station_callsign = Some(SHACK_CALL.into());
     for (name, value) in fields {
         set_field(&mut record, name, value);
     }
@@ -101,6 +103,15 @@ pub fn result_of(answer: &[UiItem], in_file: usize) -> ImportResult {
         panic!("one ImportResult: {}", shown(answer));
     };
     assert_eq!(result.added + result.present, in_file, "no QSO is left out");
+    let counts = &result.callsign_log_counts;
+    assert_eq!(
+        (
+            counts.iter().map(|c| c.added).sum::<usize>(),
+            counts.iter().map(|c| c.present).sum::<usize>(),
+        ),
+        (result.added, result.present),
+        "the counts of the callsign logs together"
+    );
     let corrected = |f: &&ADIFault| f.taken_value.is_some();
     let count = result.faults.iter().filter(corrected).count();
     assert_eq!(result.values_corrected, count);
@@ -122,8 +133,16 @@ fn shown(answer: &[UiItem]) -> String {
 /// again.
 #[track_caller]
 pub fn taken(file: impl AsRef<[u8]>, in_file: usize) -> Taken {
+    taken_as(SHACK_CALL, file, in_file)
+}
+
+/// The same with this callsign in the settings.
+#[track_caller]
+pub fn taken_as(callsign: &str, file: impl AsRef<[u8]>, in_file: usize) -> Taken {
     let file = file.as_ref();
-    let mut b = Bench::started();
+    let mut b = Bench::unstarted();
+    b.set_callsign(callsign);
+    b.start();
     let result = result_of(&b.import(file), in_file);
     assert_eq!(result.log_import.file, file, "the answer holds its request");
     let kept = b.records();
@@ -186,6 +205,7 @@ pub fn refusal(file: impl AsRef<[u8]>) -> ImportRefusalReason {
         refused.log_import.file, file,
         "the answer holds its request"
     );
+    assert!(refused.callsign_log_counts.is_empty(), "no log is written");
     assert_eq!(b.records(), before, "nothing of it is kept");
     assert_eq!(b.store.writes(), writes, "nothing is written");
     refused.reason.clone()

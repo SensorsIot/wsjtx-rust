@@ -380,6 +380,62 @@ pub fn export_text(created: &str, records: &[ShackLogRecord]) -> String {
     text
 }
 
+/// The present form number of the shack log's files (WsjtRustShackLog::LogFile).
+pub const PRESENT_FORM: i64 = 3;
+
+/// The text of a log file as the files of tests/forms/ have it: with this form number or none, what
+/// else its header holds (`kept_selection`, `kept_serial`, `kept_failure`), and these records.
+pub fn kept_text(form: Option<i64>, header: &str, records: &[ShackLogRecord]) -> String {
+    let form = form.map(|n| field("app_wsjtrust_form_number", &n.to_string()) + "\n");
+    let mut text = format!(
+        "wsjt-rust shack log\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n{}{header}<eoh>\n",
+        form.unwrap_or_default()
+    );
+    for r in records {
+        text.push_str(&record_line(r));
+    }
+    text
+}
+
+/// A ContestSelection in the header of a log file.
+pub fn kept_selection(contest_id: &str, logged_contest_id: &str, at: i64) -> String {
+    [
+        field("app_wsjtrust_selection_contest_id", contest_id),
+        field(
+            "app_wsjtrust_selection_logged_contest_id",
+            logged_contest_id,
+        ),
+        field("app_wsjtrust_selection_selected_at", &selected_at(at)),
+    ]
+    .join(" ")
+        + "\n"
+}
+
+/// The nextContestSerial in the header of a log file.
+pub fn kept_serial(serial: i64) -> String {
+    field("app_wsjtrust_next_contest_serial", &serial.to_string()) + "\n"
+}
+
+/// The lotwUploadFailure of an upload that TQSL ended with exit code 1, in the header of a log
+/// file.
+pub fn kept_failure(not_sent: usize) -> String {
+    [
+        field("app_wsjtrust_lotw_failure_cause", "tqslFailed"),
+        field("app_wsjtrust_lotw_failure_exit_code", "1"),
+        field("app_wsjtrust_lotw_failure_not_sent", &not_sent.to_string()),
+    ]
+    .join(" ")
+        + "\n"
+}
+
+/// The CompletedQSO `qso(n)`, worked under this callsign.
+pub fn qso_as(callsign: &str, n: u32) -> CompletedQSO {
+    CompletedQSO {
+        station_callsign: callsign.into(),
+        ..qso(n)
+    }
+}
+
 /// The bytes of another log program's ADIF file: a header, then each record as its fields with a
 /// blank between two and "<eor>".
 pub fn file_of(records: &[Vec<(&str, &str)>]) -> Vec<u8> {

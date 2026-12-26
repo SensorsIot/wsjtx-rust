@@ -1,4 +1,4 @@
-# 2. The factory: this project
+# 2. The factory: this product
 
 - **2.1** The to-do list is the GitHub issues of `SensorsIot/wsjtx-rust`. The MainBranch is
   `main` on the remote `origin`; the gate compares against `origin/main`.

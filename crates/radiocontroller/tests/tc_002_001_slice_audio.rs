@@ -1,10 +1,11 @@
-//! TC-002-001: the slice audio made from the packets, with every loss marked ('CL-008-02').
+//! TC-002-001: the slice audio made from the packets, with a loss given as a gap where its length
+//! is known ('CL-008-02').
 
 mod common;
 
-use common::capture::{gaps, new_starts, samples, Feed};
-use common::{A, STEP_MS};
-use wsjt_rust_radiocontroller::{capture_stream, AudioInputEvent, NativeBuffer};
+use common::capture::{gaps, new_starts, samples, Feed, PER_MS};
+use common::{A, IN, STEP_MS};
+use wsjt_rust_radiocontroller::{capture_stream, reopen_wait, AudioInputEvent, NativeBuffer};
 
 const RATE_HZ: u32 = 48_000;
 const TOLERANCE_MS: f64 = capture_stream::GLITCH_TOLERANCE_MS as f64;
@@ -136,72 +137,288 @@ fn a_marked_packet_that_goes_on_in_place_and_time_stays_without_a_mark() {
     assert_eq!(samples(&blocks), plain);
 }
 
-// Factor: disturbance=flaggedContinuing
-// Proves: TC-002-001-E
-#[test]
-fn a_marked_packet_is_a_loss_beyond_the_tolerance_of_its_time() {
-    for off_ms in [TOLERANCE_MS, -TOLERANCE_MS] {
-        let feed = one_changed(|b| {
-            b.discontinuity = true;
-            b.age_ms = Some(STEP_MS as f64 + off_ms);
-        });
-        assert_eq!(new_starts(&feed.blocks()), 1, "{off_ms}");
-    }
-    for off_ms in [TOLERANCE_MS + 0.5, -TOLERANCE_MS - 0.5] {
-        let mut feed = feed();
-        feed.run_ms(500);
-        // Those after it go on from its time, so that it is the only one out of time.
-        feed.early_ms = off_ms;
-        feed.step_with(|b| b.discontinuity = true);
-        feed.run_ms(500);
-        assert_eq!(new_starts(&feed.blocks()), 2, "{off_ms}");
-    }
+/// The new starts and the samples of the gaps so far.
+fn marks(feed: &Feed) -> (usize, u64) {
+    let blocks = feed.blocks();
+    (new_starts(&blocks), gaps(&blocks))
 }
 
-// Factor: disturbance=unknownLoss
+/// Samples of the slice audio in so many ms.
+fn samples_in(ms: i64) -> u64 {
+    ms as u64 * u64::from(capture_stream::RATE_HZ) / 1000
+}
+
+fn marked_packet(feed: &mut Feed) {
+    feed.step_with(|b| b.discontinuity = true);
+}
+
+fn packet_after_a_dropped_one(feed: &mut Feed) {
+    feed.w.input.gives(AudioInputEvent::BuffersLost);
+    feed.step_with(|_| ());
+}
+
+/// Its first frame is 100 ms before the one expected: 70 whole turns of the tone.
+fn packet_counted_back(feed: &mut Feed) {
+    feed.next_frame -= feed.frames_of(100);
+    feed.step_with(|_| ());
+}
+
+/// What a test does with the stream.
+type Act = fn(&mut Feed);
+
+/// The next packet, with a loss reported before it, in each way there is.
+const REPORTED: [(&str, Act); 3] = [
+    ("marked", marked_packet),
+    ("after a dropped one", packet_after_a_dropped_one),
+    ("counted back", packet_counted_back),
+];
+
+// Factor: disturbance=gapByArrivalTime
 // Proves: TC-002-001-P
 #[test]
-fn audio_after_each_loss_of_unknown_length_begins_with_a_new_start() {
-    let mut lost = feed();
-    lost.run_ms(500);
-    lost.w.input.gives(AudioInputEvent::BuffersLost);
-    lost.run_ms(500);
-    let without_time = one_changed(|b| b.age_ms = None);
-    let mut back = feed();
-    back.run_ms(500);
-    back.next_frame -= 4800;
-    back.run_ms(500);
-    for (loss, feed) in [
-        ("buffers not taken in time", lost),
-        ("no arrival time", without_time),
-        ("a place before the one expected", back),
-    ] {
+fn a_reported_loss_is_one_gap_as_long_as_its_packet_comes_late() {
+    for (loss, reported_packet) in REPORTED {
+        let mut feed = feed();
+        feed.run_ms(500);
+        // Time passes whose frames the PC does not count.
+        feed.w.run_ms(100);
+        let arrival = feed.w.clock.pc_ms() as f64;
+        reported_packet(&mut feed);
+        // The next one is expected after this one, so its mark is no second loss.
+        marked_packet(&mut feed);
+        feed.run_ms(480);
+        assert_eq!(marks(&feed), (1, samples_in(100)), "{loss}");
         let blocks = feed.blocks();
-        assert_eq!(new_starts(&blocks), 2, "{loss}");
-        assert_eq!(gaps(&blocks), 0, "{loss}");
-        let second = blocks.iter().rposition(|b| b.new_start);
-        let after = samples(&blocks[second.expect("a new start")..]).len();
-        assert!((4 * IN_100_MS..=52 * IN_100_MS / 10).contains(&after));
+        let mut at_gap = blocks.iter().filter(|b| b.gap_samples > 0);
+        let after = at_gap.next().expect("a block after the gap");
+        assert_eq!(at_gap.count(), 0, "{loss}: one block gives it");
+        let off_ms = after.first_sample_time_ms - arrival;
+        assert!(off_ms.abs() <= 1.0 / PER_MS, "{loss}: {off_ms} ms");
+        let given = samples(&blocks).len();
+        let nearly_all = 9 * IN_100_MS..=10 * IN_100_MS;
+        assert!(nearly_all.contains(&given), "{loss}: {given}");
     }
 }
 
-// Factor: disturbance=unknownLoss
+/// Half a second, a marked packet that comes so much later than expected, and those after it in
+/// step with it.
+#[track_caller]
+fn marked_and_later_by(late_ms: f64) -> (usize, u64) {
+    let mut feed = feed();
+    feed.run_ms(500);
+    feed.early_ms = -late_ms;
+    marked_packet(&mut feed);
+    feed.run_ms(500);
+    marks(&feed)
+}
+
+// Factor: disturbance=gapByArrivalTime
+// Proves: TC-002-001-E
+#[test]
+fn a_reported_loss_is_a_gap_only_beyond_the_tolerance_of_its_time() {
+    assert_eq!(marked_and_later_by(TOLERANCE_MS), (1, 0));
+    let beyond = ((TOLERANCE_MS + 0.5) * PER_MS) as u64;
+    assert_eq!(marked_and_later_by(TOLERANCE_MS + 0.5), (1, beyond));
+}
+
+// Factor: disturbance=gapByArrivalTime
+// Proves: TC-002-001-E
+#[test]
+fn a_gap_told_by_the_arrival_time_is_rounded_to_whole_samples() {
+    let ms = capture_stream::GLITCH_TOLERANCE_MS + 3;
+    let later_by = |part: f64| marked_and_later_by(ms as f64 + part / PER_MS);
+    assert_eq!(later_by(0.4), (1, samples_in(ms)));
+    assert_eq!(later_by(0.6), (1, samples_in(ms) + 1));
+}
+
+// Factor: disturbance=noLengthTold
 // Proves: TC-002-001-N
 #[test]
-fn a_loss_of_unknown_length_goes_before_a_gap_in_the_places() {
-    let mut lost = feed();
-    lost.run_ms(500);
-    lost.w.input.gives(AudioInputEvent::BuffersLost);
-    lost.lose_ms(100);
-    lost.run_ms(500);
-    let mut without_time = feed();
-    without_time.run_ms(500);
-    without_time.lose_ms(100);
-    without_time.step_with(|b| b.age_ms = None);
-    without_time.run_ms(500);
-    for feed in [lost, without_time] {
-        let blocks = feed.blocks();
-        assert_eq!((new_starts(&blocks), gaps(&blocks)), (2, 0));
+fn a_reported_loss_whose_packet_comes_earlier_is_no_gap() {
+    for early_ms in [TOLERANCE_MS, TOLERANCE_MS + 0.5, 100.0] {
+        assert_eq!(marked_and_later_by(-early_ms), (1, 0), "{early_ms}");
+    }
+}
+
+// Factor: disturbance=noLengthTold
+// Proves: TC-002-001-P
+#[test]
+fn audio_goes_on_without_a_mark_where_nothing_tells_the_length_of_a_loss() {
+    let plain = one_changed(|_| ()).samples();
+    let without_time: Act = |feed| feed.step_with(|b| b.age_ms = None);
+    let late_without_time: Act = |feed| {
+        feed.w.run_ms(100);
+        feed.step_with(|b| {
+            b.discontinuity = true;
+            b.age_ms = None;
+        });
+    };
+    for (loss, packet) in [
+        ("counted back", packet_counted_back as Act),
+        ("after a dropped one", packet_after_a_dropped_one),
+        ("without an arrival time", without_time),
+        ("marked, late and without its time", late_without_time),
+    ] {
+        let mut feed = feed();
+        feed.run_ms(500);
+        packet(&mut feed);
+        feed.run_ms(500);
+        assert_eq!(marks(&feed), (1, 0), "{loss}");
+        let given = feed.samples();
+        assert_eq!(given.len(), plain.len(), "{loss}");
+        let off = given.iter().zip(&plain).map(|(a, b)| (a - b).abs());
+        let worst = off.fold(0.0, f32::max);
+        assert!(worst < 1e-5, "{loss}: {worst}");
+    }
+}
+
+// Factor: disturbance=knownGap
+// Proves: TC-002-001-N
+#[test]
+fn the_frames_tell_a_gap_before_the_arrival_time_does() {
+    let marked_without_time: Act = |feed| {
+        feed.step_with(|b| {
+            b.discontinuity = true;
+            b.age_ms = None;
+        });
+    };
+    for (loss, packet) in [
+        ("marked", marked_packet as Act),
+        ("after a dropped one", packet_after_a_dropped_one),
+        ("marked, without its time", marked_without_time),
+    ] {
+        // The arrival times tell a longer gap, and none.
+        for (frames_ms, late_ms) in [(50, 100), (100, 0)] {
+            let mut feed = feed();
+            feed.run_ms(500);
+            feed.next_frame += feed.frames_of(frames_ms);
+            feed.w.run_ms(late_ms);
+            packet(&mut feed);
+            feed.run_ms(500);
+            let told = (1, samples_in(frames_ms));
+            assert_eq!(marks(&feed), told, "{loss}, {late_ms} ms late");
+        }
+    }
+}
+
+// Factor: disturbance=gapByArrivalTime
+// Proves: TC-002-001-P
+#[test]
+fn a_packet_without_an_arrival_time_counts_as_come_when_expected_after_its_gap() {
+    // The gap its frames tell, how late the marked packet after it comes, and all gaps.
+    for (gap_ms, late_ms, all_ms) in [(100, 0, 100), (100, 50, 150), (0, 50, 50)] {
+        let mut feed = feed();
+        feed.run_ms(500);
+        feed.lose_ms(gap_ms);
+        feed.step_with(|b| b.age_ms = None);
+        feed.w.run_ms(late_ms);
+        marked_packet(&mut feed);
+        feed.run_ms(500);
+        let told = (1, samples_in(all_ms));
+        assert_eq!(marks(&feed), told, "{gap_ms} ms, {late_ms} ms late");
+    }
+}
+
+// Factor: disturbance=gapByArrivalTime
+// Proves: TC-002-001-E
+#[test]
+fn a_first_packet_without_an_arrival_time_counts_as_come_when_it_is_taken() {
+    let beyond = TOLERANCE_MS + 0.5;
+    for (late_ms, gap) in [
+        (0.0, 0),
+        (TOLERANCE_MS, 0),
+        (beyond, (beyond * PER_MS) as u64),
+    ] {
+        let mut feed = feed();
+        feed.step_with(|b| b.age_ms = None);
+        // It is taken now, so the next one is expected its length from now.
+        feed.w.run_ms(STEP_MS);
+        feed.early_ms = -late_ms;
+        marked_packet(&mut feed);
+        feed.run_ms(500);
+        assert_eq!(marks(&feed), (1, gap), "{late_ms} ms late");
+    }
+}
+
+// Factor: disturbance=knownGap
+// Proves: TC-002-001-P
+#[test]
+fn the_frames_are_counted_on_from_a_packet_counted_back() {
+    let mut feed = feed();
+    feed.run_ms(500);
+    packet_counted_back(&mut feed);
+    // No time passes, so only the count of the frames tells it.
+    feed.next_frame += feed.frames_of(50);
+    feed.run_ms(500);
+    assert_eq!(marks(&feed), (1, samples_in(50)));
+}
+
+// Proves: TC-002-001-N
+#[test]
+fn a_later_arrival_without_a_reported_loss_is_no_loss() {
+    let on_time: Act = |feed| feed.step_with(|_| ());
+    // A loss reported before an earlier packet is none before this one.
+    for (before, packet) in [("nothing", on_time)].into_iter().chain(REPORTED) {
+        let mut feed = feed();
+        feed.run_ms(500);
+        packet(&mut feed);
+        feed.w.run_ms(100);
+        feed.run_ms(500);
+        assert_eq!(marks(&feed), (1, 0), "{before} reported before");
+    }
+}
+
+// Proves: TC-002-001-N
+#[test]
+fn a_new_start_has_no_gap_before_it_whatever_is_reported() {
+    for (loss, reported_packet) in REPORTED {
+        let mut feed = feed();
+        feed.next_frame = feed.frames_of(1000);
+        feed.w.run_ms(100);
+        reported_packet(&mut feed);
+        feed.run_ms(500);
+        assert!(feed.blocks()[0].new_start, "{loss}");
+        assert_eq!(marks(&feed), (1, 0), "{loss}");
+    }
+}
+
+// Proves: TC-002-001-P
+#[test]
+fn a_new_start_comes_only_once_audio_ready_has_become_true_again() {
+    let named_again: Act = |feed| {
+        feed.w.name_input(None);
+        assert!(!feed.w.audio_ready(A));
+        feed.w.name_input(Some(IN));
+        feed.w.step();
+    };
+    let missing: Act = |feed| {
+        feed.w.input.gives(AudioInputEvent::Missing);
+        feed.w.step();
+        assert!(!feed.w.audio_ready(A));
+        feed.w.run_ms(reopen_wait::FIRST_RETRY_MS + 50);
+    };
+    for (way, ready_again) in [("named again", named_again), ("missing", missing)] {
+        let mut feed = feed();
+        feed.run_ms(500);
+        feed.lose_ms(100);
+        feed.run_ms(100);
+        for (_, reported_packet) in REPORTED {
+            feed.w.run_ms(100);
+            reported_packet(&mut feed);
+            feed.run_ms(100);
+        }
+        let lost = samples_in(400);
+        assert_eq!(marks(&feed), (1, lost), "{way}: audioReady stayed true");
+        // Reported in the old start, and the new one has no gap for it.
+        feed.w.input.gives(AudioInputEvent::BuffersLost);
+        feed.w.step();
+        let before = feed.blocks().len();
+        ready_again(&mut feed);
+        assert!(feed.w.audio_ready(A), "{way}");
+        feed.next_frame += feed.frames_of(100);
+        feed.run_ms(500);
+        assert!(feed.blocks()[before].new_start, "{way}");
+        assert_eq!(marks(&feed), (2, lost), "{way}");
     }
 }
 

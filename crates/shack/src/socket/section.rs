@@ -91,7 +91,7 @@ impl SettingsSection {
             | Name::OutputAudioEndpoint
             | Name::AudioEndpoints
             | Name::AudioEndpointFailure
-            | Name::TxLevels
+            | Name::AudioDrives
             | Name::TxPowers
             | Name::TuneLevels
             | Name::ToneLevel
@@ -114,8 +114,7 @@ impl SettingsSection {
             | Name::WebBind
             | Name::WebOrigin
             | Name::SettingsDirectory
-            | Name::TqslPath
-            | Name::LotwStationLocation => SettingsSection::Files,
+            | Name::TqslPath => SettingsSection::Files,
             Name::PskSpotsRead
             | Name::PskSpotsUsed
             | Name::PskSpotsBroker

@@ -29,8 +29,8 @@ use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAc
 use super::tc_005_015_taking_over::{hold, not_ready, TAKING_OVER};
 use crate::common::program::{
     first_settings, is_key, is_link_close, is_release, kept_record, kept_settings, log_file, page,
-    put_settings, revision_conflict, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN,
-    LETTERS, OTHER, PERIOD_MS, STEP_MS,
+    put_settings, revision_conflict, station_locations, taken, Happened, RadioSetup, Start,
+    TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
 use crate::common::{wait_until, TestFolder, HANGS};
@@ -41,7 +41,7 @@ fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
 
 /// The release at the radio comes before the close of the link, both after `from`.
 #[track_caller]
-fn released_before_closed(program: &TestProgram, from: usize) {
+pub(super) fn released_before_closed(program: &TestProgram, from: usize) {
     let release = program.record.first_from(from, is_release);
     let close = program.record.first_from(from, is_link_close);
     let all = program.record.all();
@@ -601,9 +601,7 @@ fn a_missing_link_is_not_waited_for() {
 fn the_end_waits_for_the_upload_to_lotw() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
-    let answer = program.save(vec![SettingChange::LotwStationLocation(Some(
-        "Home".into(),
-    ))]);
+    let answer = program.save(vec![station_locations(&[(CALLSIGN, "Home")])]);
     assert!(taken(&answer), "{answer:?}");
     program.qso_completed(A);
     let _closing = program.confirm_closing();
@@ -658,9 +656,7 @@ fn the_end_waits_until_the_settings_have_kept() {
 fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
-    let answer = program.save(vec![SettingChange::LotwStationLocation(Some(
-        "Home".into(),
-    ))]);
+    let answer = program.save(vec![station_locations(&[(CALLSIGN, "Home")])]);
     assert!(taken(&answer));
     program.qso_started(A);
     // OTHER's RR73 comes, our 73 completes the QSO, and the station's last handing over meets the
@@ -835,6 +831,28 @@ fn the_pcs_end_while_the_settings_ask_ends_the_shack_without_service() {
         kept_settings(&program.data_directory).is_none(),
         "no answer"
     );
+}
+
+/// The end comes while the shack log still reads its file: it is taken once startup is left, and the
+/// question stays without an answer.
+// Proves: TC-005-004-E
+// Factor: settingsAsked=pcEndsWhileAsked, closeAnswer=pcEndsInStartup, linkAtEnd=missing; from the requirement
+#[test]
+fn the_pcs_end_in_startup_without_settings_ends_the_shack_without_service() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.hold_at_start = vec![ShackThread::Log];
+    let mut program = TestProgram::start(&start);
+    program.run_until("the question", |p| {
+        p.settings_question() == Some(SettingsQuestion::Open)
+    });
+    assert_eq!(program.life(), ShackLife::Startup);
+    program.session.ends.store(true, Ordering::SeqCst);
+    program.run(PERIOD_MS);
+    assert_eq!(program.life(), ShackLife::Startup, "taken after startup");
+    program.pace.release(ShackThread::Log);
+    ends_without_service(&mut program);
+    assert!(kept_settings(&start.data_directory).is_none(), "no answer");
 }
 
 // Proves: TC-005-004-P
@@ -1089,7 +1107,7 @@ fn auto_stays_on_and_answers_a_cq_after_the_last_page_closes() {
 }
 
 /// A start with the product's own session window.
-fn with_session_window(folder: &TestFolder) -> Start {
+pub(super) fn with_session_window(folder: &TestFolder) -> Start {
     Start {
         product_session: true,
         ..Start::in_folder(folder, RadioSetup::Cat).with_settings()

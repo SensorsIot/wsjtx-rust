@@ -1,9 +1,9 @@
 //! The values of WsjtRustRadioController.
 
-/// WsjtRustRadioController::TxLevel.
-pub mod tx_level {
-    /// levelMinDb and levelMaxDb, the range the settings keep commonTxLevel in too.
-    pub use wsjt_rust_settings::tx_level::{LEVEL_MAX_DB, LEVEL_MIN_DB};
+/// WsjtRustRadioController::AudioDrive.
+pub mod audio_drive {
+    /// levelMinDb and levelMaxDb, the range the settings keep commonAudioDrive in too.
+    pub use wsjt_rust_settings::audio_drive::{LEVEL_MAX_DB, LEVEL_MIN_DB};
     /// stepDb.
     pub const STEP_DB: i64 = 1;
     /// playbackScale.

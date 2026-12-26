@@ -306,7 +306,7 @@ fn a_directory_that_cannot_be_used_is_named_and_only_one_not_readable_holds_noth
         (named(false), Some("D:/shack"), true, false),
     ] {
         let list = KeptPart::WantedList {
-            entries: Vec::new(),
+            wanted_list: Vec::new(),
             wanted_list_revision: 3,
         };
         let (settings, _) = start(World {
@@ -818,7 +818,7 @@ fn a_damaged_most_wanted_list_reads_within_its_form_or_not_at_all() {
 }
 
 #[test]
-fn audio_names_are_kept_once_and_again_after_a_renewal_while_open() {
+fn audio_last_names_are_kept_once_and_again_after_a_renewal_while_open() {
     let (mut settings, world) = start(World::default());
     read_endpoints(&mut settings, &world, Vec::new());
     let input = vec![SettingChange::InputAudioEndpoint(Some("mic".into()))];
