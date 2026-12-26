@@ -49,7 +49,7 @@ pub(crate) struct Link {
     pub(crate) files: PageFiles,
     pub(crate) origin: String,
     pub(crate) tls: Option<Arc<ServerConfig>>,
-    /// The shack has ended: no request is taken any more, and no socket opens.
+    /// The shack has ended: the link takes no request and opens no socket.
     pub(crate) shack_ended: AtomicBool,
     /// The link has ended, and with it every connection.
     pub(crate) ended: AtomicBool,
