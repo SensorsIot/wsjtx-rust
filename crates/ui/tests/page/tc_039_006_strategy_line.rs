@@ -252,6 +252,33 @@ fn the_ranked_list_of_a_hidden_period_gives_the_contest_line_its_tally() {
     );
 }
 
+/// Two sources have given a period of the same start each. The empty RankedList of a third one is of
+/// the later of the two ('CL-057-03'), so its tally is the latest. A DetailTest.
+#[test]
+fn an_empty_list_of_a_third_source_gives_the_contest_line_its_tally() {
+    let given = |source, messages, score| {
+        let mut list = ranked_list(T0, messages);
+        list.tally = Some(ContestTally {
+            qsos: 17,
+            multipliers: 9,
+            points: 34,
+            score,
+        });
+        SourcedItem {
+            source: Some(source),
+            ..sourced(StationItem::RankedList(Box::new(list)))
+        }
+    };
+    let mut page = open_shack(under_contest());
+    page.item(A, given(1, three_cqs(T0, 1), 306));
+    page.item(A, given(2, three_cqs(T0, 1), 412));
+    let line_before = page.shown_text(&a(&line("contest")));
+    assert!(line_before.contains("412"), "{line_before}");
+    page.item(A, given(3, Vec::new(), 1288));
+    let line_after = page.shown_text(&a(&line("contest")));
+    assert!(line_after.contains("1288"), "{line_after}");
+}
+
 // Proves: TC-039-006-P
 // Factor: selection=contestEnded
 #[test]

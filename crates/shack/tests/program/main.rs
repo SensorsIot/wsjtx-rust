@@ -9,6 +9,7 @@
 mod common;
 
 mod operators_start;
+mod page_opened_later;
 mod simulators;
 /// This test program as another one: a program without a console window, or one that such a program
 /// starts.

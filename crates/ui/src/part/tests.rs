@@ -327,6 +327,31 @@ fn a_period_of_a_later_source_with_a_message_shows_at_the_same_start() {
     assert_eq!(marks(&links), [false, false, false]);
 }
 
+/// Two sources have a listed period of 0 s each, both hidden by the change of the band.
+#[test]
+fn an_empty_list_of_a_third_source_is_of_the_latest_period_of_its_start() {
+    let (mut ui, links) = with_a_period(true);
+    ui.new_source();
+    ui.item(ranked_item(0, 0));
+    ui.value(band("40m"));
+    ui.item(list_of_0());
+    ui.new_source();
+    ui.item(list(0, Vec::new()));
+    assert!(shown(&ui).is_empty());
+    assert_eq!(marks(&links), [false, true, true]);
+}
+
+#[test]
+fn an_empty_list_is_of_its_own_sources_period_that_waits_and_not_of_the_listed_one() {
+    let (mut ui, links) = with_a_period(true);
+    ui.new_source();
+    ui.item(ranked_item(1, 0));
+    assert_eq!(shown(&ui), ["r0", "l0", "r1"]);
+    ui.item(list(0, Vec::new()));
+    assert_eq!(shown(&ui), ["r1", "l0"], "a new period of the same parity");
+    assert_eq!(marks(&links), [false, false]);
+}
+
 #[test]
 fn the_next_period_after_another_band_shows_without_a_mark() {
     let (mut ui, links) = with_a_period(true);

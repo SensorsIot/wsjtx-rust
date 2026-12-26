@@ -384,9 +384,7 @@ function takeRankedList(ui, list) {
   // of a worked set without its messages once their source has ended: the period then stays as it
   // stands.
   const isEmpty = list.ranked_messages.length === 0;
-  const again = ui.ranked_lists.find(
-    (one) => one.period_decoded.period_start_ms === start && (one.source === list.source || isEmpty),
-  );
+  const again = listedPeriod(ui, start, list.source, isEmpty);
   if (again) {
     const { ranked_messages, source, ...facts } = list;
     Object.assign(again, facts);
@@ -399,6 +397,17 @@ function takeRankedList(ui, list) {
   const older = ui.ranked_lists.filter(alike);
   if (older.length > 2) ui.ranked_lists.splice(ui.ranked_lists.indexOf(older[0]), 1);
   forget(ui, start);
+}
+
+/** The RankedList kept of the period a RankedList of this start and source is of ('CL-057-03');
+ * undefined where the period comes with it. */
+function listedPeriod(ui, start, source, isEmpty) {
+  const ofStart = ui.ranked_lists.filter((one) => one.period_decoded.period_start_ms === start);
+  const own = ofStart.find((one) => one.source === source);
+  if (own || !isEmpty) return own;
+  const isOfOwnPeriod = (message) =>
+    message.source === source && message.period_start_ms === start && message.ranked_messages.length > 0;
+  return [...ui.messages.values()].some(isOfOwnPeriod) ? undefined : ofStart.at(-1);
 }
 
 /** Drops the decoded messages no list, no row and no recent period shows. */

@@ -94,11 +94,12 @@ impl ShownItems {
             // The first source has begun, also where its NewSource is not given.
             self.source = self.source.max(1);
         }
-        let hidden = match &item {
+        let (period_source, hidden) = match &item {
             StationItem::RankedList(list) => {
-                self.comes_hidden(list.period_decoded.period_start_ms, Some(list))
+                let period = self.comes(list.period_decoded.period_start_ms, Some(list));
+                (period.source, period.hidden)
             }
-            _ => false,
+            _ => (self.source, false),
         };
         let sourced = SourcedItem {
             source: counted.then_some(self.source),
@@ -109,36 +110,38 @@ impl ShownItems {
             StationItem::DecodedMessage(message) if message.for_rx_frequency => self.row(&sourced),
             StationItem::SentMessage(_) => self.row(&sourced),
             StationItem::RankedMessage(ranked) => self.ranked(ranked, &sourced),
-            StationItem::RankedList(list) => self.list(list, &sourced),
+            StationItem::RankedList(list) => self.list(list, &sourced, period_source),
             _ => {}
         }
         sourced
     }
 
     /// Takes in that something of the period has come, its RankedList or, without one, a
-    /// RankedMessage by itself, and gives whether the period is hidden.
-    fn comes_hidden(&mut self, start_ms: i64, list: Option<&RankedList>) -> bool {
+    /// RankedMessage by itself, and gives the period it is of.
+    fn comes(&mut self, start_ms: i64, list: Option<&RankedList>) -> &Come {
         let source = self.source;
         // Ranking gives the latest RankedList again, without its RankedMessages once the source it
         // was heard in has ended.
         let is_empty = list.is_some_and(|list| list.ranked_messages.is_empty());
-        let known = self.come.iter_mut().rev().find(|period| {
+        // The source that counts is the latest, so its own period comes before those of earlier ones.
+        let known = self.come.iter().rposition(|period| {
             period.start_ms == start_ms && (period.source == source || (is_empty && period.listed))
         });
-        if let Some(period) = known {
-            period.listed |= list.is_some();
-            return period.hidden;
-        }
-        if self.come.len() == PERIODS_REMEMBERED {
-            self.come.pop_front();
-        }
-        self.come.push_back(Come {
-            source,
-            start_ms,
-            listed: list.is_some(),
-            hidden: false,
+        let at = known.unwrap_or_else(|| {
+            if self.come.len() == PERIODS_REMEMBERED {
+                self.come.pop_front();
+            }
+            self.come.push_back(Come {
+                source,
+                start_ms,
+                listed: false,
+                hidden: false,
+            });
+            self.come.len() - 1
         });
-        false
+        let period = &mut self.come[at];
+        period.listed |= list.is_some();
+        period
     }
 
     fn row(&mut self, row: &SourcedItem) {
@@ -151,7 +154,7 @@ impl ShownItems {
     fn ranked(&mut self, message: &RankedMessage, item: &SourcedItem) {
         let key = self.hold(message, item.clone(), true);
         let start_ms = message.decoded_message.period_start_ms;
-        if self.comes_hidden(start_ms, None) {
+        if self.comes(start_ms, None).hidden {
             return;
         }
         let source = self.source;
@@ -177,7 +180,8 @@ impl ShownItems {
         }
     }
 
-    fn list(&mut self, list: &RankedList, item: &SourcedItem) {
+    /// Keeps the RankedList with the period of its start and `period_source`.
+    fn list(&mut self, list: &RankedList, item: &SourcedItem, period_source: u64) {
         for message in &list.ranked_messages {
             let alone = SourcedItem {
                 source: item.source,
@@ -190,13 +194,10 @@ impl ShownItems {
             return;
         }
         let start_ms = list.period_decoded.period_start_ms;
-        // Ranking gives the latest RankedList again, without its RankedMessages once the source it
-        // was heard in has ended.
-        let same = |period: &Period| {
-            period.start_ms == start_ms
-                && (period.source == self.source || list.ranked_messages.is_empty())
-        };
-        let known = self.periods.iter().position(same);
+        let known = self
+            .periods
+            .iter()
+            .position(|period| period.source == period_source && period.start_ms == start_ms);
         if let Some(listed) = known.filter(|at| self.periods[*at].list.is_some()) {
             self.periods[listed].list = Some(item.clone());
             return;
@@ -209,7 +210,7 @@ impl ShownItems {
             shown.list.is_none() || (shown_parity != parity && !shown.transmit)
         });
         let come = Period {
-            source: self.source,
+            source: period_source,
             start_ms,
             ranked,
             list: Some(item.clone()),

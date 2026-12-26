@@ -472,6 +472,26 @@ fn a_list_given_again_without_a_message_leaves_the_rows_of_an_open_page() {
     assert!(text.contains("No stations decoded"), "{text}");
 }
 
+/// The period of a later source waits for its RankedList while one of an earlier source with the same
+/// start is shown. The empty RankedList is of the one that waits, which so comes. A DetailTest.
+#[test]
+fn an_empty_list_of_a_source_whose_message_has_come_is_a_new_period() {
+    let of_later_source = |item: SourcedItem| SourcedItem {
+        source: Some(2),
+        ..item
+    };
+    let mut page = periods(station_base(A), vec![period(T0, vec![cq(1, "K1OLD", T0)])]);
+    let (come, _) = split(period(T0, vec![cq(1, "K1NEW", T0)]));
+    for item in come {
+        page.item(A, of_later_source(item));
+    }
+    assert_eq!(messages(&mut page), vec!["CQ K1OLD FN42"], "it waits");
+    page.item(A, of_later_source(list_again(T0, Vec::new())));
+    assert_eq!(messages(&mut page), Vec::<String>::new());
+    let text = page.shown_text(&a(&part("band_activity")));
+    assert!(text.contains("No stations decoded"), "{text}");
+}
+
 /// A period erased stays hidden, whether its list comes again with its messages or without one.
 // Proves: TC-057-004-P
 // Factor: next=listGivenAgainAfterErase, erased=true
