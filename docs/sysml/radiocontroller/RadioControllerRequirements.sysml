@@ -449,7 +449,7 @@ package WsjtRustRadioControllerRequirements {
                 + "and do_tx_frequency), so the radio keeps its own filter; the twins give it "
                 + "radioPassbandHz with every RadioMode set ('CL-044-09').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-012'> 'A value changed only where it differs, by its readback' {
@@ -763,7 +763,7 @@ package WsjtRustRadioControllerRequirements {
                 + "(TransceiverBase::shutdown); the transmitter twin shows it at a change of the "
                 + "radio settings ('CL-008-09').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-007'> 'Keying and releasing' {
@@ -1218,7 +1218,16 @@ package WsjtRustRadioControllerRequirements {
         require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice {
+            what = "an input AudioEndpoint that goes missing while step 1 waits for the end of "
+                + "the first poll fails the check at once, not only at that end, but not before "
+                + "the radio is confirmed released on this link";
+        }
+        @CoderChoice {
+            what = "a release already in work when the check began that fails while step 1 waits "
+                + "for the end of the first poll fails the check too";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-011'> 'The Tune check on request' {
@@ -2761,7 +2770,7 @@ package WsjtRustRadioControllerRequirements {
                 + "controller ends the link only at the failedReadings-th in a row "
                 + "('CL-008-06').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-001'> 'The CAT exchanges with the radio' {
@@ -2897,7 +2906,7 @@ package WsjtRustRadioControllerRequirements {
             what = "the text form of the line, as long as one line holds the time, what was asked "
                 + "and how it ended, and a person can read them";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-020'> 'The failed exchanges with the radio logged' {

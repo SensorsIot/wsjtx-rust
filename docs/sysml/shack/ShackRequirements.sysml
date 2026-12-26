@@ -460,7 +460,7 @@ package WsjtRustShackRequirements {
         @FollowsSource {
             reference = "Windows Known Folders: FOLDERID_LocalAppData";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-014'> 'The files of a run in the dataDirectory' {
