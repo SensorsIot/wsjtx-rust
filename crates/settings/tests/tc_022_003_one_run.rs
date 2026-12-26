@@ -85,7 +85,10 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
     assert_eq!(v.super_fox_tolerance, ShackSettings::SUPER_FOX_TOLERANCE);
     assert_eq!(v.split, ShackSettings::SPLIT);
     assert_eq!(v.remember_tune_level, ShackSettings::REMEMBER_TUNE_LEVEL);
-    assert_eq!(v.kept_common_tx_level, ShackSettings::KEPT_COMMON_TX_LEVEL);
+    assert_eq!(
+        v.kept_common_audio_drive,
+        ShackSettings::KEPT_COMMON_AUDIO_DRIVE
+    );
     assert_eq!(v.web_bind, ShackSettings::WEB_BIND);
     assert_eq!(
         v.most_wanted_attribution,
@@ -142,7 +145,6 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
         &v.flex_radio_address,
         &v.flex_discovery_address,
         &v.tqsl_path,
-        &v.lotw_station_location,
         &v.web_origin,
         &v.contest_selected_at,
     ];
@@ -152,8 +154,11 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
     assert!(
         v.station_records.is_empty() && v.station_ui_places.is_empty() && v.cq_words.is_empty()
     );
+    assert_eq!(v.lotw_station_locations, []);
     assert!(
-        v.kept_tx_levels.is_empty() && v.kept_tune_levels.is_empty() && v.kept_tx_powers.is_empty()
+        v.kept_audio_drives.is_empty()
+            && v.kept_tune_levels.is_empty()
+            && v.kept_tx_powers.is_empty()
     );
     assert!(
         v.shack_id.len() == 7

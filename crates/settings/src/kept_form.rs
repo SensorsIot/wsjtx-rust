@@ -12,7 +12,7 @@ use crate::json::{self, Json};
 use crate::most_wanted::{whole, MostWantedList, MostWantedRow};
 use crate::neighbours::{Activity, BandLevel, BandPower, SplitOperation};
 use crate::storage::{KeptPart, KeptPartKind, KeptShackSettings};
-use crate::store::{audio_names_ok, Store};
+use crate::store::{audio_last_names_ok, Store};
 use crate::strategy::{
     builtin_operating_strategies, AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind,
     DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands, OperatorAlertSound,
@@ -20,15 +20,19 @@ use crate::strategy::{
     WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice,
-    RadioKind, StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry,
-    WaterfallRows, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    OperatingMode, RadioChoice, RadioKind, StationRecord, StationUIPlace, Theme, UDPMessage,
+    UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 2;
+const FORM_NUMBER: i64 = 4;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
+/// The last form in which shackSettings hold one station location, that of the callsign kept.
+const LAST_FORM_OF_ONE_LOCATION: i64 = 2;
+/// The last form with the former names of the kept audio drives.
+const LAST_FORM_OF_FORMER_DRIVE_NAMES: i64 = 3;
 /// The member that holds the form number.
 const FORM_NUMBER_MEMBER: &str = "form_number";
 
@@ -40,15 +44,59 @@ pub(crate) struct InForm<T> {
     pub(crate) earlier_form: Option<i64>,
 }
 
-/// The members of a file of the form `form` as the present form has them; `None` where they
-/// cannot be converted, those of a newer form among them. The one place that knows what a member
-/// was once named or how it was once written.
-fn converted(form: i64, members: Vec<(String, Json)>) -> Option<Vec<(String, Json)>> {
-    match form {
-        // Form 1 is the present form without the form number.
-        FIRST_FORM_NUMBER | FORM_NUMBER => Some(members),
-        _ => None,
+/// The members of a file of the form `form` as the present form has them, `part` the kind of its
+/// part, absent for the small file; `None` where they cannot be converted, those of a newer form
+/// among them. The one place that knows what a member was once named or how it was once written.
+fn converted(
+    form: i64,
+    part: Option<KeptPartKind>,
+    mut members: Vec<(String, Json)>,
+) -> Option<Vec<(String, Json)>> {
+    if !(FIRST_FORM_NUMBER..=FORM_NUMBER).contains(&form) {
+        return None;
     }
+    if part == Some(KeptPartKind::ShackSettings) {
+        if form <= LAST_FORM_OF_ONE_LOCATION {
+            locations_of_one(&mut members)?;
+        }
+        if form <= LAST_FORM_OF_FORMER_DRIVE_NAMES {
+            drives_of_former_names(&mut members);
+        }
+    }
+    Some(members)
+}
+
+/// Gives the kept audio drives of an earlier form their present names.
+fn drives_of_former_names(members: &mut Vec<(String, Json)>) {
+    for (former, present) in [
+        ("kept_tx_levels", "kept_audio_drives"),
+        ("kept_common_tx_level", "kept_common_audio_drive"),
+    ] {
+        // No member of these forms.
+        let _ = take_json(members, present);
+        if let Some(json) = take_json(members, former) {
+            members.push((present.to_owned(), json));
+        }
+    }
+}
+
+/// Puts `lotw_station_locations` in the place of the one location of an earlier form, which is that
+/// of the callsign kept; without a callsign it is passed over.
+fn locations_of_one(members: &mut Vec<(String, Json)>) -> Option<()> {
+    const LOCATIONS: &str = "lotw_station_locations";
+    // No member of these forms.
+    let _ = take_json(members, LOCATIONS);
+    let name = take::<Option<String>>(members, "lotw_station_location").ok()?;
+    let callsign = members.iter().find_map(|(member, value)| match value {
+        Json::String(callsign) if member == "callsign" => Some(callsign.clone()),
+        _ => None,
+    });
+    let given = |text: &String| !text.is_empty();
+    if let (Some(callsign), Some(name)) = (callsign.filter(given), name.filter(given)) {
+        let locations = vec![LoTWStationLocation { callsign, name }];
+        members.push((LOCATIONS.to_owned(), locations.to_json()));
+    }
+    Some(())
 }
 
 /// The text of a kept part's file.
@@ -66,10 +114,10 @@ pub(crate) fn text_of(part: &KeptPart) -> String {
             ("strategies_revision", strategies_revision),
         ]),
         KeptPart::WantedList {
-            entries,
+            wanted_list,
             wanted_list_revision,
         } => object(&[
-            ("wanted_list", entries),
+            ("wanted_list", wanted_list),
             ("wanted_list_revision", wanted_list_revision),
         ]),
         KeptPart::MostWantedList(list) => object(&[("date", &list.date), ("rows", &list.rows)]),
@@ -87,7 +135,7 @@ pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<InForm<KeptP
             earlier_form: None,
         });
     }
-    let read = members_of(bytes)?;
+    let read = members_of(Some(kind), bytes)?;
     Some(InForm {
         value: part_with(kind, read.value).ok()?,
         earlier_form: read.earlier_form,
@@ -111,14 +159,14 @@ fn part_with(
             strategies_revision: take(&mut members, "strategies_revision")?,
         },
         KeptPartKind::WantedList => KeptPart::WantedList {
-            entries: take(&mut members, "wanted_list")?,
+            wanted_list: take(&mut members, "wanted_list")?,
             wanted_list_revision: take(&mut members, "wanted_list_revision")?,
         },
         KeptPartKind::ContestFile => KeptPart::ContestFile(take(&mut members, "contests")?),
         KeptPartKind::AudioLastNames => {
             let names: Vec<NamedAudioEndpoint> = take(&mut members, "audio_last_names")?;
             // Whether the file can be used decides whether its first change owes a copy.
-            if !audio_names_ok(&names) {
+            if !audio_last_names_ok(&names) {
                 return Err(FaultyField::default().in_member("audio_last_names"));
             }
             KeptPart::AudioLastNames(names)
@@ -128,10 +176,10 @@ fn part_with(
     })
 }
 
-/// The members of a file's one object in the present form; `None` where the bytes are not one, an
-/// object in it has one name twice, or its form cannot be read. A member the form does not name
-/// stays untaken, and so is passed over.
-fn members_of(bytes: Vec<u8>) -> Option<InForm<Vec<(String, Json)>>> {
+/// The members of a file's one object in the present form, `part` the kind of its part, absent for
+/// the small file; `None` where the bytes are not one, an object in it has one name twice, or its
+/// form cannot be read. A member the form does not name stays untaken, and so is passed over.
+fn members_of(part: Option<KeptPartKind>, bytes: Vec<u8>) -> Option<InForm<Vec<(String, Json)>>> {
     let mut members = match json::parse(&String::from_utf8(bytes).ok()?)? {
         json if !json.names_once() => return None,
         Json::Object(members) => members,
@@ -140,7 +188,7 @@ fn members_of(bytes: Vec<u8>) -> Option<InForm<Vec<(String, Json)>>> {
     let form = take::<Option<i64>>(&mut members, FORM_NUMBER_MEMBER).ok()?;
     let form = form.unwrap_or(FIRST_FORM_NUMBER);
     Some(InForm {
-        value: converted(form, members)?,
+        value: converted(form, part, members)?,
         earlier_form: (form < FORM_NUMBER).then_some(form),
     })
 }
@@ -152,7 +200,7 @@ pub(crate) fn directory_text(directory: &str) -> String {
 
 /// The directory the small file's bytes name; `None` where they are not of its form.
 pub(crate) fn directory_of(bytes: Vec<u8>) -> Option<InForm<String>> {
-    let mut read = members_of(bytes)?;
+    let mut read = members_of(None, bytes)?;
     Some(InForm {
         value: take(&mut read.value, "settings_directory").ok()?,
         earlier_form: read.earlier_form,
@@ -528,10 +576,10 @@ record!(KeptShackSettings {
     super_fox_tolerance,
     split,
     remember_tune_level,
-    kept_tx_levels,
+    kept_audio_drives,
     kept_tune_levels,
     kept_tx_powers,
-    kept_common_tx_level,
+    kept_common_audio_drive,
     input_audio_endpoint,
     output_audio_endpoint,
     cat_place,
@@ -540,7 +588,7 @@ record!(KeptShackSettings {
     flex_register_port,
     udp_targets,
     tqsl_path,
-    lotw_station_location,
+    lotw_station_locations,
     web_bind,
     web_origin,
     selected_contest,
@@ -617,6 +665,7 @@ record!(UDPTarget {
     multicast_ttl,
     multicast_interface,
 });
+record!(LoTWStationLocation { callsign, name });
 record!(CabrilloHeader {
     location,
     contest_name,

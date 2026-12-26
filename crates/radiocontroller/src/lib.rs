@@ -55,13 +55,14 @@ pub use hamlib::{
     RigCapabilities, RigModel,
 };
 pub use limits::{
-    capture_clock, capture_stream, keying_limits, level_finding, level_monitor, link_times,
-    output_limits, radio_mode_limits, reopen_wait, session_life, slice_mode, split_rule,
-    stream_intake, tx_level,
+    audio_drive, capture_clock, capture_stream, keying_limits, level_finding, level_monitor,
+    link_times, output_limits, radio_mode_limits, reopen_wait, session_life, slice_mode,
+    split_rule, stream_intake,
 };
 pub use part::{RadioController, RadioControllerSeams};
 pub use port::{
-    ChooseBand, HaltCause, HaltCauseSeen, HaltTransmitter, SetTxLevel, SetTxPower, SliceLostAnswer,
+    ChooseBand, HaltCause, HaltCauseSeen, HaltTransmitter, SetAudioDrive, SetTxPower,
+    SliceLostAnswer,
 };
 pub use seams::{
     ReceiveSeam, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, TransmitSeam,

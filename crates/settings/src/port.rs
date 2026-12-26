@@ -8,9 +8,9 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice,
-    RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, StationLetter, StationRecord,
-    StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, StationLetter,
+    StationRecord, StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where
@@ -77,14 +77,14 @@ pub struct SettingsValues {
     pub split: SplitOperation,
     /// rememberTuneLevel.
     pub remember_tune_level: bool,
-    /// keptTxLevels.
-    pub kept_tx_levels: Vec<BandLevel>,
+    /// keptAudioDrives.
+    pub kept_audio_drives: Vec<BandLevel>,
     /// keptTuneLevels.
     pub kept_tune_levels: Vec<BandLevel>,
     /// keptTxPowers.
     pub kept_tx_powers: Vec<BandPower>,
-    /// keptCommonTxLevel.
-    pub kept_common_tx_level: i64,
+    /// keptCommonAudioDrive.
+    pub kept_common_audio_drive: i64,
     /// mostWantedListInUse.
     pub most_wanted_list_in_use: Option<MostWantedList>,
     /// countryFileInUse.
@@ -175,8 +175,8 @@ pub struct SettingsValues {
     pub udp_targets: Vec<UDPTarget>,
     /// tqslPath.
     pub tqsl_path: Option<String>,
-    /// lotwStationLocation.
-    pub lotw_station_location: Option<String>,
+    /// lotwStationLocations.
+    pub lotw_station_locations: Vec<LoTWStationLocation>,
     /// webBind.
     pub web_bind: String,
     /// webOrigin.
@@ -299,14 +299,14 @@ pub enum SettingChange {
     Split(SplitOperation),
     /// RememberTuneLevelChange.
     RememberTuneLevel(bool),
-    /// KeptTxLevelsChange.
-    KeptTxLevels(Vec<BandLevel>),
+    /// KeptAudioDrivesChange.
+    KeptAudioDrives(Vec<BandLevel>),
     /// KeptTuneLevelsChange.
     KeptTuneLevels(Vec<BandLevel>),
     /// KeptTxPowersChange.
     KeptTxPowers(Vec<BandPower>),
-    /// KeptCommonTxLevelChange.
-    KeptCommonTxLevel(i64),
+    /// KeptCommonAudioDriveChange.
+    KeptCommonAudioDrive(i64),
     /// InputAudioEndpointChange.
     InputAudioEndpoint(Option<String>),
     /// OutputAudioEndpointChange.
@@ -323,8 +323,8 @@ pub enum SettingChange {
     UdpTargets(Vec<UDPTarget>),
     /// TQSLPathChange.
     TqslPath(Option<String>),
-    /// LoTWStationLocationChange.
-    LotwStationLocation(Option<String>),
+    /// LoTWStationLocationsChange.
+    LotwStationLocations(Vec<LoTWStationLocation>),
 }
 
 /// WsjtRustSettings::DisplaySettingChange: one value of displaySettings, by its kind with its new

@@ -5,22 +5,28 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, GetCurrentThread, GetProcessAffinityMask, SetThreadAffinityMask,
+    SetThreadPriority, THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_LOWEST, THREAD_PRIORITY_NORMAL,
+};
 use wsjt_rust_ranking::band_picture::{MessageFamily, PayloadFields};
 use wsjt_rust_ranking::qso::QSOExchangeKind;
 use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{
-    member, object, remove, remove_aborted, string, test_name, wait_until, waiting, Browser,
-    Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
+    exit, member, object, prioritize, remove, remove_aborted, string, test_name, told_of,
+    wait_until, waiting, Browser, Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER,
+    ORDER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
 use crate::page::{
-    layout, model_integer, page_constant, shack_at, state_of, values_message, Opening, Page,
+    layout, model_integer, page_constant, shack_at, state_of, tab_of, tabs, values_message,
+    Opening, Page,
 };
 use crate::server::test_index;
 
@@ -144,7 +150,7 @@ fn the_browser_and_the_fakes_work() {
     let socket = browser.eval(
         "(() => { const s = new __wsjtRust.window.WebSocket('ws://x/ws', 'wsjt-rust.v1'); const got = []; \
          s.onmessage = (e) => got.push(e.data); s.addEventListener('message', (e) => got.push('l')); \
-         __wsjtRust.open(); __wsjtRust.push({v: 1}); s.send('out'); __wsjtRust.lose(); \
+         __wsjtRust.open(); __wsjtRust.push({v: 1}); s.send('{}'); __wsjtRust.lose(); \
          return [got.length, s.readyState, __wsjtRust.records.sent.length]; })()",
     );
     assert_eq!(socket.text(), "[2,3,1]");
@@ -196,6 +202,93 @@ fn a_reading_script_is_asked_again_of_a_page_that_loads_itself_again() {
     assert_eq!(browser.read(&leaves("first")), Json::Number("7".into()));
     let message = failure_of(|| browser.eval(&leaves("second")));
     assert!(message.starts_with(HELPER), "{message}");
+}
+
+/// The time that passes moves with the timers, and only when the clock is stepped.
+#[test]
+fn the_time_that_passes_moves_with_the_timers() {
+    let server = crate::server::Server::start();
+    let mut browser = Browser::start(&server.url(), 800, 600);
+    let read = browser.eval(
+        "(() => { const w = __wsjtRust.window; const at = []; const look = () => at.push(w.performance.now()); \
+         look(); w.setTimeout(look, 40); __wsjtRust.clock.advance(100); look(); return at; })()",
+    );
+    assert_eq!(read.text(), "[0,40,100]");
+}
+
+/// The answers to `settings.` messages: none before the opening is whole, then the last one asked
+/// for with the values the shack has then, at once or once let go; the changes of a tab only while
+/// it is open, and none after `settings.off` or on a new socket.
+#[test]
+fn the_fake_of_the_link_gives_the_values_of_the_open_tab() {
+    let server = crate::server::Server::start();
+    let mut browser = Browser::start(&server.url(), 800, 600);
+    let got = browser.eval(
+        "(async () => { const f = __wsjtRust; const got = []; \
+         const next = () => { const s = new f.window.WebSocket('ws://x/ws', 'p'); \
+           s.onmessage = (e) => { const m = JSON.parse(e.data); \
+             got.push([m.type, m.id, m.section, m.values && m.values.a].join('/')); }; f.open(); return s; }; \
+         const ask = async (s, type, id) => { s.send(JSON.stringify({v: 1, type, id})); await null; await null; }; \
+         const mark = (text) => got.push(text); \
+         f.pushTab('one', {a: 1}); \
+         let s = next(); await ask(s, 'settings.one', 4); mark('before'); f.push({type: 'values.whole'}); \
+         f.pushTab('one', {a: 2}); f.pushTab('two', {a: 3}); mark('other'); \
+         f.holdTabs = true; await ask(s, 'settings.one', 5); await ask(s, 'settings.two', 6); \
+         mark('held'); f.answerTab(); f.answerTab(); f.holdTabs = false; \
+         await ask(s, 'settings.off', 7); f.pushTab('two', {a: 4}); mark('off'); \
+         await ask(s, 'settings.two', 8); f.lose(); s = next(); f.push({type: 'values.whole'}); \
+         f.pushTab('two', {a: 5}); mark('new'); return got; })()",
+    );
+    let expected = [
+        "before",
+        "values.whole///",
+        "settings.subscription/4/one/1",
+        "values///2",
+        "other",
+        "held",
+        "settings.subscription/6/two/3",
+        "settings.subscription/7/off/",
+        "off",
+        "settings.subscription/8/two/4",
+        "values.whole///",
+        "new",
+    ];
+    assert_eq!(
+        got,
+        Json::Array(expected.iter().map(|t| string(t)).collect())
+    );
+}
+
+/// The list of radios is answered as scripted, and after that as it is.
+#[test]
+fn the_fake_of_the_link_answers_the_list_of_radios_as_scripted() {
+    let server = crate::server::Server::start();
+    let mut browser = Browser::start(&server.url(), 800, 600);
+    let got = browser.eval(
+        "(async () => { const f = __wsjtRust; const get = () => f.window.fetch('/shack/radio_list'); \
+         f.answer('radio_list', {fail: true}); f.answer('radio_list', {hold: true, then: {status: 200, body: 7}}); \
+         const got = []; await get().catch(() => got.push('failed')); \
+         const held = get().then(async (r) => got.push(await r.json())); await null; got.push('held'); \
+         f.release(); await held; got.push((await (await get()).json()).radio_list.length); return got; })()",
+    );
+    assert_eq!(got.text(), "[\"failed\",\"held\",7,0]");
+}
+
+/// The tabs and their values are read from ShackSettingsSection; every other value is given at the
+/// opening.
+#[test]
+fn the_tabs_and_their_values_are_read_from_the_sysml_model() {
+    use wsjt_rust_ui::ShackValueName as Name;
+    let names: Vec<&str> = tabs().iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names[0], "shack");
+    assert_eq!(names[3], "wanted_and_contests");
+    assert_eq!(tab_of(Name::RetainQsoComment), Some("shack"));
+    assert_eq!(tab_of(Name::Finding), Some("radio"));
+    assert_eq!(tab_of(Name::EnableAp), Some("operating"));
+    assert_eq!(tab_of(Name::StrategiesRevision), Some("strategies"));
+    assert_eq!(tab_of(Name::DisplaySettings), None);
+    assert_eq!(tab_of(Name::WantedList), None);
+    assert_eq!(tab_of(Name::Radio), None);
 }
 
 /// The message of the failure of a test that does this.
@@ -452,19 +545,26 @@ fn processes_naming(folder: &str) -> Vec<String> {
     listed.lines().map(str::to_owned).collect()
 }
 
-/// Waits until no process names this folder; else the failure names each that is left.
-fn wait_for_no_process_of(folder: &Path) {
+/// Waits until no process names this folder; else the message tells each that is left.
+fn no_process_of(folder: &Path, limit: Duration) -> Result<(), String> {
     let name = name_of(folder);
     let what = format!("the end of the processes that name {name}");
-    wait_until(&what, HANGS, Duration::from_millis(200), || {
+    wait_until(&what, limit, Duration::from_millis(200), || {
         let left = processes_naming(&name);
         if left.is_empty() {
-            Ok(())
-        } else {
-            Err(Missing::Yet(left.join(", ")))
+            return Ok(());
         }
+        let numbers: Vec<u32> = left
+            .iter()
+            .filter_map(|process| process.split(' ').next()?.parse().ok())
+            .collect();
+        let told = told_of(&numbers);
+        Err(Missing::Yet(format!("{}: {told}", left.join(", "))))
     })
-    .unwrap_or_else(|message| panic!("{message}"));
+}
+
+fn wait_for_no_process_of(folder: &Path) {
+    no_process_of(folder, HANGS).unwrap_or_else(|message| panic!("{message}"));
 }
 
 /// A process is found by the whole name of its folder, at the end of its argument or before a
@@ -494,6 +594,55 @@ fn a_process_is_found_by_the_whole_name_of_its_folder() {
     started.sort();
     assert_eq!(by_own, started, "by its own name");
     assert_eq!(by_shorter, Vec::<String>::new(), "by the shorter one");
+}
+
+/// The failure of the wait for the end of a folder's processes tells of one that still runs all that
+/// Windows says of it, and of one that has exited while something holds it, that it has.
+#[test]
+fn a_process_that_is_left_is_told_with_its_details() {
+    let folder = format!("C:\\wsjt-rust-ui-left-{}-0", std::process::id());
+    // It waits for its input, which ends at the latest with this test.
+    let mut process = Command::new("findstr")
+        .arg(&folder)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("a process");
+    let number = process.id();
+    let left = no_process_of(Path::new(&folder), Duration::ZERO);
+    process.kill().expect("it is killed");
+    process.wait().expect("it ends");
+
+    let message = left.expect_err("it runs");
+    assert!(message.starts_with(HELPER), "{message}");
+    let me = std::env::current_exe().expect("the test binary");
+    let parent = format!("(parent {} {}, ", std::process::id(), name_of(&me));
+    let (_, details) = message
+        .split_once(&format!(": {number} findstr.exe {parent}"))
+        .unwrap_or_else(|| panic!("its number, name and parent: {message}"));
+    let (started, threads) = details
+        .split_once(" UTC, runs, ")
+        .unwrap_or_else(|| panic!("its start, and that it runs: {message}"));
+    let time = started.strip_prefix("started ").expect("its start");
+    assert_eq!(time.len(), "12:00:07.123".len(), "{message}");
+    let threads = threads.strip_suffix(" threads)").expect("its threads");
+    assert!(threads.parse::<u32>().is_ok_and(|n| n > 0), "{message}");
+
+    // Its handle, which this test still has, keeps it known.
+    let exited = told_of(&[number]);
+    assert!(exited.starts_with(&number.to_string()), "{exited}");
+    assert!(exited.contains(" UTC, has exited"), "{exited}");
+}
+
+/// The report of a job that does not end tells the browser's processes with the same details.
+#[test]
+fn the_processes_a_browser_still_has_are_told() {
+    let browser = Browser::blank(800, 600);
+    let told = browser.edge().told();
+    assert!(told.starts_with("in the job now: ["), "{told}");
+    let own = format!("(parent {} ", std::process::id());
+    assert!(told.contains(&own), "its first process: {told}");
+    assert!(told.contains(" UTC, runs, "), "{told}");
 }
 
 /// The last step of a path, by which the processes of its browser are found.
@@ -565,7 +714,8 @@ impl Waiting {
         panic!("the child's browser starts");
     }
 
-    /// Kills the child, which so does not unwind, and waits until its browser has ended.
+    /// Kills the child, which so does not unwind, and waits until its browser has ended. The killed
+    /// child cannot see to it that the end of its browser gets the processor.
     fn kill(mut self) {
         let name = name_of(&self.profile);
         let before = processes_naming(&name);
@@ -575,6 +725,12 @@ impl Waiting {
             !before.is_empty(),
             "the browser of {name} runs before the kill"
         );
+        let ending: Vec<u32> = before
+            .iter()
+            .filter_map(|process| process.split(' ').next()?.parse().ok())
+            .collect();
+        prioritize(|process| ending.contains(&process), THREAD_PRIORITY_NORMAL)
+            .expect("the end of the browser gets the processor");
         wait_for_no_process_of(&self.profile);
     }
 
@@ -1011,6 +1167,71 @@ fn a_render_process_ends_in_a_child_process() {
     }
 }
 
+/// The body of the page that `ends_tabs` gives.
+const GIVEN: &str = "given";
+
+/// The address of a server that ends every render process of the Edge while the first `ends` requests
+/// for its page wait for their answer, and answers each later one; and the count of the requests.
+fn ends_tabs(mut beside: Browser, ends: usize) -> (String, Arc<AtomicUsize>) {
+    let (listener, port) = crate::port::accepted(crate::port::listen);
+    let asked = Arc::new(AtomicUsize::new(0));
+    let count = asked.clone();
+    std::thread::spawn(move || {
+        // A connection is kept, so that nothing but the end of the tab ends the wait.
+        let mut waiting = Vec::new();
+        for mut stream in listener.incoming().flatten() {
+            let mut line = String::new();
+            let mut reader = BufReader::new(stream.try_clone().expect("the connection"));
+            if reader.read_line(&mut line).is_err() || !line.starts_with("GET / ") {
+                continue;
+            }
+            if count.fetch_add(1, Ordering::SeqCst) < ends {
+                beside.renderers().into_iter().for_each(exit);
+                waiting.push(stream);
+                continue;
+            }
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{GIVEN}",
+                GIVEN.len()
+            );
+            let _ = stream.write_all(answer.as_bytes());
+        }
+    });
+    (format!("http://127.0.0.1:{port}/"), asked)
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of a_tab_that_ends_on_the_way_to_its_first_page_is_made_once_more"]
+fn a_tab_ends_on_the_way_to_its_first_page_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let (url, asked) = ends_tabs(Browser::blank(800, 600), 1);
+    let mut browser = Browser::start(&url, 800, 600);
+    assert_eq!(browser.eval("document.body.textContent"), string(GIVEN));
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "all is made once more");
+    drop(browser);
+
+    let (url, asked) = ends_tabs(Browser::blank(800, 600), usize::MAX);
+    let message = failure_of(|| Browser::start(&url, 800, 600));
+    assert!(message.starts_with(HELPER), "{message}");
+    assert!(message.contains(&url), "{message}");
+    assert!(message.contains("Render process gone"), "{message}");
+    assert_eq!(asked.load(Ordering::SeqCst), 2, "once more and no further");
+}
+
+/// Where the tab's render process ends while its first page is asked for, Edge says only that it gave
+/// the page up. The helper finds the cause and makes all once more; the second time it fails with it.
+#[test]
+fn a_tab_that_ends_on_the_way_to_its_first_page_is_made_once_more() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "a_tab_ends_on_the_way_to_its_first_page_in_a_child_process";
+    child_ends(test, &temporary, "1 passed");
+    assert_nothing_left(&temporary);
+}
+
 /// A wait for a tab whose render process has ended fails with that cause, whether the browser tells
 /// a crash or detaches the tab. While the context is made, all is made once more, also where Edge
 /// was killed before; an open page is not opened again. Nothing is left.
@@ -1064,6 +1285,92 @@ fn after_edge_hangs_the_next_test_has_a_new_one() {
     assert_nothing_left(&temporary);
 }
 
+/// Keeps the processors of this mask, one of them at a time, from every thread of a lower priority,
+/// until it is dropped.
+struct Busy {
+    ends: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Busy {
+    fn keep(processors: usize) -> Self {
+        let ends = Arc::new(AtomicBool::new(false));
+        let (tell, told) = mpsc::channel();
+        let until = ends.clone();
+        let thread = std::thread::spawn(move || {
+            // SAFETY: the calls change this thread alone.
+            let set = unsafe {
+                SetThreadAffinityMask(GetCurrentThread(), processors) != 0
+                    && SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) != 0
+            };
+            tell.send(set).expect("the test waits");
+            while !until.load(Ordering::Relaxed) {
+                std::hint::spin_loop();
+            }
+        });
+        assert_eq!(told.recv(), Ok(true), "a busy processor");
+        Busy {
+            ends,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        self.ends.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// One processor this process may use, as a mask.
+fn one_processor() -> usize {
+    let (mut own, mut all) = (0, 0);
+    // SAFETY: both masks are written into values of their own type.
+    let told = unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut own, &mut all) };
+    assert!(told != 0 && own != 0, "the processors of this process");
+    1 << own.ilog2()
+}
+
+/// The child of the test below.
+#[test]
+#[ignore = "the child process of an_edge_ends_also_where_its_processor_is_busy"]
+fn edge_ends_on_a_busy_processor_in_a_child_process() {
+    if !is_child() {
+        return;
+    }
+    let browser = Browser::blank(800, 600);
+    let folder = browser.profile().to_path_buf();
+    let edge = browser.edge();
+    drop(browser);
+    let processor = one_processor();
+    edge.confine(processor, THREAD_PRIORITY_LOWEST);
+    let busy = Busy::keep(processor);
+
+    edge.end().expect("its end begins");
+    let left = edge.priorities();
+    assert!(
+        left.iter()
+            .all(|&priority| priority == THREAD_PRIORITY_NORMAL),
+        "a thread that ends waits behind all others: {left:?}"
+    );
+    remove(&folder, HANGS).expect("its files are let go");
+    drop(busy);
+}
+
+/// Where other work keeps the processor busy, the threads of an Edge that ends still get it, whatever
+/// their priority was: its folder is let go, and nothing is left.
+#[test]
+fn an_edge_ends_also_where_its_processor_is_busy() {
+    let temporary = OwnDirectory::new("temp");
+    let test = "edge_ends_on_a_busy_processor_in_a_child_process";
+    let told = child_ends(test, &temporary, "1 passed");
+    assert!(!told.contains(HELPER), "a clean-up failed:\n{told}");
+    assert_nothing_left(&temporary);
+}
+
 /// The opening with the base values.
 fn base() -> Opening {
     Opening::new(shack_base(), station_base(StationLetter::A))
@@ -1074,6 +1381,9 @@ fn leave_everything(page: &mut Page) {
     // An open overlay, and in it a typed change, by which the browser asks before the page is left.
     page.click(&shack_at("[data-control=\"settings\"]"));
     page.fill(&shack_at("[data-setting=\"callsign\"]"), "HB9X");
+    // The answers to the tabs of Settings held, and a value of a tab changed.
+    page.hold_tabs(true);
+    page.shack(vec![ShackValue::RetainTxPower(true)]);
     // Records, a scripted answer, one that is held, a timer, the clock, the fakes' own settings.
     page.eval(
         "(() => { const f = __wsjtRust; f.answer('choose_band', { hold: true }); \
@@ -1170,6 +1480,7 @@ const LEFT: &[&str] = &[
     "clock",
     "answers",
     "held_answers",
+    "tabs",
     "fakes",
 ];
 

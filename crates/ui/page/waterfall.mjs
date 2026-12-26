@@ -15,7 +15,7 @@ import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs
 const SCALE_HZ = 3000;
 /** The distance of the ruler's ticks with a number, in Hz. */
 const TICK_HZ = 200;
-/** The samples of the slice audio in a second (WsjtRustReceive::SliceAudio). */
+/** The samples of the slice audio in a second (WsjtRustRadioController::CaptureStream::rateHz). */
 const SAMPLES_PER_SECOND = 12000;
 /** The slice audio of a detailed row and of a spectrum row, in ms (CL-006-02). */
 const DETAILED_ROW_MS = 200;

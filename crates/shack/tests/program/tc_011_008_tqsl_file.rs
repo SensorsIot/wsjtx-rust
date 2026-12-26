@@ -5,10 +5,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use wsjt_rust_settings::SettingChange;
 use wsjt_rust_settings::StationLetter::A;
 
-use crate::common::program::{taken, Happened, RadioSetup, Start, TestProgram};
+use crate::common::program::{
+    station_locations, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN,
+};
 use crate::common::TestFolder;
 
 /// The temporary folder of the user as Windows names it, asked by the environment, which Windows
@@ -31,8 +32,7 @@ fn the_file_for_tqsl_stands_in_the_users_temporary_folder_and_goes_at_the_end() 
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let mut program = TestProgram::start_active(&start);
-    let home = SettingChange::LotwStationLocation(Some("Home".into()));
-    let answer = program.save(vec![home]);
+    let answer = program.save(vec![station_locations(&[(CALLSIGN, "Home")])]);
     assert!(taken(&answer), "{answer:?}");
     program.qso_completed(A);
     let _closing = program.confirm_closing();
