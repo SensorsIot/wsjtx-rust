@@ -1,4 +1,4 @@
-//! TC-007-002 'The operating screen and its readinesses' (CL-010-16, CL-010-07), on the page.
+//! TC-007-002 'The operating screen and its readinesses' (CL-010-16), on the page.
 
 use crate::prelude::*;
 use wsjt_rust_qso::{StartRefusal, StartRefused};

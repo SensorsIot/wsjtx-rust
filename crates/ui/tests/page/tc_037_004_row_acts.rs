@@ -173,10 +173,19 @@ fn wanted_values(patterns: &[&str], revision: i64) -> Vec<ShackValue> {
 
 /// The base period in a shack whose wanted list has these patterns, at this revision.
 fn with_wanted(patterns: &[&str], revision: i64) -> Page {
+    with_wanted_and(patterns, revision, station_base(A))
+}
+
+/// The same while Auto is on.
+fn with_wanted_under_auto(patterns: &[&str], revision: i64) -> Page {
+    with_wanted_and(patterns, revision, base_with(StationValue::AutoOn(true)))
+}
+
+fn with_wanted_and(patterns: &[&str], revision: i64, station: Vec<StationValue>) -> Page {
     let shack = wanted_values(patterns, revision)
         .into_iter()
         .fold(shack_base(), with_shack);
-    Page::open(Opening::new(shack, station_base(A)).items(period(T0, three_cqs(T0, 1))))
+    Page::open(Opening::new(shack, station).items(period(T0, three_cqs(T0, 1))))
 }
 
 /// The choices the other button opened on a row.
@@ -331,6 +340,73 @@ fn choices_open_when_auto_goes_on_close_and_give_nothing() {
     assert!(!page.exists(&choices()), "the choices close");
     page.click_at((left + right) / 2.0, (top + bottom) / 2.0, "left", 0);
     page.assert_no_post();
+}
+
+// Proves: TC-037-004-P
+// Factor: input=wantedChoiceUnderAuto, autoOn=true
+#[test]
+fn while_auto_is_on_the_other_button_offers_wanted_alone_and_it_gives_one_create_entry() {
+    let mut page = with_wanted_under_auto(&["W1AW"], 7);
+    page.right_click(&row(1));
+    assert_eq!(offered(&mut page), ["Wanted K1ABC"]);
+    page.assert_no_post();
+    page.click(&choice("create_entry"));
+    assert_created(&page.one_post(), "K1ABC", 7);
+}
+
+// Proves: TC-037-004-P
+// Factor: input=wantedChoiceUnderAuto, autoOn=true, wantedStanding=exactListed
+#[test]
+fn while_auto_is_on_the_other_button_offers_not_wanted_alone_and_it_gives_one_delete_entry() {
+    let mut page = with_wanted_under_auto(&["K1*", "K1ABC"], 7);
+    page.right_click(&row(1));
+    assert_eq!(offered(&mut page), ["Not wanted K1ABC"]);
+    page.assert_no_post();
+    page.click(&choice("delete_entry"));
+    assert_deleted(&page.one_post(), "K1ABC", 7);
+}
+
+// Proves: TC-037-004-P
+// Factor: input=longPress, autoOn=true
+#[test]
+fn while_auto_is_on_a_long_press_offers_wanted_alone_and_it_gives_one_create_entry() {
+    let mut page = with_wanted_under_auto(&["W1AW"], 7);
+    page.long_press(&row(1));
+    assert_eq!(offered(&mut page), ["Wanted K1ABC"]);
+    page.assert_no_post();
+    page.click(&choice("create_entry"));
+    assert_created(&page.one_post(), "K1ABC", 7);
+}
+
+/// The values that come put the callsign on the wanted list, change the station's message and take
+/// the row away; then Auto goes off and on again.
+// Proves: TC-037-004-E
+// Factor: input=wantedChoiceUnderAuto, autoOn=true
+#[test]
+fn a_choice_opened_while_auto_is_on_stays_as_it_was_when_values_come_and_auto_goes_off_and_on() {
+    let mut page = with_wanted_under_auto(&[], 7);
+    page.right_click(&row(1));
+    page.shack(wanted_values(&["K1ABC"], 8));
+    page.station(
+        A,
+        vec![StationValue::MessageToSend(Some(
+            "DL1XYZ HB9BLA -07".into(),
+        ))],
+    );
+    for item in period(T0 + 30_000, vec![ranked(9, "CQ W1AW FN31", T0 + 30_000)]) {
+        page.item(A, item);
+    }
+    page.settle();
+    assert!(!page.exists(&row(1)), "the row has gone");
+    assert_eq!(offered(&mut page), ["Wanted K1ABC"], "values came");
+    for auto_on in [false, true] {
+        page.station(A, vec![StationValue::AutoOn(auto_on)]);
+        page.settle();
+        assert_eq!(offered(&mut page), ["Wanted K1ABC"], "Auto on: {auto_on}");
+    }
+    page.assert_no_post();
+    page.click(&choice("create_entry"));
+    assert_created(&page.one_post(), "K1ABC", 8);
 }
 
 /// The settings' refusal of a request for the wanted list.
@@ -549,13 +625,12 @@ fn a_row_of_a_qso_between_others_gives_the_callsign_that_transmitted() {
 // Proves: TC-037-004-N
 // Factor: autoOn=true
 #[test]
-fn while_auto_is_on_no_act_on_a_row_gives_anything() {
+fn while_auto_is_on_a_click_a_double_click_enter_and_a_double_tap_on_a_row_give_nothing() {
     let mut page = cqs(base_with(StationValue::AutoOn(true)));
     page.click(&row(1));
     page.double_click(&row(2));
-    page.right_click(&row(3));
-    assert!(!page.exists(&a("[data-overlay]")), "neither choice");
     page.eval(&format!("__wsjtRust.one({}).focus()", quoted(&row(1))));
     page.key(Key::Enter, 0);
+    page.double_tap(&row(3));
     page.assert_no_post();
 }
