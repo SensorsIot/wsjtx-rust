@@ -66,6 +66,7 @@ fn order_of_keeps_one_pixel_runs_of_its_colours() {
 /// range, without text; the receive level stands beside it without a mark and nothing says receive
 /// is not ready; the strip lies below; the span fits the width.
 // Proves: TC-010-003-P
+// Factor: base
 #[test]
 fn the_detailed_rows_stand_newest_on_top_with_their_marks() {
     let mut page = open(base_with(free_slots(&[(800, 850), (1500, 1550)])));
