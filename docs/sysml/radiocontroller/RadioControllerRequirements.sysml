@@ -91,9 +91,8 @@ package WsjtRustRadioControllerRequirements {
              A slice attached becomes live (sliceLive) on a FlexRadio when the session's setup is
              done (CL-013-02), one opened later in the session when the setting of its dial has
              ended, and on a radio through CAT when the first poll of the link has
-             ended: every value kept has been read, and each that differs has been set back
-             (CL-044-10). Outside the setup a value the radio does not take, the dial too, does
-             not hold it back; its fault
+             ended, as CL-008-06 says. Outside the setup a value the radio does not take, the
+             dial too, does not hold it back; its fault
              refuses the transmitter (valueNotSetBack, CL-009-09). sliceLive becomes false
              when the radio controller closes the slice, when the slice is lost, when a close does
              not end and, only while the link is there, at the shack's end; while the link is
@@ -1188,8 +1187,9 @@ package WsjtRustRadioControllerRequirements {
              once, while connecting the attempt in work, and then the first reading of whether
              the radio transmits or the release in its place (CL-008-09). On a radio through CAT the
              step waits, whether the check began before the link was there or on it, until the
-             first poll of the link has ended (CL-008-06); during this wait it fails when the link
-             goes missing or any release to the radio made meanwhile (CL-008-09) fails.
+             first poll of the link has ended (CL-008-06); during this wait it fails when the
+             control link goes missing or any release to the radio made meanwhile (CL-008-09)
+             fails.
              The step fails too while the radio cannot be keyed over its link
              (cannotKey, CL-009-09), and while on a radio through CAT the output AudioEndpoint is
              not open after one attempt to open it at once ('CL-009-14') or the input
@@ -1225,13 +1225,14 @@ package WsjtRustRadioControllerRequirements {
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
         @CoderChoice {
-            what = "an input AudioEndpoint that goes missing while step 1 waits for the end of "
-                + "the first poll fails the check at once, not only at that end, but not before "
-                + "the radio is confirmed released on this link";
+            what = "an input AudioEndpoint that is not open and whose opening step 1 does not wait "
+                + "for, missing already when the check begins or going missing later, fails the "
+                + "check without waiting for the end of the first poll, but not before the radio "
+                + "is confirmed released on this link";
         }
         @CoderChoice {
-            what = "a release already in work when the check began that fails while step 1 waits "
-                + "for the end of the first poll fails the check too";
+            what = "a release already in work on this link when the check began that fails while "
+                + "step 1 waits for the end of the first poll fails the check too";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
