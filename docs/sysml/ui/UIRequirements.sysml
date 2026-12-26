@@ -87,7 +87,8 @@ package WsjtRustUIRequirements {
              measure, text, controls, waterfall and an open overlay too, until all the layout
              needs fits, and no smaller than that; there is no smallest size of the text. A size in
              pixels that a rule or a setting names (freeSlotMarks::barHeightPx,
-             displaySettings.signalHeightPx) is the size at full size. At every size an act of the pointer meets what is shown under the pointer.
+             displaySettings.signalHeightPx) is the size at full size. At every size an
+             act of the pointer meets what is shown under the pointer.
              Where the primary pointer is a touch pointer, as on a phone or a tablet, nothing
              becomes smaller. From a window of screenLayout::minWidthPx by
              screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
