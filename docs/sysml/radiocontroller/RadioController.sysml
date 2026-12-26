@@ -579,7 +579,7 @@ package WsjtRustRadioController {
     }
 
     attribute def BandLevel {
-        doc /* The audio drive of one band. */
+        doc /* The audio drive, or the level of a Tune tone, of one band. */
         attribute band : String;
         attribute driveDb : Integer;
     }
