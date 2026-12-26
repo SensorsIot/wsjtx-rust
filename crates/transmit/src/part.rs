@@ -1,7 +1,7 @@
 //! WsjtRustTransmit::Transmit: the part, its CodeSeams filled, its values and the items it takes.
 
 use wsjt_rust_qso::{Message, PeriodParity, SetTxOffset, TransmissionStarted};
-use wsjt_rust_receive::{HashedCallsignTable, PackedMessage, PackedText, PassedTimeMs};
+use wsjt_rust_receive::{pack_text, HashedCallsignTable, PackedMessage, PackedText, PassedTimeMs};
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_shacktime::ShackTimeCondition;
 
@@ -15,7 +15,6 @@ use crate::port::{
 use crate::seams::{
     PassedTimeSeam, QsoSeam, ReceiveSeam, RxFrequencySeam, ShackTimeSeam, TransmitterTwinSeam,
 };
-use crate::text::{normalized, packed};
 
 #[cfg(test)]
 mod tests;
@@ -538,9 +537,10 @@ impl Transmit {
 
     /// Packs a message to send and lets receive's table learn from it.
     fn pack(&mut self, message_to_send: String) -> Option<PackedFor> {
-        let text = normalized(&message_to_send);
-        let packed = packed(&text, &self.hashed_callsign_table)?;
-        self.seams.receive.packed_text(PackedText { text });
+        let packed = pack_text(&message_to_send, &self.hashed_callsign_table)?;
+        self.seams.receive.packed_text(PackedText {
+            text: message_to_send.clone(),
+        });
         Some(PackedFor {
             message_to_send,
             packed,

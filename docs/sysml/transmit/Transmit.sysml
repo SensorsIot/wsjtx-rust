@@ -3,7 +3,6 @@ package WsjtRustTransmit {
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
     private import ScalarValues::Real;
-    private import ScalarValues::String;
     private import SequenceFunctions::isEmpty;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
@@ -17,8 +16,7 @@ package WsjtRustTransmit {
         @ImplementedIn {
             module = "crates/transmit/src/lib.rs; crates/transmit/src/limits.rs; "
                 + "crates/transmit/src/part.rs; crates/transmit/src/period.rs; "
-                + "crates/transmit/src/port.rs; crates/transmit/src/seams.rs; "
-                + "crates/transmit/src/text.rs";
+                + "crates/transmit/src/port.rs; crates/transmit/src/seams.rs";
         }
         port messageToSendPort : ~MessageToSendPort;
         port hashedCallsignsPort : ~HashedCallsignsPort;
@@ -94,8 +92,6 @@ package WsjtRustTransmit {
         attribute txOffsetRange : TxOffsetRange;
         attribute releaseLimits : ReleaseLimits;
         attribute tuneTone : TuneTone;
-        attribute messageTextLimits : MessageTextLimits;
-        attribute freeTextLimits : FreeTextLimits;
         attribute encodeReference : EncodeReference;
         attribute waveformMatch : WaveformMatch;
 
@@ -332,18 +328,6 @@ package WsjtRustTransmit {
                     + "always switches off by itself after limitSeconds ('CL-111-06').";
             }
         }
-    }
-
-    attribute def MessageTextLimits {
-        doc /* The length a normalized text to pack may have. */
-        attribute maxCharacters : Integer = 37;
-    }
-
-    attribute def FreeTextLimits {
-        doc /* What a text of the family freeText may hold: its alphabet and its length. */
-        @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.2, 1.8.4"; }
-        attribute alphabet : String = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-./?";
-        attribute maxCharacters : Integer = 13;
     }
 
     attribute def EncodeReference {
