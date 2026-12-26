@@ -212,7 +212,8 @@ package WsjtRustUI {
     }
 
     attribute def ScreenLayout {
-        doc /* The window sizes of 'CL-010-16', in CSS pixels. */
+        doc /* The window sizes of 'CL-010-16', in CSS pixels. They count only where the primary
+               pointer is a touch pointer. */
         attribute minWidthPx : Integer = 1366;
         attribute minHeightPx : Integer = 800;
         attribute phoneWidthPx : Integer = 360;
