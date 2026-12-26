@@ -58,13 +58,6 @@ impl ChoiceAnswer {
     }
 }
 
-/// What the QSO is doing when a start comes.
-enum QsoNow {
-    NotActive,
-    CallingCq,
-    WithStation,
-}
-
 impl ManualSelector {
     /// WsjtRustManualSelector::ManualSelector, holding no start.
     pub fn new(seams: ManualSelectorSeams) -> Self {
@@ -135,16 +128,12 @@ impl ManualSelector {
 
     /// Gives a start on or holds it; gives the refusal of one that begins nothing.
     fn take(&mut self, start: Start) -> Option<StartRefused> {
-        match (self.qso_now(), &start) {
-            (QsoNow::WithStation, _) => self.hold(start),
-            (QsoNow::CallingCq, Start::Cq(_)) => None,
-            (QsoNow::CallingCq, Start::Call(_)) | (QsoNow::NotActive, _) => {
-                // The operator's latest choice replaces a start still held for a QSOEnded on its
-                // way.
-                self.held = None;
-                self.give(start)
-            }
+        if self.is_with_station() {
+            return self.hold(start);
         }
+        // The operator's latest choice replaces a start still held for a QSOEnded on its way.
+        self.held = None;
+        self.give(start)
     }
 
     fn hold(&mut self, start: Start) -> Option<StartRefused> {
@@ -174,13 +163,8 @@ impl ManualSelector {
         }
     }
 
-    fn qso_now(&self) -> QsoNow {
-        if !self.seams.qso.qso_active() {
-            QsoNow::NotActive
-        } else if self.seams.qso.other_callsign().is_none() {
-            QsoNow::CallingCq
-        } else {
-            QsoNow::WithStation
-        }
+    /// Whether a QSO with an other station is in progress; one that calls CQ has none.
+    fn is_with_station(&self) -> bool {
+        self.seams.qso.qso_active() && self.seams.qso.other_callsign().is_some()
     }
 }

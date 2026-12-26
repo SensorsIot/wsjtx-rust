@@ -9,8 +9,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-16'> 'The operating screen' {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST show the values its owners give and turn each act of the operator into
-             one request to the owner of what the act changes; a StationUI shows its station on
-             one screen of its four parts, the ShackUI the shack as CL-010-30 says.
+             one request to the owner of what the act changes, given as CL-073-01 says; a
+             StationUI shows its station on one screen of its four parts, the ShackUI the shack
+             as CL-010-30 says.
              In a StationUI the waterfall stands across the width at the top; below it Band
              Activity, and Rx Frequency to its right; the controls below the two lists.
              Each part shows the latest value each owner gives it. A value not given yet shows as
@@ -44,8 +45,10 @@ package WsjtRustUIRequirements {
              the rule on that value says (CL-050-05, CL-111-04, CL-037-02, CL-227-02), the band's
              as said below; every other, and one that comes with the act that closes its place,
              after that or while another tab is open, shows in the result line until the next
-             request. A request taken shows nothing more there. Each UI on a page has its own
-             result line, and only a request given in that UI counts for it.
+             request. In each of these places the outcome of a change shows as CL-073-01 says where
+             a change has waited or was changed again. A request taken shows nothing more there.
+             Each UI on a page has its own result line, and only a request given in that UI counts
+             for it.
              From the answer to a ChooseBand that the operator link takes until the next request of
              the same StationUI, or until the BrowserPage is connected again ('CL-003-04'), that
              StationUI's result line shows bandRefusal (bandChoicePort) in words as the slice twin
@@ -88,8 +91,8 @@ package WsjtRustUIRequirements {
              none is, the station's band alone, which is then none of the entries, so that every
              entry can be chosen. Until the slice twin gives the new choice, and after a refusal,
              it shows the one before.
-             A band or OperatingMode chosen gives its request at once and asks nothing; a refusal
-             ('CL-119-09') shows in the result line.
+             A band or OperatingMode chosen gives its request as CL-073-01 says and asks nothing; a
+             refusal ('CL-119-09') shows in the result line.
              Erase among the buttons empties Rx Frequency; a double-click on it empties Band
              Activity too; each in its own BrowserPage alone and until that is connected again
              ('CL-003-04'). Each list then shows what comes after: Rx Frequency its next rows,
@@ -757,7 +760,9 @@ package WsjtRustUIRequirements {
              selected gives the settings first a SelectContest without an id and, once that is
              taken, the station a SetOperatingStrategy; where it is refused or fails, the station
              gets none. Without a contest a strategy chosen gives the station a
-             SetOperatingStrategy alone.
+             SetOperatingStrategy alone. The selector counts as one value (CL-073-01): a choice in
+             it waits for the answer to the earlier choice, to both requests where that gives two,
+             and is then given by what is selected at that time.
              'Ignored' above Band Activity opens the ignore list over the screen: its entries, a
              callsign or a pattern each, as ranking gives them, in their order; an entry added
              gives an IgnoreCommand with ignore true, one removed with ignore false, Clear a
@@ -1267,8 +1272,8 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST offer the station's special activity with its QSO exchange.
              The choice offers None, NA VHF, EU VHF, WW Digi, ARRL Digi, Field Day, RTTY Roundup
              and Hound, with the QSO exchange beside it for Field Day and RTTY Roundup; a choice
-             gives the station a SetSpecialActivity. It shows specialActivity and qsoExchange as
-             the station gives them.
+             gives the station a SetSpecialActivity, which carries both together (CL-073-01). It
+             shows specialActivity and qsoExchange as the station gives them.
              While a contest is selected (settingsPort::selectedContest) the choice of the activity
              is disabled, titled 'The contest's activity is in force', and shows activityInForce.
              Under fieldDay and rtty the QSO exchange stays beside it and changeable: a change
@@ -1333,6 +1338,14 @@ package WsjtRustUIRequirements {
              disabled and shows the one in use, and the typed text goes and does not count as a
              typed change not given. The other is the question for new settings, which drops every
              typed change (CL-010-40).
+             A change of the ShackUI that still waits (CL-073-01) when shackClosing turns true is
+             not given, neither during the closing nor by itself after the new start, whatever
+             becomes of the earlier change. A text typed in the field of a setting, but for an
+             audio drive or an output power, goes back into its field as a typed change not yet
+             given. Every other one is dropped and counts as refused, with the reason that the
+             server stops (CL-010-31), which stays as any refusal's does (CL-010-16), also over the
+             new socket and the new start. In both cases a tab asked for before does not open; the
+             next click opens it.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1342,13 +1355,15 @@ package WsjtRustUIRequirements {
              not pressed on it, when the operator leaves the field; in the editor of CL-097-12
              neither gives anything, and the field keeps its text. Another tab asked for, by a click
              or by the ShackUI itself (CL-010-31, CL-010-40), leaves the field too; the last one
-             asked for opens once every change of a value or a member still waiting for its answer
-             has been answered without a refusal or a failure, an audio drive or an output power
-             also where the transmitter twin did not take it ('CL-044-12'); an Update, the Reset of
-             the working frequencies, a Refresh and a file chosen hold back no tab. After a refusal,
-             the field's own among them, or a failure, or without an answer (CL-073-01), the tab
-             shown stays; a setting's field left, not one of that editor, shows its owner's value
-             again, so the next click opens the other tab.
+             asked for opens once every change of a value or a member not answered yet, one that
+             still waits to be given (CL-073-01) too, has been answered without a refusal or a
+             failure, an audio drive or an output power also where the transmitter twin did not
+             take it ('CL-044-12'). A refusal, a failure or a missing answer that does not show, as
+             CL-073-01 says, holds back no tab, nor does an Update, the Reset of the working
+             frequencies, a Refresh or a file chosen. After every other refusal, the field's own
+             among them, failure or missing answer the tab shown stays; a setting's field left,
+             not one of that editor, shows its owner's value again, so the next click opens the
+             other tab.
              A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
              or one the tab does not show (revisionConflict, storageUnavailable), at the field or
              the list its change was made in; a change refused while something that uses its value
@@ -1361,9 +1376,10 @@ package WsjtRustUIRequirements {
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
              no number, or empty, says 'Frequency must be a number in MHz'.
-             While a typed change has not been given, a close or a reload of the window brings
-             the browser's own question whether to leave the page, but not from shackClosing true
-             until the ShackUI is given it as false; none comes otherwise.
+             While a typed change has not been given, or a change, typed or chosen, waits to be
+             given (CL-073-01), a close or a reload of the window brings the browser's own
+             question whether to leave the page, but not from shackClosing true until the ShackUI
+             is given it as false; none comes otherwise.
              The audio drives, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; an audio drive or an output power changed gives it
              SetAudioDrive or SetTxPower. The field of a band's output power offers 1 to 100. While
@@ -1417,6 +1433,12 @@ package WsjtRustUIRequirements {
                 + "browser's window losing the focus finishes nothing; a text with a button of its "
                 + "own (Add beside it, Save in the operating strategies' editor) is given by that "
                 + "button, as at any other time";
+        }
+        @CoderChoice {
+            what = "a text that waits when shackClosing turns true and whose field went when the "
+                + "operator closed Settings meanwhile is dropped like every other change, and its "
+                + "reason shows in the result line ('CL-010-16'); Settings opened again shows the "
+                + "owner's value";
         }
         @LeftOpen {
             what = "the name of each tab, as long as it says what the tab holds";
@@ -1557,6 +1579,14 @@ package WsjtRustUIRequirements {
                        grid locator; another field can be changed, and its change is given; its run:
                        section shack. */
             }
+            enum waitingOverNewStart {
+                doc /* The callsign is given, and before its answer it is corrected and finished,
+                       and a switch of the tab is changed twice, so that both second changes wait;
+                       shackClosing turns true: neither is given, the corrected callsign stands in
+                       its field, the switch shows the settings' value, and the reason shows. After
+                       the new start nothing is given by itself, and the callsign, finished by the
+                       operator, gives exactly one SaveShack; its run: section shack. */
+            }
             enum notAFrequency { doc /* its run: section radio */ }
             enum notANumber {
                 doc /* A text that is no number, and an empty one where the value cannot be absent:
@@ -1661,9 +1691,10 @@ package WsjtRustUIRequirements {
              Settings in the controls opens the drawer over the StationUI; the waterfall keeps
              running; its close control or a click outside closes it.
              A change of the Tx power or the propagation mode gives the station a SetLogFields
-             (strategySelectionPort); Set level gives transmit a FindLevel (tunePort), whose
-             refusal shows as transmit gives it. The Retain switches, the display settings and
-             the operating strategies are the shack's settings (CL-227-01). */
+             (strategySelectionPort), which carries both together (CL-073-01). Set level gives
+             transmit a FindLevel (tunePort), whose refusal shows as transmit gives it. The Retain
+             switches, the display settings and the operating strategies are the shack's settings
+             (CL-227-01). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -2059,12 +2090,52 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-073-01'> 'A request given once' {
         subject ui : WsjtRustUI::UI;
-        doc /* Each UI MUST give each request of the operator once, take its owner's answer as its
-             outcome, and never give a request again by itself, but for the upload of a log file.
+        doc /* Each UI MUST give each request of the operator once, the changes of one value that
+             wait together as one, take its owner's answer as its outcome, and never give a
+             request again by itself, but for the upload of a log file.
              A value the request changes shows as changed only once its owner gives it; a refusal
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
              answer from the server' where a refusal in its answer would show; whether it was taken
              shows in the values its owner gives.
+             When the operator types a value in a field, an offset too (CL-050-01), or chooses one,
+             the switch of a setting such as Call 1st or a Retain included, while an earlier change
+             of the same value from that UI waits for its answer, the UI gives the later one once
+             the earlier has been answered or its link has failed, so that the later one holds.
+             A change of the ShackUI that waits when the shack closes is not given (CL-227-01). Of
+             several changes of one field that come while the earlier waits, the UI gives only the
+             last. An earlier one that was answered never makes the owner refuse the later one, as
+             by the revision ('CL-005-07'); after one left without an answer the later one goes
+             with the values and the revision the owner has given by then, and can be refused with
+             revisionConflict where the owner has taken the earlier one unseen. When the later one
+             is refused its reason shows, and the value stays as its owner gives it.
+             Neither the answer to the earlier change nor a value given meanwhile takes away a
+             text typed since.
+             Where one request carries several fields together, as a SetLogFields, a
+             SetSpecialActivity and a SaveShack of cabrilloHeader, udpTargets,
+             lotwStationLocations or stationUIPlaces do, they wait as one value, and each act that
+             changes one of them waits like a typed change, also a button's, as an external log
+             added or deleted, or a LoTWStationLocation added, changed or deleted. The request
+             carries every act that waits: for each field the operator's last change where that
+             change waits, or is taken and not given back by the owner yet, else the value as the
+             owner gives it, and of a list each entry so added and none so deleted. A change
+             refused, failed or left without an answer is not carried on.
+             No other press of a button, no step by a button, the wheel or a key and no click in
+             the waterfall or on the bar of a free slot waits for an earlier change, a halt least
+             of all. When such an act sets the same value, as a step, Free, Tx=Rx, Rx=Tx or such a
+             click sets an offset, the change of that value that still waits is dropped, so that
+             the last act holds.
+             A change that waits is not given yet: it holds the load of a new build ('CL-051-02'),
+             and one made in Settings or in a station's Settings is dropped with what was typed
+             there when the question for new settings shows (CL-010-40). That question is the
+             exception: while the answer to one of its two requests is awaited, a press there
+             gives nothing, as CL-010-40 says, and nothing waits.
+             A change given after it has waited is no next request for any place that shows a
+             refusal (CL-010-16), a field, a list or the result line: the reason of a refused
+             change of another field stays. Where a further change of the field has been given
+             since, waits or was dropped at the closing (CL-227-01), neither a refusal nor a
+             failure nor a missing answer of the earlier one shows, but the outcome of the further
+             one. A text typed and not finished, also one gone back into its field at the closing,
+             is no such change and hides nothing.
              When the answer to a reservation or a part of an upload ('CL-003-13') is lost, the
              BrowserPage reserves the upload again by itself, with the same id and size, and goes
              on at the bytes taken, so that a single lost answer shows nothing and the import has
@@ -2082,8 +2153,38 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         @CaseLevel { level = 3; }
         enum def Outcome { enum taken; enum refused; enum noAnswer; }
+        enum def SecondChange {
+            doc /* What the operator changes while his first change, of the Tx power, waits for its
+                   answer. */
+            enum 'none';
+            enum sameValueAgain {
+                doc /* The Tx power again: its SetLogFields is given once the first is answered, and
+                       the second value holds. */
+            }
+            enum otherLogField {
+                doc /* The propagation mode: the SetLogFields given once the first is answered
+                       carries both changes. */
+            }
+            enum firstRefused {
+                doc /* The propagation mode, and the station refuses the first change: the
+                       SetLogFields given after the refusal carries the Tx power as the station
+                       gives it, and the reason of the refusal stays shown. */
+            }
+            enum firstRefusedOvertaken {
+                doc /* The Tx power again, and the station refuses the first change: no reason
+                       shows, and the second value holds. */
+            }
+        }
         in outcome : Outcome default Outcome::taken { ref :> ui.controls.settingsPort; }
-        objective { verify 'CL-073-01'; }
+        in secondChange : SecondChange default SecondChange::'none' {
+            ref :> ui.controls.strategySelectionPort.setLogFields;
+            ref :> ui.controls.strategySelectionPort.strategySelectionRefused;
+            ref :> ui.controls.strategySelectionPort.txPower;
+            ref :> ui.controls.strategySelectionPort.propagationMode; }
+        objective {
+            verify 'CL-073-01';
+            verify 'CL-227-02' { subject :>> controls = ui.controls; }
+        }
     }
 
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
@@ -2361,10 +2462,11 @@ package WsjtRustUIRequirements {
              Free again later or set Tx by hand.'; a move taken shows only in the Tx offset as
              transmit gives it ('CL-073-01').
              An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
-             wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each change gives one
-             request; the fields show the offsets only as their owners give them. A typed offset
-             that is not a whole number of Hz is not given; the result line says 'Frequency must
-             be a whole number of Hz'.
+             wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each step gives one
+             request, and a typed offset is given, or dropped at a later act, as CL-073-01 says;
+             the fields show the offsets only as their owners give them. A typed offset that is
+             not a whole number of Hz is not given; the result line says 'Frequency must be a
+             whole number of Hz'.
              While Auto is on (autoOn) the waterfall, the bars of the free slots and the strip give
              nothing ('CL-010-16').
              The waterfall's width carries 0 Hz at its left edge and 3000 Hz at its right; the
@@ -2400,6 +2502,11 @@ package WsjtRustUIRequirements {
             enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
             enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
             enum freeWithNoneFree { doc /* Free, which the QSO answers by NoFreeSlot. */ }
+            enum steppedWhileTypedWaits {
+                doc /* A second Tx offset is typed while the first waits for its answer, and then
+                       the Tx offset is stepped: the step gives its request at once, and the
+                       second typed offset is never given. */
+            }
             enum slotClicked {
                 doc /* A click on a bar at its left end, and one at its right end; its runs: autoOn
                        false, and autoOn true. */

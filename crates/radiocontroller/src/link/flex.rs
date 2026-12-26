@@ -243,8 +243,10 @@ impl Link {
             return false;
         }
         self.with(|core| {
+            // The settings may have changed while the last slice was lost.
+            let live = !core.closing();
             for letter in core.attached() {
-                core.slice(letter).live = true;
+                core.slice(letter).live = live;
             }
         });
         true

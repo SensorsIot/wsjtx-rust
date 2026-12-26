@@ -1,12 +1,11 @@
 // WsjtRustUI::ShackUI on the page: the bar, the tabs and the shack's overlays.
 
-import { buildAsking, buildProblems, buildRefusals, haltButton, NO_ANSWER, openQuestion, withLinkEntries } from "./asking.mjs";
+import { buildAsking, buildKnown, buildProblems, buildRefusals, haltButton, isSame, NO_ANSWER, openQuestion, withLinkEntries } from "./asking.mjs";
 import {
   answerTo,
   ask,
   button,
   countPresses,
-  hasTyped,
   hasTypedText,
   hear,
   keepField,
@@ -63,6 +62,9 @@ const ENTRY_SECTIONS = Object.freeze({
 /** Why a control whose value is not known takes no change ('CL-227-01'). */
 const VALUE_NOT_KNOWN = "Its value is not known yet";
 
+/** Why Settings takes no change while the server stops, nor one that waits is given ('CL-227-01'). */
+const STOPPING = "The server is stopping";
+
 /** The line above Settings while the shack has no radio ('CL-010-32'). */
 const CHOOSE_RADIO = "Choose the radio";
 
@@ -70,6 +72,13 @@ const CHOOSE_RADIO = "Choose the radio";
  * usable ('CL-227-01'). */
 const HELD_OVERLAYS = "[data-overlay=settings], [data-overlay=leave_edited], [data-overlay=factory_reset]";
 const NEVER_HELD = "[data-act=emergency_halt_request], [data-control=section], [data-control=close], [data-control=cancel]";
+
+/** The revision a request on a collection of the settings is made from; every other request is made
+ * from `revision` ('CL-005-07'). */
+const COLLECTION_REVISIONS = Object.freeze({ wanted_list: "wanted_list_revision", operating_strategies: "strategies_revision" });
+
+/** The values of Settings' tab files that one request gives whole ('CL-073-01'). */
+const WHOLE_VALUES = Object.freeze(["cabrillo_header", "udp_targets", "lotw_station_locations"]);
 
 /** The entries of a log import that are laid out together, and about how high one of them is. */
 const FAULTS_IN_A_BLOCK = 500;
@@ -136,6 +145,68 @@ const AUTO_KEYS = Object.freeze([
   { key: "cq_calls", label: "CQ calls without an answer", kind: "number" },
 ]);
 
+/** Follows the entries of a list of the settings through its changes: a row goes on with its entry, so
+ * that a text typed in it and a change of it that waits are neither lost nor given to another entry.
+ * @param {() => object[]|undefined} listNow the list as the settings give it
+ * @param {(before: object, entry: object) => boolean} isAlike whether an entry is that of a row by
+ *   what names it, though changed
+ * @param {(before: object, entry: object) => boolean} isAlikeInPlace whether it is where it stands at
+ *   the place of the row; asked only where the list has kept its length
+ * @returns {{rows(): object[], newRow(): object, given(row: object, entry: object): void}}
+ *   rows gives the rows in the order of the settings, each { key, at, entry, taken }, `taken` for its
+ *   user and null once the settings give the entry changed; newRow one for an entry
+ *   to be added, without it; given notes what an entry has been given as, by which its row is known when the
+ *   settings give it so */
+function followEntries(listNow, isAlike, isAlikeInPlace) {
+  let rows = [];
+  let listShown = null;
+  let built = 0;
+  const added = new Set();
+  const newRow = () => {
+    built += 1;
+    return { key: String(built), at: 0, entry: null, sent: [], taken: null };
+  };
+  const place = (list) => {
+    const left = new Set([...rows, ...added]);
+    const isInPlace = (row, entry, at) => rows.length === list.length && rows[at] === row && isAlikeInPlace(row.entry, entry);
+    const found = list.map(() => undefined);
+    for (const isRowOf of [
+      (row, entry, at) => rows[at] === row && isSame(row.entry, entry),
+      (row, entry) => row.sent.some((one) => isSame(one, entry)),
+      (row, entry) => !added.has(row) && isSame(row.entry, entry),
+      (row, entry) => !added.has(row) && isAlike(row.entry, entry),
+      (row, entry, at) => !added.has(row) && isInPlace(row, entry, at),
+    ]) {
+      list.forEach((entry, at) => {
+        found[at] ??= [...left].find((row) => isRowOf(row, entry, at));
+        left.delete(found[at]);
+      });
+    }
+    return list.map((entry, at) => {
+      const row = found[at] ?? newRow();
+      added.delete(row);
+      // What was given before it does not come again.
+      row.sent.splice(0, row.sent.findIndex((one) => isSame(one, entry)) + 1);
+      return Object.assign(row, { at, entry, taken: isSame(row.entry, entry) ? row.taken : null });
+    });
+  };
+  return {
+    rows() {
+      const list = listNow();
+      if (list !== undefined && list !== listShown) {
+        rows = place(list);
+        listShown = list;
+      }
+      return rows;
+    },
+    newRow,
+    given(row, entry) {
+      if (!rows.includes(row)) added.add(row);
+      if (!isSame(row.entry, entry) || added.has(row)) row.sent.push(entry);
+    },
+  };
+}
+
 /** Builds the ShackUI.
  * @param {HTMLElement} place
  * @param {(name: string, features: object) => Promise<object>} act
@@ -147,8 +218,6 @@ export function buildShackUI(place, act, now) {
   const document = place.ownerDocument;
   const view = document.defaultView;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
-  const asking = buildAsking(document, act);
-  const give = asking.give;
 
   const ui = el("div", { class: "shack", "data-ui": "shack" });
   place.append(ui);
@@ -156,7 +225,129 @@ export function buildShackUI(place, act, now) {
   let shown = null;
   const link = { isStale: false, isUpdated: false };
   const value = (name) => shown?.values.get(name);
+  /** The values of the settings of which the requests are made. */
+  const known = buildKnown(() => shown);
   const presses = countPresses(document);
+
+  /** Whether the server stops, also while a socket lost since has no successor. */
+  const isStopping = () => value("shack_closing") === true;
+
+  /** The revisions by this page's own changes taken on this socket, which the settings may give only
+   * after their answer. */
+  const counted = new Map();
+  const actCounted = async (name, features) => {
+    const answer = await act(name, features);
+    const from = features.expected_revision;
+    if (answer.taken && Number.isInteger(from)) {
+      const name = COLLECTION_REVISIONS[features.collection] ?? "revision";
+      counted.set(name, from + 1);
+      if (name === "revision") {
+        for (const whole of wholes.values()) if (whole.revision.expected_revision === from) whole.revision = { expected_revision: from + 1 };
+      }
+    }
+    return answer;
+  };
+  const revisionOf = (name) =>
+    Number.isInteger(value(name)) ? { expected_revision: Math.max(value(name), counted.get(name) ?? 0) } : {};
+
+  /** Whether the settings have taken a change of this page and what they give is still from before it. */
+  const isBehind = () => Number.isInteger(value("revision")) && (counted.get("revision") ?? 0) > value("revision");
+
+  const asking = buildAsking(document, actCounted, () => (isStopping() ? STOPPING : null));
+  const give = asking.give;
+  ui.wsjtRustIsWaiting = asking.isWaiting;
+  ui.wsjtRustDrop = asking.drop;
+
+  // --- The values of Settings given whole, and its lists --------------------------------------------
+  // They live as long as the ShackUI: a change that waits outlives the Settings it was made in.
+  /** Each of WHOLE_VALUES as last known, with the revision it is of. The settings give no change of it
+   * while its tab is closed, and nothing of it on a new socket until the tab is opened: a change made
+   * elsewhere meanwhile then has them refuse the request instead of being overwritten. */
+  const wholes = new Map();
+  const noteWholes = () => {
+    if (drawer?.sectionShown() !== "files") return;
+    for (const name of WHOLE_VALUES) {
+      if (value(name) === undefined || shown.stale.has(name) || (isBehind() && wholes.has(name))) continue;
+      wholes.set(name, { value: known.value(name), revision: revisionOf("revision") });
+    }
+  };
+  const wholeOf = (name) => (value(name) === undefined || isBehind() ? wholes.get(name)?.value : known.value(name));
+  const giveWhole = async (request, name, given) => {
+    const whole = wholes.get(name);
+    const answer = await request("save_shack", { ...whole.revision, changes: [{ [name]: given }] });
+    if (answer.taken) {
+      known.took(name, given);
+      wholes.get(name).value = given;
+    }
+    return answer;
+  };
+
+  /** A list of WHOLE_VALUES, whose changes are given together ('CL-073-01'): `rows` of followEntries,
+   * and what adds, removes or changes one of them, each as a Change of the list for buildAsking. */
+  const buildList = (name, isAlike, isAlikeInPlace) => {
+    const followed = followEntries(() => value(name), isAlike, isAlikeInPlace);
+    /** The list taken last, with its rows; only while the settings have not given it back. */
+    let taken = null;
+    const entriesKnown = () => {
+      const rows = followed.rows();
+      return taken !== null && wholeOf(name) === taken.list ? taken.entries : rows.map((row) => ({ row, entry: row.entry }));
+    };
+    /** The path a refusal names, by the place its entry has in the rows shown. */
+    const placeOf = (field, entries) => {
+      const [, at, member] = field?.match(/\[(\d+)\](.*)$/) ?? [];
+      if (at === undefined) return field;
+      const row = entries[Number(at) - 1]?.row;
+      return followed.rows().includes(row) ? `${name}[${row.at + 1}]${member}` : undefined;
+    };
+    const giveList = async (changes, request) => {
+      const before = entriesKnown();
+      const entries = changes.reduce((all, one) => one.changed(all), before);
+      if (entries === before) return null;
+      for (const { row, entry } of entries) followed.given(row, entry);
+      const list = entries.map(({ entry }) => entry);
+      const answer = await giveWhole(request, name, list);
+      if (answer.taken) taken = { list, entries };
+      return { ...answer, field: placeOf(answer.field, entries) };
+    };
+    let deletedOrAdded = 0;
+    const act = (changed) => {
+      deletedOrAdded += 1;
+      return { field: `${name}/${deletedOrAdded}`, changed, give: giveList };
+    };
+    const has = (entries, row) => entries.some((one) => one.row === row);
+    return {
+      name,
+      rows: followed.rows,
+      path: (row, member) => `${name}[${row.at + 1}].${member}`,
+      added: (entry) => act((entries) => [...entries, { row: followed.newRow(), entry }]),
+      removed: (row) => act((entries) => (has(entries, row) ? entries.filter((one) => one.row !== row) : entries)),
+      /** The change of an entry; that of one deleted meanwhile changes nothing.
+       * @param {object} row
+       * @param {string} field what of the entry it changes
+       * @param {(entry: object) => object} changedEntry */
+      changed: (row, field, changedEntry) => ({
+        field: `${row.key}.${field}`,
+        changed: (entries) =>
+          has(entries, row) ? entries.map((one) => (one.row === row ? { row, entry: changedEntry(one.entry) } : one)) : entries,
+        give: giveList,
+      }),
+    };
+  };
+  const udpTargets = buildList(
+    "udp_targets",
+    () => false,
+    (before, entry) => before.address === entry.address || before.port === entry.port,
+  );
+  const stationLocations = buildList(
+    "lotw_station_locations",
+    (before, entry) => before.callsign === entry.callsign,
+    (before, entry) => before.name === entry.name,
+  );
+  const frequencies = followEntries(
+    () => value("working_frequencies"),
+    () => false,
+    (before, entry) => before.operating_mode === entry.operating_mode && before.band === entry.band,
+  );
 
   // --- The bar ----------------------------------------------------------------------------------
   const sliceCount = el("select", { "aria-label": "Slices", "data-act": "save_shack", "data-choice": "slice_count", "data-setting": "slice_count" });
@@ -164,7 +355,9 @@ export function buildShackUI(place, act, now) {
   sliceCount.addEventListener("change", () => {
     const count = Number(sliceCount.value);
     showBar();
-    if (Number.isInteger(count)) save("slice_count", count, true);
+    if (!Number.isInteger(count)) return;
+    const saveCount = (_, request) => request("save_shack", { ...revisionOf("revision"), changes: [{ slice_count: count }] });
+    asking.change("slice_count", { give: saveCount });
   });
   const sliceLabel = el("label", { class: "field" }, "Slices ", sliceCount);
   const time = el("span", { class: "time mono", "data-value": "current_time_ms" });
@@ -280,24 +473,33 @@ export function buildShackUI(place, act, now) {
     chosen = letter;
     isChosen = true;
     showTabs();
-    if (isOperator && isOther) save("station_ui_shown", letter, false);
+    if (isOperator && isOther) give("save_shack", { changes: [{ station_ui_shown: letter }] });
     if (isOther) ask(ui, "tab_chosen");
   }
 
-  function savePlaces(letter, change) {
-    const places = [...(value("station_ui_places") ?? [])].map((one) => ({ ...one }));
-    let mine = places.find((one) => one.station_letter === letter);
-    if (!mine) {
-      mine = { station_letter: letter, detached: false };
-      places.push(mine);
-    }
-    Object.assign(mine, change);
-    if (mine.window_place === null) delete mine.window_place;
-    return save("station_ui_places", places, false);
+  /** Gives the places of the StationUIs with one member of that of a station changed. */
+  function savePlace(letter, member, given) {
+    const name = "station_ui_places";
+    return asking.change(name, {
+      field: `${letter}.${member}`,
+      place: { station_letter: letter, [member]: given },
+      async give(changes, request) {
+        const places = new Map((known.value(name) ?? []).map((one) => [one.station_letter, one]));
+        for (const { place: changed } of changes) {
+          const before = places.get(changed.station_letter) ?? { detached: false };
+          places.set(changed.station_letter, { ...before, ...changed });
+        }
+        // An absent place is none at all on the link.
+        const given = [...places.values()].map(({ window_place: at, ...one }) => (at ? { ...one, window_place: at } : one));
+        const answer = await request("save_shack", { changes: [{ [name]: given }] });
+        if (answer.taken) known.took(name, given);
+        return answer;
+      },
+    });
   }
 
   async function detachStation(letter) {
-    const answer = await savePlaces(letter, { detached: true });
+    const answer = await savePlace(letter, "detached", true);
     if (answer.taken) ask(ui, "open_window", { letter, place: placeOf(letter)?.window_place ?? null });
   }
 
@@ -306,8 +508,8 @@ export function buildShackUI(place, act, now) {
     else windows.delete(letter);
     showTabs();
   });
-  hear(place, "window_back", ({ letter }) => savePlaces(letter, { detached: false }));
-  hear(place, "window_moved", ({ letter, place: windowPlace }) => savePlaces(letter, { window_place: windowPlace }));
+  hear(place, "window_back", ({ letter }) => savePlace(letter, "detached", false));
+  hear(place, "window_moved", ({ letter, place: windowPlace }) => savePlace(letter, "window_place", windowPlace));
   hear(place, "updated", ({ isUpdated }) => {
     link.isUpdated = isUpdated;
     showProblems();
@@ -635,15 +837,6 @@ export function buildShackUI(place, act, now) {
     wasNoRadio = noRadio;
   }
 
-  // --- Requests to the settings -----------------------------------------------------------------
-  const revisionOf = (name) => (Number.isInteger(value(name)) ? { expected_revision: value(name) } : {});
-
-  /** Gives a SaveShack of one value; a view change has no revision ('CL-005-07'). */
-  function save(path, given, isOperators) {
-    const features = { ...(isOperators ? revisionOf("revision") : {}), changes: [{ [path]: given }] };
-    return give("save_shack", features);
-  }
-
   // --- The import of a log ----------------------------------------------------------------------
   // They stand in Settings' tab files and outlive it: the result stays until the next import ('CL-227-01').
   const importFile = el("input", { type: "file", accept: ".adi,.adif,.txt", "data-control": "import_log", "aria-label": "Import a log" });
@@ -664,6 +857,12 @@ export function buildShackUI(place, act, now) {
     importLogs.hidden = counts.length === 0;
   };
   let isImporting = false;
+  /** Why the outcome of the last import holds the load of a new build ('CL-051-02'): "unread" until its
+   * result has stood in the open tab files, "read" until Settings is closed after that; else null. */
+  let importHold = null;
+  /** The refusal of the last import. */
+  let importRefusal = null;
+  ui.wsjtRustHoldsLoad = () => isImporting || importHold !== null || importRefusal?.isShown() === true;
   const showImportControl = () => setDisabled(importFile, isImporting ? "A log is being imported." : null);
 
   importFile.addEventListener("change", async () => {
@@ -674,6 +873,8 @@ export function buildShackUI(place, act, now) {
     asking.say("");
     const press = presses();
     isImporting = true;
+    importHold = null;
+    importRefusal = null;
     showImportControl();
     setText(importResult, "Importing…");
     showImportLogs([]);
@@ -697,8 +898,7 @@ export function buildShackUI(place, act, now) {
       setText(importResult, "");
       // The tab may be another than the one the file was chosen in: Settings closed and opened again.
       const refusals = drawer?.refusalsOf("files");
-      if (refusals) refusals.refuse(refusal, press, "log_import");
-      else asking.say(refusal);
+      importRefusal = refusals ? refusals.refuse(refusal, press, "log_import") : asking.say(refusal);
       return;
     }
     const { added, present, confirmed, values_corrected: corrected, values_left_out: leftOut, faults } = answer.features;
@@ -719,6 +919,8 @@ export function buildShackUI(place, act, now) {
       importFaults.append(list);
     }
     importFaults.hidden = entries.length === 0;
+    importHold = "unread";
+    showAll();
   });
 
   // --- Settings ('CL-227-01') -------------------------------------------------------------------
@@ -726,13 +928,10 @@ export function buildShackUI(place, act, now) {
   /** How many changes of a value or a member given in Settings wait for their answer. */
   let waiting = 0;
 
-  /** Whether the server stops, also while a socket lost since has no successor. */
-  const isStopping = () => value("shack_closing") === true;
-
   /** Holds the controls of Settings and of its editor's questions while the server stops, and lets
    * them go after it. A text typed stays in its field and is not given. */
   function holdSettings() {
-    const reason = isStopping() ? "The server is stopping" : null;
+    const reason = isStopping() ? STOPPING : null;
     for (const overlay of ui.children) {
       if (!overlay.matches(HELD_OVERLAYS)) continue;
       for (const control of overlay.querySelectorAll("button, input, select, textarea")) {
@@ -769,6 +968,12 @@ export function buildShackUI(place, act, now) {
     let editor = null;
     /** The fields for a new member, which its Add alone gives. */
     const newMemberFields = [];
+    /** Empties the fields of a member added, but for one in which something else has been typed since. */
+    const emptyFields = (fields, typed) => {
+      fields.forEach((field, at) => {
+        if (field.value === typed[at]) field.value = "";
+      });
+    };
     for (const [name, title] of SECTIONS) {
       const control = button(document, title, `Shows ${title}.`, { role: "tab", "data-control": "section", "data-choice": name }, () => open(name, true));
       buttons.set(name, control);
@@ -811,6 +1016,7 @@ export function buildShackUI(place, act, now) {
     function showValues() {
       setText(lineText, value("no_radio") === true ? CHOOSE_RADIO : "");
       shownTab.show();
+      if (shownTab.name === "files" && importHold === "unread") importHold = "read";
       holdSettings();
     }
 
@@ -826,23 +1032,70 @@ export function buildShackUI(place, act, now) {
       };
 
       const refusalAt = (path) => el("div", { class: "refusal", "data-refusal": path });
-      /** Gives a request of this tab; its refusal shows at the field it names, else at `path`. A
-       * change of a value or a member holds back the next tab until its answer. */
-      const request = async (name, features, path, isChange = false) => {
-        tab.refusals.clear();
+      /** Shows a refusal of a request made now: at the field it names, else at `path`, a path or what
+       * gives it as it is then. Settings may have been closed and opened again since. */
+      const refusedAt = (path) => {
         const press = presses();
-        if (isChange) waiting += 1;
-        const answer = await give(name, features, (text, refused) => tab.refusals.refuse(text, press, refused.field, path));
-        if (isChange) {
-          waiting -= 1;
-          drawer?.answered(answer.taken);
-        }
+        return (text, refused) => {
+          const refusals = drawer?.refusalsOf(tabName) ?? tab.refusals;
+          return refusals.refuse(text, press, refused.field, typeof path === "function" ? path() : path);
+        };
+      };
+      /** Gives a request of this tab. */
+      const request = async (name, features, path) => {
+        tab.refusals.clear();
+        const answer = await give(name, features, refusedAt(path));
         showAll();
         return answer;
       };
-      const change = (name, features, path) => request(name, features, path, true);
-      const saveSetting = (name, given, path = name) =>
-        change("save_shack", { ...revisionOf("revision"), changes: [{ [name]: given }] }, path);
+      /** A change of a value or a member holds back the next tab until its answer. */
+      const holdTab = async (answering) => {
+        waiting += 1;
+        const answer = await answering;
+        waiting -= 1;
+        drawer?.answered(answer.taken || answer.isHidden === true);
+        showAll();
+        return answer;
+      };
+      const change = (name, features, path) => holdTab(request(name, features, path));
+      /** Gives a change of the value of this key, as the change `of` says, once those of it before are
+       * answered ('CL-073-01').
+       * @param {string} key
+       * @param {string|(() => string)} path as of refusedAt
+       * @param {object} of
+       * @param {{input: HTMLInputElement, text: string}} [typed] where it is a text the field takes back
+       *   as the shack closes */
+      const changeValue = (key, path, of, typed) =>
+        holdTab(
+          asking.change(key, {
+            isTypedWith: true,
+            clear: tab.refusals.clear,
+            refused: refusedAt(path),
+            takeBack() {
+              if (!typed || !drawer?.hasInTab(typed.input)) return false;
+              typed.input.wsjtRustTakeBack(typed.text);
+              return true;
+            },
+            ...of,
+          }),
+        );
+      const giveSetting = (request, name, given) => request("save_shack", { ...revisionOf("revision"), changes: [{ [name]: given }] });
+      const saveSetting = (name, given, typed) => changeValue(name, name, { give: (_, request) => giveSetting(request, name, given) }, typed);
+
+      /** Gives the changes of a list of buildList from this tab. */
+      const listSetting = (list) => ({
+        rows: list.rows,
+        path: list.path,
+        add: (entry) => changeValue(list.name, list.name, list.added(entry)),
+        remove: (row) => changeValue(list.name, list.name, list.removed(row)),
+        /** @param {object} row
+         * @param {string} member that shows the refusal
+         * @param {(entry: object) => object} changedEntry
+         * @param {object} [typed] as of changeValue
+         * @param {string} [field] what of the entry it changes, where that is not the whole member */
+        change: (row, member, changedEntry, typed, field = member) =>
+          changeValue(list.name, () => list.path(row, member), list.changed(row, field, changedEntry), typed),
+      });
       /** The refusal of a field's own check. */
       const refuseOwn = (text, path) => {
         isOwnRefused = true;
@@ -891,7 +1144,7 @@ export function buildShackUI(place, act, now) {
             else if (text === "" && options.nullable) given = null;
             else if (kind === "number") given = numberOf(text, label, path);
             if (given === undefined) return false;
-            saveSetting(path, given);
+            saveSetting(path, given, { input: control, text });
             return true;
           });
           show = () => {
@@ -926,8 +1179,9 @@ export function buildShackUI(place, act, now) {
         });
         return line;
       };
-      /** The rows of a list, or that it is not known; `controls` make a new member of it. */
-      const listOf = (rows, name, label, keyOf, build, ...controls) => {
+      /** The rows of a list, of `membersNow` or of its entries, or that it is not known; `controls` make
+       * a new member of it. */
+      const listOf = (rows, name, label, membersNow, keyOf, build, ...controls) => {
         const unknown = el("p", { class: "value-line", text: `${label} ${NOT_KNOWN}` });
         fields.push(() => {
           const list = value(name);
@@ -935,7 +1189,7 @@ export function buildShackUI(place, act, now) {
           setMark(rows, "data-stale", isStale(name));
           // A row with a text kept over a stop of the server waits for its list.
           const isWaiting = list === undefined && hasTypedText(rows);
-          if (!isWaiting) keepRows(rows, list ?? [], keyOf, build);
+          if (!isWaiting) keepRows(rows, list === undefined ? [] : membersNow(), keyOf, build);
           for (const control of rows.querySelectorAll("button, input")) setDisabled(control, isWaiting ? VALUE_NOT_KNOWN : null);
           for (const control of controls) markControl(control, name);
         });
@@ -1066,9 +1320,10 @@ export function buildShackUI(place, act, now) {
             if (event.key === "Enter") tellNoNumber();
           });
           input.addEventListener("blur", tellNoNumber);
-          const give = (text) => {
+          const give = (text, isStep) => {
             const number = text === "" ? NaN : Number(text);
-            if (Number.isInteger(number)) change(act, { band, [member]: number }, path);
+            const giveLevel = (_, request) => request(act, { band, [member]: number });
+            if (Number.isInteger(number)) changeValue(path, path, { isAtOnce: isStep, give: giveLevel });
             else refuseOwn(`${label} must be a whole number`, path);
           };
           const show = keepField(input, own, give, true);
@@ -1103,9 +1358,10 @@ export function buildShackUI(place, act, now) {
         fields.push(() => {
           const bandsOf = (name) => (value(name) ?? []).map((one) => one.band);
           // After a new start the twin gives its bands later than the settings theirs: a row with a
-          // text kept over it stays.
-          const typed = [...levelRows.children].filter(hasTypedText).map((row) => row.dataset.band);
-          const bands = [...new Set([...bandsOf("tx_powers"), ...bandsOf("audio_drives"), ...bandsOf("tune_levels"), ...typed])];
+          // text or a reason kept over it stays.
+          const hasReason = (row) => [...row.querySelectorAll("[data-refusal]")].some((one) => one.textContent !== "");
+          const kept = [...levelRows.children].filter((row) => hasTypedText(row) || hasReason(row)).map((row) => row.dataset.band);
+          const bands = [...new Set([...bandsOf("tx_powers"), ...bandsOf("audio_drives"), ...bandsOf("tune_levels"), ...kept])];
           levelsUnknown.hidden = LEVEL_LISTS.every((name) => value(name) !== undefined);
           setMark(levelRows, "data-stale", isStale(...LEVEL_LISTS));
           keepRows(levelRows, bands, (band) => band, levelRow);
@@ -1121,31 +1377,45 @@ export function buildShackUI(place, act, now) {
           refuseOwn(NOT_A_FREQUENCY, path);
           return undefined;
         };
+        /** The working frequency of a row as the settings have it, also while they have taken a change of
+         * it and not given it back. */
+        const frequencyOf = (row) => (row.taken && (row.taken.of === row.entry || isBehind()) ? row.taken.entry : row.entry);
+        const giveDial = (row, dialFrequency) => async (_, request) => {
+          const before = frequencyOf(row);
+          const frequency = { ...before, dial_frequency: dialFrequency };
+          const of = row.entry;
+          frequencies.given(row, frequency);
+          const answer = await request("update_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(before), frequency });
+          if (answer.taken && isSame(row.entry, of)) row.taken = { of: row.entry, entry: frequency };
+          return answer;
+        };
         const frequencyRow = () => {
           let row = null;
-          let path = "";
+          const path = () => `working_frequencies[${row.at + 1}].dial_frequency`;
+          const valueKey = () => `working_frequencies/${row.key}`;
           const text = el("span");
           const dialInput = el("input", { type: "text", size: "11" });
           const refusal = refusalAt("");
-          const showDial = keepField(dialInput, () => (row ? megahertz(row.dial_frequency) : ""), (typed) => {
-            const dialFrequency = hzOf(typed, path);
+          const showDial = keepField(dialInput, () => (row ? megahertz(row.entry.dial_frequency) : ""), (typed) => {
+            const dialFrequency = hzOf(typed, path());
             if (dialFrequency === undefined) return false;
-            change("update_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row), frequency: { ...row, dial_frequency: dialFrequency } }, path);
+            changeValue(valueKey(), path, { give: giveDial(row, dialFrequency) }, { input: dialInput, text: typed });
             return true;
           });
-          const remove = button(document, "Delete", "Deletes this working frequency.", { "data-act": "delete_entry", "data-choice": "working_frequencies" }, () =>
-            change("delete_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row) }, "working_frequencies"),
-          );
+          const remove = button(document, "Delete", "Deletes this working frequency.", { "data-act": "delete_entry", "data-choice": "working_frequencies" }, () => {
+            const giveDelete = (_, request) =>
+              request("delete_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(frequencyOf(row)) });
+            changeValue(valueKey(), "working_frequencies", { isAtOnce: true, give: giveDelete });
+          });
           return {
             element: el("div", { class: "table-row mono" }, text, dialInput, remove, refusal),
-            show(next, at) {
+            show(next) {
               row = next;
-              // The place counts too: it names the field.
-              path = `working_frequencies[${at + 1}].dial_frequency`;
-              setText(text, `${words("operating_mode", row.operating_mode)} ${row.band}`);
-              setMark(dialInput, "data-setting", path);
-              setMark(dialInput, "aria-label", `Dial frequency of ${keyOf(row)} in MHz`);
-              setMark(refusal, "data-refusal", path);
+              setText(text, `${words("operating_mode", row.entry.operating_mode)} ${row.entry.band}`);
+              // Its place names the field.
+              setMark(dialInput, "data-setting", path());
+              setMark(dialInput, "aria-label", `Dial frequency of ${keyOf(row.entry)} in MHz`);
+              setMark(refusal, "data-refusal", path());
               showDial();
             },
           };
@@ -1156,18 +1426,17 @@ export function buildShackUI(place, act, now) {
         const newDial = el("input", { type: "text", size: "11", "aria-label": "Dial frequency in MHz" });
         newMemberFields.push(newBand, newDial);
         const addFrequency = button(document, "Add", "Adds the working frequency.", { "data-act": "create_entry", "data-choice": "working_frequencies" }, async () => {
+          const typed = [newBand.value, newDial.value];
           const dialFrequency = hzOf(newDial.value.trim(), "working_frequencies");
           if (dialFrequency === undefined) return;
           const frequency = { operating_mode: newMode.value, band: newBand.value.trim().toLowerCase(), dial_frequency: dialFrequency };
           const answer = await change("create_entry", { collection: "working_frequencies", ...revisionOf("revision"), frequency }, "working_frequencies");
-          if (!answer.taken) return;
-          newBand.value = "";
-          newDial.value = "";
+          if (answer.taken) emptyFields([newBand, newDial], typed);
         });
         const resetFrequencies = button(document, "Reset", "Puts WSJT-X's working frequencies in the place of these.", { "data-act": "reset_frequencies" }, () =>
           request("reset_frequencies", revisionOf("revision"), "working_frequencies"),
         );
-        const frequencyRows = listOf(el("div", { class: "table" }), "working_frequencies", "Working frequencies", keyOf, frequencyRow, addFrequency, resetFrequencies);
+        const frequencyRows = listOf(el("div", { class: "table" }), "working_frequencies", "Working frequencies", frequencies.rows, (row) => row.key, frequencyRow, addFrequency, resetFrequencies);
         const endpointChoices = (direction) => () =>
           (value("audio_endpoints") ?? [])
             .filter((one) => one.direction === direction)
@@ -1212,10 +1481,11 @@ export function buildShackUI(place, act, now) {
         const newWanted = el("input", { type: "text", size: "14", "aria-label": "Wanted callsign or pattern", "data-act": "create_entry", "data-choice": "wanted_list" });
         newMemberFields.push(newWanted);
         const addWanted = button(document, "Add", "Adds the entry to the wanted list.", { "data-act": "create_entry", "data-choice": "wanted_list" }, async () => {
-          const pattern = newWanted.value.trim().toUpperCase();
+          const typed = newWanted.value;
+          const pattern = typed.trim().toUpperCase();
           if (!pattern) return;
           const answer = await change("create_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), wanted: { pattern, added_utc_ms: 0 } }, "wanted_list");
-          if (answer.taken) newWanted.value = "";
+          if (answer.taken) emptyFields([newWanted], [typed]);
         });
         newWanted.addEventListener("keydown", (event) => {
           if (event.key === "Enter" && !event.repeat) addWanted.click();
@@ -1231,7 +1501,7 @@ export function buildShackUI(place, act, now) {
           ),
           show() {},
         });
-        const wantedRows = listOf(el("ul", { class: "entries mono" }), "wanted_list", "Wanted list", (entry) => entry.pattern, wantedRow, newWanted, addWanted);
+        const wantedRows = listOf(el("ul", { class: "entries mono" }), "wanted_list", "Wanted list", () => value("wanted_list"), (entry) => entry.pattern, wantedRow, newWanted, addWanted);
         const contestFile = el("input", { type: "file", accept: ".json,application/json", "aria-label": "Contest file" });
         contestFile.addEventListener("change", async () => {
           const file = contestFile.files?.[0];
@@ -1295,14 +1565,20 @@ export function buildShackUI(place, act, now) {
           if (cabrilloContest.value) exportFile("export_cabrillo", { contest_id: cabrilloContest.value }, EXPORT_FILES.CABRILLO);
         });
         const header = el("div", { class: "grid" });
+        /** Gives the whole header with these changes, each the text of one field. */
+        const giveHeader = (changes, request) => {
+          const whole = { ...wholeOf("cabrillo_header") };
+          for (const { field, text } of changes) {
+            if (text === "") delete whole[field];
+            else whole[field] = text;
+          }
+          return giveWhole(request, "cabrillo_header", whole);
+        };
         for (const [name, label] of CABRILLO_FIELDS) {
           const path = `cabrillo_header.${name}`;
           const input = el("input", { type: "text", size: "18", "data-setting": path, "aria-label": label });
           const show = keepField(input, () => value("cabrillo_header")?.[name] ?? "", (text) => {
-            const whole = { ...value("cabrillo_header") };
-            if (text === "") delete whole[name];
-            else whole[name] = text;
-            saveSetting("cabrillo_header", whole, path);
+            changeValue("cabrillo_header", path, { field: name, text, give: giveHeader }, { input, text });
           });
           fields.push(() => {
             show();
@@ -1310,24 +1586,23 @@ export function buildShackUI(place, act, now) {
           });
           header.append(el("div", {}, el("label", { class: "field" }, `${label} `, input), refusalAt(path)));
         }
-        const targets = () => value("udp_targets") ?? [];
-        const targetRow = (key) => {
-          const at = Number(key);
-          let target = {};
-          const giveMember = (member, given) => saveSetting("udp_targets", targets().map((one, index) => (index === at ? { ...one, [member]: given } : one)), path(member));
-          // A place in a list is counted from 1, as a refusal names it.
-          const path = (member) => `udp_targets[${at + 1}].${member}`;
+        const targets = listSetting(udpTargets);
+        const targetRow = () => {
+          let row = null;
+          const path = (member) => targets.path(row, member);
           const shows = [];
           const text = (member, label, size, isNumber) => {
-            const input = el("input", { type: "text", inputmode: isNumber ? "numeric" : undefined, size, "data-setting": path(member), "aria-label": label });
-            shows.push(
-              keepField(input, () => String(target[member] ?? ""), (typed) => {
-                const given = isNumber ? numberOf(typed, label, path(member)) : typed === "" ? null : typed;
-                if (given === undefined) return false;
-                giveMember(member, given);
-                return true;
-              }),
-            );
+            const input = el("input", { type: "text", inputmode: isNumber ? "numeric" : undefined, size, "aria-label": label });
+            const show = keepField(input, () => String(row?.entry[member] ?? ""), (typed) => {
+              const given = isNumber ? numberOf(typed, label, path(member)) : typed === "" ? null : typed;
+              if (given === undefined) return false;
+              targets.change(row, member, (entry) => ({ ...entry, [member]: given }), { input, text: typed });
+              return true;
+            });
+            shows.push(() => {
+              setMark(input, "data-setting", path(member));
+              show();
+            });
             return el("label", {}, `${label} `, input);
           };
           const box = (attributes, isChecked, giveChecked) => {
@@ -1343,18 +1618,25 @@ export function buildShackUI(place, act, now) {
             shows.push(show);
             return control;
           };
-          const enabled = box({ "data-setting": path("enabled"), "aria-label": "Enabled" }, () => target.enabled === true, (checked) => giveMember("enabled", checked));
+          const enabled = box({ "aria-label": "Enabled" }, () => row.entry.enabled === true, (checked) =>
+            targets.change(row, "enabled", (entry) => ({ ...entry, enabled: checked })),
+          );
+          shows.push(() => setMark(enabled, "data-setting", path("enabled")));
           const messages = el("span", { class: "messages" });
           for (const message of UDP_MESSAGES) {
-            const isSent = (one) => (target.messages ?? []).includes(one);
-            const control = box({ "aria-label": message }, () => isSent(message), (checked) =>
-              giveMember("messages", UDP_MESSAGES.filter((one) => (one === message ? checked : isSent(one)))),
+            const isSent = (entry, one) => (entry.messages ?? []).includes(one);
+            const withMessage = (entry, isOn) => ({ ...entry, messages: UDP_MESSAGES.filter((one) => (one === message ? isOn : isSent(entry, one))) });
+            const control = box({ "aria-label": message }, () => isSent(row.entry, message), (checked) =>
+              targets.change(row, "messages", (entry) => withMessage(entry, checked), undefined, `messages.${message}`),
             );
             messages.append(el("label", {}, control, ` ${message.replaceAll("_", " ")}`));
           }
-          const remove = button(document, "Delete", "Deletes this external log.", { "data-control": "delete" }, () =>
-            saveSetting("udp_targets", targets().filter((_, index) => index !== at)),
-          );
+          const remove = button(document, "Delete", "Deletes this external log.", { "data-control": "delete" }, () => targets.remove(row));
+          const refusals = ["address", "port", "enabled", "messages", "multicast_ttl", "multicast_interface"].map((member) => {
+            const refusal = refusalAt("");
+            shows.push(() => setMark(refusal, "data-refusal", path(member)));
+            return refusal;
+          });
           return {
             element: el(
               "div",
@@ -1366,76 +1648,43 @@ export function buildShackUI(place, act, now) {
               text("multicast_ttl", "TTL", "4", true),
               text("multicast_interface", "Interface", "12"),
               remove,
-              ...["address", "port", "enabled", "messages", "multicast_ttl", "multicast_interface"].map((member) => refusalAt(path(member))),
+              ...refusals,
             ),
             show(next) {
-              target = next;
+              row = next;
               for (const show of shows) show();
             },
           };
         };
         const addTarget = button(document, "Add an external log", "Adds an external log at 127.0.0.1:2237.", { "data-control": "save" }, () =>
-          saveSetting("udp_targets", [
-            ...targets(),
-            { address: "127.0.0.1", port: 2237, enabled: true, messages: ["heartbeat", "status", "decode", "qso_logged", "logged_adif", "close"], multicast_ttl: 1 },
-          ]),
+          targets.add({ address: "127.0.0.1", port: 2237, enabled: true, messages: ["heartbeat", "status", "decode", "qso_logged", "logged_adif", "close"], multicast_ttl: 1 }),
         );
-        const udpRows = listOf(el("div", { class: "table" }), "udp_targets", "External logs", (_, at) => String(at), targetRow, addTarget);
+        const udpRows = listOf(el("div", { class: "table" }), "udp_targets", "External logs", targets.rows, (row) => row.key, targetRow, addTarget);
 
         const LOCATIONS = "lotw_station_locations";
-        const locations = () => value(LOCATIONS) ?? [];
         const LOCATION_MEMBERS = [
           { member: "callsign", label: "Callsign", size: "12", given: (text) => text.trim().toUpperCase() },
           { member: "name", label: "Station location", size: "24", given: (text) => text.trim() },
         ];
-        /** The rows shown, in the order of the settings, each { key, at, location }. A row follows its
-         * location through every change of the list, so that a text being typed in it is neither lost
-         * nor given to another callsign. */
-        let locationsShown = [];
-        let locationsBuilt = 0;
-        const newLocation = () => {
-          locationsBuilt += 1;
-          return { key: String(locationsBuilt), at: 0, location: null };
-        };
-        /** Brings the rows to the locations of the settings: a row goes on with the location of its
-         * callsign, and with the one at its place where only the callsign there changed. */
-        const placeLocations = () => {
-          const left = new Set(locationsShown);
-          const found = locations().map((location) => {
-            const row = [...left].find((one) => one.location.callsign === location.callsign);
-            left.delete(row);
-            return row;
-          });
-          const before = locationsShown;
-          locationsShown = locations().map((location, at) => {
-            const isInPlace = before.length === found.length && left.has(before[at]) && before[at].location.name === location.name;
-            const row = found[at] ?? (isInPlace ? before[at] : newLocation());
-            left.delete(row);
-            return Object.assign(row, { at, location });
-          });
-          return locationsShown;
-        };
-        const locationRow = (key) => {
-          const row = locationsShown.find((one) => one.key === key);
-          const path = (member) => `${LOCATIONS}[${row.at + 1}].${member}`;
-          /** Gives the locations with a change of this row; that of a deleted location changes nothing. */
-          const giveRow = (changed, member) => {
-            if (placeLocations().includes(row)) saveSetting(LOCATIONS, changed(locations()), member && path(member));
-          };
+        const locations = listSetting(stationLocations);
+        const locationRow = () => {
+          let row = null;
+          const path = (member) => locations.path(row, member);
           const fieldsOfRow = LOCATION_MEMBERS.map(({ member, label, size, given }) => {
             const input = el("input", { type: "text", size, "aria-label": label });
             const refusal = refusalAt("");
-            const show = keepField(input, () => row.location[member], (text) => {
-              giveRow((all) => all.map((one, at) => (at === row.at ? { ...one, [member]: given(text) } : one)), member);
+            const show = keepField(input, () => row?.entry[member] ?? "", (text) => {
+              locations.change(row, member, (entry) => ({ ...entry, [member]: given(text) }), { input, text });
             });
             return { member, label: el("label", {}, `${label} `, input), input, refusal, show };
           });
           const remove = button(document, "Delete", "Deletes this station location.", { "data-act": "save_shack", "data-control": "delete", "data-choice": LOCATIONS }, () =>
-            giveRow((all) => all.filter((_, at) => at !== row.at)),
+            locations.remove(row),
           );
           return {
             element: el("div", { class: "table-row" }, ...fieldsOfRow.map((one) => one.label), remove, ...fieldsOfRow.map((one) => one.refusal)),
-            show() {
+            show(next) {
+              row = next;
               for (const { member, input, refusal, show } of fieldsOfRow) {
                 setMark(input, "data-setting", path(member));
                 setMark(refusal, "data-refusal", path(member));
@@ -1451,18 +1700,13 @@ export function buildShackUI(place, act, now) {
         setHelp(newLocationFields[1], "The name of the station location as TQSL lists it.");
         newMemberFields.push(...newLocationFields);
         const addLocation = button(document, "Add", "Adds the station location of a callsign.", { "data-act": "save_shack", "data-control": "add", "data-choice": LOCATIONS }, async () => {
-          const added = Object.fromEntries(LOCATION_MEMBERS.map(({ member, given }, at) => [member, given(newLocationFields[at].value)]));
-          const answer = await saveSetting(LOCATIONS, [...locations(), added]);
-          if (!answer.taken) return;
-          for (const field of newLocationFields) field.value = "";
+          const typed = newLocationFields.map((field) => field.value);
+          const answer = await locations.add(Object.fromEntries(LOCATION_MEMBERS.map(({ member, given }, at) => [member, given(typed[at])])));
+          if (answer.taken) emptyFields(newLocationFields, typed);
         });
-        const locationTable = el("div", { class: "table" });
-        const locationsUnknown = el("p", { class: "value-line", text: `Station locations ${NOT_KNOWN}` });
+        const locationRows = listOf(el("div", { class: "table" }), LOCATIONS, "Station locations", locations.rows, (row) => row.key, locationRow, ...newLocationFields, addLocation);
         const logsWithoutLocation = el("ul", { class: "entries", "data-value": "logs_without_station_location" });
         fields.push(() => {
-          locationsUnknown.hidden = value(LOCATIONS) !== undefined;
-          keepRows(locationTable, placeLocations(), (row) => row.key, locationRow);
-          for (const control of [...newLocationFields, addLocation]) markControl(control, LOCATIONS);
           setRows(
             logsWithoutLocation,
             (value("logs_without_station_location") ?? []).map((log) => ({
@@ -1540,8 +1784,7 @@ export function buildShackUI(place, act, now) {
           el("h4", { text: "Upload to LoTW" }),
           setting("tqsl_path", "TQSL path", "text", { nullable: true, size: "40" }),
           el("h5", { text: "Station locations" }),
-          locationsUnknown,
-          locationTable,
+          locationRows,
           el("div", { class: "row" }, el("label", {}, "Callsign ", newLocationFields[0]), el("label", {}, "Station location ", newLocationFields[1]), addLocation),
           refusalAt(LOCATIONS),
           el("p", { class: "note", text: "The QSOs of a callsign without a station location are not uploaded." }),
@@ -1557,12 +1800,16 @@ export function buildShackUI(place, act, now) {
 
     const closing = () => {
       asked = null;
+      if (importHold === "read") importHold = null;
       shownTab.refusals.leave();
       ask(ui, "settings_tab", { section: null });
     };
     const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [lineText, nav, place]);
     // A text kept over a stop of the server may stand in a tab that is not shown.
     handle.element.wsjtRustIsEdited = () => editor?.isEdited() === true || [...built.values()].some((tab) => hasTypedText(tab.element));
+    handle.element.wsjtRustHoldsLoad = () => newMemberFields.some((field) => field.value.trim() !== "");
+    /** Whether a field stands in one of its tabs. */
+    handle.hasInTab = (input) => handle.isOpen() && [...built.values()].some((tab) => tab.element.contains(input));
     handle.element.wsjtRustDrop = () => {
       for (const { element } of built.values()) {
         for (const input of element.querySelectorAll("input")) input.wsjtRustDrop?.();
@@ -1572,6 +1819,8 @@ export function buildShackUI(place, act, now) {
     };
     handle.open = open;
     handle.show = showValues;
+    /** The section of the tab shown; null once Settings is closed. */
+    handle.sectionShown = () => (handle.isOpen() ? shownTab.name : null);
     /** The refusals of a tab; undefined where it has not been opened since Settings opened. */
     handle.refusalsOf = (name) => built.get(name)?.refusals;
     /** The answer to a change has come. */
@@ -2001,6 +2250,8 @@ export function buildShackUI(place, act, now) {
   // --- Showing it all ----------------------------------------------------------------------------
   function showAll() {
     if (!shown) return;
+    noteWholes();
+    if (isStopping()) asking.close();
     showBar();
     showTabs();
     showProblems();
@@ -2009,10 +2260,10 @@ export function buildShackUI(place, act, now) {
     if (drawer?.isOpen()) drawer.show();
   }
 
-  // The browser's own question while a typed change has not been given, but not while the shack closes,
-  // which closes the window itself ('CL-227-01').
+  // The browser's own question while a change has not been given, but not while the shack closes, which
+  // closes the window itself ('CL-227-01').
   view?.addEventListener("beforeunload", (event) => {
-    if (value("shack_closing") === true || !hasTyped(document)) return;
+    if (isStopping() || !ask(ui, "has_typed")) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -2029,6 +2280,7 @@ export function buildShackUI(place, act, now) {
       link.isStale = stale;
       setMark(ui, "data-stale", stale);
       showProblems();
+      if (!stale) counted.clear();
       if (!stale && drawer?.isOpen()) drawer.connected();
     },
     stationPlace(letter) {

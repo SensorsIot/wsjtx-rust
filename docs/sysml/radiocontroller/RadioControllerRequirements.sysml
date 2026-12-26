@@ -45,7 +45,8 @@ package WsjtRustRadioControllerRequirements {
              A radio link that goes missing, the control link or an audio, is by itself no cause
              of an emergency halt and halts nothing; a release not confirmed before its close is
              one (CL-008-09). Each slice twin keeps its sliceLive as it was, also while the next
-             link has had no first poll yet, a slice twin without
+             link has had no first poll yet, but only while the radio settings have not changed
+             since the loss; a slice twin without
              its audio gives none (audioReady false), the transmitter twin refuses the
              transmitter (radioNotReady, CL-009-09), at a missing slice audio of a radio through
              CAT to new requests only, and every twin keeps its desired values and
@@ -93,9 +94,12 @@ package WsjtRustRadioControllerRequirements {
              not hold it back; its fault
              refuses the transmitter (valueNotSetBack, CL-009-09). sliceLive becomes false
              when the radio controller closes the slice, when the slice is lost, when a close does
-             not end and, only while the link is there, at a change of the radio settings and at
-             the shack's end; while the link is missing then, it stays as it was, also on the new
-             link before its first poll.
+             not end and, only while the link is there, at the shack's end; while the link is
+             missing then, it stays as it was.
+             At a change of the radio settings sliceLive becomes false at every slice twin at
+             once, whether the link is there, is being made or is missing, and is true again only
+             on the new link, as said above and in CL-005-15. By itself this is no cause of an
+             emergency halt.
              A slice of the shack that the radio has lost and the radio controller did not
              close is lost from outside (closed in SmartSDR, a restart of the radio): its slice
              twin has none attached, and slicesLost holds its letter until the operator has
@@ -211,8 +215,8 @@ package WsjtRustRadioControllerRequirements {
             enum changedWhileLinkMissing {
                 doc /* The link has gone missing and its close has ended, and the radio settings
                        change before the next attempt: the search and one attempt at once follow,
-                       the row of failures anew; sliceLive stays true from the loss on, also on the
-                       new link before its first poll, and no emergency halt is caused; its run:
+                       the row of failures anew; sliceLive is false from the change until the first
+                       poll of the new link has ended, and no emergency halt is caused; its run:
                        radioKind cat, linkEvent linkMissing. */
             }
         }
@@ -243,7 +247,8 @@ package WsjtRustRadioControllerRequirements {
             ref :> radioController.noRadio; ref :> radioController.slicesOffered;
             ref :> radioController.dialRange; ref :> radioController.settingsPort.saveShack; }
         in searchAt : SearchAt default SearchAt::shackInService {
-            ref :> radioController.shackInService; ref :> radioController.settingsPort.radio; }
+            ref :> radioController.shackInService; ref :> radioController.settingsPort.radio;
+            ref :> radioController.sliceTwins.sliceLive; }
         enum def KeptPlace {
             enum noneKept {
                 doc /* catPlace is absent: the search asks in its order, and a radio through CAT
@@ -2115,15 +2120,15 @@ package WsjtRustRadioControllerRequirements {
              dial frequency of the band as the working frequencies give it then. While the station
              has no band, or its band no dial frequency for the OperatingMode, the slice twin keeps
              the desired dial frequency it has, as at a change of the OperatingMode.
-             On a FlexRadio each slice of the shack is opened and brought to that dial frequency
-             in the session's setup, before it is live (CL-013-02, steps 7, 11 and 12). On a radio
-             over CAT the first poll of the new link sets the dial to it (CL-044-10), and the
-             slice is live only after that poll (CL-008-04). The one exception is a slice that
-             stayed live while the link was missing (CL-008-04): it stays live on the new link,
-             and the first poll, on a FlexRadio the setup, gives the radio the dial all the same.
-             A dial the
-             radio had before is set back as any difference. Giving the dial keys nothing
-             ('CL-005-09'). */
+             Then the slice is live once the radio has reported its dial frequency and the setting
+             of it to desiredDialFrequency has ended. On a FlexRadio each slice of the shack is
+             opened and brought to that dial frequency in the session's setup, and is live at its
+             end (CL-013-02, steps 7, 11 and 12). On a radio over CAT the first poll of the new
+             link sets the dial to it (CL-044-10), and the slice is live once that poll and its
+             settings back have ended; a dial the radio does not take does not hold it back: the
+             fault valueNotSetBack refuses the transmitter (CL-009-09).
+             A dial the radio had before is set back as any difference. Giving the dial keys
+             nothing ('CL-005-09'). */
         require 'CL-008-11' { in :>> sliceTwin = sliceTwin; }
         require 'CL-044-10' { in :>> radioController = sliceTwin.that as RadioController; }
         @DiffersFromSource {

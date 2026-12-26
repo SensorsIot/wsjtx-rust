@@ -2,6 +2,8 @@
 //! ('CL-227-01'): what is disabled meanwhile, and what becomes of a typed change not given.
 
 use super::*;
+use crate::tc_039_021_tabs::waiting;
+use crate::tc_073_001_request::{add_log, detach, fail_held, hold, two_stations};
 use crate::tc_097_020_editor::{
     choose_entry, editor, editor_control, strategies_with_own, updated, OWN,
 };
@@ -212,6 +214,280 @@ fn a_grid_locator_typed_when_the_server_stops_is_given_once_finished_after_the_n
     );
 }
 
+/// The reason at this place is that the server stops ('CL-010-31').
+#[track_caller]
+fn assert_server_stops(page: &mut Page, place: &str) {
+    let why = page.text(place).unwrap_or_default().to_lowercase();
+    assert!(
+        why.contains("server") && why.contains("stop"),
+        "{place}: {why:?}"
+    );
+}
+
+/// The two ways the change given before the closing ends, which make nothing else be given.
+const ENDS: [(&str, Change); 2] = [("taken", release), ("no answer", fail_held)];
+
+/// Whether the switch shows as on.
+fn is_on(page: &mut Page, switch: &str) -> Json {
+    page.eval(&format!("__wsjtRust.one({}).checked", quoted(switch)))
+}
+
+/// The run in the order the SysmlModel names. What becomes of the earlier changes gives nothing: the
+/// switch keeps its own reason, and a text gone back hides that no answer came.
+// Proves: TC-039-021-N
+// Factor: section=shack, change=waitingOverNewStart
+#[test]
+fn what_waits_when_the_server_stops_is_not_given_and_the_callsign_is_once_finished() {
+    let (callsign, switch) = (setting("callsign"), setting("retain_tx_power"));
+    let shack = || shack_with(vec![ShackValue::RetainTxPower(false)]);
+    for (end, ends) in ENDS {
+        let mut page = opened("shack", shack());
+        hold(&mut page, "save_shack");
+        hold(&mut page, "save_shack");
+        type_in(&mut page, &callsign, "HB9XYZ");
+        type_in(&mut page, &callsign, "HB9ABC");
+        page.click(&switch);
+        page.click(&switch);
+        given(&mut page, 2);
+
+        stops(&mut page);
+        given(&mut page, 2);
+        assert_text(&mut page, &callsign, "HB9ABC");
+        assert_eq!(is_on(&mut page, &switch), Json::Bool(false), "{end}");
+        assert_server_stops(&mut page, &refusal("retain_tx_power"));
+        assert!(!asks_before_leaving(&mut page), "{end}: the shack closes");
+
+        ends(&mut page);
+        given(&mut page, 2);
+        assert_text(&mut page, &callsign, "HB9ABC");
+        assert_server_stops(&mut page, &refusal("retain_tx_power"));
+        let of_the_first = page.text(&refusal("callsign")).unwrap_or_default();
+        assert_eq!(
+            of_the_first.contains("No answer from the server"),
+            end == "no answer",
+            "{end}: {of_the_first}"
+        );
+
+        starts_again(&mut page, shack());
+        page.advance_with_heartbeats(60_000);
+        given(&mut page, 2);
+        assert_text(&mut page, &callsign, "HB9ABC");
+        assert_server_stops(&mut page, &refusal("retain_tx_power"));
+        assert!(asks_before_leaving(&mut page), "{end}: still not given");
+
+        finish(&mut page, &callsign);
+        let act = given(&mut page, 3).shack_act();
+        assert_eq!(act, save(SettingChange::Callsign("HB9ABC".into())), "{end}");
+        assert!(!asks_before_leaving(&mut page), "{end}: given");
+    }
+}
+
+/// The shack stops while this second change waits; then the first is taken and the shack starts
+/// again. The second is never given, and its reason stands at `place` through it all.
+#[track_caller]
+fn assert_dropped_at_the_closing(page: &mut Page, shack: Vec<ShackValue>, place: &str) {
+    given(page, 1);
+    assert!(asks_before_leaving(page), "{place}: it waits");
+    stops(page);
+    assert_server_stops(page, place);
+    release(page);
+    assert_server_stops(page, place);
+    starts_again(page, shack);
+    page.advance_with_heartbeats(60_000);
+    given(page, 1);
+    assert_server_stops(page, place);
+    assert!(!asks_before_leaving(page), "{place}: dropped");
+}
+
+/// The field shows the value in use, not the typed one.
+// Proves: TC-039-021-N
+// Factor: section=radio, change=waitingOverNewStart, levelMode=manual; a level and an output power, from the requirement
+#[test]
+fn a_level_or_a_power_that_waits_is_dropped_when_the_server_stops() {
+    for (path, name, typed, in_use) in [
+        (
+            "audio_drives.20m",
+            "set_audio_drive",
+            ["-12", "-10"],
+            DRIVE_DB,
+        ),
+        ("tx_powers.20m", "set_tx_power", ["80", "70"], POWER_PCT),
+    ] {
+        let mut page = opened("radio", full_shack(LevelMode::Manual));
+        hold(&mut page, name);
+        for text in typed {
+            type_in(&mut page, &setting(path), text);
+        }
+        let shack = full_shack(LevelMode::Manual);
+        assert_dropped_at_the_closing(&mut page, shack, &refusal(path));
+        assert_field(&mut page, &setting(path), in_use);
+    }
+}
+
+/// Settings is closed over a text that waits, so the text has no field to go back into: a value and a
+/// member of a list. The owner has taken the earlier change, whether or not its answer comes, and
+/// what becomes of it does not show in place of the reason.
+// Proves: TC-039-021-N
+// Factor: change=waitingOverNewStart; Settings is closed while a text waits, from the requirement
+#[test]
+fn a_text_that_waits_is_dropped_when_settings_was_closed_before_the_server_stops() {
+    let callsign = |text: &str| ShackValue::Callsign(text.into());
+    let log = |text: &str| ShackValue::UdpTargets(vec![log_at(text)]);
+    let result = shack_at(&line("result"));
+    for (section, field, [before, taken, waits], value) in [
+        (
+            "shack",
+            setting("callsign"),
+            ["HB9BLA", "HB9XYZ", "HB9ABC"],
+            &callsign as &dyn Fn(&str) -> ShackValue,
+        ),
+        (
+            "files",
+            setting("udp_targets[1].address"),
+            ["127.0.0.1", "127.0.0.2", "127.0.0.3"],
+            &log,
+        ),
+    ] {
+        for (end, ends) in ENDS {
+            let mut page = opened(section, shack_with(vec![value(before)]));
+            hold(&mut page, "save_shack");
+            type_in(&mut page, &field, taken);
+            type_in(&mut page, &field, waits);
+            page.click(&format!("{} {}", drawer(), control("close")));
+            page.settle();
+            assert!(!page.visible(&drawer()), "{field}, {end}: closed");
+            given(&mut page, 1);
+            assert!(asks_before_leaving(&mut page), "{field}, {end}: it waits");
+
+            stops(&mut page);
+            assert_server_stops(&mut page, &result);
+            ends(&mut page);
+            assert_server_stops(&mut page, &result);
+
+            loses_the_socket(&mut page);
+            new_socket_with(&mut page, shack_with(vec![value(taken)]));
+            page.advance_with_heartbeats(60_000);
+            given(&mut page, 1);
+            assert_server_stops(&mut page, &result);
+
+            open_tab(&mut page, section);
+            assert_text(&mut page, &field, taken);
+            assert!(!asks_before_leaving(&mut page), "{field}, {end}: dropped");
+            finish(&mut page, &field);
+            given(&mut page, 1);
+        }
+    }
+}
+
+/// The slice count stands on the bar and the place of a StationUI at its tab: neither in Settings, so
+/// the reason shows in the result line ('CL-010-16').
+// Proves: TC-039-021-N
+// Factor: change=waitingOverNewStart; the slice count, from the requirement
+#[test]
+fn a_slice_count_that_waits_is_dropped_when_the_server_stops() {
+    let shack = || shack_with(vec![ShackValue::SlicesOffered(4)]);
+    let mut page = opened("shack", shack());
+    hold(&mut page, "save_shack");
+    let count = shack_at(&act_choice("save_shack", "slice_count"));
+    for slices in ["2", "3"] {
+        pick(&mut page, &count, slices);
+    }
+    let result = shack_at(&line("result"));
+    assert_dropped_at_the_closing(&mut page, shack(), &result);
+    assert_eq!(chosen_text(&mut page, &count), "1", "the settings' value");
+}
+
+// Proves: TC-039-021-N
+// Factor: change=waitingOverNewStart; the place of a StationUI, from the requirement
+#[test]
+fn a_place_of_a_station_ui_that_waits_is_dropped_when_the_server_stops() {
+    let mut page = at_tab(Page::open(two_stations(shack_base())), "shack");
+    hold(&mut page, "save_shack");
+    detach(&mut page, "A");
+    detach(&mut page, "B");
+    let result = shack_at(&line("result"));
+    assert_dropped_at_the_closing(&mut page, shack_base(), &result);
+}
+
+// Proves: TC-039-021-N
+// Factor: section=files, change=waitingOverNewStart; an external log added, from the requirement
+#[test]
+fn an_external_log_added_that_waits_is_dropped_when_the_server_stops() {
+    let mut page = opened("files", full_shack(LevelMode::Manual));
+    hold(&mut page, "save_shack");
+    add_log(&mut page);
+    add_log(&mut page);
+    let shack = full_shack(LevelMode::Manual);
+    assert_dropped_at_the_closing(&mut page, shack, &refusal("udp_targets"));
+    let second = setting("udp_targets[2].address");
+    assert!(!page.exists(&second), "the settings' one log");
+}
+
+/// Of two that wait for one answer the text goes back into its field and the log added is dropped.
+// Proves: TC-039-021-E
+// Factor: section=files, change=waitingOverNewStart; an address typed and a log added wait together, from the requirement
+#[test]
+fn of_an_address_and_a_log_added_that_wait_together_the_address_alone_stays() {
+    let mut page = opened("files", full_shack(LevelMode::Manual));
+    let address = setting("udp_targets[1].address");
+    hold(&mut page, "save_shack");
+    type_in(&mut page, &address, "127.0.0.2");
+    type_in(&mut page, &address, "127.0.0.3");
+    add_log(&mut page);
+    given(&mut page, 1);
+    stops(&mut page);
+    assert_text(&mut page, &address, "127.0.0.3");
+    assert_server_stops(&mut page, &refusal("udp_targets"));
+    release(&mut page);
+    starts_again(&mut page, full_shack(LevelMode::Manual));
+    given(&mut page, 1);
+    assert_text(&mut page, &address, "127.0.0.3");
+    finish(&mut page, &address);
+    assert_eq!(
+        given(&mut page, 2).shack_act(),
+        save(SettingChange::UdpTargets(vec![log_at("127.0.0.3")]))
+    );
+}
+
+/// A text that goes back into its field, and a choice that is dropped. The next click comes while the
+/// server stops, or after the new start.
+// Proves: TC-039-021-N
+// Factor: section=shack, change=waitingOverNewStart, course=openedWhenAnswered
+#[test]
+fn a_tab_asked_for_before_the_server_stops_opens_only_with_the_next_click() {
+    let changes: [Change; 2] = [
+        |page| {
+            type_in(page, &setting("callsign"), "HB9XYZ");
+            type_in(page, &setting("callsign"), "HB9ABC");
+        },
+        |page| {
+            page.choose(&setting("shack_continent"), "na");
+            page.choose(&setting("shack_continent"), "sa");
+        },
+    ];
+    for change in changes {
+        for is_click_after_start in [false, true] {
+            let mut page = opened("shack", shack_base());
+            hold(&mut page, "save_shack");
+            change(&mut page);
+            page.click(&tab("radio"));
+            assert_eq!(waiting(&mut page), ["radio"]);
+            stops(&mut page);
+            release(&mut page);
+            assert_eq!(tab_shown(&mut page), "shack", "while the server stops");
+            assert_eq!(waiting(&mut page), Vec::<String>::new());
+            if is_click_after_start {
+                starts_again(&mut page, shack_base());
+                page.advance_with_heartbeats(60_000);
+                assert_eq!(tab_shown(&mut page), "shack", "after the new start");
+            }
+            page.click(&tab("radio"));
+            assert_eq!(tab_shown(&mut page), "radio", "the next click");
+            given(&mut page, 1);
+        }
+    }
+}
+
 /// A new socket alone, and one of the run that still closes, let nothing go: only shackClosing
 /// given as false does. Then every control is as it was before.
 // Proves: TC-039-021-N, TC-039-021-E
@@ -224,7 +500,6 @@ fn every_control_is_disabled_and_says_why_from_the_closing_until_the_new_start()
 
     stops(&mut page);
     assert_all_held(&mut page, "the shack closes");
-    assert!(!asks_before_leaving(&mut page), "nothing typed");
     loses_the_socket(&mut page);
     assert_all_held(&mut page, "the socket is lost");
     let closing = with_shack(

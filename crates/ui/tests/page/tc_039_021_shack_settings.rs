@@ -477,7 +477,7 @@ fn power_field() -> String {
 }
 
 /// The text the operator typed into the field and gave with Enter.
-fn type_in(page: &mut Page, field: &str, text: &str) {
+pub fn type_in(page: &mut Page, field: &str, text: &str) {
     page.fill(field, text);
     page.key(Key::Enter, 0);
 }
@@ -1002,7 +1002,7 @@ fn the_settings_directory_changed_takes_effect_at_the_next_start() {
     );
 }
 
-fn location(callsign: &str, name: &str) -> LoTWStationLocation {
+pub fn location(callsign: &str, name: &str) -> LoTWStationLocation {
     LoTWStationLocation {
         callsign: callsign.into(),
         name: name.into(),
@@ -1010,17 +1010,17 @@ fn location(callsign: &str, name: &str) -> LoTWStationLocation {
 }
 
 /// The station locations of the callsign and of the same with an addition.
-fn two_locations() -> Vec<LoTWStationLocation> {
+pub fn two_locations() -> Vec<LoTWStationLocation> {
     vec![location("HB9BLA", "Home"), location("HB9BLA/P", "Säntis")]
 }
 
 /// The field of a member of the station location at this place, counted from 1.
-fn location_field(at: usize, member: &str) -> String {
+pub fn location_field(at: usize, member: &str) -> String {
     setting(&format!("lotw_station_locations[{at}].{member}"))
 }
 
 /// A field of the new station location, by its label.
-fn new_location(member: &str) -> String {
+pub fn new_location(member: &str) -> String {
     format!(
         "{} [aria-label=\"{member} of the new station location\"]",
         section("files")
@@ -1028,7 +1028,7 @@ fn new_location(member: &str) -> String {
 }
 
 /// The control of the station locations of this kind: add, or delete, one in each row.
-fn location_control(name: &str) -> String {
+pub fn location_control(name: &str) -> String {
     format!(
         "{} [data-choice=\"lotw_station_locations\"]{}",
         section("files"),
@@ -1073,7 +1073,7 @@ fn assert_saved_and_given(page: &mut Page, nth: usize, locations: &[LoTWStationL
 }
 
 /// Clicks the delete control in the row of the station location at this place.
-fn delete_location(page: &mut Page, at: usize) {
+pub fn delete_location(page: &mut Page, at: usize) {
     let marked = page.eval(&format!(
         "(() => {{ let row = __wsjtRust.one({}); const remove = {}; \
          while (!row.querySelector(remove)) row = row.parentElement; \

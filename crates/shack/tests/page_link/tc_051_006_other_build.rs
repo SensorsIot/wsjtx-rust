@@ -7,9 +7,10 @@
 use std::time::Instant;
 
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{builtin_operating_strategies, Json, SettingsCollection};
+use wsjt_rust_settings::{builtin_operating_strategies, Json, SettingsCollection, StationUIPlace};
 use wsjt_rust_shack::UiAct;
-use wsjt_rust_ui::{ShackAct, ShackValue, StationValue};
+use wsjt_rust_shacklog::{ImportRefusalReason, ImportRefused, ImportResult, LogImport};
+use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, StationValue};
 
 use crate::browser::object;
 use crate::common::values::own_strategy;
@@ -405,6 +406,400 @@ fn an_edit_of_a_strategy_not_saved_holds_the_reload() {
             page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"close\"]').click()");
         },
     );
+}
+
+// --- What would be lost by the load: an import and its outcome, a change that waits, a new member ---
+
+/// The other build is seen while station A is on the air, which holds the load: the loss of the
+/// socket that brings the build would end an act begun before it.
+fn build_seen_on_the_air() -> LinkedPage {
+    let mut page = page_with_message(None);
+    page.link.uis.value(A, StationValue::OnAir(true));
+    page.mark();
+    other_build_seen(&mut page);
+    connected(&mut page, CHANGED_SWR);
+    page.wait("the entry shackUpdated", UPDATED);
+    page
+}
+
+/// Nothing else holds the load from now on, and nothing loads.
+fn stays_off_the_air(page: &mut LinkedPage) {
+    page.link.uis.value(A, StationValue::OnAir(false));
+    stays(page);
+}
+
+/// Clicks the control in the ShackUI, once it is there and can be used.
+#[track_caller]
+fn click(page: &mut LinkedPage, selector: &str) {
+    let control = format!("document.querySelector('[data-ui=\"shack\"] {selector}')");
+    page.wait(selector, &format!("{control}?.disabled === false"));
+    page.eval(&format!("{control}.click(); true"));
+}
+
+fn open_settings_at(page: &mut LinkedPage, section: &str) {
+    click(page, "[data-control=\"settings\"]");
+    open_tab(page, section);
+}
+
+fn open_tab(page: &mut LinkedPage, section: &str) {
+    click(
+        page,
+        &format!("[data-control=\"section\"][data-choice=\"{section}\"]"),
+    );
+    page.wait(
+        section,
+        &format!("document.querySelector('[data-section=\"{section}\"]') !== null"),
+    );
+}
+
+fn close_settings(page: &mut LinkedPage) {
+    click(page, "[data-overlay=\"settings\"] [data-control=\"close\"]");
+    page.wait(
+        "Settings closed",
+        "document.querySelector('[data-overlay=\"settings\"]') === null",
+    );
+}
+
+/// The page, off the air, whose import of a log the shack log has got and answers at `release` with
+/// this; Settings is open at files.
+fn import_running(answer: AnswerItem) -> LinkedPage {
+    let mut page = build_seen_on_the_air();
+    page.link.uis.hold();
+    page.link.uis.answer_next(ActAnswer::Item(Box::new(answer)));
+    open_settings_at(&mut page, "files");
+    const INPUT: &str = "document.querySelector('[data-section=\"files\"] \
+         input[type=\"file\"][data-control=\"import_log\"], [data-section=\"files\"] \
+         [data-control=\"import_log\"] input[type=\"file\"]')";
+    page.wait("the import", &format!("{INPUT} !== null"));
+    page.eval(&format!(
+        "(() => {{ const input = {INPUT}; const data = new DataTransfer(); \
+         data.items.add(new File(['<EOH>'], 'old.adi')); input.files = data.files; \
+         input.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()"
+    ));
+    let UiAct::Shack(ShackAct::LogImport(_)) = page.link.uis.request() else {
+        panic!("one LogImport");
+    };
+    stays_off_the_air(&mut page);
+    page
+}
+
+/// An import taken, which added this many records.
+const ADDED: usize = 1201;
+
+fn import_taken() -> AnswerItem {
+    AnswerItem::ImportResult(ImportResult {
+        log_import: LogImport { file: Vec::new() },
+        added: ADDED,
+        present: 0,
+        confirmed: 0,
+        values_corrected: 0,
+        values_left_out: 0,
+        faults: Vec::new(),
+        callsign_log_counts: Vec::new(),
+    })
+}
+
+fn result_shows(page: &mut LinkedPage) {
+    page.wait(
+        "the result of the import",
+        &format!(
+            "(document.querySelector('[data-section=\"files\"] [data-text=\"import_result\"]') \
+             ?.textContent ?? '').replace(/\\D/g, '').includes('{ADDED}')"
+        ),
+    );
+}
+
+/// The result comes in the open tab files: the load waits until Settings is closed after that.
+// Proves: TC-051-006-P
+// Factor: build=other, hold=importRuns
+#[test]
+fn a_running_import_holds_the_reload_until_its_result_has_shown_and_settings_is_closed() {
+    let mut page = import_running(import_taken());
+    page.link.uis.release();
+    result_shows(&mut page);
+    stays(&mut page);
+    close_settings(&mut page);
+    reloads(&mut page, "the result has been read");
+}
+
+/// Settings opened at another tab and closed shows no result.
+// Proves: TC-051-006-P
+// Factor: build=other, hold=importOutcomeUnread
+#[test]
+fn a_result_that_came_while_settings_was_closed_holds_the_reload_until_files_has_been_open() {
+    let mut page = import_running(import_taken());
+    close_settings(&mut page);
+    stays(&mut page);
+    page.link.uis.release();
+    stays(&mut page);
+    open_settings_at(&mut page, "radio");
+    close_settings(&mut page);
+    stays(&mut page);
+    open_settings_at(&mut page, "files");
+    result_shows(&mut page);
+    stays(&mut page);
+    close_settings(&mut page);
+    reloads(&mut page, "the result has been read");
+}
+
+/// Where the outcome of an import that was not taken shows.
+const OUTCOME_PLACES: [&str; 2] = [
+    "[data-section=\"files\"] [data-refusal=\"log_import\"]",
+    "[data-text=\"result\"]",
+];
+
+/// The outcome shows in the open tab files, or with Settings closed in the result line, and holds the
+/// load; the closing of Settings or the next request takes it away, and the page loads.
+#[track_caller]
+fn assert_holds_while_it_shows(page: &mut LinkedPage, place: &str, words: &str) {
+    let shows = format!(
+        "(document.querySelector('[data-ui=\"shack\"] {place}')?.textContent ?? '')\
+         .includes({})",
+        Json::String(words.into()).text()
+    );
+    page.wait(&format!("{words} at {place}"), &shows);
+    stays(page);
+    assert_eq!(page.eval(&shows), Json::Bool(true), "it still shows");
+    if place == OUTCOME_PLACES[0] {
+        close_settings(page);
+    } else {
+        click(page, "[data-act=\"emergency_halt_request\"]");
+    }
+    reloads(page, "the outcome shows no more");
+}
+
+// Proves: TC-051-006-N
+// Factor: build=other, hold=importOutcomeUnread; the import is refused, from the requirement
+#[test]
+fn the_refusal_of_an_import_holds_the_reload_as_long_as_it_shows() {
+    let refused = || {
+        AnswerItem::ImportRefused(ImportRefused {
+            log_import: LogImport { file: Vec::new() },
+            reason: ImportRefusalReason::CutOff,
+            callsign_log_counts: Vec::new(),
+        })
+    };
+    let words = refused().message().expect("its reason").to_owned();
+    for place in OUTCOME_PLACES {
+        let mut page = import_running(refused());
+        if place != OUTCOME_PLACES[0] {
+            close_settings(&mut page);
+        }
+        page.link.uis.release();
+        assert_holds_while_it_shows(&mut page, place, &words);
+    }
+}
+
+/// The link fails while the import runs, and comes back.
+// Proves: TC-051-006-N
+// Factor: build=other, hold=importOutcomeUnread; the import gets no answer, from the requirement
+#[test]
+fn an_import_without_an_answer_holds_the_reload_as_long_as_that_shows() {
+    const WORDS: &str = "No answer from the server";
+    for place in OUTCOME_PLACES {
+        let mut page = import_running(import_taken());
+        if place != OUTCOME_PLACES[0] {
+            close_settings(&mut page);
+        }
+        page.lose_while(|page| {
+            page.link.uis.shack_value(meters(FIRST_SWR));
+            page.wait(
+                "no answer",
+                &format!(
+                    "(document.querySelector('[data-ui=\"shack\"] {place}')?.textContent ?? '')\
+                     .includes('{WORDS}')"
+                ),
+            );
+        });
+        page.link.uis.release();
+        connected(&mut page, FIRST_SWR);
+        assert_holds_while_it_shows(&mut page, place, WORDS);
+    }
+}
+
+/// A switch changed twice: the second change waits for the answer to the first, and is given before
+/// the load.
+// Proves: TC-051-006-P
+// Factor: build=other, hold=settingsTyped; a change that waits to be given, from the requirement
+#[test]
+fn a_change_that_waits_to_be_given_holds_the_reload() {
+    let mut page = build_seen_on_the_air();
+    page.link.uis.shack_value(ShackValue::RetainTxPower(false));
+    page.link.uis.hold();
+    open_settings_at(&mut page, "shack");
+    for _ in 0..2 {
+        click(&mut page, "[data-setting=\"retain_tx_power\"]");
+    }
+    stays_off_the_air(&mut page);
+    assert_eq!(page.link.uis.requests().len(), 1, "the second waits");
+    page.link.uis.release();
+    reloads(&mut page, "nothing waits");
+    assert_eq!(page.link.uis.requests().len(), 2, "both given");
+}
+
+/// Types this text in the box, a script, as the operator does; an empty one empties it.
+fn type_in(page: &mut LinkedPage, field: &str, text: &str) {
+    page.wait("the box", &format!("{field}?.disabled === false"));
+    let kind = if text.is_empty() {
+        "deleteContentBackward"
+    } else {
+        "insertText"
+    };
+    page.eval(&format!(
+        "(() => {{ const e = {field}; e.focus(); e.value = '{text}'; \
+         const view = e.ownerDocument.defaultView; \
+         e.dispatchEvent(new view.InputEvent('input', {{ bubbles: true, inputType: '{kind}' }})); }})()"
+    ));
+}
+
+/// The boxes for a new member in Settings, each with its tab.
+const BOXES: [(&str, &str); 5] = [
+    ("wanted_and_contests", "Wanted callsign or pattern"),
+    ("radio", "Band of the new working frequency"),
+    ("radio", "Dial frequency in MHz"),
+    ("files", "Callsign of the new station location"),
+    ("files", "Name of the new station location"),
+];
+
+fn box_of(label: &str) -> String {
+    format!("document.querySelector('[data-ui=\"shack\"] [aria-label=\"{label}\"]')")
+}
+
+/// The lists are known and empty, and a text stands in this box.
+fn type_new_member(page: &mut LinkedPage, section: &str, label: &str) {
+    page.link.uis.shack_values(vec![
+        ShackValue::WantedList(Vec::new()),
+        ShackValue::WorkingFrequencies(Vec::new()),
+        ShackValue::LotwStationLocations(Vec::new()),
+    ]);
+    open_settings_at(page, section);
+    type_in(page, &box_of(label), "20m");
+}
+
+// Proves: TC-051-006-P
+// Factor: build=other, hold=newMemberTyped; each box of the ShackUI's Settings, from the requirement
+#[test]
+fn a_text_for_a_new_member_holds_the_reload_until_its_box_is_emptied() {
+    for (section, label) in BOXES {
+        waits_for_the_act(
+            |page| type_new_member(page, section, label),
+            |page| type_in(page, &box_of(label), ""),
+        );
+    }
+}
+
+// Proves: TC-051-006-E
+// Factor: build=other, hold=newMemberTyped; another tab is shown, from the requirement
+#[test]
+fn a_text_for_a_new_member_holds_the_reload_also_while_another_tab_is_shown() {
+    for (section, label) in BOXES {
+        waits_for_the_act(
+            |page| {
+                type_new_member(page, section, label);
+                open_tab(page, "display");
+            },
+            |page| {
+                open_tab(page, section);
+                type_in(page, &box_of(label), "");
+            },
+        );
+    }
+}
+
+// Proves: TC-051-006-E
+// Factor: build=other, hold=newMemberTyped; Settings is closed over the text, from the requirement
+#[test]
+fn a_text_for_a_new_member_holds_no_reload_once_settings_is_closed() {
+    let (section, label) = BOXES[0];
+    waits_for_the_act(|page| type_new_member(page, section, label), close_settings);
+}
+
+/// The window station A's StationUI stands in: the page's, or that of the detached one.
+const WINDOWS: [&str; 2] = ["window", "window.wsjtRustTestDetached"];
+
+/// A place in station A's StationUI in this window, a script.
+fn in_station(window: &str, inside: &str) -> String {
+    format!("{window}.document.querySelector('[data-ui=\"station\"][data-station=\"A\"] {inside}')")
+}
+
+/// The box for a new entry of the ignore list, open in this window, which holds a text.
+fn type_new_ignored(page: &mut LinkedPage, window: &str) {
+    page.link.uis.value(A, StationValue::IgnoreList(Vec::new()));
+    if window != "window" {
+        page.wait(
+            "the detach control",
+            "document.querySelector('[data-control=\"detach\"][data-station=\"A\"]') !== null",
+        );
+        page.eval(
+            "(() => { const open = window.open.bind(window); \
+             window.open = (...given) => (window.wsjtRustTestDetached = open(...given)); \
+             document.querySelector('[data-control=\"detach\"][data-station=\"A\"]').click(); })()",
+        );
+        page.link
+            .uis
+            .shack_value(ShackValue::StationUIPlaces(vec![StationUIPlace {
+                station_letter: "A".into(),
+                detached: true,
+                window_place: Some("left=0,top=0,width=800,height=600".into()),
+            }]));
+    }
+    let opens = in_station(window, "[data-control=\"ignored\"]");
+    page.wait(
+        "station A in its window",
+        &format!("Boolean({window}) && {opens} !== null"),
+    );
+    page.eval(&format!("{opens}.click(); true"));
+    type_in(page, &ignore_box(window), "K1ABC");
+}
+
+fn ignore_box(window: &str) -> String {
+    in_station(window, "[data-overlay=\"ignored\"] input")
+}
+
+// Proves: TC-051-006-P
+// Factor: build=other, hold=newMemberTyped
+#[test]
+fn a_text_for_the_ignore_list_holds_the_reload_until_its_box_is_emptied() {
+    for window in WINDOWS {
+        waits_for_the_act(
+            |page| type_new_ignored(page, window),
+            |page| type_in(page, &ignore_box(window), ""),
+        );
+    }
+}
+
+/// Blanks are no text: they take the place of a text that held the load, and the page loads. A box of
+/// Settings, and that of the ignore list.
+// Proves: TC-051-006-E
+// Factor: build=other, hold=newMemberTyped; the box holds only blanks, from the requirement
+#[test]
+fn a_box_for_a_new_member_that_holds_only_blanks_holds_no_reload() {
+    const BLANKS: &str = "   ";
+    let (section, label) = BOXES[0];
+    waits_for_the_act(
+        |page| type_new_member(page, section, label),
+        |page| type_in(page, &box_of(label), BLANKS),
+    );
+    let window = WINDOWS[0];
+    waits_for_the_act(
+        |page| type_new_ignored(page, window),
+        |page| type_in(page, &ignore_box(window), BLANKS),
+    );
+}
+
+// Proves: TC-051-006-E
+// Factor: build=other, hold=newMemberTyped; the ignore list is closed over the text, from the requirement
+#[test]
+fn a_text_for_the_ignore_list_holds_no_reload_once_the_list_is_closed() {
+    for window in WINDOWS {
+        waits_for_the_act(
+            |page| type_new_ignored(page, window),
+            |page| {
+                let closes = "[data-overlay=\"ignored\"] [data-control=\"close\"]";
+                page.eval(&format!("{}.click(); true", in_station(window, closes)));
+            },
+        );
+    }
 }
 
 /// The socket is lost, the station's message to send changes meanwhile, and the new opening, which
