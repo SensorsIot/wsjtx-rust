@@ -205,7 +205,7 @@ function receivedRow(document, { message, ranked }, mode, { isRx, parity }) {
 /** Hears the clicks of a list: the second of a double click or a double tap goes with the row the
  * first met, also when that row has moved or is drawn again between the two.
  * @param {HTMLElement} list
- * @param {() => boolean} isHeld whether Auto holds the rows
+ * @param {() => boolean} isHeld whether Auto holds the clicks
  * @param {(met: object) => void} first
  * @param {(met: object) => void} second */
 function hearClicks(list, isHeld, first, second) {
@@ -278,7 +278,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     event.preventDefault();
     const met = event.target.closest("[data-row=received]")?.wsjtRustMessage;
     const callsign = met && senderOf(met.message);
-    if (callsign && !isHeld) offerChoices(callsign, event);
+    if (callsign) offerChoices(callsign, event);
   });
 
   function periodRows(period, values, display) {
