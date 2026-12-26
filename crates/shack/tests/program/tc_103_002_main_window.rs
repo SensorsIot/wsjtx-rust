@@ -65,8 +65,8 @@ fn goes_on(program: &TestProgram, ms: i64) {
     program.shack_settles();
 }
 
-/// The shack, its life ended, still closes its windows until this one, asked to close, has had
-/// closesMs, and no longer; the program has then ended without an error.
+/// The shack, its life ended, still closes its windows until exactly closesMs after this one was asked
+/// to close; the program has then ended without an error.
 #[track_caller]
 fn ends_at_closes_ms_of(program: &mut TestProgram, desktop: &TestDesktop, window: AppWindowId) {
     assert!(program.closes_on(0), "it waits for its windows");
@@ -301,12 +301,12 @@ fn a_window_that_never_stands_is_not_opened_again_and_holds_up_no_end() {
     let opened = [Happened::AppWindow(origin)];
     assert_eq!(done_with_windows(&program), opened, "it opens no other");
     in_service(&program);
-    // The clock stands still once the shack's life has ended: nothing is awaited any more.
+    // The clock stands still once the shack's life has ended: nothing is awaited then.
     assert_eq!(program.close(), ExitCode::SUCCESS);
 }
 
 /// It comes as Edge brings it: at first a window whose page has not loaded. None is connected, since
-/// the shack listens no longer.
+/// the shack has stopped listening.
 // Proves: TC-103-002-E
 // Factor: from the requirement: a window asked for appears during the closing
 #[test]
@@ -493,7 +493,7 @@ fn a_closing_confirmed_while_the_settings_ask_closes_the_window() {
     assert!(start.desktop.windows().is_empty());
 }
 
-/// The shack listens no longer while it closes its windows, so that no page connects again.
+/// The shack has stopped listening before it closes its windows, so that no page connects again.
 // Proves: TC-103-002-E
 // Factor: windowsAtEnd=doesNotClose
 #[test]

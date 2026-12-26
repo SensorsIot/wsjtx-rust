@@ -3,9 +3,10 @@
 //! whose size stands for the window's; an act in it is a press of its element.
 
 use crate::prelude::*;
-use wsjt_rust_radiocontroller::BandRefusal;
+use crate::server::PAGE_BUILD;
+use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
 use wsjt_rust_settings::{SettingChange, StationUIPlace};
-use wsjt_rust_ui::ShackAct;
+use wsjt_rust_ui::{ShackAct, TransmitCondition};
 
 /// The tab of a station.
 fn tab(letter: &str) -> String {
@@ -406,6 +407,127 @@ fn the_end_of_a_resize_of_the_window_saves_its_place() {
         }
         other => panic!("one change of stationUIPlaces: {other:?}"),
     }
+}
+
+// --- The titles of the windows ('CL-103-01', 'CL-010-16'), by which the shack tells them apart too.
+
+/// A text the page gives for a script.
+#[track_caller]
+fn text_of(page: &mut Page, script: &str) -> String {
+    match page.eval(script) {
+        Json::String(text) => text,
+        other => panic!("{script}: {}", other.text()),
+    }
+}
+
+/// The BrowserPage's own title and what it must be, connected or not.
+#[track_caller]
+fn assert_page_title(page: &mut Page, is_connected: bool, when: &str) {
+    let origin = text_of(page, "location.origin");
+    let title = if is_connected {
+        format!("wsjt-rust · {origin}")
+    } else {
+        format!("wsjt-rust · No link · {origin}")
+    };
+    assert_eq!(text_of(page, "document.title"), title, "{when}");
+}
+
+/// The next socket opens and gives everything but the end of its opening.
+fn opens_almost(page: &mut Page) {
+    page.eval("__wsjtRust.open()");
+    page.push(&status_message(PAGE_BUILD));
+    page.shack(shack_base());
+    page.station(A, station_base(A));
+    page.settle();
+}
+
+fn opening_ends(page: &mut Page) {
+    page.push(&bare_message("values.whole"));
+    page.settle();
+}
+
+/// It is connected once the whole opening has come ('CL-003-04'), at its start and after a loss, by a
+/// close and by silence.
+// Proves: TC-103-001-P
+// Factor: from the requirement: the title of a BrowserPage with its link and without it
+#[test]
+fn the_title_of_the_page_says_no_link_until_its_opening_is_whole_and_after_each_loss() {
+    let mut page = Page::load(layout::min_width_px(), layout::min_height_px());
+    assert_page_title(&mut page, false, "before its first socket opens");
+    for lost_by in ["a close", "silence"] {
+        opens_almost(&mut page);
+        assert_page_title(&mut page, false, "before the opening is whole");
+        opening_ends(&mut page);
+        assert_page_title(&mut page, true, "connected");
+        if lost_by == "silence" {
+            page.advance(silent_ms());
+        } else {
+            page.eval("__wsjtRust.lose()");
+            page.settle();
+        }
+        assert_page_title(&mut page, false, lost_by);
+        page.new_socket();
+    }
+}
+
+/// The title of A's window, and what it must be with this label.
+#[track_caller]
+fn assert_window_title(page: &mut Page, label: &str, when: &str) {
+    let script = "document.querySelector('[data-test-window=\"A\"]').contentDocument.title";
+    let origin = text_of(page, "location.origin");
+    let title = format!("{label} · wsjt-rust · {origin}");
+    assert_eq!(text_of(page, script), title, "{when}");
+}
+
+/// It follows the station's band and transmitCondition, stands over a loss of the link, which only the
+/// title of the page itself shows, and carries of the transmit line the text of the condition alone.
+// Proves: TC-007-002-P
+// Factor: from the requirement: the title of a detached StationUI's window
+#[test]
+fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_the_link() {
+    let mut page = detached_and_kept();
+    let on = page.word("TX_LINE", "on");
+    let off = page.word("TX_LINE", "off");
+    assert_window_title(&mut page, &format!("A · 20m · {on}"), "as it opens");
+    assert_page_title(&mut page, true, "beside its detached window");
+
+    page.station(
+        A,
+        vec![
+            StationValue::Band(Some("40m".into())),
+            StationValue::TransmitCondition(TransmitCondition::Off),
+            StationValue::TuneOn(true),
+        ],
+    );
+    page.settle();
+    let label = format!("A · 40m · {off}");
+    assert_window_title(&mut page, &label, "after a change");
+
+    page.eval("__wsjtRust.lose()");
+    page.settle();
+    assert_window_title(&mut page, &label, "without the link");
+    assert_page_title(&mut page, false, "without the link");
+}
+
+/// The window opens only after the loss, of a station that is halted: its title has the cause in
+/// words, as the tab has it.
+// Proves: TC-007-002-E
+// Factor: tabLabel=halted; from the requirement: a detached StationUI's window opens without the link
+#[test]
+fn the_title_of_a_window_opened_without_the_link_is_that_of_one_with_it() {
+    let mut page = kept_detached();
+    let halted = vec![
+        StationValue::TransmitCondition(TransmitCondition::Halted),
+        StationValue::EmergencyHaltCause(Some(HaltCause::OperatorAsked)),
+    ];
+    page.station(A, halted);
+    page.eval("__wsjtRust.lose()");
+    page.settle();
+    page.click(&shack_at(&tab_control("open_window", "A")));
+    page.settle();
+    let cause = in_words(&mut page, "emergency_halt_cause", "operator_asked");
+    let halted = filled(&page.word("TX_LINE", "halted"), &[&cause]);
+    assert_window_title(&mut page, &format!("A · 20m · {halted}"), "as it opens");
 }
 
 /// The page that opens with station A detached at a kept place.

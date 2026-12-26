@@ -327,6 +327,41 @@ fn of_two_main_windows_a_second_start_shows_the_connected_one() {
     assert_eq!(start.desktop.ids(), [connected, other]);
 }
 
+/// The foremost of the three is neither the first nor the last that came to stand; before it stands
+/// the window of a detached StationUI, which is no main window.
+// Proves: TC-005-016-E
+// Factor: from the requirement: several main windows, of which none is connected
+#[test]
+fn of_several_main_windows_without_a_link_a_second_start_shows_the_foremost() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let first = TestProgram::start(&start);
+    first.wait_in_service();
+    // The time in which the shack closes a second one is over.
+    first.run(app_window_limits::OPENS_MS);
+    let origin = origin_of(&first);
+    let oldest = start.desktop.ids()[0];
+    start.desktop.loses_the_link(oldest);
+    let [foremost, newest] = [(); 2].map(|()| {
+        start
+            .desktop
+            .stands(&origin, WindowKind::Main { connected: false })
+    });
+    let shows = |window| {
+        let mut second = TestProgram::start(&start);
+        let shown = Happened::WindowToFront(window);
+        ends_having_done(&mut second, ExitCode::SUCCESS, &[shown]);
+    };
+    // A second start brings it before the others while it alone is connected.
+    start.desktop.connects(foremost);
+    shows(foremost);
+    start.desktop.loses_the_link(foremost);
+    let detached = start.desktop.stands(&origin, WindowKind::Detached);
+    assert_eq!(start.desktop.ids(), [detached, foremost, newest, oldest]);
+    shows(foremost);
+    assert_eq!(start.desktop.ids(), [foremost, detached, newest, oldest]);
+}
+
 // Proves: TC-005-016-E
 // Factor: from the requirement: Windows refuses the front
 #[test]

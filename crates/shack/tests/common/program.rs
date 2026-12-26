@@ -1662,8 +1662,8 @@ struct Desktop {
 
 /// The desktop of one Windows user, on which the programs of the test that are given it find each
 /// other's app windows: a TestFake at AppWindowSeam. A page opened stands at once and is connected;
-/// it loses its socket when the shack listens no longer and opens it again when that origin is served
-/// anew; and a window asked to close is gone at once, unless the test says otherwise.
+/// it loses its socket when the shack has stopped listening and opens it again when that origin is
+/// served anew; and a window asked to close is gone at once, unless the test says otherwise.
 #[derive(Clone, Default)]
 pub struct TestDesktop(Arc<Mutex<Desktop>>);
 
@@ -1750,7 +1750,7 @@ impl TestDesktop {
         self.change(id, TestWindow::loses_the_link);
     }
 
-    /// The shack that serves the origin listens no longer.
+    /// The shack that serves the origin has stopped listening.
     fn link_ends(&self, origin: &str) {
         let connected = WindowKind::Main { connected: true };
         for window in &mut lock(&self.0).windows {
