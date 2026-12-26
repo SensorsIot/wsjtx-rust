@@ -3,9 +3,10 @@
 //! crates/settings/tests/forms/ holds one set of files for each form number, never changed: form-1
 //! as the program wrote them before the form numbers (commit 15ba0585d), form-2 with the one
 //! station location of the shack, form-3 with the list of station locations and the former names of
-//! the kept audio drives, form-4 without the highlights, form-5 as it writes them now. All hold
-//! the values of `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold
-//! the station location of the callsign they keep.
+//! the kept audio drives, form-4 without the highlights, form-5 with a whole operating strategy in
+//! each StationRecord, form-6 as it writes them now. All hold the values of `json_files(0)`, a
+//! value for each a file of its form can hold; forms 1 and 2 hold the station location of the
+//! callsign they keep.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -33,7 +34,7 @@ const JSON_FILES: [&str; 7] = [
 ];
 
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 4] = [1, 2, 3, 4];
+const EARLIER_FORMS: [i64; 5] = [1, 2, 3, 4, 5];
 
 /// The forms that hold one station location, that of the callsign they keep.
 const FORMS_OF_ONE_LOCATION: [i64; 2] = [1, 2];
@@ -813,13 +814,14 @@ fn any_highlights() -> [String; 5] {
     ]
 }
 
-// Factor: keptForm=earlier, changeAfter=firstChange, a member highlights, which no earlier form
-// names, in every object of every file: each operating strategy, each contest, each
-// selectedStrategy and the keys of contestKeys among them
+// Factor: keptForm=earlier, changeAfter=firstChange, a member highlights, which none of forms 1 to
+// 4 names, in every object of every file: each operating strategy, each contest, each
+// selected_strategy and the keys of contestKeys among them
 // Proves: TC-022-014-E
 #[test]
-fn highlights_in_an_earlier_form_are_passed_over_whatever_their_value_and_gone_when_next_written() {
-    for form in EARLIER_FORMS {
+fn highlights_in_a_form_without_them_are_passed_over_whatever_their_value_and_gone_when_next_written(
+) {
+    for form in 1..FIRST_FORM_WITH_HIGHLIGHTS {
         for value in any_highlights() {
             println!("form {form}, highlights: {value}");
             let added = Json::Object([("highlights".to_string(), Json::read(&value))].into());
@@ -838,6 +840,240 @@ fn highlights_in_an_earlier_form_are_passed_over_whatever_their_value_and_gone_w
             change_every_part(bench, &set.settings, 0, highlights_of(form));
         }
     }
+}
+
+/// The last form whose StationRecords hold a whole operating strategy (SettingsFiles).
+const LAST_FORM_WITH_COPIES: i64 = 5;
+/// The member that holds it, in the place of STRATEGY_NAME.
+const STRATEGY_COPY: &str = "selected_strategy";
+
+/// The member of a StationRecord that holds its strategy or the name of it in this form, and the
+/// one of the other forms.
+fn strategy_members(form: i64) -> [&'static str; 2] {
+    if form <= LAST_FORM_WITH_COPIES {
+        [STRATEGY_COPY, STRATEGY_NAME]
+    } else {
+        [STRATEGY_NAME, STRATEGY_COPY]
+    }
+}
+
+/// A set of this form whose first StationRecord has its members so changed.
+fn with_first_record(form: i64, change: impl FnOnce(&mut Json)) -> Set {
+    with_members(form, |members| {
+        let Some(Json::Array(records)) = members.get_mut("station_records") else {
+            panic!("an array")
+        };
+        change(&mut records[0]);
+    })
+}
+
+/// A set of this form whose first StationRecord has this value where its form keeps the name of
+/// the operating strategy.
+fn with_name(form: i64, name: Json) -> Set {
+    with_first_record(form, |record| {
+        let path: &[&str] = match form <= LAST_FORM_WITH_COPIES {
+            true => &[STRATEGY_COPY, "name"],
+            false => &[STRATEGY_NAME],
+        };
+        *record.at(path) = name;
+    })
+}
+
+/// A start over the set takes this strategy name in the first StationRecord and every other value
+/// as kept, and the next change writes the name and no strategy.
+#[track_caller]
+fn assert_taken_with_the_name(set: &Set, name: &str, row: &str) {
+    println!("{row}");
+    let mut bench = set.start();
+    let mut v = bench.values();
+    assert_eq!(v.unusable_saved, vec![], "{row}");
+    let first = &mut v.station_records[0].selected_strategy_name;
+    let taken = std::mem::replace(first, SELECTED.into());
+    assert_eq!(taken, name, "{row}");
+    assert_files_taken(&v, 0, highlights_of(set.form));
+
+    assert_taken(&set.change(&mut bench, SHACK_SETTINGS, 4));
+    let mut written = read_json(&set.settings, SHACK_SETTINGS);
+    let Json::Array(records) = written.at(&["station_records"]) else {
+        panic!("an array")
+    };
+    let record = records[0].members();
+    assert_eq!(record.get(STRATEGY_NAME), Some(&Json::text(name)), "{row}");
+    assert!(!record.contains_key(STRATEGY_COPY), "{row}");
+}
+
+// Factor: keptForm=earlier, strategyCopy=outsideRules
+// Proves: TC-022-014-E
+#[test]
+fn kept_strategy_outside_its_rules_gives_the_record_its_name_and_every_other_value_stays() {
+    for form in EARLIER_FORMS {
+        let set = with_first_record(form, |record| {
+            let copy = record.at(&[STRATEGY_COPY]);
+            // One beyond its range (1 to 99), one of another kind, and one missing.
+            *copy.at(&["auto_keys", "cq_calls"]) = Json::Number("100".into());
+            *copy.at(&["ranking_keys", "order"]) = Json::Number("7".into());
+            let ranking_keys = copy.at(&["ranking_keys"]).members();
+            ranking_keys.remove("states").expect("a member");
+        });
+        assert_taken_with_the_name(&set, SELECTED, &format!("form {form}, outside its rules"));
+    }
+}
+
+// Factor: keptForm=earlier, strategyCopy=outsideRules, every member but the name missing
+// Proves: TC-022-014-E
+#[test]
+fn kept_strategy_of_its_name_alone_gives_the_record_that_name() {
+    for form in EARLIER_FORMS {
+        let set = with_first_record(form, |record| {
+            let copy = record.at(&[STRATEGY_COPY]).members();
+            copy.retain(|member, _| member == "name");
+            assert_eq!(copy.len(), 1, "form {form}: the name");
+        });
+        assert_taken_with_the_name(&set, SELECTED, &format!("form {form}, the name alone"));
+    }
+}
+
+// Factor: keptForm=earlier, a StationRecord whose selected_strategy has no member name
+// Proves: TC-022-014-E
+#[test]
+fn kept_strategy_without_a_name_gives_the_record_that_of_default() {
+    let default = builtin_operating_strategies::DEFAULT_NAME;
+    for form in EARLIER_FORMS {
+        let set = with_first_record(form, |record| {
+            let copy = record.at(&[STRATEGY_COPY]).members();
+            copy.remove("name").expect("a member");
+        });
+        assert_taken_with_the_name(&set, default, &format!("form {form}, no name"));
+        let set = with_first_record(form, |record| {
+            *record.at(&[STRATEGY_COPY]) = Json::Object(BTreeMap::new());
+        });
+        assert_taken_with_the_name(&set, default, &format!("form {form}, an empty object"));
+    }
+}
+
+/// In a StationRecord of this form the strategy member of the other forms counts for nothing:
+/// beside its own the record has its own name, and without its own that of Default, whether the
+/// other one is there or not.
+#[track_caller]
+fn assert_other_strategy_member_passed_over(form: i64) {
+    let [own, strange] = strategy_members(form);
+    let default = builtin_operating_strategies::DEFAULT_NAME;
+    for value in [r#""Other""#, r#"{"name":"Other"}"#, "7", "null"] {
+        for (keeps_own, name) in [(true, SELECTED), (false, default)] {
+            let set = with_first_record(form, |record| {
+                let members = record.members();
+                let before = members.insert(strange.into(), Json::read(value));
+                assert_eq!(before, None, "form {form}");
+                if !keeps_own {
+                    members.remove(own).expect("its own member");
+                }
+            });
+            let row = format!("form {form}, {strange}: {value}, its own: {keeps_own}");
+            assert_taken_with_the_name(&set, name, &row);
+        }
+    }
+    let set = with_first_record(form, |record| {
+        record.members().remove(own).expect("its own member");
+    });
+    assert_taken_with_the_name(&set, default, &format!("form {form} without {own}"));
+}
+
+// Factor: keptForm=present, a StationRecord with the selected_strategy of the earlier forms
+// Proves: TC-022-014-E
+#[test]
+fn whole_strategy_in_a_record_of_the_present_form_is_passed_over_whatever_its_value() {
+    assert_other_strategy_member_passed_over(FORM_NUMBER);
+}
+
+// Factor: keptForm=earlier, a StationRecord with the selected_strategy_name of the present form, or
+// without its selected_strategy
+// Proves: TC-022-014-E
+#[test]
+fn strategy_name_beside_or_without_the_whole_one_in_an_earlier_form_is_passed_over() {
+    for form in EARLIER_FORMS {
+        assert_other_strategy_member_passed_over(form);
+    }
+}
+
+// Factor: keptForm=earlier, a strategy name outside the rule of OperatingStrategy::name; the
+// present form answers the same
+// Proves: TC-022-014-E
+#[test]
+fn strategy_name_outside_the_rule_of_a_strategys_name_is_taken_as_it_is() {
+    let long = "x".repeat(strategy_limits::NAME_MAX + 1);
+    for form in EARLIER_FORMS.into_iter().chain([FORM_NUMBER]) {
+        for name in ["", &long, " Zürich\n"] {
+            let set = with_name(form, Json::text(name));
+            assert_taken_with_the_name(&set, name, &format!("form {form}, name {name:?}"));
+        }
+    }
+}
+
+// Factor: keptForm=earlier, conversion=notConverted, by the strategy of a StationRecord; the
+// present form answers the same
+// Proves: TC-022-014-N
+#[test]
+fn strategy_or_its_name_of_another_kind_makes_the_shack_settings_unusable() {
+    let refused = |set: Set, row: &str| {
+        println!("{row}");
+        let mut bench = set.start();
+        let v = bench.values();
+        assert_eq!(v.unusable_saved, [SavedPart::ShackSettings], "{row}");
+        assert_changed_without_a_copy(&set, &mut bench, SHACK_SETTINGS, row);
+    };
+    for form in EARLIER_FORMS {
+        for value in [r#""Selected""#, "7", "null", "[]"] {
+            let set = with_first_record(form, |record| {
+                *record.at(&[STRATEGY_COPY]) = Json::read(value);
+            });
+            refused(set, &format!("form {form}, {STRATEGY_COPY}: {value}"));
+        }
+    }
+    for form in EARLIER_FORMS.into_iter().chain([FORM_NUMBER]) {
+        for value in [r#"{"name":"Selected"}"#, "7", "null", "[]"] {
+            let set = with_name(form, Json::read(value));
+            refused(set, &format!("form {form}, the name: {value}"));
+        }
+    }
+}
+
+// Factor: keptForm=earlier, conversion=notConverted, by a name twice in the strategy of a
+// StationRecord, also in a part of it that is passed over; the present form answers the same
+// Proves: TC-022-014-N
+#[test]
+fn member_twice_in_or_beside_the_strategy_of_a_record_makes_the_shack_settings_unusable() {
+    let twice_in = |form: i64, once: &str, twice: &str| {
+        let row = format!("form {form}: {twice}");
+        println!("{row}");
+        let set = Set::of_form(form);
+        let text = set.text(SHACK_SETTINGS);
+        assert!(text.contains(once), "inconclusive: {row}");
+        fs::write(set.path(SHACK_SETTINGS), text.replacen(once, twice, 1)).unwrap();
+        let mut bench = set.start();
+        let v = bench.values();
+        assert_eq!(v.unusable_saved, [SavedPart::ShackSettings], "{row}");
+        assert_changed_without_a_copy(&set, &mut bench, SHACK_SETTINGS, &row);
+    };
+    for form in EARLIER_FORMS {
+        for (once, twice) in [
+            (
+                r#""selected_strategy":{"#,
+                r#""selected_strategy":{},"selected_strategy":{"#,
+            ),
+            (
+                r#""selected_strategy":{"#,
+                r#""selected_strategy":{"name":"Selected","#,
+            ),
+            // No other object of the file has seven calls.
+            (r#""cq_calls":7"#, r#""cq_calls":7,"cq_calls":7"#),
+        ] {
+            twice_in(form, once, twice);
+        }
+    }
+    let once = r#""selected_strategy_name":"Selected""#;
+    twice_in(FORM_NUMBER, once, &format!("{once},{once}"));
+    let passed_over = r#""selected_strategy":{"name":"Selected","name":"Selected"}"#;
+    twice_in(FORM_NUMBER, once, &format!("{once},{passed_over}"));
 }
 
 /// The country file of the sets, with the line ends git's whitespace check takes.
