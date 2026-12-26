@@ -5,6 +5,7 @@
 //! WsjtRustUI::UIPort, with the name of each act, value and item, is `flows`.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 mod flows;
 mod form;
 mod limits;

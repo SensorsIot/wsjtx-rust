@@ -169,12 +169,10 @@ fn is_maidenhead(value: &str) -> bool {
     matches!(b.len(), 2 | 4 | 6 | 8)
         && letters(b[0], b'R')
         && letters(b[1], b'R')
-        && b.get(2..4)
-            .map_or(true, |d| d.iter().all(u8::is_ascii_digit))
+        && b.get(2..4).is_none_or(|d| d.iter().all(u8::is_ascii_digit))
         && b.get(4..6)
-            .map_or(true, |s| s.iter().all(|c| letters(*c, b'X')))
-        && b.get(6..8)
-            .map_or(true, |d| d.iter().all(u8::is_ascii_digit))
+            .is_none_or(|s| s.iter().all(|c| letters(*c, b'X')))
+        && b.get(6..8).is_none_or(|d| d.iter().all(u8::is_ascii_digit))
 }
 
 /// A UUID, 8-4-4-4-12 hexadecimal digits, in either case.

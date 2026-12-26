@@ -646,7 +646,7 @@ impl Receive {
             let time = first.after(index as i64);
             let start_ms = time.period_start_ms(mode);
             let in_work = self.source.as_ref().and_then(|s| s.current.as_ref());
-            let later = in_work.map_or(true, |p| start_ms > p.start_ms);
+            let later = in_work.is_none_or(|p| start_ms > p.start_ms);
             if begins_period || later {
                 begins_period = false;
                 let place = time.since_ms(start_ms);
@@ -817,7 +817,7 @@ impl Receive {
             activity: station.activity_in_force(),
             cq_only: self
                 .allowed_at
-                .map_or(true, |at| now.passed.0 - at.0 > AFTER_S * 1000),
+                .is_none_or(|at| now.passed.0 - at.0 > AFTER_S * 1000),
         }
     }
 
@@ -853,7 +853,7 @@ impl Receive {
         let decoded_late = !transmit && (period.cut_short || after_window);
         let given = source
             .latest_given_ms
-            .map_or(true, |latest| latest < start_ms);
+            .is_none_or(|latest| latest < start_ms);
         if given {
             source.latest_given_ms = Some(start_ms);
             self.seams.band_picture.period_decoded(PeriodDecoded {

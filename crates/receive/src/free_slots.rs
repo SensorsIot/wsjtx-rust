@@ -220,8 +220,7 @@ impl Period {
             .collect();
         let levels: Vec<f32> = reads.iter().map(|&db| db as f32).collect();
         let above = reads.iter().zip(floor_under(&levels)).map(|(r, f)| r - f);
-        std::iter::repeat(0.0)
-            .take(passband.start)
+        std::iter::repeat_n(0.0, passband.start)
             .chain(above)
             .collect()
     }

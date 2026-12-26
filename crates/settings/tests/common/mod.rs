@@ -6,7 +6,10 @@
 //! TwinPart of the clock) and the PC's random source. A fake holds its state in a shared cell,
 //! so that a test sets it while the settings run and reads what the settings sent.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod files;
 pub mod json;

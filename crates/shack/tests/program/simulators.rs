@@ -815,6 +815,7 @@ impl OwnEnd {
 }
 
 /// The serial port of this name; a reading ends after BYTE_MAX with nothing.
+#[allow(unsafe_code, reason = "std sets no timeouts of a serial port")]
 fn open_port(name: &str) -> io::Result<File> {
     let options = &mut OpenOptions::new();
     let options = options.read(true).write(true).share_mode(0);
@@ -937,8 +938,8 @@ mod own_end_at_an_address {
 fn band_heard(sound: &BandSound) -> bool {
     let mut input = AudioInputSeam::open(&mut sound.clone(), INPUT);
     let not_zero = |data: &[u8]| {
-        let mut samples = data.chunks_exact(4);
-        samples.any(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]) != 0.0)
+        let (samples, _) = data.as_chunks::<4>();
+        samples.iter().any(|s| f32::from_le_bytes(*s) != 0.0)
     };
     comes_within(STEP_MAX, || {
         assert_whole(sound);
