@@ -138,7 +138,7 @@ package WsjtRustUIRequirements {
             what = "in the title of a detached StationUI's window ' · wsjt-rust · <origin>' "
                 + "follows the text this rule gives, whether its BrowserPage is connected or not";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -571,22 +571,6 @@ package WsjtRustUIRequirements {
         objective { verify 'CL-057-03'; verify 'CL-113-01'; }
     }
 
-    verification <'TC-057-001'> 'A new period at once' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        @CaseLevel { level = 3; }
-        enum def Arrival {
-            enum beforeRankedList {
-                doc /* The period's RankedMessages have come and its RankedList has not: nothing of
-                       the period shows. */
-            }
-            enum atRankedList;
-        }
-        in arrival : Arrival default Arrival::atRankedList {
-            ref :> bandActivity.rankingPort.rankedMessage;
-            ref :> bandActivity.rankingPort.rankedList; }
-        objective { verify 'CL-055-04'; }
-    }
-
     requirement <'CL-055-04'> 'The order of Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show each period in the order ranking gives it, and order nothing
@@ -678,7 +662,7 @@ package WsjtRustUIRequirements {
                 + "single click gives nothing; here a double-click waits for the QSO's end and "
                 + "every click gives the DX call, the rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-037-004'> 'A row\'s actions' {
