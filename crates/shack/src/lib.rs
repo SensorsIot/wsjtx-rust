@@ -14,7 +14,7 @@ mod limits;
 mod log_import;
 #[allow(
     unsafe_code,
-    reason = "Windows tells the end of its session, and shuts a file to other processes, by its own calls"
+    reason = "Windows tells the end of its session, shuts a file to other processes and reaches the windows of Edge by its own calls"
 )]
 mod operating_system;
 mod operator_link;

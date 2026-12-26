@@ -217,6 +217,7 @@ fn a_main_window_closed_maximised_opens_maximised() {
     edge::on_a_desktop_of_its_own("reopened maximised");
 }
 
+#[allow(unsafe_code, reason = "std has nothing for the screens")]
 fn off_the_screen(folder: &Path) {
     use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONULL};
     let shack = Shack::in_folder(folder);
