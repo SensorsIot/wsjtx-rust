@@ -257,11 +257,11 @@ fn while_the_shack_log_takes_the_file_the_requests_wait() {
 }
 
 /// The shack log refuses the file: the last part is answered with its refusal.
+// Factor: refused=true
 // Proves: TC-003-005-N
 #[test]
 fn a_file_the_shack_log_refuses_is_answered_as_a_refusal() {
     for (reason, code) in [
-        (ImportRefusalReason::AutoOn, "autoOn"),
         (ImportRefusalReason::NotADIF, "notADIF"),
         (ImportRefusalReason::CutOff, "cutOff"),
     ] {

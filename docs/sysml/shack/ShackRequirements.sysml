@@ -788,17 +788,16 @@ package WsjtRustShackRequirements {
              The settings directory is never refused: a change of it takes effect at the next
              start of the program.
              What always passes: Halt QSO, Emergency halt, a Tune switched off, Auto switched off,
-             the closing of the program, every read and every export; the fetch of
-             the country file and of the most-wanted list, a change of the wanted list, and an
-             edit of the values of an operating strategy, a selected one among them, or of a
-             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, the
-             next period uses them, and an edit of the highlights shows at once ('CL-055-02'); a
-             change of the working frequencies, which moves no dial ('CL-008-11'); a
-             UseShippedContests, also while Auto is on and while a contest is selected
-             ('CL-005-18'); and a part's own request, which is
-             no request of the operator: Auto's starts and its requests for a Tx offset, the
-             transmitter twin keeping an audio drive it found, a station's update of its
-             StationRecord. */
+             the closing of the program, every read, every export and a log import ('CL-010-18');
+             the fetch of the country file and of the most-wanted list, a change of the wanted
+             list, and an edit of the values of an operating strategy, a selected one among them,
+             or of a contest's keys ('CL-216-01'), each applied at once: they hurt nothing that
+             runs, the next period uses them, and an edit of the highlights shows at once
+             ('CL-055-02'); a change of the working frequencies, which moves no dial ('CL-008-11');
+             a UseShippedContests, also while Auto is on and while a contest is selected
+             ('CL-005-18'); and a part's own request, which is no request of the operator: Auto's
+             starts and its requests for a Tx offset, the transmitter twin keeping an audio drive
+             it found, a station's update of its StationRecord. */
         @DiffersFromSource {
             what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
                 + "(MainWindow::nominalFrequencyChangeAllowed) and reopens the rig at a change of "
@@ -828,7 +827,11 @@ package WsjtRustShackRequirements {
                        whatRuns qso, and runsAt otherStationOnly whatRuns tune, and runsAt
                        thisStation whatRuns transmission at the only station of a radio over CAT */
             }
-            enum settingsDirectory; enum alwaysPasses;
+            enum settingsDirectory;
+            enum alwaysPasses {
+                doc /* A log import among them: the shack log takes its records, and Auto stays
+                       on. */
+            }
         }
         enum def RunningNow {
             enum auto; enum qso; enum transmission; enum tune;
@@ -850,7 +853,8 @@ package WsjtRustShackRequirements {
             ref :> shack.settings.settingsPort.replaceContestFile;
             ref :> shack.settings.settingsPort.selectContest;
             ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.settingsPort.updateMostWanted; }
+            ref :> shack.settings.settingsPort.updateMostWanted;
+            ref :> shack.shackLog.logFilePort.logImport; }
         in whatRuns : RunningNow default RunningNow::auto {
             ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
             ref :> shack.stations.transmit.onAir; ref :> shack.stations.transmit.tuneOn;
