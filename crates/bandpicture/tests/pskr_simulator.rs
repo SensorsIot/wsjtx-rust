@@ -10,6 +10,9 @@
 //!    FT8, 20m, again and again until `spot seen`;
 //! 3. `pskr_stop`: it stops.
 //!
+//! The address of the simulator is given in `WSJT_RUST_TEST_PSKREPORTER_ADDRESS`, and is
+//! 127.0.0.1:1883 where it is not set.
+//!
 //! A witness, a plain MQTT subscriber of the tests at the simulator itself, tells whether the
 //! simulator did a step: a spot it published, or its stop, which ends the witness's session.
 //! A session the witness does not get, or a step the simulator did not do, within TESTER_HANGS
@@ -19,19 +22,17 @@
 
 mod common;
 
-use std::net::SocketAddr;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{thread, time::Duration};
 
 use common::broker::{
-    ask_simulator, inconclusive, tls_front_of, topic_and_payload, wait_for_simulators_stop,
-    TestRoots, Witness, TESTER_HANGS,
+    ask_simulator, inconclusive, simulator_address_given, tls_front_of, topic_and_payload,
+    wait_for_simulators_stop, TestRoots, Witness, TESTER_HANGS,
 };
 use common::*;
 use wsjt_rust_bandpicture::feed_session::BROKER_HOST;
 use wsjt_rust_bandpicture::*;
 
-const SIMULATOR: &str = "127.0.0.1:1883";
 /// The topics of the spot the simulator is asked to publish.
 const ASKED_SPOT: &str = "pskr/filter/v2/20m/FT8/HB9BLA/K1ABC/#";
 
@@ -77,11 +78,12 @@ fn reports(witness: &Witness) -> Vec<Option<i32>> {
         .collect()
 }
 
+// Factor: base
 // Proves: TC-039-052-P
 #[test]
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
-    let simulator: SocketAddr = SIMULATOR.parse().expect("an address");
+    let simulator = simulator_address_given();
     ask_simulator("pskr_start");
     let witness = Witness::subscribe(simulator, "wsjt-rust-session-witness", ASKED_SPOT);
     let front = tls_front_of(simulator);
