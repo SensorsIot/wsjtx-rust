@@ -922,9 +922,9 @@ main window:
   is: "The app window with the ShackUI on the desktop of a Windows user of the shack's PC."
   for: "The operator has one window there from which he works the shack, and never wonders which of
     two is the right one."
-  limits: "At most one on each desktop, whichever user runs the shack. No main window is the window
-    of a detached StationUI, a page in a tab of a browser, or a page on another device. Closing it
-    ends nothing."
+  limits: "At most one on each desktop, whichever user runs the shack, but for one that does not
+    close at the shack's start or that appears late. No main window is the window of a detached
+    StationUI, a page in a tab of a browser, or a page on another device. Closing it ends nothing."
   specializes: [app window]
   not: [BrowserPage]
   source: "WSJT-X (its main window), which ends the program when it is closed; ours does not"

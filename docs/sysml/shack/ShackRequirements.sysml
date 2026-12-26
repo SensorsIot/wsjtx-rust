@@ -488,10 +488,14 @@ package WsjtRustShackRequirements {
              awaitingSettings, in service or closing, the second start goes by the main window on
              the desktop of its own Windows user, whoever runs that shack, connected or not
              ('CL-103-02'), and ends without an error:
-             Where it stands, the second start brings it to the front, also when it is minimised or
-             covered, and opens none, also where Windows refuses the front. The window keeps its
-             size and place. Where two stand, which only the exception in 'CL-103-02' allows, it
-             brings the connected one to the front.
+             Where it stands, the second start opens none and brings it to the front, also when it
+             is minimised or covered. This holds for every second start the operator makes from
+             the window he is working in, as by the program's icon or in the Start menu. Windows
+             may refuse the front to a start made otherwise, such as one from a program in the
+             background, or when the operator has gone to another window meanwhile; only then may
+             the window stay where it is, and none is opened then either. The window keeps its size
+             and place. Where more than one stand, which only the exceptions in 'CL-103-02' allow,
+             the second start brings one that is connected to the front.
              Where it is asked for and does not stand yet, the second start awaits it as
              'CL-103-02' says and then does the same.
              Where none stands, the second start opens one as 'CL-103-01' says, at the origin that
@@ -550,6 +554,11 @@ package WsjtRustShackRequirements {
         enum def MainWindowThere {
             enum open;
             enum minimised { doc /* It comes to the front at the size and place it had. */ }
+            enum covered {
+                doc /* Another window, which has the focus, covers it, and the operator starts the
+                       program from that other window: the main window comes to the front at the
+                       size and place it had. */
+            }
             enum 'none';
             enum askedFor {
                 doc /* It has been asked for and does not stand yet: it stands while the second
@@ -1612,10 +1621,12 @@ package WsjtRustShackRequirements {
              others.
              Where none that stands is connected within AppWindowLimits::returnMs of the beginning
              of the listening, the shack closes what stands and opens one.
-             The one exception to at most one: a main window that the shack closes at its start and
+             At most one has two exceptions. A main window that the shack closes at its start and
              that does not close within AppWindowLimits::closesMs, as with a typed change not given
              and the browser's question ('CL-227-01'), stays, and the shack goes on and opens its
-             own where none is connected.
+             own where none is connected. A main window that appears only after
+             AppWindowLimits::opensMs, when another has been opened meanwhile, stays beside that
+             one.
              A BrowserPage in a tab of a browser, on another device or on the desktop of another
              Windows user counts for nothing here, connected or not. The new start after a change
              of the callsign ('CL-005-09') opens, closes and awaits no window: the BrowserPages
@@ -1629,11 +1640,14 @@ package WsjtRustShackRequirements {
              When its life has ended after a confirmed closing ('CL-005-09'), one confirmed in
              awaitingSettings among them, the shack stops listening and then closes all its app
              windows on the desktop of the user who runs it, those of detached StationUIs too, also
-             where their main window is gone already. The program ends, and the end of the PC's
-             session goes on, once they are closed or AppWindowLimits::closesMs have passed. A
-             window that does not close in that time stays, and the next start takes it as one left
-             by an earlier run. This closing asks the operator nothing ('CL-227-01'), and a typed
-             change not given is lost with its window.
+             where their main window is gone already. A main window that the shack or a second start
+             has asked for on that desktop and that does not stand yet when the shack begins to
+             close them is awaited and closed too. The program ends, and the end of the PC's
+             session goes on, once all these are closed or AppWindowLimits::closesMs have passed
+             since that beginning. A window that does not close in that time, or appears only
+             later, stays, and the next start takes it as one left by an earlier run. This closing
+             asks the operator nothing ('CL-227-01'), and a typed change not given is lost with its
+             window.
              The shack closes no window at an end that a new start follows (startsAgain), at a
              refused start and at the end of a second start; for an end of the process by force
              this rule promises nothing. It never closes a tab of a browser, a window on another
