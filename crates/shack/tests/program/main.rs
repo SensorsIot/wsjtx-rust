@@ -29,7 +29,6 @@ mod tc_000_008_highlights;
 mod tc_000_008_taking_effect;
 mod tc_000_008_wanted_callsign;
 mod tc_000_012_shared_setting;
-mod tc_000_013_two_logs;
 mod tc_000_015_callsign_changed;
 mod tc_003_002_lines;
 mod tc_005_004_callsign_kept;

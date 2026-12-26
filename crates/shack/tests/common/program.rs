@@ -76,8 +76,8 @@ use wsjt_rust_shack::{
     StartErrorSeam, StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
-    LinkOpening, LogFolder, OperatingSystemTqsl, ShackLogFile, StoreSeam, TqslCommand, TqslProcess,
-    TqslProgram, TqslSeam, UdpOpening, UdpSeam,
+    LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess, TqslSeam,
+    UdpOpening, UdpSeam,
 };
 use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::SetTune;
@@ -2157,8 +2157,7 @@ impl UdpOpening for NoUdpOpening {
 }
 
 /// TQSL: its first run goes on until the test lets it end, and signs every QSO of its file; those
-/// after it end at once. With `simulator` the program tqslPath names is run instead, the TQSL
-/// simulator of the shack log.
+/// after it end at once.
 #[derive(Clone)]
 pub struct TestTqsl {
     pub ends: Arc<AtomicBool>,
@@ -2168,19 +2167,7 @@ pub struct TestTqsl {
     pub signed: Arc<Mutex<Vec<PathBuf>>>,
     /// TQSL can sign no QSO: its signed file holds none, and it ends with exit code 8.
     pub signs_none: Arc<AtomicBool>,
-    /// The program tqslPath names is run by the PC, as the product runs it.
-    pub simulator: Arc<AtomicBool>,
-    /// The runs of the simulator so far.
-    pub runs: Arc<Mutex<Vec<TqslSimulatorRun>>>,
     record: Record,
-}
-
-/// What the TQSL simulator wrote down of one run.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TqslSimulatorRun {
-    pub arguments: Vec<String>,
-    /// The content of the file it was given.
-    pub file: String,
 }
 
 struct TqslRun {
@@ -2244,34 +2231,8 @@ impl TestTqsl {
             given: Arc::default(),
             signed: Arc::default(),
             signs_none: Arc::default(),
-            simulator: Arc::default(),
-            runs: Arc::default(),
             record,
         }
-    }
-
-    /// Runs the simulator to its end, and keeps what it wrote down of this run.
-    fn run_simulator(&self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
-        let TqslProgram::Path(path) = &command.program else {
-            panic!("no TQSL but the simulator tqslPath names is run");
-        };
-        let mut process = OperatingSystemTqsl::new().start(command)?;
-        wait_until("the end of the TQSL simulator", || {
-            process.exit_code().is_some()
-        });
-        let folder = path.parent().expect("the simulator's folder");
-        let mut runs = lock(&self.runs);
-        let number = runs.len() + 1;
-        let read = |what: &str| {
-            let name = format!("tqsl-simulator-run-{number}-{what}");
-            std::fs::read_to_string(folder.join(name)).expect("the simulator's record")
-        };
-        let arguments = read("arguments.txt");
-        runs.push(TqslSimulatorRun {
-            arguments: arguments.lines().map(str::to_owned).collect(),
-            file: read("file.adi"),
-        });
-        Ok(process)
     }
 }
 
@@ -2280,9 +2241,6 @@ impl TqslSeam for TestTqsl {
         let file = command.arguments.last().expect("the file for TQSL");
         lock(&self.given).push(file.into());
         self.record.push(Happened::TqslStarted);
-        if self.simulator.load(Ordering::SeqCst) {
-            return self.run_simulator(command);
-        }
         Ok(Box::new(TqslRun {
             tqsl: self.clone(),
             arguments: command.arguments.clone(),

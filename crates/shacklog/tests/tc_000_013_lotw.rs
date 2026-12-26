@@ -6,8 +6,8 @@
 //! tqslPath names the TQSL simulator, which signs both and takes the upload; the records are marked
 //! sent on the UTC day of the shack time.
 //!
-//! Safety: the station location is WSJT-RUST-TEST-<uuid>; tqslPath names a copy of the simulator in
-//! the test's own folder; udpTargets are empty.
+//! Safety: each station location begins with WSJT-RUST-TEST-<uuid>; tqslPath names a copy of the
+//! simulator in the test's own folder; udpTargets are empty.
 
 mod support;
 
@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use support::adif::*;
 use support::folder::TestFolder;
 use support::*;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_settings::{LoTWStationLocation, SettingChange};
 use wsjt_rust_shacklog::*;
 
@@ -23,20 +24,34 @@ const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const LIMIT_MS: i64 = log_limits::LOTW_UPLOAD_MAX_SECONDS * 1000;
 const FIRST_PART: usize = log_limits::LOTW_FIRST_PART_QSOS_MAX;
 
-/// The station location of this name, for the shack's callsign.
-fn of_shack(name: String) -> LoTWStationLocation {
+/// The station location of this name, for this callsign.
+fn location_of(callsign: &str, name: String) -> LoTWStationLocation {
     LoTWStationLocation {
-        callsign: SHACK_CALL.into(),
+        callsign: callsign.into(),
         name,
     }
 }
 
+/// The station location of this name, for the shack's callsign.
+fn of_shack(name: String) -> LoTWStationLocation {
+    location_of(SHACK_CALL, name)
+}
+
 /// The shack log on the real neighbours, with the LoTW values the settings hold.
 fn bench(location: Option<String>, sim: &TqslSimulator, uploads: &TestFolder) -> Bench {
+    bench_with(Vec::from_iter(location.map(of_shack)), sim, uploads)
+}
+
+/// The same with these station locations.
+fn bench_with(
+    locations: Vec<LoTWStationLocation>,
+    sim: &TqslSimulator,
+    uploads: &TestFolder,
+) -> Bench {
     let mut b = Bench::with_real_neighbours(vec![
         SettingChange::Callsign(SHACK_CALL.into()),
         SettingChange::TqslPath(Some(sim.program().to_string_lossy().into_owned())),
-        SettingChange::LotwStationLocations(Vec::from_iter(location.map(of_shack))),
+        SettingChange::LotwStationLocations(locations),
     ]);
     b.pc.tqsl_upload_folder = Some(uploads.path().to_path_buf());
     b
@@ -95,6 +110,7 @@ fn given(sim: &TqslSimulator) -> Vec<(bool, Vec<String>)> {
     runs.iter().map(|r| (r.uploads(), r.calls())).collect()
 }
 
+// Factor: base
 // Proves: TC-000-013-P
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
@@ -151,6 +167,61 @@ fn without_a_station_location_nothing_is_uploaded() {
     assert_eq!(sim.runs(), [], "TQSL did not run");
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
     assert_eq!(b.log().lotw_upload_failures(), []);
+}
+
+/// The settings hold the two station locations in the other order than that of the callsigns, and the
+/// shack's callsign is the second of these.
+// Factor: uploadEnd=twoLogs
+// Proves: TC-000-013-P
+#[test]
+#[ignore = "the TQSL simulator: suite shacklog-simulator"]
+fn the_qsos_of_two_callsigns_go_in_two_uploads_each_signed_for_its_callsign() {
+    const OTHER: &str = "DL1XYZ";
+    let sim = TqslSimulator::new("");
+    let uploads = TestFolder::new();
+    let [of_other, own] = ["other", "own"].map(|which| format!("{}-{which}", station_location()));
+    let locations = vec![
+        location_of(SHACK_CALL, own.clone()),
+        location_of(OTHER, of_other.clone()),
+    ];
+    let mut b = bench_with(locations, &sim, &uploads);
+    let logs = [
+        (OTHER, of_other, record_of(&qso_as(OTHER, 1))),
+        (SHACK_CALL, own, record_of(&qso(2))),
+    ];
+    for (callsign, _, record) in &logs {
+        b.put_log(callsign, std::slice::from_ref(record));
+    }
+    b.start();
+    end_shack(&mut b);
+
+    let runs = sim.runs();
+    assert_eq!(runs.len(), 4, "two uploads of two runs each: {runs:?}");
+    let day = adif_date_time(b.clock.0.get()).0;
+    for (runs, (callsign, location, record)) in runs.chunks(2).zip(logs) {
+        let uploading = [runs[0].uploads(), runs[1].uploads()];
+        assert_eq!(uploading, [false, true], "signed, then uploaded: {runs:?}");
+        for run in runs {
+            assert_eq!(run.argument_of("-c"), Some(callsign));
+            assert_eq!(run.argument_of("-l"), Some(location.as_str()));
+            let given = records_for_tqsl(&run.text);
+            let given: Vec<_> = given
+                .iter()
+                .map(|r| (r.call.as_str(), r.station_callsign.as_deref()))
+                .collect();
+            assert_eq!(given, [(record.call.as_str(), Some(callsign))]);
+        }
+        let text = std::fs::read_to_string(b.file_of(callsign)).expect("its log file");
+        let sent = ShackLogRecord {
+            lotw_qsl_sent: "Y".into(),
+            lotw_qslsdate: Some(day.clone()),
+            ..record
+        };
+        assert_eq!(records_for_tqsl(&text), [sent], "the log of {callsign}");
+    }
+    assert_eq!(b.log().lotw_upload_failures(), []);
+    assert_eq!(b.log().lotw_not_signed(), []);
+    assert_eq!(uploads.files(), []);
 }
 
 /// The simulator leaves a QSO it signed before out where it is not asked for all, as TQSL does.
