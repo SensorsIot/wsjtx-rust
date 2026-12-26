@@ -557,7 +557,8 @@ CallsignLog:
     characters are the same, so a callsign with an addition has its own. The present one is that
     of the callsign the shack started with: ranking, the exports and the contest serial read it
     alone for the whole run. A change of the callsign moves and loses no record. It keeps the
-    contest serial, where each contest's file starts and why its last upload to LoTW failed."
+    contest serial, where each contest's file starts, which QSOs TQSL could not sign and why its
+    last upload to LoTW failed."
   has: [ShackLogRecord, contest serial]
   not: [ShackLog]
   source: "ours: WSJT-X keeps one log for every callsign"
@@ -726,10 +727,10 @@ LoTW:
   group: thing
   is: "ARRL's Logbook of The World, which takes the shack log's QSOs and confirms them."
   for: "A QSO is confirmed by the other station without paper."
-  limits: "Only the shack log uploads to it, at the shack's end, each record until an upload with
-    it is taken whole, through TQSL, each CallsignLog by itself with the LoTWStationLocation of
-    its callsign; one without it is not uploaded. Its confirmations come back only by a log
-    import."
+  limits: "Only the shack log uploads to it, at the shack's end, each record until LoTW has taken or
+    confirmed it, through TQSL, each CallsignLog by itself with the LoTWStationLocation of its
+    callsign; one without it is not uploaded. A QSO TQSL cannot sign does not reach it; the shack
+    tries it again and shows it to the operator. Its confirmations come back only by a log import."
   source: "amateur radio usage"
 
 LoTWStationLocation:
@@ -848,13 +849,16 @@ MCP:
 
 TQSL:
   group: thing
-  is: "ARRL's program on the shack's PC that signs an ADIF file for a station location with a
-    callsign's certificate and uploads it to LoTW; it carries the upload of each CallsignLog."
+  is: "ARRL's program on the shack's PC that signs the QSOs of an ADIF file for a station location
+    with a callsign's certificate and, where asked, uploads them to LoTW; it carries the upload of
+    each CallsignLog."
   for: "The shack's QSOs reach LoTW signed as LoTW asks, without the shack holding a certificate
     or speaking LoTW's protocol."
   limits: "The operator installs it and the callsign certificate; the shack only runs it in batch
-    mode at the shack's end and reads its exit code, waiting a bounded time. Without it nothing is
-    uploaded, and the shack says so."
+    mode at the shack's end and reads its exit code and which QSOs it signed, waiting a bounded
+    time. It leaves out a QSO it cannot sign, as without a valid callsign certificate or outside
+    its dates, and says why only in words for a person. Without TQSL nothing is uploaded, and the
+    shack says so."
   not: [LoTW]
   source: "ARRL (TrustedQSL); WSJT-X leaves it to the operator"
 
@@ -947,8 +951,8 @@ CompletedQSO:
   group: thing
   is: "A completed QSO as the record the QSO hands to the shack log, its fields named as ADIF
     names them."
-  for: "The shack log, the external log and LoTW take the same record, in the form the
-    amateur world reads."
+  for: "The shack log and the external log take the same record, and LoTW what it needs of it, in
+    the form the amateur world reads."
   limits: "Made once, at the completion; never for a QSO that only called CQ, nor for a halted
     one that does not go on. Its times are UTC on the shack time; a field without a value is
     absent."
@@ -962,9 +966,9 @@ ShackLogRecord:
     with its confirmations."
   for: "Ranking, the exports and Log again read one record of each QSO, whatever brought it."
   limits: "The shack log alone adds it and never changes or removes it, but for a confirmation a
-    log import adds and the mark that an upload to LoTW with it was taken. It stands in the
-    CallsignLog of the callsign it names, one there for each QSO identity. Its fields are named as
-    ADIF names them."
+    log import adds and the mark that LoTW took it in an upload. It stands in the CallsignLog of
+    the callsign it names, one there for each QSO identity. Its fields are named as ADIF names
+    them."
   not: [CompletedQSO]
   source: "ADIF (a QSO record)"
 

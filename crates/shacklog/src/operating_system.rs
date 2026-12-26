@@ -20,7 +20,7 @@ use wsjt_rust_shacktime::{CurrentTimeMs, ShackTime};
 use crate::callsign_logs::callsign_of;
 use crate::limits::log_file::{FILE_NAME, FILE_NAME_WITHOUT_CALLSIGN};
 use crate::seams::{
-    FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
+    signed_path, FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
     PassedTimeSeam, RandomSeam, ShackLogFile, ShackTimeSeam, StoreError, StoreSeam, TqslCommand,
     TqslProcess, TqslProgram, TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
 };
@@ -451,7 +451,7 @@ impl TqslSeam for OperatingSystemTqsl {
     }
 }
 
-/// TQSL's process of one upload.
+/// TQSL's process of one run.
 struct OperatingSystemTqslProcess {
     child: Child,
     exit_code: Option<i32>,
@@ -490,7 +490,8 @@ pub struct UploadFolder {
 }
 
 impl UploadFolder {
-    /// The folder `folder`, which the entry point names, in which each upload file stands.
+    /// The folder `folder`, which the entry point names, in which each ADIF file and each signed
+    /// file stands.
     pub fn new(folder: PathBuf) -> Self {
         Self { folder, written: 0 }
     }
@@ -505,6 +506,10 @@ impl UploadFileSeam for UploadFolder {
                 std::process::id(),
                 self.written
             ));
+            // TQSL writes over the start of a signed file that stands there and leaves its rest.
+            if matches!(signed_path(&path).try_exists(), Ok(true)) {
+                continue;
+            }
             match OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(file) => break (path, file),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -521,6 +526,10 @@ impl UploadFileSeam for UploadFolder {
                 error,
             }),
         }
+    }
+
+    fn read_signed(&mut self, path: &Path) -> io::Result<Vec<u8>> {
+        fs::read(path)
     }
 
     fn remove(&mut self, path: &Path) -> io::Result<()> {

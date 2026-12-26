@@ -1745,13 +1745,18 @@ impl UdpOpening for NoUdpOpening {
     }
 }
 
-/// TQSL: its upload runs until the test lets it end. With `simulator` the program tqslPath names is
-/// run instead, the TQSL simulator of the shack log.
+/// TQSL: its first run goes on until the test lets it end, and signs every QSO of its file; those
+/// after it end at once. With `simulator` the program tqslPath names is run instead, the TQSL
+/// simulator of the shack log.
 #[derive(Clone)]
 pub struct TestTqsl {
     pub ends: Arc<AtomicBool>,
-    /// The file each upload gave TQSL, its last argument.
+    /// The file each run gave TQSL, its last argument.
     pub given: Arc<Mutex<Vec<PathBuf>>>,
+    /// The signed files written so far, each where the run's `-o` names it.
+    pub signed: Arc<Mutex<Vec<PathBuf>>>,
+    /// TQSL can sign no QSO: its signed file holds none, and it ends with exit code 8.
+    pub signs_none: Arc<AtomicBool>,
     /// The program tqslPath names is run by the PC, as the product runs it.
     pub simulator: Arc<AtomicBool>,
     /// The runs of the simulator so far.
@@ -1767,20 +1772,74 @@ pub struct TqslSimulatorRun {
     pub file: String,
 }
 
-struct TqslRun(TestTqsl);
+struct TqslRun {
+    tqsl: TestTqsl,
+    arguments: Vec<OsString>,
+}
+
+impl TqslRun {
+    /// Writes the signed file `-o` names, where the run signs: a gzip with a tCONTACT record for
+    /// each QSO of the file given.
+    fn sign(&self) {
+        let mut after = self.arguments.iter().skip_while(|a| *a != "-o");
+        let Some(signed) = after.nth(1).map(PathBuf::from) else {
+            return;
+        };
+        let given = self.arguments.last().expect("the file for TQSL");
+        let given = std::fs::read_to_string(given).expect("the file for TQSL");
+        let none = self.tqsl.signs_none.load(Ordering::SeqCst);
+        let lines = given.lines().filter(|_| !none);
+        let contacts: String = lines.filter_map(signed_contact).collect();
+        let file = std::fs::File::create(&signed).expect("the signed file");
+        let mut gzip = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+        gzip.write_all(contacts.as_bytes())
+            .expect("the signed file");
+        gzip.finish().expect("the signed file");
+        lock(&self.tqsl.signed).push(signed);
+    }
+}
+
+/// The tCONTACT record TQSL writes for the QSO of this line of an ADIF file.
+fn signed_contact(line: &str) -> Option<String> {
+    let field = |name: &str| {
+        let (_, rest) = line.split_once(&format!("<{name}:"))?;
+        let (length, value) = rest.split_once('>')?;
+        value.get(..length.parse().ok()?)
+    };
+    let (call, band, mode) = (field("call")?, field("band")?, field("mode")?);
+    let (date, time) = (field("qso_date")?, field("time_on")?);
+    let fields = [
+        ("Rec_Type", "tCONTACT".to_owned()),
+        ("CALL", call.to_uppercase()),
+        ("BAND", band.to_uppercase()),
+        ("MODE", mode.to_owned()),
+        (
+            "QSO_DATE",
+            format!("{}-{}-{}", &date[..4], &date[4..6], &date[6..]),
+        ),
+        (
+            "QSO_TIME",
+            format!("{}:{}:{}Z", &time[..2], &time[2..4], &time[4..]),
+        ),
+    ];
+    let lines = fields.map(|(name, value)| format!("<{name}:{}>{value}\n", value.len()));
+    Some(lines.concat() + "<eor>\n")
+}
 
 impl TestTqsl {
     pub fn new(record: Record) -> Self {
         TestTqsl {
             ends: Arc::default(),
             given: Arc::default(),
+            signed: Arc::default(),
+            signs_none: Arc::default(),
             simulator: Arc::default(),
             runs: Arc::default(),
             record,
         }
     }
 
-    /// Runs the simulator to its end, and keeps what it wrote before a next run writes over it.
+    /// Runs the simulator to its end, and keeps what it wrote down of this run.
     fn run_simulator(&self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
         let TqslProgram::Path(path) = &command.program else {
             panic!("no TQSL but the simulator tqslPath names is run");
@@ -1790,12 +1849,16 @@ impl TestTqsl {
             process.exit_code().is_some()
         });
         let folder = path.parent().expect("the simulator's folder");
-        let read =
-            |name| std::fs::read_to_string(folder.join(name)).expect("the simulator's record");
-        let arguments = read("tqsl-simulator-arguments.txt");
-        lock(&self.runs).push(TqslSimulatorRun {
+        let mut runs = lock(&self.runs);
+        let number = runs.len() + 1;
+        let read = |what: &str| {
+            let name = format!("tqsl-simulator-run-{number}-{what}");
+            std::fs::read_to_string(folder.join(name)).expect("the simulator's record")
+        };
+        let arguments = read("arguments.txt");
+        runs.push(TqslSimulatorRun {
             arguments: arguments.lines().map(str::to_owned).collect(),
-            file: read("tqsl-simulator-file.adi"),
+            file: read("file.adi"),
         });
         Ok(process)
     }
@@ -1809,21 +1872,26 @@ impl TqslSeam for TestTqsl {
         if self.simulator.load(Ordering::SeqCst) {
             return self.run_simulator(command);
         }
-        Ok(Box::new(TqslRun(self.clone())))
+        Ok(Box::new(TqslRun {
+            tqsl: self.clone(),
+            arguments: command.arguments.clone(),
+        }))
     }
 }
 
 impl TqslProcess for TqslRun {
     fn exit_code(&mut self) -> Option<i32> {
-        if self.0.ends.load(Ordering::SeqCst) {
-            self.0.record.push(Happened::TqslEnded);
-            return Some(0);
+        if self.tqsl.ends.load(Ordering::SeqCst) {
+            self.sign();
+            self.tqsl.record.push(Happened::TqslEnded);
+            let none = self.tqsl.signs_none.load(Ordering::SeqCst);
+            return Some(if none { 8 } else { 0 });
         }
         None
     }
 
     fn end(&mut self) {
-        self.0.ends.store(true, Ordering::SeqCst);
+        self.tqsl.ends.store(true, Ordering::SeqCst);
     }
 }
 

@@ -93,6 +93,8 @@ pub fn shack_base() -> Vec<ShackValue> {
         ShackValue::TimeCondition(ShackTimeCondition::Synchronized),
         ShackValue::LotwUploadFailures(Vec::new()),
         ShackValue::LogsWithoutStationLocation(Vec::new()),
+        ShackValue::LotwNotSigned(Vec::new()),
+        ShackValue::LotwNotSignedQsos(Vec::new()),
         ShackValue::LotwStationLocations(Vec::new()),
         ShackValue::LogFileRead(Some(LogFileRead::RecordsRead)),
         ShackValue::UnreadableCallsignLogs(Vec::new()),

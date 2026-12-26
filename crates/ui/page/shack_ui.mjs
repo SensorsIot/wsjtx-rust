@@ -47,6 +47,7 @@ const SECTIONS = Object.freeze([
 /** Where a click on an entry of the shack's problems opens Settings ('CL-010-31'). */
 const ENTRY_SECTIONS = Object.freeze({
   lotw_upload_failed: "files",
+  lotw_qs_os_not_signed: "files",
   lotw_station_location_missing: "files",
   settings_directory_missing: "files",
   strategy_renamed: "strategies",
@@ -418,6 +419,9 @@ export function buildShackUI(place, act, now) {
     for (const failure of value("lotw_upload_failures") ?? []) {
       const cause = words("lotw_upload_failure", failure.cause) + (Number.isFinite(failure.exit_code) ? ` (exit code ${failure.exit_code})` : "");
       add("lotw_upload_failed", filled(ERROR_ENTRIES.lotw_upload_failed.text, failure.callsign, failure.not_sent, cause));
+    }
+    for (const log of value("lotw_not_signed") ?? []) {
+      add("lotw_qs_os_not_signed", filled(ERROR_ENTRIES.lotw_qs_os_not_signed.text, log.count, log.callsign));
     }
     // An operator who uploads nothing to LoTW names no station location and is not warned.
     if ((value("lotw_station_locations") ?? []).length > 0) {
@@ -1468,6 +1472,42 @@ export function buildShackUI(place, act, now) {
             })),
           );
         });
+        const logsNotSigned = el("div", { "data-value": "lotw_not_signed" });
+        const notSigned = el(
+          "div",
+          {},
+          el("h5", { text: "QSOs TQSL cannot sign" }),
+          logsNotSigned,
+          el("p", {
+            class: "note",
+            "data-text": "lotw_not_signed_checks",
+            text:
+              "The shack does not know which of these is the reason. Check in TQSL: that the callsign certificate of the callsign is there, " +
+              "and that its dates cover the QSO; that TQSL knows the band and the mode; and the callsign and the locator of the station location.",
+          }),
+        );
+        /** The lines of one callsign log: its QSOs given, then how many more it has. */
+        const notSignedLines = ({ count }, qsos) => {
+          if (qsos === null) return [`QSOs ${NOT_KNOWN}`];
+          const lines = qsos.map((qso) => [qso.call, qso.qso_date, qso.time_on, qso.band ?? "no band", qso.mode].join(" · "));
+          return count > qsos.length ? [...lines, `and ${count - qsos.length} more`] : lines;
+        };
+        fields.push(() => {
+          const logs = value("lotw_not_signed") ?? [];
+          const given = value("lotw_not_signed_qs_os");
+          notSigned.hidden = logs.length === 0;
+          setRows(
+            logsNotSigned,
+            logs.map((log) => {
+              const lines = notSignedLines(log, given?.filter((qso) => qso.callsign === log.callsign) ?? null);
+              return {
+                key: log.callsign,
+                content: lines,
+                build: () => el("div", { "data-callsign": log.callsign }, el("p", { text: log.callsign }), el("ul", { class: "entries mono" }, ...lines.map((text) => el("li", { text })))),
+              };
+            }),
+          );
+        });
         return [
           el("h4", { text: "Log" }),
           el("label", { class: "field" }, "Import a log ", importFile),
@@ -1506,6 +1546,7 @@ export function buildShackUI(place, act, now) {
           refusalAt(LOCATIONS),
           el("p", { class: "note", text: "The QSOs of a callsign without a station location are not uploaded." }),
           logsWithoutLocation,
+          notSigned,
         ];
       }
 
