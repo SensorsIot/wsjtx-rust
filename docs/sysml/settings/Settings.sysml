@@ -1162,8 +1162,9 @@ package WsjtRustSettings {
                BuiltinOperatingStrategies::base, a contest of a ContestFile and a ContestKeys
                without it have ContestTable::contestHighlights, and each has every other value as
                it is written, wherever such an object is read: in every file, and in every request
-               whose text is of this form ('CL-003-08'), such as a ReplaceContestFile whose contests have none. A member
-               highlights that the form names and that is empty is a list outside its rule.
+               whose text is of this form ('CL-003-08'), such as a ReplaceContestFile whose
+               contests have none. A member highlights that the form names and that is empty is a
+               list outside its rule.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames,
                a part kept aside and a copy of a file of an earlier form do not count. At the
