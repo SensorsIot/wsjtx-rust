@@ -2,8 +2,6 @@
 //! NoTransmissionCorpus, Repeatability and DecodeBudgets of docs/sysml/receive/Receive.sysml, and
 //! OperatingModeFigures of docs/sysml/settings/Settings.sysml.
 
-#![allow(dead_code)]
-
 use super::signal::{read_text, repository_file};
 
 /// The text of the value of an attribute of an `attribute def` of this file.

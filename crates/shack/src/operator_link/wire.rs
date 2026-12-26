@@ -161,9 +161,8 @@ impl Wire {
                     }
                     Err(error) => Err(error),
                 },
-                None => self.tcp.read(&mut plain).map(|count| {
+                None => self.tcp.read(&mut plain).inspect(|&count| {
                     into.extend_from_slice(&plain[..count]);
-                    count
                 }),
             };
             match read {

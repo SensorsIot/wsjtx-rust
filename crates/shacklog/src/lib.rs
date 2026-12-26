@@ -1,6 +1,7 @@
 //! WsjtRustShackLog::ShackLog.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod adif_read;
 mod cabrillo;

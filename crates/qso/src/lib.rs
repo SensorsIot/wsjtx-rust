@@ -14,6 +14,7 @@
 //! - ShackTimeSeam reads the ShackTime, which several threads share.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod active;
 mod dialogue;

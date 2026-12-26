@@ -4,6 +4,7 @@
 //! that thread and never leaves it, and all its CodeSeams stay there, so none need be `Send`.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod message;
 mod part;

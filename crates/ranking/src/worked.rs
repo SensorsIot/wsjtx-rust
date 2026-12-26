@@ -82,7 +82,7 @@ impl WorkedSet {
                 let date = record.qso_date.trim().to_string();
                 let newer = latest_state
                     .get(&call)
-                    .map_or(true, |(d, c)| (&date, confirmed) >= (d, *c));
+                    .is_none_or(|(d, c)| (&date, confirmed) >= (d, *c));
                 if newer {
                     latest_state.insert(call.clone(), (date, confirmed));
                     set.states
@@ -281,7 +281,7 @@ fn in_window(record: &ShackLogRecord, window: Option<&WorkedSince>, today: &str)
         WindowKind::FromTo => {
             let first = window.first_date.as_deref().map(compact_date);
             let last = window.last_date.as_deref().map(compact_date);
-            first.map_or(true, |f| date >= f.as_str()) && last.map_or(true, |l| date <= l.as_str())
+            first.is_none_or(|f| date >= f.as_str()) && last.is_none_or(|l| date <= l.as_str())
         }
     }
 }

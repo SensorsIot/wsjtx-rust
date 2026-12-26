@@ -650,6 +650,7 @@ pub(super) mod edge {
 
     /// Not a test of its own: the process on the desktop. It leaves how it went in the folder.
     #[test]
+    #[allow(unsafe_code, reason = "std has nothing for the scale of the screens")]
     fn a_scenario_on_a_desktop_of_its_own() {
         let given = |of: &str| std::env::args().find_map(|a| Some(a.strip_prefix(of)?.to_owned()));
         let (Some(name), Some(folder)) = (given(NAME), given(FOLDER).map(PathBuf::from)) else {
@@ -678,6 +679,7 @@ pub(super) mod edge {
     struct Job(HANDLE);
 
     impl Job {
+        #[allow(unsafe_code, reason = "std has no Job Object")]
         fn new() -> Self {
             // SAFETY: null is allowed for both, zero is a value of every field of the structure,
             // and it lives through the call.
@@ -699,6 +701,7 @@ pub(super) mod edge {
     }
 
     impl Drop for Job {
+        #[allow(unsafe_code, reason = "std has no Job Object")]
         fn drop(&mut self) {
             // SAFETY: the handle is this Job's own, closed once.
             unsafe { CloseHandle(self.0) };
@@ -708,6 +711,7 @@ pub(super) mod edge {
     struct OwnDesktop(HDESK);
 
     impl Drop for OwnDesktop {
+        #[allow(unsafe_code, reason = "std has no desktop of Windows")]
         fn drop(&mut self) {
             // SAFETY: the handle is this one's own, closed once.
             unsafe { CloseDesktop(self.0) };
@@ -721,6 +725,7 @@ pub(super) mod edge {
     /// Runs the scenario of this name on a new desktop and fails where it failed. One at a time in
     /// this process, for the sake of the PC.
     #[track_caller]
+    #[allow(unsafe_code, reason = "std has no desktop of Windows")]
     pub fn on_a_desktop_of_its_own(name: &str) {
         // Dropped last: its files are Edge's until the Job has ended it.
         let folder = TestFolder::new();
@@ -749,6 +754,7 @@ pub(super) mod edge {
     }
 
     #[track_caller]
+    #[allow(unsafe_code, reason = "std starts no process on another desktop")]
     fn runs(name: &str, folder: &TestFolder, desktop: *mut u16) {
         static ONE: Mutex<()> = Mutex::new(());
         let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -812,6 +818,7 @@ pub(super) mod edge {
     /// The visible windows of a Chromium on the desktop of this thread, the foremost first: on a
     /// desktop of the test's own they are all of the test's Edge. Those that belong to another
     /// window, such as a menu, are left out.
+    #[allow(unsafe_code, reason = "std has nothing for the windows of a program")]
     pub fn windows() -> Vec<Seen> {
         unsafe extern "system" fn take(window: HWND, found: LPARAM) -> BOOL {
             let (mut class, mut title) = ([0; 64], [0; 512]);
@@ -855,16 +862,19 @@ pub(super) mod edge {
 
     impl Seen {
         /// The operator closes it.
+        #[allow(unsafe_code, reason = "std has nothing for the windows of a program")]
         pub fn close(&self) {
             // SAFETY: the call takes any handle, and the message carries no pointer.
             unsafe { PostMessageW(self.window as HWND, WM_CLOSE, 0, 0) };
         }
 
+        #[allow(unsafe_code, reason = "std has nothing for the windows of a program")]
         pub fn maximise(&self) {
             // SAFETY: the call takes any handle.
             unsafe { ShowWindow(self.window as HWND, SW_MAXIMIZE) };
         }
 
+        #[allow(unsafe_code, reason = "std has nothing for the windows of a program")]
         pub fn minimise(&self) {
             // SAFETY: the call takes any handle.
             unsafe { ShowWindow(self.window as HWND, SW_MINIMIZE) };
@@ -872,6 +882,7 @@ pub(super) mod edge {
 
         /// Moves it so that Windows tells this place, which counts from the work area.
         #[track_caller]
+        #[allow(unsafe_code, reason = "std has nothing for the windows of a program")]
         pub fn move_to(&self, place: [i32; 4]) {
             for _ in 0..2 {
                 let now = windows().into_iter().find(|w| w.window == self.window);

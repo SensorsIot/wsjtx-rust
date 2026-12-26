@@ -170,7 +170,7 @@ fn codes(bits: &mut Bits) -> (Code, Code) {
             18 => (0, bits.number(7) + 11),
             length => (length as u8, 1),
         };
-        lengths.extend(std::iter::repeat(length).take(times));
+        lengths.extend(std::iter::repeat_n(length, times));
     }
     (
         Code::of(&lengths[..literals]),

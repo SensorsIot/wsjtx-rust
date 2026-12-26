@@ -160,7 +160,7 @@ fn select_contest(
     let store = ctx.store;
     let id = &select.contest_id;
     let known = |id: &String| store.values.contests.iter().any(|c| c.id == *id);
-    if !id.as_ref().map_or(true, known) {
+    if !id.as_ref().is_none_or(known) {
         return Err(refused(SettingsRefusal::EntryUnknown));
     }
     let mut after = store.clone();
@@ -514,7 +514,7 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
     use SettingChange as C;
     let name = change_name(change);
     let at = |ok: bool| rule(ok, || name.clone());
-    let present = |value: &Option<String>, ok: fn(&str) -> bool| value.as_deref().map_or(true, ok);
+    let present = |value: &Option<String>, ok: fn(&str) -> bool| value.as_deref().is_none_or(ok);
     let not_empty: fn(&str) -> bool = |t| !t.is_empty();
     match change {
         C::OtherName(_) => at(false),

@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # A TCP connection begun and given up without waiting, which std cannot do.
 mio = { version = "1", default-features = false, features = ["net", "os-poll"] }

@@ -1,8 +1,6 @@
 //! The reference of the detailed spectrum rows and of the free slots, computed here from the words
 //! of CL-006-03 and CL-065-01, independently of the product.
 
-#![allow(dead_code)]
-
 use std::f64::consts::PI;
 
 use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};

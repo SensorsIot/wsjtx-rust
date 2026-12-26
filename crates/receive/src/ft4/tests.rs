@@ -33,7 +33,7 @@ fn knowledge(depth: DecodeDepth) -> Knowledge {
 /// The samples of a wav file of 16 bits.
 fn samples_of(wav: &[u8]) -> Vec<i16> {
     const HEADER: usize = 44;
-    let pairs = wav[HEADER..].chunks_exact(2);
+    let pairs = wav[HEADER..].as_chunks::<2>().0.iter();
     pairs.map(|p| i16::from_le_bytes([p[0], p[1]])).collect()
 }
 

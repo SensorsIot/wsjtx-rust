@@ -1058,10 +1058,8 @@ fn the_band_gives_its_period_at_the_rate_of_the_audio_endpoint() {
     assert_eq!((buffer.first_frame, buffer.frames), (0, 48_000));
     assert_eq!(buffer.data.len(), 48_000 * 8);
     let samples = |buffer: &wsjt_rust_radiocontroller::NativeBuffer| -> Vec<f32> {
-        let bytes = buffer.data.chunks_exact(4);
-        bytes
-            .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
-            .collect()
+        let bytes = buffer.data.as_chunks::<4>().0.iter();
+        bytes.map(|s| f32::from_le_bytes(*s)).collect()
     };
     assert!(samples(buffer).iter().any(|&s| s != 0.0), "the period put");
     clock.step(15_000);
@@ -1288,10 +1286,8 @@ fn bytes(samples: &[f32]) -> Vec<u8> {
 }
 
 fn samples(bytes: &[u8]) -> Vec<f32> {
-    let samples = bytes.chunks_exact(4);
-    samples
-        .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
-        .collect()
+    let samples = bytes.as_chunks::<4>().0.iter();
+    samples.map(|s| f32::from_le_bytes(*s)).collect()
 }
 
 fn band_block(number: u64) -> Vec<u8> {

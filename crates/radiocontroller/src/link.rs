@@ -8,8 +8,7 @@ use std::cell::RefCell;
 use std::future::{poll_fn, Future};
 use std::pin::Pin;
 use std::rc::Rc;
-use std::sync::Arc;
-use std::task::{Context, Poll, Wake, Waker};
+use std::task::{Context, Poll, Waker};
 
 use wsjt_rust_settings::{SplitOperation, StationLetter};
 
@@ -145,12 +144,6 @@ pub(crate) struct Link {
 /// The procedure under way.
 pub(crate) struct LinkCourse(Pin<Box<dyn Future<Output = ()>>>);
 
-struct NoWake;
-
-impl Wake for NoWake {
-    fn wake(self: Arc<Self>) {}
-}
-
 impl LinkCourse {
     pub(crate) fn new(core: Rc<RefCell<Core>>) -> Self {
         LinkCourse(Box::pin(Link { core }.course()))
@@ -158,9 +151,11 @@ impl LinkCourse {
 
     /// Takes it on as far as it goes now.
     pub(crate) fn run(&mut self) {
-        let waker = Waker::from(Arc::new(NoWake));
         // It never ends: it waits for nothing more once the shack's end has closed the link.
-        let _: Poll<()> = self.0.as_mut().poll(&mut Context::from_waker(&waker));
+        let _: Poll<()> = self
+            .0
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()));
     }
 }
 

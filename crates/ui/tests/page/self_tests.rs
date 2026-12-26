@@ -1320,6 +1320,10 @@ struct Busy {
 }
 
 impl Busy {
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the processors and the priority of a thread"
+    )]
     fn keep(processors: usize) -> Self {
         let ends = Arc::new(AtomicBool::new(false));
         let (tell, told) = mpsc::channel();
@@ -1353,6 +1357,10 @@ impl Drop for Busy {
 }
 
 /// One processor this process may use, as a mask.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the processors and the priority of a thread"
+)]
 fn one_processor() -> usize {
     let (mut own, mut all) = (0, 0);
     // SAFETY: both masks are written into values of their own type.

@@ -8,8 +8,10 @@
 //! AudioOutputSeam and reaches no radio.
 
 mod bench;
-// The tests of Transmit use its look at the simulator alone.
-#[allow(dead_code)]
+#[allow(
+    dead_code,
+    reason = "the tests of Transmit use its look at the simulator alone"
+)]
 #[path = "../../../hamlib/tests/common/civ.rs"]
 mod civ;
 #[path = "../common/mod.rs"]

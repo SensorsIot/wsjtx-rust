@@ -5,8 +5,10 @@
 //! transmitter twin, the QSO and Rx Frequency. They write to one record, so the order of all calls
 //! is visible; a test plays the transmitter twin's answers itself. real_qso.rs joins the real QSO.
 
-// Each test file compiles this module for itself and uses a part of it.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod audio;
 pub mod real_qso;

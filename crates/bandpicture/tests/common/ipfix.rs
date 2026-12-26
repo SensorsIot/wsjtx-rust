@@ -16,7 +16,7 @@ pub fn bytes_of(vector: &str) -> Vec<u8> {
         .filter(|c| !c.is_whitespace())
         .map(|c| c.to_digit(16).expect("a hexadecimal digit"))
         .collect();
-    assert!(!digits.is_empty() && digits.len() % 2 == 0);
+    assert!(!digits.is_empty() && digits.len().is_multiple_of(2));
     digits
         .chunks(2)
         .map(|pair| (pair[0] * 16 + pair[1]) as u8)
@@ -183,7 +183,7 @@ fn set<'a>(all: &mut Reader<'a>, id: u64) -> Result<Reader<'a>, String> {
         return Err(format!("set {found:04X} where {id:04X} is due"));
     }
     let length = all.number(2)? as usize;
-    if length < 4 || length % 4 != 0 {
+    if length < 4 || !length.is_multiple_of(4) {
         return Err(format!("set {id:04X} of {length} bytes"));
     }
     Ok(Reader(all.take(length - 4)?))

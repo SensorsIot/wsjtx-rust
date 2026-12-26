@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 
 # It reads the PC's AudioEndpoints within the product's own limit, in the PC's own time.

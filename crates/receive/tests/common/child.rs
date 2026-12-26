@@ -1,8 +1,6 @@
 //! A test that needs a second process runs a test of its own binary, which is ignored in every
 //! other run, with the value it needs in an environment variable.
 
-#![allow(dead_code)]
-
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 

@@ -192,7 +192,7 @@ fn receive_at_pace(
 fn period_audio() -> Vec<f32> {
     let wav = include_bytes!("../../../../fixtures/transmit/ft8sim-cq-k1abc-fn42-1500.wav");
     const HEADER: usize = 44;
-    let pairs = wav[HEADER..].chunks_exact(2);
+    let pairs = wav[HEADER..].as_chunks::<2>().0.iter();
     let mut audio: Vec<f32> = pairs
         .map(|p| f32::from(i16::from_le_bytes([p[0], p[1]])) / 32_768.0)
         .collect();

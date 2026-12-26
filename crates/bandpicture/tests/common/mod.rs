@@ -18,7 +18,10 @@
 //!
 //! A TestFake that is asked to break such a promise panics: the test is wrong then.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod broker;
 pub mod ipfix;
@@ -134,7 +137,7 @@ pub fn is_broker(text: &str) -> bool {
         && host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
-        && port.map_or(true, is_port)
+        && port.is_none_or(is_port)
 }
 
 struct FakeSettings(Rc<RefCell<SettingsState>>);
@@ -151,7 +154,7 @@ impl FakeSettings {
         );
         assert!(is_shack_id(&s.shack_id), "{:?}", s.shack_id);
         let broker = &s.psk_spots_broker;
-        assert!(broker.as_deref().map_or(true, is_broker), "{broker:?}");
+        assert!(broker.as_deref().is_none_or(is_broker), "{broker:?}");
         s
     }
 }
@@ -865,7 +868,7 @@ impl Bench {
     /// Whether receive may still make this decoder run of this period: after the ones it made, and
     /// in no period in which an earlier source had one, those at the places passed among them.
     fn is_to_come(&self, period_start_ms: i64, run: DecoderRun) -> bool {
-        self.period.as_ref().map_or(true, |p| {
+        self.period.as_ref().is_none_or(|p| {
             p.period_start_ms != period_start_ms || (p.source == self.sources && p.last_run < run)
         })
     }

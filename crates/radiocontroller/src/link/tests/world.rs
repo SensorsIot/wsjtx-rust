@@ -441,7 +441,7 @@ impl AudioOutputStream for Fake {
     fn write(&mut self, data: &[u8]) {
         let mut world = self.0.borrow_mut();
         let now = world.now;
-        for b in data.chunks_exact(4) {
+        for b in data.as_chunks::<4>().0 {
             let sample = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
             world.written.push((now, sample));
         }

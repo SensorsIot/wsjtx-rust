@@ -23,7 +23,10 @@ pub struct OperatingSystemPassedTime {
 
 impl OperatingSystemPassedTime {
     /// The passed time, 0 at this moment.
-    #[allow(clippy::new_without_default)] // It reads a clock, which a default does not tell.
+    #[allow(
+        clippy::new_without_default,
+        reason = "it reads a clock, which a default does not tell"
+    )]
     pub fn new() -> Self {
         Self {
             origin: Instant::now(),

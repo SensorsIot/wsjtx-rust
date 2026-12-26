@@ -10,8 +10,10 @@
 //! a test names; while nothing holds it, the Bench waits for the end of each decoder run before
 //! time goes on.
 
-// Each test file compiles this module for itself and uses a part of it.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod apriori;
 pub mod band;
@@ -90,7 +92,10 @@ pub fn place(run: FT8DecoderRun) -> usize {
 
 /// What receive gave its neighbours, in the order given.
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a test keeps few events, so their size does not matter"
+)]
 pub enum Event {
     ReadyChanged(bool),
     InWork(bool),

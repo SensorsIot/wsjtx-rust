@@ -145,7 +145,7 @@ pub fn nearest_dxcc_entity(
             entity.latitude_deg,
             entity.longitude_deg,
         );
-        if best.map_or(true, |(nearest, _)| d < nearest) {
+        if best.is_none_or(|(nearest, _)| d < nearest) {
             best = Some((d, entity));
         }
     }

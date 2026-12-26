@@ -1,0 +1,27 @@
+# What crates the product may be built from; `cargo deny check bans licenses sources` judges it.
+
+[licenses]
+# Each is needed by a crate of Cargo.lock and may go into a work under GPL-3.0-only. A crate that
+# only tests use is not judged (`include-dev` is off): it does not go into the product.
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+]
+
+# The product's own crates name no licence: the repository's COPYING holds it.
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# Each git source stands here with its reason; there is none.
+allow-git = []

@@ -76,7 +76,10 @@ pub struct WindowsSerialPorts {
 
 impl WindowsSerialPorts {
     /// It reads nothing before the first reading begins.
-    #[allow(clippy::new_without_default)] // The frozen ModuleAPI offers `new` alone.
+    #[allow(
+        clippy::new_without_default,
+        reason = "the frozen ModuleAPI offers `new` alone"
+    )]
     pub fn new() -> Self {
         WindowsSerialPorts { reading: None }
     }

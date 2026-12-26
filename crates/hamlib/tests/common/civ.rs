@@ -87,6 +87,7 @@ extern "system" {
 }
 
 /// The settings of the port, as Windows tells them.
+#[allow(unsafe_code, reason = "std reads no settings of a serial port")]
 pub fn line_of(port: &File) -> Line {
     let mut line = Line {
         length: size_of::<Line>() as u32,
@@ -99,6 +100,7 @@ pub fn line_of(port: &File) -> Line {
 }
 
 /// Sets the port to the rate with 8 data bits, no parity and one stop bit.
+#[allow(unsafe_code, reason = "std sets no rate of a serial port")]
 pub fn set_line(port: &File, baud: u32) {
     let line = Line {
         baud,
@@ -127,6 +129,7 @@ pub fn open_port() -> File {
     }
 }
 
+#[allow(unsafe_code, reason = "std sets no timeouts of a serial port")]
 fn with_rate_and_timeouts(port: File) -> File {
     let name = super::real::port();
     set_line(&port, u32::try_from(baud()).expect("a rate in baud"));

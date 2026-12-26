@@ -155,7 +155,7 @@ impl PSKSpotLink {
     fn attempt_may_begin(&self, now: MonotonicMs) -> bool {
         matches!(self.stage, Stage::Idle)
             && !self.callsign.is_empty()
-            && (self.first_since_active || self.wait.map_or(true, |(over, _)| now >= over))
+            && (self.first_since_active || self.wait.is_none_or(|(over, _)| now >= over))
     }
 
     fn begin_attempt(&mut self, inputs: &FeedInputs) {

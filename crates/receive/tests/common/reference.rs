@@ -1,8 +1,6 @@
 //! What the behaviour baseline's own programs gave for an audio file, and where the recordings
 //! stand. fixtures/decoder/reference/README.md says which program made each file.
 
-#![allow(dead_code)]
-
 use std::path::{Path, PathBuf};
 
 use super::signal::{read_text, repository_file};

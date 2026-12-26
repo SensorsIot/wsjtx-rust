@@ -145,6 +145,10 @@ fn no_program_the_shack_starts_has_a_console_window() {
 
 /// Starts the stand-in as a console program gets a window of its own, here a hidden one, so that
 /// nothing shows on the desktop.
+#[allow(
+    unsafe_code,
+    reason = "std starts no program with a hidden console window of its own"
+)]
 fn starts_with_a_console(folder: &Path) {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{

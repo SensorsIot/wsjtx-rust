@@ -60,7 +60,6 @@ impl Client {
     }
 
     /// The next packet, None at the connection's end, within `wait`; None when none came.
-    #[allow(clippy::option_option)]
     fn next_within(&mut self, wait: Duration) -> Option<Option<(u8, Vec<u8>)>> {
         self.tls
             .sock

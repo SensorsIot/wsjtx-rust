@@ -17,6 +17,7 @@
 //! station gave before it took that halt is not handed on.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod limits;
 mod part;
