@@ -43,7 +43,7 @@ fn opened_or_told(program: &TestProgram) -> Vec<Happened> {
 }
 
 // Proves: TC-103-001-P
-// Factor: device=shacksPC
+// Factor: base
 #[test]
 fn the_shack_opens_its_origin_as_an_edge_app_once_it_listens() {
     let folder = TestFolder::new();
@@ -55,7 +55,7 @@ fn the_shack_opens_its_origin_as_an_edge_app_once_it_listens() {
 /// A change of the callsign starts the shack again: the window stands already, and its origin is
 /// the same.
 // Proves: TC-103-001-N
-// Factor: device=shacksPC
+// Factor: base; from the requirement: the shack starts anew after a change of the callsign
 #[test]
 fn the_new_start_after_a_change_of_the_callsign_opens_no_window() {
     let folder = TestFolder::new();

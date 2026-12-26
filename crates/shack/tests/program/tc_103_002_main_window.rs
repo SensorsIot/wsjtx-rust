@@ -442,15 +442,19 @@ fn a_main_window_the_operator_closes_opens_again_only_by_a_second_start() {
 #[test]
 fn the_end_of_the_pcs_session_closes_the_windows() {
     let folder = TestFolder::new();
-    let (start, origin) = known_origin(&folder);
+    let (start, _) = known_origin(&folder);
     let mut program = listening(&start);
-    start.desktop.stands(&origin, WindowKind::Detached);
     program.wait_in_service();
+    let [main] = start.desktop.ids()[..] else {
+        panic!("{:?}", start.desktop.windows());
+    };
     program
         .session
         .ends
         .store(true, std::sync::atomic::Ordering::SeqCst);
     assert_eq!(program.run_to_end(), ExitCode::SUCCESS);
+    let closed = Happened::WindowToClose(main);
+    assert_eq!(done_with_windows(&program)[1..], [closed]);
     assert!(start.desktop.windows().is_empty());
 }
 
