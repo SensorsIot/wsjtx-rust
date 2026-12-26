@@ -266,7 +266,7 @@ package WsjtRustShackRequirements {
         @DiffersFromSource {
             what = "WSJT-X runs one station per program and opens its rig at its start; the shack "
                 + "has a station for each slice its radio offers, active while the slice of its "
-                + "letter is attached ('CL-005-09').";
+                + "letter is attached and live ('CL-005-09').";
         }
         @LeftOpen {
             what = "by which means, one for all of them, the PC shows every text the program tells "
