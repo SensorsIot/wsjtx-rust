@@ -199,7 +199,6 @@ pub struct Active {
     busy_periods: Vec<BusyPeriod>,
     /// His period whose messages were counted last.
     counted_period: Option<CountedPeriod>,
-    /// tx4Sent.
     pub tx4_sent: bool,
     pub exchange_sent: Option<QSOExchange>,
     pub exchange_rcvd: Option<QSOExchange>,
@@ -290,7 +289,6 @@ impl Active {
         self.texts.iter().find(|text| text.number == number)
     }
 
-    /// QSO::messageToSend.
     pub fn message_to_send(&self) -> Option<&str> {
         if self.halted_by.is_some() {
             return None;

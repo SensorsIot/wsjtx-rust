@@ -10,7 +10,7 @@ use crate::seams::PcTimeSeam;
 #[cfg(test)]
 mod tests;
 
-/// The stations WsjtRustSettings::StationLetter names.
+/// The stations WsjtRustShack::OwnStation::letter names, A to F.
 const STATION_COUNT: usize = 6;
 
 /// The port of WsjtRustShackTime::ShackTime through which it reads, filled by the entry point.
@@ -111,7 +111,6 @@ impl ShackTime {
         }
     }
 
-    /// rhythmOffStands.
     fn rhythm_off_stands(&self) -> bool {
         self.any_kept(TimingEvidence::RhythmOff) && !self.any_kept(TimingEvidence::StationDecoded)
     }

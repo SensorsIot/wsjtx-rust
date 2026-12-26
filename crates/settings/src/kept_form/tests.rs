@@ -70,7 +70,7 @@ fn full_shack_settings() -> KeptShackSettings {
         shack_continent: Some(Continent::Eu),
         cq_words: vec!["POTA".into()],
         split: SplitOperation::FakeIt,
-        kept_tx_levels: vec![BandLevel {
+        kept_audio_drives: vec![BandLevel {
             band: "20m".into(),
             drive_db: -12,
         }],
@@ -127,7 +127,7 @@ fn every_part_comes_back_from_its_text() {
     there_and_back(
         KeptPartKind::WantedList,
         KeptPart::WantedList {
-            entries: vec![WantedEntry {
+            wanted_list: vec![WantedEntry {
                 pattern: "HB9*".into(),
                 added_utc_ms: 1_797_249_600_000,
             }],
@@ -283,7 +283,7 @@ fn a_member_the_form_does_not_name_is_passed_over_in_every_object() {
         (
             KeptPartKind::WantedList,
             KeptPart::WantedList {
-                entries: vec![WantedEntry {
+                wanted_list: vec![WantedEntry {
                     pattern: "A".into(),
                     added_utc_ms: 1,
                 }],
@@ -374,7 +374,7 @@ fn a_faulty_field_is_named_by_its_path() {
         (
             r#""drive_db":-12"#,
             r#""drive_db":"-12""#,
-            "kept_tx_levels[1].drive_db",
+            "kept_audio_drives[1].drive_db",
         ),
         (r#""shack_id":"#, r#""other_id":"#, "shack_id"),
         (r#""revision":"#, r#""other":"#, "revision"),
@@ -458,6 +458,7 @@ fn a_form_number_is_an_integer_from_1_to_the_present_one() {
     assert_eq!(read(""), Some(Some(FIRST_FORM_NUMBER)));
     assert_eq!(written("1"), Some(Some(1)));
     assert_eq!(written("2"), Some(Some(2)));
+    assert_eq!(written("3"), Some(Some(3)));
     assert_eq!(written(&FORM_NUMBER.to_string()), Some(None));
     let newer = (FORM_NUMBER + 1).to_string();
     for number in [
@@ -502,9 +503,11 @@ fn the_one_location_of_an_earlier_form_becomes_that_of_the_callsign_kept() {
         let faulty = format!(r#"{callsign},"lotw_station_location":7"#);
         assert_eq!(read(number, &faulty), None);
     }
-    // The present form has no such member, and passes it over.
-    let present = read(r#""form_number":3,"#, &format!("{callsign}{home}"));
-    assert_eq!(present, Some(Vec::new()));
+    // The later forms have no such member, and pass it over.
+    for number in [r#""form_number":3,"#, r#""form_number":4,"#] {
+        let later = read(number, &format!("{callsign}{home}"));
+        assert_eq!(later, Some(Vec::new()), "{number}");
+    }
 }
 
 #[test]

@@ -211,7 +211,9 @@ package WsjtRustUIRequirements {
         doc /* Each UI MUST let the operator press each of its controls by keyboard with the keys of
              a browser page alone, and offer no shortcut key.
              Calling a station from a row and ignoring one by the other button are acts of the
-             pointer only, as in WSJT-X, and so are 'Wanted' and 'Not wanted' by the other button;
+             pointer and of no key, as in WSJT-X; so are 'Wanted' and 'Not wanted' by the other
+             button and, a touch being the pointer here, each of these choices by a long press
+             (CL-037-05);
              by keyboard Enter on a row of Band Activity gives the DX call (CL-037-05), an entry is
              put on the ignore list in the opened list (CL-039-04), and the wanted list is changed
              in the ShackUI's Settings (CL-227-01).
@@ -223,7 +225,8 @@ package WsjtRustUIRequirements {
              key does what the browser does with it; no key gives a request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
-             Shift-click, a drag of the divider, the wheel) stand with the part that takes them;
+             long press, a Shift-click, a drag of the divider, the wheel) stand with the part
+             that takes them;
              every other act on a part does nothing. */
         @DiffersFromSource {
             what = "WSJT-X's main window gives keyboard shortcuts (F1 to F5, Alt+1 to Alt+6, "
@@ -298,11 +301,13 @@ package WsjtRustUIRequirements {
         doc /* The StationUI MUST offer the help: the pointer's acts, the keys, the program's
              version, the notice, the licence and the sources.
              Help in the controls opens it over the screen. It shows the keys of CL-010-08 and
-             what the pointer does in the waterfall, in Band Activity and in Rx Frequency; the
-             program's version and build; the notice that this program is an independent port of
-             WSJT-X, not made or endorsed by its authors; its licence, GPL-3.0-only, with its
-             text; the sources it uses: WSJT-X, AD1C's country file, Club Log's most-wanted list
-             and PSK Reporter; links to WSJT-X's online User Guide.
+             what the pointer, a touch included, does in the waterfall, in Band Activity and in Rx
+             Frequency; the program's version and build; the notice that this program is an
+             independent port of WSJT-X, not made or endorsed by its authors; its licence,
+             GPL-3.0-only, with its text; the sources it uses: WSJT-X, AD1C's country file, Club
+             Log's most-wanted list and PSK Reporter; links to WSJT-X's online User Guide.
+             For the two choices on a row of Band Activity (CL-037-05) it names both ways, the
+             other button and the long press, the long press as one that only some browsers give.
              A control of a function the radio cannot do over its link (missing from
              bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
              each offer is disabled by its own outsideRadio alone, its help 'The radio cannot
@@ -334,7 +339,8 @@ package WsjtRustUIRequirements {
              station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
              and its code is other than 000000; else it stays hidden.
              An empty Band Activity shows 'Listening for <OperatingMode>' until ranking gives the
-             first RankedList; 'No stations decoded' for a RankedList without a RankedMessage whose
+             first RankedList. For a period whose RankedList held no RankedMessage from the start
+             (CL-057-03) it shows 'No stations decoded' while the RankedList's
              PeriodDecoded has complete true; 'No stations decoded in partial attempt' for one
              whose PeriodDecoded has complete false.
              Rows are as tight as the normal size of text allows; with a touch pointer a row stays
@@ -400,8 +406,14 @@ package WsjtRustUIRequirements {
         doc /* Band Activity MUST show the latest period on top with all its RankedMessages, and
              below a divider with its UTC the latest period of the other parity, as ranking's
              RankedLists give them, each naming its PeriodDecoded.
-             A period comes at its RankedList (CL-055-04). When a period of one parity comes, the
-             older shown period of that parity goes.
+             A period comes at its first RankedList (CL-055-04). When a period of one parity comes,
+             the older shown period of that parity goes.
+             A RankedList given again for a period that has come ('CL-039-02') is no new period:
+             Band Activity does not jump to the top, no other period goes, and a period erased, or
+             hidden by a change of the band or OperatingMode, stays hidden. One with
+             RankedMessages takes the place of the one before, in its order. One without a
+             RankedMessage, as after a loss of the slice audio or a new source, leaves the
+             period's rows as they are shown, and 'No stations decoded' is not shown for it.
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
              come after show, also one whose RankedMessages came before Erase. A BrowserPage
              opened later begins with the periods shown ('CL-003-08').
@@ -428,12 +440,16 @@ package WsjtRustUIRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
                 + "MainWindow::applyBandChange (widgets/mainwindow.cpp), the decode windows "
-                + "erased only when the band changes, not at another dial frequency on it; "
+                + "erased at a change of the band only while the setting to erase them then is on "
+                + "(erase_BandActivity, off by default; Configuration.cpp), and never at another "
+                + "dial frequency on it; "
                 + "Show OTP messages and the verification line (MainWindow, ShowOTP)";
         }
         @DiffersFromSource {
-            what = "WSJT-X keeps a running list in Band Activity; Band Activity shows the latest "
-                + "period of each parity, each in ranking's order, the rule of 'CL-057-03'.";
+            what = "WSJT-X keeps a running list in Band Activity, also at a change of the band "
+                + "unless its setting to erase the decode windows then is on; Band Activity shows "
+                + "the latest period of each parity, each in ranking's order, and begins empty at "
+                + "each change of the band or OperatingMode, the rule of 'CL-057-03'.";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -450,6 +466,19 @@ package WsjtRustUIRequirements {
             enum listAfterSourceChange {
                 doc /* The band changes after the period's RankedMessages and before its
                        RankedList: the period does not show; its run: source bandOrOperatingMode. */
+            }
+            enum listGivenAgain {
+                doc /* The period's RankedList comes again in another order: the rows take that
+                       order, no other period goes, and a scrolled list stays where it was; its
+                       run: scrolled true. */
+            }
+            enum listGivenAgainEmpty {
+                doc /* The period's RankedList comes again without a RankedMessage, on a BrowserPage
+                       that is open then: the rows stay, without 'No stations decoded'. */
+            }
+            enum listGivenAgainAfterErase {
+                doc /* The period's RankedList comes again after Erase: Band Activity stays empty;
+                       its run: erased true. */
             }
         }
         enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
@@ -509,8 +538,8 @@ package WsjtRustUIRequirements {
              A period shows only from its RankedList on, in that list's order: a RankedMessage of
              a period whose RankedList has not come does not show. A RankedList whose
              PeriodDecoded has complete false, a partial attempt, shows in its order too, and the
-             period's next RankedList takes its place. It offers no sort by a column, nor by a
-             message's value. */
+             period's next RankedList takes its place as CL-057-03 says. It offers no sort by a
+             column, nor by a message's value. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -555,6 +584,12 @@ package WsjtRustUIRequirements {
              The other button on a row offers two choices, 'Ignore <callsign>', and 'Wanted
              <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that transmitted the
              row's message; a row offers nothing else.
+             A long press by touch on a row offers the same two choices in every browser that tells
+             the page of it as a request for the row's menu, also where it names no button with
+             it, as in Chromium browsers; where the browser tells the page nothing of it, a touch
+             has no way to the two choices. What is said here of the other button holds for the
+             long press too. A key by which a browser asks for that menu offers neither choice
+             (CL-010-08).
              'Ignore' gives ranking an IgnoreCommand with that callsign and ignore true.
              The second choice is 'Not wanted' when an entry of wantedList has a pattern
              (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
@@ -591,6 +626,9 @@ package WsjtRustUIRequirements {
             enum click; enum enterOnRow; enum doubleClick; enum doubleTap;
             enum otherButton {
                 doc /* The other button offers both choices, and 'Ignore' is pressed. */
+            }
+            enum longPress {
+                doc /* A long press by touch offers both choices, and 'Ignore' is pressed. */
             }
             enum wantedChoice {
                 doc /* The other button offers both choices, and the second is pressed: 'Wanted' or
@@ -723,6 +761,7 @@ package WsjtRustUIRequirements {
              the band picture gives it, which receive marked for it, and each own transmission, from
              the StationUI's start or the last Erase on (CL-010-16), and select none itself; and
              show who hears the station.
+             A change of the station's band or OperatingMode leaves its rows.
              A BrowserPage opened later begins with the latest of these rows, at most
              rxFrequencyRows::atOpening ('CL-003-08').
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
@@ -744,7 +783,10 @@ package WsjtRustUIRequirements {
              or absent. While receptionReportLost is true: 'Reception report lost'. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Rx Frequency pane "
-                + "(DecodeOutputPlan::decideRouting, displayTransmittedText, Tx2QSO)";
+                + "(DecodeOutputPlan::decideRouting, displayTransmittedText, Tx2QSO), erased at a "
+                + "change of the band only while the setting to erase the decode windows then is "
+                + "on (erase_BandActivity, off by default; MainWindow::applyBandChange in "
+                + "widgets/mainwindow.cpp, Configuration.cpp)";
         }
         @DiffersFromSource {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
@@ -770,6 +812,9 @@ package WsjtRustUIRequirements {
             ref :> rxFrequency.sentMessagePort.sentMessage; }
         in txMessages : TxMessages default TxMessages::on { ref :> rxFrequency.displaySettings; }
         in erased : Boolean default false { ref :> rxFrequency; }
+        in bandChanged : Boolean default false {
+            doc /* The station's band changes after the rows have come: the rows stay. */
+            ref :> rxFrequency; }
         in doubleClick : Boolean default false {
             ref :> rxFrequency.manualChoicePort.stationChosen; ref :> rxFrequency.autoOn; }
         in hearing : HearingShown default HearingShown::unknown {
@@ -1207,7 +1252,7 @@ package WsjtRustUIRequirements {
              While a typed change has not been given, a close or a reload of the window brings
              the browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
-             transmitter twin gives them; a level or a power changed gives it SetTxLevel or
+             transmitter twin gives them; a level or a power changed gives it SetAudioDrive or
              SetTxPower. The field of a band's output power offers 1 to 100. While levelMode is
              automatic the field of each band's audio drive is disabled and shows the level in
              use, and its help says that the shack sets the drive itself. Either field emptied, or
@@ -1295,7 +1340,7 @@ package WsjtRustUIRequirements {
                  Given with it: guiClient, flexRadioAddress, flexDiscoveryAddress,
                  flexRegisterPort, split, rememberTuneLevel, workingFrequencies,
                  inputAudioEndpoint, outputAudioEndpoint, audioEndpoints and audioEndpointFailure;
-                 of the transmitter twin txLevels, txPowers, tuneLevels, toneLevel, levelMode,
+                 of the transmitter twin audioDrives, txPowers, tuneLevels, toneLevel, levelMode,
                  finding and result. */
         }
         enum operating {
@@ -1456,9 +1501,9 @@ package WsjtRustUIRequirements {
             ref :> shackUI.settingsPort; }
         in change : ChangeKind default ChangeKind::saveShack {
             ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused;
-            ref :> shackUI.transmitterStatusPort.setTxLevel;
+            ref :> shackUI.transmitterStatusPort.setAudioDrive;
             ref :> shackUI.transmitterStatusPort.setTxPower;
-            ref :> shackUI.transmitterStatusPort.txLevels;
+            ref :> shackUI.transmitterStatusPort.audioDrives;
             ref :> shackUI.transmitterStatusPort.txPowers;
             ref :> shackUI.shackLifePort.shackClosing; }
         in course : TabCourse default TabCourse::opened { ref :> shackUI.settingsPort; }
@@ -1894,8 +1939,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST offer an editor of the operating strategies of the settings and of
-             the contests' keys over the screen, whose save selects nothing.
-             It opens from the shack's Settings (CL-227-01); the stations keep running. It lists
+             the contests' keys, whose save selects nothing.
+             It is the content of its section of the shack's Settings (CL-227-01,
+             ShackSettingsSection::strategies); the stations keep running. It lists
              the operating strategies, Default first, the built-ins and then the operator's own,
              and after them the contests of the file in use (settingsPort::contests).
              A new operating strategy is made only as a copy of another, '<name> copy'. A
@@ -2016,9 +2062,9 @@ package WsjtRustUIRequirements {
              Each free slot of receive's freeSlotStatus is a green bar,
              freeSlotMarks::barHeightPx high, in the ruler directly above the waterfall over its
              range, always; two touching slots show a gap between their bars; the bars carry no
-             text and take no input; their green stands apart from the Rx and Tx lines and the
-             ruler in every theme. Each status redraws them; none, a status without slots and the
-             rows off remove them.
+             text; their green stands apart from the Rx and Tx lines and the ruler in every theme;
+             what a click on a bar gives, 'CL-050-01' says. Each status redraws them; none, a
+             status without slots and the rows off remove them.
              Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
              overdriven' while receive gives its levelMark low or high. While receive is not ready
              the waterfall shows 'Receive not ready · <reason in words>'. */
@@ -2026,8 +2072,12 @@ package WsjtRustUIRequirements {
         require 'CL-050-01' { in :>> waterfall = waterfall; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the waterfall kept at another dial "
-                + "frequency on the band; CPlotter::setRxBand (widgets/plotter.cpp) only stores "
-                + "the band's name";
+                + "frequency on the band";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X keeps its waterfall at a change of the band (CPlotter::setRxBand, "
+                + "widgets/plotter.cpp, only stores the band's name); the waterfall begins empty "
+                + "at a change of the band or OperatingMode, the rule of 'CL-006-08'.";
         }
         @DiffersFromSource {
             what = "WSJT-X suspends its audio input while it transmits "
@@ -2115,14 +2165,26 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset,
-             from the waterfall and from the strip, and the QSO for a Tx offset in the quietest
-             free slot, from the strip alone, by one request each, on one frequency scale.
+             from the waterfall and from the strip, transmit also for the low end of a free slot,
+             from the slot's bar, and the QSO for a Tx offset in the quietest free slot, from the
+             strip alone, by one request each, on one frequency scale.
              In the waterfall a click gives receive a SetRxOffset of the frequency under the
              pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
              click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
              run over the waterfall's height without text, each at its offset as its owner gives
              it, with WSJT-X's bracket of its colour at the top over the width the signal takes by
              the OperatingMode. No act of the pointer starts a transmission.
+             A click on the bar of a free slot ('CL-006-08'), wherever on the bar, gives transmit
+             one SetTxOffset of that slot's loHz (FreeSlot) and nothing else: no SetRxOffset, no
+             MoveToFreeSlot. The slot is the one whose bar is under the pointer at the release,
+             also when a new freeSlotStatus has redrawn the bars since the press. A click on a bar
+             with any key held, Shift too, and the other button give nothing; so does a click in
+             the ruler beside the bars, the gap between two touching bars included.
+             The click on a bar, a tap too, is an act of the pointer, like the click in the
+             waterfall. A bar is no control in the sense of 'CL-010-08' and 'CL-010-16': it has no
+             Tab stop and no help; by keyboard the Tx offset is typed in the strip. While Auto is
+             off the pointer over a bar has the browser's shape for something that can be clicked
+             (the hand); while Auto is on it has not.
              The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
              +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
              Tx offset).
@@ -2135,7 +2197,8 @@ package WsjtRustUIRequirements {
              request; the fields show the offsets only as their owners give them. A typed offset
              that is not a whole number of Hz is not given; the result line says 'Frequency must
              be a whole number of Hz'.
-             While Auto is on (autoOn) the waterfall and the strip give nothing ('CL-010-16').
+             While Auto is on (autoOn) the waterfall, the bars of the free slots and the strip give
+             nothing ('CL-010-16').
              The waterfall's width carries 0 Hz at its left edge and 3000 Hz at its right; the
              pointer, the two lines and the ruler's ticks use this one scale. An offset beyond the
              scale shows in the strip only, and its line is not drawn; a decoded message beyond
@@ -2147,8 +2210,16 @@ package WsjtRustUIRequirements {
         @DiffersFromSource {
             what = "WSJT-X's Wide Graph also sets the Tx offset by a click of the other button "
                 + "and both offsets by a Ctrl-click or a double-click of the other button "
-                + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes the "
-                + "click and the Shift-click only, the rule of 'CL-050-01'.";
+                + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes "
+                + "only the click, the Shift-click and the click on the bar of a free slot, "
+                + "which WSJT-X does not have, the rule of 'CL-050-01'.";
+        }
+        @CoderChoice {
+            what = "a click on the bar of a free slot begins with a press on a bar: a press that "
+                + "begins anywhere else (in the ruler beside the bars, in the gap between two "
+                + "bars, in the waterfall) and is released on a bar gives nothing, and so does a "
+                + "press on a bar released where no bar is, in the waterfall too; a press on one "
+                + "bar released on another is a click on the bar of the release";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -2161,12 +2232,19 @@ package WsjtRustUIRequirements {
             enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
             enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
             enum freeWithNoneFree { doc /* A press of Free that the QSO answers by NoFreeSlot. */ }
+            enum slotClicked {
+                doc /* A click on a bar at its left end, and one at its right end; its runs: autoOn
+                       false, and autoOn true. */
+            }
+            enum touchingSlotsClicked { doc /* Two touching slots, the bar of each clicked. */ }
+            enum besideSlotClicked { doc /* A click in the ruler beside a bar. */ }
         }
         in input : OffsetInput default OffsetInput::click {
             ref :> waterfall.receiveWaterfallPort.setRxOffset;
             ref :> waterfall.txOffsetPort.setTxOffset;
             ref :> waterfall.freeSlotMovePort.moveToFreeSlot;
-            ref :> waterfall.freeSlotMovePort.noFreeSlot; }
+            ref :> waterfall.freeSlotMovePort.noFreeSlot;
+            ref :> waterfall.receiveWaterfallPort.freeSlotStatus; }
         in autoOn : Boolean default false { ref :> waterfall.autoOn; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> waterfall.operatingMode; }

@@ -115,7 +115,7 @@ pub fn tab_values() -> Vec<(&'static str, Vec<TabValue>)> {
                     V::AudioEndpointFailure(Some(AudioEndpointFailure::AudioUnavailable)),
                     r#""audio_unavailable""#,
                 ),
-                ("tx_levels", V::TxLevels(vec![level(-12)]), LEVEL_12),
+                ("audio_drives", V::AudioDrives(vec![level(-12)]), LEVEL_12),
                 (
                     "tx_powers",
                     V::TxPowers(vec![BandPower {

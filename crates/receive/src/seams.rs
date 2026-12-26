@@ -15,7 +15,6 @@ use crate::port::{
 
 /// Receive::sliceAudioPort (~WsjtRustRadioController::SliceAudioPort), its attributes.
 pub trait SliceAudioSeam {
-    /// SliceAudioPort::audioReady.
     fn audio_ready(&self) -> bool;
     /// SliceAudioPort::actualDialFrequency.
     fn actual_dial_frequency_hz(&self) -> Option<f64>;
@@ -24,9 +23,7 @@ pub trait SliceAudioSeam {
 /// The attributes of SliceAudioSeam, whose changes Receive is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SliceAudioAttribute {
-    /// SliceAudioPort::audioReady.
     AudioReady,
-    /// SliceAudioPort::actualDialFrequency.
     ActualDialFrequency,
 }
 
@@ -37,9 +34,7 @@ pub trait ShackTimeSeam {
     /// Receive has the PC clock's time of day from no other place: it is the first less the
     /// second.
     fn read(&self) -> ShackTimeReading;
-    /// ReceiveShackTimePort::bandTiming.
     fn band_timing(&mut self, band_timing: BandTiming);
-    /// ReceiveShackTimePort::clockCorrectionRequest.
     fn clock_correction_request(&mut self, request: ClockCorrectionRequest);
 }
 
@@ -48,7 +43,6 @@ pub trait ShackTimeSeam {
 pub struct ShackTimeReading {
     /// currentTimeMs.
     pub current_time: CurrentTimeMs,
-    /// clockCorrection.
     pub clock_correction: ClockCorrectionMs,
 }
 
@@ -56,9 +50,7 @@ pub struct ShackTimeReading {
 pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
-    /// SettingsPort::enableAP.
     fn enable_ap(&self) -> bool;
-    /// SettingsPort::decodeDepth.
     fn decode_depth(&self) -> DecodeDepth;
     /// SettingsPort::displaySettings, its flatten.
     fn flatten(&self) -> bool;
@@ -66,23 +58,15 @@ pub trait SettingsSeam {
 
 /// The attributes of Receive the station binds (WsjtRustShack, the station's binds of receive).
 pub trait StationSeam {
-    /// Receive::operatingMode.
     fn operating_mode(&self) -> OperatingMode;
-    /// Receive::activityInForce.
     fn activity_in_force(&self) -> Activity;
-    /// Receive::transmitAllowed.
     fn transmit_allowed(&self) -> bool;
-    /// Receive::autoOn.
     fn auto_on(&self) -> bool;
-    /// Receive::ownParity.
     fn own_parity(&self) -> PeriodParity;
-    /// Receive::lastTransmissionStartMs.
     fn last_transmission_start_ms(&self) -> Option<i64>;
     /// Receive::txOffset.
     fn tx_offset_hz(&self) -> f64;
-    /// Receive::onAir.
     fn on_air(&self) -> bool;
-    /// Receive::latestStartPct.
     fn latest_start_pct(&self) -> i64;
 }
 
@@ -90,21 +74,15 @@ pub trait StationSeam {
 /// needs them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
-    /// Receive::operatingMode.
     OperatingMode,
-    /// Receive::transmitAllowed.
     TransmitAllowed,
-    /// Receive::ownParity.
     OwnParity,
-    /// Receive::lastTransmissionStartMs.
     LastTransmissionStartMs,
-    /// Receive::onAir.
     OnAir,
 }
 
 /// Receive::qsoReceivePort (QSOReceivePort), its in attribute.
 pub trait QsoSeam {
-    /// QSOReceivePort::aPrioriContext.
     fn a_priori_context(&self) -> APrioriContext;
 }
 
@@ -117,19 +95,14 @@ pub trait BandPictureSeam {
     /// A change of Receive::decoderRunInWork, with the new value: true for each decoder run
     /// before its first message, and false after its last one and before the true of the next.
     fn decoder_run_in_work_changed(&mut self, decoder_run_in_work: bool);
-    /// DecodingPort::newSource.
     fn new_source(&mut self, new_source: NewSource);
-    /// DecodingPort::decodedMessage.
     fn decoded_message(&mut self, decoded_message: DecodedMessage);
-    /// DecodingPort::periodDecoded.
     fn period_decoded(&mut self, period_decoded: PeriodDecoded);
 }
 
 /// Receive::receiveWaterfallPort (ReceiveWaterfallPort), its out items.
 pub trait WaterfallSeam {
-    /// ReceiveWaterfallPort::spectrumRow.
     fn spectrum_row(&mut self, spectrum_row: SpectrumRow);
-    /// ReceiveWaterfallPort::detailedSpectrumRow.
     fn detailed_spectrum_row(&mut self, detailed_spectrum_row: DetailedSpectrumRow);
 }
 

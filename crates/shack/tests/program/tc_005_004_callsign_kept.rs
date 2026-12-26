@@ -134,7 +134,7 @@ fn auto_switched_on_while_the_callsign_is_being_kept_is_off_after_the_new_start(
     // The shack's own saves are over: the keeping held is the callsign's, which the settings take
     // with Auto still off.
     program.run(2 * PERIOD_MS);
-    program.wait_tx_levels_kept();
+    program.wait_audio_drives_kept();
     let _ = program.record_kept("A");
     program.storage_hold.store(true, Ordering::SeqCst);
     let held = program.storage_ends_held.load(Ordering::SeqCst);

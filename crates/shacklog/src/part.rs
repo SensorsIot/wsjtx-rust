@@ -377,7 +377,6 @@ impl ShackLog {
         });
     }
 
-    /// ShackLog::dxCallPort.dxCallGiven.
     pub fn dx_call_given(&mut self, dx_call_given: DXCallGiven) {
         self.operation(|log, _| {
             let statuses = log.seams.station_reports.station_statuses();
@@ -474,17 +473,14 @@ impl ShackLog {
         &self.not_logged_qsos
     }
 
-    /// ShackLog::nextContestSerial.
     pub fn next_contest_serial(&self) -> i64 {
         self.next_contest_serial
     }
 
-    /// ShackLog::udpConditions.
     pub fn udp_conditions(&self) -> &[UDPTargetCondition] {
         self.external_log.conditions()
     }
 
-    /// ShackLog::lotwUploadDone.
     pub fn lotw_upload_done(&self) -> bool {
         self.lotw_upload_done
     }
@@ -523,12 +519,10 @@ impl ShackLog {
 
 /// ShackLog::stationReportsPort, its items, as each station's BandPicture gives them.
 impl ShackLogSeam for ShackLog {
-    /// StationReportsPort::stationDecode.
     fn station_decode(&mut self, station_decode: StationDecode) {
         self.operation(|log, now| log.external_log.decode(&station_decode, now));
     }
 
-    /// StationReportsPort::decodesCleared.
     fn decodes_cleared(&mut self, decodes_cleared: DecodesCleared) {
         self.operation(|log, now| {
             log.external_log

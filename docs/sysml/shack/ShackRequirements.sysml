@@ -207,9 +207,11 @@ package WsjtRustShackRequirements {
              From when it is in service on the radio controller finds the radio, opens the slices
              up to the slice count, attaches each to the station of its letter and keeps the radio
              link by itself ('CL-008-04').
-             At a change of the radio settings ('CL-005-02') every station is
-             as one whose slice is gone until the radio controller has connected anew and attached
-             its slice. While no radio is named and the radio controller finds none (noRadio), the
+             At a change of the radio settings ('CL-005-02') while the radio link is there every
+             station is as one whose slice is gone until the radio controller has connected anew
+             and attached its slice; with the link already missing the station stays as it is
+             ('CL-008-04').
+             While no radio is named and the radio controller finds none (noRadio), the
              stations stay in startup and the ShackUI asks the operator to choose the radio
              ('CL-010-32').
              Nothing the shack does keys the radio: not its start, a radio link that comes back
@@ -297,8 +299,8 @@ package WsjtRustShackRequirements {
         enum def RadioAt {
             enum found; enum noRadio;
             enum otherAddress {
-                doc /* The FlexRadio's own address changes: every station is in startup, then active
-                       again. */
+                doc /* The FlexRadio's own address changes while the radio link is there: every
+                       station is in startup, then active again. */
             }
             enum otherRadio {
                 doc /* The operator names a radio that offers four slices, then one that offers one:
@@ -744,8 +746,10 @@ package WsjtRustShackRequirements {
              and a contest selected, for the contest file. A refused change takes nothing half-way
              and changes nothing, so that a transmission on the air runs on, and its refusal names
              what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
-             offset or for a free slot is told by no item, since the StationUI gives no such
-             request while Auto is on ('CL-010-16').
+             offset or for a free slot is told by no item: the StationUI gives no such request
+             while Auto is on ('CL-010-16'), and one an agent gives then ('CL-012-02') is ignored.
+             It changes nothing, its answer is v alone ('CL-003-08'), and the offset among the
+             values shows it.
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
              What uses a value is decided value by value:
@@ -767,13 +771,16 @@ package WsjtRustShackRequirements {
              goes out on the band chosen.
              A value the stations share is refused while it is used at any station. What uses
              each such value: Auto uses the contest selected for the shack, so no contest is
-             selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
+             selected or ended while Auto is on at any station ('CL-063-10'), but for the selection
+             a UseShippedContests ends when the shipped file lacks that contest; a station uses its
              operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
-             selection, 'CL-039-01'); a selected contest uses the contest file, which is not
-             replaced while one is selected ('CL-005-18'); the radio settings ('CL-005-02') are
+             selection, 'CL-039-01'); a selected contest uses the contest file, so a
+             ReplaceContestFile is refused while one is selected ('CL-005-18');
+             the radio settings ('CL-005-02') are
              refused while at any station Auto is on, a QSO is active, a transmission is on the air
              or a Tune, a level finding among them, runs, since each of them ends when the radio
-             controller connects anew ('CL-008-04'); the callsign is refused while any station has
+             controller closes a radio link that is there and connects anew ('CL-008-04');
+             the callsign is refused while any station has
              Auto on or a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
              The settings directory is never refused: a change of it takes effect at the next
@@ -784,7 +791,8 @@ package WsjtRustShackRequirements {
              edit of the values of an operating strategy, a selected one among them, or of a
              contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
              the next period uses them; a change of the working frequencies, which moves no dial
-             ('CL-008-11'); and a part's own request, which is
+             ('CL-008-11'); a UseShippedContests, also while Auto is on and while a contest is
+             selected ('CL-005-18'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {
@@ -977,9 +985,10 @@ package WsjtRustShackRequirements {
              socket's opening, in their order; it is empty while there is none. The settings are
              values of the ShackUI alone, and a StationUI shows them from there. These values are
              the exception to what is said of values here: countryFileInUse is not carried, and
-             countryFileStatus tells of it; shackId, keptTxLevels, keptTuneLevels,
-             keptTxPowers, keptCommonTxLevel and stationRecords are not carried,
+             countryFileStatus tells of it; shackId, keptAudioDrives, keptTuneLevels,
+             keptTxPowers, keptCommonAudioDrive and stationRecords are not carried,
              since no UI shows them;
+             catPlace is carried though no UI shows it, given at the opening and with no tab;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
              named above. Two values more are made by the operator link from the settings' and
              named here: strategyNames, the name of each of operatingStrategies, and contestNames,

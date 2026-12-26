@@ -1241,8 +1241,8 @@ package WsjtRustShack {
         }
         connection transmitWaterfall connect [1] transmit.waterfallTxOffsetPort
             to [1] ui.waterfall.txOffsetPort {
-            doc /* Transmit gives the waterfall the Tx offset; a Shift-click there asks transmit for
-                   a new one. It flows both ways. */
+            doc /* Transmit gives the waterfall the Tx offset; a Shift-click there and a click on
+                   the bar of a free slot ask transmit for a new one. It flows both ways. */
         }
         connection freeSlotMove connect [1] ui.waterfall.freeSlotMovePort
             to [1] qso.freeSlotMovePort {

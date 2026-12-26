@@ -135,7 +135,7 @@ fn log_at(address: &str) -> UDPTarget {
 fn full_shack(level_mode: LevelMode) -> Vec<ShackValue> {
     shack_with(vec![
         ShackValue::LevelMode(level_mode),
-        tx_levels(DRIVE_DB),
+        audio_drives(DRIVE_DB),
         tx_powers(POWER_PCT),
         working_frequencies(),
         wanted(),
@@ -548,7 +548,7 @@ fn a_text_typed_in_any_kind_of_field_stands_over_the_new_start() {
             "USKA",
             save(SettingChange::CabrilloHeader(header)),
         ),
-        ("radio", drive_field(), "-12", set_tx_level(-12)),
+        ("radio", drive_field(), "-12", set_audio_drive(-12)),
         ("radio", power_field(), "80", set_tx_power(80)),
     ] {
         let mut page = stands_and_is_given(of, &field, text);
@@ -624,7 +624,7 @@ fn a_new_station_location_typed_stands_over_the_new_start_and_is_added_after_it(
 // Factor: section=radio, change=typedOverNewStart, levelMode=automatic
 #[test]
 fn a_typed_drive_goes_where_the_levels_are_automatic_after_the_new_start() {
-    let levels = || vec![tx_levels(DRIVE_DB), tx_powers(POWER_PCT)];
+    let levels = || vec![audio_drives(DRIVE_DB), tx_powers(POWER_PCT)];
     for is_late in [false, true] {
         let mut page = levels_opened(LevelMode::Manual);
         page.fill(&drive_field(), "-12");

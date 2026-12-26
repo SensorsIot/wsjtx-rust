@@ -118,12 +118,20 @@ fn put_settings_of(directory: &Path, callsign: &str) {
     put_settings(directory, settings);
     let file = directory.join(SHACK_SETTINGS);
     let text = fs::read_to_string(&file).expect("the settings of the test");
-    // Form 1 has no form number, and no list of station locations but one of them, absent here
-    // ('CL-005-21').
+    // Form 1 has no form number, the former names of the kept audio drives, and no list of station
+    // locations but one of them, absent here ('CL-005-21').
     let mut json = Json::read(&text);
-    let number = json.members().remove("form_number");
+    let members = json.members();
+    let number = members.remove("form_number");
     assert!(matches!(number, Some(Json::Number(_))), "{number:?}");
-    let locations = json.members().remove("lotw_station_locations");
+    for (present, former) in [
+        ("kept_audio_drives", "kept_tx_levels"),
+        ("kept_common_audio_drive", "kept_common_tx_level"),
+    ] {
+        let value = members.remove(present).expect("a kept audio drive");
+        members.insert(former.into(), value);
+    }
+    let locations = members.remove("lotw_station_locations");
     assert_eq!(locations, Some(Json::Array(Vec::new())));
     fs::write(&file, json.write()).expect("a file of the test");
 }

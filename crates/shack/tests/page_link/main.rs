@@ -51,13 +51,8 @@ const SILENCE: &str = "(() => { \
 
 /// A tab with the page at this address, its silence the test's (`SILENCE`).
 pub fn open_page(url: &str) -> Browser {
-    let mut browser = Browser::blank(1280, 800);
-    let source = SILENCE.replace("SILENT_MS", &SILENT_MS.to_string());
-    let script = browser::object(vec![("source", Json::String(source))]);
-    browser.page("Page.addScriptToEvaluateOnNewDocument", script);
-    let load = browser.navigate(url);
-    browser.wait_loaded(&load);
-    browser
+    let silence = SILENCE.replace("SILENT_MS", &SILENT_MS.to_string());
+    Browser::start_with(url, 1280, 800, Some(&silence))
 }
 
 /// A page in the browser, reached through the relay, of a link over the real UIs.

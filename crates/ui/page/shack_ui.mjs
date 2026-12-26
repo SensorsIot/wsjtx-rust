@@ -1036,9 +1036,9 @@ export function buildShackUI(place, act, now) {
 
         const levelRows = el("div", { class: "table" });
         const levelsUnknown = el("p", { class: "value-line", text: `Levels ${NOT_KNOWN}` });
-        const LEVEL_LISTS = ["tx_levels", "tx_powers", "tune_levels"];
+        const LEVEL_LISTS = ["audio_drives", "tx_powers", "tune_levels"];
         const DRIVE = Object.freeze({
-          list: "tx_levels", member: "drive_db", act: "set_tx_level", min: -40, max: 0,
+          list: "audio_drives", member: "drive_db", act: "set_audio_drive", min: -40, max: 0,
           label: "Drive", name: "Audio drive (dB)", help: "below full scale",
         });
         const POWER = Object.freeze({
@@ -1100,7 +1100,7 @@ export function buildShackUI(place, act, now) {
           // After a new start the twin gives its bands later than the settings theirs: a row with a
           // text kept over it stays.
           const typed = [...levelRows.children].filter(hasTypedText).map((row) => row.dataset.band);
-          const bands = [...new Set([...bandsOf("tx_powers"), ...bandsOf("tx_levels"), ...bandsOf("tune_levels"), ...typed])];
+          const bands = [...new Set([...bandsOf("tx_powers"), ...bandsOf("audio_drives"), ...bandsOf("tune_levels"), ...typed])];
           levelsUnknown.hidden = LEVEL_LISTS.every((name) => value(name) !== undefined);
           setMark(levelRows, "data-stale", isStale(...LEVEL_LISTS));
           keepRows(levelRows, bands, (band) => band, levelRow);

@@ -364,6 +364,7 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
                     "auto_on",
                     "ranked_list",
                     "radio_list",
+                    "audio_drives",
                     "strategy_names",
                     "contest_names",
                 ] {
@@ -375,6 +376,7 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
                 assert_eq!(required, ["body", "request"]);
                 let request = input.at(&["properties", "request"]).clone().write();
                 assert!(request.contains("\"log_import\""), "{request}");
+                assert!(request.contains("\"set_audio_drive\""), "{request}");
                 assert!(!request.contains("\"set_auto\""), "{request}");
             }
             _ => {

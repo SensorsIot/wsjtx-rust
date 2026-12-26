@@ -2,11 +2,12 @@
 //! 'CL-003-12').
 
 use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, StartRefusal, StartRefused};
+use wsjt_rust_radiocontroller::SetAudioDrive;
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
-    builtin_operating_strategies, contest_table, Contest, CreateEntry, DeleteEntry,
-    OperatingStrategy, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
-    SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
+    builtin_operating_strategies, contest_table, BandLevel, CatPlace, Contest, CreateEntry,
+    DeleteEntry, OperatingStrategy, SelectContest, SettingsCollection, SettingsRefusal,
+    SettingsRefused, SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
 };
 use wsjt_rust_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
 use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;
@@ -65,6 +66,23 @@ fn an_act_of_the_shack_ui_goes_to_its_owner() {
     assert_eq!(
         link.uis.request(),
         UiAct::Shack(ShackAct::EmergencyHaltRequest(EmergencyHaltRequest))
+    );
+}
+
+// Proves: TC-003-001-P
+// Factor: uiKind=shackUI
+#[test]
+fn an_audio_drive_set_goes_to_its_owner_by_its_name() {
+    let link = TestLink::start();
+    let body = r#"{"v":1,"band":"20m","drive_db":-12}"#;
+    assert_v_alone(&link.post("/shack/set_audio_drive", body));
+    let set = SetAudioDrive {
+        band: "20m".into(),
+        drive_db: -12,
+    };
+    assert_eq!(
+        link.uis.request(),
+        UiAct::Shack(ShackAct::SetAudioDrive(set))
     );
 }
 
@@ -629,6 +647,73 @@ fn a_change_of_a_value_of_the_shack_ui_goes_without_a_station() {
     );
 }
 
+/// The place of the radio over CAT is among the settings a page is given at its opening, and each
+/// change of it follows: another place, one without a container, and none.
+// Proves: TC-003-001-P
+// Factor: pushed=atOpening, uiKind=shackUI
+#[test]
+fn the_cat_place_is_given_to_a_page_with_the_settings() {
+    let link = TestLink::start();
+    let place = |container: Option<&str>, usb_parent: Option<&str>, port: &str| CatPlace {
+        container: container.map(str::to_owned),
+        usb_parent: usb_parent.map(str::to_owned),
+        serial_port: port.into(),
+        serial_rate: 115_200,
+    };
+    let kept = place(Some("{test-container}"), Some("{test-parent}"), "COM4");
+    link.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
+    link.uis.shack_value(ShackValue::CatPlace(Some(kept)));
+
+    let (socket, mut messages) = link.opened();
+    let mut given = Vec::new();
+    for message in messages.iter_mut() {
+        let values = *message.at(&["type"]) == Json::text("values");
+        if values && !message.members().contains_key("station") {
+            let mut values = message.at(&["values"]).clone();
+            given.extend(values.members().get("cat_place").cloned());
+        }
+    }
+    let expected = r#"{"container":"{test-container}","usb_parent":"{test-parent}","serial_port":"COM4","serial_rate":115200}"#;
+    assert_eq!(given, [Json::read(expected)], "once, at the opening");
+
+    let changes = [
+        (
+            Some(place(None, None, "COM5")),
+            r#"{"cat_place":{"serial_port":"COM5","serial_rate":115200}}"#,
+        ),
+        (None, r#"{"cat_place":null}"#),
+    ];
+    for (place, expected) in changes {
+        link.uis.shack_value(ShackValue::CatPlace(place));
+        link.pass(EVENT_DELAY_MS);
+        let mut message = socket.message_of("values");
+        assert!(!message.members().contains_key("station"), "{message:?}");
+        assert_eq!(message.at(&["values"]).clone(), Json::read(expected));
+    }
+}
+
+/// The audio drives are given with the tab radio: their change goes to the page that has it open.
+// Proves: TC-003-001-P
+// Factor: pushed=valueChange
+// Factor: uiKind=shackUI, settingsTab=opened
+#[test]
+fn a_change_of_the_audio_drives_goes_under_their_name_to_the_open_tab_radio() {
+    let link = TestLink::start();
+    let (socket, _) = link.opened();
+    link.open_tab(&socket, "radio", 1);
+    let level = BandLevel {
+        band: "20m".into(),
+        drive_db: -12,
+    };
+    link.uis.shack_value(ShackValue::AudioDrives(vec![level]));
+    link.pass(EVENT_DELAY_MS);
+    let mut message = socket.message_of("values");
+    assert_eq!(
+        message.at(&["values"]).clone(),
+        Json::read(r#"{"audio_drives":[{"band":"20m","drive_db":-12}]}"#)
+    );
+}
+
 /// An event goes by itself, with the count of its station's sources: 1 the first, 2 after a
 /// NewSource.
 // Proves: TC-003-001-P
@@ -672,6 +757,19 @@ fn a_route_not_matched_exactly_is_not_found() {
         let answer = link.post(target, r#"{"v":1,"on":true}"#);
         assert_refused(&answer, 404, "notFound", None);
     }
+    link.uis.assert_no_request();
+}
+
+/// The former name of set_audio_drive, with a body its owner would take.
+// Proves: TC-003-001-N
+// Factor: uiKind=shackUI
+// Factor: refused=true
+#[test]
+fn the_former_name_of_an_act_is_not_found() {
+    let link = TestLink::start();
+    let body = r#"{"v":1,"band":"20m","drive_db":-12}"#;
+    let answer = link.post("/shack/set_tx_level", body);
+    assert_refused(&answer, 404, "notFound", None);
     link.uis.assert_no_request();
 }
 
