@@ -1637,7 +1637,7 @@ export function buildShackUI(place, act, now) {
     const closing = () => {
       asked = null;
       shownTab.refusals.leave();
-      editor.left();
+      editor.closed();
       askSection(null);
     };
     const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [lineText, nav, place]);
@@ -1770,6 +1770,7 @@ export function buildShackUI(place, act, now) {
     function enqueue(step) {
       asking.say("");
       said = null;
+      listText = "";
       steps.push(step);
       goOn();
       show();
@@ -2277,8 +2278,9 @@ export function buildShackUI(place, act, now) {
       openedAnew() {
         if (!isBusy()) openEntry(firstEntry());
       },
-      /** Another tab is opened or Settings closes: what stands refused goes, what waits does not. */
-      left() {
+      /** Settings closes: what stands refused goes, and a text kept over a stop of the server; what
+       * waits does not. */
+      closed() {
         if (wanted?.isCopy === false) wanted = null;
         dropRefused();
         dropTypedText(form);
@@ -2298,9 +2300,10 @@ export function buildShackUI(place, act, now) {
       lost() {
         if (awaited !== null) awaited.isLost = true;
       },
-      /** As those of buildRefusals, for the tab the editor stands in. */
+      /** As those of buildRefusals, for the tab the editor stands in; clear is called as another tab is
+       * opened, where a text kept over a stop of the server stays. */
       refusals: {
-        clear: () => editor.left(),
+        clear: dropRefused,
         isOfPress: () => lastRefused !== null && lastRefused.press === presses(),
         leave() {
           if (lastRefused !== null && lastRefused.press === presses()) asking.say(lastRefused.text);
