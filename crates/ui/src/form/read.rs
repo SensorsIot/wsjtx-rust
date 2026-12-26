@@ -343,11 +343,11 @@ pub(super) fn station_act(
                 tx_power: body.may("tx_power")?,
                 propagation_mode: body.may("propagation_mode")?,
             };
-            if !fields.tx_power.as_deref().map_or(true, is_tx_power) {
+            if !fields.tx_power.as_deref().is_none_or(is_tx_power) {
                 return Err(fault("tx_power"));
             }
             let mode = fields.propagation_mode.as_deref();
-            if !mode.map_or(true, |mode| PROPAGATION_MODES.contains(&mode)) {
+            if !mode.is_none_or(|mode| PROPAGATION_MODES.contains(&mode)) {
                 return Err(fault("propagation_mode"));
             }
             StationAct::SetLogFields(fields)

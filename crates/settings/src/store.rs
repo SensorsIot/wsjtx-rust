@@ -547,11 +547,11 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
     rule(
         k.operator_callsign
             .as_deref()
-            .map_or(true, rules::operator_callsign_ok),
+            .is_none_or(rules::operator_callsign_ok),
         || "operatorCallsign".into(),
     )?;
     rule(
-        k.qso_comment.as_deref().map_or(true, rules::qso_comment_ok),
+        k.qso_comment.as_deref().is_none_or(rules::qso_comment_ok),
         || "qsoComment".into(),
     )?;
     rules::station_records(&k.station_records, "stationRecords")?;
@@ -561,19 +561,19 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
     }
     rule(k.slice_count >= 1, || "sliceCount".into())?;
     rule(
-        k.gui_client.as_deref().map_or(true, |g| !g.is_empty()),
+        k.gui_client.as_deref().is_none_or(|g| !g.is_empty()),
         || "guiClient".into(),
     )?;
     rules::station_ui_places(&k.station_ui_places, "stationUIPlaces")?;
     rule(
-        k.station_ui_shown.as_deref().map_or(true, rules::letter_ok),
+        k.station_ui_shown.as_deref().is_none_or(rules::letter_ok),
         || "stationUIShown".into(),
     )?;
     rule(rules::shack_id_ok(&k.shack_id), || "shackId".into())?;
     rule(
         k.psk_spots_broker
             .as_deref()
-            .map_or(true, rules::host_port_ok),
+            .is_none_or(rules::host_port_ok),
         || "pskSpotsBroker".into(),
     )?;
     rule(k.revision >= 0, || "revision".into())?;
@@ -604,40 +604,39 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
     rule(
         k.input_audio_endpoint
             .as_deref()
-            .map_or(true, rules::endpoint_id_ok),
+            .is_none_or(rules::endpoint_id_ok),
         || "inputAudioEndpoint".into(),
     )?;
     rule(
         k.output_audio_endpoint
             .as_deref()
-            .map_or(true, rules::endpoint_id_ok),
+            .is_none_or(rules::endpoint_id_ok),
         || "outputAudioEndpoint".into(),
     )?;
     if let Some(place) = &k.cat_place {
         rules::cat_place(place, "catPlace")?;
     }
     rule(
-        k.flex_radio_address.as_deref().map_or(true, rules::ipv4_ok),
+        k.flex_radio_address.as_deref().is_none_or(rules::ipv4_ok),
         || "flexRadioAddress".into(),
     )?;
     rule(
         k.flex_discovery_address
             .as_deref()
-            .map_or(true, rules::ipv4_ok),
+            .is_none_or(rules::ipv4_ok),
         || "flexDiscoveryAddress".into(),
     )?;
     rule(rules::flex_register_port_ok(k.flex_register_port), || {
         "flexRegisterPort".into()
     })?;
     rules::udp_targets(&k.udp_targets, "udpTargets")?;
-    rule(
-        k.tqsl_path.as_deref().map_or(true, |p| !p.is_empty()),
-        || "tqslPath".into(),
-    )?;
+    rule(k.tqsl_path.as_deref().is_none_or(|p| !p.is_empty()), || {
+        "tqslPath".into()
+    })?;
     rules::lotw_station_locations(&k.lotw_station_locations, "lotwStationLocations")?;
     rule(rules::web_bind_ok(&k.web_bind), || "webBind".into())?;
     rule(
-        k.web_origin.as_deref().map_or(true, rules::web_origin_ok),
+        k.web_origin.as_deref().is_none_or(rules::web_origin_ok),
         || "webOrigin".into(),
     )?;
     let moment_ok = match (&k.selected_contest, &k.contest_selected_at) {

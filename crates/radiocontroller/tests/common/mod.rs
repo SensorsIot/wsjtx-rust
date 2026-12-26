@@ -10,7 +10,10 @@
 //! that gave it, in the order given. The shack stands above, so `World` does what it does at a
 //! cause of an emergency halt: each Transmit gets `transmit_allowed_changed(false)`.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod capture;
 pub mod flex;

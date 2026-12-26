@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # The neighbours whose types cross the shack log's ports: StationDecode, DecodesCleared,
 # StationStatus and ShackLogSeam; ShackLogRecord; UDPTarget, CabrilloHeader and Contest; the

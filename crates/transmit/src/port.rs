@@ -13,7 +13,6 @@ pub struct RequestTransmitter {
     pub transmitter_use: TransmitterUse,
 }
 
-#[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransmitterUse {
     ForMessage,

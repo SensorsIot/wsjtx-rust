@@ -247,8 +247,7 @@ fn texts<'a>(
     grid: &'a str,
 ) -> impl Iterator<Item = Option<String>> + 'a {
     const MOST_REPORT: i32 = 30;
-    let sent =
-        |number: &usize| report_of(*number).map_or(true, |report| report.abs() <= MOST_REPORT);
+    let sent = |number: &usize| report_of(*number).is_none_or(|report| report.abs() <= MOST_REPORT);
     let pair = Pair {
         to: own,
         to_plain: is_plain_or_portable(own),

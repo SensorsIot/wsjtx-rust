@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # The neighbours whose types cross transmit's ports: TransmissionStarted, SetTxOffset and
 # PeriodParity; HashedCallsignTable and PackedText; OperatingMode; TxBeginValues. The packing and

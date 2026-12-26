@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # The neighbours whose types cross the manual selector's ports: StartCQ and QSOEnded;
 # RankedMessage; HaltCause.

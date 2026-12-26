@@ -784,7 +784,8 @@ impl AudioOutputStream for OutputHandle {
             self.tick_ms = self.audio.clock.now();
         }
         let frames = (data.len() / 8) as u64;
-        let first_channel = data.chunks_exact(8).map(|f| [f[0], f[1], f[2], f[3]]);
+        let (each_frame, _) = data.as_chunks::<8>();
+        let first_channel = each_frame.iter().map(|f| [f[0], f[1], f[2], f[3]]);
         self.unplayed.extend(first_channel.map(f32::from_le_bytes));
         self.written += frames;
         *lock(&self.audio.written) += frames;
@@ -1467,6 +1468,7 @@ impl SessionWindow {
         (product, new[0])
     }
 
+    #[allow(unsafe_code, reason = "std has nothing for the windows of a process")]
     fn of_this_process() -> Vec<SessionWindow> {
         unsafe extern "system" fn take(window: HWND, found: LPARAM) -> BOOL {
             let window = SessionWindow(window as isize);
@@ -1483,6 +1485,7 @@ impl SessionWindow {
     }
 
     /// Whether it is a session window of this process.
+    #[allow(unsafe_code, reason = "std has nothing for the windows of a process")]
     pub fn is_there(self) -> bool {
         let mut process = 0;
         let mut class = [0; 64];
@@ -1495,6 +1498,7 @@ impl SessionWindow {
             && String::from_utf16_lossy(&class[..length as usize]) == "WsjtRustShackSession"
     }
 
+    #[allow(unsafe_code, reason = "std has nothing for the windows of a process")]
     #[track_caller]
     fn send(self, message: u32, wparam: usize) -> isize {
         assert!(self.is_there(), "the session window is there");
@@ -3483,7 +3487,7 @@ impl TestProgram {
             RadioSetup::Flex(n) => n,
         };
         let choice = SettingChange::Radio(Some(self.radio_choice(radio)));
-        let more = self.slice_count().map_or(true, |shown| slices > shown);
+        let more = self.slice_count().is_none_or(|shown| slices > shown);
         if !more {
             let answer = self.save(vec![choice, SettingChange::SliceCount(slices)]);
             assert!(taken(&answer), "the radio named: {answer:?}");

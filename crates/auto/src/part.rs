@@ -474,7 +474,7 @@ impl Auto {
         self.seams.qso.call_station(ranked.decoded_message.clone());
         let other = self.seams.qso.other_callsign().map(|other| plain(&other));
         let Some(callsign) = other.filter(|other| {
-            self.seams.qso.qso_active() && callsign.as_ref().map_or(true, |known| known == other)
+            self.seams.qso.qso_active() && callsign.as_ref().is_none_or(|known| known == other)
         }) else {
             return false;
         };
@@ -606,7 +606,7 @@ impl Auto {
         let progress = messages_of(list, &qso.other).any(|message| {
             message.period_start_ms == start_ms
                 && goes_to(message, &my_callsign)
-                && called_on.map_or(true, |on| on.content != message.content)
+                && called_on.is_none_or(|on| on.content != message.content)
         });
         Heard {
             period_start_ms: start_ms,

@@ -9,7 +9,6 @@ use crate::limits::free_slot_choice_limits;
 #[cfg(test)]
 mod tests;
 
-#[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChoicePurpose {
     ForCall,

@@ -722,6 +722,7 @@ extern "system" {
 
 /// The test's own end of the port, open for nobody else; a reading ends after 50 ms with nothing.
 /// It opens only where no other holds the port: before the program starts and once it has ended.
+#[allow(unsafe_code, reason = "std sets no timeouts of a serial port")]
 fn open_port(name: &str) -> std::io::Result<File> {
     let options = &mut OpenOptions::new();
     let options = options.read(true).write(true).share_mode(0);
@@ -784,8 +785,8 @@ fn answer_within(port: &mut File, command: &[u8], tries: u64) -> Option<Vec<u8>>
 fn band_heard(sound: &BandSound) -> bool {
     let mut input = AudioInputSeam::open(&mut sound.clone(), INPUT);
     let not_zero = |data: &[u8]| {
-        let mut samples = data.chunks_exact(4);
-        samples.any(|s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]) != 0.0)
+        let (samples, _) = data.as_chunks::<4>();
+        samples.iter().any(|s| f32::from_le_bytes(*s) != 0.0)
     };
     comes_within(STEP_MAX, || {
         assert_whole(sound);

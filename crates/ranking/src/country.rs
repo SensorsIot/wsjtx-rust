@@ -105,7 +105,7 @@ impl CountryIndex {
         let mut best: Option<(&DXCCEntity, f64)> = None;
         for entity in &self.file.dxcc_entities {
             let d = distance_km(point, position(entity));
-            if best.map_or(true, |(_, b)| d < b) {
+            if best.is_none_or(|(_, b)| d < b) {
                 best = Some((entity, d));
             }
         }

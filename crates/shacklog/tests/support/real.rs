@@ -222,7 +222,6 @@ impl RealSettings {
     }
 
     /// The operator ends the selection of the contest, which the settings take.
-    #[allow(dead_code)]
     pub fn end_contest(&self) {
         self.select(None);
     }

@@ -150,7 +150,7 @@ impl Count {
             DuplicateQSORule::PerBandClassMode => on_band.any(|c| c.class == class),
             DuplicateQSORule::PerBandGrid => match grid {
                 None => on_band.next().is_some(),
-                Some(g) => on_band.any(|c| c.grid.as_deref().map_or(true, |cg| cg == g)),
+                Some(g) => on_band.any(|c| c.grid.as_deref().is_none_or(|cg| cg == g)),
             },
         }
     }

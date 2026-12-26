@@ -9,7 +9,7 @@ mod common;
 
 /// The browser of the UI's own tests, worked over its DevTools protocol.
 #[path = "../../../ui/tests/page/browser.rs"]
-#[allow(dead_code)]
+#[allow(dead_code, reason = "the tests of the UI use more of it")]
 mod browser;
 
 /// The choice of a port the browser accepts, of the UI's own tests.

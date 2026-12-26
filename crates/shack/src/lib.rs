@@ -5,14 +5,17 @@
 //! what, and `ShackProgram` puts the program together.
 
 #![deny(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod agent_link;
 mod convert;
 mod data_directory;
 mod limits;
 mod log_import;
-// Windows tells the end of its session, and shuts a file to other processes, by its own calls.
-#[allow(unsafe_code)]
+#[allow(
+    unsafe_code,
+    reason = "Windows tells the end of its session, shuts a file to other processes and reaches the windows of Edge by its own calls"
+)]
 mod operating_system;
 mod operator_link;
 mod program;

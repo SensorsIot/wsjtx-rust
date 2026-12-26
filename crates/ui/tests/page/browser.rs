@@ -118,6 +118,10 @@ fn os_failure(what: &str) -> ! {
 /// Tells what a clean-up could not do and never panics, since a `Drop` calls it. It goes to the
 /// error output itself, which a passing test shows too, and past the lock of `io::stderr`, which a
 /// thread may have held that the end of the process ended.
+#[allow(
+    unsafe_code,
+    reason = "std's own error output takes a lock that may be held"
+)]
 fn report(cleaned: Result<(), String>) {
     if let Err(message) = cleaned {
         let handle = io::stderr().as_raw_handle();
@@ -320,6 +324,10 @@ fn maker_of(name: &OsStr) -> Option<u32> {
 
 /// Whether the test process that made a folder still runs. Windows gives its number to a later
 /// process, which started after the folder was made. In doubt it runs.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
 fn maker_runs(maker: u32, folder: &fs::Metadata) -> bool {
     // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
     unsafe {
@@ -348,6 +356,10 @@ struct Listed {
 }
 
 /// Every process of the PC by its number; none where Windows gives no list.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
 fn listed_processes() -> HashMap<u32, Listed> {
     let mut listed = HashMap::new();
     // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
@@ -375,6 +387,10 @@ fn listed_processes() -> HashMap<u32, Listed> {
 }
 
 /// When the process started and whether it has ended, as far as Windows tells it.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
 fn start_and_end(process: u32) -> String {
     // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
     let (started, ended) = unsafe {
@@ -723,6 +739,10 @@ impl Edge {
     }
 
     /// Whether Windows tells that its first process has ended.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     fn ended(&self) -> bool {
         self.job.first.as_ref().is_some_and(|first| {
             // SAFETY: the handle is open as long as the child is.
@@ -770,6 +790,10 @@ impl Edge {
     }
 
     /// Ends its first process alone, as a crash does. For the self-tests.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     pub fn crash(&self) {
         let first = self.job.first.as_ref().expect("an Edge has started");
         // SAFETY: the handle is open as long as the child is.
@@ -784,6 +808,10 @@ impl Edge {
     }
 
     /// Stops its first process, which runs on without an answer. For the self-tests.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     pub fn hang(&self) {
         let first = self.job.first.as_ref().expect("an Edge has started");
         // SAFETY: the handle is one of a thread, open for the call.
@@ -801,6 +829,10 @@ impl Edge {
 
     /// The priority of each of its threads that has not ended, within the class of its process. For
     /// the self-tests.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     pub fn priorities(&self) -> Vec<i32> {
         let mut found = Vec::new();
         each_thread(
@@ -848,6 +880,10 @@ fn end_shared() {
 
 /// Windows calls it at the start and the end of the process and of each thread. The end of a test
 /// process with a failed test runs neither the `Drop` of a static nor a handler of `atexit`.
+#[allow(
+    unsafe_code,
+    reason = "only the loader of Windows tells the end of a test process that failed"
+)]
 unsafe extern "system" fn at_loader(_: *mut c_void, reason: u32, _: *mut c_void) {
     const DLL_PROCESS_DETACH: u32 = 0;
     if reason == DLL_PROCESS_DETACH {
@@ -857,6 +893,10 @@ unsafe extern "system" fn at_loader(_: *mut c_void, reason: u32, _: *mut c_void)
 }
 
 /// The list of the program's callbacks that the loader of Windows calls.
+#[allow(
+    unsafe_code,
+    reason = "only the loader of Windows tells the end of a test process that failed"
+)]
 #[used]
 #[link_section = ".CRT$XLB"]
 static AT_LOADER: unsafe extern "system" fn(*mut c_void, u32, *mut c_void) = at_loader;
@@ -1800,11 +1840,24 @@ struct Job {
     first: Option<Child>,
 }
 
-// A handle of the kernel serves any thread.
+#[allow(
+    unsafe_code,
+    reason = "a raw handle is neither Send nor Sync by itself"
+)]
+// SAFETY: a handle of the kernel serves any thread, and the other field is Send.
 unsafe impl Send for Job {}
+#[allow(
+    unsafe_code,
+    reason = "a raw handle is neither Send nor Sync by itself"
+)]
+// SAFETY: a handle of the kernel serves several threads at once, and the other field is Sync.
 unsafe impl Sync for Job {}
 
 impl Job {
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     fn new() -> Self {
         // SAFETY: plain calls of the Win32 API with valid arguments; the handle is owned here.
         unsafe {
@@ -1823,6 +1876,10 @@ impl Job {
 
     /// Ends its processes with the job, and lets them run on these processors alone where some are
     /// given.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     fn limit(&self, processors: Option<usize>) {
         // SAFETY: the limits are of the type and size told, and the handle is open.
         unsafe {
@@ -1846,6 +1903,10 @@ impl Job {
     }
 
     /// Whether the process belongs to the job, also while it ends.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     fn holds(&self, process: u32) -> bool {
         // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
         unsafe {
@@ -1867,6 +1928,10 @@ impl Job {
 
     /// Starts the command suspended, puts it in the job and lets it run: every process it starts
     /// is in the job from its start.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     fn spawn(&mut self, command: &mut Command) -> &mut Child {
         let mut child = command
             .creation_flags(CREATE_SUSPENDED)
@@ -1888,6 +1953,10 @@ impl Job {
     /// more as soon as its end begins, before it has ended and let go its files: who removes its
     /// folder tries again until then. A thread needs the processor to end, and one of a low priority
     /// gets none while the PC is busy, for minutes: so each gets the normal one of its class.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     fn end(&self, limit: Duration) -> Result<(), String> {
         let what = "the end of the browser's processes";
         // SAFETY: the handle is open as long as the job is.
@@ -1923,6 +1992,10 @@ impl Job {
     }
 
     /// The processes the job counts now.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     fn told(&self) -> String {
         /// JOBOBJECT_BASIC_PROCESS_ID_LIST with room for more than a browser has.
         #[repr(C)]
@@ -1962,6 +2035,10 @@ impl Job {
 
 /// Ends the browser, also while a test unwinds.
 impl Drop for Job {
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
     fn drop(&mut self) {
         report(self.end(HANGS));
         // SAFETY: the handle is owned here and closed once.
@@ -1971,6 +2048,10 @@ impl Drop for Job {
 
 /// Ends a process of the browser with the exit code 0. Windows refuses it for one that is ending
 /// already, which is no failure.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
 pub fn exit(process: u32) {
     // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
     unsafe {
@@ -1983,6 +2064,10 @@ pub fn exit(process: u32) {
 }
 
 /// Lets the threads of a process started suspended run.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
 fn resume(process: u32) {
     // SAFETY: the handle is one of a thread, open for the call.
     change_threads(process, |thread| unsafe { ResumeThread(thread) });
@@ -2001,6 +2086,10 @@ fn change_threads(process: u32, change: impl Fn(HANDLE) -> u32) {
 
 /// Gives each thread of these processes this priority within the class of its process, also while the
 /// process ends. One that has ended meanwhile takes none.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
 pub fn prioritize(is_meant: impl Fn(u32) -> bool, priority: i32) -> io::Result<()> {
     each_thread(is_meant, THREAD_SET_LIMITED_INFORMATION, |thread| {
         // SAFETY: the handle is one of a thread, open for the call.
@@ -2011,6 +2100,10 @@ pub fn prioritize(is_meant: impl Fn(u32) -> bool, priority: i32) -> io::Result<(
 
 /// Calls `change` with each thread of the processes meant, opened for this access, and gives how many
 /// times it told true.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
 fn each_thread(
     is_meant: impl Fn(u32) -> bool,
     access: u32,

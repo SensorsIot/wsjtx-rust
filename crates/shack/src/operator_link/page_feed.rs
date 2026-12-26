@@ -165,7 +165,7 @@ fn tells_closing(message: &ServerMessage) -> bool {
 
 /// Whether the time since the last one, if any, has passed.
 fn passed(last: Option<i64>, now: i64, ms: i64) -> bool {
-    last.map_or(true, |last| now - last >= ms)
+    last.is_none_or(|last| now - last >= ms)
 }
 
 impl PageFeed {

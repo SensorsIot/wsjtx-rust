@@ -19,7 +19,14 @@ resolver = "2"
 
 [workspace.package]
 edition = "2021"
-rust-version = "1.75"
+rust-version = "1.88"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "deny"
 
 # The decoder keeps the pace of the periods in an unoptimized build too.
 [profile.dev.package.wsjt-rust-receive]

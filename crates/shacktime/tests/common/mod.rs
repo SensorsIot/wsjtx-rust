@@ -1,8 +1,10 @@
 //! What the tests of the part ShackTime share: the TestFake of the PC clock, built from
 //! PCTimePort, and the Bench that runs the part on it.
 
-// Each test file compiles this module for itself and uses a part of it.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;

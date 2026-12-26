@@ -24,8 +24,8 @@
 
 mod common;
 /// The AudioEndpoints of the real IC-7300, as the tests of the product's Windows sound find them;
-/// those test it. What it hears and plays beside is not used here.
-#[allow(dead_code)]
+/// those test it.
+#[allow(dead_code, reason = "what it hears and plays beside is not used here")]
 #[path = "../../hamlib/tests/common/heard.rs"]
 mod heard;
 

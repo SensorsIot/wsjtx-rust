@@ -1,6 +1,6 @@
 # The project's settings of the harness.
 project: wsjtx-rust
-packs: [python, rust]
+packs: [python, rust, rust-supply-chain]
 main: main
 remote: origin
 execution_mode: local
