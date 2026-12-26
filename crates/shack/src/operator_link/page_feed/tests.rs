@@ -123,6 +123,61 @@ fn a_change_goes_at_once_and_a_faster_one_with_its_latest() {
     assert!(at(&mut feed, 2200).is_empty());
 }
 
+fn closing(closes: bool) -> Shown {
+    Shown::Value(None, "shack_closing", Json::Bool(closes))
+}
+
+#[test]
+fn once_the_shack_has_ended_its_closing_alone_goes_ahead_of_the_pace() {
+    let mut feed = opened(vec![]);
+    feed.change(value(None, "revision", 1));
+    assert_eq!(at(&mut feed, 100), ["shack revision=1"]);
+    feed.change(value(None, "revision", 2));
+    feed.change(value(Some(A), "rx_offset", 1));
+    feed.change(closing(true));
+    feed.reply(ServerMessage::Heartbeat);
+    feed.shack_ended();
+    assert!(feed.owes_closing());
+    assert_eq!(
+        at(&mut feed, 200),
+        ["shack shack_closing=true", "Heartbeat", "A rx_offset=1"]
+    );
+    // It is told once it is out, and no sooner.
+    assert!(feed.owes_closing());
+    feed.went_out(200, 300);
+    assert!(!feed.owes_closing());
+    assert!(at(&mut feed, 1199)
+        .iter()
+        .all(|text| !text.contains("revision")));
+    assert_eq!(at(&mut feed, 1200), ["shack revision=2"]);
+}
+
+#[test]
+fn the_closing_keeps_the_pace_until_the_shack_has_ended() {
+    let mut feed = opened(vec![]);
+    feed.change(closing(false));
+    assert!(!feed.owes_closing());
+    assert_eq!(at(&mut feed, 100), ["shack shack_closing=false"]);
+    feed.change(closing(true));
+    assert!(at(&mut feed, 999).is_empty());
+    assert!(feed.owes_closing());
+    feed.shack_ended();
+    assert_eq!(at(&mut feed, 999), ["shack shack_closing=true"]);
+}
+
+#[test]
+fn a_page_that_opens_while_the_shack_closes_is_told_by_its_opening() {
+    let mut feed = PageFeed::new("1", "b", vec![closing(true)]);
+    feed.shack_ended();
+    assert!(feed.owes_closing());
+    assert_eq!(
+        at(&mut feed, 0),
+        ["status", "shack shack_closing=true", "whole"]
+    );
+    feed.went_out(0, 1);
+    assert!(!feed.owes_closing());
+}
+
 /// What a value of the ShackUI becomes on the way to the feed.
 fn give(feed: &mut PageFeed, value: ShackValue) {
     Shown::of(&UiChange::ShackValue(value)).for_each(|shown| feed.change(shown));

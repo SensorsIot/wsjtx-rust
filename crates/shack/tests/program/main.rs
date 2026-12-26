@@ -51,5 +51,6 @@ mod tc_039_033_auto_off;
 mod tc_045_001_station_record;
 mod tc_045_004_state_kept;
 mod tc_103_001_app_windows;
+mod tc_103_002_main_window;
 
 use tc_005_017_no_console_window::HOST_ROLES;
