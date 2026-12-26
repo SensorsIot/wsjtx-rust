@@ -1,7 +1,7 @@
 """The model tool on fixed revisions of this checkout's history: `paths` on the last model that
 names code, and `identities` and `equivalence` on revisions that moved or divided the model.
 
-The tool is the one of the harness in use, with this checkout's ProjectSettings; the revisions named
+The tool is the one of the harness in use, with this checkout's ProductSpecificHarness; the revisions named
 here must be in the checkout's history. Nothing is written to the checkout.
 """
 import contextlib
