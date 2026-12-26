@@ -989,8 +989,13 @@ fn covered_before(folder: &Path) {
     edge::ends_in_order(first);
 }
 
+/// The argument of this test program, a filter that no test's name meets, by which the test by hand
+/// goes to the operator's desktop. No TestSuite gives it.
+const BY_HAND: &str = "on-the-operators-desktop";
+
 /// The front that Windows grants a second start is the operator's: this is started by hand, with
-/// `--ignored`, while nobody uses the mouse or the keyboard. It clicks once in the window it opens.
+/// `--ignored` and BY_HAND, while nobody uses the mouse or the keyboard. It clicks once in the window
+/// it opens. Without BY_HAND, as shack-simulator runs it, it does nothing and is skipped.
 // Proves: TC-005-016-P
 // Factor: mainWindow=covered
 // Manual: it needs the desktop the operator works at, where alone Windows gives a window the front;
@@ -999,6 +1004,10 @@ fn covered_before(folder: &Path) {
 #[test]
 #[ignore = "started by hand: it takes the focus and clicks once on the operator's desktop"]
 fn by_hand_a_second_start_by_a_shortcut_brings_a_covered_main_window_to_the_front() {
+    if !std::env::args().any(|argument| argument == BY_HAND) {
+        println!("skipped: it takes the operator's desktop, which only {BY_HAND} asks for");
+        return;
+    }
     edge::on_the_operators_desktop("second start, covered");
 }
 
