@@ -1,11 +1,12 @@
 //! The program that the test target `install` has installed: the assembled product
-//! (ShackProgram::start) on the IC-7300 simulator's port alone, never the plain program.
+//! (ShackProgram::start) on the IC-7300 simulator's port or address alone, never the plain program.
 //!
 //! The install tool puts it under the program's name into a folder of the test. Beside that folder
 //! the test writes `test-program.txt`: the dataDirectory on the first line, the lock file on the
-//! second, the address of the band's sound on the third, the one serial port on the fourth. Without
-//! that file, as `cargo test` starts it, it ends at once. Where the band's sound was lost, it writes
-//! the reason to `sound-lost.txt` beside that file as it ends.
+//! second, the address of the band's sound on the third, the simulator's serial port or address, as
+//! the test was given it, on the fourth. Without that file, as `cargo test` starts it, it ends at
+//! once. Where the band's sound was lost, it writes the reason to `sound-lost.txt` beside that file
+//! as it ends.
 
 use std::process::ExitCode;
 use std::time::Duration;

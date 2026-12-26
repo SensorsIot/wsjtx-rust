@@ -297,6 +297,8 @@ package WsjtRustQSO {
                         or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.signoff;
 
+            transition cqStartedAnew first active.calling accept cq : StartCQ via startPort
+                if StartBegins(cq) and repetitionLimitReached then active.calling;
             transition cqCall first active.calling accept cs : CallStation via startPort
                 if StartBegins(cs) and not tx1Skip and not (cs.receivedMessage istype GridReceived
                     or cs.receivedMessage istype SignalReportReceived

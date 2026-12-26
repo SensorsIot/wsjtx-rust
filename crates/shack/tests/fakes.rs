@@ -1010,6 +1010,44 @@ fn the_written_down_hamlib_opens_no_other_port() {
     hamlib.begin(open_at(program::COM4), times());
 }
 
+/// An address of the simulator; nothing connects to it here.
+const ADDRESS: &str = "127.0.0.1:12926";
+
+#[test]
+fn the_program_given_an_address_has_the_made_up_port_alone_and_hamlib_gets_the_address() {
+    let folder = TestFolder::new();
+    let (_band, sound) = BandEnd::joined();
+    let record = Record::default();
+    let asked = record.clone();
+    let cat = move || -> Box<dyn HamlibSeam> {
+        Box::new(CatRadio::new(TestClock::at(T0), asked.clone()))
+    };
+    let (data, lock) = (folder.join("data"), folder.join("shack.lock"));
+    let on = program::on_the_pc(&sound, ADDRESS, data, lock, cat);
+    let mut ports = (on.seams.serial_ports)();
+    ports.begin_reading();
+    let read = ports.reading().expect("the reading's end").expect("read");
+    let names: Vec<&str> = read.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["COM200"]);
+    let mut hamlib = (on.seams.hamlib)();
+    hamlib.begin(open_at("COM200"), times());
+    assert_eq!(record.all(), [Happened::Exchange(open_at(ADDRESS))]);
+}
+
+#[test]
+fn the_written_down_hamlib_given_an_address_refuses_every_port_but_the_made_up_one() {
+    for port in ["COM7", ADDRESS] {
+        let record = Record::default();
+        let cat = CatRadio::new(TestClock::at(T0), record.clone());
+        let mut hamlib = WrittenDown::new(ADDRESS, Box::new(cat), Arc::default());
+        let opens = std::panic::AssertUnwindSafe(|| hamlib.begin(open_at(port), times()));
+        let refused = std::panic::catch_unwind(opens).expect_err("refused");
+        let why = refused.downcast_ref::<String>().expect("a text");
+        assert!(why.contains("no other port is opened"), "{port}: {why}");
+        assert_eq!(record.all(), [], "Hamlib is asked nothing");
+    }
+}
+
 #[test]
 fn a_silent_radio_times_out_and_a_close_that_hangs_holds_hamlib() {
     let clock = TestClock::at(T0);

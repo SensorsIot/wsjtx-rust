@@ -12,10 +12,9 @@ package WsjtRustManualSelectorRequirements {
              The manual selector exists while autoOn is false ('CL-081-01'); it gives its starts
              over startPort. The CallStation carries the RankedMessage's decodedMessage as its
              receivedMessage.
-             While no QSO is active it gives each start on at once. While the QSO calls CQ
-             (startPort.qsoActive true without an otherCallsign) it gives a CallStation on at
-             once, and the QSO takes that station in place of its CQ ('CL-111-02'); a StartCQ
-             then leaves the CQ as it is. While a QSO with an other station is in progress it
+             While no QSO is active, and while the QSO calls CQ (startPort.qsoActive true without
+             an otherCallsign), it gives each start on at once; what becomes of the CQ is the
+             QSO's ('CL-111-02'). While a QSO with an other station is in progress it
              holds the start and gives it on at that QSO's QSOEnded, logged or halted by HaltQSO;
              of several that come meanwhile it holds the last. A StationChosen whose message names
              no station ('CL-010-01') is not held then, since the QSO would start nothing with
@@ -29,7 +28,7 @@ package WsjtRustManualSelectorRequirements {
              gives for it ('CL-111-02'), and with stationNotCallable at a StationChosen that names
              no station while a QSO with an other station is in progress. No StartRefused answers
              a choice that begins a QSO or a CQ, one that is held, one answered with NotForStation
-             or a StartCQ while the QSO calls CQ.
+             or a StartCQ that comes while the QSO's CQ is sending.
              heldStartRefused (manualCQPort) is the held start the QSO refused when it was given
              on, with the callsign of the station to call, absent for a CQ, and the reason. So a
              held start given on while the station's slice is not live is gone ('CL-111-02') and
@@ -59,7 +58,14 @@ package WsjtRustManualSelectorRequirements {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
         @CaseLevel { level = 1; }
         enum def OperatorChoice { enum doubleClick; enum doubleClickRxFrequency; enum cqButton; }
-        enum def QSOAtChoice { enum notActive; enum callingCQ; enum withStation; }
+        enum def QSOAtChoice {
+            enum notActive; enum callingCQ; enum withStation;
+            enum callingCQHalted {
+                doc /* The repetition limit has halted the CQ (messageToSend absent): the StartCQ is
+                       given on at once, and waitingStart stays absent; its run: operatorChoice
+                       cqButton. */
+            }
+        }
         enum def HeldEnd {
             enum endLogged;
             enum endHalted { doc /* its run: qsoAtChoice withStation */ }
@@ -96,7 +102,9 @@ package WsjtRustManualSelectorRequirements {
             ref :> manualSelector.manualCQPort.startCQ; }
         in qsoAtChoice : QSOAtChoice default QSOAtChoice::notActive {
             ref :> manualSelector.startPort.qsoActive;
-            ref :> manualSelector.startPort.otherCallsign; }
+            ref :> manualSelector.startPort.otherCallsign;
+            ref :> manualSelector.startPort.messageToSend;
+            ref :> manualSelector.startPort.startCQ; }
         in heldEnd : HeldEnd default HeldEnd::endLogged {
             ref :> manualSelector.startPort.qsoEnded;
             ref :> manualSelector.emergencyHaltCause;
