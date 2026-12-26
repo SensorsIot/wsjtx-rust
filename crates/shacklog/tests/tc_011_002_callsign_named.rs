@@ -259,27 +259,23 @@ fn without_a_present_log_a_record_that_names_no_callsign_refuses_the_file() {
 // Factor: callsignNamed=noneNamed, importContent=newRecords
 // Proves: TC-011-002-N
 #[test]
-fn auto_on_a_file_cut_off_and_a_qso_unreadable_are_named_before_no_callsign() {
+fn a_file_cut_off_and_a_qso_unreadable_are_named_before_no_callsign() {
     let without_mode = format!("{} <eor>\n", four_where(2, "mode", ""));
     let fault = entry(2, ADIFaultKind::MissingRequiredField, "mode", None);
     let unnamed = file(&[record(1, "")]);
-    for (text, auto_on, reason) in [
-        (unnamed.clone(), true, ImportRefusalReason::AutoOn),
+    for (text, reason) in [
         (
             unnamed.clone() + &four_where(2, "", ""),
-            false,
             ImportRefusalReason::CutOff,
         ),
         (
             unnamed + &without_mode,
-            false,
             ImportRefusalReason::QsoUnreadable(fault),
         ),
     ] {
         let mut b = Bench::unstarted();
         b.set_callsign("");
         b.start();
-        b.shack.0.borrow_mut().auto_on = vec![auto_on];
         let answer = b.import(text.as_bytes());
         assert_eq!(refused(&answer), (reason, Vec::new()));
     }

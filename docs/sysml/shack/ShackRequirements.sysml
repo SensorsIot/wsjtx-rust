@@ -248,7 +248,8 @@ package WsjtRustShackRequirements {
              until the settings have kept every change asked of them and the shack log's upload to
              LoTW has ended (lotwUploadDone), which begins only after all that was handed to the
              shack log has been carried out ('CL-010-33').
-             Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends.
+             Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends, and
+             before the program ends app windows close as 'CL-103-02' says.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
              confirmed closing (life), asks no question and waits the same.
              The callsign has changed when the settings have kept another one than the shack
@@ -472,7 +473,7 @@ package WsjtRustShackRequirements {
     requirement <'CL-005-22'> 'A start while the shack runs' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the program is started while another shack holds the PC, the shack started
-             second MUST open the page of that shack for the operator, or tell him on the PC it
+             second MUST show the operator the main window of that shack, or tell him on the PC it
              runs on why not, and then end, or, once the PC is free, go on as an ordinary start
              ('CL-005-09').
              One shack at a time holds the PC, from its start until its process has ended, so also
@@ -480,24 +481,36 @@ package WsjtRustShackRequirements {
              callsign ('CL-005-09') holds the PC without a gap over every new start; between two
              runs it is a shack that does not listen yet. A start while another shack holds the PC,
              whichever Windows user started that one, is a second start, only until it goes on,
-             and does not disturb the shack that holds the PC. From the moment it goes on it holds
-             the PC and is an ordinary start in everything: 'CL-005-09', 'CL-003-07' and
-             'CL-103-01' say what it does and how it ends, and no rule here on a second start
+             and does not disturb the shack that holds the PC: the transmission, the QSO and Auto
+             of each of its stations stay as they are. From the moment a second start goes on it
+             holds the PC and is an ordinary start in everything: 'CL-005-09', 'CL-003-07' and
+             'CL-103-02' say what it does and how it ends, and no rule here on a second start
              applies to it.
              Where the shack that holds the PC listens ('CL-003-07'), in startup, in
-             awaitingSettings, in service or closing, the second start opens a BrowserPage as
-             'CL-103-01' opens one at a shack's start, at the origin that shack listens under now,
-             and ends without an error. It does so for every Windows user and also when another
-             BrowserPage is open, so several pages may open, one from each start. While that shack
-             closes, the page shows the closing ('CL-010-31').
+             awaitingSettings, in service or closing, the second start goes by the main window on
+             the desktop of its own Windows user, whoever runs that shack, connected or not
+             ('CL-103-02'), and ends without an error:
+             Where it stands, the second start opens none and brings it to the front, also when it
+             is minimised or covered. This holds for every second start the operator makes from
+             the window he is working in, as by the program's icon or in the Start menu. Windows
+             may refuse the front to a start made otherwise, such as one from a program in the
+             background, or when the operator has gone to another window meanwhile; only then may
+             the window stay where it is, and none is opened then either. The window keeps its size
+             and place. Where more than one stand, which only the exceptions in 'CL-103-02' allow,
+             the second start brings one that is connected to the front.
+             Where it is asked for and does not stand yet, the second start awaits it as
+             'CL-103-02' says and then does the same.
+             Where none stands, the second start opens one as 'CL-103-01' says, at the origin that
+             shack listens under now.
+             While that shack closes, the window shows the closing ('CL-010-31').
              The origin is never one taken from the settings, since a webBind changed since counts
              only from that shack's next start, and never one an earlier run left. One an earlier
              run left, whichever Windows user left it, never keeps the shack that holds the PC
              from giving its own.
              While the second start has no such origin, because that shack does not listen yet,
-             has stopped listening or gives none, it waits. Once it has the origin, it opens the
-             page as above. Once the PC is free, one of the second starts that wait goes on; each
-             other one is still a second start, now for the shack that went on.
+             has stopped listening or gives none, it waits. Once it has the origin, it shows the
+             main window as above. Once the PC is free, one of the second starts that wait goes on;
+             each other one is still a second start, now for the shack that went on.
              Where a second start has neither the origin nor the PC 10 s after its own start, of
              the time that has passed, whichever shack holds the PC by then, the program tells the
              operator, on the PC it runs on:
@@ -508,6 +521,10 @@ package WsjtRustShackRequirements {
              A second start starts no station, keys nothing, does not listen, neither reads nor
              changes a file of the settings or of the shack log, and makes no dataDirectory ready:
              it creates, takes over and removes nothing there ('CL-005-19', 'CL-005-20'). */
+        @CoderChoice {
+            what = "where several main windows stand and none is connected, the second start "
+                + "brings the foremost of them to the front";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -515,15 +532,18 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         enum def ShackThatRuns {
-            enum inService;
+            enum inService {
+                doc /* A station of it transmits in its QSO, with Auto on, and all three go on. */
+            }
             enum closing { doc /* It closes and has not ended. */ }
             enum notListeningYet {
-                doc /* It listens while the second start waits; the second start opens the page. */
+                doc /* It listens while the second start waits; the second start then shows the main
+                       window. */
             }
             enum startsAgain {
                 doc /* Its run has ended for a changed callsign and the new one does not listen yet;
-                       it listens while the second start waits, and the second start opens the page
-                       of the new run. */
+                       it listens while the second start waits, and the second start then shows the
+                       main window. */
             }
             enum endsBeforeListening {
                 doc /* Its start is refused and its process ends while the second start waits; the
@@ -537,6 +557,15 @@ package WsjtRustShackRequirements {
                 doc /* It runs on, and the time 'CL-005-22' gives it passes without its origin. */
             }
         }
+        enum def MainWindowThere {
+            enum open;
+            enum minimised { doc /* It comes to the front at the size and place it had. */ }
+            enum 'none';
+            enum askedFor {
+                doc /* It has been asked for and does not stand yet: it stands while the second
+                       start waits, and no second one opens. */
+            }
+        }
         ref part otherShack : WsjtRustShack::Shack {
             doc /* The shack that holds the PC at the second start; the subject is the shack started
                    second. */
@@ -544,9 +573,19 @@ package WsjtRustShackRequirements {
         in shackThatRuns : ShackThatRuns default ShackThatRuns::inService {
             doc /* Where the shack that holds the PC stands at the second start. */
             ref :> otherShack.startRefusal; ref :> otherShack.life; }
-        in pageOpens : Boolean default true {
-            doc /* Edge or the default browser can be started on the PC, for the page of the shack
-                   that holds it. */
+        enum def PageOpening {
+            enum opens;
+            enum cannotOpen {
+                doc /* Neither Edge nor the default browser can be started; its run: mainWindow
+                       none. */
+            }
+        }
+        in pageOpens : PageOpening default PageOpening::opens {
+            doc /* Whether the PC can open the page of the shack that holds it. */
+            ref :> otherShack.shackUI.uiPort; }
+        in mainWindow : MainWindowThere default MainWindowThere::open {
+            doc /* What there is at the second start of the main window on the desktop of its
+                   Windows user. */
             ref :> otherShack.shackUI.uiPort; }
         objective { verify 'CL-005-22'; }
     }
@@ -788,17 +827,16 @@ package WsjtRustShackRequirements {
              The settings directory is never refused: a change of it takes effect at the next
              start of the program.
              What always passes: Halt QSO, Emergency halt, a Tune switched off, Auto switched off,
-             the closing of the program, every read and every export; the fetch of
-             the country file and of the most-wanted list, a change of the wanted list, and an
-             edit of the values of an operating strategy, a selected one among them, or of a
-             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, the
-             next period uses them, and an edit of the highlights shows at once ('CL-055-02'); a
-             change of the working frequencies, which moves no dial ('CL-008-11'); a
-             UseShippedContests, also while Auto is on and while a contest is selected
-             ('CL-005-18'); and a part's own request, which is
-             no request of the operator: Auto's starts and its requests for a Tx offset, the
-             transmitter twin keeping an audio drive it found, a station's update of its
-             StationRecord. */
+             the closing of the program, every read, every export and a log import ('CL-010-18');
+             the fetch of the country file and of the most-wanted list, a change of the wanted
+             list, and an edit of the values of an operating strategy, a selected one among them,
+             or of a contest's keys ('CL-216-01'), each applied at once: they hurt nothing that
+             runs, the next period uses them, and an edit of the highlights shows at once
+             ('CL-055-02'); a change of the working frequencies, which moves no dial ('CL-008-11');
+             a UseShippedContests, also while Auto is on and while a contest is selected
+             ('CL-005-18'); and a part's own request, which is no request of the operator: Auto's
+             starts and its requests for a Tx offset, the transmitter twin keeping an audio drive
+             it found, a station's update of its StationRecord. */
         @DiffersFromSource {
             what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
                 + "(MainWindow::nominalFrequencyChangeAllowed) and reopens the rig at a change of "
@@ -828,7 +866,11 @@ package WsjtRustShackRequirements {
                        whatRuns qso, and runsAt otherStationOnly whatRuns tune, and runsAt
                        thisStation whatRuns transmission at the only station of a radio over CAT */
             }
-            enum settingsDirectory; enum alwaysPasses;
+            enum settingsDirectory;
+            enum alwaysPasses {
+                doc /* A log import among them: the shack log takes its records, and Auto stays
+                       on. */
+            }
         }
         enum def RunningNow {
             enum auto; enum qso; enum transmission; enum tune;
@@ -850,7 +892,8 @@ package WsjtRustShackRequirements {
             ref :> shack.settings.settingsPort.replaceContestFile;
             ref :> shack.settings.settingsPort.selectContest;
             ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.settingsPort.updateMostWanted; }
+            ref :> shack.settings.settingsPort.updateMostWanted;
+            ref :> shack.shackLog.logFilePort.logImport; }
         in whatRuns : RunningNow default RunningNow::auto {
             ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
             ref :> shack.stations.transmit.onAir; ref :> shack.stations.transmit.tuneOn;
@@ -874,14 +917,18 @@ package WsjtRustShackRequirements {
             module = "crates/shack/src/operator_link.rs; "
                 + "crates/shack/src/operator_link/listener.rs; "
                 + "crates/shack/src/operator_link/accept.rs; "
+                + "crates/shack/src/operator_link/connection.rs; "
                 + "crates/shack/src/operator_link/http.rs; "
+                + "crates/shack/src/operator_link/page_feed.rs; "
+                + "crates/shack/src/operator_link/page_socket.rs; "
                 + "crates/shack/src/operator_link/wire.rs; crates/shack/src/program.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/shack.rs";
         }
         doc /* From the shack's start, the operator link MUST listen on webBind, with TLS where
              the environment names both its files, under the shack's origin, take a request until
-             the shack has ended (ended of its life), its closing among it, and end every
-             connection then.
+             the shack has ended (ended of its life), its closing among it, and then end every
+             connection, after a closing only once every open socket has been given that the
+             shack closes or the time for it has passed.
              TLS is used only when WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY both name files; an
              empty variable names a file that cannot be read; a relative path counts from the
              dataDirectory ('CL-005-19'), in every run. A listener beyond loopback (127.0.0.0/8,
@@ -906,8 +953,16 @@ package WsjtRustShackRequirements {
              It speaks HTTP/1.1, over TLS too; TLS is 1.3 or 1.2. Listening, it writes to the
              standard output 'wsjt-rust address ' with its scheme, :// and its address and port,
              then 'wsjt-rust listening ' with the origin. Every answer carries AnswerHeaders.
-             When the shack has ended every request that waits or is not answered, every socket
-             and every connection ends without an answer and without a close message. */
+             When the shack has ended after a closing, also one that a new start follows, the
+             operator link first gives shackClosing as true on each open socket on which it has
+             not gone out yet, without waiting for SocketProtocol::eventDelayMs. A socket that
+             takes nothing delays no other in this.
+             Once it has gone out on each of them that is still open, or SocketProtocol::outputMs
+             have passed since the shack has ended, one time for all sockets together, whichever
+             comes first, every request that waits or is not answered, every socket and every
+             connection ends without an answer and without a close message. After a refused start
+             they end so at once. The shack begins to close its app windows ('CL-103-02') only
+             after this end. */
         @FollowsSource {
             reference = "RFC 9110; RFC 9112; RFC 8446; RFC 5246; RFC 7468; RFC 5280; RFC 5958, "
                 + "RFC 8017, RFC 5915";
@@ -931,10 +986,20 @@ package WsjtRustShackRequirements {
             enum running;
             enum requestWhileClosing { doc /* A request taken while the shack closes. */ }
             enum ended { doc /* Every connection ended once the shack has ended. */ }
+            enum endedBeforeTold {
+                doc /* The shack ends while an open socket has not been given shackClosing yet: it
+                       is given it as true, and then it ends. */
+            }
+            enum endedWithBlockedSocket {
+                doc /* The shack ends while one open socket takes nothing and another has not been
+                       given shackClosing yet: the other is given it as true, and every connection
+                       ends once outputMs have passed since the shack has ended. */
+            }
         }
         in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
         in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
-        in atClosing : LinkAtClosing default LinkAtClosing::running { ref :> link; }
+        in atClosing : LinkAtClosing default LinkAtClosing::running {
+            ref :> link; ref :> link.socketProtocol; }
         objective { verify 'CL-003-07'; }
     }
 
@@ -1057,6 +1122,7 @@ package WsjtRustShackRequirements {
         require 'CL-003-04' { in :>> link = link; }
         require 'CL-051-02' { in :>> link = link; }
         require 'CL-103-01' { in :>> link = link; }
+        require 'CL-103-02' { in :>> link = link; }
         require 'CL-003-17' { in :>> link = link; }
         @FollowsSource {
             reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
@@ -1412,8 +1478,8 @@ package WsjtRustShackRequirements {
              The operator's acts go as requests, not on the socket, and their answers come
              whatever the socket does ('CL-073-01'). */
         @LeftOpen {
-            what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
-                + "while it is open";
+            what = "the wait between two attempts at a new socket, at most 5000 ms by the "
+                + "BrowserPage's timers; the BrowserPage keeps trying while it is open";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -1516,30 +1582,52 @@ package WsjtRustShackRequirements {
 
     requirement <'CL-103-01'> 'An app window of its own' {
         subject link : WsjtRustShack::OperatorLink;
-        doc /* The operator link MUST show the BrowserPage in an app window of its own, without
+        doc /* The operator link MUST show the BrowserPage in a window of its own, without
              tabs, address bar or toolbars, and each window the BrowserPage opens for a detached
-             StationUI ('CL-010-30') as one more such window.
-             On the shack's PC the shack opens that window at its start, once the listener
-             listens ('CL-003-07'), with Microsoft Edge as an app of the shack's origin
-             (msedge --app=<origin>); where Edge cannot be started it opens the origin in the
-             default browser. Where neither can be started, the program tells the operator, on the
-             PC it runs on: 'Page not opened · <origin>', and the shack goes on. The new start
-             after a change of the callsign ('CL-005-09') opens no window: the BrowserPages open
-             their socket again ('CL-003-04').
+             StationUI ('CL-010-30') as one more such window, and open the main window of the
+             Windows user who runs the shack at the size and place it had when it was last closed.
+             On the shack's PC the main window is opened, when 'CL-103-02' or 'CL-005-22' says so,
+             with Microsoft Edge as an app of the shack's origin (msedge --app=<origin>); where
+             Edge cannot be started, the origin is opened in the default browser. Where neither can
+             be started, the program tells the operator, on the PC it runs on:
+             'Page not opened · <origin>', and the shack goes on.
+             The main window on the desktop of the user who runs the shack opens maximised where it
+             was closed so, and keeps its size and place over an install too and whoever opens it,
+             the shack or a second start of that user; one on another user's desktop opens where
+             Edge puts it. The shack sees to it and keeps the place in a file of its own in
+             the dataDirectory ('CL-005-19'), since Edge keeps none for the origin
+             http://127.0.0.1:<port>. The file is neither a setting nor one of the files
+             'CL-005-20' takes over or counts.
+             One closed while minimised opens as it stood before that. A place that is on no screen
+             is moved onto one. With no place kept, or a file that cannot be read, the main window
+             opens where Edge puts it; a file that cannot be written loses only the place. Neither
+             is told to the operator, and neither keeps the start from going on. One moved while no
+             shack runs opens at the place kept before, and one left open by an end of the process
+             by force stays where it is.
+             A detached StationUI's window opens where stationUIPlaces keeps it ('CL-010-30'); on
+             another PC the browser places the window of the installed app.
              On another PC, an Android phone or an iPhone the BrowserPage is installed as an app
              from the shack's address, by the manifest the operator link serves ('CL-003-16'),
              with nothing else to install; the device trusts the root of the shack's certificate
              chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
-             On a PC each window opens at the size and place it had when it was last closed, a
-             detached StationUI's where stationUIPlaces keeps it. The BrowserPage offers no
-             full-screen control: it fills its app window. */
+             The BrowserPage offers no full-screen control: it fills its window. */
         @ImplementedIn {
-            module = "crates/shack/src/operating_system.rs; crates/shack/src/program/shack.rs; "
-                + "crates/shack/src/shack.rs; "
+            module = "crates/shack/src/operating_system.rs; "
+                + "crates/shack/src/operating_system/app_windows.rs; "
+                + "crates/shack/src/operator_link.rs; crates/shack/src/program/shack.rs; "
+                + "crates/shack/src/shack.rs; crates/ui/page/page.mjs; "
                 + "crates/ui/page/manifest.webmanifest; crates/ui/page/icon_192.png; "
                 + "crates/ui/page/icon_512.png";
         }
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
+        @LeftOpen {
+            what = "the name and the form of the file with the place of the main window, and by "
+                + "which means the shack follows and sets that place";
+        }
+        @CoderChoice {
+            what = "the title of a BrowserPage: 'wsjt-rust · <origin>' while it is connected "
+                + "('CL-003-04'), 'wsjt-rust · No link · <origin>' while it is not";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1554,11 +1642,132 @@ package WsjtRustShackRequirements {
             }
             enum otherPC; enum phone;
         }
+        enum def ClosedBefore {
+            doc /* How the main window was closed before it opens again. */
+            enum notReopened;
+            enum withShacksEnd { doc /* It opens at the next start of the shack. */ }
+            enum byOperator {
+                doc /* The operator closes it while the shack runs, and a second start opens it. */
+            }
+            enum maximised;
+            enum placeOffScreen { doc /* The place kept is on no screen. */ }
+            enum noUsableFile { doc /* The file with the place is missing or cannot be read. */ }
+        }
         in device : WindowDevice default WindowDevice::shacksPC {
             ref :> link.ui; ref :> link; }
         in detached : Boolean default false { ref :> link.ui; }
-        in reopened : Boolean default false { ref :> link.ui; }
+        in reopened : ClosedBefore default ClosedBefore::notReopened { ref :> link.ui; }
         objective { verify 'CL-103-01'; }
+    }
+
+    requirement <'CL-103-02'> 'One main window, which closes with the program' {
+        subject link : WsjtRustShack::OperatorLink;
+        doc /* While the shack listens on its PC, however it was started, the operator link MUST
+             keep on the desktop of each Windows user there at most one main window that the shack
+             or a second start ('CL-005-22') has opened, and leave no app window on the desktop of
+             the user who runs the shack once it has ended in order.
+             At the shack's start, once the listener listens ('CL-003-07'), the shack goes by the
+             main windows that stand on the desktop of the user who runs it:
+             Where none stands, it opens one at once, as 'CL-103-01' says.
+             Where one stands, left by an earlier run, it opens none and waits until the
+             BrowserPage of that one is connected ('CL-003-04'), which is then the main window.
+             Where several stand, the first that is connected stays, and the shack closes the
+             others.
+             Where none that stands is connected within AppWindowLimits::returnMs of the beginning
+             of the listening, the shack closes what stands and opens one.
+             At most one has two exceptions. A main window that the shack closes at its start and
+             that does not close within AppWindowLimits::closesMs, as with a typed change not given
+             and the browser's question ('CL-227-01'), stays, and the shack goes on and opens its
+             own where none is connected. A main window that appears only after
+             AppWindowLimits::opensMs, when another has been opened meanwhile, stays beside that
+             one.
+             A BrowserPage in a tab of a browser, on another device or on the desktop of another
+             Windows user counts for nothing here, connected or not. The new start after a change
+             of the callsign ('CL-005-09') opens, closes and awaits no window: the BrowserPages
+             open their socket again ('CL-003-04').
+             A main window that the shack or a second start has asked for and that does not stand
+             yet counts as standing on its desktop for at most AppWindowLimits::opensMs, so that a
+             double click on the program's icon gives one window; after that it counts as none.
+             From then on, while the shack runs, it opens no window by itself: where a main window
+             has been closed, a second start on its desktop opens the next. It closes no window of a
+             detached StationUI while it runs.
+             When its life has ended after a confirmed closing ('CL-005-09'), one confirmed in
+             awaitingSettings among them, the shack stops listening and then closes all its app
+             windows on the desktop of the user who runs it, those of detached StationUIs too, also
+             where their main window is gone already. A main window that the shack or a second start
+             has asked for on that desktop and that does not stand yet when the shack begins to
+             close them is awaited and closed too. The program ends, and the end of the PC's
+             session goes on, once all these are closed or AppWindowLimits::closesMs have passed
+             since that beginning. A window that does not close in that time, or appears only
+             later, stays, and the next start takes it as one left by an earlier run. This closing
+             asks the operator nothing ('CL-227-01'), and a typed change not given is lost with its
+             window. Only where a page could not be given shackClosing ('CL-003-07'), since it has
+             no socket then or takes nothing, may the browser ask about such a change, and its
+             window is then one that does not close in that time.
+             The shack closes no window at an end that a new start follows (startsAgain), at a
+             refused start and at the end of a second start; for an end of the process by force
+             this rule promises nothing. It never closes a tab of a browser, a window on another
+             device or one on another user's desktop: their BrowserPages open their socket again
+             ('CL-003-04').
+             Where Edge cannot be started, the page opens in the default browser ('CL-103-01') at
+             each start and at each second start; a page there is no app window, so it is neither
+             found, brought to the front nor closed. */
+        @ImplementedIn {
+            module = "crates/shack/src/shack.rs; crates/shack/src/program/shack.rs; "
+                + "crates/shack/src/operating_system/app_windows.rs; "
+                + "crates/shack/src/operator_link.rs; crates/ui/page/page.mjs";
+        }
+        @LeftOpen {
+            what = "by which means the shack finds its app windows, tells the main window from the "
+                + "others and closes them, as long as it takes no window of another origin and no "
+                + "tab of a browser for one of its own";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-103-002'> 'The windows on the shack\'s PC from its start to its end' {
+        subject link : WsjtRustShack::OperatorLink;
+        @CaseLevel { level = 4; }
+        enum def WindowsAtStart {
+            enum 'none';
+            enum leftAndConnects;
+            enum leftNotConnecting {
+                doc /* The window left is not connected within the time 'CL-103-02' gives it. */
+            }
+            enum severalLeft;
+            enum otherPagesOnly {
+                doc /* A page in a tab of a browser and one of another device, both connected. */
+            }
+        }
+        enum def EndOfRun {
+            enum confirmed;
+            enum pcEnds { doc /* The end of the PC's session. */ }
+            enum byForce { doc /* The next start finds the window. */ }
+            enum newStart {
+                doc /* The callsign changes: the windows stay, and none opens or closes. */
+            }
+        }
+        enum def WindowsAtEnd {
+            enum mainWindowOnly;
+            enum withDetached;
+            enum detachedAlone {
+                doc /* The window of a detached StationUI whose main window the operator has
+                       closed. */
+            }
+            enum typedNotGiven {
+                doc /* A typed change of the settings is not given: the window closes without a
+                       question. */
+            }
+            enum doesNotClose {
+                doc /* A window does not close in the time 'CL-103-02' gives it: the program ends,
+                       and the next start finds the window. */
+            }
+        }
+        in windowsAtStart : WindowsAtStart default WindowsAtStart::'none' {
+            ref :> link.ui; ref :> link.socketProtocol; }
+        in endOfRun : EndOfRun default EndOfRun::confirmed { ref :> link.ui; ref :> link; }
+        in windowsAtEnd : WindowsAtEnd default WindowsAtEnd::mainWindowOnly { ref :> link.ui; }
+        objective { verify 'CL-103-02'; }
     }
 
     requirement <'CL-003-17'> 'ShackAgent requests carried to the agent link' {

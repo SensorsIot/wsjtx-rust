@@ -92,21 +92,6 @@ impl SettingsSeam for Settings {
     }
 }
 
-/// The shack's binds: Auto of each station.
-#[derive(Debug, Clone, Default)]
-pub struct ShackBinds {
-    pub auto_on: Vec<bool>,
-}
-
-#[derive(Clone, Default)]
-pub struct Shack(pub Rc<RefCell<ShackBinds>>);
-
-impl ShackSeam for Shack {
-    fn auto_on_at_stations(&self) -> Vec<bool> {
-        self.0.borrow().auto_on.clone()
-    }
-}
-
 /// StationReportsPort::stationStatus of each station.
 #[derive(Clone, Default)]
 pub struct Reports(pub Rc<RefCell<Vec<bp::StationStatus>>>);
@@ -1030,7 +1015,6 @@ pub struct Bench {
     /// SettingsPort::runDirectory's path, of which the entry point makes the LogFolder.
     run_directory: PathBuf,
     pub settings: Settings,
-    pub shack: Shack,
     pub reports: Reports,
     pub clock: ShackClock,
     pub passed: Passed,
@@ -1112,9 +1096,6 @@ impl Bench {
             }))),
             run_directory: folder.path().to_path_buf(),
             folder,
-            shack: Shack(Rc::new(RefCell::new(ShackBinds {
-                auto_on: vec![false],
-            }))),
             reports: Reports(Rc::new(RefCell::new(vec![status("A")]))),
             clock: ShackClock(SharedMs(Arc::new(AtomicI64::new(T0 + 120 * MINUTE_MS)))),
             passed: passed.clone(),
@@ -1232,7 +1213,6 @@ impl Bench {
                 Some(real) => Box::new(real::RealSettingsPort(real.clone())),
                 None => Box::new(self.settings.clone()),
             },
-            shack: Box::new(self.shack.clone()),
             station_reports: Box::new(self.reports.clone()),
             shack_time: match &self.pc.shack_time {
                 Some(real) => Box::new(real.clone()),
@@ -1382,7 +1362,6 @@ impl Bench {
     /// The stations of the shack, one Status each, with Auto off.
     pub fn stations(&mut self, letters: &[&str]) {
         *self.reports.0.borrow_mut() = letters.iter().map(|l| status(l)).collect();
-        self.shack.0.borrow_mut().auto_on = vec![false; letters.len()];
     }
 
     /// A change of a station's Status, told as the entry point tells it.

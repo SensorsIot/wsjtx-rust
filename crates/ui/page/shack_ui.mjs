@@ -2009,9 +2009,10 @@ export function buildShackUI(place, act, now) {
     if (drawer?.isOpen()) drawer.show();
   }
 
-  // The browser's own question while a typed change has not been given ('CL-227-01').
+  // The browser's own question while a typed change has not been given, but not while the shack closes,
+  // which closes the window itself ('CL-227-01').
   view?.addEventListener("beforeunload", (event) => {
-    if (!hasTyped(document)) return;
+    if (value("shack_closing") === true || !hasTyped(document)) return;
     event.preventDefault();
     event.returnValue = "";
   });

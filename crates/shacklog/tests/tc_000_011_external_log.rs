@@ -243,7 +243,6 @@ fn each_station_arrives_as_its_own_instance() {
     let mut b = shack_log(target_at(sim.port()));
     let a = s.parts.band_picture.borrow().station_status();
     *b.reports.0.borrow_mut() = vec![a, support::status("B")];
-    b.shack.0.borrow_mut().auto_on = vec![false, false];
     b.log().station_status_changed();
     b.complete("B", qso(2));
     let read = arrived(&mut b, &sim, |r| !of_kind(r, "Logged ADIF").is_empty());

@@ -161,10 +161,72 @@ pub trait TrafficLogSeam: Send {
     fn line(&mut self, line: TrafficLine);
 }
 
-/// The BrowserPage opened on the PC at the start ('CL-103-01').
+/// The app windows on the desktop of the Windows user who runs the program ('CL-103-01',
+/// 'CL-103-02'). No call waits for a window.
 pub trait AppWindowSeam {
-    /// Opens it as an app window, else in the default browser; false: neither can be started.
-    fn open(&mut self, origin: &str) -> bool;
+    /// What stands there now of the shack's origin.
+    fn look(&mut self, origin: &str) -> AppWindowsThere;
+    /// Says to every start of the program on this desktop that a main window of the origin is asked
+    /// for, until `ask_over` or the end of the process; false: another one has said so already.
+    fn ask(&mut self, origin: &str) -> bool;
+    /// Ends the asking: the main window asked for stands, or the wait for it is over.
+    fn ask_over(&mut self);
+    /// Opens the origin as an app window, else in the default browser.
+    fn open(&mut self, origin: &str) -> PageOpening;
+    /// Shows the window before all others, at the size and place it has; Windows may refuse it.
+    fn bring_to_front(&mut self, window: AppWindowId);
+    /// Asks the window to close, as the operator does.
+    fn close(&mut self, window: AppWindowId);
+    /// Where the window stands; where it is minimised, where it stood before; none once it is gone.
+    fn place(&self, window: AppWindowId) -> Option<WindowPlace>;
+    /// Moves the window there, or onto a screen where the place is on none. The window may stand
+    /// there only a moment later.
+    fn set_place(&mut self, window: AppWindowId, place: WindowPlace);
+}
+
+/// An app window, as long as it stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AppWindowId(pub isize);
+
+/// The app windows of one desktop, each kind with the foremost first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AppWindowsThere {
+    pub main: Vec<MainWindow>,
+    /// The windows of detached StationUIs.
+    pub detached: Vec<AppWindowId>,
+    /// App windows whose page has not loaded, so that only their host is known, not the origin.
+    pub unloaded: Vec<AppWindowId>,
+    /// Whether this program or another one asks for a main window ('AppWindowSeam::ask').
+    pub asked_for: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MainWindow {
+    pub id: AppWindowId,
+    /// Whether its BrowserPage is connected ('CL-003-04').
+    pub connected: bool,
+}
+
+/// What became of the opening of a page on the PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PageOpening {
+    /// Edge has been started; its app window stands later.
+    AppWindow,
+    /// It opened in the default browser, where the program finds it no more.
+    DefaultBrowser,
+    /// Neither can be started.
+    NotOpened,
+}
+
+/// The place of a window that is neither maximised nor minimised, in the pixels Windows counts for
+/// it, and whether the window is maximised over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct WindowPlace {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+    pub maximised: bool,
 }
 
 /// The programs of the PC, as OperatingSystemAppWindow starts them.
@@ -210,6 +272,7 @@ pub struct ListenRefusal {
 pub struct OperatorLink {
     address: String,
     origin: String,
+    link: Arc<Link>,
     connections: Connections,
 }
 
@@ -242,14 +305,18 @@ impl OperatorLink {
             files: PageFiles::new().map_err(unopened)?,
             origin: origin.clone(),
             tls,
+            shack_ended: AtomicBool::new(false),
             ended: AtomicBool::new(false),
             sockets: AtomicUsize::new(0),
+            to_tell: AtomicUsize::new(0),
             last_socket: AtomicU64::new(0),
         };
+        let link = Arc::new(link);
         Ok(OperatorLink {
             address,
             origin,
-            connections: Connections::take(listener, Arc::new(link)).map_err(unopened)?,
+            connections: Connections::take(listener, Arc::clone(&link)).map_err(unopened)?,
+            link,
         })
     }
 
@@ -263,9 +330,11 @@ impl OperatorLink {
         &self.origin
     }
 
-    /// The shack has ended: ends every request, socket and connection without an answer and
-    /// without a close message.
+    /// The shack has ended, and its UIs have given their last change: where they gave that the shack
+    /// closes, tells it on every open socket, for at most outputMs. Then ends every request, socket
+    /// and connection without an answer and without a close message.
     pub fn end(self) {
+        self.link.tell_closing();
         // Without the link nothing is served: its connections end as they are dropped.
         drop(self.connections);
     }

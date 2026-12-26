@@ -913,6 +913,25 @@ fn a_typed_change_not_given_brings_the_question_before_leaving() {
     assert!(asks_before_leaving(&mut page));
 }
 
+/// The shack that closes its windows is held up by no question of the browser; where it goes on
+/// after all, as after a changed callsign, the page asks again.
+// Proves: TC-039-021-E
+// Factor: change=typedNotGiven; from the requirement: the shack closes
+#[test]
+fn a_typed_change_not_given_brings_no_question_while_the_shack_closes() {
+    let page = Page::open_own(Opening::new(shack_base(), station_base(A)));
+    let mut page = at_tab(page, "shack");
+    page.click(&setting("callsign"));
+    page.type_text("X");
+    assert!(asks_before_leaving(&mut page), "typed and not given");
+    page.shack(vec![ShackValue::ShackClosing(true)]);
+    page.settle();
+    assert!(!asks_before_leaving(&mut page), "it closes");
+    page.shack(vec![ShackValue::ShackClosing(false)]);
+    page.settle();
+    assert!(asks_before_leaving(&mut page), "it goes on");
+}
+
 /// An edit in the editor is a typed change until it is saved, also while another tab shows.
 // Proves: TC-039-021-P
 // Factor: section=strategies, change=typedNotGiven
@@ -1845,7 +1864,6 @@ fn an_import_refused_for_a_qso_without_callsign_and_date_names_the_rest() {
 fn an_import_refused_without_a_fault_shows_its_message_alone() {
     for reason in [
         ImportRefusalReason::ShackClosing,
-        ImportRefusalReason::AutoOn,
         ImportRefusalReason::NotADIF,
         ImportRefusalReason::CutOff,
         ImportRefusalReason::NoCallsign,

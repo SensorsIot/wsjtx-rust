@@ -109,6 +109,19 @@ export const RELOADED_BUILD_KEY = "wsjt-rust.reloaded_build";
  * "left=<x>,top=<y>,width=<w>,height=<h>". */
 export const WINDOW_STILL_MS = 500;
 
+/** The title of a window of the page. By it alone the shack finds its app windows on its PC and tells
+ * them apart ('CL-103-02'); crates/shack/src/operating_system/app_windows.rs reads it.
+ * @param {string} origin the page's own
+ * @param {object} of
+ * @param {string} [of.label] what the window of a detached StationUI shows ('CL-010-16'); none for the
+ *   window of the page itself
+ * @param {boolean} [of.isConnected] whether the page has its socket; it counts for that window alone
+ * @returns {string} */
+export function windowTitle(origin, { label, isConnected = false }) {
+  if (label !== undefined) return `${label} · wsjt-rust · ${origin}`;
+  return isConnected ? `wsjt-rust · ${origin}` : `wsjt-rust · No link · ${origin}`;
+}
+
 /** How often the UIs look at the seconds they count by themselves ('CL-010-16'), in ms. */
 const SECONDS_LOOK_MS = 200;
 
@@ -225,6 +238,12 @@ export function start(document, window, browser) {
   const shackUI = buildShackUI(shackPlace, (name, features) => giveAct(fetch, null, name, features), now);
   prepare(document, window);
   answerAll(document.body);
+  showLink();
+
+  /** Shows in the title of the page whether it has its socket. */
+  function showLink() {
+    document.title = windowTitle(window.location.origin, { isConnected });
+  }
 
   /** What every document of the page needs: the layout, Esc, the help on focus. */
   function prepare(doc, win) {
@@ -273,7 +292,7 @@ export function start(document, window, browser) {
     answerTo(element, "after", ({ call, ms }) => window.setTimeout(call, ms));
     answerTo(element, "label", ({ letter, text }) => {
       const open = windows.get(letter);
-      if (open) open.window.document.title = text;
+      if (open) open.window.document.title = windowTitle(window.location.origin, { label: text });
       ask(shackUI.stationPlace(letter), "label", { letter, text });
     });
   }
@@ -292,6 +311,7 @@ export function start(document, window, browser) {
     changed,
     connected(isOpen) {
       isConnected = isOpen;
+      showLink();
       // Of the socket before nothing decides: the whole opening of the next one does.
       otherBuild = null;
       shackUI.stale(!isOpen);
@@ -395,7 +415,7 @@ export function start(document, window, browser) {
       return false;
     }
     const doc = opened.document;
-    doc.title = `Station ${letter}`;
+    doc.title = windowTitle(window.location.origin, { label: `Station ${letter}` });
     const style = doc.createElement("link");
     style.rel = "stylesheet";
     style.href = new URL("/page.css", window.location.href).href;

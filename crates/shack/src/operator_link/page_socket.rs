@@ -7,7 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::answers::{message, NOT_FOUND};
-use super::connection::Link;
+use super::connection::{Link, ToTell};
 use super::http::HttpWire;
 use super::page_feed::{Next, PageFeed, Shown};
 use super::websocket::{close_frame, ping_frame, pong_frame, text_frame, FrameReader, FromPage};
@@ -21,8 +21,10 @@ const LOOK_INTERVAL: Duration = Duration::from_millis(15);
 /// more.
 const SEND_BUFFER_BYTES: usize = 16 * 1024;
 
-/// Runs the socket until it ends. `browser_page` is its number in this run.
-pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64) {
+/// Runs the socket until it ends. `browser_page` is its number in this run; `to_tell` is let go once
+/// the shack has ended and the page has been told so where the shack closed.
+pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64, to_tell: ToTell<'_>) {
+    let mut to_tell = Some(to_tell);
     let HttpWire { mut wire, mut came } = http;
     if wire.stop_waiting(SEND_BUFFER_BYTES).is_err() {
         return;
@@ -48,6 +50,11 @@ pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64) {
     let mut slow;
 
     while !link.has_ended() {
+        // Read before the changes are taken: the UIs gave their last one before the shack ended.
+        let shack_ended = link.shack_has_ended();
+        if shack_ended {
+            feed.shack_ended();
+        }
         let is_there = wire.take(&mut came);
         while close.is_none() {
             match frames.next(&mut came) {
@@ -87,6 +94,8 @@ pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64) {
                 feed.went_out(since, now);
             }
             if closing {
+                // The page wants no more, and the closing can wait for it.
+                drop(to_tell.take());
                 wire.close();
                 return;
             }
@@ -131,15 +140,21 @@ pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64) {
                 Err(RecvTimeoutError::Disconnected) => thread::sleep(LOOK_INTERVAL),
             }
         }
+        if shack_ended {
+            given.extend(changes.try_iter());
+        }
         while let Some(change) = given.pop_front() {
             if !feed.passes_over(&change) {
                 Shown::of(&change).for_each(|shown| feed.change(shown));
             }
             // A socket that takes its output gets each detailed row: what follows waits until these
-            // have gone.
-            if !slow && feed.detail_rows_full() {
+            // have gone. At the shack's end none holds up that it closes.
+            if !slow && !shack_ended && feed.detail_rows_full() {
                 break;
             }
+        }
+        if shack_ended && !feed.owes_closing() {
+            to_tell = None;
         }
     }
 }
