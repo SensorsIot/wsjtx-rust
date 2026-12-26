@@ -714,7 +714,7 @@ package WsjtRustShackLogRequirements {
             what = "several tabs or line ends one after the other: each becomes one blank, a "
                 + "carriage return with its line feed being one line end";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {

@@ -450,7 +450,7 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-40' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {
@@ -519,7 +519,7 @@ package WsjtRustNeeds {
              agent link ('CL-003-13', 'CL-012-02'). Each QSO goes into the log of the callsign it
              names, so it counts as WorkedBefore while that callsign is the shack's ('FR-039'). */
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
