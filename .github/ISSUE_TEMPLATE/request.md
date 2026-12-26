@@ -21,6 +21,7 @@ labels: ProposalBuffer
 
 <!-- Only if needed, each on a line of its own:
      **After:** #<an issue that must ship first>: <what this one uses of it, or why it may not ship before it>
+     **Parts:** <the parts whose program files or tests it alters; none where it alters only the SysmlModel or texts>
      **RealDevice:** <the device its cases must run on>
      Technical details (commits, paths, logs) go below, collapsed:
 <details><summary>Details</summary>

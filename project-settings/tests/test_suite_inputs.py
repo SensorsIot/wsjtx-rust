@@ -34,8 +34,10 @@ MANY = ("paths", "needs", "sources", "citations", "strings")
 # The `select` of the two slow suites of the model tool: what both hold, and each its own tests.
 MODEL = ["docs/sysml/", "tools/sysml/architecture-oracle.json", "docs/WSTX Rust FSD.md", "project-settings/config.yaml",
          "project-settings/product-knows-no-test.txt", "project-settings/model-tests/checkout.py"]
-NARROW = {"sysml-checkout-tests": [*MODEL, "project-settings/model-tests/test_tool_"],
+NARROW = {"sysml-checkout-tests": [*MODEL, "project-settings/model-tests/test_tool_on_checkout.py"],
           "sysml-documentation": [*MODEL, "project-settings/model-tests/test_real_model_"]}
+# Reads fixed old revisions only, so no change of the product starts it.
+HISTORY = "sysml-history-tests"
 WIDE = ("source-model-traces", "product-knows-no-test")
 
 # {slow suite: (changes that start it, changes that do not)}.
@@ -43,7 +45,7 @@ STARTED_BY = {
     "sysml-checkout-tests": (
         ("docs/sysml/shack/Shack.sysml", "tools/sysml/architecture-oracle.json", "docs/WSTX Rust FSD.md",
          "project-settings/config.yaml", "project-settings/product-knows-no-test.txt",
-         "project-settings/model-tests/checkout.py", "project-settings/model-tests/test_tool_on_history.py"),
+         "project-settings/model-tests/checkout.py", "project-settings/model-tests/test_tool_on_checkout.py"),
         ("crates/qso/src/part.rs", "fixtures/transmit/ft8code-vectors.json", "README.md", "Cargo.toml",
          "tools/comment-exceptions.json", "project-settings/tools/band_simulator.py",
          "project-settings/model-tests/test_code_on_checkout.py", "project-settings/model-tests/test_real_model_catalog.py")),
@@ -120,7 +122,7 @@ def findings(rows, roots_read):
     out = []
     for row in rows:
         run = row.get("run", "")
-        if not any(mark in run for mark in READS_CHECKOUT):
+        if row["suite"] == HISTORY or not any(mark in run for mark in READS_CHECKOUT):
             continue
         for key in ("paths",) if row["suite"] in NARROW else ("paths", "select"):
             for root in roots_read:
@@ -162,9 +164,9 @@ class SuiteInputs(unittest.TestCase):
     def test_every_suite_of_the_model_tool_declares_every_root(self):
         self.assertEqual(findings(self.rows, self.roots), [])
 
-    def test_the_four_suites_are_the_ones_judged(self):
+    def test_the_suites_of_the_model_tool_are_these(self):
         judged = {r["suite"] for r in self.rows if any(m in r.get("run", "") for m in READS_CHECKOUT)}
-        self.assertEqual(judged, {*WIDE, *NARROW})
+        self.assertEqual(judged, {*WIDE, *NARROW, HISTORY})
 
     def test_a_root_left_out_of_the_paths_is_found(self):
         for name in (*WIDE, *NARROW):
@@ -223,9 +225,16 @@ class Selection(unittest.TestCase):
     def test_a_change_of_the_model_and_the_code_starts_both_slow_suites_of_the_model_tool(self):
         self.assertLessEqual(set(NARROW), self.selected("docs/sysml/shack/Shack.sysml", "crates/shack/src/main.rs"))
 
+    def test_no_change_of_the_product_starts_the_tests_on_the_history(self):
+        for path in ("docs/sysml/shack/Shack.sysml", "tools/sysml/architecture-oracle.json", "crates/shack/src/main.rs", "Cargo.toml",
+                     "project-settings/tests/test_suite_inputs.py"):
+            self.assertNotIn(HISTORY, self.selected(path), path)
+        for path in ("harness:core/skills/sysml-authoring/scripts/sysml.py", "project-settings/model-tests/test_tool_on_history.py"):
+            self.assertIn(HISTORY, self.selected(path), path)
+
     def test_a_file_no_entry_names_selects_every_functional_suite_without_a_reservation(self):
         functional = {name for name, row in self.rows.items() if not registry.timed(row) and not row.get("reservations")}
-        self.assertEqual(self.selected("no-entry-names-this.txt"), functional)
+        self.assertEqual(self.selected("no-entry-names-this.txt") - {HISTORY}, functional - {HISTORY})
         self.assertLess(self.selected("README.md"), functional)
 
 

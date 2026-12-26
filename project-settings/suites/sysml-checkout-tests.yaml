@@ -1,9 +1,9 @@
-# The model tool on this checkout's own SysmlModel, code and history: project-settings/model-tests/test_tool_*.py.
+# The model tool on this checkout's own SysmlModel and code: project-settings/model-tests/test_tool_on_checkout.py.
 - suite: sysml-checkout-tests
-  run: "python -m unittest discover -s project-settings/model-tests -p \"test_tool_*.py\" -q"
+  run: "python -m unittest discover -s project-settings/model-tests -p \"test_tool_on_checkout.py\" -q"
   filter: >-
     python $HARNESS_PATH/core/tools/filter_run.py sysml-checkout-tests {filter}
-    @unittest python -m unittest discover -s project-settings/model-tests -p "test_tool_*.py" -q
+    @unittest python -m unittest discover -s project-settings/model-tests -p "test_tool_on_checkout.py" -q
   paths:
   - harness:core/skills/sysml-authoring/scripts/sysml.py
   - harness:core/skills/sysml-authoring/scripts/sysml/
@@ -35,5 +35,5 @@
   - project-settings/config.yaml
   - project-settings/product-knows-no-test.txt
   - project-settings/model-tests/checkout.py
-  - project-settings/model-tests/test_tool_
-  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the full git history of the checkout: TV-110 reads 05e1a0e3b, E1 (TV-072) 5da7aab02 and its parent, E10 b (TV-071) 8245ec5f0 and 0e4b4c73a, `traces` and `check` read HEAD, and `tests` reads HEAD^. `paths` declares every file the tool reads on the checkout. Selected only by the SysmlModel, the oracle, the retired document, the settings the tool reads and its own tests: what a change of the code alone can break is judged by source-model-traces, the model itself by sysml-documentation. No radio or live service."
+  - project-settings/model-tests/test_tool_on_checkout.py
+  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the git history of the checkout: `traces` and `check` read HEAD, and `tests` reads HEAD^. `paths` declares every file the tool reads on the checkout. Selected only by the SysmlModel, the oracle, the retired document, the settings the tool reads and its own tests: what a change of the code alone can break is judged by source-model-traces, the model itself by sysml-documentation. No radio or live service."

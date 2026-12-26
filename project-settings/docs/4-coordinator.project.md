@@ -19,7 +19,8 @@
 - **4.5** The product is built for Windows only for now; no work goes into Linux. A failure nobody meets in
   normal operation, such as a cable pulled during a QSO, gets no ProductChangeRequest.
 - **4.5** What the principal adds to an issue goes into its body, as the present state, not into a comment.
-  An issue of the harness is written `harness#N`, in the chat too; a bare `#N` is one of the product.
+  A change of the harness is called by the number in its title, 10000 plus the number of its issue; a bare `#N` is
+  one of the product.
 - **4.5** The authority over a ProductChangeRequest is not enforced here, by the principal's decision: one Windows
   user, no branch protection, no required check. AccessHooks, GitHooks and gates guard
   against accidents and shortcuts, not against a deliberate swap. Accounts of their own, sandboxes and
