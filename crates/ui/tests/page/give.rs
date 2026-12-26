@@ -10,7 +10,7 @@ use wsjt_rust_ranking::band_picture::{
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::PeriodDecoded;
 use wsjt_rust_ranking::settings::Continent as RankingContinent;
-use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage};
+use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage, WhyText};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, Continent, DisplaySettings,
     OperatingMode, RadioChoice, RadioKind, RunDirectory, SettingsQuestion, StationLetter, Theme,
@@ -273,12 +273,16 @@ pub fn rows(rows: WaterfallRows) -> ShackValue {
     display_with(|d| d.waterfall_rows = rows)
 }
 
-/// One callsign field as the decoder gives it: `<...>` a hashed callsign, else a callsign.
+/// The text of a hashed callsign that is not filled in.
+const NOT_FILLED_IN: &str = "<...>";
+
+/// One callsign field as the decoder gives it: `<CALLSIGN>` a hashed callsign, `<...>` one not filled
+/// in, which has no text, else a callsign.
 fn callsign_field(word: &str) -> CallsignField {
     match word.strip_prefix('<').and_then(|w| w.strip_suffix('>')) {
         Some(inner) => CallsignField {
             callsign_kind: CallsignFieldKind::IsHash,
-            text: Some(inner.into()),
+            text: (word != NOT_FILLED_IN).then(|| inner.into()),
             hash_bits: Some(22),
             hash_value: Some(1),
         },
@@ -352,7 +356,7 @@ fn fields_of(content: &str) -> (Option<MessageFamily>, Option<PayloadFields>) {
         [from, last] => (*from, Some(*last)),
         _ => return (None, None),
     };
-    if !is_callsign(from) {
+    if from != NOT_FILLED_IN && !is_callsign(from) {
         return (None, None);
     }
     let Some((exchange, ack)) = exchange_of(last) else {
@@ -425,6 +429,29 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
         flags: Vec::new(),
         callsign_standing: None,
         highlight: Some(BLACK_ON.into()),
+    }
+}
+
+/// The RankedMessage of a message to the shack's callsign from a hashed callsign not filled in, with
+/// this report: it names no other station, so it has no rank and no facts of one, and ranking gives it
+/// only in the RankedList.
+pub fn from_unresolved_hash(number: u32, report: &str, period_start_ms: i64) -> RankedMessage {
+    let content = format!("HB9BLA {NOT_FILLED_IN} {report}");
+    let decoded_message = decoded(number, &content, period_start_ms);
+    let Some(PayloadFields::Standard(fields)) = &decoded_message.fields else {
+        panic!("a standard message: {decoded_message:?}");
+    };
+    let sender = &fields.from_callsign;
+    assert_eq!(sender.callsign_kind, CallsignFieldKind::IsHash);
+    assert_eq!(sender.text, None, "not filled in");
+    RankedMessage {
+        decoded_message,
+        rank: None,
+        result_kind: None,
+        why: Some(WhyText::NO_OTHER_STATION.into()),
+        dxcc_entity: None,
+        grid_distance: None,
+        ..ranked(number, &content, period_start_ms)
     }
 }
 

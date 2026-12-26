@@ -8,10 +8,15 @@
 mod common;
 
 use common::*;
-use wsjt_rust_ranking::band_picture::DecodedMessage;
-use wsjt_rust_ranking::settings::{Contest, HighlightClass as H, HighlightEntry, MultiplierRule};
+use wsjt_rust_ranking::band_picture::{DecodedMessage, PayloadFields};
+use wsjt_rust_ranking::settings::{
+    Contest, HighlightClass as H, HighlightEntry, MultiplierRule, OperatingStrategy, WindowKind,
+    WorkedSince,
+};
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
-use wsjt_rust_ranking::{RankedMessage, SettingsAttribute, StationAttribute};
+use wsjt_rust_ranking::{
+    BandPictureAttribute, RankedList, RankedMessage, SettingsAttribute, StationAttribute,
+};
 
 const CQ_JA: &str = "CQ JA1XYZ PM95";
 /// Backgrounds no list ships; values of the test.
@@ -94,9 +99,10 @@ fn after_two_periods(setup: Setup) -> Bench {
 }
 
 /// After `change` both messages of the latest period are given again, each once and different in
-/// these highlights alone, the older one is not, and no RankedList comes.
+/// these highlights alone, and the older one is not; the RankedList of that period comes again once,
+/// to Band Activity alone, different in the same highlights alone.
 fn assert_given_again(mut bench: Bench, highlights: [&str; 2], change: impl FnOnce(&mut Bench)) {
-    let (before, lists) = (bench.direct(), bench.lists().len());
+    let (before, mut list) = (bench.direct(), bench.last_list());
     change(&mut bench);
     let direct = bench.direct();
     let again = &direct[before.len()..];
@@ -107,8 +113,94 @@ fn assert_given_again(mut bench: Bench, highlights: [&str; 2], change: impl FnOn
             ..was.clone()
         };
         assert!(again.contains(&expected), "{expected:#?} in {again:#?}");
+        let mut in_list = list.ranked_messages.iter_mut();
+        in_list
+            .find(|r| r.decoded_message == was.decoded_message)
+            .expect("the message in the RankedList")
+            .highlight = Some(highlight.into());
     }
-    assert_eq!(bench.lists().len(), lists, "no RankedList");
+    assert_eq!(bench.given_to_band_activity_alone(), [list]);
+}
+
+/// "HB9BLA <...> -10": to the shack's callsign from a hashed callsign not filled in.
+fn from_unresolved_hash() -> DecodedMessage {
+    std_fields(call(SHACK_CALL), hash_unresolved(), exch_report(-10))
+}
+
+/// The highlights of this message in the RankedList of its period; none is given by itself.
+fn highlights_in_list_only(message: DecodedMessage) -> Vec<Option<String>> {
+    let mut bench = Bench::start(base());
+    let list = bench.period(vec![message]);
+    assert!(bench.direct().is_empty(), "{:#?}", bench.direct());
+    let ranked_messages = list.ranked_messages.into_iter();
+    ranked_messages.map(|r| r.highlight).collect()
+}
+
+/// The strategy with OTHER as the background of every class, and this window.
+fn anew(mut strategy: OperatingStrategy, window: WindowKind) -> OperatingStrategy {
+    strategy.ranking_keys.worked_since = Some(WorkedSince {
+        kind: window,
+        first_date: None,
+        last_date: None,
+    });
+    for entry in &mut strategy.highlights {
+        entry.background = OTHER.into();
+    }
+    strategy
+}
+
+/// By what the selection gets the highlights and the window of `anew`.
+#[derive(Debug, Clone, Copy)]
+enum By {
+    OtherStrategy,
+    Edit,
+}
+
+impl By {
+    /// The bench after two periods, whose settings hold another strategy as `anew` makes it.
+    fn bench(self, window: WindowKind) -> Bench {
+        after_two_periods(Setup {
+            other_strategies: vec![anew(
+                strategy("Other", strategy_keys(), base().sound),
+                window,
+            )],
+            ..base()
+        })
+    }
+
+    /// The change itself, which nothing reports yet.
+    fn change(self, bench: &Bench, window: WindowKind) {
+        let strategies = &mut bench.settings.borrow_mut().operating_strategies;
+        match self {
+            By::OtherStrategy => {
+                bench.station.borrow_mut().selected_strategy = strategies[1].clone()
+            }
+            By::Edit => strategies[0] = anew(strategies[0].clone(), window),
+        }
+    }
+
+    fn report(self, bench: &mut Bench) {
+        match self {
+            By::OtherStrategy => bench
+                .ranking
+                .station_changed(StationAttribute::SelectedStrategy),
+            By::Edit => bench
+                .ranking
+                .settings_changed(SettingsAttribute::OperatingStrategies),
+        }
+    }
+}
+
+fn other_band(bench: &mut Bench) {
+    bench.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
+}
+
+/// The list with OTHER as every highlight.
+fn with_other_highlights(mut list: RankedList) -> RankedList {
+    for ranked in &mut list.ranked_messages {
+        ranked.highlight = Some(OTHER.into());
+    }
+    list
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -151,15 +243,11 @@ fn dxpedition_message_to_the_shacks_callsign_has_it_for_both_ranked_messages() {
 }
 
 // Factor: whatApplies=toOwnCallsignFromUnresolvedHash
-// Proves: TC-055-011-N
+// Proves: TC-055-011-P
 #[test]
-fn message_to_the_shacks_callsign_from_an_unresolved_hash_has_no_highlight() {
-    let message = std_fields(call(SHACK_CALL), hash_unresolved(), exch_report(-10));
-    let content = message.content.clone();
-    let mut bench = Bench::start(base());
-    let list = bench.period(vec![message]);
-    assert_eq!(ranked(&list, &content).highlight, None);
-    assert!(bench.direct().is_empty());
+fn message_to_the_shacks_callsign_from_an_unresolved_hash_has_its_background_in_the_list_only() {
+    let highlights = highlights_in_list_only(from_unresolved_hash());
+    assert_eq!(highlights, [strategys(H::ToOwnCallsign)]);
 }
 
 // Factor: whatApplies=namesOwnCallsign
@@ -343,6 +431,21 @@ fn edited_highlights_give_the_latest_period_again() {
     );
 }
 
+// Factor: occasion=highlightsEdited, whatApplies=toOwnCallsignFromUnresolvedHash
+// Proves: TC-055-011-P
+#[test]
+fn edited_highlights_give_a_message_from_an_unresolved_hash_again_in_the_list_only() {
+    let mut bench = Bench::start(base());
+    let mut list = bench.period(vec![from_unresolved_hash()]);
+    bench.settings(SettingsAttribute::OperatingStrategies, |s| {
+        let highlights = &mut s.operating_strategies[0].highlights;
+        entry_of(highlights, H::ToOwnCallsign).background = OTHER.into();
+    });
+    list.ranked_messages[0].highlight = Some(OTHER.into());
+    assert_eq!(bench.given_to_band_activity_alone(), [list]);
+    assert!(bench.direct().is_empty(), "{:#?}", bench.direct());
+}
+
 // Factor: occasion=highlightsEdited, selectionKind=contestSelected
 // Proves: TC-055-011-E
 #[test]
@@ -445,4 +548,157 @@ fn edit_after_a_new_source_gives_nothing_again() {
         list.iter_mut().for_each(|e| e.background = OTHER.into());
     });
     assert_eq!(bench.direct().len(), 3);
+}
+
+// ---------------------------------------------------------------------------------------------
+// DetailTests: the classes of a message that names no other station
+
+#[test]
+fn cq_from_an_unresolved_hash_has_the_background_of_cq() {
+    let message = std_fields(token("CQ"), hash_unresolved(), exch_blank());
+    assert_eq!(highlights_in_list_only(message), [strategys(H::Cq)]);
+}
+
+#[test]
+fn text_that_holds_the_shacks_callsign_without_a_field_has_no_highlight() {
+    for message in [
+        free_text(&format!("{SHACK_CALL} TNX 73")),
+        wspr(&format!("{SHACK_CALL} {SHACK_GRID} 37")),
+    ] {
+        assert_eq!(highlights_in_list_only(message), [None]);
+    }
+}
+
+#[test]
+fn dxpedition_message_to_the_shack_from_an_unresolved_fox_has_it_for_both_ranked_messages() {
+    for (first, second) in [("K1ABC", SHACK_CALL), (SHACK_CALL, "K1ABC")] {
+        let mut message = dxpedition(first, second, "...", -12);
+        let Some(PayloadFields::Dxpedition(fields)) = &mut message.fields else {
+            panic!("{message:#?}");
+        };
+        fields.hashed_callsign = hash_unresolved();
+        let expected = strategys(H::ToOwnCallsign);
+        assert_eq!(
+            highlights_in_list_only(message),
+            [expected.clone(), expected]
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// DetailTests: which RankedLists come again
+
+/// After the messages of the latest period are dropped, also when a worked set changed since and its
+/// RankedList came again without a RankedMessage, and when the new source gave messages, one with a
+/// number of that period's span.
+#[test]
+fn edit_after_the_messages_are_dropped_gives_no_ranked_list() {
+    for new_source in [true, false] {
+        for sets_changed in [false, true] {
+            let what = format!("new source {new_source}, worked set changed {sets_changed}");
+            let mut bench = after_two_periods(base());
+            if new_source {
+                bench.new_source();
+                bench.give(cq("K1ABC", Some("FN42")));
+                bench.give(base_message());
+            } else {
+                bench.band_picture(BandPictureAttribute::ReceiveReady, |b| {
+                    b.receive_ready = false
+                });
+            }
+            if sets_changed {
+                bench.log(|l| {
+                    l.records
+                        .push(rec("JA2ABC", Some("20m"), "20250102", "120000"))
+                });
+                assert!(bench.last_list().ranked_messages.is_empty(), "{what}");
+            }
+            let (lists, direct) = (bench.lists().len(), bench.direct().len());
+            By::Edit.change(&bench, WindowKind::All);
+            By::Edit.report(&mut bench);
+            assert_eq!(bench.given_to_band_activity_alone(), [], "{what}");
+            assert_eq!(bench.lists().len(), lists, "{what}");
+            // The messages of the new source are kept and given again by themselves.
+            let again = if new_source { 2 } else { 0 };
+            assert_eq!(bench.direct().len(), direct + again, "{what}");
+        }
+    }
+}
+
+/// The selection brings another window and other highlights at once, alone and with another band
+/// reported before it: one RankedList comes, to both ports, with the new highlights.
+fn assert_one_list_to_both_ports(by: By) {
+    for band_too in [false, true] {
+        let mut bench = by.bench(WindowKind::Today);
+        let before = bench.lists().len();
+        by.change(&bench, WindowKind::Today);
+        if band_too {
+            other_band(&mut bench);
+        }
+        by.report(&mut bench);
+        // `lists` asserts that both ports got the same.
+        let lists = bench.lists();
+        assert_eq!(lists.len(), before + 1, "{by:?}, band too {band_too}");
+        let list = &lists[before];
+        assert_eq!(list.ranked_messages.len(), 2, "{list:#?}");
+        assert_eq!(*list, with_other_highlights(list.clone()));
+    }
+}
+
+#[test]
+fn another_strategy_with_another_window_and_highlights_gives_one_list_to_both_ports() {
+    assert_one_list_to_both_ports(By::OtherStrategy);
+}
+
+#[test]
+fn edited_window_and_highlights_give_one_list_to_both_ports() {
+    assert_one_list_to_both_ports(By::Edit);
+}
+
+#[test]
+fn band_reported_before_the_highlights_gives_the_list_once_to_band_activity_alone() {
+    for by in [By::OtherStrategy, By::Edit] {
+        let mut bench = by.bench(WindowKind::All);
+        let expected = with_other_highlights(bench.last_list());
+        by.change(&bench, WindowKind::All);
+        other_band(&mut bench);
+        assert_eq!(bench.given_to_band_activity_alone(), [expected], "{by:?}");
+        let direct = bench.direct().len();
+        by.report(&mut bench);
+        assert_eq!(bench.given_to_band_activity_alone(), [], "{by:?}");
+        assert_eq!(bench.direct().len(), direct, "{by:?}");
+    }
+}
+
+#[test]
+fn band_reported_after_the_highlights_gives_no_further_list() {
+    for by in [By::OtherStrategy, By::Edit] {
+        let mut bench = by.bench(WindowKind::All);
+        let expected = with_other_highlights(bench.last_list());
+        by.change(&bench, WindowKind::All);
+        bench.station.borrow_mut().band = Some("40m".into());
+        by.report(&mut bench);
+        assert_eq!(bench.given_to_band_activity_alone(), [expected], "{by:?}");
+        bench.ranking.station_changed(StationAttribute::Band);
+        assert_eq!(bench.given_to_band_activity_alone(), [], "{by:?}");
+    }
+}
+
+/// The self-test of the separate reading of the ports in `common`.
+#[test]
+fn a_list_of_band_activity_alone_is_read_once_and_leaves_those_of_both_ports() {
+    let mut bench = Bench::start(base());
+    let both = bench.period(vec![base_message()]);
+    let alone = with_other_highlights(both.clone());
+    let record = |list: &RankedList| {
+        bench
+            .out
+            .borrow_mut()
+            .band_activity_lists
+            .push(list.clone())
+    };
+    record(&alone);
+    assert_eq!(bench.given_to_band_activity_alone(), [alone]);
+    assert_eq!(bench.given_to_band_activity_alone(), []);
+    assert_eq!(bench.lists(), [both]);
 }
