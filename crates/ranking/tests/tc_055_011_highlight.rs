@@ -19,6 +19,9 @@ use wsjt_rust_ranking::{
 };
 
 const CQ_JA: &str = "CQ JA1XYZ PM95";
+const CQ_DL: &str = "CQ DL1ABC JO51";
+/// The band the station changes to.
+const OTHER_BAND: &str = "40m";
 /// Backgrounds no list ships; values of the test.
 const OTHER: &str = "#12345a";
 const ANOTHER: &str = "#a54321";
@@ -191,8 +194,15 @@ impl By {
     }
 }
 
-fn other_band(bench: &mut Bench) {
-    bench.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
+/// The bench after two periods whose DL1ABC was worked on the band before today: worked in the
+/// window all, a candidate in the window today.
+fn worked_before_today() -> Bench {
+    let mut setup = base();
+    let worked = rec("DL1ABC", Some("20m"), "20250102", "120000");
+    setup.records.push(worked);
+    let bench = after_two_periods(setup);
+    assert_eq!(ranked(&bench.last_list(), CQ_DL).rank, None, "worked");
+    bench
 }
 
 /// The list with OTHER as every highlight.
@@ -526,6 +536,24 @@ fn edit_that_leaves_the_selections_highlights_gives_nothing_again() {
     assert_eq!(bench.lists().len(), lists);
 }
 
+// Factor: occasion=otherKeyEdited, the window of the worked set
+// Proves: TC-055-011-N
+#[test]
+fn edited_window_gives_nothing_again_and_counts_from_the_next_period() {
+    let mut bench = worked_before_today();
+    let lists = bench.lists().len();
+    bench.settings(SettingsAttribute::OperatingStrategies, |s| {
+        let keys = &mut s.operating_strategies[0].ranking_keys;
+        keys.worked_since.as_mut().expect("workedSince").kind = WindowKind::Today;
+    });
+    assert_eq!(bench.direct().len(), 3);
+    // `lists` asserts that both ports got the same.
+    assert_eq!(bench.lists().len(), lists);
+
+    let next = bench.period(vec![cq("DL1ABC", Some("JO51"))]);
+    assert!(ranked(&next, CQ_DL).rank.is_some(), "{next:#?}");
+}
+
 // Factor: occasion=highlightsEdited, the strategy's while a contest is selected
 // Proves: TC-055-011-N
 #[test]
@@ -627,61 +655,84 @@ fn edit_after_the_messages_are_dropped_gives_no_ranked_list() {
 
 /// The selection brings another window and other highlights at once, alone and with another band
 /// reported before it: one RankedList comes, to both ports, with the new highlights.
-fn assert_one_list_to_both_ports(by: By) {
+#[test]
+fn another_strategy_with_another_window_and_highlights_gives_one_list_to_both_ports() {
+    let by = By::OtherStrategy;
     for band_too in [false, true] {
         let mut bench = by.bench(WindowKind::Today);
         let before = bench.lists().len();
         by.change(&bench, WindowKind::Today);
         if band_too {
-            other_band(&mut bench);
+            bench.station(StationAttribute::Band, |s| s.band = Some(OTHER_BAND.into()));
         }
         by.report(&mut bench);
         // `lists` asserts that both ports got the same.
         let lists = bench.lists();
-        assert_eq!(lists.len(), before + 1, "{by:?}, band too {band_too}");
+        assert_eq!(lists.len(), before + 1, "band too {band_too}");
         let list = &lists[before];
         assert_eq!(list.ranked_messages.len(), 2, "{list:#?}");
         assert_eq!(*list, with_other_highlights(list.clone()));
     }
 }
 
+/// An edited window counts from the next evaluation ('CL-039-02'), so no worked set changes with
+/// the highlights: DL1ABC, a candidate in the new window, has no rank in the RankedList as before.
 #[test]
-fn another_strategy_with_another_window_and_highlights_gives_one_list_to_both_ports() {
-    assert_one_list_to_both_ports(By::OtherStrategy);
+fn edited_window_and_highlights_give_the_list_once_to_band_activity_alone() {
+    assert_given_again(worked_before_today(), [OTHER, OTHER], |bench| {
+        By::Edit.change(bench, WindowKind::Today);
+        By::Edit.report(bench);
+    });
 }
 
-#[test]
-fn edited_window_and_highlights_give_one_list_to_both_ports() {
-    assert_one_list_to_both_ports(By::Edit);
+/// The band and the highlights change together and are reported in this order. After both reports
+/// Band Activity alone has one RankedList more, with the highlights anew and all else as before,
+/// and the last RankedMessage of each message of the latest period is that of the new band with the
+/// new highlight. At which report they come, and how often a RankedMessage does, is not promised.
+fn assert_given_after_both_reports(band_first: bool) {
+    let mut on_other_band = with_highlights(|h| {
+        h.iter_mut().for_each(|e| e.background = OTHER.into());
+    });
+    on_other_band.band = Some(OTHER_BAND.into());
+    let expected = after_two_periods(on_other_band).direct();
+    for by in [By::OtherStrategy, By::Edit] {
+        let mut bench = by.bench(WindowKind::All);
+        let (before, list) = (bench.direct(), bench.last_list());
+        assert_ne!(expected[1].flags, before[1].flags, "the band tells");
+
+        by.change(&bench, WindowKind::All);
+        bench.station.borrow_mut().band = Some(OTHER_BAND.into());
+        if band_first {
+            bench.ranking.station_changed(StationAttribute::Band);
+            by.report(&mut bench);
+        } else {
+            by.report(&mut bench);
+            bench.ranking.station_changed(StationAttribute::Band);
+        }
+
+        let lists = bench.given_to_band_activity_alone();
+        assert_eq!(lists, [with_other_highlights(list)], "{by:?}");
+        let direct = bench.direct();
+        let again = &direct[before.len()..];
+        for expected in &expected[1..] {
+            let mut of_message = again
+                .iter()
+                .filter(|r| r.decoded_message == expected.decoded_message);
+            assert_eq!(of_message.next_back(), Some(expected), "{by:?}");
+        }
+        let older = &before[0].decoded_message;
+        assert!(again.iter().all(|r| r.decoded_message != *older), "{by:?}");
+    }
 }
 
 #[test]
 fn band_reported_before_the_highlights_gives_the_list_once_to_band_activity_alone() {
-    for by in [By::OtherStrategy, By::Edit] {
-        let mut bench = by.bench(WindowKind::All);
-        let expected = with_other_highlights(bench.last_list());
-        by.change(&bench, WindowKind::All);
-        other_band(&mut bench);
-        assert_eq!(bench.given_to_band_activity_alone(), [expected], "{by:?}");
-        let direct = bench.direct().len();
-        by.report(&mut bench);
-        assert_eq!(bench.given_to_band_activity_alone(), [], "{by:?}");
-        assert_eq!(bench.direct().len(), direct, "{by:?}");
-    }
+    assert_given_after_both_reports(true);
 }
 
 #[test]
-fn band_reported_after_the_highlights_gives_no_further_list() {
-    for by in [By::OtherStrategy, By::Edit] {
-        let mut bench = by.bench(WindowKind::All);
-        let expected = with_other_highlights(bench.last_list());
-        by.change(&bench, WindowKind::All);
-        bench.station.borrow_mut().band = Some("40m".into());
-        by.report(&mut bench);
-        assert_eq!(bench.given_to_band_activity_alone(), [expected], "{by:?}");
-        bench.ranking.station_changed(StationAttribute::Band);
-        assert_eq!(bench.given_to_band_activity_alone(), [], "{by:?}");
-    }
+fn band_reported_after_the_highlights_gives_the_list_once_to_band_activity_alone() {
+    assert_given_after_both_reports(false);
 }
 
 /// The self-test of the separate reading of the ports in `common`.
