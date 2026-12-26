@@ -272,6 +272,7 @@ pub struct ListenRefusal {
 pub struct OperatorLink {
     address: String,
     origin: String,
+    link: Arc<Link>,
     connections: Connections,
 }
 
@@ -304,14 +305,18 @@ impl OperatorLink {
             files: PageFiles::new().map_err(unopened)?,
             origin: origin.clone(),
             tls,
+            shack_ended: AtomicBool::new(false),
             ended: AtomicBool::new(false),
             sockets: AtomicUsize::new(0),
+            to_tell: AtomicUsize::new(0),
             last_socket: AtomicU64::new(0),
         };
+        let link = Arc::new(link);
         Ok(OperatorLink {
             address,
             origin,
-            connections: Connections::take(listener, Arc::new(link)).map_err(unopened)?,
+            connections: Connections::take(listener, Arc::clone(&link)).map_err(unopened)?,
+            link,
         })
     }
 
@@ -325,9 +330,11 @@ impl OperatorLink {
         &self.origin
     }
 
-    /// The shack has ended: ends every request, socket and connection without an answer and
-    /// without a close message.
+    /// The shack has ended, and its UIs have given their last change: where they gave that the shack
+    /// closes, tells it on every open socket, for at most outputMs. Then ends every request, socket
+    /// and connection without an answer and without a close message.
     pub fn end(self) {
+        self.link.tell_closing();
         // Without the link nothing is served: its connections end as they are dropped.
         drop(self.connections);
     }

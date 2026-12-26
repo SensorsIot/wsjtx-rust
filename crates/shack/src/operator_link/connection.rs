@@ -4,6 +4,7 @@ use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
 use std::time::Duration;
 
 use rustls::ServerConfig;
@@ -26,6 +27,8 @@ use crate::limits::{mcp_endpoint, socket_protocol};
 use crate::log_import::LogUpload;
 use crate::shack::PassedTimeSeam;
 
+/// How often the end looks whether every page has been told that the shack closes.
+const TOLD_LOOK_INTERVAL: Duration = Duration::from_millis(5);
 /// How often a connection that waits for an answer looks whether the shack has ended.
 const END_LOOK_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -46,14 +49,35 @@ pub(crate) struct Link {
     pub(crate) files: PageFiles,
     pub(crate) origin: String,
     pub(crate) tls: Option<Arc<ServerConfig>>,
+    /// The shack has ended: no request is taken any more, and no socket opens.
+    pub(crate) shack_ended: AtomicBool,
+    /// The link has ended, and with it every connection.
     pub(crate) ended: AtomicBool,
     pub(crate) sockets: AtomicUsize,
+    /// The open sockets that hold a ToTell.
+    pub(crate) to_tell: AtomicUsize,
     pub(crate) last_socket: AtomicU64,
 }
 
 impl Link {
     pub(crate) fn has_ended(&self) -> bool {
         self.ended.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn shack_has_ended(&self) -> bool {
+        self.shack_ended.load(Ordering::SeqCst)
+    }
+
+    /// The shack has ended: waits until each open socket has told its page that the shack closes,
+    /// where it does, for at most outputMs.
+    pub(crate) fn tell_closing(&self) {
+        let since = self.now();
+        self.shack_ended.store(true, Ordering::SeqCst);
+        while self.to_tell.load(Ordering::SeqCst) > 0
+            && self.now() - since < socket_protocol::OUTPUT_MS
+        {
+            thread::sleep(TOLD_LOOK_INTERVAL);
+        }
     }
 
     /// The passed time in ms.
@@ -87,6 +111,25 @@ impl<'a> SocketPlace<'a> {
 }
 
 impl Drop for SocketPlace<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// The mark of an open socket whose page the end of the shack still waits for.
+pub(crate) struct ToTell<'a>(&'a AtomicUsize);
+
+impl<'a> ToTell<'a> {
+    /// None once the shack has ended.
+    fn take(link: &'a Link) -> Option<Self> {
+        // Counted before the look: either the end counts this socket, or it does not open.
+        link.to_tell.fetch_add(1, Ordering::SeqCst);
+        let mark = ToTell(&link.to_tell);
+        (!link.shack_has_ended()).then_some(mark)
+    }
+}
+
+impl Drop for ToTell<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
     }
@@ -147,7 +190,7 @@ pub(crate) fn serve(tcp: TcpStream, link: &Link) {
         return;
     };
     let mut http = HttpWire::new(wire);
-    while !link.has_ended() {
+    while !link.shack_has_ended() {
         let head = match http.head() {
             Ok(head) => head,
             Err(NoHead::Ended) => return,
@@ -159,13 +202,19 @@ pub(crate) fn serve(tcp: TcpStream, link: &Link) {
                 return;
             }
         };
+        if link.shack_has_ended() {
+            return;
+        }
         let (response, body_read) = match outcome(&head, &mut http, link) {
             Outcome::Ends => return,
             Outcome::Opens(key) => match SocketPlace::take(&link.sockets) {
                 Some(_place) => {
+                    let Some(to_tell) = ToTell::take(link) else {
+                        return;
+                    };
                     let browser_page = link.last_socket.fetch_add(1, Ordering::SeqCst) + 1;
                     if http.wire.write(opened(key).as_bytes()).is_ok() {
-                        page_socket::run(http, link, browser_page);
+                        page_socket::run(http, link, browser_page, to_tell);
                     }
                     return;
                 }
