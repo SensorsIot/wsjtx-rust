@@ -14,6 +14,10 @@ use wsjt_rust_settings::OperatingMode;
 /// a decoded message can have of every one the band picture keeps.
 const RANKED_HELD: usize = 4 * MAXIMUM_KEPT;
 
+/// The periods remembered as come: far more than the latest ones, of which alone ranking gives
+/// something again.
+const PERIODS_REMEMBERED: usize = 64;
+
 /// A period of Band Activity, from its first RankedMessage or its RankedList on.
 struct Period {
     source: u64,
@@ -23,6 +27,16 @@ struct Period {
     /// Its latest RankedList; absent until one has come.
     list: Option<SourcedItem>,
     transmit: bool,
+}
+
+/// A period of which a RankedMessage or a RankedList has come, shown or not.
+struct Come {
+    source: u64,
+    start_ms: i64,
+    /// Its RankedList has come.
+    listed: bool,
+    /// A change of the band or OperatingMode has hidden it ('CL-057-03').
+    hidden: bool,
 }
 
 struct Ranked {
@@ -44,6 +58,8 @@ pub(super) struct ShownItems {
     next_number: usize,
     /// The periods in the order they came.
     periods: Vec<Period>,
+    /// The latest periods that have come, in the order they came.
+    come: VecDeque<Come>,
     rows: VecDeque<SourcedItem>,
 }
 
@@ -58,9 +74,12 @@ impl ShownItems {
         self.operating_mode = Some(mode);
     }
 
-    /// Band Activity begins empty ('CL-057-03').
+    /// Band Activity begins empty, and every period that has come stays hidden ('CL-057-03').
     pub(super) fn begin_empty(&mut self) {
         self.periods.clear();
+        for period in &mut self.come {
+            period.hidden = true;
+        }
     }
 
     /// Keeps the item as far as it is shown later, and gives it with its source.
@@ -75,18 +94,54 @@ impl ShownItems {
             // The first source has begun, also where its NewSource is not given.
             self.source = self.source.max(1);
         }
+        let (period_source, hidden) = match &item {
+            StationItem::RankedList(list) => {
+                let period = self.comes(list.period_decoded.period_start_ms, Some(list));
+                (period.source, period.hidden)
+            }
+            _ => (self.source, false),
+        };
         let sourced = SourcedItem {
             source: counted.then_some(self.source),
+            hidden,
             item,
         };
         match &sourced.item {
             StationItem::DecodedMessage(message) if message.for_rx_frequency => self.row(&sourced),
             StationItem::SentMessage(_) => self.row(&sourced),
             StationItem::RankedMessage(ranked) => self.ranked(ranked, &sourced),
-            StationItem::RankedList(list) => self.list(list, &sourced),
+            StationItem::RankedList(list) => self.list(list, &sourced, period_source),
             _ => {}
         }
         sourced
+    }
+
+    /// Takes in that something of the period has come, its RankedList or, without one, a
+    /// RankedMessage by itself, and gives the period it is of.
+    fn comes(&mut self, start_ms: i64, list: Option<&RankedList>) -> &Come {
+        let source = self.source;
+        // Ranking gives the latest RankedList again, without its RankedMessages once the source it
+        // was heard in has ended.
+        let is_empty = list.is_some_and(|list| list.ranked_messages.is_empty());
+        // The source that counts is the latest, so its own period comes before those of earlier ones.
+        let known = self.come.iter().rposition(|period| {
+            period.start_ms == start_ms && (period.source == source || (is_empty && period.listed))
+        });
+        let at = known.unwrap_or_else(|| {
+            if self.come.len() == PERIODS_REMEMBERED {
+                self.come.pop_front();
+            }
+            self.come.push_back(Come {
+                source,
+                start_ms,
+                listed: false,
+                hidden: false,
+            });
+            self.come.len() - 1
+        });
+        let period = &mut self.come[at];
+        period.listed |= list.is_some();
+        period
     }
 
     fn row(&mut self, row: &SourcedItem) {
@@ -99,6 +154,9 @@ impl ShownItems {
     fn ranked(&mut self, message: &RankedMessage, item: &SourcedItem) {
         let key = self.hold(message, item.clone(), true);
         let start_ms = message.decoded_message.period_start_ms;
+        if self.comes(start_ms, None).hidden {
+            return;
+        }
         let source = self.source;
         let known = self
             .periods
@@ -122,22 +180,24 @@ impl ShownItems {
         }
     }
 
-    fn list(&mut self, list: &RankedList, item: &SourcedItem) {
+    /// Keeps the RankedList with the period of its start and `period_source`.
+    fn list(&mut self, list: &RankedList, item: &SourcedItem, period_source: u64) {
         for message in &list.ranked_messages {
             let alone = SourcedItem {
                 source: item.source,
+                hidden: false,
                 item: StationItem::RankedMessage(Box::new(message.clone())),
             };
             self.hold(message, alone, false);
         }
+        if item.hidden {
+            return;
+        }
         let start_ms = list.period_decoded.period_start_ms;
-        // Ranking gives the latest RankedList again, without its RankedMessages once the source it
-        // was heard in has ended.
-        let same = |period: &Period| {
-            period.start_ms == start_ms
-                && (period.source == self.source || list.ranked_messages.is_empty())
-        };
-        let known = self.periods.iter().position(same);
+        let known = self
+            .periods
+            .iter()
+            .position(|period| period.source == period_source && period.start_ms == start_ms);
         if let Some(listed) = known.filter(|at| self.periods[*at].list.is_some()) {
             self.periods[listed].list = Some(item.clone());
             return;
@@ -150,7 +210,7 @@ impl ShownItems {
             shown.list.is_none() || (shown_parity != parity && !shown.transmit)
         });
         let come = Period {
-            source: self.source,
+            source: period_source,
             start_ms,
             ranked,
             list: Some(item.clone()),

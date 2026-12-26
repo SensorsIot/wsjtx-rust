@@ -747,6 +747,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-009-007'> 'Keying and releasing' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def SwitchEvent {
             enum keyAndRelease; enum releaseOnly; enum releaseBeforeKeyOut;
             enum releaseOfOtherStation {
@@ -1230,8 +1231,8 @@ package WsjtRustRadioControllerRequirements {
                 + "('CL-009-09') the twin, while the link is there, refuses each request for the "
                 + "transmitter with radioNotReady (cannotKey), and a Tune check fails at its "
                 + "first step ('TC-009-011'); the twin has no rule of its own for a FlexRadio; "
-                + "'TC-009-018' waits for this, and so does the part that reaches the air of two "
-                + "runs of 'TC-009-015', which need a FlexRadio, since only one adds a station "
+                + "the part that reaches the air of two runs of 'TC-009-015' waits for this; "
+                + "they need a FlexRadio, since only one adds a station "
                 + "(slicesOffered grows) or has a station in startup (its slice gone): with "
                 + "stationAdded true the added station's QSO keys the radio, and with occasion "
                 + "causeWithStationInStartup the station's Tune and its QSO key the radio once "
@@ -1242,19 +1243,6 @@ package WsjtRustRadioControllerRequirements {
                 + "('CL-008-20')";
         }
         @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-009-018'> 'A FlexRadio keyed, released and checked' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 3; }
-        enum def FlexAct { enum key; enum release; enum check; }
-        enum def SliceOfTransmitter { enum sliceA; enum laterSlice; }
-        in act : FlexAct default FlexAct::key {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
-            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
-        in slice : SliceOfTransmitter default SliceOfTransmitter::sliceA {
-            ref :> transmitterTwin.transmitterSlicePort; }
-        objective { verify 'CL-009-12'; }
     }
 
     requirement <'CL-009-06'> 'The audio of a transmission played' {
@@ -2148,6 +2136,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-005-013'> 'The wanted dial given to the radio' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def RadioKind { enum cat; enum flexRadio; }
         enum def StartMoment {
             enum programStart;
@@ -2350,20 +2339,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-023-001'> 'The DAX receive stream in order, with its losses' {
-        subject link : WsjtRustRadioController::SliceAudioLink;
-        @CaseLevel { level = 3; }
-        enum def StreamArrival {
-            enum inOrder; enum swappedWithinDepth; enum lostBeyondDepth; enum lostEightInRow;
-            enum pause;
-        }
-        enum def StreamMoment { enum readySession; enum afterLostSession; }
-        in arrival : StreamArrival default StreamArrival::inOrder { ref :> link.slice.audioPacket; }
-        in moment : StreamMoment default StreamMoment::readySession {
-            ref :> link.slice.audioPacket.discontinuity; }
-        objective { verify 'CL-013-06'; }
-    }
-
     requirement <'CL-009-08'> 'The output AudioEndpoint opened' {
         subject link : WsjtRustRadioController::TransmitterAudioLink;
         doc /* For a radio through CAT, the transmitAudio connection MUST open the output
@@ -2520,22 +2495,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-023-002'> 'The session kept by itself' {
-        subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 3; }
-        enum def EndMoment { enum ready; enum connecting; enum waiting; }
-        enum def FailuresBefore { enum noFailure; enum one; enum toMax; enum readyBetween; }
-        enum def FailureCure { enum byRetry; enum byTuneCheck; enum bySettingsChange; }
-        in endAt : EndMoment default EndMoment::ready { ref :> radioController.linkClosed; }
-        in before : FailuresBefore default FailuresBefore::noFailure {
-            ref :> radioController.retryAfterMs; }
-        in cure : FailureCure default FailureCure::byRetry {
-            ref :> radioController.transmitterTwin.transmitterSlicePort.requestTransmitter;
-            ref :> radioController.settingsPort.flexRadioAddress; }
-        objective { verify 'CL-013-01'; verify 'CL-013-05'; }
-    }
-
     requirement <'CL-013-02'> 'A session set up from the settings' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* For each attempt on a FlexRadio the cat connection MUST set up the session from the
@@ -2586,36 +2545,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-023-003'> 'A session set up on a shared radio' {
-        subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 3; }
-        enum def RadioPath {
-            enum discovered; enum discoveredAt; enum saved; enum savedWithPort; enum severalHeard;
-        }
-        enum def OtherClients { enum noOther; enum otherClient; enum earlierSession; }
-        enum def GUIClientThere {
-            enum namedThere; enum onlyOne; enum noneThere; enum severalUnnamed;
-        }
-        enum def SlicesBefore { enum noneBefore; enum stillThere; enum goneAtRadio; }
-        in path : RadioPath default RadioPath::discovered {
-            ref :> radioController.settingsPort.flexRadioAddress;
-            ref :> radioController.settingsPort.flexDiscoveryAddress;
-            ref :> radioController.settingsPort.flexRegisterPort; }
-        in others : OtherClients default OtherClients::noOther {
-            ref :> link.radio.slices; ref :> radioController.sliceTwins.attached; }
-        in guiClientThere : GUIClientThere default GUIClientThere::onlyOne {
-            ref :> radioController.settingsPort.guiClient; }
-        in slicesBefore : SlicesBefore default SlicesBefore::noneBefore {
-            ref :> radioController.sliceTwins.attached;
-            ref :> radioController.radioControllerPort.slicesLost; }
-        in sliceRefused : Boolean default false {
-            ref :> radioController.settingsPort.sliceCount; ref :> link.radio.slices; }
-        in daxChannelFree : Boolean default true {
-            ref :> radioController.sliceTwins.audioCondition; }
-        objective { verify 'CL-013-02'; verify 'CL-013-04'; }
-    }
-
     requirement <'CL-013-04'> 'Only the shack\'s slices and streams on a shared radio' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* In each session the cat connection MUST open, change and close only the slices of
@@ -2647,25 +2576,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-023-008'> 'Tuning a slice' {
-        subject link : WsjtRustRadioController::CatLink;
-        @CaseLevel { level = 3; }
-        enum def SliceBefore {
-            enum otherFrequency; enum sameFrequency; enum otherSliceMode;
-            enum otherSliceModeSameFrequency; enum changedByOtherClient;
-        }
-        enum def TuningEnd {
-            enum confirmed; enum rejected; enum noStatusInTime; enum sessionEnds;
-        }
-        in slice : SliceBefore default SliceBefore::otherFrequency {
-            ref :> link.radio.slices.dialFrequencyReported;
-            ref :> link.radio.slices.radioModeReported; }
-        in tuningEnd : TuningEnd default TuningEnd::confirmed {
-            ref :> link.radio.slices.dialFrequencySet;
-            ref :> link.radio.slices.dialFrequencyReported; }
-        objective { verify 'CL-013-07'; }
-    }
-
     requirement <'CL-013-09'> 'Transmitting through a FlexRadio' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* The cat connection MUST carry the key, the release and the check of a FlexRadio's
@@ -2678,21 +2588,9 @@ package WsjtRustRadioControllerRequirements {
                 + "(CL-013-05) and reports no keyOverLink among the abilities of a FlexRadio, "
                 + "and by that alone (CL-009-09) the transmitter twin, while the link is there, "
                 + "refuses each request with cannotKey and the Tune check fails at its first "
-                + "step (CL-009-12); 'TC-013-001' waits for this";
+                + "step (CL-009-12)";
         }
         @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-013-001'> 'The transmitter of a FlexRadio keyed, released, checked and fed' {
-        subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 3; }
-        enum def FlexCarried { enum key; enum release; enum check; enum audio; }
-        in carried : FlexCarried default FlexCarried::key {
-            ref :> link.radio.key;
-            ref :> link.radio.release;
-            ref :> radioController.transmitterTwin.transmissionAudioPort; }
-        objective { verify 'CL-013-09'; }
     }
 
     requirement <'CL-008-06'> 'One CAT exchange at a time' {
@@ -2826,6 +2724,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-009-019'> 'The exchanges through Hamlib with the radio' {
         subject link : WsjtRustRadioController::CatLink;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def ExchangeKind {
             enum poll; enum setting; enum keyAndRelease; enum meterRead; enum search;
         }

@@ -548,6 +548,24 @@ impl Bench {
         self.ranking.band_picture_changed(changed);
     }
 
+    /// The RankedLists only Band Activity got, after those both ports got, as after a change of the
+    /// highlights alone ('CL-055-02'). It takes them out of the record, so that `lists` holds for
+    /// every other occasion before and after them.
+    pub fn given_to_band_activity_alone(&self) -> Vec<RankedList> {
+        let mut out = self.out.borrow_mut();
+        let both = out.auto_lists.len();
+        assert!(
+            out.band_activity_lists.len() >= both,
+            "Auto gets no RankedList that Band Activity does not get"
+        );
+        let alone = out.band_activity_lists.split_off(both);
+        assert_eq!(
+            out.auto_lists, out.band_activity_lists,
+            "the RankedLists before are the same at both ports"
+        );
+        alone
+    }
+
     /// The RankedLists Band Activity got, after asserting that Auto got the same ones.
     pub fn lists(&self) -> Vec<RankedList> {
         let out = self.out.borrow();

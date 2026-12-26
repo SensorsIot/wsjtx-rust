@@ -1,5 +1,4 @@
 - suite: shacklog-simulator
-  reservations: simulator
   run: cargo test --locked -p wsjt-rust-shacklog -- --ignored --show-output --test-threads=1
   filter: >-
     python $HARNESS_PATH/core/tools/filter_run.py shacklog-simulator {filter}

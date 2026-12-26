@@ -9,7 +9,8 @@
 use std::ffi::c_void;
 use std::fmt::{Display, Formatter};
 use std::fs::{File, OpenOptions};
-use std::io::{stderr, Read, Write};
+use std::io::{stderr, Error, Read, Write};
+use std::mem::size_of;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::panic::Location;
@@ -17,7 +18,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
-use super::real::{keying_allowed_at, on_the_real_radio, port, tester, wake_the_radio, TESTER_MS};
+use super::real::{
+    baud, keying_allowed_at, on_the_real_radio, port, tester, wake_the_radio, TESTER_MS,
+};
 
 const TO_RADIO: [u8; 4] = [0xFE, 0xFE, 0x94, 0xE0];
 const FROM_RADIO: [u8; 4] = [0xFE, 0xFE, 0xE0, 0x94];
@@ -30,7 +33,7 @@ const TRANSMITTING: &[u8] = &[0x1C, 0x00];
 const RF_POWER: &[u8] = &[0x14, 0x0A];
 /// RF POWER `0003`, the most a test keys the real radio at.
 const LOWEST_POWER: u8 = 3;
-/// RF POWER `0012`, 5 % of the control, for the tests of SOUND_TESTS alone: the lowest at which
+/// RF POWER `0012`, 4.7 % of the control, for the tests of SOUND_TESTS alone: the lowest at which
 /// the radio's Po tells a tone from silence.
 const SOUND_POWER: u8 = 12;
 /// The file of the tests that key the real radio to hear Windows' sound in its Po.
@@ -57,23 +60,79 @@ struct CommTimeouts {
     write_constant: u32,
 }
 
+/// Windows' DCB, the settings of a serial port. They stay in the port when it is closed.
+#[repr(C)]
+#[derive(Debug, Default)]
+pub struct Line {
+    length: u32,
+    pub baud: u32,
+    flags: u32,
+    reserved: u16,
+    xon_limit: u16,
+    xoff_limit: u16,
+    pub data_bits: u8,
+    /// 0 is no parity.
+    pub parity: u8,
+    /// 0 is one stop bit.
+    pub stop_bits: u8,
+    characters: [u8; 5],
+    reserved_too: u16,
+}
+
 #[link(name = "kernel32")]
 extern "system" {
     fn SetCommTimeouts(file: *mut c_void, timeouts: *const CommTimeouts) -> i32;
+    fn GetCommState(file: *mut c_void, line: *mut Line) -> i32;
+    fn SetCommState(file: *mut c_void, line: *const Line) -> i32;
 }
 
-/// The test's own end of the port, open for nobody else. A reading ends after WAIT_MS with nothing.
+/// The settings of the port, as Windows tells them.
+#[allow(unsafe_code, reason = "std reads no settings of a serial port")]
+pub fn line_of(port: &File) -> Line {
+    let mut line = Line {
+        length: size_of::<Line>() as u32,
+        ..Line::default()
+    };
+    // SAFETY: the handle is open, and Windows writes a DCB of the length given during the call.
+    let read = unsafe { GetCommState(port.as_raw_handle(), &mut line) };
+    assert_ne!(read, 0, "the port's settings: {}", Error::last_os_error());
+    line
+}
+
+/// Sets the port to the rate with 8 data bits, no parity and one stop bit.
+#[allow(unsafe_code, reason = "std sets no rate of a serial port")]
+pub fn set_line(port: &File, baud: u32) {
+    let line = Line {
+        baud,
+        data_bits: 8,
+        parity: 0,
+        stop_bits: 0,
+        ..line_of(port)
+    };
+    // SAFETY: the handle is open, and Windows only reads the structure during the call.
+    let set = unsafe { SetCommState(port.as_raw_handle(), &line) };
+    assert_ne!(
+        set,
+        0,
+        "the port at {baud} baud: {}",
+        Error::last_os_error()
+    );
+}
+
+/// The test's own end of the port, open for nobody else, at the rate of `real::baud` whatever was
+/// left there. A reading ends after WAIT_MS with nothing.
 #[track_caller]
 pub fn open_port() -> File {
     match try_open_port() {
-        Ok(opened) => with_timeouts(opened),
+        Ok(opened) => with_rate_and_timeouts(opened),
         Err(e) => panic!("{} is there and free: {e}", port()),
     }
 }
 
 #[allow(unsafe_code, reason = "std sets no timeouts of a serial port")]
-fn with_timeouts(port: File) -> File {
+fn with_rate_and_timeouts(port: File) -> File {
     let name = super::real::port();
+    set_line(&port, u32::try_from(baud()).expect("a rate in baud"));
     let timeouts = CommTimeouts {
         read_interval: 0,
         read_multiplier: 0,
@@ -110,7 +169,7 @@ pub fn the_simulator_answers_before_the_start() {
             Err(_) => std::thread::sleep(Duration::from_millis(100)),
         }
     };
-    let mut port = with_timeouts(opened);
+    let mut port = with_rate_and_timeouts(opened);
     match within(&mut port, READ_DIAL, TESTER_MS, true) {
         Err(NoData::Refused(e)) => panic!("{e}"),
         Err(e) => panic!("inconclusive: {e}"),

@@ -38,6 +38,12 @@ package WstxMarks {
         }
     }
 
+    metadata def ForRegressionTests {
+        doc /* The mark of a test case that proves a main thing of the product: its base run serves
+               as a RegressionTest. A test case without it proves no less; it is only not chosen
+               for that. */
+    }
+
     metadata def FollowsSource {
         doc /* The mark of the outside reference a rule follows, with its version, such as WSJT-X.
                */

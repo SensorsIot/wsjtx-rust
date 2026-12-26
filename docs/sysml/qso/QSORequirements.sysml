@@ -88,6 +88,7 @@ package WsjtRustQSORequirements {
     verification <'TC-007-016'> 'The six messages' {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def MessageChange {
             enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
             enum serialChangedBeforeSent {
@@ -590,6 +591,7 @@ package WsjtRustQSORequirements {
     verification <'TC-007-010'> 'The QSO goes on' {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def GoOnTrigger { enum otherStationMessage; enum started; }
         enum def GoOnState {
             enum inRogers; enum inReplying; enum inSignalReport; enum inRogerSignalReport;
