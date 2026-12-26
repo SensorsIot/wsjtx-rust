@@ -857,6 +857,7 @@ package WsjtRustReceiveRequirements {
     verification <'TC-004-001'> 'Decoding FT8 and FT4' {
         subject receive : WsjtRustReceive::Receive;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def ActivityClass { enum noActivity; enum exchangeActivity; enum hound; }
         enum def During {
             enum nothingDuring; enum timeLimit; enum withdrawal; enum decoderRestart;

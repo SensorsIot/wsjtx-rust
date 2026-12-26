@@ -76,6 +76,7 @@ package WsjtRustShackRequirements {
     verification <'TC-009-015'> 'An emergency halt from each cause' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def StationAtHalt {
             enum inStartup; enum inReceive; enum qsoInProgress; enum onTheAir; enum inTune;
             enum withAutoOn;
@@ -291,6 +292,7 @@ package WsjtRustShackRequirements {
     verification <'TC-005-004'> 'The start and the end of the shack' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def ShackStart {
             enum alone;
             enum otherShack { doc /* The other shack holds the PC until the start has ended. */ }
@@ -625,6 +627,7 @@ package WsjtRustShackRequirements {
     verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def ProgramDirectoryHolds {
             enum nothingKept;
             enum everyFile {
