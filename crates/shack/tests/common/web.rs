@@ -5,11 +5,12 @@ use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread;
+use std::time::Duration;
 
 use super::json::Json;
-use super::HANGS;
+use super::{HangGuard, HANGS};
 
 /// What an HTTP connection reads from and writes to.
 pub trait Wire: Read + Write + Send {}
@@ -398,6 +399,17 @@ impl PageEnd {
         )
     }
 
+    /// The inbox once it no longer `waits`, or once a HangGuard of HANGS is over.
+    fn wait_while(&self, waits: impl Fn(&Inbox) -> bool) -> MutexGuard<'_, Inbox> {
+        let mut guard = HangGuard::new(HANGS);
+        let mut inbox = self.inbox.lock().expect("the inbox");
+        while waits(&inbox) && !guard.is_over() {
+            let waited = self.came.wait_timeout(inbox, Duration::from_millis(20));
+            inbox = waited.expect("the inbox").0;
+        }
+        inbox
+    }
+
     /// Sends a ping and waits for its pong: how many had arrived by then, or None once the
     /// connection has ended.
     #[track_caller]
@@ -406,11 +418,7 @@ impl PageEnd {
         // A connection that has ended takes none; its end arrives.
         let _ = self.write(PING, &ping.to_be_bytes());
         let answered = |inbox: &Inbox| inbox.answered.filter(|(of, _)| *of == ping);
-        let inbox = self.inbox.lock().expect("the inbox");
-        let (inbox, _) = self
-            .came
-            .wait_timeout_while(inbox, HANGS, |i| !i.ended && answered(i).is_none())
-            .expect("the inbox");
+        let inbox = self.wait_while(|i| !i.ended && answered(i).is_none());
         let count = answered(&inbox).map(|(_, count)| count);
         assert!(count.is_some() || inbox.ended, "the ping is answered");
         count.filter(|_| !inbox.ended)
@@ -540,12 +548,7 @@ impl Socket {
     /// The next that comes; Ended again and again once the connection has ended.
     #[track_caller]
     pub fn next(&self) -> Arrived {
-        let inbox = self.0.inbox.lock().expect("the inbox");
-        let (mut inbox, _) = self
-            .0
-            .came
-            .wait_timeout_while(inbox, HANGS, |i| i.waiting.is_empty() && !i.ended)
-            .expect("the inbox");
+        let mut inbox = self.0.wait_while(|i| i.waiting.is_empty() && !i.ended);
         let next = inbox.waiting.pop_front();
         assert!(next.is_some() || inbox.ended, "something comes");
         next.unwrap_or(Arrived::Ended)

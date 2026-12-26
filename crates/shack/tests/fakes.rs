@@ -2307,6 +2307,80 @@ fn a_step_of_the_clock_that_waits_too_long_says_for_what() {
     assert_eq!(missing, expected);
 }
 
+/// The thread that waits is itself held up for longer than the guard allows, as where the PC gives
+/// the process no time. A round that begins only after that ends the step all the same, and one that
+/// never begins is still a hang, for which the time held up does not count.
+#[test]
+fn a_step_of_the_clock_held_up_itself_waits_on_and_still_finds_a_thread_that_hangs() {
+    const MAX: Duration = Duration::from_millis(1000);
+    const HELD_UP: Duration = Duration::from_millis(1500);
+    for round_comes in [true, false] {
+        let pace = Arc::new(TestPace::default());
+        let (go, goes) = mpsc::channel::<()>();
+        let (end, ends) = mpsc::channel::<()>();
+        let taken = Arc::clone(&pace);
+        let late = thread::spawn(move || {
+            taken.before_events(ShackThread::Log);
+            if goes.recv().is_ok() {
+                taken.before_events(ShackThread::Log);
+            }
+            // It has not ended while the step waits: an end would do as well as a round.
+            let _ = ends.recv();
+        });
+        common::wait_until("its first round", || pace.rounds(ShackThread::Log) == 1);
+        // `over` is asked by the thread that waits: once before its first look at the rounds, then at
+        // each look.
+        let asked = std::cell::Cell::new(0);
+        let over = || {
+            asked.set(asked.get() + 1);
+            match asked.get() {
+                1 => thread::sleep(HELD_UP),
+                3 if round_comes => go.send(()).unwrap(),
+                _ => {}
+            }
+            false
+        };
+        let began = std::time::Instant::now();
+        let followed = pace.try_follow(1, || {}, over, MAX);
+        if round_comes {
+            assert_eq!(followed, Ok(()));
+            assert_eq!(pace.rounds(ShackThread::Log), 2);
+        } else {
+            assert_eq!(followed, Err(vec!["a round of Log".to_owned()]));
+            let least = HELD_UP + MAX - common::HangGuard::LOOK_COUNTS_MAX;
+            assert!(began.elapsed() >= least, "the time held up counted");
+        }
+        drop((go, end));
+        late.join().unwrap();
+    }
+}
+
+/// One long stop between two looks counts as one look, and looks that find nothing end the guard.
+#[test]
+fn a_hang_guard_counts_no_stop_between_two_looks_and_ends_all_the_same() {
+    let mut guard = common::HangGuard::new(Duration::from_millis(500));
+    thread::sleep(Duration::from_millis(800));
+    assert!(!guard.is_over(), "held up: {}", guard.times());
+    let mut looks = 1;
+    while !guard.is_over() {
+        looks += 1;
+        assert!(looks < 1000, "it never ends: {}", guard.times());
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(looks >= 4, "{looks} looks, {}", guard.times());
+}
+
+#[test]
+fn what_comes_over_a_channel_is_received_and_what_never_comes_is_not_waited_for_without_end() {
+    let (give, take) = mpsc::channel();
+    give.send(1).unwrap();
+    assert_eq!(common::receive(&take, common::HANGS), Some(1));
+    // The sender is there and gives nothing.
+    assert_eq!(common::receive(&take, Duration::from_millis(50)), None);
+    drop(give);
+    assert_eq!(common::receive(&take, common::HANGS), None);
+}
+
 /// The decoders of a TestProgram are at its pace: a decoder slower than many steps of the clock
 /// has ended its run when the step ends.
 #[test]
