@@ -464,8 +464,9 @@ fn stands_at_a_place(shack: &edge::Shack) -> TestProgram {
 }
 
 /// A second start on the same desktop opens and closes no window and shows this one, not minimised
-/// and at its place. That it comes to the front is `covered`'s and the TestFake's: on a desktop that
-/// is not the operator's Windows gives no window the front.
+/// and at its place. Only the TestFake shows that the second start asks for the front: on a desktop
+/// that is not the operator's Windows gives no window the front, which is checked on the installed
+/// program.
 #[track_caller]
 fn shows_with_edge(shack: &edge::Shack, first: &TestProgram, main: &edge::Seen) {
     let number = edge::windows().len();
@@ -993,14 +994,11 @@ fn covered_before(folder: &Path) {
 /// goes to the operator's desktop. No TestSuite gives it.
 const BY_HAND: &str = "on-the-operators-desktop";
 
-/// The front that Windows grants a second start is the operator's: this is started by hand, with
-/// `--ignored` and BY_HAND, while nobody uses the mouse or the keyboard. It clicks once in the window
-/// it opens. Without BY_HAND, as shack-simulator runs it, it does nothing and is skipped.
-// Proves: TC-005-016-P
-// Factor: mainWindow=covered
-// Manual: it needs the desktop the operator works at, where alone Windows gives a window the front;
-// it takes the focus there, and his input can spoil it. A Windows session of the test's own, with
-// its own input, would automate it.
+/// It proves no VerificationCase: the front is checked on the installed program. It is started by
+/// hand, with `--ignored` and BY_HAND, while nobody uses the mouse or the keyboard, because it needs
+/// the desktop the operator works at, where alone Windows gives a window the front; it takes the
+/// focus there, clicks once in the window it opens, and his input can spoil it. Without BY_HAND, as
+/// shack-simulator runs it, it does nothing and is skipped.
 #[test]
 #[ignore = "started by hand: it takes the focus and clicks once on the operator's desktop"]
 fn by_hand_a_second_start_by_a_shortcut_brings_a_covered_main_window_to_the_front() {
