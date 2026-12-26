@@ -1020,27 +1020,31 @@ package WsjtRustShackRequirements {
              change of a value of another. A change of a value of a tab goes with the revision that
              counts it, where one counts it.
              At the opening it is given these events too, in this order: for each station the
-             periods Band Activity shows (CL-057-03) and the one whose RankedList has not come yet,
-             of each its RankedMessages as ranking last gave them and after them its RankedList;
-             and for each station the latest rows of Rx Frequency, decoded messages and own
-             transmissions, at most RxFrequencyRows::atOpening, oldest first, each decoded message
-             with its RankedMessage. Each of these events is given once and stands once in the
-             value of its name: a RankedMessage that has gone with its period does not go again
-             with its row of Rx Frequency; source and messageNumber join the two. From then on the
-             BrowserPage is given each change of a value given at the opening and each event as it
-             comes, an event by itself and never its list again, at the pace of SocketProtocol. Of
-             the events the UIs were given the operator link holds those a BrowserPage is given at
-             its socket's opening, and nothing beyond them; they are gone when the program ends.
+             periods Band Activity shows and the one whose RankedList has not come yet, but none
+             that a change of the band or OperatingMode has hidden (CL-057-03), of each its
+             RankedMessages as ranking last gave them and after them its RankedList; and for each
+             station the latest rows of Rx Frequency, decoded messages and own transmissions, at
+             most RxFrequencyRows::atOpening, oldest first, each decoded message with its
+             RankedMessage, also one of a hidden period. Each of these events is given once and
+             stands once in the value of its name: a RankedMessage that has gone with its period
+             does not go again with its row of Rx Frequency; source and messageNumber join the
+             two. From then on the BrowserPage is given each change of a value given at the
+             opening and each event as it comes, an event by itself and never its list again, at
+             the pace of SocketProtocol. A RankedList that comes for a hidden period goes so too
+             and carries hidden, true; every other RankedList carries no hidden. The StationUI
+             makes this mark; ranking does not give it. Of the events the UIs were given the
+             operator link holds those a BrowserPage is given at its socket's opening, and
+             nothing beyond them; they are gone when the program ends.
              The message numbers begin anew with each NewSource of a station's receive, which is
              not carried itself: the link counts the station's sources, 1 the first since the
              shack's start, and gives this count as source with each decoded message,
              RankedMessage and RankedList. A RankedMessage carries its decoded message whole, a
              RankedList its PeriodDecoded. A RankedMessage inside a RankedList carries only
              messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult,
-             and its decoded message whole where that names no other station, since ranking gives
-             no other RankedMessage of it ('CL-055-02'). In a StationChosen the RankedMessage is
-             written as source, messageNumber and dxpeditionAddressee. A count or an id of the
-             link is from 0 to maxCount. */
+             and, where its decoded message names no other station, that message whole and its
+             highlight, since ranking gives no other RankedMessage of it ('CL-055-02'). In a
+             StationChosen the RankedMessage is written as source, messageNumber and
+             dxpeditionAddressee. A count or an id of the link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
         require 'CL-003-13' { in :>> link = link; }
         require 'CL-003-07' { in :>> link = link; }

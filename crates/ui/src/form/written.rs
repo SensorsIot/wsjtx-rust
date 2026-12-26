@@ -754,6 +754,7 @@ impl OnLink for RankedList {
 fn ranked_list(list: &RankedList) -> Json {
     let messages = list.ranked_messages.iter().map(|ranked| {
         let message = &ranked.decoded_message;
+        let only_here = (!names_other_station(message)).then_some(ranked);
         object!(
             message_number: message.message_number,
             dxpedition_addressee: ranked.dxpedition_addressee,
@@ -762,7 +763,8 @@ fn ranked_list(list: &RankedList) -> Json {
             grey: ranked.grey,
             why: ranked.why,
             contest_result: ranked.contest_result,
-            decoded_message: (!names_other_station(message)).then_some(message),
+            decoded_message: only_here.map(|ranked| &ranked.decoded_message),
+            highlight: only_here.and_then(|ranked| ranked.highlight.as_ref()),
         )
     });
     let mut features = members_of(object!(period_decoded: list.period_decoded));

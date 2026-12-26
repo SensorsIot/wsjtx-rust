@@ -589,15 +589,15 @@ package WsjtRustRankingRequirements {
              message (CL-039-02), with the station's DXCCEntity, for which WorkedBeforeThing of
              the station not WorkedBefore is true against the shack log by the basis notWorked,
              the WorkedBeforeResult of its callsign and its highlight (CL-055-07), when the band
-             picture gives the message and again on the occasions the last rule below names
-             (rankedMessage via rankingPort), and give Rx Frequency the same RankedMessage
-             (rxFrequencyRankingPort).
+             picture gives the message and again on the occasions named below (rankedMessage via
+             rankingPort), and give Rx Frequency the same RankedMessage (rxFrequencyRankingPort).
              The RankedMessage is given also for a decoded message the band picture gives while
              receive is not ready, which ranking does not keep (CL-039-02).
-             A decoded message that names no other station (CL-039-02) gets none. This
-             RankedMessage carries no rank, no kind and no contest facts. It is grey when
+             A decoded message that names no other station (CL-039-02) gets none by itself, on
+             neither port: its RankedMessage stands only in a RankedList. A RankedMessage given by
+             itself carries no rank, no kind and no contest facts. It is grey when
              CL-039-03 leaves its CQ to others, judged as in the evaluation of that message alone
-             (CL-042-04) unless it keeps its grey by the last rule below, and then has the why
+             (CL-042-04) unless it keeps its grey as said below, and then has the why
              CL-039-03 gives a grey RankedMessage; every other such RankedMessage is not grey and
              has no why. The RankedMessages of a RankedList carry these facts as well, with the
              rank, the kind, grey, the why and the contest facts of the evaluation (CL-039-02).
@@ -627,8 +627,18 @@ package WsjtRustRankingRequirements {
              (CL-039-02) change: by an edit or a Factory reset of them ('CL-216-01'), by another
              operating strategy selected, by a contest selected or ended, or by a
              UseShippedContests while a contest is selected ('CL-005-18'). A change after which
-             the selection's highlights are the same is none of them. A change of the highlights
-             gives no RankedList. A RankedMessage given again because the highlights changed, and
+             the selection's highlights are the same is none of them.
+             When the highlights of the selection change and no worked set changes with them,
+             ranking gives the RankedList of the latest PeriodDecoded again too, also when the
+             station's band changes together with them: to Band Activity alone (rankingPort), not
+             to Auto (rankedListPort). In it each RankedMessage has its highlight anew, and all
+             else is as in the RankedList last given for that PeriodDecoded: the order, the rank,
+             the kind, grey, the why, the facts and the contest facts of each RankedMessage,
+             offBand and the tally. The period is not evaluated again for it. None is given while
+             there is no PeriodDecoded yet, nor once ranking has dropped the messages of that
+             PeriodDecoded (CL-039-02). At a change of a worked set the RankedList that CL-039-02
+             gives to both ports is the only one.
+             A RankedMessage given again by itself because the highlights changed, and
              no worked set and no band with them, has its highlight anew and is otherwise as
              ranking gave it last: it keeps its facts, and the grey, with the why of a grey one,
              of the latest evaluation of its message, alone or in a RankedList. So another
@@ -672,7 +682,8 @@ package WsjtRustRankingRequirements {
                        selected after a PeriodDecoded, the CQ having a CQ directive that is for the
                        station by the CQ words of the first alone: the RankedMessage is given again
                        with its highlight anew and its facts kept, not grey and without a why, and
-                       no RankedList is given. */
+                       the RankedList is given again to Band Activity alone, with the highlights
+                       anew and the grey, the why and the order as before. */
             }
             enum decodedMessageWhileReceiveNotReady {
                 doc /* The band picture gives the decoded message while receive is not ready. */
@@ -699,7 +710,8 @@ package WsjtRustRankingRequirements {
             ref :> ranking.band; ref :> ranking.bandPicturePort.receiveReady;
             ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.operatingStrategies;
             ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.bandPicturePort.periodDecoded; }
+            ref :> ranking.bandPicturePort.periodDecoded;
+            ref :> ranking.rankingPort.rankedList; ref :> ranking.rankedListPort.rankedList; }
         in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
             doc /* A worked callsign is worked by one record, on the station's band, with the
                    grid locator of the message: workedThisBandAndOperatingMode in the
@@ -723,18 +735,19 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-055-07'> 'The highlight of a decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* While the station is active, ranking MUST give each RankedMessage whose decoded
-             message names an other station (CL-039-02) as its highlight the background of the
-             first entry of the selection's highlights that is on and whose HighlightClass applies
-             to the decoded message, and no highlight where there is no such entry.
-             A RankedMessage whose decoded message names no other station has no highlight, also
-             when the message goes to the shack's callsign or names it: no HighlightClass applies
-             to it.
+        doc /* While the station is active, ranking MUST give each RankedMessage, that of a decoded
+             message that names no other station (CL-039-02) among them, as its highlight the
+             background of the first entry of the selection's highlights that is on and whose
+             HighlightClass applies to the decoded message, and no highlight where there is no
+             such entry.
              The selection is that of CL-039-02, and its highlights are those the settings hold
              (settingsPort.contests, settingsPort.operatingStrategies) when ranking gives the
-             RankedMessage; when they change, the RankedMessages CL-055-02 names are given again
-             with the highlight they then have.
-             When each HighlightClass applies to a message that names an other station:
+             RankedMessage; when they change, the RankedMessages and the RankedList CL-055-02 names
+             are given again with the highlights they then have.
+             A decoded message names a callsign only by a field of its fields (PayloadFields). So
+             no HighlightClass applies to one of FreeTextFields or TelemetryFields, nor to one
+             without fields, also when its text holds the shack's callsign.
+             When each HighlightClass applies to every other decoded message:
              toOwnCallsign: the message's first callsign is the shack's; of a DXpedition message,
              for both its RankedMessages, when either of its two callsigns is the shack's;
              namesOwnCallsign: the message names the shack's callsign, and toOwnCallsign does not
@@ -747,6 +760,9 @@ package WsjtRustRankingRequirements {
              ContestRankingResult whose newMultiplier is true (CL-063-04). So it applies neither to
              a CQ without a ContestRankingResult, one grey in that evaluation among them, nor to a
              duplicate QSO, nor under MultiplierRule::noMultiplier.
+             The RankedMessage of a message that names no other station has neither a
+             NotWorkedBeforeFlag nor a ContestRankingResult, so of these classes only
+             toOwnCallsign, namesOwnCallsign and cq can apply to it.
              Several classes can apply to one message, and the order of the entries alone decides.
              A grey RankedMessage has its highlight by the same rule. A RankedMessage outside a
              RankedList has the highlight that follows from its ContestRankingResult and carries no
@@ -769,9 +785,9 @@ package WsjtRustRankingRequirements {
                 + "that brings a new Multiplier ('CL-055-07').";
         }
         @DiffersFromSource {
-            what = "WSJT-X colours a line whose sender it cannot name too, such as a message to "
-                + "the operator's callsign from a hash not filled in; a RankedMessage whose "
-                + "decoded message names no other station has no highlight ('CL-055-07').";
+            what = "WSJT-X finds the operator's callsign in the text of every line, a free text "
+                + "too (DisplayText::displayDecodedText); here a message names a callsign only by "
+                + "a field, so a free text has no highlight ('CL-055-07').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -791,7 +807,8 @@ package WsjtRustRankingRequirements {
             }
             enum toOwnCallsignFromUnresolvedHash {
                 doc /* A message to the shack's callsign whose sender is a hashed callsign not
-                       filled in: its RankedMessage in the RankedList has no highlight. */
+                       filled in: its RankedMessage comes only in the RankedList, with the
+                       highlight of toOwnCallsign. */
             }
             enum namesOwnCallsign;
             enum newItuZone {
@@ -845,16 +862,20 @@ package WsjtRustRankingRequirements {
             enum messageGiven;
             enum highlightsEdited {
                 doc /* The highlights of the selection edited after a PeriodDecoded: each message of
-                       it is given again with its highlight anew, those of an older period are not,
-                       and no RankedList is given. */
+                       it that names an other station is given again by itself with its highlight
+                       anew, those of an older period are not; and the RankedList of that
+                       PeriodDecoded is given again to Band Activity alone, each highlight anew and
+                       all else as before; its runs: whatApplies newDXCCEntity, and whatApplies
+                       toOwnCallsignFromUnresolvedHash. */
             }
             enum otherStrategySelected {
                 doc /* Another operating strategy that differs in its highlights alone selected
-                       after a PeriodDecoded: as highlightsEdited. */
+                       after a PeriodDecoded: as highlightsEdited; its run: whatApplies
+                       newDXCCEntity. */
             }
             enum editedBeforePeriodDecoded {
-                doc /* The highlights edited after a message that no PeriodDecoded covers yet: it is
-                       given again. */
+                doc /* The highlights edited after a message while there is no PeriodDecoded yet:
+                       the message is given again, and no RankedList. */
             }
             enum otherKeyEdited {
                 doc /* A key of the selection other than its highlights edited: nothing is given
@@ -872,7 +893,9 @@ package WsjtRustRankingRequirements {
         in occasion : HighlightOccasion default HighlightOccasion::messageGiven {
             ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.selectedStrategy;
             ref :> ranking.bandPicturePort.periodDecoded;
-            ref :> ranking.bandPicturePort.decodedMessage; }
+            ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.rankingPort.rankedMessage; ref :> ranking.rankingPort.rankedList;
+            ref :> ranking.rankedListPort.rankedList; }
         assert constraint contestFactsOnlyUnderContest {
             (whatApplies != WhatApplies::newMultiplier and whatApplies != WhatApplies::duplicateQSO
                 and whatApplies != WhatApplies::greyCQ)

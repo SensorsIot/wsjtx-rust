@@ -338,7 +338,12 @@ fn the_wait_for_the_logged_qso_ends_at_the_repetition_limit_that_stands() {
             time_on: "120130".into(),
         };
         let item = StationItem::QsoKept(QSOKept { qso });
-        UiChange::StationItem(A, SourcedItem { source: None, item })
+        let sourced = SourcedItem {
+            source: None,
+            hidden: false,
+            item,
+        };
+        UiChange::StationItem(A, sourced)
     };
     let waits = |changes: Vec<UiChange>| {
         let changes = changes.into_iter().map(Arc::new).collect();

@@ -13,7 +13,7 @@ use common::*;
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::settings::{Continent, HighlightClass};
 use wsjt_rust_ranking::{
-    DXpeditionAddressee, NotWorkedBeforeFlag as F, RankedMessage, SettingsAttribute,
+    DXpeditionAddressee, NotWorkedBeforeFlag as F, RankedList, RankedMessage, SettingsAttribute,
     StationAttribute, WhyText, WorkedBeforeResult,
 };
 
@@ -381,11 +381,14 @@ fn band_change_gives_a_message_no_period_covers_yet_again() {
     assert!(flags(&direct[1]).contains(&F::NotWorkedBeforeContinentBand));
 }
 
-/// Selects, after a period with "CQ ASIA JA1XYZ PM95", a strategy with other highlights whose CQ
-/// words are `next`, the first having `first`. The RankedMessage is given again with its
-/// highlight alone anew and no RankedList; the next evaluation judges by `next`.
+/// Selects, after a period with "CQ ASIA JA1XYZ PM95" and then "CQ DL1ABC JO51", a strategy with
+/// other highlights whose CQ words are `next`, the first having `first`. The RankedMessages are given
+/// again by themselves and in the RankedList, that to Band Activity alone, with their highlights alone
+/// anew; the next evaluation judges by `next`, which also changes the order.
 fn assert_other_cq_words_count_from_the_next_evaluation(first: &[&str], next: &[&str]) {
     const OTHER: &str = "#12345a";
+    const CQ_ASIA: &str = "CQ ASIA JA1XYZ PM95";
+    const CQ_DL: &str = "CQ DL1ABC JO51";
     let words = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
     let mut setup = base();
     setup.keys.cq_directives.included = words(first);
@@ -397,29 +400,57 @@ fn assert_other_cq_words_count_from_the_next_evaluation(first: &[&str], next: &[
     }
     setup.other_strategies = vec![other.clone()];
 
-    let message = || cq_word("ASIA", "JA1XYZ", Some("PM95"));
+    let messages = || {
+        vec![
+            cq_word("ASIA", "JA1XYZ", Some("PM95")),
+            cq("DL1ABC", Some("JO51")),
+        ]
+    };
+    let contents = |list: &RankedList| -> Vec<String> {
+        order(list)
+            .into_iter()
+            .map(|(content, _)| content)
+            .collect()
+    };
+    // A grey message has no rank and stands after the ranked one; else the first decoded is first.
+    let expected_order = |grey: bool| match grey {
+        true => [CQ_DL, CQ_ASIA],
+        false => [CQ_ASIA, CQ_DL],
+    };
     let mut bench = Bench::start(setup);
-    let list = bench.period(vec![message()]);
-    let before = bench.direct().remove(0);
-    assert_eq!(before.grey, first.is_empty());
-    assert_eq!(before.why.is_some(), before.grey);
-    assert_eq!(list.ranked_messages[0].grey, before.grey);
+    let list = bench.period(messages());
+    let before = bench.direct();
+    let grey = first.is_empty();
+    assert_eq!((before[0].grey, before[0].why.is_some()), (grey, grey));
+    assert_eq!(ranked(&list, CQ_ASIA).grey, grey);
+    assert_eq!(contents(&list), expected_order(grey));
 
     bench.station(StationAttribute::SelectedStrategy, |s| {
         s.selected_strategy = other
     });
-    let direct = bench.direct();
-    assert_eq!(direct.len(), 2, "given again: {direct:#?}");
-    let expected = RankedMessage {
-        highlight: Some(OTHER.into()),
-        ..before.clone()
+    let anew = |messages: &[RankedMessage]| -> Vec<RankedMessage> {
+        let mut messages = messages.to_vec();
+        for message in &mut messages {
+            message.highlight = Some(OTHER.into());
+        }
+        messages
     };
-    assert_eq!(direct[1], expected);
-    assert_eq!(bench.lists().len(), 1, "no RankedList");
+    let direct = bench.direct();
+    let again = &direct[before.len()..];
+    assert_eq!(again.len(), 2, "each once: {again:#?}");
+    for expected in anew(&before) {
+        assert!(again.contains(&expected), "{expected:#?} in {again:#?}");
+    }
+    let expected = RankedList {
+        ranked_messages: anew(&list.ranked_messages),
+        ..list
+    };
+    assert_eq!(bench.given_to_band_activity_alone(), [expected]);
 
-    let list = bench.period(vec![message()]);
-    assert_eq!(bench.direct()[2].grey, !before.grey, "the next message");
-    assert_eq!(list.ranked_messages[0].grey, !before.grey);
+    let list = bench.period(messages());
+    assert_eq!(bench.direct()[4].grey, !grey, "the next message");
+    assert_eq!(ranked(&list, CQ_ASIA).grey, !grey);
+    assert_eq!(contents(&list), expected_order(!grey));
 }
 
 // Factor: trigger=otherStrategyWithOtherCQWords

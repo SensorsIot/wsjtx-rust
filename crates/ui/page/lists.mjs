@@ -73,7 +73,8 @@ const isAlike = (one, other, length) =>
   (Math.floor(one / length) - Math.floor(other / length)) % 2 === 0;
 
 /** The periods Band Activity shows, the latest first and the latest of the other parity second
- * ('CL-057-03'); a period only from its RankedList on, in its order ('CL-055-04').
+ * ('CL-057-03'); a period only from its RankedList on, in its order ('CL-055-04'), and none whose
+ * RankedList is marked hidden.
  * @param {import("./link.mjs").Shown} shown
  * @param {"ft8"|"ft4"|undefined} mode
  * @param {{start: number, source: number}|null} hidden the latest period that was erased; it and
@@ -85,7 +86,7 @@ export function periodsOf(shown, mode, hidden) {
   const found = [];
   for (const list of shown.ranked_lists) {
     const start = list.period_decoded.period_start_ms;
-    if (isHidden(start, list.source)) continue;
+    if (list.hidden || isHidden(start, list.source)) continue;
     const messages = new Map();
     for (const own of list.ranked_messages) {
       const message = shown.messages.get(messageKey(list.source, own.message_number));
