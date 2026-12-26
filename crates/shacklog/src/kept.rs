@@ -233,6 +233,12 @@ fn header_values(
             not_sent: not_sent?,
         }),
     };
+    // A mark whose record the file does not hold counts for nothing, also once the record comes back.
+    if !not_signed.is_empty() {
+        let mut ids: HashSet<&str> = HashSet::new();
+        ids.extend(records.iter().map(|r| r.app_wsjtrust_contact_id.as_str()));
+        not_signed.retain(|id| ids.contains(id.as_str()));
+    }
     Some(Kept {
         records,
         selections,
