@@ -477,11 +477,11 @@ package WsjtRustUIRequirements {
              opened later begins with the periods shown ('CL-003-08').
              A change of the station's band or OperatingMode begins an empty Band Activity and
              hides each period that had a RankedMessage or a RankedList before the change. A
-             RankedList that comes after it is one of a hidden period when it names that period
-             and is of its source, or when it is of a later source, holds no RankedMessage and
-             names a period whose RankedList had come before the change, as ranking gives it again
-             after a NewSource ('CL-039-02'). A period of a later source with a RankedMessage is
-             another period, also with the same start. A hidden period stays hidden also on a
+             RankedList is one of the period of its start and its source; the same start of
+             another source is another period. But one without a RankedMessage, whose source has
+             given no RankedMessage of that start, is one of the latest period of that start
+             whose RankedList has come, where there is one, hidden or not: ranking gives it again
+             so after a NewSource ('CL-039-02'). A hidden period stays hidden also on a
              BrowserPage opened after the change, by the mark hidden of its RankedList
              ('CL-003-08'). A change of the dial frequency alone, the band staying,
              leaves the shown periods: they go as the next periods come, and until then their rows
