@@ -671,7 +671,7 @@ fn the_keepings_run_in_their_order_and_each_end_is_reported() {
 /// The wanted list of `pattern` as a version before the form numbers wrote it.
 fn first_form(pattern: &str) -> String {
     let text = kept_form::text_of(&wanted_list(pattern));
-    let number = "\"form_number\":2,";
+    let number = "\"form_number\":3,";
     assert!(text.contains(number), "{text}");
     text.replace(number, "")
 }

@@ -2,18 +2,20 @@
 //! operator link reads it (wsjt_rust_ui::ShackAct::read) and compared with the request the
 //! requirement names.
 
+mod over_new_start;
+
 use crate::prelude::*;
 use crate::tc_039_021_tabs::{result, Change};
 use crate::tc_097_020_editor as editor;
 use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
 use wsjt_rust_settings::{
-    BandLevel, BandPower, DisplaySettingChange, OperatingMode, SaveShack, SettingChange,
-    SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme, UDPTarget,
-    WantedEntry, WhatRuns, WorkingFrequency,
+    BandLevel, BandPower, DisplaySettingChange, LoTWStationLocation, OperatingMode, SaveShack,
+    SettingChange, SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme,
+    UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
-    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason,
-    ImportRefused, ImportResult, LogImport,
+    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CallsignLogCount, ExportCabrillo, ExportLog,
+    ImportRefusalReason, ImportRefused, ImportResult, LogImport, LogWithoutStationLocation,
 };
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
@@ -132,6 +134,31 @@ fn a_change_in_the_shack_section_gives_one_save_shack_of_that_value() {
     page.settle();
     assert!(!page.visible(&drawer()));
     assert_eq!(page.posts().len(), 1);
+}
+
+/// The hint stands once in the drawer, after the callsign's field and before the next setting.
+// Proves: TC-039-021-P
+// Factor: section=shack
+#[test]
+fn at_the_callsign_a_hint_says_that_a_change_restarts_the_server() {
+    let mut page = opened("shack", shack_base());
+    let places = page.eval(&format!(
+        "(() => {{ const hint = 'A change restarts the server'; \
+         const at = __wsjtRust.all({}).filter(e => e.textContent.includes(hint) \
+         && ![...e.children].some(c => c.textContent.includes(hint))); \
+         const after = (a, b) => \
+         Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); \
+         return at.map(e => [e.getClientRects().length > 0, \
+         after(__wsjtRust.one({}), e), after(e, __wsjtRust.one({}))]); }})()",
+        quoted(&format!("{} *", drawer())),
+        quoted(&setting("callsign")),
+        quoted(&setting("grid_locator")),
+    ));
+    assert_eq!(
+        places.text(),
+        "[[true,true,true]]",
+        "one: shown, after the callsign, before the grid locator"
+    );
 }
 
 /// The working frequencies the radio section shows.
@@ -944,10 +971,6 @@ fn the_settings_directory_changed_takes_effect_at_the_next_start() {
         text.contains("Takes effect at the next start of the server"),
         "{text}"
     );
-    assert!(
-        text.contains("Without a station location nothing is uploaded"),
-        "{text}"
-    );
     page.fill(&setting("settings_directory"), "D:/WsjtRustSettings");
     page.key(Key::Enter, 0);
     assert_eq!(
@@ -956,6 +979,332 @@ fn the_settings_directory_changed_takes_effect_at_the_next_start() {
             "D:/WsjtRustSettings".into()
         )))
     );
+}
+
+fn location(callsign: &str, name: &str) -> LoTWStationLocation {
+    LoTWStationLocation {
+        callsign: callsign.into(),
+        name: name.into(),
+    }
+}
+
+/// The station locations of the callsign and of the same with an addition.
+fn two_locations() -> Vec<LoTWStationLocation> {
+    vec![location("HB9BLA", "Home"), location("HB9BLA/P", "Säntis")]
+}
+
+/// The field of a member of the station location at this place, counted from 1.
+fn location_field(at: usize, member: &str) -> String {
+    setting(&format!("lotw_station_locations[{at}].{member}"))
+}
+
+/// A field of the new station location, by its label.
+fn new_location(member: &str) -> String {
+    format!(
+        "{} [aria-label=\"{member} of the new station location\"]",
+        section("files")
+    )
+}
+
+/// The control of the station locations of this kind: add, or delete, one in each row.
+fn location_control(name: &str) -> String {
+    format!(
+        "{} [data-choice=\"lotw_station_locations\"]{}",
+        section("files"),
+        control(name)
+    )
+}
+
+/// The drawer shows these station locations, each with its callsign and its name, and no other.
+#[track_caller]
+fn assert_locations(page: &mut Page, locations: &[LoTWStationLocation]) {
+    let fields = format!(
+        "{} [data-setting^=\"lotw_station_locations[\"]",
+        section("files")
+    );
+    assert_eq!(page.count(&fields), 2 * locations.len());
+    for (at, one) in locations.iter().enumerate() {
+        for (member, given) in [("callsign", &one.callsign), ("name", &one.name)] {
+            let shown = control_value(page, &location_field(at + 1, member));
+            assert_eq!(shown.as_ref(), Some(given), "{member} of {}", at + 1);
+        }
+    }
+}
+
+/// The page gave its act number `nth`, one SaveShack of this whole list and nothing else; the
+/// settings then give the list.
+#[track_caller]
+fn assert_saved_and_given(page: &mut Page, nth: usize, locations: &[LoTWStationLocation]) {
+    page.wait(
+        &format!("__wsjtRust.records.posts.length >= {nth}"),
+        "the page gives the change",
+    );
+    page.settle();
+    let posts = page.posts();
+    assert_eq!(posts.len(), nth, "one act for each change: {posts:?}");
+    assert_eq!(
+        posts[nth - 1].shack_act(),
+        save(SettingChange::LotwStationLocations(locations.to_vec()))
+    );
+    page.shack(vec![ShackValue::LotwStationLocations(locations.to_vec())]);
+    page.settle();
+    assert_locations(page, locations);
+}
+
+/// Clicks the delete control in the row of the station location at this place.
+fn delete_location(page: &mut Page, at: usize) {
+    let marked = page.eval(&format!(
+        "(() => {{ let row = __wsjtRust.one({}); const remove = {}; \
+         while (!row.querySelector(remove)) row = row.parentElement; \
+         const found = row.querySelectorAll(remove); \
+         found[0].setAttribute('data-test-delete', ''); return found.length; }})()",
+        quoted(&location_field(at, "callsign")),
+        quoted(&location_control("delete")),
+    ));
+    assert_eq!(marked.text(), "1", "one control in its row");
+    page.click("[data-test-delete]");
+}
+
+/// A name changed, a third location added, the callsign of the first changed and the second
+/// deleted: each one SaveShack of the whole list, which shows once the settings give it.
+// Proves: TC-039-021-P
+// Factor: section=files, change=stationLocations
+#[test]
+fn a_station_location_changed_added_or_deleted_gives_the_whole_list() {
+    let mut locations = two_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    assert_locations(&mut page, &locations);
+
+    page.fill(&location_field(2, "name"), "Säntis 2502 m");
+    page.key(Key::Enter, 0);
+    locations[1].name = "Säntis 2502 m".into();
+    assert_saved_and_given(&mut page, 1, &locations);
+
+    page.fill(&new_location("Callsign"), "DL/HB9BLA");
+    page.fill(&new_location("Name"), "Black Forest");
+    page.click(&location_control("add"));
+    locations.push(location("DL/HB9BLA", "Black Forest"));
+    assert_saved_and_given(&mut page, 2, &locations);
+    for member in ["Callsign", "Name"] {
+        let left = control_value(&mut page, &new_location(member));
+        assert_eq!(left.as_deref(), Some(""), "{member}, ready for the next");
+    }
+
+    page.fill(&location_field(1, "callsign"), "HB9XYZ");
+    page.key(Key::Enter, 0);
+    locations[0].callsign = "HB9XYZ".into();
+    assert_saved_and_given(&mut page, 3, &locations);
+
+    delete_location(&mut page, 2);
+    locations.remove(1);
+    assert_saved_and_given(&mut page, 4, &locations);
+}
+
+/// The ends of the list: the first one added to none, and the last one deleted.
+// Proves: TC-039-021-E
+// Factor: section=files, change=stationLocations
+#[test]
+fn the_first_station_location_is_added_and_the_last_one_deleted() {
+    let mut page = opened("files", shack_base());
+    assert_locations(&mut page, &[]);
+    page.fill(&new_location("Callsign"), "HB9BLA");
+    page.fill(&new_location("Name"), "Home");
+    page.click(&location_control("add"));
+    assert_saved_and_given(&mut page, 1, &[location("HB9BLA", "Home")]);
+    delete_location(&mut page, 1);
+    assert_saved_and_given(&mut page, 2, &[]);
+}
+
+/// The next save_shack is refused at this value of the settings; gives the message.
+fn refuse_location(page: &mut Page, field: &str, locations: Vec<LoTWStationLocation>) -> String {
+    let refusal = AnswerItem::SettingsRefused(SettingsRefused {
+        request: SettingsRequest::SaveShack(SaveShack {
+            expected_revision: None,
+            changes: vec![SettingChange::LotwStationLocations(locations)],
+        }),
+        reason: SettingsRefusal::InvalidSettings,
+        field: Some(field.into()),
+        what_runs: None,
+    });
+    answer_with(page, "save_shack", &refusal);
+    refusal.message().expect("a refusal has a message").into()
+}
+
+/// The callsign of the second made that of the first: the reason shows at that field alone.
+// Proves: TC-039-021-N
+// Factor: section=files, change=refused
+#[test]
+fn a_station_location_refused_shows_the_reason_at_its_own_field() {
+    let given = ShackValue::LotwStationLocations(two_locations());
+    let mut page = opened("files", shack_with(vec![given]));
+    let twice = vec![location("HB9BLA", "Home"), location("HB9BLA", "Säntis")];
+    let message = refuse_location(&mut page, "lotwStationLocations[2].callsign", twice);
+    page.fill(&location_field(2, "callsign"), "HB9BLA");
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.settle();
+    let own = refusal("lotw_station_locations[2].callsign");
+    assert!(page.visible(&own), "it shows");
+    let text = page.shown_text(&own);
+    assert!(text.contains(&message), "{message} in {text}");
+    for other in ["[1].callsign", "[1].name", "[2].name", ""] {
+        let at = refusal(&format!("lotw_station_locations{other}"));
+        assert_eq!(page.shown_text(&at), "", "{other}");
+    }
+}
+
+/// The one refused has no row of its own: the reason shows at the list, which stays as it is, and
+/// what was typed stays for a correction.
+// Proves: TC-039-021-N
+// Factor: section=files, change=refused
+#[test]
+fn a_new_station_location_refused_shows_the_reason_and_is_not_added() {
+    let given = ShackValue::LotwStationLocations(two_locations());
+    let mut page = opened("files", shack_with(vec![given]));
+    let mut three = two_locations();
+    three.push(location("HB9BLA", "Black Forest"));
+    let message = refuse_location(&mut page, "lotwStationLocations[3].callsign", three);
+    page.fill(&new_location("Callsign"), "HB9BLA");
+    page.fill(&new_location("Name"), "Black Forest");
+    page.click(&location_control("add"));
+    page.one_post();
+    page.settle();
+    let at = refusal("lotw_station_locations");
+    assert!(page.visible(&at), "it shows");
+    let text = page.shown_text(&at);
+    assert!(text.contains(&message), "{message} in {text}");
+    assert_locations(&mut page, &two_locations());
+}
+
+/// The settings give this list, by a change made elsewhere, while a text is being typed.
+fn give_while_typing(page: &mut Page, locations: &[LoTWStationLocation]) {
+    page.shack(vec![ShackValue::LotwStationLocations(locations.to_vec())]);
+    page.settle();
+}
+
+/// The drawer shows these locations, the text being typed among them. The page has given only the
+/// `before` acts from before it was typed. Finished with Enter, it is given in this list, and the
+/// question before leaving goes.
+#[track_caller]
+fn assert_stays_until_finished(page: &mut Page, before: usize, locations: &[LoTWStationLocation]) {
+    assert_locations(page, locations);
+    let posts = page.posts();
+    assert_eq!(posts.len(), before, "not finished, so not given: {posts:?}");
+    assert!(asks_before_leaving(page), "typed and not given");
+    page.key(Key::Enter, 0);
+    assert_saved_and_given(page, before + 1, locations);
+    assert!(!asks_before_leaving(page), "given");
+}
+
+/// A CoderChoice of 'CL-227-01'. The settings give the callsign beside the name, changed just
+/// before, while the name is being typed.
+// Proves: TC-039-021-E
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_name_being_typed_stays_while_its_row_changes_and_is_given_once_finished() {
+    let mut locations = two_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    page.fill(&location_field(1, "callsign"), "HB9XYZ");
+    page.key(Key::Tab, 0);
+    page.one_post();
+    page.fill(&location_field(1, "name"), "Zürich");
+    assert!(asks_before_leaving(&mut page), "typed and not given");
+
+    locations[0].callsign = "HB9XYZ".into();
+    give_while_typing(&mut page, &locations);
+    locations[0].name = "Zürich".into();
+    assert_stays_until_finished(&mut page, 1, &locations);
+}
+
+/// The same CoderChoice for the callsign: another page changes the name beside it, which the
+/// finished change then holds.
+// Proves: TC-039-021-E
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_callsign_being_typed_stays_while_its_row_changes_and_is_given_once_finished() {
+    let mut locations = two_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    page.fill(&location_field(2, "callsign"), "HB9BLA/M");
+
+    locations[1].name = "Jura".into();
+    give_while_typing(&mut page, &locations);
+    locations[1].callsign = "HB9BLA/M".into();
+    assert_stays_until_finished(&mut page, 0, &locations);
+}
+
+/// Three station locations, so that the one in the middle has another before and after it.
+fn three_locations() -> Vec<LoTWStationLocation> {
+    let mut locations = two_locations();
+    locations.push(location("DL/HB9BLA", "Black Forest"));
+    locations
+}
+
+/// Another page deletes the location above the one whose name is being typed: another callsign
+/// comes to its place, and the name still goes to the callsign it was typed for.
+// Proves: TC-039-021-E
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_name_being_typed_goes_to_its_own_callsign_when_a_location_above_is_deleted() {
+    let mut locations = three_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    page.fill(&location_field(2, "name"), "Zürich");
+
+    locations.remove(0);
+    give_while_typing(&mut page, &locations);
+    locations[0].name = "Zürich".into();
+    assert_stays_until_finished(&mut page, 0, &locations);
+}
+
+/// Another page deletes the very location whose name is being typed: the value to change is gone,
+/// and the name goes to no other callsign, neither at the deletion nor with Enter after it.
+// Proves: TC-039-021-N
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_name_being_typed_is_not_given_when_its_own_location_is_deleted() {
+    let mut locations = three_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    page.fill(&location_field(2, "name"), "Zürich");
+
+    locations.remove(1);
+    give_while_typing(&mut page, &locations);
+    page.assert_no_post();
+    assert!(!asks_before_leaving(&mut page), "the typed text is gone");
+    page.key(Key::Enter, 0);
+    page.assert_no_post();
+    assert_locations(&mut page, &locations);
+}
+
+/// It shows whether or not the settings name any station location.
+// Proves: TC-039-021-P
+// Factor: section=files
+#[test]
+fn the_files_section_shows_each_callsign_log_without_a_station_location() {
+    let log = |callsign: &str, not_sent| LogWithoutStationLocation {
+        callsign: callsign.into(),
+        not_sent,
+    };
+    let logs = vec![log("HB9BLA", 1), log("HB9BLA/P", 27)];
+    let given = ShackValue::LogsWithoutStationLocation(logs);
+    let mut page = opened("files", shack_with(vec![given]));
+    let list = format!(
+        "{} {}",
+        section("files"),
+        value("logs_without_station_location")
+    );
+    for (callsign, not_sent) in [("HB9BLA", 1), ("HB9BLA/P", 27)] {
+        let row = format!("{list} li[data-callsign=\"{callsign}\"]");
+        let text = page.shown_text(&row);
+        assert_eq!(numbers_beside(&text, callsign), [not_sent], "{text}");
+    }
+    assert_eq!(page.count(&format!("{list} li")), 2);
+    page.shack(vec![ShackValue::LogsWithoutStationLocation(Vec::new())]);
+    page.settle();
+    assert_eq!(page.count(&format!("{list} li")), 0, "none any more");
 }
 
 /// A log file chosen in the import of the files section.
@@ -989,17 +1338,60 @@ fn import_faults() -> String {
     format!("{} {} li", section("files"), line("import_faults"))
 }
 
-/// An import taken with these counts of records and these entries.
+/// The place of the counts of each callsign log.
+fn import_logs() -> String {
+    format!("{} {}", section("files"), line("import_callsign_logs"))
+}
+
+fn log_count(callsign: &str, added: usize, present: usize) -> CallsignLogCount {
+    CallsignLogCount {
+        callsign: callsign.into(),
+        added,
+        present,
+    }
+}
+
+/// The counts of the callsign logs show, one entry for each in this order: its callsign, the
+/// records added and those present. Without any, nothing stands there.
+#[track_caller]
+fn assert_log_counts(page: &mut Page, counts: &[CallsignLogCount]) {
+    let entries = page.texts(&format!("{} li", import_logs()));
+    assert_eq!(entries.len(), counts.len(), "{entries:?}");
+    assert_eq!(page.visible(&import_logs()), !counts.is_empty());
+    for (entry, count) in entries.iter().zip(counts) {
+        assert_eq!(
+            numbers_beside(entry, &count.callsign),
+            [count.added, count.present],
+            "{entry}"
+        );
+        let words = [entry.find("added"), entry.find("present")];
+        assert!(words[0].is_some() && words[0] < words[1], "{entry}");
+    }
+}
+
+/// An import taken into the log of the shack's callsign alone, with these counts of records and
+/// these entries.
 fn import_taken(counts: [usize; 3], faults: Vec<ADIFault>) -> AnswerItem {
+    let logs = vec![log_count("HB9BLA", counts[0], counts[1])];
+    import_taken_into(logs, counts[2], faults)
+}
+
+/// An import taken with these counts of each callsign log.
+fn import_taken_into(
+    logs: Vec<CallsignLogCount>,
+    confirmed: usize,
+    faults: Vec<ADIFault>,
+) -> AnswerItem {
     let corrected = faults.iter().filter(|f| f.taken_value.is_some()).count();
     AnswerItem::ImportResult(ImportResult {
         log_import: LogImport { file: Vec::new() },
-        added: counts[0],
-        present: counts[1],
-        confirmed: counts[2],
+        added: logs.iter().map(|log| log.added).sum(),
+        present: logs.iter().map(|log| log.present).sum(),
+        confirmed,
         values_corrected: corrected,
         values_left_out: faults.len() - corrected,
         faults,
+        callsign_log_counts: logs,
     })
 }
 
@@ -1007,6 +1399,7 @@ fn import_refused(reason: ImportRefusalReason) -> AnswerItem {
     AnswerItem::ImportRefused(ImportRefused {
         log_import: LogImport { file: Vec::new() },
         reason,
+        callsign_log_counts: Vec::new(),
     })
 }
 
@@ -1027,6 +1420,17 @@ fn numbers(text: &str) -> Vec<usize> {
     text.split(|c: char| !c.is_ascii_digit())
         .filter_map(|n| n.parse().ok())
         .collect()
+}
+
+/// The numbers of a text that names this callsign, without those of the callsign.
+#[track_caller]
+fn numbers_beside(text: &str, callsign: &str) -> Vec<usize> {
+    let (before, after) = text
+        .split_once(callsign)
+        .unwrap_or_else(|| panic!("{callsign} in {text}"));
+    // A longer callsign is another one.
+    assert!(!after.starts_with('/'), "{callsign} in {text}");
+    numbers(&format!("{before} {after}"))
 }
 
 /// The text shows the counts of `import_taken`.
@@ -1063,6 +1467,45 @@ fn an_import_taken_shows_the_records_added_present_and_confirmed() {
     assert_eq!(page.count(&import_faults()), 0, "no entry");
 }
 
+/// The records went into two logs, into one of them only such as were present already: each shows
+/// its own counts, beside those of the whole import.
+// Proves: TC-039-021-P
+// Factor: section=files, logFile=importIntoTwoLogs
+#[test]
+fn an_import_into_two_logs_shows_the_counts_of_each_callsign() {
+    let mut page = opened("files", shack_base());
+    assert_log_counts(&mut page, &[]);
+    let logs = [log_count("HB9BLA", 1201, 302), log_count("HB9BLA/P", 0, 41)];
+    let taken = import_taken_into(logs.to_vec(), 53, Vec::new());
+    answer_with(&mut page, "log_import", &taken);
+    import_a_file(&mut page);
+    assert_counts(&page.shown_text(&import_result()), &[1201, 343, 53, 0]);
+    assert_log_counts(&mut page, &logs);
+}
+
+/// The logs written before the write error keep what the import did in them, and show it below the
+/// message.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_refused_for_a_write_error_shows_the_logs_written_before() {
+    let mut page = opened("files", shack_base());
+    let logs = [
+        log_count("DL/HB9BLA", 17, 0),
+        log_count("HB9BLA", 1201, 302),
+    ];
+    let refused = AnswerItem::ImportRefused(ImportRefused {
+        log_import: LogImport { file: Vec::new() },
+        reason: ImportRefusalReason::WriteError,
+        callsign_log_counts: logs.to_vec(),
+    });
+    answer_with(&mut page, "log_import", &refused);
+    import_a_file(&mut page);
+    let message = refused.message().expect("a refusal has a message");
+    assert_eq!(page.shown_text(&refusal("log_import")), message);
+    assert_log_counts(&mut page, &logs);
+}
+
 // Proves: TC-039-021-P
 // Factor: section=files, logFile=importWithFaults
 #[test]
@@ -1078,6 +1521,7 @@ fn an_import_with_faults_shows_each_value_corrected_or_left_out() {
     import_a_file(&mut page);
 
     assert_counts(&page.shown_text(&import_result()), &[1201, 302, 53, 2, 1]);
+    assert_log_counts(&mut page, &[log_count("HB9BLA", 1201, 302)]);
     let entries = page.texts(&import_faults());
     assert_eq!(entries.len(), 3, "{entries:?}");
     let rows = [
@@ -1194,6 +1638,7 @@ fn an_import_refused_for_a_qso_names_it_and_its_fault() {
     assert!(text.contains(message), "{message} in {text}");
     assert_names_fault(&mut page, &text, 418, "time_on", "missing_required_field");
     assert_eq!(page.count(&import_faults()), 0, "nothing was taken");
+    assert_log_counts(&mut page, &[]);
 }
 
 /// The callsign and the date show where the file gives them; without them nothing stands for them.
@@ -1228,6 +1673,7 @@ fn an_import_refused_without_a_fault_shows_its_message_alone() {
         ImportRefusalReason::AutoOn,
         ImportRefusalReason::NotADIF,
         ImportRefusalReason::CutOff,
+        ImportRefusalReason::NoCallsign,
         ImportRefusalReason::WriteError,
     ] {
         let mut page = opened("files", shack_base());
@@ -1237,6 +1683,7 @@ fn an_import_refused_without_a_fault_shows_its_message_alone() {
         let message = refused.message().expect("a refusal has a message");
         assert_eq!(page.shown_text(&refusal("log_import")), message);
         assert_eq!(page.count(&import_faults()), 0, "{message}");
+        assert_log_counts(&mut page, &[]);
     }
 }
 
@@ -1265,6 +1712,7 @@ fn the_result_of_an_import_stands_until_the_next_import() {
     page.settle();
     assert_eq!(page.shown_text(&import_result()), result, "opened again");
     assert_eq!(page.texts(&import_faults()), entries, "opened again");
+    assert_log_counts(&mut page, &[log_count("HB9BLA", 1201, 302)]);
 
     page.eval("__wsjtRust.lose()");
     page.new_socket();
@@ -1276,6 +1724,7 @@ fn the_result_of_an_import_stands_until_the_next_import() {
     }
     assert_eq!(page.shown_text(&import_result()), result, "a new socket");
     assert_eq!(page.texts(&import_faults()), entries, "a new socket");
+    assert_log_counts(&mut page, &[log_count("HB9BLA", 1201, 302)]);
 
     let next = import_taken([77, 0, 0], Vec::new());
     hold_with(&mut page, "log_import", &next);
@@ -1283,6 +1732,7 @@ fn the_result_of_an_import_stands_until_the_next_import() {
     let during = page.text(&import_result()).unwrap_or_default();
     assert!(!numbers(&during).contains(&1201), "gone: {during}");
     assert_eq!(page.count(&import_faults()), 0, "gone");
+    assert_log_counts(&mut page, &[]);
     release(&mut page);
     page.wait(
         &format!(

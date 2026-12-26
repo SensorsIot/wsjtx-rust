@@ -2,11 +2,13 @@
 its MCP endpoint and the former station. Every file in it is invented.
 
 The stand-in of the program does with its files what the program does: it reads its settings at the
-start, writes audio_last_names.json then, and writes the shack log at a log import.
+start, writes audio_last_names.json then, and writes the shack log at a log import. With `callsign_logs` it
+keeps one log for each callsign: it divides the log without a callsign at its start and keeps that file aside.
 """
 import base64
 import hashlib
 import json
+import os
 import re
 import shutil
 import stat
@@ -47,8 +49,11 @@ class Cut(BaseException):
     """The PC stops: nothing after this point happens."""
 
 
-def qso(call, minute):
-    return f"<CALL:{len(call)}>{call}<QSO_DATE:8>20250102<TIME_ON:6>12{minute:02}00<BAND:3>20m<MODE:3>FT8<EOR>\n"
+def qso(call, minute, own=None):
+    """A QSO's record; it names no own callsign without `own`."""
+    named = f"<STATION_CALLSIGN:{len(own)}>{own}" if own else ""
+    return (f"<CALL:{len(call)}>{call}<QSO_DATE:8>20250102<TIME_ON:6>12{minute:02}00<BAND:3>20m<MODE:3>FT8{named}"
+            "<EOR>\n")
 
 
 def log_of(*calls):
@@ -87,6 +92,7 @@ class Behaviour:
     miscounts: int = 0
     unusable: tuple = ()
     log_read: str = "records_read"
+    callsign_logs: bool = False                         # it keeps one log for each callsign
 
 
 class Program:
@@ -95,6 +101,7 @@ class Program:
     def __init__(self, pc, commit, process):
         self.pc, self.commit, self.process, self.behaviour = pc, commit, process, pc.behaviours[commit]
         settings = self.file("shack_settings.json") or {}
+        self.own = settings.get("callsign")         # the callsign of this run
         kept = {c["contest_id"]: c["keys"] for c in settings.pop("contest_keys", [])}
         shipped = {"ranking_keys": {"order": []}, "auto_keys": {"leave_mode": "contest"}}
         self.values = {
@@ -114,19 +121,54 @@ class Program:
         (pc.settings_folder / "audio_last_names.json").write_text(f'{{"by": "{commit[:4]}"}}', encoding="utf-8")
         (pc.places.data / "Logs").mkdir(exist_ok=True)
         (pc.places.data / "Logs" / "today.log").write_text(commit, encoding="utf-8")
+        if self.behaviour.callsign_logs and self.own:
+            self.divide()
 
     def file(self, name):
         path = self.pc.settings_folder / name
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
-    @property
-    def log(self):
-        return self.pc.settings_folder / "wsjt-rust-shacklog.adi"
+    def log(self, own):
+        """The file that holds the QSOs of the own callsign."""
+        of_callsign = f"-{own.replace('/', '_')}" if self.behaviour.callsign_logs else ""
+        return self.pc.settings_folder / f"wsjt-rust-shacklog{of_callsign}.adi"
 
-    def log_qso(self, call, minute=59):
-        """What the operator logs."""
-        with self.log.open("ab") as out:
-            out.write(qso(call, minute).encode())
+    def divide(self):
+        """Take the records of the log without a callsign into the callsign logs, and keep it aside."""
+        old = self.pc.settings_folder / "wsjt-rust-shacklog.adi"
+        if old.is_file():
+            self.take_in(old.read_bytes())
+            number = 1
+            while old.with_name(f"wsjt-rust-shacklog.aside-{number}.adi").exists():
+                number += 1
+            old.rename(old.with_name(f"wsjt-rust-shacklog.aside-{number}.adi"))
+        if not self.log(self.own).exists():
+            self.log(self.own).write_bytes(b"program log\n<EOH>\n")
+
+    def take_in(self, data):
+        """Add each record to the log of the callsign it names, that of this run where it names none; how many are
+        given and how many are new. A log is replaced by a new file, as the program does it."""
+        given = re.findall(rb"<CALL:.*?<EOR>\n", data, re.S)
+        added = 0
+        for record in given:
+            own = self.own
+            if self.behaviour.callsign_logs:
+                if named := re.search(rb"<STATION_CALLSIGN:\d+>([A-Z0-9/]+)", record):
+                    own = named[1].decode()
+                else:
+                    record = record.replace(b"<EOR>", f"<STATION_CALLSIGN:{len(own)}>{own}<EOR>".encode())
+            log = self.log(own)
+            there = log.read_bytes() if log.is_file() else b"program log\n<EOH>\n"
+            if record not in there:
+                added += 1
+                new = log.with_name(log.name + ".new")
+                new.write_bytes(there + record)
+                os.replace(new, log)
+        return len(given), added
+
+    def log_qso(self, call, minute=59, own=None):
+        """What the operator logs, under the callsign of this run or another one."""
+        self.take_in(qso(call, minute, own).encode())
 
     def answer(self, method, path, body, headers):
         if not self.behaviour.answers:
@@ -167,12 +209,9 @@ class Program:
         self.upload += base64.b64decode(body["bytes"], validate=True)
         if len(self.upload) < body["total_bytes"]:
             return 202, {}
-        there = self.log.read_bytes() if self.log.is_file() else b"program log\n<EOH>\n"
-        given = re.findall(rb"<CALL.*?<EOR>\n", self.upload, re.S)
-        new = [record for record in given if record not in there]
-        self.log.write_bytes(there + b"".join(new))
+        given, added = self.take_in(self.upload)
         self.pc.happened("import")
-        return 201, {"added": len(new) - self.behaviour.miscounts, "present": len(given) - len(new), "faults": []}
+        return 201, {"added": added - self.behaviour.miscounts, "present": given - added, "faults": []}
 
 
 class Former:

@@ -7,6 +7,7 @@ import {
   button,
   countPresses,
   hasTyped,
+  hasTypedText,
   hear,
   keepField,
   keepRows,
@@ -14,6 +15,7 @@ import {
   NOT_KNOWN,
   openOverlay,
   setDisabled,
+  setHeld,
   setHelp,
   setMark,
   setRows,
@@ -44,6 +46,7 @@ const SECTIONS = Object.freeze([
 /** Where a click on an entry of the shack's problems opens Settings ('CL-010-31'). */
 const ENTRY_SECTIONS = Object.freeze({
   lotw_upload_failed: "files",
+  lotw_station_location_missing: "files",
   settings_directory_missing: "files",
   strategy_renamed: "strategies",
   radio_not_ready: "radio",
@@ -55,8 +58,16 @@ const ENTRY_SECTIONS = Object.freeze({
   swr_fault: "radio",
 });
 
+/** Why a control whose value is not known takes no change ('CL-227-01'). */
+const VALUE_NOT_KNOWN = "Its value is not known yet";
+
 /** The line above Settings while the shack has no radio ('CL-010-32'). */
 const CHOOSE_RADIO = "Choose the radio";
+
+/** The overlays of the ShackUI that are held while the server stops, and their controls that stay
+ * usable ('CL-227-01'). */
+const HELD_OVERLAYS = "[data-overlay=settings], [data-overlay=leave_edited], [data-overlay=factory_reset]";
+const NEVER_HELD = "[data-act=emergency_halt_request], [data-control=section], [data-control=close], [data-control=cancel]";
 
 /** The entries of a log import that are laid out together, and about how high one of them is. */
 const FAULTS_IN_A_BLOCK = 500;
@@ -397,13 +408,21 @@ export function buildShackUI(place, act, now) {
     const warnings = value("warnings") ?? [];
     for (const name of ["alc_high", "po_low", "power_not_reached", "swr_high", "swr_fault"]) if (warnings.includes(name)) add(name, ERROR_ENTRIES[name].text);
     if (value("log_file_read") === "no_log_file") add("no_log_file", ERROR_ENTRIES.no_log_file.text);
+    for (const path of value("unreadable_callsign_logs") ?? []) {
+      add("callsign_log_unreadable", filled(ERROR_ENTRIES.callsign_log_unreadable.text, path));
+    }
     for (const qso of value("not_logged_qs_os") ?? []) {
       add("log_write_error", filled(ERROR_ENTRIES.log_write_error.text, qso.station_letter, qso.call, qso.qso_date, qso.time_on));
     }
-    const lotw = value("lotw_upload_failure");
-    if (lotw) {
-      const cause = words("lotw_upload_failure", lotw.cause) + (Number.isFinite(lotw.exit_code) ? ` (exit code ${lotw.exit_code})` : "");
-      add("lotw_upload_failed", filled(ERROR_ENTRIES.lotw_upload_failed.text, lotw.not_sent, cause));
+    for (const failure of value("lotw_upload_failures") ?? []) {
+      const cause = words("lotw_upload_failure", failure.cause) + (Number.isFinite(failure.exit_code) ? ` (exit code ${failure.exit_code})` : "");
+      add("lotw_upload_failed", filled(ERROR_ENTRIES.lotw_upload_failed.text, failure.callsign, failure.not_sent, cause));
+    }
+    // An operator who uploads nothing to LoTW names no station location and is not warned.
+    if ((value("lotw_station_locations") ?? []).length > 0) {
+      for (const log of value("logs_without_station_location") ?? []) {
+        add("lotw_station_location_missing", filled(ERROR_ENTRIES.lotw_station_location_missing.text, log.callsign, log.not_sent));
+      }
     }
     const run = value("run_directory");
     if (run?.missing) add("settings_directory_missing", filled(ERROR_ENTRIES.settings_directory_missing.text, run.path ?? "the data directory"));
@@ -625,17 +644,22 @@ export function buildShackUI(place, act, now) {
   const importFile = el("input", { type: "file", accept: ".adi,.adif,.txt", "data-control": "import_log", "aria-label": "Import a log" });
   setHelp(importFile, "Imports an ADIF log file into the shack log.");
   const importResult = el("p", { class: "value-line", "data-text": "import_result" });
+  const importLogs = el("ul", { class: "entries", "data-text": "import_callsign_logs", "aria-label": "Counts of each callsign's log", hidden: true });
   const importFaults = el("div", { class: "import-faults mono", "data-text": "import_faults", role: "group", "aria-label": "Values corrected or left out", tabindex: "0", hidden: true });
 
   /** Where a fault of the file is, and what it is. */
   const faultText = ({ record_index: record, call, qso_date: date, field, code }) =>
     [`Record ${record}`, call, date, `${field}: ${words("import_fault", code)}`].filter(Boolean).join(" · ");
 
-  let isImporting = false;
-  const showImportControl = () => {
-    if (value("shack_closing") === true) setDisabled(importFile, "The server is stopping");
-    else setDisabled(importFile, isImporting ? "A log is being imported." : null);
+  /** The records added and present of each callsign log a record went to. */
+  const showImportLogs = (counts) => {
+    importLogs.replaceChildren(
+      ...counts.map(({ callsign, added, present }) => el("li", { "data-callsign": callsign, text: `${callsign}: ${added} added · ${present} present` })),
+    );
+    importLogs.hidden = counts.length === 0;
   };
+  let isImporting = false;
+  const showImportControl = () => setDisabled(importFile, isImporting ? "A log is being imported." : null);
 
   importFile.addEventListener("change", async () => {
     const file = importFile.files?.[0];
@@ -647,6 +671,7 @@ export function buildShackUI(place, act, now) {
     isImporting = true;
     showImportControl();
     setText(importResult, "Importing…");
+    showImportLogs([]);
     importFaults.replaceChildren();
     importFaults.hidden = true;
     let answer;
@@ -658,6 +683,7 @@ export function buildShackUI(place, act, now) {
     } catch {
       answer = { taken: false, message: NO_ANSWER };
     }
+    showImportLogs(answer.features?.callsign_log_counts ?? []);
     isImporting = false;
     showImportControl();
     if (!answer.taken) {
@@ -694,6 +720,27 @@ export function buildShackUI(place, act, now) {
   let drawer = null;
   /** How many changes of a value or a member given in Settings wait for their answer. */
   let waiting = 0;
+
+  /** Whether the server stops, also while a socket lost since has no successor. */
+  const isStopping = () => value("shack_closing") === true;
+
+  /** Holds the controls of Settings and of its editor's questions while the server stops, and lets
+   * them go after it. A text typed stays in its field and is not given. */
+  function holdSettings() {
+    const reason = isStopping() ? "The server is stopping" : null;
+    for (const overlay of ui.children) {
+      if (!overlay.matches(HELD_OVERLAYS)) continue;
+      for (const control of overlay.querySelectorAll("button, input, select, textarea")) {
+        if (control.matches(NEVER_HELD)) continue;
+        // Before it is disabled: the browser takes the focus of a disabled field later.
+        if (reason !== null && document.activeElement === control) {
+          if (control.wsjtRustKeep) control.wsjtRustKeep();
+          else control.blur();
+        }
+        setHeld(control, reason);
+      }
+    }
+  }
 
   /** Opens Settings at a section, or asks for its tab where Settings is open. */
   function openSettings(section) {
@@ -759,12 +806,11 @@ export function buildShackUI(place, act, now) {
     function showValues() {
       setText(lineText, value("no_radio") === true ? CHOOSE_RADIO : "");
       shownTab.show();
-      if (value("shack_closing") !== true) return;
-      for (const control of shownTab.element.querySelectorAll("button[data-act], input, select")) setDisabled(control, "The server is stopping");
+      holdSettings();
     }
 
-    /** What stands in a tab. Kept until Settings closes, so that what is typed for a new member and an
-     * edit in the editor stay. */
+    /** What stands in a tab. Kept until Settings closes, so that what is typed for a new member, an
+     * edit in the editor and a text kept over a stop of the server stay. */
     function buildTab(tabName) {
       const fields = [];
       const element = el("section", { "data-section": tabName, role: "tabpanel" });
@@ -811,7 +857,7 @@ export function buildShackUI(place, act, now) {
       const markControl = (control, name, isKnown = value(name) !== undefined, held = null) => {
         setMark(control, "data-stale", isStale(name));
         setMark(control, "data-unknown", !isKnown);
-        setDisabled(control, isKnown ? held : "Its value is not known yet");
+        setDisabled(control, isKnown ? held : VALUE_NOT_KNOWN);
       };
 
       /** A control of one value. */
@@ -882,7 +928,10 @@ export function buildShackUI(place, act, now) {
           const list = value(name);
           unknown.hidden = list !== undefined;
           setMark(rows, "data-stale", isStale(name));
-          keepRows(rows, list ?? [], keyOf, build);
+          // A row with a text kept over a stop of the server waits for its list.
+          const isWaiting = list === undefined && hasTypedText(rows);
+          if (!isWaiting) keepRows(rows, list ?? [], keyOf, build);
+          for (const control of rows.querySelectorAll("button, input")) setDisabled(control, isWaiting ? VALUE_NOT_KNOWN : null);
           for (const control of controls) markControl(control, name);
         });
         return el("div", {}, unknown, rows);
@@ -891,6 +940,7 @@ export function buildShackUI(place, act, now) {
       const contents = {
         shack: () => [
           setting("callsign", "Callsign", "text", { size: "12" }),
+          el("p", { class: "note", text: "A change restarts the server" }),
           setting("grid_locator", "Grid locator", "text", { size: "8" }),
           setting("shack_continent", "Continent", "select", { choices: () => CONTINENTS.map((one) => ({ value: one, text: one.toUpperCase() })) }),
           setting("cq_words", "CQ words", "list", { help: "The shack's own CQ words, separated by spaces: a CQ with one of them is for the station." }),
@@ -1020,12 +1070,10 @@ export function buildShackUI(place, act, now) {
           return {
             label: el("label", {}, `${label} `, input),
             refusal: refusalAt(path),
-            /** `held` is why the field takes no change, else null; a text typed is then not given. */
+            /** `held` is why the field takes no change, else null; a text typed is then not given.
+             * While the server stops it stays: only after the new start does `held` count. */
             show(held) {
-              if (held !== null) {
-                input.wsjtRustTyped = false;
-                input.value = own();
-              }
+              if (held !== null && !isStopping()) input.wsjtRustDrop();
               show();
               markControl(input, list, undefined, held);
             },
@@ -1049,7 +1097,10 @@ export function buildShackUI(place, act, now) {
         };
         fields.push(() => {
           const bandsOf = (name) => (value(name) ?? []).map((one) => one.band);
-          const bands = [...new Set([...bandsOf("tx_powers"), ...bandsOf("tx_levels"), ...bandsOf("tune_levels")])];
+          // After a new start the twin gives its bands later than the settings theirs: a row with a
+          // text kept over it stays.
+          const typed = [...levelRows.children].filter(hasTypedText).map((row) => row.dataset.band);
+          const bands = [...new Set([...bandsOf("tx_powers"), ...bandsOf("tx_levels"), ...bandsOf("tune_levels"), ...typed])];
           levelsUnknown.hidden = LEVEL_LISTS.every((name) => value(name) !== undefined);
           setMark(levelRows, "data-stale", isStale(...LEVEL_LISTS));
           keepRows(levelRows, bands, (band) => band, levelRow);
@@ -1325,10 +1376,102 @@ export function buildShackUI(place, act, now) {
           ]),
         );
         const udpRows = listOf(el("div", { class: "table" }), "udp_targets", "External logs", (_, at) => String(at), targetRow, addTarget);
+
+        const LOCATIONS = "lotw_station_locations";
+        const locations = () => value(LOCATIONS) ?? [];
+        const LOCATION_MEMBERS = [
+          { member: "callsign", label: "Callsign", size: "12", given: (text) => text.trim().toUpperCase() },
+          { member: "name", label: "Station location", size: "24", given: (text) => text.trim() },
+        ];
+        /** The rows shown, in the order of the settings, each { key, at, location }. A row follows its
+         * location through every change of the list, so that a text being typed in it is neither lost
+         * nor given to another callsign. */
+        let locationsShown = [];
+        let locationsBuilt = 0;
+        const newLocation = () => {
+          locationsBuilt += 1;
+          return { key: String(locationsBuilt), at: 0, location: null };
+        };
+        /** Brings the rows to the locations of the settings: a row goes on with the location of its
+         * callsign, and with the one at its place where only the callsign there changed. */
+        const placeLocations = () => {
+          const left = new Set(locationsShown);
+          const found = locations().map((location) => {
+            const row = [...left].find((one) => one.location.callsign === location.callsign);
+            left.delete(row);
+            return row;
+          });
+          const before = locationsShown;
+          locationsShown = locations().map((location, at) => {
+            const isInPlace = before.length === found.length && left.has(before[at]) && before[at].location.name === location.name;
+            const row = found[at] ?? (isInPlace ? before[at] : newLocation());
+            left.delete(row);
+            return Object.assign(row, { at, location });
+          });
+          return locationsShown;
+        };
+        const locationRow = (key) => {
+          const row = locationsShown.find((one) => one.key === key);
+          const path = (member) => `${LOCATIONS}[${row.at + 1}].${member}`;
+          /** Gives the locations with a change of this row; that of a deleted location changes nothing. */
+          const giveRow = (changed, member) => {
+            if (placeLocations().includes(row)) saveSetting(LOCATIONS, changed(locations()), member && path(member));
+          };
+          const fieldsOfRow = LOCATION_MEMBERS.map(({ member, label, size, given }) => {
+            const input = el("input", { type: "text", size, "aria-label": label });
+            const refusal = refusalAt("");
+            const show = keepField(input, () => row.location[member], (text) => {
+              giveRow((all) => all.map((one, at) => (at === row.at ? { ...one, [member]: given(text) } : one)), member);
+            });
+            return { member, label: el("label", {}, `${label} `, input), input, refusal, show };
+          });
+          const remove = button(document, "Delete", "Deletes this station location.", { "data-act": "save_shack", "data-control": "delete", "data-choice": LOCATIONS }, () =>
+            giveRow((all) => all.filter((_, at) => at !== row.at)),
+          );
+          return {
+            element: el("div", { class: "table-row" }, ...fieldsOfRow.map((one) => one.label), remove, ...fieldsOfRow.map((one) => one.refusal)),
+            show() {
+              for (const { member, input, refusal, show } of fieldsOfRow) {
+                setMark(input, "data-setting", path(member));
+                setMark(refusal, "data-refusal", path(member));
+                show();
+              }
+            },
+          };
+        };
+        const newLocationFields = [
+          el("input", { type: "text", size: "12", "aria-label": "Callsign of the new station location" }),
+          el("input", { type: "text", size: "24", "aria-label": "Name of the new station location" }),
+        ];
+        setHelp(newLocationFields[1], "The name of the station location as TQSL lists it.");
+        newMemberFields.push(...newLocationFields);
+        const addLocation = button(document, "Add", "Adds the station location of a callsign.", { "data-act": "save_shack", "data-control": "add", "data-choice": LOCATIONS }, async () => {
+          const added = Object.fromEntries(LOCATION_MEMBERS.map(({ member, given }, at) => [member, given(newLocationFields[at].value)]));
+          const answer = await saveSetting(LOCATIONS, [...locations(), added]);
+          if (!answer.taken) return;
+          for (const field of newLocationFields) field.value = "";
+        });
+        const locationTable = el("div", { class: "table" });
+        const locationsUnknown = el("p", { class: "value-line", text: `Station locations ${NOT_KNOWN}` });
+        const logsWithoutLocation = el("ul", { class: "entries", "data-value": "logs_without_station_location" });
+        fields.push(() => {
+          locationsUnknown.hidden = value(LOCATIONS) !== undefined;
+          keepRows(locationTable, placeLocations(), (row) => row.key, locationRow);
+          for (const control of [...newLocationFields, addLocation]) markControl(control, LOCATIONS);
+          setRows(
+            logsWithoutLocation,
+            (value("logs_without_station_location") ?? []).map((log) => ({
+              key: log.callsign,
+              content: log,
+              build: () => el("li", { "data-callsign": log.callsign, text: `${log.callsign}: no station location · ${log.not_sent} QSOs not uploaded` }),
+            })),
+          );
+        });
         return [
           el("h4", { text: "Log" }),
           el("label", { class: "field" }, "Import a log ", importFile),
           importResult,
+          importLogs,
           importFaults,
           refusalAt("log_import"),
           exportAdif,
@@ -1355,8 +1498,13 @@ export function buildShackUI(place, act, now) {
           el("p", { class: "note", text: "Takes effect at the next start of the server." }),
           el("h4", { text: "Upload to LoTW" }),
           setting("tqsl_path", "TQSL path", "text", { nullable: true, size: "40" }),
-          setting("lotw_station_location", "Station location", "text", { nullable: true }),
-          el("p", { class: "note", text: "Without a station location nothing is uploaded." }),
+          el("h5", { text: "Station locations" }),
+          locationsUnknown,
+          locationTable,
+          el("div", { class: "row" }, el("label", {}, "Callsign ", newLocationFields[0]), el("label", {}, "Station location ", newLocationFields[1]), addLocation),
+          refusalAt(LOCATIONS),
+          el("p", { class: "note", text: "The QSOs of a callsign without a station location are not uploaded." }),
+          logsWithoutLocation,
         ];
       }
 
@@ -1371,8 +1519,12 @@ export function buildShackUI(place, act, now) {
       ask(ui, "settings_tab", { section: null });
     };
     const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [lineText, nav, place]);
-    handle.element.wsjtRustIsEdited = () => editor?.isEdited() === true;
+    // A text kept over a stop of the server may stand in a tab that is not shown.
+    handle.element.wsjtRustIsEdited = () => editor?.isEdited() === true || [...built.values()].some((tab) => hasTypedText(tab.element));
     handle.element.wsjtRustDrop = () => {
+      for (const { element } of built.values()) {
+        for (const input of element.querySelectorAll("input")) input.wsjtRustDrop?.();
+      }
       for (const field of newMemberFields) field.value = "";
       editor?.drop();
     };
@@ -1496,8 +1648,7 @@ export function buildShackUI(place, act, now) {
       };
       const name = el("input", { type: "text", size: "24", "data-setting": "name", "aria-label": "Name" });
       name.value = draft.name;
-      name.disabled = isContest || builtIn;
-      if (name.disabled) setHelp(name, isContest ? "A contest's name is not edited." : "A built-in's name is not edited.");
+      if (isContest || builtIn) setDisabled(name, isContest ? "A contest's name is not edited." : "A built-in's name is not edited.");
       name.addEventListener("input", () => {
         draft.name = name.value.trim();
         mark();
@@ -1597,6 +1748,8 @@ export function buildShackUI(place, act, now) {
         );
       }
       form.append(actions);
+      // An answer can draw it while the server stops.
+      holdSettings();
     }
 
     const element = el("div", { class: "editor-place" }, reason, el("div", { class: "editor" }, list, form));

@@ -13,7 +13,7 @@ use wsjt_rust_ui::{AnswerItem, ShackAct};
 pub const OWN: &str = "My DX";
 
 /// The editor.
-fn editor() -> String {
+pub fn editor() -> String {
     shack_at(&format!(
         "{} [data-section=\"strategies\"]",
         overlay("settings")
@@ -25,16 +25,18 @@ pub fn editor_control(name: &str) -> String {
     format!("{} {}", editor(), control(name))
 }
 
-/// The page with the editor open, the built-ins and the operator's own strategy given.
-pub fn opened() -> Page {
+/// The built-ins and the operator's own strategy.
+pub fn strategies_with_own() -> ShackValue {
     let mut strategies = builtin_operating_strategies();
     let mut own = strategies[0].clone();
     own.name = OWN.into();
     strategies.push(own);
-    let mut page = open_shack(with_shack(
-        shack_base(),
-        ShackValue::OperatingStrategies(strategies),
-    ));
+    ShackValue::OperatingStrategies(strategies)
+}
+
+/// The page with the editor open, the built-ins and the operator's own strategy given.
+pub fn opened() -> Page {
+    let mut page = open_shack(with_shack(shack_base(), strategies_with_own()));
     open_tab(&mut page, "strategies");
     page
 }
@@ -115,7 +117,7 @@ fn a_copy_saved_gives_one_create_entry_and_selects_nothing() {
 
 /// The strategy of an UpdateEntry of operatingStrategies with this key.
 #[track_caller]
-fn updated(act: ShackAct, key: &str) -> OperatingStrategy {
+pub fn updated(act: ShackAct, key: &str) -> OperatingStrategy {
     match act {
         ShackAct::UpdateEntry(entry) => {
             assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);

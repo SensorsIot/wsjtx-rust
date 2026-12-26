@@ -239,6 +239,7 @@ fn a_log_file_is_uploaded_in_parts_by_the_shack_tool() {
                 values_corrected: 0,
                 values_left_out: 1,
                 faults: vec![left_out],
+                callsign_log_counts: Vec::new(),
             },
         ))));
     let reserve = format!(r#"{{"v":1,"id":"{id}","total_bytes":{total}}}"#);

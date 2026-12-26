@@ -53,12 +53,12 @@ Shack:
   for: "The operator works several bands at once from one PC with one identity and one log;
     what all stations share stands once in the shack, so no station can differ from another on
     it."
-  limits: "One runs on a PC: a program started second opens the first one's page and ends, or goes
-    on as the shack once that one has gone. A shack owns its life: its stations start with it, and
-    it ends at the closing, once the radio link is closed and all kept. It and each station keep
-    their state at every change and reopen with it, but nothing that would transmit by itself. It
-    owns the one emergency halt and refuses through each owner a change that would hurt what runs.
-    It has no supervisor; stations meet only in its parts."
+  limits: "One runs on a PC: a second start opens the first one's page and ends, or goes on once
+    that one has gone. A shack owns its life: its stations start with it; it ends at the closing,
+    radio link closed and all kept; a changed callsign ends it so and restarts it. It and each
+    station keep their state at every change and reopen with it, but nothing that would transmit
+    by itself. It owns the one emergency halt and refuses through each owner a change that would
+    hurt what runs. No supervisor; stations meet only in its parts."
   has: [OwnStation, ShackUI, ShackTime, ShackSettings, ShackLog, RadioController]
   not: [OwnStation]
   replaces: [supervisor, program (as the whole), profile (as the shack's files)]
@@ -531,18 +531,35 @@ questionDirectory:
 
 ShackLog:
   group: thing
-  is: "The shack's own log of every QSO of every station."
+  is: "The part of the shack that logs every QSO of every station, each in the CallsignLog of the
+    callsign it was worked under."
   for: "No completed QSO is logged twice, whichever station worked it, and ranking learns from
     one place what is WorkedBefore."
   limits: "It alone creates, changes and deletes its records. It takes each completed QSO once, at
     its completion, unconfirmed by the operator. A QSO whose write fails is not logged, and the
     ShackUI shows it. It passes each QSO logged to the external log at once, with the
     stations' status and decoded messages, uploads it to LoTW at the shack's end, and writes a
-    contest's CabrilloFile when asked. It keeps the contest serial and where each contest's file
-    starts, anew at each selection. A foreign log comes in only by log import."
-  not: [ExternalLog]
+    contest's CabrilloFile when asked. In one run it gives its readers one
+    CallsignLog only. A foreign log comes in only by log import."
+  has: [CallsignLog]
+  not: [ExternalLog, CallsignLog]
   replaces: [logbook (as the shack's own)]
   source: "WSJT-X (its log); ours differs: WSJT-X logs when the operator confirms Log QSO"
+
+CallsignLog:
+  group: thing
+  is: "The log of one callsign of the shack: the QSOs worked under that callsign, kept in a file of
+    its own."
+  for: "A station worked under one callsign counts as worked under that one alone, and LoTW gets
+    each QSO signed for the callsign it was worked under."
+  limits: "The shack log owns one for each callsign; two callsigns are one only when all their
+    characters are the same, so a callsign with an addition has its own. The present one is that
+    of the callsign the shack started with: ranking, the exports and the contest serial read it
+    alone for the whole run. A change of the callsign moves and loses no record. It keeps the
+    contest serial, where each contest's file starts and why its last upload to LoTW failed."
+  has: [ShackLogRecord, contest serial]
+  not: [ShackLog]
+  source: "ours: WSJT-X keeps one log for every callsign"
 
 # --- The parts of a station ---
 
@@ -709,9 +726,21 @@ LoTW:
   is: "ARRL's Logbook of The World, which takes the shack log's QSOs and confirms them."
   for: "A QSO is confirmed by the other station without paper."
   limits: "Only the shack log uploads to it, at the shack's end, each record until an upload with
-    it is taken whole, through TQSL with the operator's station location; without one nothing is
-    uploaded. Its confirmations come back only by a log import."
+    it is taken whole, through TQSL, each CallsignLog by itself with the LoTWStationLocation of
+    its callsign; one without it is not uploaded. Its confirmations come back only by a log
+    import."
   source: "amateur radio usage"
+
+LoTWStationLocation:
+  group: value
+  is: "The name of the station location in TQSL under which the QSOs of one callsign of the shack
+    are uploaded to LoTW."
+  for: "LoTW takes a QSO only signed for the callsign and the place it was worked from."
+  limits: "A setting, at most one for each callsign; the operator makes the station location
+    itself in TQSL. A CallsignLog whose callsign has none stays not yet sent, and the ShackUI
+    shows it."
+  specializes: [setting]
+  source: "ARRL (the station location of TrustedQSL)"
 
 FoxVerifier:
   group: thing
@@ -818,8 +847,8 @@ MCP:
 
 TQSL:
   group: thing
-  is: "ARRL's program on the shack's PC that signs an ADIF file with a station location's callsign
-    certificate and uploads it to LoTW; it carries the upload of the shack log."
+  is: "ARRL's program on the shack's PC that signs an ADIF file for a station location with a
+    callsign's certificate and uploads it to LoTW; it carries the upload of each CallsignLog."
   for: "The shack's QSOs reach LoTW signed as LoTW asks, without the shack holding a certificate
     or speaking LoTW's protocol."
   limits: "The operator installs it and the callsign certificate; the shack only runs it in batch
@@ -932,8 +961,9 @@ ShackLogRecord:
     with its confirmations."
   for: "Ranking, the exports and Log again read one record of each QSO, whatever brought it."
   limits: "The shack log alone adds it and never changes or removes it, but for a confirmation a
-    log import adds and the mark that an upload to LoTW with it was taken. One for each QSO
-    identity. Its fields are named as ADIF names them."
+    log import adds and the mark that an upload to LoTW with it was taken. It stands in the
+    CallsignLog of the callsign it names, one there for each QSO identity. Its fields are named as
+    ADIF names them."
   not: [CompletedQSO]
   source: "ADIF (a QSO record)"
 
@@ -943,11 +973,12 @@ log import:
     file, each once."
   for: "A foreign log, LoTW's confirmations among them, comes into the shack log without a QSO
     twice."
-  limits: "It adds the QSOs not yet present and the confirmations the present ones lack and
-    changes nothing else. It leaves out no QSO: it corrects a faulty value or leaves that value
-    out, and says so; it ignores a field ShackLogRecord does not name; when it cannot read what
-    defines a QSO, it is refused. A refused import changes nothing. No log is merged in another
-    way."
+  limits: "It adds only the QSOs not yet present and the confirmations the present ones lack. Each
+    QSO goes into the CallsignLog of the callsign it names; naming none, into the present one. It
+    leaves out no QSO: it corrects a faulty value or leaves it out, and says so; it ignores a
+    field ShackLogRecord does not name; when it cannot read what defines a QSO, it is refused. A
+    refused import changes nothing, but a write that fails at one of several logs leaves those
+    written before it as they then are. No log is merged otherwise."
   not: [Log again]
   source: "ours: WSJT-X has no import into its log"
 
@@ -961,8 +992,8 @@ confirmation:
 
 contest serial:
   group: value
-  is: "The serial number a station sends in the QSO exchange of a contest; one sequence for the
-    shack."
+  is: "The serial number a station sends in the QSO exchange of a contest; one sequence for each
+    CallsignLog, for all stations of the shack."
   for: "Every QSO of one contest log has its own serial, whichever station worked it."
   limits: "The shack log owns it; the QSO reads it. It counts as used once it is on the air, also
     when its QSO is halted later; a repeat carries the same one."
@@ -1124,10 +1155,11 @@ DXCCEntity:
 
 WorkedBefore:
   group: value
-  is: "Whether the shack log holds a QSO with a station, or with its DXCCEntity, grid or zone."
+  is: "Whether the CallsignLog the shack started with holds a QSO with a station, or with
+    its DXCCEntity, grid or zone."
   for: "Ranking keeps a station already worked from being called again and judges what is new."
   limits: "Read from the shack log only, for every station alike; no part keeps its own list of
-    worked stations, Auto neither."
+    worked stations, Auto neither. A QSO under another callsign of the shack does not count."
   source: "WSJT-X (worked before)"
 
 RankedMessage:
@@ -1843,12 +1875,12 @@ Hound:
 
 closing:
   group: act
-  is: "The operator's stopping of the shack in the ShackUI, which ends the shack once he confirms
-    it."
-  for: "The shack ends itself only when the operator means it, with all that was handed to the
-    shack log carried out and the radio released."
-  limits: "The ShackUI asks him to confirm, on the page where he stops it; the shack takes the
-    confirmed closing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
+  is: "The end of the shack in its order: once the operator has stopped it in the ShackUI and
+    confirmed it, or once its callsign has changed, after which the shack starts again."
+  for: "The shack ends itself only when the operator means it or a new callsign needs a new start,
+    with all that was handed to the shack log carried out and the radio released."
+  limits: "The ShackUI asks him to confirm, on the page where he stops it; a changed callsign
+    asks nothing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; how long the shack waits before it ends, the
     shack's life says. Closing a BrowserPage, its tab, its window or the browser is none and ends
     nothing. The texts shown to the operator call the program the server at its stop, link,

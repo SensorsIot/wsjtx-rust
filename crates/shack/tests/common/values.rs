@@ -233,11 +233,6 @@ pub fn tab_values() -> Vec<(&'static str, Vec<TabValue>)> {
                     V::TqslPath(some("C:/tqsl.exe")),
                     r#""C:/tqsl.exe""#,
                 ),
-                (
-                    "lotw_station_location",
-                    V::LotwStationLocation(some("Home")),
-                    r#""Home""#,
-                ),
             ],
         ),
         (
@@ -298,7 +293,15 @@ pub fn opening_values() -> Vec<(&'static str, ShackValue)> {
             "time_condition",
             V::TimeCondition(ShackTimeCondition::Synchronized),
         ),
-        ("lotw_upload_failure", V::LotwUploadFailure(None)),
+        ("lotw_upload_failures", V::LotwUploadFailures(Vec::new())),
+        (
+            "logs_without_station_location",
+            V::LogsWithoutStationLocation(Vec::new()),
+        ),
+        (
+            "unreadable_callsign_logs",
+            V::UnreadableCallsignLogs(Vec::new()),
+        ),
         ("log_file_read", V::LogFileRead(None)),
         ("not_logged_qs_os", V::NotLoggedQsos(Vec::new())),
         ("selected_contest", V::SelectedContest(Box::new(None))),
@@ -307,6 +310,10 @@ pub fn opening_values() -> Vec<(&'static str, ShackValue)> {
         ("wanted_list", V::WantedList(Vec::new())),
         ("radio", V::Radio(None)),
         ("slice_count", V::SliceCount(1)),
+        (
+            "lotw_station_locations",
+            V::LotwStationLocations(Vec::new()),
+        ),
         ("station_ui_places", V::StationUIPlaces(Vec::new())),
         ("station_ui_shown", V::StationUIShown(None)),
         ("run_directory", V::RunDirectory(directory)),

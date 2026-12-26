@@ -439,6 +439,21 @@ fn the_end_ends_every_connection_at_once() {
     wait_let_go("a thread of the link is left", &setup.time);
 }
 
+/// The next run of the shack listens where the one before it did, its pages still open.
+#[test]
+fn a_link_that_ended_leaves_its_address_to_the_next_one() {
+    let setup = listen(plain()).unwrap();
+    let (_, address) = taken_address(&setup);
+    let _idle = setup.connect();
+    let _socket = setup.open_socket();
+    setup.link.end();
+    let next = listen(Listening {
+        web_bind: address.clone(),
+        ..plain()
+    });
+    assert_eq!(taken_address(&next.unwrap()).1, address);
+}
+
 /// The text of a DER value in PEM (RFC 7468).
 fn pem(label: &str, der: &[u8]) -> String {
     let text = base64::encode(der);

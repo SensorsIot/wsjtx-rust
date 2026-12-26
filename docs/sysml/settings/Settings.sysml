@@ -485,10 +485,10 @@ package WsjtRustSettings {
                    uploads to LoTW ('CL-010-33'); absent at first. Else not empty; none is
                    given by an empty path. */
         }
-        attribute lotwStationLocation : String[0..1] {
-            doc /* The name of the station location in TQSL whose callsign certificate signs the
-                   upload to LoTW; absent at first, and then the shack log uploads nothing
-                   ('CL-010-33'). Else not empty; none is given by an empty name. */
+        attribute lotwStationLocations : LoTWStationLocation[0..*] ordered {
+            doc /* The LoTWStationLocation of each callsign of the shack, by which the shack log
+                   uploads that callsign's log to LoTW ('CL-010-33'), each callsign once; empty at
+                   first. */
         }
         attribute webBind : String default "127.0.0.1:8080" {
             doc /* The address and port the shack's operator link listens on ('CL-003-07'): an IPv4
@@ -574,7 +574,7 @@ package WsjtRustSettings {
         bind settingsPort.flexRegisterPort = flexRegisterPort;
         bind settingsPort.udpTargets = udpTargets;
         bind settingsPort.tqslPath = tqslPath;
-        bind settingsPort.lotwStationLocation = lotwStationLocation;
+        bind settingsPort.lotwStationLocations = lotwStationLocations;
         bind settingsPort.webBind = webBind;
         bind settingsPort.webOrigin = webOrigin;
     }
@@ -684,7 +684,7 @@ package WsjtRustSettings {
         out attribute flexRegisterPort : Integer[0..1];
         out attribute udpTargets : UDPTarget[0..*] ordered;
         out attribute tqslPath : String[0..1];
-        out attribute lotwStationLocation : String[0..1];
+        out attribute lotwStationLocations : LoTWStationLocation[0..*] ordered;
         out attribute webBind : String;
         out attribute webOrigin : String[0..1];
         in item listAudioEndpoints : ListAudioEndpoints {
@@ -868,8 +868,8 @@ package WsjtRustSettings {
         attribute udpTargets : UDPTarget[0..*] ordered;
     }
     attribute def TQSLPathChange :> SettingChange { attribute tqslPath : String[0..1]; }
-    attribute def LoTWStationLocationChange :> SettingChange {
-        attribute lotwStationLocation : String[0..1];
+    attribute def LoTWStationLocationsChange :> SettingChange {
+        attribute lotwStationLocations : LoTWStationLocation[0..*] ordered;
     }
 
     enum def SettingsCollection {
@@ -1115,10 +1115,14 @@ package WsjtRustSettings {
                after a small letter or a digit, and before the last capital of a run of capitals
                that a small letter follows (retain_qso_comment, treat73_as_cq,
                one_plus_per3000_km, ft8_ft4).
-               These are the rules of the present form, and the present form number is 2. Form 1 is
-               the present form without the form number. A file of an earlier form is read as
-               'CL-005-21' says.
-               A member these rules do not name is passed over, in every object of every JSON file
+               These are the rules of the present form, and the present form number is 3. Form 2 is
+               the present form with the member lotw_station_location, one text or none, in place of
+               lotw_station_locations in the file of shackSettings. Form 1 is form 2 without the
+               form number. A file of an earlier form is read as 'CL-005-21' says; its
+               lotw_station_location that is not empty is the name of the LoTWStationLocation of
+               the callsign the file keeps, and is passed over while that callsign is empty.
+               A member the rules of a file's form do not name, as lotw_station_location in the
+               present form, is passed over, in every object of every JSON file
                of the settings, and is gone from the file once that file is next written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
                these rules give it, has one name twice in an object, or has a value of another
@@ -1171,6 +1175,17 @@ package WsjtRustSettings {
         doc /* A saved operating strategy read under another name than it was kept under. */
         attribute savedName : String;
         attribute readName : String;
+    }
+
+    attribute def LoTWStationLocation {
+        doc /* The station location in TQSL under which the QSOs of one callsign of the shack are
+               uploaded to LoTW. */
+        attribute callsign : String {
+            doc /* 1 to 32 characters of A to Z, 0 to 9 and "/". */
+        }
+        attribute name : String {
+            doc /* The station location's name, as TQSL has it; not empty. */
+        }
     }
 
     attribute def UDPTarget {

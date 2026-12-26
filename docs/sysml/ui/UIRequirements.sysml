@@ -860,6 +860,11 @@ package WsjtRustUIRequirements {
             doc /* logFilePort::logFileRead noLogFile; warn; 'No log file · the shack log started
                  empty'; it stands for the rest of the run. */
         }
+        enum callsignLogUnreadable {
+            doc /* logFilePort::unreadableCallsignLogs not empty; error; one entry for each, in
+                 their order: 'Log file read error · <path> · its QSOs are not uploaded'; each
+                 stands for the rest of the run. */
+        }
         enum logWriteError {
             doc /* logFilePort::notLoggedQSOs not empty; error; one entry for each, the oldest
                  first: 'Log file error · not logged: <stationLetter> <call> <qsoDate> <timeOn>';
@@ -874,10 +879,17 @@ package WsjtRustUIRequirements {
                  'External log not reached · <address> · <condition in words>'. */
         }
         enum lotwUploadFailed {
-            doc /* logFilePort::lotwUploadFailure present, whose cause tqslSkippedQSOs reads
-                 'TQSL skipped some or all of them'; warn; 'Not uploaded to LoTW · <notSent>
-                 QSOs · <cause in words, with the exit code> · they go when the server next
-                 stops'; an exit code shows only where lotwUploadFailure has one. */
+            doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
+                 order: 'Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with
+                 the exit code> · they go when the server next stops'; the cause tqslSkippedQSOs
+                 reads 'TQSL skipped some or all of them', and an exit code shows only where the
+                 failure has one. */
+        }
+        enum lotwStationLocationMissing {
+            doc /* logFilePort::logsWithoutStationLocation not empty while
+                 settingsPort::lotwStationLocations is not empty; warn; one entry for each, in
+                 their order: 'No LoTW station location for <callsign> · <notSent> QSOs not
+                 uploaded'. */
         }
         enum settingsDirectoryMissing {
             doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
@@ -1144,6 +1156,26 @@ package WsjtRustUIRequirements {
              given at the opening shows as everywhere else ('CL-003-04').
              Until the list of radios ('CL-003-08') has come, the choice of the radio shows the
              radio named and takes no change; where the list could not be read, the field says so.
+             An open drawer stays open, at the tab shown, while the shack closes
+             (shackLifePort::shackClosing), over a new socket and over a new start of the shack
+             ('CL-003-04', 'CL-005-09'), except where the BrowserPage loads itself again for a new
+             build ('CL-051-02').
+             From shackClosing true until the ShackUI is given it as false, also while the socket
+             is lost in between, every control of the drawer is disabled and gives nothing, and
+             its help says why (CL-010-31), except the Emergency halt, the tabs and the close
+             control, which stay usable; a tab opened meanwhile shows its values as said above.
+             Once shackClosing is given as false, every control can be used again, except one that
+             another rule disables (the audio drive while levelMode is automatic, the import while
+             one runs).
+             Every typed change of the drawer not yet given, in the tab shown or in another one,
+             stays in its field through all of this, whether or not the field has the focus:
+             neither the closing nor a loss of the focus or another tab opened meanwhile nor the
+             new start gives it. After the new start the operator finishes the change, also without
+             typing anything more, and only then is it given. There are two exceptions. One is a
+             typed level of the audio drive when levelMode comes as automatic after the new start:
+             the field is disabled and shows the level in use, and the typed text goes and does not
+             count as a typed change not given. The other is the question for new settings, which
+             drops every typed change (CL-010-40).
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1207,6 +1239,27 @@ package WsjtRustUIRequirements {
                 + "of a log is disabled and says why, so that a second import cannot take the "
                 + "place of the first one's result";
         }
+        @CoderChoice {
+            what = "the callsign or the name of a station location that is being typed stays in "
+                + "its field when the settings change that row meanwhile, and is given only once "
+                + "the operator has finished it; when that station location is itself deleted "
+                + "meanwhile, its row goes and the typed text with it: nothing is given, and the "
+                + "text brings no question whether to leave the page";
+        }
+        @CoderChoice {
+            what = "a question of the operating strategies' editor ('CL-097-12') that is open when "
+                + "shackClosing turns true stays open: its answer that gives a request or drops "
+                + "the unsaved changes is disabled and its help says why, as for the drawer's "
+                + "controls, and its Cancel stays usable; once shackClosing is given as false, "
+                + "every answer can be used again";
+        }
+        @CoderChoice {
+            what = "after the new start the operator finishes a typed change kept over it by Enter "
+                + "in its field, or by leaving the field after he has been in it again; the "
+                + "browser's window losing the focus finishes nothing; a text with a button of its "
+                + "own (Add beside it, Save in the operating strategies' editor) is given by that "
+                + "button, as at any other time";
+        }
         @LeftOpen {
             what = "the name of each tab, as long as it says what the tab holds";
         }
@@ -1222,10 +1275,11 @@ package WsjtRustUIRequirements {
              (CL-227-01); each what it shows, and the values given with its tab, which no UI
              shows elsewhere ('CL-003-08'). */
         enum shack {
-            doc /* The shack's callsign, grid locator, continent and CQ words; the operator's
-                 callsign and the QSO comment each CompletedQSO takes from the settings, the
-                 comment with its Retain, and the Retain of the Tx power and of the propagation
-                 mode, with the labels of WSJT-X's Log QSO window.
+            doc /* The shack's callsign, with 'A change restarts the server', grid locator,
+                 continent and CQ words; the operator's callsign and the QSO comment each
+                 CompletedQSO takes from the settings, the comment with its Retain, and the Retain
+                 of the Tx power and of the propagation mode, with the labels of WSJT-X's Log QSO
+                 window.
                  Given with it: callsign, gridLocator, shackContinent, cqWords, operatorCallsign,
                  qsoComment, retainQSOComment, retainTxPower, retainPropagationMode. */
         }
@@ -1257,14 +1311,18 @@ package WsjtRustUIRequirements {
         }
         enum files {
             doc /* The import of a log, with its result (ImportResult): the records added, present
-                 and confirmed, the values corrected and left out, and for each entry of faults its
+                 and confirmed, for each callsign log a record went to its callsign with the
+                 records added and present (callsignLogCounts), the values corrected and left out,
+                 and for each entry of faults its
                  record number, callsign, date, field and fault in words, and 'corrected to' with
                  takenValue, or 'left out' without one; the result, the answer to an act and no
                  value or event ('CL-003-04'), stands until the next import or until the page is
                  loaded anew, also over a new socket and a new start of the program. An import
                  refused shows, as CL-010-16 says of a refusal, its message alone (ImportRefused),
                  for qsoUnreadable with the record number, the callsign and the date where given,
-                 the field and the fault in words.
+                 the field and the fault in words; but one refused with writeError also shows each
+                 callsign log written before the error, with the same counts as in a result
+                 (callsignLogCounts).
                  Export ADIF, of every record (ExportLog); Export Cabrillo, of the contest the
                  operator chooses among those of the file in use (contestNames, 'CL-003-08'), with
                  its header, or why it was refused (CabrilloRefused); either export gives the file
@@ -1273,10 +1331,12 @@ package WsjtRustUIRequirements {
                  and its multicastInterface; the operator link's webBind and webOrigin, shown and
                  not changed, since no SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the server';
-                 the upload to LoTW: the TQSL path and the station location, with 'Without a
-                 station location nothing is uploaded'.
+                 the upload to LoTW: the TQSL path; the LoTWStationLocations, each with its callsign
+                 and its name, to add, change and delete; and for each callsign log without one
+                 that has records not yet sent, its callsign and their number
+                 (logsWithoutStationLocation).
                  Given with it: cabrilloHeader, countryFileStatus, udpTargets, webBind, webOrigin,
-                 settingsDirectory, tqslPath, lotwStationLocation. */
+                 settingsDirectory, tqslPath. */
         }
         enum pskReporter {
             doc /* Listen to PSK Reporter spots, Use PSK Reporter and Enable PSK Reporter
@@ -1315,7 +1375,21 @@ package WsjtRustUIRequirements {
             enum deleteMember { doc /* its run: section wantedAndContests */ }
             enum refused; enum refusedWhileUsed;
             enum settingsDirectory { doc /* its run: section files */ }
+            enum stationLocations {
+                doc /* A LoTWStationLocation is added, one is changed and one is deleted, each by
+                       one SaveShack with the whole list; its run: section files */
+            }
             enum typedNotGiven;
+            enum typedOverNewStart {
+                doc /* In this order: the callsign is given, and the operator begins to type his
+                       grid locator; shackClosing turns true: the typed text stands in its field,
+                       that field and another one are disabled, and nothing is given; the socket is
+                       lost, and a new one opens after the new start with shackClosing false: the
+                       drawer is still open at the same tab, and the typed text still stands in its
+                       field; finished without more typing, it gives exactly one SaveShack, of the
+                       grid locator; another field can be changed, and its change is given; its run:
+                       section shack. */
+            }
             enum notAFrequency { doc /* its run: section radio */ }
             enum notANumber {
                 doc /* A text that is no number, and an empty one where the value cannot be absent:
@@ -1369,6 +1443,7 @@ package WsjtRustUIRequirements {
         enum def LogFileUse {
             enum 'none';
             enum importTaken { doc /* its run: section files */ }
+            enum importIntoTwoLogs { doc /* its run: section files */ }
             enum importWithFaults {
                 doc /* An import taken with values corrected and left out; its run: section files.
                        */
@@ -1384,7 +1459,8 @@ package WsjtRustUIRequirements {
             ref :> shackUI.transmitterStatusPort.setTxLevel;
             ref :> shackUI.transmitterStatusPort.setTxPower;
             ref :> shackUI.transmitterStatusPort.txLevels;
-            ref :> shackUI.transmitterStatusPort.txPowers; }
+            ref :> shackUI.transmitterStatusPort.txPowers;
+            ref :> shackUI.shackLifePort.shackClosing; }
         in course : TabCourse default TabCourse::opened { ref :> shackUI.settingsPort; }
         in levelMode : LevelModeShown default LevelModeShown::automatic {
             ref :> shackUI.transmitterStatusPort.levelMode; }
@@ -1529,14 +1605,14 @@ package WsjtRustUIRequirements {
              and the output power.
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
-             swrHigh, swrFault, noLogFile, logWriteError, lotwUploadFailed,
-             settingsDirectoryMissing, savedNotUsable, strategyRenamed and the operator link's
-             entries, whether or not a station is active.
-             A click on lotwUploadFailed or settingsDirectoryMissing opens Settings at files, one
-             on strategyRenamed at strategies, one on radioNotReady, otherRadioFound, alcHigh,
-             poLow, powerNotReached, swrHigh or swrFault at radio; the operator link's entries
-             take the clicks of
-             CL-037-02; a click on noLogFile, logWriteError or savedNotUsable does nothing. */
+             swrHigh, swrFault, noLogFile, callsignLogUnreadable, logWriteError, lotwUploadFailed,
+             lotwStationLocationMissing, settingsDirectoryMissing, savedNotUsable, strategyRenamed
+             and the operator link's entries, whether or not a station is active.
+             A click on lotwUploadFailed, lotwStationLocationMissing or settingsDirectoryMissing
+             opens Settings at files, one on strategyRenamed at strategies, one on radioNotReady,
+             otherRadioFound, alcHigh, poLow, powerNotReached, swrHigh or swrFault at radio; the
+             operator link's entries take the clicks of CL-037-02; a click on noLogFile,
+             callsignLogUnreadable, logWriteError or savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
@@ -1562,10 +1638,15 @@ package WsjtRustUIRequirements {
             enum alcHigh; enum poLow; enum powerNotReached;
             enum swrHigh { doc /* its run: swr high */ }
             enum swrFault { doc /* its run: swr fault */ }
-            enum noLogFile; enum logWriteError; enum lotwUploadFailed;
+            enum noLogFile;
+            enum callsignLogUnreadable {
+                doc /* The file of another callsign than the shack's could not be used. */
+            }
+            enum logWriteError; enum lotwUploadFailed;
             enum lotwQSOsSkipped {
                 doc /* The entry lotwUploadFailed with the cause tqslSkippedQSOs. */
             }
+            enum lotwStationLocationMissing;
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
@@ -1599,8 +1680,11 @@ package WsjtRustUIRequirements {
             ref :> shackUI.transmitterStatusPort.warnings;
             ref :> shackUI.timeConditionPort.timeCondition;
             ref :> shackUI.radioControllerPort.radioDiffers;
-            ref :> shackUI.logFilePort.lotwUploadFailure;
+            ref :> shackUI.logFilePort.lotwUploadFailures;
+            ref :> shackUI.logFilePort.logsWithoutStationLocation;
+            ref :> shackUI.settingsPort.lotwStationLocations;
             ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs;
+            ref :> shackUI.logFilePort.unreadableCallsignLogs;
             ref :> shackUI.settingsPort.runDirectory; ref :> shackUI.settingsPort.unusableSaved;
             ref :> shackUI.settingsPort.renamedStrategies; }
         in barLine : BarLine default BarLine::'none' {
