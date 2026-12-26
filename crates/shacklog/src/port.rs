@@ -103,6 +103,32 @@ pub struct LogWithoutStationLocation {
     pub not_sent: usize,
 }
 
+/// WsjtRustShackLog::LoTWNotSigned.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LoTWNotSigned {
+    /// callsign.
+    pub callsign: String,
+    /// count: the number of its records not yet sent that TQSL could not sign, one at least.
+    pub count: usize,
+}
+
+/// WsjtRustShackLog::LoTWNotSignedQSO.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LoTWNotSignedQSO {
+    /// callsign: that of the callsign log.
+    pub callsign: String,
+    /// call.
+    pub call: String,
+    /// qsoDate: its 'qso_date'.
+    pub qso_date: String,
+    /// timeOn: its 'time_on'.
+    pub time_on: String,
+    /// band: its effective band; absent where that is unknown.
+    pub band: Option<String>,
+    /// mode: its ADIF mode.
+    pub mode: String,
+}
+
 /// WsjtRustShackLog::LoTWUploadCause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LoTWUploadCause {
@@ -110,13 +136,13 @@ pub enum LoTWUploadCause {
     FileNotWritten,
     /// tqslNotFound.
     TqslNotFound,
-    /// tqslSkippedQSOs.
-    TqslSkippedQSOs,
     /// tqslFailed.
     TqslFailed {
         /// LoTWUploadFailure::exitCode: TQSL's exit code.
         exit_code: i32,
     },
+    /// signedFileUnreadable.
+    SignedFileUnreadable,
     /// timeLimit.
     TimeLimit,
 }
@@ -290,4 +316,8 @@ pub enum ShackLogValue {
     LotwUploadFailures,
     /// ShackLog::logsWithoutStationLocation, on logFilePort.
     LogsWithoutStationLocation,
+    /// ShackLog::lotwNotSigned, on logFilePort.
+    LotwNotSigned,
+    /// ShackLog::lotwNotSignedQSOs, on logFilePort.
+    LotwNotSignedQSOs,
 }

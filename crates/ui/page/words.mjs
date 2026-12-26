@@ -90,6 +90,10 @@ export const ERROR_ENTRIES = Object.freeze({
       "Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with the exit code> · " +
       "they go when the server next stops",
   },
+  lotw_qs_os_not_signed: {
+    severity: "warn",
+    text: "TQSL cannot sign <count> QSOs of <callsign> for LoTW · they are tried again when the server next stops",
+  },
   lotw_station_location_missing: {
     severity: "warn",
     text: "No LoTW station location for <callsign> · <notSent> QSOs not uploaded",
@@ -212,7 +216,7 @@ const WORDS = {
   lotw_upload_failure: {
     file_not_written: "the file for TQSL could not be written",
     tqsl_not_found: "TQSL was not found",
-    tqsl_skipped_qs_os: "TQSL skipped some or all of them",
+    signed_file_unreadable: "the file TQSL signed could not be read",
     tqsl_failed: "TQSL failed",
     time_limit: "TQSL did not end in time",
   },

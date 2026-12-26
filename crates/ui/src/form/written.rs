@@ -35,9 +35,9 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, CallsignLogCount,
-    ImportRefusalReason, ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure,
-    LogAgainAnswer, LogFileRead, LogQSO, LogWithoutStationLocation, QSOKept, UDPCondition,
-    UDPTargetCondition,
+    ImportRefusalReason, ImportRefused, ImportResult, LoTWNotSigned, LoTWNotSignedQSO,
+    LoTWUploadCause, LoTWUploadFailure, LogAgainAnswer, LogFileRead, LogQSO,
+    LogWithoutStationLocation, QSOKept, UDPCondition, UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{TransmissionRefusal, TransmitterRefusal};
@@ -286,7 +286,7 @@ impl OnLink for LoTWUploadFailure {
         let (cause, exit_code) = match self.cause {
             LoTWUploadCause::FileNotWritten => ("file_not_written", None),
             LoTWUploadCause::TqslNotFound => ("tqsl_not_found", None),
-            LoTWUploadCause::TqslSkippedQSOs => ("tqsl_skipped_qs_os", None),
+            LoTWUploadCause::SignedFileUnreadable => ("signed_file_unreadable", None),
             LoTWUploadCause::TqslFailed { exit_code } => ("tqsl_failed", Some(exit_code)),
             LoTWUploadCause::TimeLimit => ("time_limit", None),
         };
@@ -299,6 +299,15 @@ impl OnLink for LoTWUploadFailure {
     }
 }
 item!(LogWithoutStationLocation { callsign, not_sent });
+item!(LoTWNotSigned { callsign, count });
+item!(LoTWNotSignedQSO {
+    callsign,
+    call,
+    qso_date,
+    time_on,
+    band,
+    mode
+});
 choice!(LogFileRead {
     RecordsRead,
     NoLogFile,

@@ -10,6 +10,12 @@ pub mod log_limits {
     pub const CONSOLIDATION_SECONDS: i64 = 120;
     /// lotwUploadMaxSeconds, of the time that has passed.
     pub const LOTW_UPLOAD_MAX_SECONDS: i64 = 45;
+    /// lotwFirstPartQSOsMax.
+    pub const LOTW_FIRST_PART_QSOS_MAX: usize = 100;
+    /// lotwPartQSOsMax.
+    pub const LOTW_PART_QSOS_MAX: usize = 1000;
+    /// lotwNotSignedShownMax.
+    pub const LOTW_NOT_SIGNED_SHOWN_MAX: usize = 100;
 }
 
 /// WsjtRustShackLog::LogFile.
