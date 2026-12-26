@@ -1,8 +1,8 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
 //! Simulator, in the PC's own time. `OnSimulators` starts the program on the serial port or the
-//! address the simulator's tool gives (`simulator_port_given`) with the radio named and station A on 20 m, gives the shack
-//! another callsign where the test asks for it, and closes the program with the port free and the
-//! simulator receiving; a loss of the band's sound on its way fails the test.
+//! address the simulator's tool gives (`simulator_port_given`) with the radio named and station A on
+//! 20 m, gives the shack another callsign where the test asks for it, and closes the program with
+//! the port free and the simulator receiving; a loss of the band's sound on its way fails the test.
 //! `qso_on_the_simulators` puts one whole QSO between the start and the close, from StartCQ until
 //! it is kept. The output shows what station A receives and sends.
 
@@ -46,7 +46,8 @@ use crate::common::uis::ranked_list;
 use crate::common::{TestFolder, T0};
 
 /// What the run needs, all of it on this PC, under the reservation `simulator`. It stands in the
-/// messages for the band's address or sound that is missing and for the looks before the program starts.
+/// messages for the band's address or sound that is missing and for the looks before the program
+/// starts.
 fn prepare(mode: OperatingMode) -> String {
     let band_mode = match mode {
         OperatingMode::Ft8 => "FT8",
@@ -55,9 +56,10 @@ fn prepare(mode: OperatingMode) -> String {
     format!(
         "inconclusive: prepare, under the reservation simulator, the IC-7300 simulator at 115200 \
          baud and CI-V address 94, and the serial port or the address that reaches it in \
-         {SIMULATOR_PORT_VARIABLE}, as project-settings/tools/ic7300_simulator.py gives it; the FT-8 Band Simulator in \
-         {band_mode} with the callsign K1ABC and one station that answers a CQ, and the address of \
-         its sound in {ADDRESS_VARIABLE}, as project-settings/tools/band_simulator.py gives it"
+         {SIMULATOR_PORT_VARIABLE}, as project-settings/tools/ic7300_simulator.py gives it; the \
+         FT-8 Band Simulator in {band_mode} with the callsign K1ABC and one station that answers a \
+         CQ, and the address of its sound in {ADDRESS_VARIABLE}, as \
+         project-settings/tools/band_simulator.py gives it"
     )
 }
 
@@ -883,26 +885,33 @@ mod own_end_at_an_address {
     }
 
     /// As on the CI-V bus: the question comes back first, then the answer, here in two pieces with
-    /// more than BYTE_MAX between them.
+    /// more than BYTE_MAX between them. The listener answers every question until the test's own end
+    /// closes: on a busy PC an answer can come after its try has ended.
     #[test]
     fn a_question_gets_the_answer_that_comes_over_the_connection() {
         let (mut simulator, mut own) = connected();
         let answers = thread::spawn(move || {
-            let mut asked = [0; 7];
-            simulator.read_exact(&mut asked).expect("the question");
-            simulator.write_all(&asked).expect("its echo");
             let answer = [0xFE, 0xFE, 0xE0, 0x94, 0x1C, 0x00, 0x01, 0xFD];
-            simulator.write_all(&answer[..5]).expect("a piece");
-            thread::sleep(2 * BYTE_MAX);
-            simulator.write_all(&answer[5..]).expect("the rest");
-            (simulator, asked)
+            let mut questions = Vec::new();
+            let mut asked = [0; 7];
+            while simulator.read_exact(&mut asked).is_ok() {
+                questions.push(asked);
+                // A write fails only once the test has its answer and has closed its end.
+                let _ = simulator.write_all(&asked);
+                let _ = simulator.write_all(&answer[..5]);
+                thread::sleep(2 * BYTE_MAX);
+                let _ = simulator.write_all(&answer[5..]);
+            }
+            questions
         });
         assert_eq!(answer_within(&mut own, &TRANSMITS, 10), Some(vec![1]));
-        let (_simulator, asked) = answers.join().expect("the listener");
-        assert_eq!(asked, [0xFE, 0xFE, 0x94, 0xE0, 0x1C, 0x00, 0xFD]);
+        drop(own);
+        let questions = answers.join().expect("the listener");
+        assert_eq!(questions[0], [0xFE, 0xFE, 0x94, 0xE0, 0x1C, 0x00, 0xFD]);
     }
 
-    /// No byte yet and the end of the connection are two things: a wait goes on after the first alone.
+    /// No byte yet and the end of the connection are two things: a wait goes on after the first
+    /// alone.
     #[test]
     fn a_connection_the_simulator_has_closed_is_an_error_and_gives_no_answer() {
         let (simulator, mut own) = connected();

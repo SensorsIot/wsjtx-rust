@@ -4352,8 +4352,8 @@ pub type HamlibEnd = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
 /// wsjt-rust opens only a port of its list. No PC has it.
 pub const MADE_UP_PORT: &str = "COM200";
 
-/// The address, where the simulator's port given is an IP address with a port; none for the name of a
-/// serial port.
+/// The address, where the simulator's port given is an IP address with a port; none for the name of
+/// a serial port.
 pub fn simulator_address(port: &str) -> Option<SocketAddr> {
     port.parse().ok()
 }
@@ -4428,8 +4428,8 @@ pub struct OnThePc {
 pub const SIMULATOR_PORT_VARIABLE: &str = "WSJT_RUST_TEST_SIMULATOR_PORT";
 pub const RADIO_PORT_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_PORT";
 
-/// The one serial port or address of a test that calls CQ or installs the program, from the values of
-/// SIMULATOR_PORT_VARIABLE and RADIO_PORT_VARIABLE; else why it stops. Only the simulator's port
+/// The one serial port or address of a test that calls CQ or installs the program, from the values
+/// of SIMULATOR_PORT_VARIABLE and RADIO_PORT_VARIABLE; else why it stops. Only the simulator's port
 /// counts: these tests complete a QSO without a limit on the RF power, so none may run while the
 /// real radio's port is named. An empty value counts as not set.
 pub fn simulator_port(simulator: Option<&str>, radio: Option<&str>) -> Result<String, String> {
@@ -4481,8 +4481,9 @@ pub fn judges_its_port_first(test: &str) {
     assert!(!said.contains(ADDRESS_VARIABLE), "the sound first: {said}");
 }
 
-/// The seams of `on_the_pc_at` at the simulator's port or address, with the band simulator's `sound` in place
-/// of the PC's audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
+/// The seams of `on_the_pc_at` at the simulator's port or address, with the band simulator's
+/// `sound` in place of the PC's audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound
+/// device is opened.
 pub fn on_the_pc(
     sound: &BandSound,
     port: &str,
@@ -4500,9 +4501,9 @@ pub fn on_the_pc(
 
 /// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
 /// `hamlib` and written down, and the list of serial ports that holds `port` alone, the one port
-/// Hamlib may open, or MADE_UP_PORT where `port` is an address. Nothing else reaches the network, and the settings are the product's files in the
-/// dataDirectory, which the test fills before; the program's directory is an empty folder beside
-/// it.
+/// Hamlib may open, or MADE_UP_PORT where `port` is an address. Nothing else reaches the network,
+/// and the settings are the product's files in the dataDirectory, which the test fills before; the
+/// program's directory is an empty folder beside it.
 pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,

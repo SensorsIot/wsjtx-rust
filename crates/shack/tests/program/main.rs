@@ -3,8 +3,9 @@
 //!
 //! No test here starts the plain program: each hands ShackProgram::start a list of serial ports
 //! that holds one port alone: an invented one beside the TestFakes, and in the tests on the
-//! simulators the IC-7300 simulator's, or a made-up one that stands for its address. Those that need a simulator carry `#[ignore]` and say what must be
-//! prepared. The LiveTest on the real IC-7300 is the test target `ic7300`.
+//! simulators the IC-7300 simulator's, or a made-up one that stands for its address. Those that
+//! need a simulator carry `#[ignore]` and say what must be prepared. The LiveTest on the real
+//! IC-7300 is the test target `ic7300`.
 
 #[path = "../common/mod.rs"]
 mod common;
