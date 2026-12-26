@@ -1,10 +1,9 @@
 //! The frame of the runs of the assembled program on the IC-7300 simulator and the FT-8 Band
 //! Simulator, in the PC's own time. `OnSimulators` starts the program on the port the simulator's
-//! tool gives (`simulator_port_given`) with the radio named and station A on 20 m, gives the shack
-//! another callsign where the test asks for it, and closes the program with the port free and the
-//! simulator receiving; a loss of the band's sound on its way fails the test.
-//! `qso_on_the_simulators` puts one whole QSO between the start and the close, from StartCQ until
-//! it is kept. The output shows what station A receives and sends.
+//! tool gives (`simulator_port_given`) with the radio named and station A on 20 m, and closes the
+//! program with the port free and the simulator receiving; a loss of the band's sound on its way
+//! fails the test. `qso_on_the_simulators` puts one whole QSO between the start and the close, from
+//! StartCQ until it is kept. The output shows what station A receives and sends.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -14,7 +13,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, TryRecvError};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -23,7 +22,6 @@ use wsjt_rust_qso::{Message, StartCQ};
 use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, ChooseBand, HamlibAnswer, HamlibExchange,
 };
-use wsjt_rust_ranking::WorkedBeforeResult;
 use wsjt_rust_receive::operating_mode_figures;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
@@ -78,9 +76,7 @@ pub const STEP_MAX: Duration = Duration::from_secs(180);
 /// A QSO with one answer: CQ, report, RRR and the 73 heard, with periods of FT8 missed; a period
 /// of FT4 is shorter.
 const QSO_MAX: Duration = Duration::from_secs(8 * 60);
-/// The time in which the band simulator's stations, which work each other, let each be heard.
-const HEARD_MAX: Duration = Duration::from_secs(10 * 60);
-/// The longest a run of the shack takes to start or to end.
+/// The longest the shack takes to start or to end.
 const LIFE_MAX: Duration = Duration::from_secs(60);
 
 /// HH:MM:SS.mmm in UTC of a time in ms since the Unix epoch.
@@ -189,39 +185,27 @@ impl Printed {
     }
 }
 
-/// What the UIs of one run of the shack were given, in order.
+/// What the UIs of the shack were given, in order.
 pub struct Shown {
     changes: Arc<Mutex<Vec<Arc<UiChange>>>>,
-    /// The run has ended and dropped its followers.
-    ended: Arc<AtomicBool>,
 }
 
 impl Shown {
-    /// Follows the UIs of a run; none where that run has ended, which keeps no follower.
-    fn follow(uis: &Arc<dyn UisSeam>) -> Option<Shown> {
+    /// Follows the UIs until the shack has ended.
+    fn follow(uis: &Arc<dyn UisSeam>) -> Shown {
         let (changes, coming) = mpsc::channel();
-        let mut first = uis.follow(changes);
-        match coming.try_recv() {
-            Ok(change) => first.push(change),
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => return None,
-        }
+        let first = uis.follow(changes);
         let mut printed = Printed::default();
         first.iter().for_each(|change| printed.print(change));
         let shown = Arc::new(Mutex::new(first));
-        let ended = Arc::new(AtomicBool::new(false));
-        let (kept, over) = (Arc::clone(&shown), Arc::clone(&ended));
+        let kept = Arc::clone(&shown);
         thread::spawn(move || {
             for change in coming {
                 printed.print(&change);
                 kept.lock().expect("shown").push(change);
             }
-            over.store(true, Ordering::SeqCst);
         });
-        Some(Shown {
-            changes: shown,
-            ended,
-        })
+        Shown { changes: shown }
     }
 
     /// How many changes were shown: the place from which a test looks on.
@@ -265,28 +249,6 @@ impl Shown {
             _ => None,
         }
     }
-}
-
-/// The callsign of the station that sends this message: the word after the addressee, or after the
-/// CQ and its directive.
-pub fn sender(content: &str) -> Option<&str> {
-    let mut words = content.split_whitespace();
-    let is_cq = words.next()? == "CQ";
-    let second = words.next()?;
-    let is_directive = |word: &str| !word.chars().any(|c| c.is_ascii_digit()) || word.len() < 3;
-    if is_cq && is_directive(second) {
-        return words.next();
-    }
-    Some(second)
-}
-
-#[test]
-fn the_sender_of_a_message_is_found() {
-    assert_eq!(sender("CQ W9XYZ EN37"), Some("W9XYZ"));
-    assert_eq!(sender("CQ DX W9XYZ EN37"), Some("W9XYZ"));
-    assert_eq!(sender("CQ W9XYZ"), Some("W9XYZ"));
-    assert_eq!(sender("K1ABC W9XYZ -10"), Some("W9XYZ"));
-    assert_eq!(sender("CQ"), None);
 }
 
 /// Whether it holds before the time is up.
@@ -518,7 +480,6 @@ mod qso_wait_ends {
     fn ends(mode: OperatingMode, shows: Vec<(i64, UiChange)>) -> Option<(i64, QsoEnd)> {
         let shown = Shown {
             changes: Arc::default(),
-            ended: Arc::default(),
         };
         let mut wait = QsoWait::new(mode);
         let mut coming = shows.into_iter().peekable();
@@ -886,14 +847,14 @@ pub struct OnSimulators {
     band_mode: OperatingMode,
     program: Option<ShackProgram>,
     uis: Arc<dyn UisSeam>,
-    /// The exchanges with the radio, over every run of the shack.
+    /// The exchanges with the radio.
     ends: Arc<Mutex<Vec<HamlibEnd>>>,
     session_ends: Arc<AtomicBool>,
-    /// The band's sound, one over every run of the shack.
+    /// The band's sound.
     sound: BandSound,
-    /// What the present run of the shack has shown.
+    /// What the shack has shown.
     pub shown: Shown,
-    pub data_directory: PathBuf,
+    data_directory: PathBuf,
     folder: Option<TestFolder>,
 }
 
@@ -926,7 +887,7 @@ impl OnSimulators {
         let session_ends = Arc::clone(&on.pc_session_ends);
         let program = ShackProgram::start(on.seams);
         let uis = program.uis();
-        let shown = Shown::follow(&uis).expect("the run goes on");
+        let shown = Shown::follow(&uis);
         let run = OnSimulators {
             port,
             band_mode,
@@ -1031,7 +992,7 @@ impl OnSimulators {
     /// One QSO, once Receive decodes the band: the CQ, the answer of the band simulator's station,
     /// and the QSO logged. Its call.
     #[track_caller]
-    pub fn qso(&self) -> String {
+    fn qso(&self) -> String {
         self.until("a message of the band decoded", STEP_MAX, || {
             self.decoded_since(0)
         });
@@ -1049,70 +1010,10 @@ impl OnSimulators {
         }
     }
 
-    /// Nothing has transmitted since: no key was given, and the simulator answered no reading of
-    /// its transmission with on.
+    /// The link's release and close since `from`, in this order.
     #[track_caller]
-    pub fn nothing_transmitted_since(&self, from: usize) {
-        let ends = self.exchanges().split_off(from);
-        let transmits = |(x, a): &HamlibEnd| {
-            matches!(x, HamlibExchange::Key { .. })
-                || (*x == HamlibExchange::ReadTransmitting && *a == Ok(HamlibAnswer::Switch(true)))
-        };
-        let on = ends.iter().find(|end| transmits(end));
-        assert_eq!(on, None, "nothing transmits");
-        let read = |(x, a): &HamlibEnd| {
-            *x == HamlibExchange::ReadTransmitting && *a == Ok(HamlibAnswer::Switch(false))
-        };
-        assert!(ends.iter().any(read), "the simulator says that it receives");
-        let sending = self.shown.find(|c| match c {
-            UiChange::StationValue(
-                A,
-                value @ (StationValue::OnAir(true)
-                | StationValue::TuneOn(true)
-                | StationValue::AutoOn(true)),
-            ) => Some(value.clone()),
-            _ => None,
-        });
-        assert_eq!(sending, None, "nothing transmits by itself");
-    }
-
-    /// The operator gives the shack another callsign: the shack ends, the release before the close
-    /// of the link, and starts again. Returns once station A is active in the new run, with the
-    /// exchanges that had ended when the run before had.
-    #[track_caller]
-    pub fn callsign_changed(&mut self, callsign: &str) -> usize {
-        let from = self.exchanges().len();
-        let answer = self.save(vec![SettingChange::Callsign(callsign.into())]);
-        assert!(taken(&answer), "the callsign {callsign}: {answer:?}");
-        self.until("the end of the run before", LIFE_MAX, || {
-            self.shown.ended.load(Ordering::SeqCst)
-        });
-        let closed = self.released_before_closed(from);
-        let started = Instant::now();
-        loop {
-            assert_eq!(self.program().start_refusal(), None);
-            let uis = self.program().uis();
-            if let Some(shown) = Shown::follow(&uis) {
-                (self.uis, self.shown) = (uis, shown);
-                break;
-            }
-            assert!(started.elapsed() < LIFE_MAX, "no new start of the shack");
-            thread::sleep(Duration::from_millis(20));
-        }
-        self.wait_in_service();
-        self.wait_active();
-        assert_eq!(
-            self.shown.last_shack_value(ShackValueName::Callsign),
-            Some(ShackValue::Callsign(callsign.into()))
-        );
-        closed + 1
-    }
-
-    /// The link's release and close since `from`, in this order; the place of the close.
-    #[track_caller]
-    fn released_before_closed(&self, from: usize) -> usize {
+    fn released_before_closed(&self, from: usize) {
         let since = self.exchanges().split_off(from);
-        // The first close: a new run may have opened the link already.
         let closed = since.iter().position(|(x, _)| *x == HamlibExchange::Close);
         let closed = closed.unwrap_or_else(|| panic!("closed: {since:?}"));
         let released =
@@ -1121,37 +1022,6 @@ impl OnSimulators {
             since[..closed].iter().any(released),
             "released, then closed: {since:?}"
         );
-        from + closed
-    }
-
-    /// The standing of the station of this call, as the first message it sends in this run of the
-    /// shack is ranked.
-    #[track_caller]
-    pub fn standing_of(&self, call: &str) -> WorkedBeforeResult {
-        let ranked = || {
-            self.shown.find(|c| match c {
-                UiChange::StationItem(A, sourced) => match &sourced.item {
-                    StationItem::RankedMessage(ranked)
-                        if sender(&ranked.decoded_message.content) == Some(call) =>
-                    {
-                        Some((**ranked).clone())
-                    }
-                    _ => None,
-                },
-                _ => None,
-            })
-        };
-        let what = format!("inconclusive: {call} heard again");
-        self.until(&what, HEARD_MAX, || ranked().is_some());
-        let ranked = ranked().expect("its message");
-        let content = &ranked.decoded_message.content;
-        println!(
-            "{call} heard again: {content}: {:?}",
-            ranked.callsign_standing
-        );
-        ranked
-            .callsign_standing
-            .unwrap_or_else(|| panic!("a standing for {content}"))
     }
 
     /// The close: the program ends, the port is free and the simulator receives. The port is the
@@ -1174,7 +1044,7 @@ impl OnSimulators {
 
     /// The close after the QSO with this call, the release before the close of the link.
     #[track_caller]
-    pub fn close_after(mut self, call: String) -> RunOnSimulators {
+    fn close_after(mut self, call: String) -> RunOnSimulators {
         let _port = self.close();
         let ends = self.exchanges();
         let keyed = ends
@@ -1261,15 +1131,5 @@ fn the_tests_of_a_lost_link_judge_their_port_before_the_sound() {
         "a_key_not_confirmed_halts_the_station_and_stays_when_the_radio_would_transmit_again",
     ] {
         judges_its_port_first(&format!("tc_000_005_radio_link::{test}"));
-    }
-}
-
-#[test]
-fn the_tests_of_another_callsign_judge_their_port_before_the_sound() {
-    for test in [
-        "a_station_worked_under_the_callsign_before_is_not_worked_under_the_new_one",
-        "a_station_worked_under_the_first_callsign_is_worked_again_under_it_after_the_change_back",
-    ] {
-        judges_its_port_first(&format!("tc_000_015_callsign_changed::{test}"));
     }
 }
