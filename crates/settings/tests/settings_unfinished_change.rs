@@ -53,13 +53,8 @@ impl Shack {
         let in_f = Changed::added(&self.f.join(SHACK_SETTINGS));
         let in_e = Changed::replaced(&self.e.join(WANTED_LIST));
         write_record(&self.data, &[in_e.clone(), in_f.clone(), small.clone()]);
-<<<<<<< HEAD
-        let other_list = r#"{"wanted_list":[],"wanted_list_revision":9}"#;
-        in_e.done_with(&in_present_form(other_list));
-=======
         let list = in_present_form(r#"{"wanted_list":[],"wanted_list_revision":9}"#);
         in_e.done_with(&list);
->>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
         in_f.done_with("the settings of the change");
         small.done_with(&small_file_text(&self.f));
     }

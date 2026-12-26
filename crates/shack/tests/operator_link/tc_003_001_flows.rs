@@ -5,14 +5,9 @@ use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::SetAudioDrive;
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
-<<<<<<< HEAD
-    BandLevel, CreateEntry, DeleteEntry, SelectContest, SettingsCollection, SettingsRefusal,
-    SettingsRefused, SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
-=======
-    builtin_operating_strategies, contest_table, Contest, CreateEntry, DeleteEntry,
+    builtin_operating_strategies, contest_table, BandLevel, Contest, CreateEntry, DeleteEntry,
     OperatingStrategy, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
     SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
->>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
 };
 use wsjt_rust_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
 use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;

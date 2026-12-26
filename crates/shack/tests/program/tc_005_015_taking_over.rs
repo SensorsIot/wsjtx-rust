@@ -118,10 +118,12 @@ fn put_settings_of(directory: &Path, callsign: &str) {
     put_settings(directory, settings);
     let file = directory.join(SHACK_SETTINGS);
     let text = fs::read_to_string(&file).expect("the settings of the test");
-<<<<<<< HEAD
-    let mut form_1 = Json::read(&text);
-    let members = form_1.members();
-    members.remove("form_number").expect("the form number");
+    // Form 1 has no form number, the former names of the kept audio drives, and no list of station
+    // locations but one of them, absent here ('CL-005-21').
+    let mut json = Json::read(&text);
+    let members = json.members();
+    let number = members.remove("form_number");
+    assert!(matches!(number, Some(Json::Number(_))), "{number:?}");
     for (present, former) in [
         ("kept_audio_drives", "kept_tx_levels"),
         ("kept_common_audio_drive", "kept_common_tx_level"),
@@ -129,14 +131,7 @@ fn put_settings_of(directory: &Path, callsign: &str) {
         let value = members.remove(present).expect("a kept audio drive");
         members.insert(former.into(), value);
     }
-    fs::write(&file, form_1.write()).expect("a file of the test");
-=======
-    // Form 1 has no form number, and no list of station locations but one of them, absent here
-    // ('CL-005-21').
-    let mut json = Json::read(&text);
-    let number = json.members().remove("form_number");
-    assert!(matches!(number, Some(Json::Number(_))), "{number:?}");
-    let locations = json.members().remove("lotw_station_locations");
+    let locations = members.remove("lotw_station_locations");
     assert_eq!(locations, Some(Json::Array(Vec::new())));
     fs::write(&file, json.write()).expect("a file of the test");
 }
@@ -149,7 +144,6 @@ pub(super) fn callsign_log() -> Vec<u8> {
     let record = last.replace("Q6ABC", "Q7ABC").replace("0006 ", "0007 ");
     assert!(record.contains("<call:5>Q7ABC") && !record.contains("0006 "));
     format!("{}<eoh>\n{record}\n", present_log_header()).into_bytes()
->>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
 }
 
 /// The text of a file of the settings with this callsign.

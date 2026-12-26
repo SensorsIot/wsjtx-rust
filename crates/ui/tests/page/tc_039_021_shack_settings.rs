@@ -5,13 +5,9 @@
 mod over_new_start;
 
 use crate::prelude::*;
-<<<<<<< HEAD
-use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
-=======
 use crate::tc_039_021_tabs::{result, Change};
 use crate::tc_097_020_editor as editor;
-use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
->>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
+use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, DisplaySettingChange, LoTWStationLocation, OperatingMode, SaveShack,
     SettingChange, SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme,
@@ -192,8 +188,8 @@ fn the_radio_section_shows_the_radio_and_changes_the_gui_client() {
     );
 }
 
-/// The radio section holds one memory of the levels, that of the Tune levels: no control of a Tx
-/// level memory; a click on it gives one SaveShack of rememberTuneLevel.
+/// The radio section holds one memory of the levels, that of the Tune levels: no control of an
+/// audio drive memory; a click on it gives one SaveShack of rememberTuneLevel.
 // Proves: TC-039-021-P
 // Factor: section=radio
 #[test]
@@ -299,7 +295,7 @@ fn with_numbers() -> Page {
         shack_with(vec![
             ShackValue::FlexRegisterPort(Some(4994)),
             ShackValue::LevelMode(LevelMode::Manual),
-            ShackValue::TxLevels(vec![BandLevel {
+            ShackValue::AudioDrives(vec![BandLevel {
                 band: "20m".into(),
                 drive_db: -12,
             }]),
@@ -315,8 +311,8 @@ fn with_numbers() -> Page {
 fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
     for (path, typed, own, what) in [
         ("flex_register_port", "49x4", "4994", "a number"),
-        ("tx_levels.20m", "-1e", "-12", "a whole number"),
-        ("tx_levels.20m", "", "-12", "a whole number"),
+        ("audio_drives.20m", "-1e", "-12", "a whole number"),
+        ("audio_drives.20m", "", "-12", "a whole number"),
     ] {
         let mut page = with_numbers();
         let field = setting(path);
@@ -461,22 +457,14 @@ fn tx_powers(power_pct: i64) -> ShackValue {
 
 /// The tab radio with 20 m in use, in this LevelMode.
 fn levels_opened(level_mode: LevelMode) -> Page {
-<<<<<<< HEAD
-    opened(shack_with(vec![
-        ShackValue::LevelMode(level_mode),
-        audio_drives(DRIVE_DB),
-        tx_powers(POWER_PCT),
-    ]))
-=======
     opened(
         "radio",
         shack_with(vec![
             ShackValue::LevelMode(level_mode),
-            tx_levels(DRIVE_DB),
+            audio_drives(DRIVE_DB),
             tx_powers(POWER_PCT),
         ]),
     )
->>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
 }
 
 fn drive_field() -> String {
@@ -596,7 +584,8 @@ fn an_audio_drive_out_of_range_is_given_as_typed_and_the_field_shows_the_one_in_
 }
 
 /// The fields of the drive and the output power of 20 m: the path and the value in use.
-const LEVEL_FIELDS: [(&str, i64); 2] = [("tx_levels.20m", DRIVE_DB), ("tx_powers.20m", POWER_PCT)];
+const LEVEL_FIELDS: [(&str, i64); 2] =
+    [("audio_drives.20m", DRIVE_DB), ("tx_powers.20m", POWER_PCT)];
 
 /// What such a field says of a text that is no whole number, with the label the page shows for it.
 fn not_whole(page: &mut Page, field: &str) -> String {
@@ -643,8 +632,8 @@ fn a_level_field_emptied_or_without_a_whole_number_gives_nothing() {
 /// no value for the field of this path, which so shows none.
 fn without_level(path: &str) -> Page {
     let (levels, powers) = match path {
-        "tx_levels.20m" => (ShackValue::TxLevels(Vec::new()), tx_powers(POWER_PCT)),
-        _ => (tx_levels(DRIVE_DB), ShackValue::TxPowers(Vec::new())),
+        "audio_drives.20m" => (ShackValue::AudioDrives(Vec::new()), tx_powers(POWER_PCT)),
+        _ => (audio_drives(DRIVE_DB), ShackValue::TxPowers(Vec::new())),
     };
     let manual = ShackValue::LevelMode(LevelMode::Manual);
     let mut page = opened("radio", shack_with(vec![manual, levels, powers]));

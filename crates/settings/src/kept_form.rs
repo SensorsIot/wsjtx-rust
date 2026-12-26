@@ -26,11 +26,13 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 3;
+const FORM_NUMBER: i64 = 4;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
 const LAST_FORM_OF_ONE_LOCATION: i64 = 2;
+/// The last form with the former names of the kept audio drives.
+const LAST_FORM_OF_FORMER_DRIVE_NAMES: i64 = 3;
 /// The member that holds the form number.
 const FORM_NUMBER_MEMBER: &str = "form_number";
 
@@ -42,14 +44,6 @@ pub(crate) struct InForm<T> {
     pub(crate) earlier_form: Option<i64>,
 }
 
-<<<<<<< HEAD
-/// The members of a file of the form `form` as the present form has them; `None` where they
-/// cannot be converted, those of a newer form among them. The one place that knows what a member
-/// was once named or how it was once written.
-fn converted(form: i64, mut members: Vec<(String, Json)>) -> Option<Vec<(String, Json)>> {
-    if !(FIRST_FORM_NUMBER..=FORM_NUMBER).contains(&form) {
-        return None;
-=======
 /// The members of a file of the form `form` as the present form has them, `part` the kind of its
 /// part, absent for the small file; `None` where they cannot be converted, those of a newer form
 /// among them. The one place that knows what a member was once named or how it was once written.
@@ -58,33 +52,32 @@ fn converted(
     part: Option<KeptPartKind>,
     mut members: Vec<(String, Json)>,
 ) -> Option<Vec<(String, Json)>> {
-    match form {
-        // Form 1 is form 2 without the form number.
-        FIRST_FORM_NUMBER..=LAST_FORM_OF_ONE_LOCATION => {
-            if part == Some(KeptPartKind::ShackSettings) {
-                locations_of_one(&mut members)?;
-            }
-            Some(members)
-        }
-        FORM_NUMBER => Some(members),
-        _ => None,
->>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
+    if !(FIRST_FORM_NUMBER..=FORM_NUMBER).contains(&form) {
+        return None;
     }
-    // The last form with the former names of the kept audio drives.
-    const FORMER_NAMES_TO: i64 = 2;
-    if form <= FORMER_NAMES_TO {
-        for (former, present) in [
-            ("kept_tx_levels", "kept_audio_drives"),
-            ("kept_common_tx_level", "kept_common_audio_drive"),
-        ] {
-            // These forms do not name the present one, so it is passed over.
-            take_json(&mut members, present);
-            if let Some(json) = take_json(&mut members, former) {
-                members.push((present.to_owned(), json));
-            }
+    if part == Some(KeptPartKind::ShackSettings) {
+        if form <= LAST_FORM_OF_ONE_LOCATION {
+            locations_of_one(&mut members)?;
+        }
+        if form <= LAST_FORM_OF_FORMER_DRIVE_NAMES {
+            drives_of_former_names(&mut members);
         }
     }
     Some(members)
+}
+
+/// Gives the kept audio drives of an earlier form their present names.
+fn drives_of_former_names(members: &mut Vec<(String, Json)>) {
+    for (former, present) in [
+        ("kept_tx_levels", "kept_audio_drives"),
+        ("kept_common_tx_level", "kept_common_audio_drive"),
+    ] {
+        // No member of these forms.
+        let _ = take_json(members, present);
+        if let Some(json) = take_json(members, former) {
+            members.push((present.to_owned(), json));
+        }
+    }
 }
 
 /// Puts `lotw_station_locations` in the place of the one location of an earlier form, which is that

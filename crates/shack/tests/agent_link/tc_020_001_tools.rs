@@ -364,12 +364,9 @@ fn the_list_gives_the_three_tools_with_their_schemas_and_marks() {
                     "auto_on",
                     "ranked_list",
                     "radio_list",
-<<<<<<< HEAD
                     "audio_drives",
-=======
                     "strategy_names",
                     "contest_names",
->>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
                 ] {
                     assert!(view.contains(&format!("\"{value}\"")), "{value}");
                 }

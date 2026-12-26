@@ -19,13 +19,9 @@ use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, StationValue};
 
 use crate::browser::{
-<<<<<<< HEAD
-    exit, member, object, remove, remove_aborted, string, test_name, wait_until, waiting, Browser,
-    Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
-=======
-    member, object, prioritize, remove, remove_aborted, string, test_name, told_of, wait_until,
-    waiting, Browser, Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER, ORDER,
->>>>>>> 926c7a42ac00d908b8203a4894ed799c2d161a44
+    exit, member, object, prioritize, remove, remove_aborted, string, test_name, told_of,
+    wait_until, waiting, Browser, Making, Missing, OwnDirectory, TabEnd, AT_ONCE, HANGS, HELPER,
+    ORDER,
 };
 use crate::give::{shack_base, station_base, utc, with_station, T0};
 use crate::page::{
