@@ -1428,9 +1428,9 @@ OperatingStrategy:
   for: "The operator says once what he is after, and ranking, Auto and the manual selector follow
     it."
   limits: "It carries the keys ranking ranks by, the highlights of the rows, the keys Auto and the
-    manual selector work by and the sound of its OperatorAlerts. The settings keep the strategies, the same for every
-    station; a built-in can be changed in place and set back. Each station has one selected, in
-    force while no contest is selected for the shack."
+    manual selector work by and the sound of its OperatorAlerts. The settings keep the
+    strategies, the same for every station; a built-in can be changed in place and set back. Each
+    station has one selected, in force while no contest is selected for the shack."
   source: "ours: WSJT-X has no such rules"
 
 Contest:
