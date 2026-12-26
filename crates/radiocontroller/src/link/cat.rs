@@ -3,7 +3,7 @@
 
 use wsjt_rust_settings::{at_same_place, CatPlace, RadioPlace, StationLetter, SERIAL_RATES};
 
-use super::{again, By, Fail, Kept, Link, Stop, Until, Value, OTHER};
+use super::{again, stopped, By, Fail, Kept, Link, Stop, Until, Value, OTHER};
 use crate::core::{Core, Port};
 use crate::hamlib::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, Meter, RegisteredRig,
@@ -581,11 +581,14 @@ impl Link {
             }
             self.wait(keying_limits::SWITCH_SETTLE_MS, by).await?;
             self.radio_free().await?;
+            // What fell due while Hamlib's call ran on goes out before the new reading.
+            if let Some(stop) = self.with(|core| stopped(core, by)) {
+                return Err(stop);
+            }
         }
     }
 
-    /// Reads for a check whether the radio transmits, the dial frequency and the RadioMode, and the
-    /// others where they are kept.
+    /// Reads for a check the dial frequency and the RadioMode, and the others where they are kept.
     pub(super) async fn read_values(&self, by: By) -> Result<(), Stop> {
         for kept in READ_IN_POLLS {
             let is_read = self.with(|core| {
