@@ -719,14 +719,12 @@ package WsjtRustRankingRequirements {
                     and not dxccEntityKnown)
         }
         assert constraint noDXCCEntityNoNewFlag {
-            dxccEntityKnown
-                or (rowColour != RowColour::cqNewContinent
-                    and rowColour != RowColour::cqNewDXCCEntity)
+            dxccEntityKnown or rowColour == RowColour::cqNoFlag
+                or otherStationForm == OtherStationForm::noOtherStation
         }
         assert constraint workedCallsignNoNewFlag {
             callsignStanding == WorkedBeforeResult::notWorked
-                or (rowColour != RowColour::cqNewContinent
-                    and rowColour != RowColour::cqNewDXCCEntity)
+                or rowColour == RowColour::cqNoFlag
         }
         objective { verify 'CL-055-02'; }
     }

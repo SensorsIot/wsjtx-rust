@@ -348,7 +348,7 @@ impl BandPicture {
 
     /// BandPicture::receptionReportLost.
     pub fn reception_report_lost(&self) -> bool {
-        self.reports.lost()
+        self.reports.reception_report_lost()
     }
 
     /// BandPicture::stationReportsPort.stationStatus.

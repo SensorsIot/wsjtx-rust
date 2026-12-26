@@ -384,32 +384,32 @@ package WsjtRustSettings {
                     + "Configuration.cpp, saved with the settings and off at the first start)";
             }
         }
-        attribute keptTxLevels : BandLevel[0..*] {
+        attribute keptAudioDrives : BandLevel[0..*] {
             doc /* The audio drives of the bands as the settings keep them between runs of the
-                   shack. The settings own it; the transmitter twin takes them as its txLevels at
+                   shack. The settings own it; the transmitter twin takes them as its audioDrives at
                    the shack's start and asks the settings to keep its own. Each band once, a band
                    name of ADIF 3.1.8 in lower case, its driveDb as
-                   keptCommonTxLevel. */
+                   keptCommonAudioDrive. */
         }
         attribute keptTuneLevels : BandLevel[0..*] {
             doc /* The levels of a Tune tone of the bands as the settings keep them between runs of
                    the shack. The settings own it; while rememberTuneLevel is on the transmitter
                    twin takes them as its tuneLevels at the shack's start and asks the settings to
-                   keep its own. Each band once, as keptTxLevels. */
+                   keep its own. Each band once, as keptAudioDrives. */
         }
         attribute keptTxPowers : BandPower[0..*] {
             doc /* The output powers of the bands as the settings keep them between runs of the
                    shack. The settings own it; the transmitter twin takes them as its txPowers at
                    the shack's start and asks the settings to keep its own. Each band once, as
-                   keptTxLevels; its powerPct from 1 to 100, as a SetTxPower takes it. */
+                   keptAudioDrives; its powerPct from 1 to 100, as a SetTxPower takes it. */
         }
-        attribute keptCommonTxLevel : Integer default 0 {
+        attribute keptCommonAudioDrive : Integer default 0 {
             doc /* The last audio drive set outside a Tune tone, which a band without an entry
                    starts from, as the settings keep it from one run to the next, in dB as the
-                   radio controller's TxLevel gives it (0 dB plays a waveform of peak 1 at
-                   TxLevel::playbackScale): a whole number from TxLevel::levelMinDb to
-                   TxLevel::levelMaxDb; 0 at first. The settings own it; the transmitter twin takes
-                   it at the shack's start and asks the settings to keep its own. */
+                   radio controller's AudioDrive gives it (0 dB plays a waveform of peak 1 at
+                   AudioDrive::playbackScale): a whole number from AudioDrive::levelMinDb to
+                   AudioDrive::levelMaxDb; 0 at first. The settings own it; the transmitter twin
+                   takes it at the shack's start and asks the settings to keep its own. */
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: OutAttenuation of "
                     + "widgets/mainwindow_settings.cpp, saved with the settings and 0 at the "
@@ -453,7 +453,9 @@ package WsjtRustSettings {
             doc /* Where the radio through CAT that radio names last answered a search, its serial
                    port and serial rate, which the next search asks first ('CL-044-15'); absent at
                    first. Only the radio controller names it, and a change that gives radio another
-                   value makes it absent ('CL-005-02'). Kept, not shown; no radio setting. */
+                   value makes it absent ('CL-005-02'). No UI shows it, and the operator link
+                   gives it to every BrowserPage at the opening of its socket, with no tab of
+                   Settings ('CL-003-08'); no radio setting. */
         }
         attribute audioEndpointNaming : AudioEndpointNaming;
         attribute flexRadioAddress : String[0..1] {
@@ -560,10 +562,10 @@ package WsjtRustSettings {
         bind settingsPort.superFoxTolerance = superFoxTolerance;
         bind settingsPort.split = split;
         bind settingsPort.rememberTuneLevel = rememberTuneLevel;
-        bind settingsPort.keptTxLevels = keptTxLevels;
+        bind settingsPort.keptAudioDrives = keptAudioDrives;
         bind settingsPort.keptTuneLevels = keptTuneLevels;
         bind settingsPort.keptTxPowers = keptTxPowers;
-        bind settingsPort.keptCommonTxLevel = keptCommonTxLevel;
+        bind settingsPort.keptCommonAudioDrive = keptCommonAudioDrive;
         bind settingsPort.inputAudioEndpoint = inputAudioEndpoint;
         bind settingsPort.outputAudioEndpoint = outputAudioEndpoint;
         bind settingsPort.audioEndpoints = audioEndpoints;
@@ -635,10 +637,10 @@ package WsjtRustSettings {
         out attribute superFoxTolerance : Integer;
         out attribute split : SplitOperation;
         out attribute rememberTuneLevel : Boolean;
-        out attribute keptTxLevels : BandLevel[0..*];
+        out attribute keptAudioDrives : BandLevel[0..*];
         out attribute keptTuneLevels : BandLevel[0..*];
         out attribute keptTxPowers : BandPower[0..*];
-        out attribute keptCommonTxLevel : Integer;
+        out attribute keptCommonAudioDrive : Integer;
         out attribute mostWantedListInUse : MostWantedList[0..1];
         out attribute countryFileInUse : CountryFile;
         out attribute wantedList : WantedEntry[0..*] ordered;
@@ -836,8 +838,8 @@ package WsjtRustSettings {
     attribute def RememberTuneLevelChange :> SettingChange {
         attribute rememberTuneLevel : Boolean;
     }
-    attribute def KeptTxLevelsChange :> SettingChange {
-        attribute keptTxLevels : BandLevel[0..*];
+    attribute def KeptAudioDrivesChange :> SettingChange {
+        attribute keptAudioDrives : BandLevel[0..*];
     }
     attribute def KeptTuneLevelsChange :> SettingChange {
         attribute keptTuneLevels : BandLevel[0..*];
@@ -845,8 +847,8 @@ package WsjtRustSettings {
     attribute def KeptTxPowersChange :> SettingChange {
         attribute keptTxPowers : BandPower[0..*];
     }
-    attribute def KeptCommonTxLevelChange :> SettingChange {
-        attribute keptCommonTxLevel : Integer;
+    attribute def KeptCommonAudioDriveChange :> SettingChange {
+        attribute keptCommonAudioDrive : Integer;
     }
     attribute def InputAudioEndpointChange :> SettingChange {
         attribute inputAudioEndpoint : String[0..1];
@@ -992,7 +994,7 @@ package WsjtRustSettings {
                    repeats an earlier one: the later of the two (cqWords[2], contests[1].bands[2],
                    udpTargets[1].messages[3], rankingKeys.regionContinents[2]). Where what repeats
                    is one value of the member, the path goes down to that value
-                   (stationUIPlaces[3].stationLetter, keptTxLevels[2].band, contests[3].id).
+                   (stationUIPlaces[3].stationLetter, keptAudioDrives[2].band, contests[3].id).
                    The list itself is named, without a place, when it has more members than the
                    limit its rule names (strategyLimits,
                    WsjtRustShackLog::ProtocolValues::udpTargetsMax), when it is empty and needs a
@@ -1115,15 +1117,20 @@ package WsjtRustSettings {
                after a small letter or a digit, and before the last capital of a run of capitals
                that a small letter follows (retain_qso_comment, treat73_as_cq,
                one_plus_per3000_km, ft8_ft4).
-               These are the rules of the present form, and the present form number is 3. Form 2 is
-               the present form with the member lotw_station_location, one text or none, in place of
-               lotw_station_locations in the file of shackSettings. Form 1 is form 2 without the
-               form number. A file of an earlier form is read as 'CL-005-21' says; its
-               lotw_station_location that is not empty is the name of the LoTWStationLocation of
-               the callsign the file keeps, and is passed over while that callsign is empty.
-               A member the rules of a file's form do not name, as lotw_station_location in the
-               present form, is passed over, in every object of every JSON file
-               of the settings, and is gone from the file once that file is next written.
+               These are the rules of the present form, and the present form number is 4. Form 3 is
+               the present form with, in the file of shackSettings, kept_tx_levels in the place of
+               kept_audio_drives and kept_common_tx_level in the place of kept_common_audio_drive,
+               each value with the same form and range. Form 2 is form 3 with the member
+               lotw_station_location, one text or none, in place of lotw_station_locations in the
+               file of shackSettings. Form 1 is form 2 without the form number. A file of an earlier
+               form is read as 'CL-005-21' says; the lotw_station_location of a file of form 1 or 2
+               that is not empty is the name of the LoTWStationLocation of the callsign the file
+               keeps, and is passed over while that callsign is empty.
+               A member the rules of a file's form do not name, as a former name of an audio drive
+               in form 4, a present one in forms 1 to 3, lotw_station_location in forms 3 and 4 and
+               lotw_station_locations in forms 1 and 2, is passed over, whatever its value, in every
+               object of every JSON file of the settings, and is gone from the file once that file
+               is next written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
                these rules give it, has one name twice in an object, or has a value of another
                kind, among them null, a number with a fraction or an exponent for an Integer or a

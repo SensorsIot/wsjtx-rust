@@ -60,10 +60,11 @@ the program that holds it, or make it readable, and start again.
 **Going back to an earlier version.** Before a new version first changes a file in an older form, it
 keeps that file as a copy beside it, named by the number of the form and a running number:
 `wanted_list.json` of form 1 as `wanted_list.form-1-1.json`, of form 2 as
-`wanted_list.form-2-1.json`. To go back, end the program, move the present file to another folder
-and give the copy the name without `.form-1-1` or `.form-2-1`. For a version that kept its files
-beside the program, put them there. Every change made after the copy stands only in the file you
-moved away.
+`wanted_list.form-2-1.json`, of form 3 as `wanted_list.form-3-1.json`. To go back, end the program,
+move the present file to another folder and give the copy the name without `.form-1-1`, `.form-2-1`
+or `.form-3-1`. Take the copy of the form the earlier version wrote: it refuses a file of a newer
+form. For a version that kept its files beside the program, put them there. Every change made after
+the copy stands only in the file you moved away.
 
 **Going back to a version with one shack log for every callsign.** That version kept the log as
 `wsjt-rust-shacklog.adi`. The first start of this version with a callsign divides it among the files

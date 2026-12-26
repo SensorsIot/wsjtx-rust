@@ -900,8 +900,8 @@ package WsjtRustSettingsRequirements {
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
              is named, 'CL-044-15'), of catPlace (where the radio through CAT answered,
              'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'), and of
-             keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the transmitter
-             twin's); over stationSettings a station's UpdateEntry of stationRecords,
+             keptAudioDrives, keptTuneLevels, keptTxPowers and keptCommonAudioDrive (the
+             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords,
              its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
              qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
              shackLogSettings none, since they flow one way. A part's own request carries no

@@ -22,7 +22,7 @@ pub const SMALL_FILE: &str = "settings_directory.json";
 /// The member of every JSON file of the settings that holds its form number (SettingsFiles).
 pub const FORM_NUMBER_MEMBER: &str = "form_number";
 /// The present form number (SettingsFiles).
-pub const FORM_NUMBER: i64 = 3;
+pub const FORM_NUMBER: i64 = 4;
 
 /// The members of a file, written without a form number, as a file of the present form.
 #[track_caller]

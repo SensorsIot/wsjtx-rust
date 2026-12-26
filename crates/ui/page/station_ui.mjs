@@ -568,7 +568,7 @@ export function buildStationUI(place, letter, act, now) {
           "ul",
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; drag the divider below it to set its height."),
-          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
           item("The offset fields: the wheel steps the offset; with Shift by ten."),

@@ -156,7 +156,7 @@ impl Bench {
         crate::civ::the_simulator_answers_before_the_start();
         let mut setup = Setup::cat().direct().with(|s| s.split = split);
         setup.real_time = true;
-        let scale = scale(setup.settings.kept_common_tx_level);
+        let scale = scale(setup.settings.kept_common_audio_drive);
         assert_eq!(setup.serial_ports, [COM4], "the product sees COM4 alone");
         let answers = Rc::default();
         let hamlib = WrittenDown {

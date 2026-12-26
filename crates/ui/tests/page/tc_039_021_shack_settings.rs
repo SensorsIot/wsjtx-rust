@@ -7,7 +7,7 @@ mod over_new_start;
 use crate::prelude::*;
 use crate::tc_039_021_tabs::{result, Change};
 use crate::tc_097_020_editor as editor;
-use wsjt_rust_radiocontroller::{LevelMode, SetTxLevel, SetTxPower};
+use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, DisplaySettingChange, LoTWStationLocation, OperatingMode, SaveShack,
     SettingChange, SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme,
@@ -188,8 +188,8 @@ fn the_radio_section_shows_the_radio_and_changes_the_gui_client() {
     );
 }
 
-/// The radio section holds one memory of the levels, that of the Tune levels: no control of a Tx
-/// level memory; a click on it gives one SaveShack of rememberTuneLevel.
+/// The radio section holds one memory of the levels, that of the Tune levels: no control of an
+/// audio drive memory; a click on it gives one SaveShack of rememberTuneLevel.
 // Proves: TC-039-021-P
 // Factor: section=radio
 #[test]
@@ -295,7 +295,7 @@ fn with_numbers() -> Page {
         shack_with(vec![
             ShackValue::FlexRegisterPort(Some(4994)),
             ShackValue::LevelMode(LevelMode::Manual),
-            ShackValue::TxLevels(vec![BandLevel {
+            ShackValue::AudioDrives(vec![BandLevel {
                 band: "20m".into(),
                 drive_db: -12,
             }]),
@@ -311,8 +311,8 @@ fn with_numbers() -> Page {
 fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
     for (path, typed, own, what) in [
         ("flex_register_port", "49x4", "4994", "a number"),
-        ("tx_levels.20m", "-1e", "-12", "a whole number"),
-        ("tx_levels.20m", "", "-12", "a whole number"),
+        ("audio_drives.20m", "-1e", "-12", "a whole number"),
+        ("audio_drives.20m", "", "-12", "a whole number"),
     ] {
         let mut page = with_numbers();
         let field = setting(path);
@@ -445,9 +445,9 @@ fn the_level_mode_shows_as_the_transmitter_twin_gives_it() {
 const DRIVE_DB: i64 = -18;
 const POWER_PCT: i64 = 50;
 
-fn tx_levels(drive_db: i64) -> ShackValue {
+fn audio_drives(drive_db: i64) -> ShackValue {
     let band = "20m".into();
-    ShackValue::TxLevels(vec![BandLevel { band, drive_db }])
+    ShackValue::AudioDrives(vec![BandLevel { band, drive_db }])
 }
 
 fn tx_powers(power_pct: i64) -> ShackValue {
@@ -461,14 +461,14 @@ fn levels_opened(level_mode: LevelMode) -> Page {
         "radio",
         shack_with(vec![
             ShackValue::LevelMode(level_mode),
-            tx_levels(DRIVE_DB),
+            audio_drives(DRIVE_DB),
             tx_powers(POWER_PCT),
         ]),
     )
 }
 
 fn drive_field() -> String {
-    setting("tx_levels.20m")
+    setting("audio_drives.20m")
 }
 
 fn power_field() -> String {
@@ -507,9 +507,9 @@ fn assert_field(page: &mut Page, field: &str, number: i64) {
     assert_eq!(shown, Some(number.to_string()), "{field}");
 }
 
-fn set_tx_level(drive_db: i64) -> ShackAct {
+fn set_audio_drive(drive_db: i64) -> ShackAct {
     let band = "20m".into();
-    ShackAct::SetTxLevel(SetTxLevel { band, drive_db })
+    ShackAct::SetAudioDrive(SetAudioDrive { band, drive_db })
 }
 
 fn set_tx_power(power_pct: i64) -> ShackAct {
@@ -524,9 +524,9 @@ fn an_audio_drive_typed_is_given_and_shows_once_the_transmitter_twin_gives_it() 
     let mut page = levels_opened(LevelMode::Manual);
     assert_eq!(page.disabled(&drive_field()), Some(false));
     type_in(&mut page, &drive_field(), "-12");
-    assert_eq!(page.one_post().shack_act(), set_tx_level(-12));
+    assert_eq!(page.one_post().shack_act(), set_audio_drive(-12));
     assert_field(&mut page, &drive_field(), DRIVE_DB);
-    page.shack(vec![tx_levels(-12)]);
+    page.shack(vec![audio_drives(-12)]);
     page.settle();
     assert_field(&mut page, &drive_field(), -12);
 }
@@ -541,7 +541,7 @@ fn while_the_levels_are_automatic_the_audio_drive_is_disabled_and_says_why() {
     assert_field(&mut page, &drive_field(), DRIVE_DB);
     let why = page.help(&drive_field()).unwrap_or_default();
     assert!(why.contains("shack") && why.contains("itself"), "{why}");
-    page.shack(vec![tx_levels(-20)]);
+    page.shack(vec![audio_drives(-20)]);
     page.settle();
     assert_field(&mut page, &drive_field(), -20);
     assert_eq!(page.disabled(&power_field()), Some(false));
@@ -574,17 +574,18 @@ fn an_output_power_of_zero_is_given_as_typed_and_the_field_shows_the_one_in_use(
 // Factor: section=radio, levelMode=manual, change=driveOutOfRange
 #[test]
 fn an_audio_drive_out_of_range_is_given_as_typed_and_the_field_shows_the_one_in_use() {
-    let bound = |name| model_integer("radiocontroller/RadioController.sysml", "TxLevel", name);
+    let bound = |name| model_integer("radiocontroller/RadioController.sysml", "AudioDrive", name);
     for typed in [bound("levelMaxDb") + 1, bound("levelMinDb") - 1] {
         let mut page = levels_opened(LevelMode::Manual);
         type_in(&mut page, &drive_field(), &typed.to_string());
-        assert_eq!(page.one_post().shack_act(), set_tx_level(typed));
+        assert_eq!(page.one_post().shack_act(), set_audio_drive(typed));
         assert_field(&mut page, &drive_field(), DRIVE_DB);
     }
 }
 
 /// The fields of the drive and the output power of 20 m: the path and the value in use.
-const LEVEL_FIELDS: [(&str, i64); 2] = [("tx_levels.20m", DRIVE_DB), ("tx_powers.20m", POWER_PCT)];
+const LEVEL_FIELDS: [(&str, i64); 2] =
+    [("audio_drives.20m", DRIVE_DB), ("tx_powers.20m", POWER_PCT)];
 
 /// What such a field says of a text that is no whole number, with the label the page shows for it.
 fn not_whole(page: &mut Page, field: &str) -> String {
@@ -631,8 +632,8 @@ fn a_level_field_emptied_or_without_a_whole_number_gives_nothing() {
 /// no value for the field of this path, which so shows none.
 fn without_level(path: &str) -> Page {
     let (levels, powers) = match path {
-        "tx_levels.20m" => (ShackValue::TxLevels(Vec::new()), tx_powers(POWER_PCT)),
-        _ => (tx_levels(DRIVE_DB), ShackValue::TxPowers(Vec::new())),
+        "audio_drives.20m" => (ShackValue::AudioDrives(Vec::new()), tx_powers(POWER_PCT)),
+        _ => (audio_drives(DRIVE_DB), ShackValue::TxPowers(Vec::new())),
     };
     let manual = ShackValue::LevelMode(LevelMode::Manual);
     let mut page = opened("radio", shack_with(vec![manual, levels, powers]));
@@ -740,7 +741,7 @@ fn a_drive_typed_when_the_levels_become_automatic_is_not_given() {
 #[test]
 fn a_refused_request_for_a_level_or_a_power_shows_at_its_field() {
     for (name, act, field, in_use) in [
-        ("tx_levels", "set_tx_level", drive_field(), DRIVE_DB),
+        ("audio_drives", "set_audio_drive", drive_field(), DRIVE_DB),
         ("tx_powers", "set_tx_power", power_field(), POWER_PCT),
     ] {
         let mut page = levels_opened(LevelMode::Manual);

@@ -7,6 +7,7 @@
 use crate::prelude::*;
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, HearingCondition, OtherStationHearing};
 use wsjt_rust_qso::{Message, StartRefusal, StartRefused};
+use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_ui::{
     rx_frequency_rows, ActAnswer, ActId, AnswerItem, LinksSeam, StationAct, StationLinksSeam,
     StationOwnersSeam, StationUI, StationUISeams,
@@ -268,6 +269,36 @@ fn after_erase_only_the_rows_that_come_after_show() {
     );
     assert_eq!(page.count(&rows("received")), 1);
     assert!(page.exists(&row(9)));
+}
+
+/// A received row and an own transmission, before and after a change of the station's band and, from
+/// the requirement, of its OperatingMode. In FT4 the UTC of a row may show its tenth (RowColumn).
+// Proves: TC-050-010-P
+// Factor: bandChanged=true
+#[test]
+fn a_change_of_the_band_or_of_the_operating_mode_leaves_the_rows() {
+    let mut items = a_call();
+    items.push(sent());
+    let mut page = with_items(station_base(A), shack_base(), items);
+    let every = a(&format!("{} [data-row]", part("rx_frequency")));
+    let shown = |page: &mut Page| -> Vec<String> {
+        let texts = page.texts(&every).into_iter();
+        texts
+            .map(|t| t.replace(":00.0\n", ":00\n").replace(":15.0\n", ":15\n"))
+            .collect()
+    };
+    let before = shown(&mut page);
+    assert_eq!(before.len(), 2);
+    let rows_stay = |page: &mut Page| {
+        page.settle();
+        assert_eq!(shown(page), before);
+        assert!(page.exists(&row(7)));
+        assert_eq!(page.count(&rows("sent")), 1);
+    };
+    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
+    rows_stay(&mut page);
+    page.station(A, vec![StationValue::OperatingMode(OperatingMode::Ft4)]);
+    rows_stay(&mut page);
 }
 
 // Proves: TC-050-010-P

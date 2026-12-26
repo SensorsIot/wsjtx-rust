@@ -12,7 +12,7 @@ use crate::json::{self, Json};
 use crate::most_wanted::{whole, MostWantedList, MostWantedRow};
 use crate::neighbours::{Activity, BandLevel, BandPower, SplitOperation};
 use crate::storage::{KeptPart, KeptPartKind, KeptShackSettings};
-use crate::store::{audio_names_ok, Store};
+use crate::store::{audio_last_names_ok, Store};
 use crate::strategy::{
     builtin_operating_strategies, AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind,
     DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands, OperatorAlertSound,
@@ -26,11 +26,13 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 3;
+const FORM_NUMBER: i64 = 4;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
 const LAST_FORM_OF_ONE_LOCATION: i64 = 2;
+/// The last form with the former names of the kept audio drives.
+const LAST_FORM_OF_FORMER_DRIVE_NAMES: i64 = 3;
 /// The member that holds the form number.
 const FORM_NUMBER_MEMBER: &str = "form_number";
 
@@ -50,16 +52,31 @@ fn converted(
     part: Option<KeptPartKind>,
     mut members: Vec<(String, Json)>,
 ) -> Option<Vec<(String, Json)>> {
-    match form {
-        // Form 1 is form 2 without the form number.
-        FIRST_FORM_NUMBER..=LAST_FORM_OF_ONE_LOCATION => {
-            if part == Some(KeptPartKind::ShackSettings) {
-                locations_of_one(&mut members)?;
-            }
-            Some(members)
+    if !(FIRST_FORM_NUMBER..=FORM_NUMBER).contains(&form) {
+        return None;
+    }
+    if part == Some(KeptPartKind::ShackSettings) {
+        if form <= LAST_FORM_OF_ONE_LOCATION {
+            locations_of_one(&mut members)?;
         }
-        FORM_NUMBER => Some(members),
-        _ => None,
+        if form <= LAST_FORM_OF_FORMER_DRIVE_NAMES {
+            drives_of_former_names(&mut members);
+        }
+    }
+    Some(members)
+}
+
+/// Gives the kept audio drives of an earlier form their present names.
+fn drives_of_former_names(members: &mut Vec<(String, Json)>) {
+    for (former, present) in [
+        ("kept_tx_levels", "kept_audio_drives"),
+        ("kept_common_tx_level", "kept_common_audio_drive"),
+    ] {
+        // No member of these forms.
+        let _ = take_json(members, present);
+        if let Some(json) = take_json(members, former) {
+            members.push((present.to_owned(), json));
+        }
     }
 }
 
@@ -97,10 +114,10 @@ pub(crate) fn text_of(part: &KeptPart) -> String {
             ("strategies_revision", strategies_revision),
         ]),
         KeptPart::WantedList {
-            entries,
+            wanted_list,
             wanted_list_revision,
         } => object(&[
-            ("wanted_list", entries),
+            ("wanted_list", wanted_list),
             ("wanted_list_revision", wanted_list_revision),
         ]),
         KeptPart::MostWantedList(list) => object(&[("date", &list.date), ("rows", &list.rows)]),
@@ -142,14 +159,14 @@ fn part_with(
             strategies_revision: take(&mut members, "strategies_revision")?,
         },
         KeptPartKind::WantedList => KeptPart::WantedList {
-            entries: take(&mut members, "wanted_list")?,
+            wanted_list: take(&mut members, "wanted_list")?,
             wanted_list_revision: take(&mut members, "wanted_list_revision")?,
         },
         KeptPartKind::ContestFile => KeptPart::ContestFile(take(&mut members, "contests")?),
         KeptPartKind::AudioLastNames => {
             let names: Vec<NamedAudioEndpoint> = take(&mut members, "audio_last_names")?;
             // Whether the file can be used decides whether its first change owes a copy.
-            if !audio_names_ok(&names) {
+            if !audio_last_names_ok(&names) {
                 return Err(FaultyField::default().in_member("audio_last_names"));
             }
             KeptPart::AudioLastNames(names)
@@ -559,10 +576,10 @@ record!(KeptShackSettings {
     super_fox_tolerance,
     split,
     remember_tune_level,
-    kept_tx_levels,
+    kept_audio_drives,
     kept_tune_levels,
     kept_tx_powers,
-    kept_common_tx_level,
+    kept_common_audio_drive,
     input_audio_endpoint,
     output_audio_endpoint,
     cat_place,

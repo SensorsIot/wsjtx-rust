@@ -487,11 +487,9 @@ impl Page {
     /// The BrowserPage in an idle page, else in a new one that is laid idle at the end of the test;
     /// started with the TestFakes: it has begun its first socket.
     pub fn load(width: u32, height: u32) -> Self {
-        let browser = match Browser::idle_or_new(width, height) {
+        let browser = match Browser::idle_or_new(&address(), width, height) {
             Place::Idle(browser) => browser,
             Place::New(mut browser) => {
-                let load = browser.navigate(&address());
-                browser.wait_loaded(&load);
                 let first = browser
                     .forget_history()
                     .and_then(|()| state_of(&mut browser))
@@ -952,6 +950,60 @@ impl Page {
             "window.removeEventListener('click', window.wsjtRustTestTap, true); \
              delete performance.now",
         );
+    }
+
+    /// A long press by touch in the middle of the element, on text: the finger goes down, stays until
+    /// the browser counts the touch as long, and goes up. The browser tells the first by the
+    /// `selectstart` it gives while the finger is still down, so no time of the PC decides. It asks
+    /// for the menu when the finger goes up, with a `contextmenu` of its own whose pointer is the
+    /// touch and which names no button; it does so for a touch it makes of the mouse, and for none of
+    /// `Input.dispatchTouchEvent`.
+    pub fn long_press(&mut self, selector: &str) {
+        let (x, y) = self.centre(selector);
+        let number = |n: f64| Json::Number(format!("{n}"));
+        let emulated = |page: &mut Page, on: bool| {
+            for method in [
+                "Emulation.setTouchEmulationEnabled",
+                "Emulation.setEmitTouchEventsForMouse",
+            ] {
+                let enabled = object(vec![("enabled", Json::Bool(on))]);
+                page.browser.page(method, enabled);
+            }
+        };
+        self.eval(
+            "(() => { window.wsjtRustTestLong = false; window.wsjtRustTestHeld = null; \
+             window.addEventListener('selectstart', () => { window.wsjtRustTestLong = true; }, \
+               { capture: true, once: true }); \
+             window.addEventListener('contextmenu', (e) => { window.wsjtRustTestHeld = \
+               `${e.pointerType} ${e.isTrusted}`; }, { capture: true, once: true }); })()",
+        );
+        emulated(self, true);
+        for kind in ["mousePressed", "mouseReleased"] {
+            self.browser.page(
+                "Input.emulateTouchFromMouseEvent",
+                object(vec![
+                    ("type", string(kind)),
+                    // Whole numbers alone.
+                    ("x", number(x.round())),
+                    ("y", number(y.round())),
+                    ("button", string("left")),
+                    ("clickCount", number(1.0)),
+                ]),
+            );
+            if kind == "mousePressed" {
+                self.wait(
+                    "window.wsjtRustTestLong",
+                    "the browser counts the touch as long",
+                );
+            }
+        }
+        self.wait(
+            "window.wsjtRustTestHeld !== null",
+            "the browser asks for the menu at the long press",
+        );
+        assert_eq!(self.eval("window.wsjtRustTestHeld"), string("touch true"));
+        emulated(self, false);
+        self.settle();
     }
 
     /// A turn of the wheel over the element: up is negative.

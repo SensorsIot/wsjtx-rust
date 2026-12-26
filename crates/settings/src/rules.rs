@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use crate::audio::audio_endpoint_naming;
 use crate::contest::{Contest, ContestKeys, KeptContestKeys};
-use crate::neighbours::{log_limits, protocol_values, tx_level, BandLevel, BandPower};
+use crate::neighbours::{audio_drive, log_limits, protocol_values, BandLevel, BandPower};
 use crate::strategy::{
     builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,
     DXCCEntityEntryKind, DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands,
@@ -460,7 +460,7 @@ pub(crate) fn band_levels(levels: &[BandLevel], name: &str) -> Check {
 }
 
 pub(crate) fn level_ok(db: i64) -> bool {
-    (tx_level::LEVEL_MIN_DB..=tx_level::LEVEL_MAX_DB).contains(&db)
+    (audio_drive::LEVEL_MIN_DB..=audio_drive::LEVEL_MAX_DB).contains(&db)
 }
 
 pub(crate) fn band_powers(powers: &[BandPower], name: &str) -> Check {

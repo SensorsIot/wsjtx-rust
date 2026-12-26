@@ -6,7 +6,7 @@ mod common;
 use common::sound::{same, scale, Opens, FLOAT_STEREO};
 use common::{Event, Setup, World, A, OUT, TRANSMISSION_MS};
 use wsjt_rust_radiocontroller::{
-    output_limits, tx_level, AudioOutputState, HaltCause, NativeFormat, RadioNotReady,
+    audio_drive, output_limits, AudioOutputState, HaltCause, NativeFormat, RadioNotReady,
     SampleEncoding,
 };
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
@@ -18,8 +18,8 @@ const STALL_MS: i64 = output_limits::STALL_MS;
 /// The bytes a waveform of these samples is written as, at the scale 0.5 of 0 dB.
 #[track_caller]
 fn written(encoding: SampleEncoding, samples: &[f32]) -> Vec<u8> {
-    assert_eq!(tx_level::PLAYBACK_SCALE, 0.5);
-    let loud = Setup::cat().with(|s| s.kept_common_tx_level = 0);
+    assert_eq!(audio_drive::PLAYBACK_SCALE, 0.5);
+    let loud = Setup::cat().with(|s| s.kept_common_audio_drive = 0);
     let mut w = World::new(loud.direct());
     let format = NativeFormat {
         encoding,

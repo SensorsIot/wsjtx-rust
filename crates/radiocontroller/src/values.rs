@@ -26,14 +26,14 @@ pub struct RadioControllerSettings {
     pub output_audio_endpoint: Option<String>,
     /// rememberTuneLevel.
     pub remember_tune_level: bool,
-    /// keptTxLevels.
-    pub kept_tx_levels: Vec<BandLevel>,
+    /// keptAudioDrives.
+    pub kept_audio_drives: Vec<BandLevel>,
     /// keptTuneLevels.
     pub kept_tune_levels: Vec<BandLevel>,
     /// keptTxPowers.
     pub kept_tx_powers: Vec<BandPower>,
-    /// keptCommonTxLevel.
-    pub kept_common_tx_level: i64,
+    /// keptCommonAudioDrive.
+    pub kept_common_audio_drive: i64,
     /// guiClient.
     pub gui_client: Option<String>,
     /// flexRadioAddress.
@@ -244,8 +244,7 @@ pub struct SliceTwinValues {
     pub letter: StationLetter,
     /// attached.
     pub attached: bool,
-    /// sliceLive: false from when a link that does not close counts as missing until a new link is
-    /// there; a link that otherwise goes missing leaves it as it was ('CL-008-04').
+    /// sliceLive: 'CL-008-04' says when it becomes true and false.
     pub slice_live: bool,
     /// band.
     pub band: Option<String>,
@@ -278,16 +277,16 @@ pub struct SliceTwinValues {
 }
 
 /// The attributes of TransmitterTwin, all of one moment; TransmitterStatusPort gives its own from
-/// them, with RadioController::retryAfterMs, and leaves out currentSlice, commonTxLevel, alcKnown,
-/// meterReadFailed, transmitting, actualVox and actualPowerPct.
+/// them, with RadioController::retryAfterMs, and leaves out currentSlice, commonAudioDrive,
+/// alcKnown, meterReadFailed, transmitting, actualVox and actualPowerPct.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransmitterTwinValues {
     /// currentSlice, by its letter.
     pub current_slice: Option<StationLetter>,
-    /// txLevels.
-    pub tx_levels: Vec<BandLevel>,
-    /// commonTxLevel.
-    pub common_tx_level: i64,
+    /// audioDrives.
+    pub audio_drives: Vec<BandLevel>,
+    /// commonAudioDrive.
+    pub common_audio_drive: i64,
     /// toneLevel.
     pub tone_level: Option<i64>,
     /// tuneLevels.

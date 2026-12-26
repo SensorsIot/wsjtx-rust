@@ -37,10 +37,10 @@ fn read(bench: &Bench, audio: &RadioControllerSettings) -> RadioControllerSettin
         working_frequencies: v.working_frequencies,
         station_records: v.station_records,
         remember_tune_level: v.remember_tune_level,
-        kept_tx_levels: v.kept_tx_levels,
+        kept_audio_drives: v.kept_audio_drives,
         kept_tune_levels: v.kept_tune_levels,
         kept_tx_powers: v.kept_tx_powers,
-        kept_common_tx_level: v.kept_common_tx_level,
+        kept_common_audio_drive: v.kept_common_audio_drive,
         ..audio.clone()
     }
 }
@@ -166,7 +166,7 @@ fn the_settings_keep_the_levels_and_powers_for_the_next_run() {
     let mut bench = bench.restart();
     let w = linked_over(&mut bench, Setup::cat().direct());
     let twin = w.twin();
-    assert_eq!(twin.common_tx_level, -20);
-    assert_eq!(twin.tx_levels, [level("20m", -20)]);
+    assert_eq!(twin.common_audio_drive, -20);
+    assert_eq!(twin.audio_drives, [level("20m", -20)]);
     assert_eq!(twin.tx_powers, [power("20m", 70)]);
 }

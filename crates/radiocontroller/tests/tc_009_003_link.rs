@@ -3,13 +3,13 @@
 
 mod common;
 
-use common::flex::flex_choice;
-use common::radio::{capabilities, range, rig, Does, COM4, X};
+use common::flex::{flex_choice, FlexDoes};
+use common::radio::{capabilities, every_ability, range, rig, Does, COM4, X};
 use common::sound::port;
 use common::{cat_choice, Event, Setup, World, A, B, C, STEP_MS};
 use wsjt_rust_radiocontroller::{
-    keying_limits, link_times, ExchangeFailure, FlexCommand, HaltCause, HamlibExchange,
-    PcSerialPort, RadioAbility, RadioNotReady, SessionEnd, SliceLostAnswer,
+    keying_limits, link_times, ExchangeFailure, FlexCommand, FlexCommandFailure, HaltCause,
+    HamlibExchange, PcSerialPort, RadioAbility, RadioNotReady, SessionEnd, SliceLostAnswer,
 };
 use wsjt_rust_settings::{CatPlace, SettingChange, StationLetter, SERIAL_RATES};
 
@@ -436,6 +436,47 @@ fn a_higher_slice_count_opens_one_more() {
     w.run_ms(5000);
     assert_eq!(opened(&w, mark), 1);
     assert_eq!(w.happened(mark, &Event::FlexClose), 0);
+    assert!(w.slice(B).slice_live);
+}
+
+/// The setting of B's dial.
+fn tunes_b(command: &FlexCommand) -> bool {
+    matches!(
+        command,
+        FlexCommand::TuneSlice {
+            letter: 'B',
+            dial_frequency_hz: Some(_),
+            ..
+        }
+    )
+}
+
+/// The slice's own setting decides, taken by the radio or not.
+// Factor: sliceEvent=countRaised, from the requirement: a dial the radio takes, and one it does not
+// Proves: TC-009-003-E
+#[test]
+fn a_slice_opened_later_is_live_only_once_the_setting_of_its_dial_has_ended() {
+    let not_taken = FlexDoes::Fails(FlexCommandFailure::ReadbackMismatch);
+    for does in [None, Some(not_taken)] {
+        let mut w = World::linked(Setup::flex(1));
+        let command_ms = 500;
+        w.flex.set(|f| f.command_ms = command_ms);
+        if let Some(does) = does {
+            w.flex.always(tunes_b, does);
+        }
+        let mark = w.mark();
+        w.change(|s| s.slice_count = 2);
+        w.until("the slice attached", 10_000, |w| w.slice(B).attached);
+        w.until("the setting of its dial", 10_000, |w| {
+            assert!(!w.slice(B).slice_live, "{does:?}: before its setting");
+            w.flex_count(mark, tunes_b) > 0
+        });
+        w.run_ms(command_ms - SOON_MS);
+        assert!(!w.slice(B).slice_live, "{does:?}: in its setting");
+        assert!(w.slice(A).slice_live, "{does:?}: the other slice stays");
+        w.run_ms(2 * SOON_MS);
+        assert!(w.slice(B).slice_live, "{does:?}: after its setting");
+    }
 }
 
 // Factor: sliceEvent=countLowered
@@ -813,6 +854,89 @@ fn the_same_radio_named_again_leaves_the_link() {
     assert_eq!(closed_slices(&w, mark), []);
 }
 
+/// The link of a radio through CAT has gone missing and the radio is off, until several attempts in
+/// a row have failed.
+#[track_caller]
+fn missing_after_several_failures() -> World {
+    let mut w = World::linked(Setup::cat());
+    until_live(&mut w);
+    let mark = w.mark();
+    w.radio.set(|r| r.answers_at = None);
+    w.until("a longer wait", 60_000, |w| {
+        w.rc.retry_after_ms() == Some(wait_ms(2))
+    });
+    assert!(w.rc.link_closed(), "the close has ended");
+    assert_eq!(w.halt_causes(mark), []);
+    stays_live(&w, mark);
+    w
+}
+
+/// The slice of A is live, and since the mark receive was told nothing else.
+#[track_caller]
+fn stays_live(w: &World, mark: usize) {
+    assert!(w.slice(A).slice_live);
+    let given = w.since(mark, |_, e| match e {
+        Event::SliceAudio(A, values) => Some(values.slice_live),
+        _ => None,
+    });
+    assert!(given.iter().all(|live| *live), "{given:?}");
+}
+
+// Factor: searchAt=changedWhileLinkMissing radioKind=cat linkEvent=linkMissing
+// Proves: TC-009-003-P
+#[test]
+fn a_change_of_the_radio_settings_while_the_link_is_missing_connects_at_once_and_stays_live() {
+    let mut w = missing_after_several_failures();
+    // The first poll of the new link takes long enough to be seen.
+    w.radio.set(|r| {
+        r.answers_at = Some((COM4.into(), 115_200));
+        r.exchange_ms = 100;
+    });
+    let mark = w.mark();
+    let changed_at = w.clock.passed_ms();
+    w.change_radio_settings();
+    w.step();
+    w.until("the new link", 5000, |w| {
+        assert_eq!(w.rc.retry_after_ms(), None, "the attempt does not fail");
+        stays_live(w, mark);
+        !w.not_ready().contains(&RadioNotReady::LinkMissing)
+    });
+    let at_kept = (COM4.to_owned(), 115_200);
+    let asked = opens(&w, mark);
+    assert_eq!(asked, [at_kept.clone(), at_kept], "a search, one attempt");
+    assert!(w.times_of(mark, X::Open)[0] - changed_at <= SOON_MS);
+    let vox_read = |w: &World| w.count(mark, X::ReadVox) > 0;
+    assert!(!vox_read(&w), "the first poll has not ended");
+    w.until("the first poll", 10_000, |w| {
+        stays_live(w, mark);
+        w.not_ready().is_empty() && vox_read(w)
+    });
+    w.run_ms(5000);
+    stays_live(&w, mark);
+    assert_eq!(w.count(mark, X::Open), 2, "one attempt");
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: searchAt=changedWhileLinkMissing radioKind=cat linkEvent=linkMissing
+// Proves: TC-009-003-E
+#[test]
+fn a_change_while_the_link_is_missing_begins_the_row_of_failures_anew() {
+    let mut w = missing_after_several_failures();
+    let mark = w.mark();
+    w.change_radio_settings();
+    w.run_ms(SOON_MS);
+    assert_eq!(w.rc.retry_after_ms(), None, "at once");
+    w.until("the failure of its attempt", 30_000, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    assert_eq!(w.rc.retry_after_ms(), Some(FIRST_WAIT_MS));
+    let mut asked = port_rates(&Setup::cat(), COM4, None);
+    asked.push((COM4.to_owned(), 115_200));
+    assert_eq!(opens(&w, mark), asked, "a search, one attempt");
+    stays_live(&w, mark);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
 // Factor: radioKind=cat
 // Proves: TC-009-003-P
 #[test]
@@ -1163,6 +1287,7 @@ fn a_radio_switched_on_after_a_search_that_found_none_is_linked_at_the_kept_plac
         "the kept place first, then the others"
     );
     let searched = w.mark();
+    assert_eq!(w.rc.dial_range(), None, "no radio has answered yet");
     // Switched on while the search asks its last rate.
     w.radio.set(|r| r.answers_at = Some((COM4.into(), 115_200)));
     w.until("the link", 30_000, |w| {
@@ -1175,6 +1300,11 @@ fn a_radio_switched_on_after_a_search_that_found_none_is_linked_at_the_kept_plac
         "no search"
     );
     assert_eq!(ports_read(&w, searched), 1, "the attempt reads the ports");
+    let mut abilities = every_ability();
+    abilities.push(RadioAbility::DataRadioMode);
+    assert_eq!(w.rc.abilities(), abilities, "of the radio linked");
+    let received = capabilities().rx_range_lists[0][0];
+    assert_eq!(w.rc.dial_range(), Some(received));
 }
 
 // Factor: keptPlace=afterSearchFoundNone radioKind=cat searchOutcome=namedNotFound

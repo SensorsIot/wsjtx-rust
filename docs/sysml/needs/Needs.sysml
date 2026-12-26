@@ -61,8 +61,9 @@ package WsjtRustNeeds {
         enum def StationEvent {
             enum none; enum sliceGone; enum attachedAgain; enum shackClosed;
             enum radioSettingsChanged {
-                doc /* The radio settings change while nothing runs: every slice is gone, the radio
-                       is found and connected, and the stations are active again. */
+                doc /* The radio settings change while nothing runs and the radio link is there:
+                       every slice is gone, the radio is found and connected, and the stations are
+                       active again. */
             }
         }
         in slices : RadioSlices default RadioSlices::twoSlices {
@@ -411,10 +412,10 @@ package WsjtRustNeeds {
              a change of the radio settings ('CL-005-02') the radio controller connects anew by
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
              choice of a band, change of the OperatingMode or change of the radio settings
-             ('CL-008-11'). A change of the settings directory takes effect at the next start of
-             the program. A change of the shack's callsign starts the shack again, and it works from
-             the new start on with the callsign the settings then hold ('FR-039'). At a start
-             without settings the operator says first whether new ones are written or which
+             ('CL-008-11', 'CL-005-15'). A change of the settings directory takes effect at the
+             next start of the program. A change of the shack's callsign starts the shack again, and
+             it works from the new start on with the callsign the settings then hold ('FR-039'). At
+             a start without settings the operator says first whether new ones are written or which
              directory holds his, and until then no setting is kept, the settingsDirectory excepted
              ('CL-005-24', 'CL-010-40').
              The shack and each station keep their state at every change and take it up at the
