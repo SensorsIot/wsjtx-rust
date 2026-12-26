@@ -1438,7 +1438,7 @@ package WsjtRustUIRequirements {
             what = "the wording of what the operator can check for the QSOs TQSL cannot sign, as "
                 + "long as it says that the shack does not know which of them is the reason";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {
@@ -2212,6 +2212,15 @@ package WsjtRustUIRequirements {
                 + "Delete is taken; where the Delete is not taken, it is given after it";
         }
         @CoderChoice {
+            what = "once a Delete is taken the editor shows Default, or the entry the operator has "
+                + "chosen meanwhile";
+        }
+        @CoderChoice {
+            what = "a value given before the question for new settings shows ('CL-010-40'), and "
+                + "refused, failed or left without an answer after it, shows its reason in the "
+                + "result line, since its control shows the settings' value again";
+        }
+        @CoderChoice {
             what = "a text typed in a field of the editor, kept over a new start (CL-227-01) and "
                 + "not yet finished, goes when another entry opens or Settings is closed, and "
                 + "nothing is given of it";
@@ -2221,7 +2230,7 @@ package WsjtRustUIRequirements {
                 + "shows on each colour passed over; where the choice is left without one, the "
                 + "line shows the background as before";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-020'> 'An operating strategy copied, edited or deleted' {
