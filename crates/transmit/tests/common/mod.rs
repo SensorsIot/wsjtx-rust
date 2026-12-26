@@ -298,7 +298,7 @@ pub fn window_end_ms(mode: OperatingMode) -> i64 {
 }
 
 /// The length of a waveform: the 79 symbols of 160 ms of FT8, the 105 of 48 ms of FT4 with its
-/// ramps (docs/sysml/shared/Protocol.md 2.6, 2.7).
+/// ramps (docs/reference/Protocol.md 2.6, 2.7).
 pub fn waveform_ms(mode: OperatingMode) -> i64 {
     match mode {
         Ft8 => 79 * 160,

@@ -42,7 +42,7 @@ fn decoded(content: String, family: MessageFamily, fields: PayloadFields) -> Dec
     }
 }
 
-/// The hash of a callsign in this many bits (docs/sysml/shared/Protocol.md 1.6.1); fakes.rs
+/// The hash of a callsign in this many bits (docs/reference/Protocol.md 1.6.1); fakes.rs
 /// compares it with that of the real Receive.
 pub fn hash(callsign: &str, bits: u32) -> u32 {
     const CHARACTERS: &str = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/";

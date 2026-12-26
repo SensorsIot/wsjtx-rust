@@ -16,7 +16,7 @@ use wsjt_rust_ui::{
 use crate::common::program::{taken, RadioSetup, Start, TestProgram, PERIOD_MS, STEP_MS};
 use crate::common::TestFolder;
 
-/// The 79 symbols of 160 ms of an FT8 transmission (docs/sysml/shared/Protocol.md 2.6).
+/// The 79 symbols of 160 ms of an FT8 transmission (docs/reference/Protocol.md 2.6).
 const FT8_WAVEFORM_MS: i64 = 79 * 160;
 
 fn tx_offset(program: &TestProgram) -> f64 {

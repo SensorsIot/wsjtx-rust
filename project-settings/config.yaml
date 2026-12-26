@@ -80,7 +80,7 @@ parts:
   pskreporter: [docs/sysml/pskreporter/]
   radio: [docs/sysml/radio/]
   pcaudio: [docs/sysml/pcaudio/]
-  shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, fixtures/]
+  shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, docs/reference, fixtures/]
   tools: [tools/]
   workspace: [Cargo.toml, Cargo.lock, deny.toml]
   repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md, docs/user/]
