@@ -27,6 +27,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -432,6 +433,16 @@ class Steps(Tool):
         self.assertEqual(r.returncode, 0, r.err)
         self.assertEqual(self.calls()[0], ["pskr_start", {"port": self.port}])
         self.assert_ended()
+
+    def test_each_place_has_a_port_of_its_own_and_the_command_gets_its_address(self):
+        named = "import os\nsys.exit(0 if answers(WAIT) and os.environ['WSJT_RUST_TEST_PSKREPORTER_ADDRESS'] == f'127.0.0.1:{PORT}' else 5)"
+        for place, port in (("1", self.port), ("3", self.port - 2)):
+            with self.subTest(place=place), mock.patch.dict(os.environ, {"HARNESS_PLACE": place}):
+                self.new_place(self.port)
+                config = self.config(change=lambda settings: settings["simulator_answers"]["pskreporter"].update(tcp=f"127.0.0.1:{port}"))
+                r = self.run_tool(config, self.program(named))
+                self.assertEqual(r.returncode, 0, r.err)
+                self.assertEqual(self.calls()[0], ["pskr_start", {"port": self.port}])
 
     def test_the_spot_is_published_at_once_and_not_again_before_its_time(self):
         body = "begin()\nspots()\ntime.sleep(1)\nsys.exit(calls('pskr_spot') - 1)"

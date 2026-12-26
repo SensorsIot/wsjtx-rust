@@ -11,4 +11,4 @@
   The install waits (exit 3) while a station has Auto on, transmits, tunes, or has a QSO or a message to
   send; while a state cannot be read; and while too little time is left for the way back. An install that
   fails brings back the version before it, or at the first install the former station.
-- **2.5** The gate runs at BELOW_NORMAL, the roles at IDLE.
+- **2.5** The gate runs at BELOW_NORMAL on the PC of the factory and at normal priority where the simulators and the RealDevices are; the roles run at IDLE.

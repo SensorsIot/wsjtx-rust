@@ -6,7 +6,8 @@
 //   reload                  loads the BrowserPage again
 //   radio_list              gives a promise of the list of radios
 //   settings_tab { section }   asks for the values of a tab of Settings; null closes it
-//   drop_typed              drops what is typed and not given in every Settings of the page
+//   drop_typed              drops what is typed or waits and is not given in every Settings of the page
+//   has_typed               gives whether hasTyped is true of a document of the page
 //   upload_log { file, progress }   uploads a log file; gives a promise of its answer
 //   save_file { name, text }   gives a file to the browser as a download
 //   play_sound { name }     plays an OperatorAlertSound
@@ -258,10 +259,11 @@ export function keepRows(place, members, keyOf, build) {
  * lines Enter begins a new line, and only leaving it gives the text ('CL-097-12').
  * @param {HTMLInputElement|HTMLTextAreaElement} input `wsjtRustTyped` says whether a text typed in it is not given yet;
  *   `wsjtRustDrop` drops that text; `wsjtRustKeep` leaves the field and gives nothing: a text typed
- *   stays until the operator, in the field again, presses Enter or leaves it
+ *   stays until the operator, in the field again, presses Enter or leaves it; `wsjtRustTakeBack` puts
+ *   a text given back into it as one so kept, but where another has been typed since
  * @param {() => string} own the text of its owner's value
- * @param {(text: string) => boolean|void} give false where the field itself refuses the text, which is
- *   then not given
+ * @param {(text: string, isStep: boolean) => boolean|void} give false where the field itself refuses
+ *   the text, which is then not given; isStep says that the text came of a step of a number field
  * @param {boolean} [isAtOnce] the field shows the owner's value after Enter too, whether the text is
  *   given or refused; else a text given stays until the owner gives another value, and one refused
  *   until the field is left
@@ -277,6 +279,7 @@ export function keepField(input, own, give, isAtOnce = false) {
   let isKept = false;
   /** Whether Enter has given a text kept: what the browser tells of the same text comes after it. */
   let isFinished = false;
+  let isStep = false;
   const show = () => {
     const text = own();
     // A text given with Enter stays until its owner gives another value or the field is left.
@@ -297,7 +300,7 @@ export function keepField(input, own, give, isAtOnce = false) {
     input.wsjtRustTyped = false;
     isKept = false;
     if (isAtOnce) drop();
-    if (give(text) === false && !isAtOnce) input.wsjtRustTyped = true;
+    if (give(text, isStep) === false && !isAtOnce) input.wsjtRustTyped = true;
   };
   input.wsjtRustTyped = false;
   input.wsjtRustDrop = drop;
@@ -307,9 +310,17 @@ export function keepField(input, own, give, isAtOnce = false) {
     input.blur();
     isKeeping = false;
   };
-  input.addEventListener("input", () => {
+  input.wsjtRustTakeBack = (text) => {
+    if (input.wsjtRustTyped) return;
+    input.value = text;
+    input.wsjtRustTyped = true;
+    isKept = true;
+    isFinished = false;
+  };
+  input.addEventListener("input", (event) => {
     input.wsjtRustTyped = true;
     isFinished = false;
+    isStep = isStepOf(event);
   });
   input.addEventListener("change", (event) => {
     if (isDate || isKeeping || (event.isTrusted && isFinished)) return;
@@ -332,6 +343,12 @@ export function keepField(input, own, give, isAtOnce = false) {
   return show;
 }
 
+/** Whether an event `input` of a number field came of a step, by its buttons or an arrow key: only for
+ * a text typed does the browser name the kind of the input. */
+export function isStepOf(event) {
+  return event.target.type === "number" && !event.inputType;
+}
+
 /** The elements a text is typed in. */
 const TEXT_FIELDS = "input, textarea";
 
@@ -341,13 +358,23 @@ export function hasTypedText(element) {
   return [...element.querySelectorAll(TEXT_FIELDS)].some((field) => field.wsjtRustTyped === true);
 }
 
-/** Whether a typed change has not been given yet: a text in a field of an open overlay, or a change
- * that an overlay or a UI keeps, as its `wsjtRustIsEdited` says. */
+const uisOf = (document) => [...document.querySelectorAll("[data-ui]")];
+const overlaysOf = (document) => [...document.querySelectorAll("[data-overlay]")];
+
+/** Whether a change has not been given yet: one of a UI that waits, as its `wsjtRustIsWaiting` says, or
+ * one typed in an open overlay, a text in a field or an edit the overlay keeps, as its
+ * `wsjtRustIsEdited` says. */
 export function hasTyped(document) {
   return (
-    [...document.querySelectorAll("[data-overlay]")].some(hasTypedText) ||
-    [...document.querySelectorAll("[data-overlay], [data-ui]")].some((keeper) => keeper.wsjtRustIsEdited?.() === true)
+    uisOf(document).some((ui) => ui.wsjtRustIsWaiting?.()) ||
+    overlaysOf(document).some((overlay) => overlay.wsjtRustIsEdited?.() || hasTypedText(overlay))
   );
+}
+
+/** Whether a UI or an open overlay holds the load of a new build ('CL-051-02'), as its
+ * `wsjtRustHoldsLoad` says, or a change has not been given yet. */
+export function holdsLoad(document) {
+  return hasTyped(document) || [...uisOf(document), ...overlaysOf(document)].some((one) => one.wsjtRustHoldsLoad?.());
 }
 
 /** Drops the text of each field of keepField inside this element: its leaving then gives nothing. */
@@ -355,11 +382,14 @@ export function dropTypedText(element) {
   for (const field of element.querySelectorAll(TEXT_FIELDS)) field.wsjtRustDrop?.();
 }
 
-/** Drops what is typed and not given: what a UI or an open overlay keeps, by its `wsjtRustDrop`, and
- * the texts in the fields of the open overlays. */
+/** Drops what is typed in the open overlays and not given: the texts in their fields, and what a UI or
+ * an overlay keeps beside them, by its `wsjtRustDrop`. */
 export function dropTyped(document) {
-  for (const keeper of document.querySelectorAll("[data-overlay], [data-ui]")) keeper.wsjtRustDrop?.();
-  for (const overlay of document.querySelectorAll("[data-overlay]")) dropTypedText(overlay);
+  for (const ui of uisOf(document)) ui.wsjtRustDrop?.();
+  for (const overlay of overlaysOf(document)) {
+    overlay.wsjtRustDrop?.();
+    dropTypedText(overlay);
+  }
 }
 
 /** Counts the operator's presses, of the pointer and of a key: what follows from one press has its

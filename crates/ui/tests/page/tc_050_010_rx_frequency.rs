@@ -7,11 +7,9 @@
 use crate::prelude::*;
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, HearingCondition, OtherStationHearing};
 use wsjt_rust_qso::{Message, StartRefusal, StartRefused};
+use wsjt_rust_ranking::RankedMessage;
 use wsjt_rust_settings::OperatingMode;
-use wsjt_rust_ui::{
-    rx_frequency_rows, ActAnswer, ActId, AnswerItem, LinksSeam, StationAct, StationLinksSeam,
-    StationOwnersSeam, StationUI, StationUISeams,
-};
+use wsjt_rust_ui::{rx_frequency_rows, AnswerItem};
 
 /// The rows of Rx Frequency of a kind.
 fn rows(kind: &str) -> String {
@@ -87,34 +85,10 @@ fn a_call() -> Vec<SourcedItem> {
     vec![its_ranked(&message), decoded_item(message)]
 }
 
-/// The owners and the links of the StationUI in the base run: they take nothing.
-struct Quiet;
-
-impl StationOwnersSeam for Quiet {
-    fn request(&mut self, _id: ActId, act: StationAct) {
-        panic!("no act is given in this run: {act:?}");
-    }
-}
-
-impl LinksSeam<StationValue> for Quiet {
-    fn shown_value(&mut self, _value: &StationValue) {}
-    fn act_answer(&mut self, _id: ActId, _answer: ActAnswer) {}
-}
-
-impl StationLinksSeam for Quiet {
-    fn shown_item(&mut self, _item: &SourcedItem) {}
-}
-
 /// What the real StationUI gives a BrowserPage that opens after this many marked messages, one a
 /// period, numbered from 1, the last with its RankedMessage.
 fn opening_after(count: u32) -> Vec<SourcedItem> {
-    let mut ui = StationUI::new(StationUISeams {
-        owners: Box::new(Quiet),
-        links: Box::new(Quiet),
-    });
-    for value in station_base(A) {
-        ui.value(value);
-    }
+    let mut ui = quiet_station_ui(station_base(A));
     for number in 1..=count {
         let start = T0 + 15_000 * i64::from(number);
         let message = marked(number, &format!("HB9BLA K{number}AA FN42"), start);
@@ -201,20 +175,43 @@ fn a_page_opened_later_begins_with_the_latest_rows_oldest_first() {
     page.assert_no_post();
 }
 
+/// The message has come and its RankedMessage has not; once that comes, the same row has its
+/// highlight.
 // Proves: TC-050-010-P
 // Factor: row=withoutRankedMessage
 #[test]
 fn a_row_without_a_ranked_message_has_no_colour_and_takes_no_double_click() {
-    let mut page = with_items(
-        station_base(A),
-        shack_base(),
-        vec![decoded_item(marked(8, "HB9BLA DL1XYZ JO62", T0))],
-    );
+    let message = marked(8, "HB9BLA DL1XYZ JO62", T0);
+    let items = vec![decoded_item(message.clone())];
+    let mut page = with_items(station_base(A), shack_base(), items);
     assert_eq!(page.attr(&row(8), "data-highlight"), None);
     let theme = theme_look(&mut page, &row(8));
-    assert_eq!(look(&mut page, &row(8)), theme);
+    assert_eq!(look(&mut page, &row(8)), theme, "nor is it grey");
     page.double_click(&row(8));
     page.assert_no_post();
+    page.item(A, its_ranked(&message));
+    assert_eq!(contents(&mut page), ["HB9BLA DL1XYZ JO62"], "the same row");
+    assert_eq!(look(&mut page, &row(8)), Look::on(BLACK_ON, BLACK));
+}
+
+// Proves: TC-050-010-P
+// Factor: row=fromUnresolvedHash
+#[test]
+fn a_row_from_an_unresolved_hash_is_on_the_highlight_of_its_ranked_message() {
+    let message = marked(8, "HB9BLA <...> -10", T0);
+    let StationItem::RankedMessage(of_message) = its_ranked(&message).item else {
+        unreachable!("its_ranked gives a RankedMessage");
+    };
+    // What ranking gives of a message that names no other station, of this DecodedMessage.
+    let ranked = RankedMessage {
+        decoded_message: of_message.decoded_message,
+        ..from_unresolved_hash(8, "-10", T0)
+    };
+    let ranked = sourced(StationItem::RankedMessage(Box::new(ranked)));
+    let items = vec![decoded_item(message), ranked];
+    let mut page = with_items(station_base(A), shack_base(), items);
+    assert_eq!(contents(&mut page), ["HB9BLA <...> -10"]);
+    assert_eq!(look(&mut page, &row(8)), Look::on(BLACK_ON, BLACK));
 }
 
 /// Rx Frequency with three marked messages, numbered 7 to 9, the middle one with this RankedMessage;

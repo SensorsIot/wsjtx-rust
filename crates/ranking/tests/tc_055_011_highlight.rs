@@ -130,13 +130,17 @@ fn from_unresolved_hash() -> DecodedMessage {
     std_fields(call(SHACK_CALL), hash_unresolved(), exch_report(-10))
 }
 
-/// The highlights of this message in the RankedList of its period; none is given by itself.
-fn highlights_in_list_only(message: DecodedMessage) -> Vec<Option<String>> {
+/// The highlights of this message given by itself, once and over both ports; the RankedList of its
+/// period has the same.
+fn highlights_in_both(message: DecodedMessage) -> Vec<Option<String>> {
     let mut bench = Bench::start(base());
     let list = bench.period(vec![message]);
-    assert!(bench.direct().is_empty(), "{:#?}", bench.direct());
-    let ranked_messages = list.ranked_messages.into_iter();
-    ranked_messages.map(|r| r.highlight).collect()
+    let highlights = |ranked_messages: Vec<RankedMessage>| -> Vec<Option<String>> {
+        ranked_messages.into_iter().map(|r| r.highlight).collect()
+    };
+    let by_itself = highlights(bench.direct());
+    assert_eq!(by_itself, highlights(list.ranked_messages));
+    by_itself
 }
 
 /// The strategy with OTHER as the background of every class, and this window.
@@ -255,8 +259,9 @@ fn dxpedition_message_to_the_shacks_callsign_has_it_for_both_ranked_messages() {
 // Factor: whatApplies=toOwnCallsignFromUnresolvedHash
 // Proves: TC-055-011-P
 #[test]
-fn message_to_the_shacks_callsign_from_an_unresolved_hash_has_its_background_in_the_list_only() {
-    let highlights = highlights_in_list_only(from_unresolved_hash());
+fn message_to_the_shacks_callsign_from_an_unresolved_hash_has_its_background_by_itself_and_in_the_list(
+) {
+    let highlights = highlights_in_both(from_unresolved_hash());
     assert_eq!(highlights, [strategys(H::ToOwnCallsign)]);
 }
 
@@ -444,16 +449,23 @@ fn edited_highlights_give_the_latest_period_again() {
 // Factor: occasion=highlightsEdited, whatApplies=toOwnCallsignFromUnresolvedHash
 // Proves: TC-055-011-P
 #[test]
-fn edited_highlights_give_a_message_from_an_unresolved_hash_again_in_the_list_only() {
+fn edited_highlights_give_a_message_from_an_unresolved_hash_again_by_itself_and_in_the_list() {
     let mut bench = Bench::start(base());
     let mut list = bench.period(vec![from_unresolved_hash()]);
+    assert_eq!(bench.direct().len(), 1);
     bench.settings(SettingsAttribute::OperatingStrategies, |s| {
         let highlights = &mut s.operating_strategies[0].highlights;
         entry_of(highlights, H::ToOwnCallsign).background = OTHER.into();
     });
     list.ranked_messages[0].highlight = Some(OTHER.into());
     assert_eq!(bench.given_to_band_activity_alone(), [list]);
-    assert!(bench.direct().is_empty(), "{:#?}", bench.direct());
+    let direct = bench.direct();
+    assert_eq!(direct.len(), 2, "{direct:#?}");
+    let expected = RankedMessage {
+        highlight: Some(OTHER.into()),
+        ..direct[0].clone()
+    };
+    assert_eq!(direct[1], expected);
 }
 
 // Factor: occasion=highlightsEdited, selectionKind=contestSelected
@@ -584,7 +596,7 @@ fn edit_after_a_new_source_gives_nothing_again() {
 #[test]
 fn cq_from_an_unresolved_hash_has_the_background_of_cq() {
     let message = std_fields(token("CQ"), hash_unresolved(), exch_blank());
-    assert_eq!(highlights_in_list_only(message), [strategys(H::Cq)]);
+    assert_eq!(highlights_in_both(message), [strategys(H::Cq)]);
 }
 
 #[test]
@@ -593,7 +605,7 @@ fn text_that_holds_the_shacks_callsign_without_a_field_has_no_highlight() {
         free_text(&format!("{SHACK_CALL} TNX 73")),
         wspr(&format!("{SHACK_CALL} {SHACK_GRID} 37")),
     ] {
-        assert_eq!(highlights_in_list_only(message), [None]);
+        assert_eq!(highlights_in_both(message), [None]);
     }
 }
 
@@ -606,10 +618,7 @@ fn dxpedition_message_to_the_shack_from_an_unresolved_fox_has_it_for_both_ranked
         };
         fields.hashed_callsign = hash_unresolved();
         let expected = strategys(H::ToOwnCallsign);
-        assert_eq!(
-            highlights_in_list_only(message),
-            [expected.clone(), expected]
-        );
+        assert_eq!(highlights_in_both(message), [expected.clone(), expected]);
     }
 }
 

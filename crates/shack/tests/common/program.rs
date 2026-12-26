@@ -3,7 +3,8 @@
 //!
 //! - The radio over CAT answers at Hamlib on COM4 alone, and the list of serial ports holds COM4
 //!   alone, an invented port. On the simulators (`on_the_pc`) and in the LiveTest on the real
-//!   IC-7300 (`on_the_pc_at`) the test names the port, again as the one port of the list.
+//!   IC-7300 (`on_the_pc_at`) the test names the port, again as the one port of the list. Where it
+//!   names an address in its place, the list holds MADE_UP_PORT alone, and Hamlib gets the address.
 //! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): as many slices as the test
 //!   gives it, and no keyOverLink, as the model's link reports while CL-013-09 is NotStated, so
 //!   nothing transmits on it. It proves the stations, not the FlexRadio's link. A tuning its slice
@@ -4309,8 +4310,25 @@ fn waited_for(program: ShackProgram) -> Receiver<ExitCode> {
 /// One exchange of the linked Hamlib as it ended.
 pub type HamlibEnd = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
 
-/// The linked Hamlib, each exchange written down as it ends; it opens its one port alone.
+/// The serial port in the list of a program that reaches the IC-7300 simulator at an address:
+/// wsjt-rust opens only a port of its list. No PC has it.
+pub const MADE_UP_PORT: &str = "COM200";
+
+/// The address, where the simulator's port given is an IP address with a port; none for the name of
+/// a serial port.
+pub fn simulator_address(port: &str) -> Option<SocketAddr> {
+    port.parse().ok()
+}
+
+/// The one port in the list of serial ports of a program that is given this port or address.
+fn listed_port(port: &str) -> &str {
+    simulator_address(port).map_or(port, |_| MADE_UP_PORT)
+}
+
+/// The linked Hamlib, each exchange written down as it ends; it opens its one port alone, and where
+/// it is given an address, that address in place of MADE_UP_PORT.
 pub struct WrittenDown {
+    /// The port or the address given.
     port: String,
     hamlib: Box<dyn HamlibSeam>,
     running: Option<HamlibExchange>,
@@ -4333,11 +4351,13 @@ impl HamlibSeam for WrittenDown {
         self.hamlib.rigs()
     }
 
-    fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
-        if let HamlibExchange::Open { serial_port, .. } = &exchange {
-            assert_eq!(serial_port, &self.port, "no other port is opened");
-        }
+    fn begin(&mut self, mut exchange: HamlibExchange, times: ExchangeTimes) {
         self.running = Some(exchange.clone());
+        if let HamlibExchange::Open { serial_port, .. } = &mut exchange {
+            let listed = listed_port(&self.port);
+            assert_eq!(serial_port, listed, "no other port is opened");
+            serial_port.clone_from(&self.port);
+        }
         self.hamlib.begin(exchange, times);
     }
 
@@ -4364,13 +4384,14 @@ pub struct OnThePc {
     pub pc_session_ends: Arc<AtomicBool>,
 }
 
-/// The variable by which `project-settings/tools/ic7300_simulator.py` alone gives the port of the
-/// IC-7300 simulator, and the one that names the real IC-7300's port to other tests.
+/// The variable by which `project-settings/tools/ic7300_simulator.py` alone gives the serial port or
+/// the address of the IC-7300 simulator, and the one that names the real IC-7300's port to other
+/// tests.
 pub const SIMULATOR_PORT_VARIABLE: &str = "WSJT_RUST_TEST_SIMULATOR_PORT";
 pub const RADIO_PORT_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_PORT";
 
-/// The one serial port of a test that calls CQ or installs the program, from the values of
-/// SIMULATOR_PORT_VARIABLE and RADIO_PORT_VARIABLE; else why it stops. Only the simulator's port
+/// The one serial port or address of a test that calls CQ or installs the program, from the values
+/// of SIMULATOR_PORT_VARIABLE and RADIO_PORT_VARIABLE; else why it stops. Only the simulator's port
 /// counts: these tests complete a QSO without a limit on the RF power, so none may run while the
 /// real radio's port is named. An empty value counts as not set.
 pub fn simulator_port(simulator: Option<&str>, radio: Option<&str>) -> Result<String, String> {
@@ -4422,8 +4443,9 @@ pub fn judges_its_port_first(test: &str) {
     assert!(!said.contains(ADDRESS_VARIABLE), "the sound first: {said}");
 }
 
-/// The seams of `on_the_pc_at` at the simulator's port, with the band simulator's `sound` in place
-/// of the PC's audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
+/// The seams of `on_the_pc_at` at the simulator's port or address, with the band simulator's
+/// `sound` in place of the PC's audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound
+/// device is opened.
 pub fn on_the_pc(
     sound: &BandSound,
     port: &str,
@@ -4441,9 +4463,9 @@ pub fn on_the_pc(
 
 /// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
 /// `hamlib` and written down, and the list of serial ports that holds `port` alone, the one port
-/// Hamlib may open. Nothing reaches the network, and the settings are the product's files in the
-/// dataDirectory, which the test fills before; the program's directory is an empty folder beside
-/// it.
+/// Hamlib may open, or MADE_UP_PORT where `port` is an address. Nothing else reaches the network,
+/// and the settings are the product's files in the dataDirectory, which the test fills before; the
+/// program's directory is an empty folder beside it.
 pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,
@@ -4465,7 +4487,7 @@ pub fn on_the_pc_at(
     let (r1, r2, r3) = (record.clone(), record.clone(), record);
     let ends = Arc::clone(&hamlib_ends);
     let storage_directory = data_directory.clone();
-    let (port, hamlib_port) = (port.to_owned(), port.to_owned());
+    let (port, hamlib_port) = (listed_port(port).to_owned(), port.to_owned());
     let seams = ProgramSeams {
         data_directory,
         program_directory,

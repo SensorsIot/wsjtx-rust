@@ -10,7 +10,7 @@ use crate::math::{decibels, power_ratio};
 use crate::neighbours::{OperatingMode, PeriodParity};
 use crate::port::{FreeSlot, FreeSlotGridOffset, FreeSlotStatus};
 use crate::rows::DETAILED_LEVELS;
-use crate::shack_clock::{parity, period_ms, period_start_ms, SampleTime};
+use crate::shack_clock::{opposite, parity, period_ms, period_start_ms, SampleTime};
 use crate::soft_bits::floor_under;
 use crate::transmitted::TransmitPeriods;
 
@@ -50,8 +50,9 @@ struct Period {
 pub struct Build<'a> {
     /// The shack time.
     pub now_ms: i64,
-    /// The judged parity.
-    pub judged: PeriodParity,
+    /// The parity the station receives in, which is judged unless only the other one has periods
+    /// that count.
+    pub receives_in: PeriodParity,
     /// The transmit periods.
     pub transmitted: &'a TransmitPeriods,
 }
@@ -133,14 +134,26 @@ impl FreeSlots {
 
     /// Whether a period is counted at a moment.
     pub fn counts(&self, period_start_ms: i64, build: &Build<'_>) -> bool {
-        self.counted(build).any(|p| p.start_ms == period_start_ms)
+        self.counted(build)
+            .iter()
+            .any(|p| p.start_ms == period_start_ms)
     }
 
-    /// The counted periods.
-    fn counted<'a>(&'a self, build: &'a Build<'_>) -> impl Iterator<Item = &'a Period> + 'a {
+    /// The counted periods, all of the judged parity.
+    fn counted(&self, build: &Build<'_>) -> Vec<&Period> {
+        let counted = self.counting(build.receives_in, build);
+        if counted.is_empty() {
+            self.counting(opposite(build.receives_in), build)
+        } else {
+            counted
+        }
+    }
+
+    /// The periods of a parity that count.
+    fn counting(&self, of: PeriodParity, build: &Build<'_>) -> Vec<&Period> {
         let length = period_ms(self.mode);
         let in_progress = period_start_ms(build.now_ms, self.mode);
-        let latest = if parity(in_progress, self.mode) != build.judged {
+        let latest = if parity(in_progress, self.mode) != of {
             in_progress - length
         } else if self.kept(in_progress).is_some_and(|period| period.complete) {
             in_progress
@@ -148,7 +161,7 @@ impl FreeSlots {
             in_progress - 2 * length
         };
         (0..PERIODS_PER_PARITY as i64)
-            .map(move |back| latest - back * 2 * length)
+            .map(|back| latest - back * 2 * length)
             .filter(|&start_ms| {
                 let after_dial = self.dial_changed_ms.is_some_and(|dial| start_ms >= dial);
                 let in_source = self
@@ -158,6 +171,7 @@ impl FreeSlots {
             })
             .filter_map(|start_ms| self.kept(start_ms))
             .filter(|period| period.rows > 0)
+            .collect()
     }
 
     fn kept(&self, start_ms: i64) -> Option<&Period> {
@@ -170,7 +184,7 @@ impl FreeSlots {
             OperatingMode::Ft8 => (FT8_LOW_HZ, FT8_HIGH_HZ, FT8_SIGNAL_HZ),
             OperatingMode::Ft4 => (FT4_LOW_HZ, FT4_HIGH_HZ, FT4_SIGNAL_HZ),
         };
-        let counted: Vec<&Period> = self.counted(build).collect();
+        let counted = self.counted(build);
         let above_floor: Vec<Vec<f64>> = counted.iter().map(|p| p.above_floor_db()).collect();
         let grid_offsets: Vec<FreeSlotGridOffset> = (low..=high)
             .step_by(STEP_HZ as usize)

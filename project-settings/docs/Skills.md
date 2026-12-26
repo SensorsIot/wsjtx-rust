@@ -29,8 +29,7 @@ empty
 - Decoding and its timing, and the FT8 and FT4 protocol, copy WSJT-X at that release: a point of
   them is read in its source and is not asked of the principal. The description a coder works from is
   `docs/reference/Protocol.md`.
-- The principal's decisions on an issue are the comments that begin "Operator" with a date, and those
-  the planner quotes as his.
+- The principal's decisions on an issue stand in its body, in the line `**Decision:**` and where the planner quotes him.
 - A promise that only the radio can prove may name the IC-7300 as its RealDevice; its tests keep the
   SafetyLimits of the section `outside-thing-testing`.
 - A browser control that writes to the radio or keys it states what it does before its scripts have
@@ -99,13 +98,12 @@ The text at the top of the first is its specification.
   `python project-settings/tools/ic7300_radio.py -- COMMAND` runs a command with the radio free: it ends
   the installed program in order, unless that transmits, is about to or has a QSO, and starts it again
   after the command. A test on the IC-7300 that needs its port runs inside it and under the reservation.
-- The FLEX-6600 stands at a remote site with little power. Everything is prepared first; the principal
-  switches it on, a run takes minutes, and he is told when to switch it off. It transmits only on his word.
+- The FLEX-6600 belongs to the next phase and is not tested now. It transmits only on the principal's word.
 - The IC-7300 is on the port `machine:radio-port` with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
   MHz USB-D), AGC SLOW. The official WSJT-X 3.3.0-beta4 runs beside it as `WSTX-Comparison`
   (Rig=None, no CAT or PTT).
 - The band simulator's manual is `../FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
-  no role changes the simulators' repositories. A run on a simulator never touches the principal's
+  the planner alone changes the simulators' repositories. A run on a simulator never touches the principal's
   logbook.
 - A TestSuite whose tests need a simulator that neither they nor a tool around them starts begins, in
   `run:` and in its filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`;
@@ -115,19 +113,19 @@ The text at the top of the first is its specification.
   alike, inside `python project-settings/tools/pskr_simulator.py --`: it starts the simulator, makes the
   check of `simulator_ready.py`, does the tests' lines `TESTER:` and ends the simulator.
 - A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form
-  alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves the simulator's
-  end of a com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
+  alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves the simulator on a
+  free port of 127.0.0.1, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
   also need the FT-8 Band Simulator run inside it with `python project-settings/tools/band_simulator.py
   band --`, which plays the band in each test's mode (FT4 for a test whose name holds `ft4`, else
   FT8) and stops it after. Its sound reaches the program over a socket (`band_sound.py`), and a
   block lost on the way fails the run; no test with a simulator opens a sound device. The
-  tools' paths and ports stand in `simulator_runs:` of `project-settings/config.yaml`; the two ends
-  of the pair are values of the PC. The tests open the one port that `ic7300_simulator.py` gives them
+  tools' paths and ports stand in `simulator_runs:` of `project-settings/config.yaml`. The tests open the one address that `ic7300_simulator.py` gives them
   in `WSJT_RUST_TEST_SIMULATOR_PORT`, which nothing and nobody else sets: with it a test leaves out
   the safety checks of the real IC-7300. No variable of that radio reaches them. A simulator a tool
   cannot prepare, or an error of the band simulator in its sound, makes the run INCONCLUSIVE.
-- Two TestRuns with the simulators run side by side on two com0com pairs: each has its own pair, its
-  own band sound and its own folder for the simulators' records.
+- Several TestRuns with the simulators run side by side, as many as `places:` in the PC's `machine.yaml` says: each has
+  simulators of its own, with their addresses, their band sound and their folder for records. The TestSuite `hamlib-simulator` proves
+  the serial line: it runs inside `ic7300_simulator.py --pair`, on the one com0com pair of the PC, one at a time.
 - Windows' sound is tested on the USB Audio CODEC of the real IC-7300, by the TestSuite
   `hamlib-ic7300`: `gate.py --suite hamlib-ic7300 --device IC-7300`. Its tests carry no TestTag.
 - The IC-7300 simulator and the FT-8 Band Simulator share one reservation, `simulator`; the TQSL simulator and the
@@ -150,7 +148,7 @@ The text at the top of the first is its specification.
 - The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
   reservation `live-service`, which stays switched on. A TestSuite that reaches one names
   `reservations: live-service` and runs by `gate.py --suite <name> --device live-service`.
-  `settings-live` runs wherever a change selects it, without asking the principal. A TestRun of it
+  `settings-live` runs wherever the TestPlan names its test, without asking the principal. A TestRun of it
   makes one download each from Club Log and country-files.com, read-only and without an account.
   This permits no other service and no other RealDevice.
 
@@ -220,3 +218,94 @@ empty
 ## triage
 
 empty
+
+## user-practice
+
+The user is HB9BLA, an experienced radio amateur. He wants to spend his time working stations. An answer
+starts with what he is trying to do, where he is looking and what he can still change before the next transmission.
+It names FT4 or FT8, manual or Auto, a contest if there is one, and whether the other station has answered yet.
+
+### Where he looks
+
+- **No QSO:** Band Activity on the left and the waterfall, to spot a worthwhile call and find a clear Tx offset.
+- **In a QSO:** the right side and the waterfall, to read the exchange, see whether the other station answers, and move Tx
+  where he may.
+- **Back at Auto:** who is called and why, the progress, how many QSOs are done, who was given up and why, waits and faults.
+- **Left:** one ranked receive period. A new one replaces the previous one; the last one stays through our transmission. A period
+  without a decode looks different from one in which we transmitted. A click counts for the callsign he clicked, also when the
+  list has moved since.
+- **Right, the history:** our transmissions, what we received, the other station's messages also when they go to somebody else, and
+  decodes on an Rx offset he chose. Each QSO stands apart from the next and keeps its exchange and its outcome: logged, given
+  up with the reason, or halted. All of it stays until Erase.
+- **Right, the other station now:** callsign, country, locator, distance, bearing, both reports, whether he hears us with time and strength,
+  the next message, the unanswered calls, our period and the seconds left. A value that is missing is shown as unknown.
+- **Waterfall:** always in sight. Rx, Tx and the dial are three separate things. A place that is quiet here can be occupied at the other end.
+
+### Clicks
+
+- **A single click only looks.** It shows what is known of the station here and gives the callsign to Log4OM. It calls and logs
+  nobody, and the running exchange and Auto go on. PSK Reporter opens on request, not at every click.
+- **A double-click in manual** calls any station he chooses, and it counts at once: a running QSO ends, and a later click
+  continues it. The software helps with the exchange, a free offset and who hears whom; he decides on the next contact.
+- **A double-click while Auto is on** gives one station priority over Auto's next choice. Auto stays on.
+
+| At the double-click | What he expects |
+|---|---|
+| Auto calls nobody | The station is called at the next possible period. |
+| Auto calls a station that has not answered | Auto switches to the chosen one at once. |
+| That station has answered | That QSO is finished, then the chosen one is called. |
+
+One station waits at most. It is shown apart from the station being worked, another double-click replaces it, and he can cancel it. After its QSO
+Auto goes on as usual. Only an answer to us on the air commits us; a spot, a CQ or an answer to somebody else does not.
+No click overrides a halt or a period.
+Example: Auto exchanges reports with A. He double-clicks B, then C, then clicks D once. A is finished, D is only looked at, C is
+called next, and B is forgotten.
+
+### How he works stations
+
+- **What he is after:** mostly DX and what his awards still lack. A country never worked and one worked but not confirmed are worth nearly the
+  same. For DXCC only LoTW and paper cards confirm, not eQSL. On a quiet evening he enjoys contacts and watching propagation.
+- **Order:** a station that calls us comes first. Then the ranking of the selected strategy or contest decides, in manual and in Auto
+  alike, and it also says when a station is given up. One missed decode is no reason to give up.
+- **An answered QSO is finished,** in Auto always. Before an answer a better choice may take over as the strategy allows.
+- **A station that works somebody else** is left to finish. He works another one meanwhile and calls when that station sends RR73, 73 or
+  CQ, in its next listening period.
+- **A directed CQ** counts for those it names. Auto never answers one that is not for us.
+- **Tx offset:** quiet and away from other callers, never on the DX's own offset. In manual he moves after two or three unanswered
+  calls. In Auto only Auto moves it.
+- **A DXpedition or special activity** has its own rules; ordinary advice does not apply there unchecked.
+
+### Before transmitting
+
+- The clock is right within a second, and he listens first and calls only whom he decodes.
+- The signal is clean: the audio drive does not distort. No more power than the path needs.
+- A callsign that is too good to be true is believed when it is decoded a second time.
+
+### Who heard whom
+
+- That a station hears us is shown by a spot with us as sender and that station as receiver, on this band and in this mode. Its
+  age counts, and reports come some minutes late.
+- **It heard us lately:** all else equal he prefers this station, also with a weaker signal here, and stays on the offset.
+- **It reports others, but not us:** another quiet offset may help.
+- **No reports, old ones, or the feed is down:** unknown. A missing spot proves nothing.
+- A spot shows reception only: no attention, no wish to answer, no complete QSO.
+
+### Contests and awards
+
+- In a contest he wants the highest valid score. The organizer's rules of that edition and category count: bands, times, exchange,
+  duplicates, multipliers, assistance and who may start a call.
+- Automatic sequencing within a QSO is not the same as starting the next one. WW Digi wants a human to start the call to each station
+  and forbids robots that imitate it. The ARRL International Digital Contest and the DXCC rules want each contact started
+  directly by the operators on both sides. A button for Auto says nothing about whether it is allowed.
+- **His own decision:** for experimental working he lets Auto start contacts all the same, for DXCC and in a contest too. The product neither
+  refuses this nor warns of it. What he claims for an award or sends in as a contest log is a separate decision of his.
+
+### Where he looks things up
+
+- Operating: the WSJT-X User Guide (<https://wsjt.sourceforge.io/wsjtx-main_en.html>), its source in `../wsjtx/doc/user_guide/en`, the
+  FT8 Operating Guide of ZL2iFB (<https://www.g4ifb.com/FT8_Hinson_tips_for_HF_DXers.pdf>), and for good manners the
+  IARU Region 1 (<https://www.iaru-r1.org/on-the-air/eop/>).
+- Spots and logging: <https://pskreporter.info/pskdev>, <https://www.log4om.com/integrated/>, and for awards
+  <https://www.arrl.org/dxcc-rules>.
+- Contests: <https://ww-digi.com/rules/>, <https://ww-digi.com/rules_faq>, <https://www.arrl.org/arrl-digital-contest>, and for any other
+  its organizer.

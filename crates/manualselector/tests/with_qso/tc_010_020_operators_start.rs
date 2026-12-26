@@ -73,6 +73,33 @@ fn a_second_press_of_cq_during_the_cq_changes_nothing_and_is_not_refused() {
     assert_eq!(b.waiting(), None);
 }
 
+// Factor: operatorChoice=cqButton, qsoAtChoice=callingCQHalted
+// Proves: TC-010-020-P
+#[test]
+fn a_press_of_cq_at_a_cq_the_repetition_limit_has_halted_starts_it_again_at_once() {
+    let mut b = Bench::with_a_halted_cq();
+    b.cq_button();
+    assert_eq!(b.asked(), [Asked::StartCq]);
+    assert_eq!((b.waiting(), b.held_refused()), (None, None));
+    let shack = b.shack.borrow();
+    assert_eq!(shack.text().as_deref(), Some("CQ HB9BLA JN47"));
+    assert!(!shack.limit_reached());
+    assert_eq!(shack.other(), None);
+}
+
+// Factor: operatorChoice=cqButton, qsoAtChoice=callingCQHalted, outcome=refused; from the requirement
+// Proves: TC-010-020-N
+#[test]
+fn a_press_of_cq_the_qso_refuses_at_a_halted_cq_is_answered_at_the_controls() {
+    let mut b = Bench::with_a_halted_cq();
+    b.shack.borrow_mut().set_activity(Activity::Rtty);
+    b.cq_button();
+    let answer = Asked::CqRefused(StartRefusal::NoQsoExchange);
+    assert_eq!(b.asked(), [Asked::StartCq, answer]);
+    b.assert_cq_halted();
+    assert_eq!((b.waiting(), b.held_refused()), (None, None));
+}
+
 // Factor: qsoAtChoice=withStation
 // Proves: TC-010-020-P
 #[test]
