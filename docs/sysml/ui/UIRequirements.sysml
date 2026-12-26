@@ -71,37 +71,42 @@ package WsjtRustUIRequirements {
              How the parts stand depends on whether the page is shown on a touch device.
              On every other device the four parts stand in the layout this rule gives in every
              window, that of a detached StationUI too: all at once, every part, every control and
-             every line whole, none covering another, together with what the ShackUI shows around
-             them. The page never scrolls, neither down nor sideways; only lists scroll and, each
-             in itself, the blocks of problems (CL-037-02) and an open overlay.
-             What this layout needs at full size includes the waterfall at its height
-             (displaySettings.signalHeightPx), the 25 rows of Band Activity, the width at which a
-             row of it holds the longest text of each column in one line (CL-113-01), and room for
-             every line that can stand in the layout itself: the two blocks of problems
-             (CL-037-02, CL-010-31), each at its greatest height, the result lines, the line above
-             Band Activity (CL-039-04, CL-057-03), the lines above Rx Frequency (CL-050-09), the
-             transmit line (CL-111-04), Auto's line (CL-039-31) and the lines of CL-050-05. This
-             room is kept whether the line shows or not, so that a line that comes or goes changes
-             the size of nothing. Only while a line shown needs more room than is kept for it, as
-             a long result line or several 'Logged' lines can, the layout needs that room too, and
-             in a window without it everything becomes smaller until that line is whole as well. A
-             question (CL-010-31, CL-010-32, CL-037-05, CL-010-40) and every other overlay lies
-             over the screen, may cover it and changes the size of nothing.
+             every line whole, none covering another, in a window with the ShackUI together with
+             what it shows around them. The page never scrolls, neither down nor sideways; only
+             lists scroll and, each in itself, the blocks of problems (CL-037-02) and an open
+             overlay.
+             What the layout of a window needs at full size is what that window shows. It includes
+             the waterfall at its height (displaySettings.signalHeightPx), the 25 rows of Band
+             Activity, the width at which a row of it holds the longest text of each column in one
+             line (CL-113-01), and room for every line that can stand in the layout itself: the
+             controls' block of problems (CL-037-02) and, but in the window of a detached
+             StationUI, the ShackUI's (CL-010-31), each at its greatest height, the result lines,
+             the line above Band Activity (CL-039-04, CL-057-03), the lines above Rx Frequency
+             (CL-050-09), the transmit line (CL-111-04), Auto's line (CL-039-31) and the lines of
+             CL-050-05. This room is kept whether the line shows or not, so that a line that comes
+             or goes changes the size of nothing. Only while a line shown needs more room than is
+             kept for it, as a long result line or several 'Logged' lines can, the layout needs
+             that room too, and in a window without it everything becomes smaller until that line
+             is whole as well. A question (CL-010-31, CL-010-32, CL-037-05, CL-010-40), every other
+             overlay and the second Emergency halt (CL-037-03) lie over the screen, may cover it
+             and change the size of nothing.
              In a window with room for this everything has its full size, and nothing is ever
              larger; one of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has
-             this room while the waterfall has its default height. In a smaller window everything
-             the page shows becomes smaller in the same measure, text, controls, waterfall and an
-             open overlay too, until all the layout needs fits, and no smaller than that; there is
-             no smallest size of the text. A size in pixels that a rule or a setting names
-             (freeSlotMarks::barHeightPx, displaySettings.signalHeightPx) is the size at full size.
-             At every size an act of the pointer meets what is shown under the pointer.
-             All at once and whole in every window has one exception: while the divider of the
-             waterfall is dragged (CL-006-08), the size of everything stays as it was at the press,
-             until the release. What the layout needs may not fit meanwhile, and the page does not
-             scroll then either. After the release the size follows the height the settings give,
-             as always.
-             On a touch device nothing becomes smaller. From a window of screenLayout::minWidthPx
-             by screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
+             this room while the waterfall has its default height and the browser its default text
+             size. In a smaller window everything the page shows becomes smaller in the same
+             measure, text, controls, waterfall and an open overlay too, until all the layout needs
+             fits, and no smaller than that; there is no smallest size of the text. A size in
+             pixels that a rule or a setting names (freeSlotMarks::barHeightPx,
+             displaySettings.signalHeightPx) is the size at full size. At every size an act of the
+             pointer meets what is shown under the pointer.
+             On a device that is no touch device, all at once, whole and none covering another has
+             one exception: while the divider of the waterfall is dragged (CL-006-08), the size of
+             everything stays as it was at the press, until the release. Meanwhile a part may be
+             cut off or covered, and the page still does not scroll. After the release the size
+             follows the height the settings give, as always.
+             On a touch device nothing becomes smaller, and the page scrolls only as said here,
+             also while the divider is dragged. From a window of screenLayout::minWidthPx by
+             screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
              once, none covering another and without the page scrolling; only lists scroll and, each
              in itself, the blocks of problems (CL-037-02) and an open overlay. Band Activity shows
              the rows it has room for, and the others by scrolling. Only where the waterfall's
@@ -173,7 +178,8 @@ package WsjtRustUIRequirements {
         @LeftOpen {
             what = "how much room is kept for each line this rule names, as long as it is at least "
                 + "one line of text for each and a window of screenLayout::fullSizeWidthPx by "
-                + "screenLayout::fullSizeHeightPx has room for all at full size";
+                + "screenLayout::fullSizeHeightPx has room for all at full size where this rule "
+                + "says so";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -230,9 +236,10 @@ package WsjtRustUIRequirements {
         enum def LinesShown {
             enum 'none';
             enum 'all' {
-                doc /* Every line CL-010-16 names is shown at once; its runs: window wide, and
-                       window roomy, and window narrower, and window small, and window smallest,
-                       and window detached, and window touchAtMin. */
+                doc /* Every line CL-010-16 names is shown at once, each with a text that fits one
+                       line: in the same window everything has the same size as with none; its
+                       runs: window wide, and window roomy, and window narrower, and window small,
+                       and window smallest, and window detached, and window touchAtMin. */
             }
         }
         enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
@@ -673,8 +680,8 @@ package WsjtRustUIRequirements {
             enum ordinary;
             enum longest {
                 doc /* Every row has the longest text in each column (CL-113-01): each row is still
-                       one line, and at least 25 show; its runs: window wide, and window narrower.
-                       */
+                       one line, at least 25 show, and in the same window everything has the same
+                       size as with ordinary; its runs: window wide, and window narrower. */
             }
         }
         in next : NextPeriod default NextPeriod::otherParity {
@@ -687,7 +694,7 @@ package WsjtRustUIRequirements {
             ref :> bandActivity.activityInForce; ref :> bandActivity.foxVerificationResult; }
         in window : WindowSize default WindowSize::wide {
             doc /* In each at least 25 whole rows show without scrolling; a row counts only where
-                   nothing covers it. */
+                   nothing covers it but the second Emergency halt (CL-037-03). */
             ref :> bandActivity; }
         in lines : LinesShown default LinesShown::'none' { ref :> bandActivity; }
         in rowTexts : RowTexts default RowTexts::ordinary {
@@ -957,15 +964,16 @@ package WsjtRustUIRequirements {
              row grows with its text.
              On every device but a touch device in every window, in the size everything has there,
              and where the parts stack (CL-010-16), it shows at the browser's default text size at
-             least 25 whole rows without scrolling, and no control and no line covers any of them,
-             also while every line CL-010-16 names is shown; the drag of the divider is the
-             exception CL-010-16 states. The rows of decoded messages count among the 25 and, where
-             they show, those of foxVerificationResult (CL-057-03). The headers, the divider
-             between the two periods and the Tx row (CL-057-03) stand beside the 25 and are not
-             counted: there is room for these too. Where the parts stack the 25 are compact rows of
-             two lines (CL-010-09), Band Activity keeps its height, and the page scrolls; a row
-             whose text needs more lines grows, and then fewer may show. On a touch device with the
-             parts side by side no number of rows is promised; what holds there says CL-010-16.
+             least 25 whole rows without scrolling, also while every line CL-010-16 names is shown;
+             the drag of the divider is the exception CL-010-16 states. No control and no line
+             covers any of them but the second Emergency halt, where the page has scrolled the bar
+             away (CL-037-03); a row under it counts. The rows of decoded messages count among the
+             25 and, where they show, those of foxVerificationResult (CL-057-03). The headers, the
+             divider between the two periods and the Tx row (CL-057-03) stand beside the 25 and are
+             not counted: there is room for these too. Where the parts stack the 25 are compact
+             rows of two lines (CL-010-09), Band Activity keeps its height, and the page scrolls; a
+             row whose text needs more lines grows, and then fewer may show. On a touch device with
+             the parts side by side no number of rows is promised; what holds there says CL-010-16.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
