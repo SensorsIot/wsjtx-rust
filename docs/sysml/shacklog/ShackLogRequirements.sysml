@@ -129,6 +129,10 @@ package WsjtRustShackLogRequirements {
              The shack log reads each log file by characters and with none of the leniency of a log
              import ('CL-010-18'); a log file in ASCII is one in UTF-8. How a log file of another
              version is read says 'CL-010-39'.
+             An entry of lotwNotSignedIds in a log file whose record the file does not hold, as
+             after a deletion by hand, counts for nothing: it is no readError and in no upload,
+             count or list, the next change leaves it out, and a record with that
+             'app_wsjtrust_contact_id' added later does not have the mark by it.
              A callsign log has one record for each 'app_wsjtrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -198,6 +202,7 @@ package WsjtRustShackLogRequirements {
                 + "before the first change is written";
         }
         @CoderChoice { what = "when the file counts as locked"; }
+        @CoderChoice { what = "an entry of lotwNotSignedIds without its record"; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -298,6 +303,12 @@ package WsjtRustShackLogRequirements {
             enum present {
                 doc /* It stands in the runDirectory as the shack log keeps it. */
             }
+            enum markWithoutRecord {
+                doc /* It has two entries of lotwNotSignedIds, one of them without its record: the
+                       start goes on, and lotwNotSigned counts the other alone. The log import adds
+                       the missing record, which does not have the mark, neither then nor at a next
+                       start; its run: logUse logImport. */
+            }
             enum noLogFile {
                 doc /* It does not stand there: the shack log creates it at the start, without a
                        record of its own. */
@@ -354,7 +365,10 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.settingsPort.contestSelectedAt; ref :> shackLog.contestSelections; }
         in keptAtStart : KeptAtStart default KeptAtStart::present {
             ref :> shackLog.records; ref :> shackLog.logFileRead;
-            ref :> shackLog.unusableLogFile; ref :> shackLog.settingsPort.runDirectory; }
+            ref :> shackLog.unusableLogFile; ref :> shackLog.settingsPort.runDirectory;
+            ref :> shackLog.settingsPort.lotwStationLocations;
+            ref :> shackLog.logFilePort.lotwNotSigned;
+            ref :> shackLog.logFilePort.lotwNotSignedQSOs; }
         in fileLocked : FileLocked default FileLocked::never {
             ref :> shackLog.logFileRead; ref :> shackLog.logLimits; }
         in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
