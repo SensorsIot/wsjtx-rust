@@ -532,7 +532,7 @@ pub struct ShackWindows {
 
 /// How far the shack is with the main windows it finds at its start.
 enum WindowsAtStart {
-    /// It opens none by itself any more.
+    /// From here on it opens none by itself.
     Over,
     /// Those of an earlier run may still connect, or there is none and one is to be opened.
     Awaits { since: PassedTimeMs },
@@ -643,7 +643,7 @@ impl ShackWindows {
         self.run_start(&there, now)
     }
 
-    /// Looks, and ends the asking for a main window that has come or is awaited no longer.
+    /// Looks, and ends the asking for a main window that has come or whose time is over.
     fn look(&mut self, now: PassedTimeMs) -> Option<AppWindowsThere> {
         let there = self.seam.look(self.origin.as_deref()?);
         if !there.asked_for {
@@ -868,7 +868,7 @@ impl ShackWindows {
         self.followed = Some(followed);
     }
 
-    /// Follows the main window no longer, and keeps where it stood at the last look.
+    /// Ends the following of the main window, and keeps where it stood at the last look.
     fn keep_last_place(&mut self) {
         let followed = self.followed.take().filter(|one| one.put.is_none());
         self.keep_place(followed.and_then(|one| one.seen));

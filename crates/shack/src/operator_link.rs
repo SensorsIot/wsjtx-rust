@@ -169,7 +169,7 @@ pub trait AppWindowSeam {
     /// Says to every start of the program on this desktop that a main window of the origin is asked
     /// for, until `ask_over` or the end of the process; false: another one has said so already.
     fn ask(&mut self, origin: &str) -> bool;
-    /// The main window asked for stands or is awaited no longer.
+    /// Ends the asking: the main window asked for stands, or the wait for it is over.
     fn ask_over(&mut self);
     /// Opens the origin as an app window, else in the default browser.
     fn open(&mut self, origin: &str) -> PageOpening;
