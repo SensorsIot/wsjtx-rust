@@ -7,7 +7,7 @@
 //! TC-008-008 are proven at AudioOutputSeam, which says nothing about WindowsAudio.
 //!
 //! **What it does to the radio**: four keyings of about 3 s in the run, on 20 m, at RF POWER `0012`
-//! (5 %, civ::keying_for_the_sound), one of silence and three of a steady tone: no QSO and no CQ.
+//! (4.7 %, civ::keying_for_the_sound), one of silence and three of a steady tone: no QSO and no CQ.
 //! They are one test, so that nothing keys after one of them has failed. An output power above 5 %
 //! ends the test at once. Before each keying the test listens on the radio's receive audio until it
 //! has found a frequency free (heard::not_free), else it is inconclusive, as it is without the
