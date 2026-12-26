@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 # The neighbours whose types cross Auto's ports: the items and values of StartPort, TxChoice and
 # SetTxOffset; RankedList; FreeSlotStatus; OperatingStrategy and Contest.

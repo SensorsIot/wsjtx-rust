@@ -7,7 +7,10 @@
 //! The entry point's part is done here: an item one part gives another is handed on after the call
 //! that gave it, in the order given, and each part is told each change before the next.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 mod convert;
 #[path = "../../../bandpicture/tests/common/ipfix.rs"]
@@ -44,7 +47,6 @@ pub type Clock = Rc<dyn Fn() -> i64>;
 
 /// What the band picture and ranking gave their readers, in the order given.
 #[derive(Debug, Clone, PartialEq)]
-#[allow(clippy::large_enum_variant)]
 pub enum Given {
     Qso(bp::DecodedMessage),
     RankingNewSource,

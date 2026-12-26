@@ -10,6 +10,7 @@
 //! - What SettingsSeam and TransmitSeam read is the value as its owner's thread last published it.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod limits;
 mod message;

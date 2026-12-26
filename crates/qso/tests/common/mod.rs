@@ -9,8 +9,10 @@
 //! so the order of all calls is visible. As the band picture does, the Bench gives the QSO each
 //! period's PeriodDecoded after that period's decoded messages, also of a period without one.
 
-// Each test file compiles this module for itself and uses a part of it.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod below;
 #[path = "../../../shacklog/tests/support/folder.rs"]

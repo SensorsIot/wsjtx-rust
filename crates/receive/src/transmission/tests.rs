@@ -170,7 +170,9 @@ fn the_waveform_at_48_khz_is_the_one_of_the_simulators() {
             .all(|(&sample, found)| f64::from(sample) == found.0));
 
         let expected: Vec<f64> = wav[HEADER + 2 * start..]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .take(found.len())
             .map(|pair| f64::from(i16::from_le_bytes([pair[0], pair[1]])))
             .collect();

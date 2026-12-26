@@ -107,7 +107,7 @@ fn median(mut values: Vec<f64>) -> f64 {
 /// goes, as speech does. Without receive audio nothing is free. A signal that fills the whole
 /// passband evenly and without a pause is not told from noise.
 pub fn not_free(samples: &[f32], hz: f64) -> Option<String> {
-    let frames: Vec<&[f32]> = samples.chunks_exact(FRAME).collect();
+    let (frames, _) = samples.as_chunks::<FRAME>();
     let bins = (PASSBAND_HZ.0..=PASSBAND_HZ.1).step_by(BIN_HZ);
     let powers: Vec<(f64, Vec<f64>)> = bins
         .map(|bin| {

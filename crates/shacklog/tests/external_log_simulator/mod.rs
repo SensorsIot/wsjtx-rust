@@ -18,8 +18,7 @@
 //!
 //! A start whose bind or join fails returns the PC's error, which names why; so does a send.
 
-// Each test file uses a part of the simulator.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test file uses a part of the simulator")]
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
@@ -280,6 +279,10 @@ mod ancillary {
     impl Receiver {
         /// Asks the PC to report the destination, the interface and the TTL or hop limit of
         /// each datagram. The TTL or hop limit is left out where the PC does not offer it.
+        #[allow(
+            unsafe_code,
+            reason = "std does not give what Winsock reports beside a datagram"
+        )]
         pub fn new(socket: UdpSocket) -> io::Result<Self> {
             let raw = socket.as_raw_socket() as SOCKET;
             if socket.local_addr()?.is_ipv6() {
@@ -321,6 +324,10 @@ mod ancillary {
         /// The next datagram; none when `POLL` passes first. It receives only what is already
         /// there: a receive that Windows ends at the socket's read timeout can lose the datagram
         /// that arrives at that moment, without an error.
+        #[allow(
+            unsafe_code,
+            reason = "std does not give what Winsock reports beside a datagram"
+        )]
         pub fn receive(&self) -> io::Result<Option<ReceivedDatagram>> {
             let raw = self.socket.as_raw_socket() as SOCKET;
             let mut waiting = WSAPOLLFD {
@@ -382,6 +389,10 @@ mod ancillary {
     }
 
     /// Switches a socket option of the value 1 on.
+    #[allow(
+        unsafe_code,
+        reason = "std does not give what Winsock reports beside a datagram"
+    )]
     fn switch_on(raw: SOCKET, level: i32, option: i32) -> io::Result<()> {
         let on: u32 = 1;
         // SAFETY: the value is a DWORD of the length given.
@@ -400,6 +411,10 @@ mod ancillary {
         Ok(())
     }
 
+    #[allow(
+        unsafe_code,
+        reason = "std does not give what Winsock reports beside a datagram"
+    )]
     fn last_error() -> io::Error {
         // SAFETY: reads the calling thread's last Winsock error.
         io::Error::from_raw_os_error(unsafe { WSAGetLastError() })
@@ -478,6 +493,7 @@ mod ancillary {
         (length + ALIGN - 1) & !(ALIGN - 1)
     }
 
+    #[allow(unsafe_code, reason = "std does not give the index of an interface")]
     pub fn loopback_index() -> io::Result<u32> {
         // SAFETY: the name is a NUL-terminated ANSI string.
         let index = unsafe { if_nametoindex(LOOPBACK_NAME.as_ptr()) };

@@ -1,8 +1,6 @@
 //! The corpora of DecodeQuality and NoTransmissionCorpus, and their decoding: each period by a
 //! Receive of its own from the shack's start, its values read from the SysmlModel.
 
-#![allow(dead_code)]
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 

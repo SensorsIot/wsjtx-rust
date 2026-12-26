@@ -35,6 +35,7 @@
 //! read and understand, a run ends with exit code 255.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 use std::ffi::OsString;
 use std::fs;
@@ -104,7 +105,7 @@ fn main() -> ExitCode {
     let signs_all = value_of(&arguments, "-a").is_some_and(|a| a == "all");
     let signed: Vec<&Qso> = qsos
         .iter()
-        .flat_map(|qso| std::iter::repeat(qso).take(times_signed(qso, &control, signs_all)))
+        .flat_map(|qso| std::iter::repeat_n(qso, times_signed(qso, &control, signs_all)))
         .collect();
     let all = qsos
         .iter()

@@ -9,7 +9,7 @@ mod common;
 
 /// The reader of the ReceptionReports, of the band picture's own tests.
 #[path = "../../../bandpicture/tests/common/ipfix.rs"]
-#[allow(dead_code)]
+#[allow(dead_code, reason = "the tests of the band picture use more of it")]
 mod ipfix;
 
 use std::collections::{BTreeMap, BTreeSet};

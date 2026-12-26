@@ -5,8 +5,6 @@
 //! which a decoder without the knowledge loses them. The reference is jt9's output; where jt9
 //! cannot be told the case, it is that of wsjt-codec --stream, which shows no a-priori type.
 
-#![allow(dead_code)]
-
 use wsjt_rust_receive::audio_range::{HIGH_HZ, HOUND_HIGH_HZ, LOW_HZ};
 use wsjt_rust_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
 use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
@@ -583,7 +581,7 @@ impl Reference {
             for m in messages {
                 let tried = self.tried(m.frequency_hz);
                 assert!(
-                    m.a_priori.map_or(true, |n| tried.contains(&n)),
+                    m.a_priori.is_none_or(|n| tried.contains(&n)),
                     "{}: {tried:?} are tried for {m:?}",
                     self.name
                 );
