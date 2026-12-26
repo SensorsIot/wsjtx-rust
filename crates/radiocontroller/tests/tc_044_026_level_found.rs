@@ -5,11 +5,12 @@ mod common;
 
 use common::radio::{Does, X};
 use common::sound::Opens;
-use common::{Setup, World, A, IN};
+use common::{Event, Setup, World, A, B, IN};
 use wsjt_rust_radiocontroller::{
-    level_finding, level_monitor, tx_level, AudioInputEvent, ExchangeFailure, HaltCause,
+    audio_drive, level_finding, level_monitor, AudioInputEvent, ExchangeFailure, HaltCause,
     LevelResult, LevelWarning, RadioControllerSettings, RadioNotReady,
 };
+use wsjt_rust_settings::{OperatingMode, StationLetter};
 use wsjt_rust_transmit::TransmitterRefusal::{
     self, BandUnknown, FindingEnded, NotAutomatic, RadioNotReady as NotReady, SwrFaultLasts,
 };
@@ -17,7 +18,7 @@ use wsjt_rust_transmit::TransmitterUse::ForLevelFinding;
 
 const KEPT_DB: i64 = -10;
 const START_DB: i64 = level_finding::START_DB;
-const STEP_DB: i64 = tx_level::STEP_DB;
+const STEP_DB: i64 = audio_drive::STEP_DB;
 const FAULT_SWR: f64 = level_finding::SWR_FAULT_X10 as f64 / 10.0;
 /// The ALC limit, and the power target of a band at 100 % or without a power, on Hamlib's scale.
 const ALC_LIMIT: f64 = level_monitor::ALC_LIMIT_PCT as f64 / 100.0;
@@ -75,7 +76,7 @@ fn ends(w: &mut World, result: LevelResult) {
 #[track_caller]
 fn finds_none(w: &mut World, result: LevelResult) {
     ends(w, result);
-    assert_eq!(w.twin().common_tx_level, KEPT_DB);
+    assert_eq!(w.twin().common_audio_drive, KEPT_DB);
 }
 
 #[track_caller]
@@ -102,7 +103,7 @@ fn the_level_that_reaches_the_target_below_the_alc_limit_is_found_and_set() {
     w.radio
         .set(|r| (r.alc, r.po) = (Some(ALC_LIMIT - 0.01), Some(TARGET)));
     ends(&mut w, LevelResult::LevelSet);
-    assert_eq!(w.twin().common_tx_level, reached);
+    assert_eq!(w.twin().common_audio_drive, reached);
     assert_eq!(w.refusals(mark, A), [FindingEnded]);
     assert_eq!(w.halt_causes(mark), []);
     assert!(!power_not_reached(&w));
@@ -125,7 +126,7 @@ fn neither_the_target_nor_the_alc_limit_up_to_the_top_finds_the_top() {
     let mut w = finding();
     w.radio.set(|r| r.alc = Some(ALC_LIMIT));
     ends(&mut w, LevelResult::MaxWithoutAlc);
-    assert_eq!(w.twin().common_tx_level, tx_level::LEVEL_MAX_DB);
+    assert_eq!(w.twin().common_audio_drive, audio_drive::LEVEL_MAX_DB);
     assert!(!power_not_reached(&w));
 }
 
@@ -137,7 +138,7 @@ fn an_alc_above_the_limit_before_the_target_finds_one_step_below_and_warns() {
     let reached = until_steps(&mut w, 4);
     w.radio.set(|r| r.alc = Some(ALC_LIMIT + 0.01));
     ends(&mut w, LevelResult::AlcBeforeTarget);
-    assert_eq!(w.twin().common_tx_level, reached - STEP_DB);
+    assert_eq!(w.twin().common_audio_drive, reached - STEP_DB);
     assert!(power_not_reached(&w));
 
     w.radio.set(|r| r.alc = Some(0.0));
@@ -158,7 +159,7 @@ fn an_alc_at_the_limit_goes_on_and_one_above_it_ends_the_finding() {
     let at_limit = until_steps(&mut w, 2);
     w.radio.set(|r| r.alc = Some(ALC_LIMIT + 0.01));
     ends(&mut w, LevelResult::AlcBeforeTarget);
-    assert_eq!(w.twin().common_tx_level, at_limit - STEP_DB);
+    assert_eq!(w.twin().common_audio_drive, at_limit - STEP_DB);
 }
 
 // Factor: alcCourse=alcAboveLimitFirst
@@ -173,7 +174,7 @@ fn an_alc_above_the_limit_goes_before_a_power_above_the_bands() {
     w.radio
         .set(|r| (r.alc, r.po) = (Some(ALC_LIMIT + 0.01), Some(0.51)));
     ends(&mut w, LevelResult::AlcBeforeTarget);
-    assert_eq!(w.twin().common_tx_level, reached - STEP_DB);
+    assert_eq!(w.twin().common_audio_drive, reached - STEP_DB);
 }
 
 // Proves: TC-044-026-N
@@ -201,7 +202,7 @@ fn a_power_above_the_bands_finds_one_step_below() {
     let reached = until_steps(&mut w, 3);
     w.radio.set(|r| r.po = Some(0.51));
     ends(&mut w, LevelResult::LevelSet);
-    assert_eq!(w.twin().common_tx_level, reached - STEP_DB);
+    assert_eq!(w.twin().common_audio_drive, reached - STEP_DB);
     assert!(!power_not_reached(&w));
 }
 
@@ -217,7 +218,7 @@ fn at_the_bands_power_the_present_level_is_found_and_above_it_the_one_below() {
         let reached = until_steps(&mut w, 3);
         w.radio.set(|r| r.po = Some(po));
         ends(&mut w, LevelResult::LevelSet);
-        assert_eq!(w.twin().common_tx_level, reached - below, "{po}");
+        assert_eq!(w.twin().common_audio_drive, reached - below, "{po}");
     }
 }
 
@@ -233,18 +234,18 @@ fn the_level_rises_below_the_target_and_stops_at_it() {
     let risen = until_steps(&mut w, 2);
     w.radio.set(|r| r.po = Some(target));
     ends(&mut w, LevelResult::LevelSet);
-    assert_eq!(w.twin().common_tx_level, risen);
+    assert_eq!(w.twin().common_audio_drive, risen);
 }
 
 // Proves: TC-044-026-N
 #[test]
 fn at_the_top_a_reached_target_goes_before_the_top() {
     let mut w = finding();
-    let top = tx_level::LEVEL_MAX_DB;
+    let top = audio_drive::LEVEL_MAX_DB;
     w.until("the top", 30_000, |w| w.twin().tone_level == Some(top));
     w.radio.set(|r| r.po = Some(TARGET));
     ends(&mut w, LevelResult::LevelSet);
-    assert_eq!(w.twin().common_tx_level, top);
+    assert_eq!(w.twin().common_audio_drive, top);
 }
 
 // Factor: powerEntry=false
@@ -258,7 +259,7 @@ fn without_a_power_of_the_band_the_target_is_that_of_the_radios_maximum() {
     let risen = until_steps(&mut w, 2);
     w.radio.set(|r| r.po = Some(TARGET));
     ends(&mut w, LevelResult::LevelSet);
-    assert_eq!(w.twin().common_tx_level, risen);
+    assert_eq!(w.twin().common_audio_drive, risen);
 }
 
 // Factor: alcCourse=alcValueAbsent
@@ -323,7 +324,7 @@ fn a_finding_goes_on_to_its_level_when_the_input_goes_missing() {
     assert_eq!(w.refusals(mark, A), []);
     w.radio.set(|r| r.po = Some(TARGET));
     ends(&mut w, LevelResult::LevelSet);
-    assert_eq!(w.twin().common_tx_level, reached);
+    assert_eq!(w.twin().common_audio_drive, reached);
     assert_eq!(w.refusals(mark, A), [FindingEnded]);
     assert_eq!(w.halt_causes(mark), []);
 }
@@ -358,7 +359,124 @@ fn every_other_end_of_its_tone_interrupts_the_finding() {
     let port_failed = Does::Fails(ExchangeFailure::PortFailed);
     w.radio.once(X::ReadMeter, port_failed);
     w.until("the link missing", 5000, |w| w.twin().result.is_some());
-    assert_eq!(w.twin().common_tx_level, KEPT_DB);
+    assert_eq!(w.twin().common_audio_drive, KEPT_DB);
+}
+
+/// The next Tune check fails: the radio answers the reading of its VOX with an error.
+fn next_check_fails(w: &World) {
+    let refused = Does::Fails(ExchangeFailure::Rejected);
+    w.radio.once(X::ReadVox, refused);
+}
+
+/// A finding begins with the check of its request, so one that fails ends it.
+// Factor: toneEnded=tuneCheckFails, alcCourse=alcAboveLimitFirst
+// Proves: TC-044-026-P
+#[test]
+fn a_check_that_fails_takes_the_last_finding_s_result_and_its_warning() {
+    let mut w = finding();
+    until_steps(&mut w, 4);
+    w.radio.set(|r| r.alc = Some(ALC_LIMIT + 0.01));
+    ends(&mut w, LevelResult::AlcBeforeTarget);
+    w.radio.set(|r| r.alc = Some(0.0));
+    let found = w.twin().common_audio_drive;
+    assert_ne!(found, KEPT_DB, "the level is the finding's");
+    assert!(power_not_reached(&w));
+
+    next_check_fails(&w);
+    let mark = w.mark();
+    w.request(A, ForLevelFinding);
+    let twin = w.twin();
+    assert_eq!(
+        (twin.finding, twin.result),
+        (true, None),
+        "it begins with its check"
+    );
+    w.until("the refusal", 10_000, |w| !w.refusals(mark, A).is_empty());
+    w.run_ms(3000);
+    assert_eq!(w.refusals(mark, A), [NotReady]);
+    let twin = w.twin();
+    assert_eq!(
+        (twin.finding, twin.result),
+        (false, Some(LevelResult::Interrupted))
+    );
+    assert!(!power_not_reached(&w));
+    assert_eq!(twin.common_audio_drive, found, "the level stays");
+    assert!(w.approvals(mark, A).is_empty());
+    assert_eq!(w.count(mark, X::Key), 0);
+    assert_eq!(w.happened(mark, &Event::AudioStarted(A)), 0, "no tone");
+}
+
+/// The station asks, and the Tune check of its request fails: the last result, its warning and the
+/// level stay, and no finding begins.
+#[track_caller]
+fn a_failed_check_changes_nothing(w: &mut World, letter: StationLetter) {
+    let before = w.twin();
+    let warned = power_not_reached(w);
+    let mark = w.mark();
+    w.request(letter, ForLevelFinding);
+    w.until("the refusal", 10_000, |w| {
+        let twin = w.twin();
+        assert_eq!((twin.finding, twin.result), (false, before.result));
+        !w.refusals(mark, letter).is_empty()
+    });
+    w.run_ms(3000);
+    assert_eq!(w.refusals(mark, letter), [NotReady]);
+    let after = w.twin();
+    assert_eq!((after.finding, after.result), (false, before.result));
+    assert_eq!(after.common_audio_drive, before.common_audio_drive);
+    assert_eq!(after.audio_drives, before.audio_drives);
+    assert_eq!(power_not_reached(w), warned);
+}
+
+// Factor: toneEnded=tuneCheckFails, from the requirement: in manual
+// Proves: TC-044-026-N
+#[test]
+fn a_check_that_fails_in_manual_leaves_the_last_result() {
+    let mut w = finding();
+    until_steps(&mut w, 4);
+    w.radio.set(|r| r.alc = Some(ALC_LIMIT + 0.01));
+    ends(&mut w, LevelResult::AlcBeforeTarget);
+    w.becomes_manual();
+    asked_is_refused(&mut w, NotAutomatic);
+    assert_eq!(w.twin().result, Some(LevelResult::AlcBeforeTarget));
+    next_check_fails(&w);
+    a_failed_check_changes_nothing(&mut w, A);
+}
+
+/// First the one station of a radio, without a result yet. Then one beside the station of the last
+/// result: it has no band, since no working frequency is of its OperatingMode, and its check fails
+/// since it has no slice.
+// Factor: toneEnded=tuneCheckFails, from the requirement: without a known band
+// Proves: TC-044-026-N
+#[test]
+fn a_check_that_fails_without_a_band_leaves_the_last_result() {
+    let mut w = linked_with(|s| s.working_frequencies = Vec::new());
+    asked_is_refused(&mut w, BandUnknown);
+    let mut w = linked_with(|s| s.working_frequencies = Vec::new());
+    assert_eq!(w.twin().result, None);
+    next_check_fails(&w);
+    a_failed_check_changes_nothing(&mut w, A);
+
+    let mut setup = Setup::cat().direct();
+    setup.stations = vec![A, B];
+    let all = std::mem::take(&mut setup.settings.working_frequencies);
+    let mut w = World::linked(setup);
+    w.station_changes(A, |v| v.operating_mode = OperatingMode::Ft4);
+    w.change(|s| {
+        s.working_frequencies = all;
+        s.working_frequencies
+            .retain(|f| f.operating_mode == OperatingMode::Ft4);
+    });
+    w.radio
+        .set(|r| (r.alc, r.po) = (Some(ALC_LIMIT + 0.01), Some(PO_LOW)));
+    w.run_ms(1000);
+    assert_eq!(w.slice(A).band.as_deref(), Some("20m"));
+    assert_eq!(w.slice(B).band, None);
+    w.tone_for(A, ForLevelFinding);
+    ends(&mut w, LevelResult::AlcBeforeTarget);
+    assert!(!w.slice(B).attached);
+    a_failed_check_changes_nothing(&mut w, B);
+    assert_eq!(w.twin().result, Some(LevelResult::AlcBeforeTarget));
 }
 
 // Proves: TC-044-026-N
@@ -411,11 +529,11 @@ fn an_swr_just_below_the_fault_ends_no_finding_and_one_at_it_goes_before_the_alc
 #[test]
 fn an_alc_above_the_limit_at_the_top_is_found_one_step_below_it() {
     let mut w = finding();
-    let top = tx_level::LEVEL_MAX_DB;
+    let top = audio_drive::LEVEL_MAX_DB;
     w.until("the top", 30_000, |w| w.twin().tone_level == Some(top));
     w.radio.set(|r| r.alc = Some(ALC_LIMIT + 0.01));
     ends(&mut w, LevelResult::AlcBeforeTarget);
-    assert_eq!(w.twin().common_tx_level, top - STEP_DB);
+    assert_eq!(w.twin().common_audio_drive, top - STEP_DB);
 }
 
 // Proves: TC-044-026-N
@@ -429,5 +547,5 @@ fn a_refused_finding_changes_nothing() {
     w.becomes_manual();
     asked_is_refused(&mut w, NotAutomatic);
     assert_eq!(w.twin().result, before.result);
-    assert_eq!(w.twin().common_tx_level, before.common_tx_level);
+    assert_eq!(w.twin().common_audio_drive, before.common_audio_drive);
 }

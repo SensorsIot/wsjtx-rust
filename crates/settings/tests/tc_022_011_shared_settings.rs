@@ -451,10 +451,13 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
     let own = [
         (rc, vec![SettingChange::Radio(Some(cat("Icom IC-7300")))]),
         (rc, vec![SettingChange::SliceCount(2)]),
-        (rc, vec![SettingChange::KeptTxLevels(vec![level.clone()])]),
+        (
+            rc,
+            vec![SettingChange::KeptAudioDrives(vec![level.clone()])],
+        ),
         (rc, vec![SettingChange::KeptTuneLevels(vec![level])]),
         (rc, vec![SettingChange::KeptTxPowers(vec![power])]),
-        (rc, vec![SettingChange::KeptCommonTxLevel(-6)]),
+        (rc, vec![SettingChange::KeptCommonAudioDrive(-6)]),
     ];
     let n = own.len() as i64;
     for (connection, changes) in own {
@@ -470,7 +473,7 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
         Some(cat("Icom IC-7300")),
         "a part's own request passes the refusal inUse"
     );
-    assert_eq!((v.slice_count, v.kept_common_tx_level), (2, -6));
+    assert_eq!((v.slice_count, v.kept_common_audio_drive), (2, -6));
     assert_eq!(v.revision, rev + n, "each counts as one change");
 }
 
@@ -484,10 +487,10 @@ fn radio_controllers_kept_levels_and_powers_take_their_rule_at_each_edge() {
         drive_db: db,
     };
     let lists: [(&str, Levels); 2] = [
-        ("keptTxLevels", SettingChange::KeptTxLevels),
+        ("keptAudioDrives", SettingChange::KeptAudioDrives),
         ("keptTuneLevels", SettingChange::KeptTuneLevels),
     ];
-    let (min, max) = (tx_level::LEVEL_MIN_DB, tx_level::LEVEL_MAX_DB);
+    let (min, max) = (audio_drive::LEVEL_MIN_DB, audio_drive::LEVEL_MAX_DB);
     for (name, list) in lists {
         let every = adif_bands().iter().map(|b| level(b, max)).collect();
         let at = |path: &str| Some(format!("{name}{path}"));

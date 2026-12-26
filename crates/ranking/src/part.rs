@@ -10,10 +10,10 @@ use crate::seams::{
     SettingsAttribute, SettingsSeam, StationAttribute, StationSeam, WorkedBeforeSeam,
 };
 use crate::sets::Sets;
-use crate::settings::{Continent, OperatorAlertSound, WantedWorked, WorkedSince};
+use crate::settings::{Continent, HighlightEntry, OperatorAlertSound, WantedWorked, WorkedSince};
 use crate::types::{
-    ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
-    RankedMessage, RankingLimits, RankingRefusalReason, RankingRefused, RankingRequest,
+    ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand, OperatorAlertEntry,
+    RankedList, RankedMessage, RankingLimits, RankingRefusalReason, RankingRefused, RankingRequest,
     RankingResultKind,
 };
 
@@ -42,6 +42,9 @@ struct Kept {
     message: DecodedMessage,
     /// The drops before the message was kept.
     drops: u64,
+    /// Its RankedMessages by its latest evaluation, alone or in a RankedList, in the form given by
+    /// themselves; none for one that names no other station.
+    latest: Vec<RankedMessage>,
 }
 
 /// What a worked set depends on of the selection: the window of the strategy, or the contest
@@ -53,7 +56,6 @@ struct SetsBasis {
     selected_at: Option<String>,
 }
 
-/// WsjtRustRanking::Ranking.
 pub struct Ranking {
     seams: RankingSeams,
     ignore_list: Vec<String>,
@@ -71,6 +73,8 @@ pub struct Ranking {
     drops: u64,
     sets_basis: SetsBasis,
     sets: Sets,
+    /// The selection's highlights by which the kept messages were last given.
+    highlights: Vec<HighlightEntry>,
 }
 
 impl Ranking {
@@ -93,13 +97,14 @@ impl Ranking {
                 contest: None,
                 selected_at: None,
             },
+            highlights: Vec::new(),
         };
+        ranking.highlights = ranking.selection().highlights().to_vec();
         ranking.sets_basis = ranking.current_sets_basis();
         ranking.update_own_continent();
         ranking
     }
 
-    /// Ranking::bandPicturePort.decodedMessage.
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         let inputs = self.inputs();
         self.renew_sets(&inputs, decoded_message.period_start_ms);
@@ -114,16 +119,17 @@ impl Ranking {
         if let Some(alert) = alert {
             self.record(alert);
         }
-        self.give_direct(evaluated.entries, first);
+        let latest = by_themselves(evaluated.entries, first);
+        self.give_by_themselves(&latest);
         if self.seams.band_picture.receive_ready() {
             self.kept.push(Kept {
                 message: decoded_message,
                 drops: self.drops,
+                latest,
             });
         }
     }
 
-    /// Ranking::bandPicturePort.periodDecoded.
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
         self.latest_period = Some((period_decoded, self.drops));
         self.give_ranked_list();
@@ -131,7 +137,6 @@ impl Ranking {
             .retain(|k| k.message.message_number >= period_decoded.first_number);
     }
 
-    /// Ranking::bandPicturePort.newSource.
     pub fn new_source(&mut self, _new_source: NewSource) {
         self.drop_kept();
     }
@@ -165,9 +170,10 @@ impl Ranking {
             SettingsAttribute::SelectedContest | SettingsAttribute::ContestSelectedAt => {
                 self.selection_changed()
             }
-            SettingsAttribute::OperatingStrategies
-            | SettingsAttribute::Contests
-            | SettingsAttribute::MostWantedListInUse
+            SettingsAttribute::OperatingStrategies | SettingsAttribute::Contests => {
+                self.highlights_changed()
+            }
+            SettingsAttribute::MostWantedListInUse
             | SettingsAttribute::CqWords
             | SettingsAttribute::DisplaySettings => {}
         }
@@ -251,17 +257,14 @@ impl Ranking {
         Ok(())
     }
 
-    /// Ranking::rankingPort.ignoreList.
     pub fn ignore_list(&self) -> &[String] {
         &self.ignore_list
     }
 
-    /// Ranking::rankingPort.ownContinent.
     pub fn own_continent(&self) -> Option<Continent> {
         self.own_continent
     }
 
-    /// Ranking::rankingPort.operatorAlertHistory.
     pub fn operator_alert_history(&self) -> &[OperatorAlertEntry] {
         &self.alert_history
     }
@@ -355,15 +358,38 @@ impl Ranking {
     fn selection_changed(&mut self) {
         if self.current_sets_basis() != self.sets_basis {
             self.sets_changed();
+        } else {
+            self.highlights_changed();
         }
     }
 
-    /// A worked set changed: the latest period evaluated again, and its facts given again.
+    /// A worked set changed: the latest period evaluated again, and the facts of the kept messages
+    /// given again.
     fn sets_changed(&mut self) {
         self.sets_basis = self.current_sets_basis();
-        if self.latest_period.is_some() {
-            self.give_ranked_list();
-            self.give_facts_again();
+        self.give_ranked_list();
+        self.give_facts_again();
+    }
+
+    /// What gives the highlights changed, and no worked set with it: where the selection's are
+    /// others now, the RankedMessages of the kept messages are given again with their highlight
+    /// anew and otherwise by their latest evaluation ('CL-055-02').
+    fn highlights_changed(&mut self) {
+        let inputs = self.inputs();
+        if inputs.selection.highlights() == self.highlights {
+            return;
+        }
+        self.highlights = inputs.selection.highlights().to_vec();
+        for at in 0..self.kept.len() {
+            let anew = self.evaluate_alone(&inputs, &self.kept[at].message.clone());
+            let mut latest = std::mem::take(&mut self.kept[at].latest);
+            for ranked in &mut latest {
+                let same =
+                    |one: &&RankedMessage| one.dxpedition_addressee == ranked.dxpedition_addressee;
+                ranked.highlight = anew.iter().find(same).and_then(|one| one.highlight.clone());
+            }
+            self.give_by_themselves(&latest);
+            self.kept[at].latest = latest;
         }
     }
 
@@ -385,6 +411,7 @@ impl Ranking {
         let inputs = self.inputs();
         self.renew_sets(&inputs, period.period_start_ms);
         let evaluated = Evaluation::new(&inputs, &self.sets).evaluate(&messages);
+        self.keep_latest(&evaluated.entries, &inputs.my_call);
         let list = RankedList {
             period_decoded: period,
             ranked_messages: evaluated.entries.into_iter().map(|e| e.message).collect(),
@@ -395,44 +422,52 @@ impl Ranking {
         self.seams.band_activity.ranked_list(list);
     }
 
-    /// The RankedMessages of every decoded message of the latest PeriodDecoded, again.
-    fn give_facts_again(&mut self) {
-        let again: Vec<DecodedMessage> = self.span().map(|k| k.message.clone()).collect();
-        let inputs = self.inputs();
-        for message in again {
-            self.renew_sets(&inputs, message.period_start_ms);
-            let evaluated =
-                Evaluation::new(&inputs, &self.sets).evaluate(std::slice::from_ref(&message));
-            let first = first_of_two(&views(&message), &inputs.my_call);
-            self.give_direct(evaluated.entries, first);
+    /// The kept messages of an evaluation have it as their latest.
+    fn keep_latest(&mut self, entries: &[Entry], my_call: &str) {
+        let mut of_message: HashMap<u32, Vec<Entry>> = HashMap::new();
+        for entry in entries {
+            let number = entry.message.decoded_message.message_number;
+            of_message.entry(number).or_default().push(entry.clone());
+        }
+        let period = self.latest_period;
+        for kept in &mut self.kept {
+            let number = kept.message.message_number;
+            if !in_span(period, kept.drops, number) {
+                continue;
+            }
+            if let Some(entries) = of_message.remove(&number) {
+                kept.latest = by_themselves(entries, first_of_two(&views(&kept.message), my_call));
+            }
         }
     }
 
-    /// The RankedMessages of a decoded message evaluated alone, on rankingPort and
-    /// rxFrequencyRankingPort: none for one that names no other station ('CL-055-02').
-    fn give_direct(
-        &mut self,
-        entries: Vec<Entry>,
-        first: Option<crate::types::DXpeditionAddressee>,
-    ) {
-        let mut direct: Vec<RankedMessage> = entries
-            .into_iter()
-            .filter(|e| e.other.is_some())
-            .map(|e| {
-                let mut rm = e.message;
-                rm.rank = None;
-                rm.result_kind = None;
-                rm.contest_result = None;
-                if !rm.grey {
-                    rm.why = None;
-                }
-                rm
-            })
-            .collect();
-        direct.sort_by_key(|rm| rm.dxpedition_addressee != first);
-        for rm in direct {
-            self.seams.band_activity.ranked_message(rm.clone());
-            self.seams.rx_frequency.ranked_message(rm);
+    /// The RankedMessages of every kept message, those of the latest PeriodDecoded and those given
+    /// since it, evaluated and given again.
+    fn give_facts_again(&mut self) {
+        let inputs = self.inputs();
+        self.highlights = inputs.selection.highlights().to_vec();
+        for at in 0..self.kept.len() {
+            let latest = self.evaluate_alone(&inputs, &self.kept[at].message.clone());
+            self.give_by_themselves(&latest);
+            self.kept[at].latest = latest;
+        }
+    }
+
+    /// The RankedMessages of a decoded message evaluated alone, as they are given by themselves.
+    fn evaluate_alone(&mut self, inputs: &Inputs, message: &DecodedMessage) -> Vec<RankedMessage> {
+        self.renew_sets(inputs, message.period_start_ms);
+        let evaluated = Evaluation::new(inputs, &self.sets).evaluate(std::slice::from_ref(message));
+        by_themselves(
+            evaluated.entries,
+            first_of_two(&views(message), &inputs.my_call),
+        )
+    }
+
+    /// RankedMessages on rankingPort and rxFrequencyRankingPort.
+    fn give_by_themselves(&mut self, ranked_messages: &[RankedMessage]) {
+        for ranked in ranked_messages {
+            self.seams.band_activity.ranked_message(ranked.clone());
+            self.seams.rx_frequency.ranked_message(ranked.clone());
         }
     }
 
@@ -545,6 +580,27 @@ impl Ranking {
             self.seams.settings.wanted_worked(WantedWorked { pattern });
         }
     }
+}
+
+/// The RankedMessages of one decoded message as they are given by themselves, outside a RankedList:
+/// none for one that names no other station ('CL-055-02').
+fn by_themselves(entries: Vec<Entry>, first: Option<DXpeditionAddressee>) -> Vec<RankedMessage> {
+    let mut ranked_messages: Vec<RankedMessage> = entries
+        .into_iter()
+        .filter(|e| e.other.is_some())
+        .map(|e| {
+            let mut rm = e.message;
+            rm.rank = None;
+            rm.result_kind = None;
+            rm.contest_result = None;
+            if !rm.grey {
+                rm.why = None;
+            }
+            rm
+        })
+        .collect();
+    ranked_messages.sort_by_key(|rm| rm.dxpedition_addressee != first);
+    ranked_messages
 }
 
 /// Whether a kept message, kept after `drops` drops and numbered `number`, is of the span of

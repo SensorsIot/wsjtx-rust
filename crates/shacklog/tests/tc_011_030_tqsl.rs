@@ -122,16 +122,22 @@ fn no_tqsl_where_windows_looks_first() {
 fn bench(tqsl_path: Option<PathBuf>, uploads: &TestFolder) -> Bench {
     let mut b = Bench::unstarted();
     b.pc.tqsl_upload_folder = Some(uploads.path().to_path_buf());
-    {
-        let mut s = b.settings.0.borrow_mut();
-        s.lotw_station_location = Some(station_location());
-        s.tqsl_path = tqsl_path.map(|p| p.to_string_lossy().into_owned());
-    }
+    b.station_locations(&[(SHACK_CALL, &station_location())]);
+    b.settings.0.borrow_mut().tqsl_path = tqsl_path.map(|p| p.to_string_lossy().into_owned());
     b.start();
     for n in [1, 2] {
         b.complete("A", qso(n));
     }
     b
+}
+
+/// The failure of the upload of the two QSOs of `bench`.
+fn failure(cause: LoTWUploadCause) -> [LoTWUploadFailure; 1] {
+    [LoTWUploadFailure {
+        callsign: SHACK_CALL.into(),
+        cause,
+        not_sent: 2,
+    }]
 }
 
 /// ShackEnds, then the shack log runs at the pace of the PC until lotwUploadDone.
@@ -151,26 +157,19 @@ fn assert_taken(
     uploads: &TestFolder,
     records: &[wsjt_rust_ranking::shack_log::ShackLogRecord],
 ) {
-    let location = b
-        .settings
-        .0
-        .borrow()
-        .lotw_station_location
-        .clone()
-        .expect("set");
+    let location = b.settings.0.borrow().lotw_station_locations[0].name.clone();
     let arguments = sim.arguments().expect("TQSL ran");
-    assert_eq!(arguments.len(), 8, "{arguments:?}");
-    assert_eq!(
-        &arguments[..7],
-        ["-d", "-u", "-a", "compliant", "-x", "-l", location.as_str()]
-    );
+    assert_eq!(arguments.len(), 10, "{arguments:?}");
+    let options = ["-d", "-u", "-a", "compliant", "-x", "-l"];
+    assert_eq!(&arguments[..6], options);
+    assert_eq!(&arguments[6..9], [location.as_str(), "-c", SHACK_CALL]);
     let copy = sim.file_copy().expect("the file TQSL was given");
     assert!(copy.starts_with("ADIF Export\n"), "{copy}");
     for r in records {
         assert!(copy.contains(&record_line(r)), "{copy}");
     }
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "Y"));
-    assert_eq!(b.log().lotw_upload_failure(), None);
+    assert_eq!(b.log().lotw_upload_failures(), []);
     assert!(uploads.files().is_empty(), "the upload file is removed");
 }
 
@@ -212,11 +211,8 @@ fn tqsl_that_cannot_be_started_fails_as_not_found() {
     let mut b = bench(Some(missing), &uploads);
     end_shack(&mut b);
     assert_eq!(
-        b.log().lotw_upload_failure(),
-        Some(LoTWUploadFailure {
-            cause: LoTWUploadCause::TqslNotFound,
-            not_sent: 2,
-        })
+        b.log().lotw_upload_failures(),
+        failure(LoTWUploadCause::TqslNotFound)
     );
     assert!(sim.arguments().is_none(), "the simulator did not run");
     assert!(uploads.files().is_empty());
@@ -232,11 +228,8 @@ fn tqsl_exit_code_other_than_0_8_9_fails_with_it() {
     let mut b = bench(Some(sim.program()), &uploads);
     end_shack(&mut b);
     assert_eq!(
-        b.log().lotw_upload_failure(),
-        Some(LoTWUploadFailure {
-            cause: LoTWUploadCause::TqslFailed { exit_code: 1 },
-            not_sent: 2,
-        })
+        b.log().lotw_upload_failures(),
+        failure(LoTWUploadCause::TqslFailed { exit_code: 1 })
     );
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
     assert!(uploads.files().is_empty());
@@ -260,11 +253,8 @@ fn tqsl_not_ended_within_the_limit_is_ended() {
     end_shack(&mut b);
 
     assert_eq!(
-        b.log().lotw_upload_failure(),
-        Some(LoTWUploadFailure {
-            cause: LoTWUploadCause::TimeLimit,
-            not_sent: 2,
-        })
+        b.log().lotw_upload_failures(),
+        failure(LoTWUploadCause::TimeLimit)
     );
     let program = sim.program();
     let until = Instant::now() + Duration::from_secs(5);

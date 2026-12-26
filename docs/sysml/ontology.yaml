@@ -53,12 +53,12 @@ Shack:
   for: "The operator works several bands at once from one PC with one identity and one log;
     what all stations share stands once in the shack, so no station can differ from another on
     it."
-  limits: "One runs on a PC: a program started second opens the first one's page and ends, or goes
-    on as the shack once that one has gone. A shack owns its life: its stations start with it, and
-    it ends at the closing, once the radio link is closed and all kept. It and each station keep
-    their state at every change and reopen with it, but nothing that would transmit by itself. It
-    owns the one emergency halt and refuses through each owner a change that would hurt what runs.
-    It has no supervisor; stations meet only in its parts."
+  limits: "One runs on a PC: a second start opens the first one's page and ends, or goes on once
+    that one has gone. A shack owns its life: its stations start with it; it ends at the closing,
+    radio link closed and all kept; a changed callsign ends it so and restarts it. It and each
+    station keep their state at every change and reopen with it, but nothing that would transmit
+    by itself. It owns the one emergency halt and refuses through each owner a change that would
+    hurt what runs. No supervisor; stations meet only in its parts."
   has: [OwnStation, ShackUI, ShackTime, ShackSettings, ShackLog, RadioController]
   not: [OwnStation]
   replaces: [supervisor, program (as the whole), profile (as the shack's files)]
@@ -162,10 +162,11 @@ UI:
   for: "The operator sees each owner's values as the owner gives them, and each of his actions
     reaches the owner as a request; so no rule and no value lives where its owner does not
     control it."
-  limits: "A view: it computes nothing, owns no rule and no value and keeps no copy; it shows
-    what each owner gives it and turns the operator's actions into requests to that owner, which
-    takes or refuses them. The owner of anything the operator must see has a connection to a
-    UI."
+  limits: "A view: it computes nothing but the seconds it counts between two values of their
+    owner and the text colour on a highlight, and checks nothing but the form of a typed text or a
+    chosen file; it owns no rule and no value and keeps no copy; it shows what each owner gives it
+    and turns the operator's actions into requests to that owner, which takes or refuses them. The
+    owner of anything the operator must see has a connection to a UI."
   not: [Operator]
   replaces: [frontend, screen (as a part), view (as a part)]
   source: "ours: WSJT-X's main window, which computes much itself"
@@ -201,10 +202,10 @@ StationUI:
 BandActivity:
   group: thing
   is: "The list of the messages a station receives on its band, period by period, as ranking
-    treats them: ranked, with their tip, colours and alerts."
+    treats them: ranked, with their tip, highlight and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
-    order, colour or alert itself. The operator changes the ignoreList here, and puts a row's
+    order, highlight or alert itself. The operator changes the ignoreList here, and puts a row's
     callsign on the wantedList or takes it off. A click gives the row's callsign as the DX call; a
     double-click calls its station and gives the DX call too. Neither ends a QSO in progress."
   not: [RxFrequency, BandPicture]
@@ -216,7 +217,7 @@ RxFrequency:
     the shack's callsign, and those with the shack's callsign and its other station's."
   for: "The operator follows his QSO as it happens, as in WSJT-X, without the rest of the band."
   limits: "It shows the messages of the station's own band picture that receive has marked for it,
-    in the colours ranking gives them, and the station's own messages as transmit sends them,
+    with the highlight ranking gives them, and the station's own messages as transmit sends them,
     and selects none itself; with them, as the band picture gives it, who hears the station and
     whether the QSO's other station does. A double-click calls the message's station, as in
     Band Activity. It stands to the right of Band Activity."
@@ -230,7 +231,8 @@ Waterfall:
   for: "The operator sees where the band is busy and where his offsets stand, and moves them by
     a click."
   limits: "A view of receive's and transmit's values. A click asks receive for a new Rx offset,
-    a Shift-click asks transmit for a new Tx offset, a press of Free asks the QSO to move the Tx
+    a Shift-click asks transmit for a new Tx offset, a click on the bar of a free slot asks
+    transmit for the Tx offset at that slot's low end, a press of Free asks the QSO to move the Tx
     offset to the quietest free slot; the owner takes or refuses. It may leave rows out."
   source: "WSJT-X (Wide Graph); its clicks differ"
 
@@ -390,8 +392,8 @@ ShackTime:
   for: "All stations cut, decode and send their periods on the time the band keeps, also when
     the PC clock is off, without ever setting the PC clock."
   limits: "One for the shack: every reader gets the same time at once and keeps no time of its
-    own. The shack time is given also while not synchronized; whether to act on it is the
-    reader's rule."
+    own; only a UI counts its seconds on for show. The shack time is given also while not
+    synchronized; whether to act on it is the reader's rule."
   specializes: [twin]
   has: [clockCorrection, ShackTimeCondition]
   not: [PCClock]
@@ -530,18 +532,35 @@ questionDirectory:
 
 ShackLog:
   group: thing
-  is: "The shack's own log of every QSO of every station."
+  is: "The part of the shack that logs every QSO of every station, each in the CallsignLog of the
+    callsign it was worked under."
   for: "No completed QSO is logged twice, whichever station worked it, and ranking learns from
     one place what is WorkedBefore."
   limits: "It alone creates, changes and deletes its records. It takes each completed QSO once, at
     its completion, unconfirmed by the operator. A QSO whose write fails is not logged, and the
     ShackUI shows it. It passes each QSO logged to the external log at once, with the
     stations' status and decoded messages, uploads it to LoTW at the shack's end, and writes a
-    contest's CabrilloFile when asked. It keeps the contest serial and where each contest's file
-    starts, anew at each selection. A foreign log comes in only by log import."
-  not: [ExternalLog]
+    contest's CabrilloFile when asked. In one run it gives its readers one
+    CallsignLog only. A foreign log comes in only by log import."
+  has: [CallsignLog]
+  not: [ExternalLog, CallsignLog]
   replaces: [logbook (as the shack's own)]
   source: "WSJT-X (its log); ours differs: WSJT-X logs when the operator confirms Log QSO"
+
+CallsignLog:
+  group: thing
+  is: "The log of one callsign of the shack: the QSOs worked under that callsign, kept in a file of
+    its own."
+  for: "A station worked under one callsign counts as worked under that one alone, and LoTW gets
+    each QSO signed for the callsign it was worked under."
+  limits: "The shack log owns one for each callsign; two callsigns are one only when all their
+    characters are the same, so a callsign with an addition has its own. The present one is that
+    of the callsign the shack started with: ranking, the exports and the contest serial read it
+    alone for the whole run. A change of the callsign moves and loses no record. It keeps the
+    contest serial, where each contest's file starts and why its last upload to LoTW failed."
+  has: [ShackLogRecord, contest serial]
+  not: [ShackLog]
+  source: "ours: WSJT-X keeps one log for every callsign"
 
 # --- The parts of a station ---
 
@@ -708,9 +727,21 @@ LoTW:
   is: "ARRL's Logbook of The World, which takes the shack log's QSOs and confirms them."
   for: "A QSO is confirmed by the other station without paper."
   limits: "Only the shack log uploads to it, at the shack's end, each record until an upload with
-    it is taken whole, through TQSL with the operator's station location; without one nothing is
-    uploaded. Its confirmations come back only by a log import."
+    it is taken whole, through TQSL, each CallsignLog by itself with the LoTWStationLocation of
+    its callsign; one without it is not uploaded. Its confirmations come back only by a log
+    import."
   source: "amateur radio usage"
+
+LoTWStationLocation:
+  group: value
+  is: "The name of the station location in TQSL under which the QSOs of one callsign of the shack
+    are uploaded to LoTW."
+  for: "LoTW takes a QSO only signed for the callsign and the place it was worked from."
+  limits: "A setting, at most one for each callsign; the operator makes the station location
+    itself in TQSL. A CallsignLog whose callsign has none stays not yet sent, and the ShackUI
+    shows it."
+  specializes: [setting]
+  source: "ARRL (the station location of TrustedQSL)"
 
 FoxVerifier:
   group: thing
@@ -817,8 +848,8 @@ MCP:
 
 TQSL:
   group: thing
-  is: "ARRL's program on the shack's PC that signs an ADIF file with a station location's callsign
-    certificate and uploads it to LoTW; it carries the upload of the shack log."
+  is: "ARRL's program on the shack's PC that signs an ADIF file for a station location with a
+    callsign's certificate and uploads it to LoTW; it carries the upload of each CallsignLog."
   for: "The shack's QSOs reach LoTW signed as LoTW asks, without the shack holding a certificate
     or speaking LoTW's protocol."
   limits: "The operator installs it and the callsign certificate; the shack only runs it in batch
@@ -931,8 +962,9 @@ ShackLogRecord:
     with its confirmations."
   for: "Ranking, the exports and Log again read one record of each QSO, whatever brought it."
   limits: "The shack log alone adds it and never changes or removes it, but for a confirmation a
-    log import adds and the mark that an upload to LoTW with it was taken. One for each QSO
-    identity. Its fields are named as ADIF names them."
+    log import adds and the mark that an upload to LoTW with it was taken. It stands in the
+    CallsignLog of the callsign it names, one there for each QSO identity. Its fields are named as
+    ADIF names them."
   not: [CompletedQSO]
   source: "ADIF (a QSO record)"
 
@@ -942,11 +974,12 @@ log import:
     file, each once."
   for: "A foreign log, LoTW's confirmations among them, comes into the shack log without a QSO
     twice."
-  limits: "It adds the QSOs not yet present and the confirmations the present ones lack and
-    changes nothing else. It leaves out no QSO: it corrects a faulty value or leaves that value
-    out, and says so; it ignores a field ShackLogRecord does not name; when it cannot read what
-    defines a QSO, it is refused. A refused import changes nothing. No log is merged in another
-    way."
+  limits: "It adds only the QSOs not yet present and the confirmations the present ones lack. Each
+    QSO goes into the CallsignLog of the callsign it names; naming none, into the present one. It
+    leaves out no QSO: it corrects a faulty value or leaves it out, and says so; it ignores a
+    field ShackLogRecord does not name; when it cannot read what defines a QSO, it is refused. A
+    refused import changes nothing, but a write that fails at one of several logs leaves those
+    written before it as they then are. No log is merged otherwise."
   not: [Log again]
   source: "ours: WSJT-X has no import into its log"
 
@@ -960,8 +993,8 @@ confirmation:
 
 contest serial:
   group: value
-  is: "The serial number a station sends in the QSO exchange of a contest; one sequence for the
-    shack."
+  is: "The serial number a station sends in the QSO exchange of a contest; one sequence for each
+    CallsignLog, for all stations of the shack."
   for: "Every QSO of one contest log has its own serial, whichever station worked it."
   limits: "The shack log owns it; the QSO reads it. It counts as used once it is on the air, also
     when its QSO is halted later; a repeat carries the same one."
@@ -1123,22 +1156,50 @@ DXCCEntity:
 
 WorkedBefore:
   group: value
-  is: "Whether the shack log holds a QSO with a station, or with its DXCCEntity, grid or zone."
+  is: "Whether the CallsignLog the shack started with holds a QSO with a station, or with
+    its DXCCEntity, grid or zone."
   for: "Ranking keeps a station already worked from being called again and judges what is new."
   limits: "Read from the shack log only, for every station alike; no part keeps its own list of
-    worked stations, Auto neither."
+    worked stations, Auto neither. A QSO under another callsign of the shack does not count."
   source: "WSJT-X (worked before)"
 
 RankedMessage:
   group: value
-  is: "One decoded message as ranking treats it: its rank, why it has it, the colour of its row
-    and what of its station is not WorkedBefore."
+  is: "One decoded message as ranking treats it: its rank, why it has it, its highlight and what
+    of its station is not WorkedBefore."
   for: "Band Activity, Rx Frequency, the manual selector and Auto see each message by one
     judgement."
   limits: "Ranking makes it and refers to the decoded message, which it does not change. It is
-    given when the message comes and again in the period's order."
+    given when the message comes, again in the period's order, and again when what it is judged
+    by changes."
   not: [DecodedMessage]
   source: "ours: WSJT-X colours each decoded line itself"
+
+highlight:
+  group: value
+  is: "The background colour that marks the row of a decoded message in Band Activity and Rx
+    Frequency."
+  for: "The operator sees at a glance which messages concern him and which bring something new."
+  limits: "The contest selected, else the station's operating strategy, gives each HighlightClass
+    its colour. Ranking finds the highlight of each message, the two lists show it, and the
+    text on it follows from it. A row has one or none. It changes no rank and nothing Auto
+    does."
+  not: [HighlightClass]
+  source: "WSJT-X (Settings > Colors, Decode Highlighting); ours: per operating strategy and
+    contest, and the background alone"
+
+HighlightClass:
+  group: value
+  is: "A kind of decoded message that has a highlight of its own, such as a CQ of a DXCCEntity
+    that is not WorkedBefore."
+  for: "The operator says for each kind whether it stands out, in which colour and before which
+    others."
+  limits: "An operating strategy and a contest each hold every class once, in an order, on or off;
+    where several apply to one message, the first that is on decides. The class of a new
+    Multiplier belongs to a contest alone."
+  not: [highlight]
+  source: "WSJT-X (Settings > Colors: My Call in message, New DXCC, CQ in message and the
+    others); ours: per operating strategy and contest, and the class of a new Multiplier"
 
 OperatorAlert:
   group: act
@@ -1298,9 +1359,9 @@ txOffset:
     until it is moved."
   limits: "Transmit owns it; each station has its own, kept in its StationRecord. The QSO
     (a start with a station, with Hold Tx on only off his signals; the Hound; the operator's press
-    of Free), the waterfall's Shift-click and Auto ask for a change; transmit takes it within its
-    range. Under Auto, Auto chooses it among the free slots, and neither a start nor Free moves
-    it."
+    of Free), the waterfall's Shift-click and its click on the bar of a free slot, and Auto ask
+    for a change; transmit takes it within its range. Under Auto, Auto chooses it among the free
+    slots, and neither a start nor Free moves it."
   source: "WSJT-X (Tx frequency)"
 
 FreeSlot:
@@ -1308,7 +1369,8 @@ FreeSlot:
   is: "A stretch of a station's slice audio where no station was decoded in the last periods of
     the parity the station receives in, and where the level is near the passband floor."
   for: "Auto, a start with a station and the operator's press of Free put the Tx offset where it
-    disturbs no one, by the one judgement the waterfall shows too."
+    disturbs no one, by the one judgement the waterfall shows too; the operator's click on its
+    bar also puts the Tx offset there."
   limits: "Receive finds them, with or without a QSO; every reader takes receive's judgement and
     judges nothing again."
   source: "ours: WSJT-X leaves the Tx offset to the operator"
@@ -1317,8 +1379,8 @@ OperatingStrategy:
   group: value
   is: "A named set of rules that says which stations are worth a QSO and how Auto behaves."
   for: "The operator says once what he is after, and ranking and Auto follow it."
-  limits: "It carries the keys ranking ranks by, the keys Auto works by and the sound of its
-    OperatorAlerts. The settings keep the strategies, the same for every station; a built-in can
+  limits: "It carries the keys ranking ranks by, the highlights of the rows, the keys Auto works
+    by and the sound of its OperatorAlerts. The settings keep the strategies, the same for every station; a built-in can
     be changed in place and set back. Each station has one selected, in force while no contest
     is selected for the shack."
   source: "ours: WSJT-X has no such rules"
@@ -1330,8 +1392,8 @@ Contest:
   for: "Ranking and the QSO work a contest by its own rules."
   limits: "The settings keep the contests of one ContestFile in use; the operator selects one for
     the shack and all its stations while he works it: when a contest runs is his to know, and the
-    shack keeps no times of it. Each carries its own ranking and Auto keys, changed in place and
-    set back as a built-in strategy is; no strategy names a contest. Auto runs under a contest
+    shack keeps no times of it. Each carries its own ranking and Auto keys and highlights, changed
+    in place and set back as a built-in strategy is; no strategy names a contest. Auto runs under a contest
     too: keeping its rules on automation is the operator's."
   source: "amateur radio usage (each contest's rules)"
 
@@ -1554,7 +1616,8 @@ onAir:
 
 sliceLive:
   group: value
-  is: "Whether a slice is live: the radio has it."
+  is: "Whether a slice is live: the radio has it and has been given the station's dial and the
+    other values kept for it."
   for: "A station works exactly while its slice is live, so no station works a slice that is
     gone."
   limits: "The slice twin owns it from what the radio reports; the station reads it through its
@@ -1699,8 +1762,8 @@ call:
   group: act
   is: "A station transmits a message to one other station to start a QSO with him."
   for: "A QSO with a chosen station begins."
-  limits: "A call moves the Rx offset and, unless Hold Tx is on, the Tx offset onto him, and
-    transmits in the parity opposite his."
+  limits: "A call moves the Rx offset onto him and transmits in the parity opposite his. Without
+    Auto, and not as a Hound, it takes the Tx offset clear of his signals."
   not: [CQ, callsign]
   source: "amateur radio usage"
 
@@ -1842,12 +1905,12 @@ Hound:
 
 closing:
   group: act
-  is: "The operator's stopping of the shack in the ShackUI, which ends the shack once he confirms
-    it."
-  for: "The shack ends itself only when the operator means it, with all that was handed to the
-    shack log carried out and the radio released."
-  limits: "The ShackUI asks him to confirm, on the page where he stops it; the shack takes the
-    confirmed closing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
+  is: "The end of the shack in its order: once the operator has stopped it in the ShackUI and
+    confirmed it, or once its callsign has changed, after which the shack starts again."
+  for: "The shack ends itself only when the operator means it or a new callsign needs a new start,
+    with all that was handed to the shack log carried out and the radio released."
+  limits: "The ShackUI asks him to confirm, on the page where he stops it; a changed callsign
+    asks nothing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; how long the shack waits before it ends, the
     shack's life says. Closing a BrowserPage, its tab, its window or the browser is none and ends
     nothing. The texts shown to the operator call the program the server at its stop, link,

@@ -151,6 +151,7 @@ fn contest_keys_changed_in_place_are_kept_by_its_id() {
     expected.ranking_keys = keys.ranking_keys.clone();
     expected.auto_keys = keys.auto_keys;
     expected.operator_alert_sound = keys.operator_alert_sound;
+    expected.highlights = keys.highlights.clone();
     assert_eq!(now, &expected, "only its keys change");
     let next = bench.restart().values();
     assert_eq!(
@@ -293,6 +294,43 @@ fn after_the_factory_reset_every_builtin_has_the_shipped_minimum_and_skip_worked
         for c in &v.contests {
             assert_eq!(c.ranking_keys.minimum_snr_db, None, "{}", c.id);
             assert_eq!(c.ranking_keys.skip_worked, None, "{}", c.id);
+        }
+    }
+}
+
+// Factor: highlightsLooked=highlightsShipped, builtinChange=factoryReset
+// Proves: TC-216-001-P
+#[test]
+fn after_the_factory_reset_every_builtin_and_contest_has_the_shipped_highlights() {
+    let of_a_strategy = shipped_strategy_highlights();
+    let of_a_contest = shipped_contest_highlights();
+    let mut bench = Bench::new();
+    // The highlights alone of every built-in and of every contest edited, then set back.
+    for name in builtin_names() {
+        let mut mine = builtin(&name);
+        mine.highlights = changed_highlights(mine.highlights);
+        assert_taken(&bench.update_strategy(&name, mine.clone()));
+        assert!(bench.values().operating_strategies.contains(&mine));
+        assert_taken(&bench.delete_strategy(&name));
+    }
+    for contest in contest_table() {
+        let mut keys = keys_of(&contest);
+        keys.highlights = changed_highlights(keys.highlights);
+        assert_taken(&bench.update_contest_keys(&contest.id, keys.clone()));
+        let v = bench.values();
+        let now = contest_in(&v.contests, &contest.id).expect("the contest");
+        assert_eq!(keys_of(now), keys);
+        assert_taken(&bench.delete_contest_keys(&contest.id));
+    }
+
+    for v in [bench.values(), bench.restart().values()] {
+        assert_eq!(names(&v), builtin_names());
+        for s in &v.operating_strategies {
+            assert_eq!(s.highlights, of_a_strategy, "{}", s.name);
+        }
+        assert_eq!(v.contests.len(), contest_table().len());
+        for c in &v.contests {
+            assert_eq!(c.highlights, of_a_contest, "{}", c.id);
         }
     }
 }

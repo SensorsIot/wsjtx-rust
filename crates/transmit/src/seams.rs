@@ -34,13 +34,11 @@ impl PassedTimeSeam for OperatingSystemPassedTime {
 
 /// Transmit::messageToSendPort (~WsjtRustQSO::MessageToSendPort), its out item.
 pub trait QsoSeam {
-    /// MessageToSendPort::transmissionStarted.
     fn transmission_started(&mut self, transmission_started: TransmissionStarted);
 }
 
 /// Transmit::hashedCallsignsPort (~WsjtRustReceive::HashedCallsignsPort), its out item.
 pub trait ReceiveSeam {
-    /// HashedCallsignsPort::packedText.
     fn packed_text(&mut self, packed_text: PackedText);
 }
 
@@ -50,21 +48,16 @@ pub trait TransmitterTwinSeam {
     /// A change of TransmitterSlicePort::transmitterNeed, with the new value; every change comes,
     /// also one that the next takes back at once ('CL-009-17').
     fn transmitter_need_changed(&mut self, transmitter_need: Option<TransmitterNeed>);
-    /// TransmitterSlicePort::requestTransmitter.
     fn request_transmitter(&mut self, request_transmitter: RequestTransmitter);
     /// TransmitterSlicePort::releaseTransmitter. Every halt gives one, also when transmit holds
     /// nothing ('CL-009-16').
     fn release_transmitter(&mut self, release_transmitter: ReleaseTransmitter);
-    /// TransmissionAudioPort::waveform.
     fn waveform(&mut self, waveform: Waveform);
-    /// TransmissionAudioPort::tone.
     fn tone(&mut self, tone: Tone);
-    /// TransmissionAudioPort::haltAudio.
     fn halt_audio(&mut self, halt_audio: HaltAudio);
 }
 
 /// Transmit::sentMessagePort (SentMessagePort).
 pub trait RxFrequencySeam {
-    /// SentMessagePort::sentMessage.
     fn sent_message(&mut self, sent_message: Message);
 }

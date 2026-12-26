@@ -4,9 +4,15 @@
 //! page is really loaded again in its window.
 
 use crate::prelude::*;
+use crate::tc_010_021_frame::{detached_and_kept, in_window};
+use crate::tc_039_021_shack_settings::{asks_before_leaving, refusal, setting};
+use crate::tc_039_021_tabs::Change;
+use crate::tc_097_020_editor as editor;
+use wsjt_rust_radiocontroller::LevelMode;
 use wsjt_rust_settings::{
-    CreateSettings, SaveShack, SettingChange, SettingsFailed, SettingsFailure, SettingsQuestion,
-    SettingsRefusal, SettingsRefused, SettingsRequest, SettingsTaken,
+    BandLevel, BandPower, CreateSettings, SaveShack, SettingChange, SettingsFailed,
+    SettingsFailure, SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsRequest,
+    SettingsTaken,
 };
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_ui::{AnswerItem, ShackAct};
@@ -24,7 +30,7 @@ const REVISION: i64 = 7;
 const OTHER_BUILD: &str = "fedcba9876543210";
 
 /// The question for new settings.
-fn question() -> String {
+pub fn question() -> String {
     shack_at(&overlay("settings_question"))
 }
 
@@ -148,11 +154,21 @@ fn assert_gone_without_settings(page: &mut Page) {
     assert!(!page.exists(&drawer()), "Settings does not open");
 }
 
-/// Settings is open at the section shack.
+/// Settings is open at the tab shack, whose values were asked for at the socket and have come.
 #[track_caller]
 fn assert_settings_at_shack(page: &mut Page) {
     assert!(!page.exists(&question()), "the question goes");
     assert!(page.visible(&drawer()), "Settings opens");
+    assert_eq!(tab_shown(page), "shack");
+    let asked = page.tabs_asked();
+    assert_eq!(asked.last().map(String::as_str), Some("settings.shack"));
+    let callsign = setting("callsign");
+    assert_eq!(page.attr(&callsign, "data-unknown"), None, "it has come");
+    assert_eq!(
+        control_value(page, &callsign).as_deref(),
+        Some("HB9BLA"),
+        "the settings' value"
+    );
     let [_, top, _, _] = place(page, &format!("{} [data-section=\"shack\"]", drawer()));
     assert!(
         (0.0..f64::from(layout::min_height_px())).contains(&top),
@@ -308,8 +324,10 @@ fn create_new_settings_gives_one_create_settings_and_opens_settings_at_shack() {
     let post = page.one_post();
     assert_eq!(post.shack_act(), ShackAct::CreateSettings(CreateSettings));
     assert!(page.exists(&question()), "only the value closes it");
+    assert_eq!(page.tabs_asked(), Vec::<String>::new(), "no tab is open");
     give(&mut page, created());
     assert_settings_at_shack(&mut page);
+    assert_eq!(page.tabs_asked(), ["settings.shack"]);
     assert_posts(&mut page, &["create_settings"]);
 }
 
@@ -776,7 +794,21 @@ fn nothing_else_of_the_page_takes_an_act_while_the_question_shows() {
         })
         .collect();
     give(&mut page, asked(SettingsQuestion::Open, DIRECTORY));
-    let [left, top, right, bottom] = place(&mut page, &inside(".question"));
+    let pressed = press_behind(&mut page, places);
+    assert!(pressed > 3, "inconclusive: the question lies on them");
+    page.assert_no_post();
+    assert!(!page.exists("[data-overlay=\"settings\"]"));
+    assert!(!page.exists(&closing_question()));
+    assert_open(&mut page);
+
+    assert_tab_stays_in_the_question(&mut page);
+    page.assert_no_post();
+}
+
+/// The middle of each of these places that does not lie under the question's text is clicked; how
+/// many were.
+fn press_behind(page: &mut Page, places: Vec<[f64; 4]>) -> usize {
+    let [left, top, right, bottom] = place(page, &inside(".question"));
     let mut pressed = 0;
     for place in places {
         let (x, y) = ((place[0] + place[2]) / 2.0, (place[1] + place[3]) / 2.0);
@@ -785,13 +817,12 @@ fn nothing_else_of_the_page_takes_an_act_while_the_question_shows() {
             pressed += 1;
         }
     }
-    assert!(pressed > 3, "inconclusive: the question lies on them");
-    page.assert_no_post();
-    assert!(!page.exists("[data-overlay=\"settings\"]"));
-    assert!(!page.exists(&closing_question()));
-    assert_open(&mut page);
+    pressed
+}
 
-    // The keyboard's focus stays in the question, once around and further.
+/// The keyboard's focus stays in the question, once around and further.
+#[track_caller]
+fn assert_tab_stays_in_the_question(page: &mut Page) {
     for _ in 0..12 {
         page.key(Key::Tab, 0);
         let outside = page.eval(&format!(
@@ -801,7 +832,353 @@ fn nothing_else_of_the_page_takes_an_act_while_the_question_shows() {
         ));
         assert_eq!(outside, Json::Null, "the focus is behind the question");
     }
+}
+
+/// noRadio comes as true with the question, at the load and on a new socket: Settings opens at radio
+/// (CL-010-32), behind the question.
+// Proves: TC-010-027-E
+// Factor: question=open; noRadio comes true in the same opening, from the requirement
+#[test]
+fn the_question_keeps_the_focus_over_a_settings_that_opens_for_the_radio() {
+    let no_radio = || {
+        asking_with(vec![
+            ShackValue::Radio(None),
+            ShackValue::RadioFound(None),
+            ShackValue::NoRadio(true),
+        ])
+    };
+    let on_a_new_socket = || {
+        let mut page = open_base();
+        new_socket(&mut page, &opening(no_radio()));
+        page
+    };
+    for (way, mut page) in [
+        ("at the load", open_shack(no_radio())),
+        ("on a new socket", on_a_new_socket()),
+    ] {
+        assert_open(&mut page);
+        assert_eq!(tab_shown(&mut page), "radio", "{way}: behind it");
+        let is_inside = page.eval(&format!(
+            "document.activeElement.closest({}) !== null",
+            quoted(&question())
+        ));
+        assert_eq!(is_inside, Json::Bool(true), "{way}: it has the focus");
+        let places = ["shack", "radio", "display"]
+            .map(tab)
+            .into_iter()
+            .chain([format!("{} {}", drawer(), control("close"))])
+            .map(|selector| place(&mut page, &selector))
+            .collect();
+        let pressed = press_behind(&mut page, places);
+        assert!(pressed > 1, "inconclusive: the question lies on them");
+        assert_eq!(tab_shown(&mut page), "radio", "{way}: no tab is pressed");
+        assert_tab_stays_in_the_question(&mut page);
+        assert_open(&mut page);
+        page.assert_no_post();
+        create(&mut page);
+        assert_settings_at_shack(&mut page);
+        assert_posts(&mut page, &["create_settings"]);
+    }
+}
+
+// --- What was typed in Settings before.
+
+/// The values of a shack whose settings ask for new ones, with these given anew.
+fn asking_with(values: Vec<ShackValue>) -> Vec<ShackValue> {
+    let asks = asking(SettingsQuestion::Open, DIRECTORY);
+    values.into_iter().fold(asks, with_shack)
+}
+
+/// The question comes without a loss of the socket.
+pub fn ask_on_the_open_socket(page: &mut Page) {
+    give(page, asked(SettingsQuestion::Open, DIRECTORY));
+}
+
+/// The question comes in the opening of the page's new socket.
+fn ask_on_a_new_socket(page: &mut Page) {
+    new_socket(page, &opening(asking_with(Vec::new())));
+}
+
+/// 'Create new settings' is pressed and taken, and the settings are there.
+pub fn create(page: &mut Page) {
+    page.click(&inside(&act("create_settings")));
+    give(page, created());
+}
+
+/// The question stands and nothing was given; the settings are then created: the CreateSettings is
+/// the only request, and Settings shows the settings' values at the tab shack.
+#[track_caller]
+fn assert_dropped_and_created(page: &mut Page) {
+    assert_open(page);
     page.assert_no_post();
+    assert!(!asks_before_leaving(page), "nothing typed is left");
+    create(page);
+    assert_settings_at_shack(page);
+    assert_posts(page, &["create_settings"]);
+    assert_eq!(result_line(page), "", "nothing was refused");
+}
+
+/// The callsign typed in the tab shack and not given.
+fn callsign_typed() -> Page {
+    let mut page = open_base();
+    open_tab(&mut page, "shack");
+    page.fill(&setting("callsign"), "HB9XYZ");
+    assert!(asks_before_leaving(&mut page), "inconclusive: not typed");
+    page.assert_no_post();
+    page
+}
+
+// Proves: TC-010-027-N
+// Factor: course=settingsTypedBefore
+#[test]
+fn a_text_typed_in_settings_is_dropped_when_a_new_socket_brings_the_question() {
+    let mut page = callsign_typed();
+    ask_on_a_new_socket(&mut page);
+    assert!(page.exists(&drawer()), "Settings stays behind it");
+    assert_dropped_and_created(&mut page);
+    // Nor is it given when the operator goes on.
+    page.click(&tab("radio"));
+    assert_eq!(tab_shown(&mut page), "radio");
+    assert_posts(&mut page, &["create_settings"]);
+}
+
+/// A text in a field and an edit in the editor.
+// Proves: TC-010-027-N
+// Factor: course=settingsTypedBefore; the question comes on the open socket, from the requirement
+#[test]
+fn what_was_typed_is_dropped_also_when_the_question_comes_on_the_open_socket() {
+    let mut page = callsign_typed();
+    ask_on_the_open_socket(&mut page);
+    assert_dropped_and_created(&mut page);
+
+    let mut page = editor::opened();
+    rename_own_strategy(&mut page);
+    ask_on_the_open_socket(&mut page);
+    assert_dropped_and_created(&mut page);
+    page.click(&tab("strategies"));
+    editor::choose_entry(&mut page, editor::OWN);
+    assert!(!page.exists(&shack_at(&overlay("leave_edited"))));
+    assert_eq!(
+        control_value(&mut page, &setting("name")).as_deref(),
+        Some(editor::OWN),
+        "the settings' value"
+    );
+    assert_posts(&mut page, &["create_settings"]);
+}
+
+const EDITED_NAME: &str = "My DX hunt";
+
+/// The name of the operator's own strategy is edited and not saved.
+fn rename_own_strategy(page: &mut Page) {
+    editor::choose_entry(page, editor::OWN);
+    page.fill(&setting("name"), EDITED_NAME);
+    assert!(asks_before_leaving(page), "inconclusive: not edited");
+}
+
+/// The control of a strategy's OperatorAlert in the editor.
+fn alert_sound() -> String {
+    setting("operator_alert_sound")
+}
+
+/// The edits in the editor that are not saved: of an own strategy, which the new settings lack, of a
+/// built-in, which they have too, and a copy.
+const EDITS: [(&str, Change); 3] = [
+    ("an own strategy", rename_own_strategy),
+    ("a built-in", |page| {
+        editor::choose_entry(page, "Default");
+        let own = chosen_text(page, &alert_sound());
+        let offered = option_texts(page, &alert_sound());
+        let other = offered.iter().find(|o| **o != own).expect("another sound");
+        pick(page, &alert_sound(), other);
+        assert!(asks_before_leaving(page), "inconclusive: not edited");
+    }),
+    ("a copy", |page| {
+        editor::choose_entry(page, "Default");
+        page.click(&editor::editor_control("copy"));
+        assert_eq!(
+            control_value(page, &setting("name")).as_deref(),
+            Some("Default copy")
+        );
+    }),
+];
+
+// Proves: TC-010-027-N
+// Factor: course=settingsTypedBefore; an edit in the strategies' editor, from the requirement
+#[test]
+fn an_edit_not_saved_is_dropped_when_the_question_comes() {
+    let mut page = editor::opened();
+    editor::choose_entry(&mut page, "Default");
+    let sound = chosen_text(&mut page, &alert_sound());
+    drop(page);
+    for (what, edit) in EDITS {
+        let mut page = editor::opened();
+        edit(&mut page);
+        page.assert_no_post();
+        ask_on_a_new_socket(&mut page);
+        assert_dropped_and_created(&mut page);
+
+        page.click(&tab("strategies"));
+        let shown = control_value(&mut page, &setting("name")).unwrap_or_default();
+        assert!(
+            shown != EDITED_NAME && shown != "Default copy",
+            "{what}: {shown}"
+        );
+        editor::choose_entry(&mut page, "Default");
+        assert!(
+            !page.exists(&shack_at(&overlay("leave_edited"))),
+            "{what}: no edit is left"
+        );
+        assert_eq!(chosen_text(&mut page, &alert_sound()), sound, "{what}");
+        assert!(!asks_before_leaving(&mut page), "{what}");
+        assert_posts(&mut page, &["create_settings"]);
+    }
+}
+
+/// The levels of 20 m, set by hand.
+fn levels() -> Vec<ShackValue> {
+    let band = || "20m".to_owned();
+    vec![
+        ShackValue::LevelMode(LevelMode::Manual),
+        ShackValue::AudioDrives(vec![BandLevel {
+            band: band(),
+            drive_db: -18,
+        }]),
+        ShackValue::TxPowers(vec![BandPower {
+            band: band(),
+            power_pct: 50,
+        }]),
+    ]
+}
+
+/// `-1e` is typing that is no number, whose value reads as empty.
+// Proves: TC-010-027-N
+// Factor: course=settingsTypedBefore; a level or a power, from the requirement
+#[test]
+fn a_level_or_a_power_typed_is_dropped_when_the_question_comes() {
+    for (path, own) in [("audio_drives.20m", "-18"), ("tx_powers.20m", "50")] {
+        for typed in ["7", "-1e"] {
+            let what = format!("{path}: {typed}");
+            let mut page = open_shack(levels().into_iter().fold(shack_base(), with_shack));
+            open_tab(&mut page, "radio");
+            page.fill(&setting(path), typed);
+            assert!(asks_before_leaving(&mut page), "inconclusive: {what}");
+            new_socket(&mut page, &opening(asking_with(levels())));
+            assert_dropped_and_created(&mut page);
+            page.click(&tab("radio"));
+            let field = quoted(&setting(path));
+            let shown = page.eval(&format!(
+                "(e => e.validity.badInput ? null : e.value)(__wsjtRust.one({field}))"
+            ));
+            assert_eq!(shown, string(own), "{what}: the value in use");
+            let refused = page.text(&refusal(path)).unwrap_or_default();
+            assert_eq!(refused, "", "{what}");
+            assert_posts(&mut page, &["create_settings"]);
+        }
+    }
+}
+
+/// The field of the Tx power in the Settings of a StationUI.
+fn tx_power() -> String {
+    format!("{} [data-setting=\"tx_power\"]", a(&overlay("settings")))
+}
+
+/// The Tx power of station A as the station gives it.
+fn station_with_power() -> Vec<StationValue> {
+    base_with(StationValue::TxPower(Some("100".into())))
+}
+
+/// A Tx power typed in station A's Settings and not given.
+fn tx_power_typed() -> Page {
+    let mut page = open(station_with_power());
+    page.click(&a(&control("settings")));
+    page.fill(&tx_power(), "50");
+    page.assert_no_post();
+    page
+}
+
+// Proves: TC-010-027-N
+// Factor: course=settingsTypedBefore; in a station's Settings, from the requirement
+#[test]
+fn a_tx_power_typed_in_a_stations_settings_is_dropped_when_the_question_comes() {
+    let mut page = tx_power_typed();
+    let opening = Opening::new(asking_with(Vec::new()), station_with_power());
+    new_socket(&mut page, &opening);
+    assert_open(&mut page);
+    assert!(page.exists(&a(&overlay("settings"))), "open behind it");
+    assert_eq!(
+        control_value(&mut page, &tx_power()).as_deref(),
+        Some("100"),
+        "the station's value"
+    );
+    assert_dropped_and_created(&mut page);
+}
+
+/// Its StationUI goes, and with it the field: while the question stands, or in the very opening that
+/// brings it.
+// Proves: TC-010-027-N
+// Factor: course=settingsTypedBefore; the station becomes not active, from the requirement
+#[test]
+fn a_tx_power_typed_is_not_given_when_its_station_goes_with_the_question() {
+    let no_station = || ShackValue::AttachedLetters(Vec::new());
+    let mut page = tx_power_typed();
+    let opening = Opening::new(asking_with(Vec::new()), station_with_power());
+    new_socket(&mut page, &opening);
+    page.assert_no_post();
+    give(&mut page, vec![no_station()]);
+    assert_dropped_and_created(&mut page);
+
+    let mut page = tx_power_typed();
+    let opening = Opening::new(asking_with(vec![no_station()]), station_with_power());
+    new_socket(&mut page, &opening);
+    assert_dropped_and_created(&mut page);
+}
+
+/// The window stays, or closes since the new settings lack its place.
+// Proves: TC-010-027-N
+// Factor: course=settingsTypedBefore; in a detached window, from the requirement
+#[test]
+fn a_tx_power_typed_in_a_detached_window_is_dropped_when_the_question_comes() {
+    for is_window_kept in [true, false] {
+        let mut page = detached_and_kept();
+        page.station(A, vec![StationValue::TxPower(Some("100".into()))]);
+        page.settle();
+        page.eval(&format!("{}.click()", in_window(&a(&control("settings")))));
+        page.settle();
+        let field = in_window(&tx_power());
+        page.eval(&format!(
+            "(e => {{ e.ownerDocument.defaultView.focus(); e.focus(); e.select(); }})({field})"
+        ));
+        page.type_text("50");
+        let typed = page.eval(&format!("{field}.value"));
+        assert_eq!(typed, string("50"), "inconclusive: not typed");
+        page.assert_no_post();
+
+        let mut values = asked(SettingsQuestion::Open, DIRECTORY);
+        if !is_window_kept {
+            values.push(ShackValue::StationUIPlaces(Vec::new()));
+        }
+        give(&mut page, values);
+        if is_window_kept {
+            let shown = page.eval(&format!("{field}.value"));
+            assert_eq!(shown, string("100"), "the station's value");
+        }
+        assert_dropped_and_created(&mut page);
+    }
+}
+
+// Proves: TC-010-027-P
+// Factor: course=created; Settings open at another tab before, from the requirement
+#[test]
+fn settings_open_at_another_tab_ends_at_shack_once_the_settings_are_created() {
+    for ask in [ask_on_a_new_socket, ask_on_the_open_socket] {
+        let mut page = open_base();
+        open_tab(&mut page, "display");
+        ask(&mut page);
+        assert_eq!(tab_shown(&mut page), "display", "it stays behind it");
+        create(&mut page);
+        assert_settings_at_shack(&mut page);
+        assert_posts(&mut page, &["create_settings"]);
+    }
 }
 
 // --- The closing and the Emergency halt.
@@ -912,6 +1289,42 @@ fn a_new_build_loads_the_page_also_once_a_directory_is_named() {
     assert_eq!(loads(&mut page), 1.0);
     load_again(&mut page, &opening_of_other_build(named));
     assert_other_named(&mut page);
+}
+
+/// The page loads itself at the opening that brings the question and another build, and asks after
+/// it; what was typed or edited is not given.
+#[track_caller]
+fn assert_dropped_and_loaded(page: &mut Page) {
+    page.assert_no_post();
+    assert_eq!(loads(page), 0.0);
+    new_build_seen(page);
+    assert_open(page);
+    assert_eq!(loads(page), 1.0, "nothing typed holds the load");
+    page.assert_no_post();
+    let asks = opening_of_other_build(asking(SettingsQuestion::Open, DIRECTORY));
+    load_again(page, &asks);
+    assert_open(page);
+    page.assert_no_post();
+}
+
+// Proves: TC-010-027-E
+// Factor: course=newBuildSeen; a text typed in Settings before, from the requirement
+#[test]
+fn a_text_typed_in_settings_holds_no_load_when_the_question_comes_with_a_new_build() {
+    assert_dropped_and_loaded(&mut callsign_typed());
+}
+
+/// The operator chose another entry, and the page asks whether to leave the edit.
+// Proves: TC-010-027-E
+// Factor: course=newBuildSeen; an edit whose leaving is asked before, from the requirement
+#[test]
+fn an_edit_whose_leaving_is_asked_holds_no_load_when_the_question_comes_with_a_new_build() {
+    let mut page = editor::opened();
+    rename_own_strategy(&mut page);
+    editor::choose_entry(&mut page, "Default");
+    let leaving = shack_at(&overlay("leave_edited"));
+    assert!(page.visible(&leaving), "inconclusive: nothing asks");
+    assert_dropped_and_loaded(&mut page);
 }
 
 /// The program of another build comes while the settings still ask.
