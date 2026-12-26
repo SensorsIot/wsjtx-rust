@@ -12,7 +12,7 @@ use wsjt_rust_settings::{
     SettingsCollection, SettingsRefusal, UpdateMostWanted, WantedEntry, WhatRuns,
 };
 use wsjt_rust_shack::{ShackThread, UiAct};
-use wsjt_rust_shacklog::ExportLog;
+use wsjt_rust_shacklog::{ExportLog, LogImport};
 use wsjt_rust_transmit::SetTune;
 use wsjt_rust_ui::{
     ActAnswer, AnswerItem, OperatingModeRefused, ShackAct, StationAct, StationValue,
@@ -25,6 +25,8 @@ use crate::common::program::{
     settings_refused, taken, wait_answer, Happened, RadioSetup, Start, TestProgram, PERIOD_MS,
 };
 use crate::common::{web, TestFolder, T0};
+
+use super::tc_005_015_taking_over::calls;
 
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
     TestProgram::start_active(&Start::in_folder(folder, radio))
@@ -477,4 +479,31 @@ fn the_wanted_list_and_the_downloads_pass_while_auto_is_on() {
     );
     program.run(PERIOD_MS);
     assert!(program.auto_on(A), "Auto runs on");
+}
+
+// Proves: TC-005-006-P
+// Factor: valueKind=alwaysPasses, whatRuns=auto
+#[test]
+fn a_log_import_passes_while_auto_is_on_and_auto_stays_on() {
+    let (_folder, program) = with_auto_on(RadioSetup::Cat);
+    assert!(calls(&program).is_empty(), "no QSO before the import");
+    let file = b"<eoh>\n\
+        <call:6>DL1XYZ <qso_date:8>20261214 <time_on:6>121000 <mode:3>FT8 <band:3>20m <eor>\n\
+        <call:6>JA3DEF <qso_date:8>20261214 <time_on:6>122000 <mode:3>FT8 <band:3>20m <eor>\n";
+    let import = LogImport {
+        file: file.to_vec(),
+    };
+    let answer = program.shack_act(ShackAct::LogImport(import.clone()));
+    let result = match &answer {
+        ActAnswer::Item(item) => match &**item {
+            AnswerItem::ImportResult(result) => result,
+            other => panic!("an ImportResult: {other:?}"),
+        },
+        other => panic!("an ImportResult: {other:?}"),
+    };
+    assert_eq!(result.log_import, import, "the request answered");
+    assert_eq!((result.added, result.present), (2, 0));
+    assert_eq!(calls(&program), ["DL1XYZ", "JA3DEF"]);
+    program.run(PERIOD_MS);
+    assert!(program.auto_on(A), "Auto stays on");
 }

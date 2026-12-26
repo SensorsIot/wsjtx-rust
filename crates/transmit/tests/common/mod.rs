@@ -5,8 +5,10 @@
 //! transmitter twin, the QSO and Rx Frequency. They write to one record, so the order of all calls
 //! is visible; a test plays the transmitter twin's answers itself. real_qso.rs joins the real QSO.
 
-// Each test file compiles this module for itself and uses a part of it.
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "each test file compiles this module for itself and uses a part of it"
+)]
 
 pub mod audio;
 pub mod real_qso;
@@ -296,7 +298,7 @@ pub fn window_end_ms(mode: OperatingMode) -> i64 {
 }
 
 /// The length of a waveform: the 79 symbols of 160 ms of FT8, the 105 of 48 ms of FT4 with its
-/// ramps (docs/sysml/shared/Protocol.md 2.6, 2.7).
+/// ramps (docs/reference/Protocol.md 2.6, 2.7).
 pub fn waveform_ms(mode: OperatingMode) -> i64 {
     match mode {
         Ft8 => 79 * 160,

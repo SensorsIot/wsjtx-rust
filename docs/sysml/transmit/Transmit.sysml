@@ -253,7 +253,7 @@ package WsjtRustTransmit {
             doc /* The operator switches the Tune on or off. */
         }
         in item findLevel : FindLevel {
-            doc /* The operator asks for the level of the station's band to be found. */
+            doc /* The operator asks for the audio drive of the station's band to be found. */
         }
         out attribute tuneOn : Boolean;
         out attribute tuneRemainingSeconds : Integer;

@@ -363,7 +363,7 @@ impl Levels {
             && reading.po_pct.is_some_and(|po| below_target(po, power))
         {
             let up = level + STEP_DB;
-            let below_ceiling = entry(&self.ceilings, band).map_or(true, |c| up < c.drive_db);
+            let below_ceiling = entry(&self.ceilings, band).is_none_or(|c| up < c.drive_db);
             if up <= LEVEL_MAX_DB && below_ceiling {
                 self.set_level(Some(band), up);
                 self.raised = Some(BandLevel {

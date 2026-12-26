@@ -36,7 +36,7 @@ package WsjtRustNeeds {
              a change of its callsign it ends by itself and starts again ('FR-039', 'CL-005-09'). In
              both every station is shut down. No console window offers another end ('CL-005-23').
              When the program is started a second time on the same PC, the program started second
-             opens the page of the first shack, or tells the operator why not, and ends
+             shows the operator the main window of the first shack, or tells him why not, and ends
              (otherShack); the first shack goes on. Where the first shack has gone before that,
              the program started second goes on as an ordinary start ('CL-005-22'). */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }

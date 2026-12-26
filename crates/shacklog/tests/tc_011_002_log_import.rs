@@ -3,9 +3,9 @@
 //! tc_011_002_file_read.rs, its faults in tc_011_002_file_faults.rs.
 //!
 //! Base run: importContent presentRecords, fileForm charactersInUTF8, faultyField none, idGiven
-//! idAbsent, autoOnAtAStation false: the export of another log program with letters beyond ASCII,
-//! comments after values and fields ShackLogRecord does not name, whose records, without an id,
-//! are present in the shack log by call, band, mode and start; one gives a LoTW confirmation.
+//! idAbsent: the export of another log program with letters beyond ASCII, comments after values and
+//! fields ShackLogRecord does not name, whose records, without an id, are present in the shack log
+//! by call, band, mode and start; one gives a LoTW confirmation.
 
 mod support;
 
@@ -427,61 +427,26 @@ fn new_record_with_an_id_in_upper_case_is_added_with_it_in_lower_case() {
 // ---------------------------------------------------------------------------------------------
 // The refusals that do not come from the file, and their order.
 
-// Factor: autoOnAtAStation=true
-// Proves: TC-011-002-P
-#[test]
-fn log_import_while_auto_is_on_at_a_station_is_refused() {
-    let mut b = Bench::keeping(&[qso(1)]);
-    b.shack.0.borrow_mut().auto_on = vec![false, true];
-    let writes = b.store.writes();
-    let f = file(&[fields(&qso(5))]);
-    let answer = b.import(&f);
-
-    assert_eq!(answer, refused(&f, ImportRefusalReason::AutoOn));
-    assert_eq!(b.records(), [record_of(&qso(1))]);
-    assert_eq!(b.store.writes(), writes, "nothing is written");
-}
-
-// Factor: autoOnAtAStation=true
+/// Changes are written in the order they come ('CL-010-23').
+// Factor: importContent=newRecords; behind a waiting change, from the requirement
 // Proves: TC-011-002-E
 #[test]
-fn log_import_behind_a_change_that_waits_for_the_file_is_judged_by_auto_at_its_turn() {
-    for on_at_its_turn in [true, false] {
-        let mut b = Bench::keeping(&[qso(1)]);
-        b.store.answers(StoreAnswer::Locked);
-        b.complete("A", qso(2));
-        b.shack.0.borrow_mut().auto_on = vec![!on_at_its_turn];
-        let f = file(&[fields(&qso(5))]);
-        let early = b.import(&f);
-        assert!(early.is_empty(), "no answer before its turn: {early:?}");
-        b.shack.0.borrow_mut().auto_on = vec![on_at_its_turn];
-        b.store.answers(StoreAnswer::Product);
-        b.run();
-        let answer = b.ui.take();
-
-        if on_at_its_turn {
-            assert_eq!(answer, refused(&f, ImportRefusalReason::AutoOn));
-        } else {
-            assert_eq!(counts(&answer), (1, 0, 0));
-        }
-        assert_eq!(b.records().len(), if on_at_its_turn { 2 } else { 3 });
-    }
-}
-
-// Proves: TC-011-002-E
-#[test]
-fn auto_that_turns_on_while_the_import_waits_to_be_written_does_not_refuse_it() {
+fn log_import_behind_a_change_that_waits_for_the_file_is_taken_at_its_turn() {
     let mut b = Bench::keeping(&[qso(1)]);
     b.store.answers(StoreAnswer::Locked);
-    let answer = b.import(&file(&[fields(&qso(5))]));
-    assert!(answer.is_empty(), "no answer while it waits: {answer:?}");
-    b.shack.0.borrow_mut().auto_on = vec![true];
-    b.run();
+    b.complete("A", qso(2));
+    let new = fields(&qso(5));
+    let early = b.import(&file(std::slice::from_ref(&new)));
+    assert!(early.is_empty(), "no answer before its turn: {early:?}");
     b.store.answers(StoreAnswer::Product);
     b.run();
 
     assert_eq!(counts(&b.ui.take()), (1, 0, 0));
-    assert_eq!(b.records().len(), 2);
+    let records = b.records();
+    assert_eq!(records.len(), 3);
+    assert_eq!(records[..2], [record_of(&qso(1)), record_of(&qso(2))]);
+    let id = &records[2].app_wsjtrust_contact_id;
+    assert_eq!(records[2], added_record(&new, id), "after the QSO");
 }
 
 /// Files each of which is refused by its content: notADIF, cutOff and qsoUnreadable.
@@ -502,13 +467,14 @@ fn files_refused_by_their_content() -> [(ImportRefusalReason, Vec<u8>); 3] {
     ]
 }
 
+// Factor: base; from the requirement
 // Proves: TC-011-002-N
 #[test]
 fn log_import_after_shack_ends_is_refused_at_once_whatever_else_applies() {
-    for (_, f) in files_refused_by_their_content() {
+    for (alone, f) in files_refused_by_their_content() {
+        assert_eq!(refusal(&f), alone, "while the shack runs");
         let mut b = Bench::keeping(&[qso(1)]);
         b.log().shack_ends();
-        b.shack.0.borrow_mut().auto_on = vec![true];
         b.ui.take();
         b.log().log_import(LogImport { file: f.clone() });
         assert_eq!(
@@ -517,17 +483,6 @@ fn log_import_after_shack_ends_is_refused_at_once_whatever_else_applies() {
             "at once, in the call"
         );
         assert_eq!(b.records(), [record_of(&qso(1))]);
-    }
-}
-
-// Proves: TC-011-002-N
-#[test]
-fn auto_on_is_named_before_each_fault_of_the_file() {
-    for (alone, f) in files_refused_by_their_content() {
-        assert_eq!(refusal(&f), alone, "without Auto");
-        let mut b = Bench::keeping(&[qso(1)]);
-        b.shack.0.borrow_mut().auto_on = vec![true];
-        assert_eq!(b.import(&f), refused(&f, ImportRefusalReason::AutoOn));
     }
 }
 

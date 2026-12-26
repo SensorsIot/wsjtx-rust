@@ -143,8 +143,7 @@ impl Core {
         }
         let last = self.cat.read_at.iter().find(|(k, _)| *k == kept);
         let period = self.reading_period_ms();
-        self.desired(kept, SLICE).is_some()
-            && last.map_or(true, |(_, at)| self.now() - at >= period)
+        self.desired(kept, SLICE).is_some() && last.is_none_or(|(_, at)| self.now() - at >= period)
     }
 
     /// The radio's report of a value ('CL-008-05'). A dial that is shifted is not the slice's.

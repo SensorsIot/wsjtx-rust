@@ -208,7 +208,7 @@ fn window() -> Vec<f32> {
     let mut window: Vec<f32> = (0..EDGE)
         .rev()
         .map(edge)
-        .chain(std::iter::repeat(1.0).take(FLAT))
+        .chain(std::iter::repeat_n(1.0, FLAT))
         .chain((0..EDGE).map(edge))
         .collect();
     window.resize(CHANNEL_SAMPLES, 0.0);

@@ -20,6 +20,7 @@ use wsjt_rust_ui::{
     StationUISeams, StationValue,
 };
 
+use super::program::Gate;
 use super::{wait_for, HANGS};
 
 /// What the owners do with an act.
@@ -158,6 +159,8 @@ pub struct TestUis {
     requests: Arc<Mutex<Vec<UiAct>>>,
     script: Arc<Mutex<Script>>,
     radio_list: Vec<RadioChoice>,
+    /// Where a follower that has got a change stands before it takes those that came with it.
+    pub follower_gate: Gate,
 }
 
 impl TestUis {
@@ -196,6 +199,7 @@ impl TestUis {
                 radio("IC-7300", RadioKind::Cat, 1),
                 radio("FLEX-6600", RadioKind::FlexRadio, 4),
             ],
+            follower_gate: Gate::default(),
         });
         for letter in letters {
             uis.add_station(*letter);
@@ -362,6 +366,8 @@ impl UisSeam for TestUis {
 
     /// The UIs' thread stands between two tasks while `take` runs.
     fn between_changes(&self, take: &mut dyn FnMut()) {
+        // Before the UIs' thread stands: the test may give more meanwhile.
+        self.follower_gate.pass();
         let (stands, standing) = channel();
         let (go_on, goes_on) = channel::<()>();
         self.give(move |_| {

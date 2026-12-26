@@ -71,13 +71,15 @@ pub fn assert_same_audio(found: &[f32], expected: &[f32], what: &str) {
 pub fn simulated(mode: OperatingMode) -> Vec<f64> {
     const HEADER_BYTES: usize = 44;
     // A transmission starts 0.5 s after the period start, in FT4 one ramp symbol earlier
-    // (docs/sysml/shared/Protocol.md 2.8).
+    // (docs/reference/Protocol.md 2.8).
     let (file, first) = match mode {
         Ft8 => ("ft8sim-cq-k1abc-fn42-1500.wav", 6000),
         Ft4 => ("ft4/ft4sim-cq-k1abc-fn42-1500.wav", 6000 - 576),
     };
     fixture(file)[HEADER_BYTES + 2 * first..]
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .take(12 * waveform_ms(mode) as usize)
         .map(|b| f64::from(i16::from_le_bytes([b[0], b[1]])))
         .collect()

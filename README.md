@@ -18,16 +18,19 @@ How to install and uninstall the program is in
 ## Starting and ending the program
 
 **Start.** Choose **wsjt-rust** in the Start menu; a program that is not installed is started by its
-file `wsjt-rust.exe`. Its page opens in a window of Microsoft Edge, or in the default browser where
-Edge cannot be started. There is no console window. What the program writes to its standard output
+file `wsjt-rust.exe`. Its page opens in a window of Microsoft Edge, at the size and place it had
+before, or in the default browser where Edge cannot be started. A window left open from the run before
+is used again. There is no console window. What the program writes to its standard output
 and standard error, the address of the page among it, is seen by starting the file with them
 redirected.
 
-**Start it again** while it runs, and its page opens once more; one program runs on a PC, whichever
-Windows user started it. Closing a page or the browser ends nothing.
+**Start it again** while it runs, and its window comes to the front; where you have closed it, it opens
+again. One program runs on a PC, whichever Windows user started it. Closing a page or the browser ends
+nothing.
 
 **End** the program with "Stop server" in the page. It also ends in order when you log off or shut
-the PC down.
+the PC down. Its windows of Edge on this PC close with it, and a setting you typed and did not give is
+lost. A page in a tab of a browser or on another device stays open.
 
 **A message on the PC** says why the page does not open:
 
@@ -93,8 +96,9 @@ version starts again, it divides `wsjt-rust-shacklog.adi` anew and adds no QSO t
 | --- | --- |
 | `crates/` | The software, one crate for each part. |
 | `docs/sysml/` | The model: needs, parts, connections, requirements, behaviour and verification, and the ontology. |
+| `docs/reference/` | The references, such as the FT8 and FT4 protocol as WSJT-X does it. |
 | `docs/user/` | The user guide. |
-| `fixtures/` | The protocol data and WSJT-X's worked values that [Protocol.md](docs/sysml/shared/Protocol.md) names. |
+| `fixtures/` | The protocol data and WSJT-X's worked values that [Protocol.md](docs/reference/Protocol.md) names. |
 | `tools/` | What the check of the model compares with: the architecture oracle and the comment exceptions. |
 | `project-settings/` | How the factory builds, tests and installs this product: its settings, its TestSuites, its simulators, its install tool. The factory itself is [SensorsIot/harness](https://github.com/SensorsIot/harness). |
 | `AGENTS.md`, `CLAUDE.md` | How an agent begins here. |

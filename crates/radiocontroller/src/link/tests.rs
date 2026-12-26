@@ -717,7 +717,7 @@ fn a_reading_answered_between_begins_the_row_anew() {
     let (made, rule) = failing(ExchangeFailure::Protocol, move |_, e| {
         let is_mode = *e == HamlibExchange::ReadRadioMode;
         modes.set(modes.get() + usize::from(is_mode));
-        is_mode && modes.get() % 3 != 0
+        is_mode && !modes.get().is_multiple_of(3)
     });
     shack.world.borrow_mut().rule = Some(rule);
     shack.run_until("ten readings", |_| count(&made, &mode) == 10);

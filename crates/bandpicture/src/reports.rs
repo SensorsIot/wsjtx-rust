@@ -160,7 +160,7 @@ impl ReceptionReports {
         if self.sender_records.is_empty()
             && cause == Cause::SendSeconds
             && !with_templates
-            && self.send_moments % FLUSH_SEND_MOMENTS != 0
+            && !self.send_moments.is_multiple_of(FLUSH_SEND_MOMENTS)
         {
             return;
         }

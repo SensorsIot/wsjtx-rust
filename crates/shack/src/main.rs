@@ -2,6 +2,7 @@
 //! CodeSeams.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 // No console window ('CL-005-23').
 #![windows_subsystem = "windows"]
 

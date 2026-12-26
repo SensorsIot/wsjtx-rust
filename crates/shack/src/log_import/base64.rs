@@ -25,12 +25,12 @@ pub(crate) fn encode(bytes: &[u8]) -> String {
 /// The bytes of a text; `None` where it is none `encode` writes.
 pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
     let text = text.as_bytes();
-    if text.len() % 4 != 0 {
+    if !text.len().is_multiple_of(4) {
         return None;
     }
     let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
     let last = (text.len() / 4).saturating_sub(1);
-    for (at, group) in text.chunks_exact(4).enumerate() {
+    for (at, group) in text.as_chunks::<4>().0.iter().enumerate() {
         let padding = group.iter().rev().take_while(|&&c| c == b'=').count();
         if padding > 2 || (padding > 0 && at != last) {
             return None;

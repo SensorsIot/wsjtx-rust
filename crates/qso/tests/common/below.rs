@@ -177,12 +177,6 @@ struct AroundLog {
     passed: Rc<Cell<i64>>,
 }
 
-impl sl::ShackSeam for AroundLog {
-    fn auto_on_at_stations(&self) -> Vec<bool> {
-        vec![false]
-    }
-}
-
 impl sl::StationReportsSeam for AroundLog {
     fn station_statuses(&self) -> Vec<wsjt_rust_bandpicture::StationStatus> {
         Vec::new()
@@ -258,7 +252,6 @@ pub fn shack_log(
     };
     sl::ShackLog::new(sl::ShackLogSeams {
         settings: Box::new(RealSettingsPort(settings.clone())),
-        shack: Box::new(around.clone()),
         station_reports: Box::new(around.clone()),
         shack_time: Box::new(shack_time.clone()),
         passed_time: Box::new(around.clone()),

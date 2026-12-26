@@ -5,14 +5,17 @@
 //! what, and `ShackProgram` puts the program together.
 
 #![deny(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod agent_link;
 mod convert;
 mod data_directory;
 mod limits;
 mod log_import;
-// Windows tells the end of its session, and shuts a file to other processes, by its own calls.
-#[allow(unsafe_code)]
+#[allow(
+    unsafe_code,
+    reason = "Windows tells the end of its session, shuts a file to other processes and reaches the windows of Edge by its own calls"
+)]
 mod operating_system;
 mod operator_link;
 mod program;
@@ -24,8 +27,9 @@ mod threads;
 pub use agent_link::{AgentAnswer, AgentLink, AgentRequest};
 pub use data_directory::{FileMoveSeam, OperatingSystemFileMove};
 pub use limits::{
-    answer_headers, client_build, link_limits, link_traffic_log, mcp_endpoint, protocol_versions,
-    shack_end_limits, socket_protocol, thin_link_budget, tool_catalog, tool_result, upload_limits,
+    answer_headers, app_window_limits, client_build, link_limits, link_traffic_log, mcp_endpoint,
+    protocol_versions, shack_end_limits, socket_protocol, thin_link_budget, tool_catalog,
+    tool_result, upload_limits,
 };
 pub use log_import::{
     LogImportAnswer, LogImportAnswered, LogImportPart, LogImportRefusal, LogImportRequest,
@@ -36,9 +40,10 @@ pub use operating_system::{
     OperatingSystemPcSession, OperatingSystemStartProgram, RadioLinkLogFolder, TrafficLogFolder,
 };
 pub use operator_link::{
-    source_commit, Answered, AppWindowSeam, ListenRefusal, ListenRefusalCode, Listening,
-    OperatorLink, OperatorLinkSeams, ShackTimeSeam, StartProgramSeam, TrafficLine, TrafficLogSeam,
-    UiAct, UiChange, UisSeam,
+    source_commit, Answered, AppWindowId, AppWindowSeam, AppWindowsThere, ListenRefusal,
+    ListenRefusalCode, Listening, MainWindow, OperatorLink, OperatorLinkSeams, PageOpening,
+    ShackTimeSeam, StartProgramSeam, TrafficLine, TrafficLogSeam, UiAct, UiChange, UisSeam,
+    WindowPlace,
 };
 pub use program::{
     data_directory, program_directory, run, AnsweringFiller, Filler, ProgramSeams, ShackProgram,
@@ -46,7 +51,7 @@ pub use program::{
 pub use shack::{
     OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSeams, PcSessionSeam, RadioControllerSeam,
     SettingsSeam, Shack, ShackLife, ShackLogSeam, ShackSeams, ShackStartRefusal, ShackValue,
-    StartErrorSeam, StationsSeam,
+    ShackWindows, StartErrorSeam, StationsSeam,
 };
 pub use socket::{ClientMessage, ClientRequest, ServerMessage, SettingsSection, SpectrumDetail};
 pub use station::{

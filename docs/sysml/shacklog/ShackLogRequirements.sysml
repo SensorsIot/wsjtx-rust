@@ -677,28 +677,24 @@ package WsjtRustShackLogRequirements {
              But for the callsign logs written before a writeError, a log import is refused whole
              and changes nothing (ImportRefused), by the first of
              these that applies, and the order counts: shackClosing when it comes after ShackEnds,
-             whatever else applies; autoOn while Auto is on at a station of the shack
-             (autoOnAtStations, 'CL-119-09'); notADIF when the file has neither an "<eoh>" nor an
-             "<eor>", an empty file among them; cutOff when after its last end tag stands a field's
-             tag, a malformed tag or a "<" without a ">" after it, or when in a header stands one of
-             the four with a value that is not empty, which is a QSO without its end;
-             qsoUnreadable; noCallsign when the run has no present callsign log ('CL-010-37') and a
-             record of the file names no callsign, one whose 'station_callsign' was left out as
-             faulty among them, judged for a file that none of the reasons before it refuses;
-             writeError when a change of it meets a write error ('CL-010-23'). autoOn can
-             apply with notADIF, cutOff, qsoUnreadable and noCallsign, and every two of these last
-             three with each other; notADIF applies with none of the three, since such a file has
-             no end tag and so no record, and writeError with none, since only a file taken is
-             written. A file with a header and no record is
-             taken, and every count of its ImportResult is 0. autoOn is judged when the import's
-             turn comes, after the changes before it, and not again while its own writes wait. */
+             whatever else applies; notADIF when the file has neither an "<eoh>" nor an "<eor>", an
+             empty file among them; cutOff when after its last end tag stands a field's tag, a
+             malformed tag or a "<" without a ">" after it, or when in a header stands one of the
+             four with a value that is not empty, which is a QSO without its end; qsoUnreadable;
+             noCallsign when the run has no present callsign log ('CL-010-37') and a record of the
+             file names no callsign, one whose 'station_callsign' was left out as faulty among
+             them, judged for a file that none of the reasons before it refuses; writeError when a
+             change of it meets a write error ('CL-010-23'). Every two of cutOff, qsoUnreadable and
+             noCallsign can apply with each other; notADIF applies with none of the three, since
+             such a file has no end tag and so no record, and writeError with none, since only a
+             file taken is written. A file with a header and no record is taken, and every count of
+             its ImportResult is 0. */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @DiffersFromSource {
             what = "ADIF 3.1.8 allows only ASCII in an ADI file; a log import also takes UTF-8 and "
                 + "Windows-1252, lengths counted in bytes or in characters, and values that it "
                 + "can correct, as other log programs write them ('CL-010-18').";
         }
-        @CoderChoice { what = "when autoOn is judged"; }
         @CoderChoice {
             what = "the value of a faulty programid of a header: the one corrections 1 to 3 give "
                 + "it; white space around a value that a count gives stays, so ' LoTW' is not "
@@ -753,8 +749,6 @@ package WsjtRustShackLogRequirements {
             ref :> shackLog.records; }
         in idGiven : IdGiven default IdGiven::idAbsent {
             ref :> shackLog.logFilePort.logImport; }
-        in autoOnAtAStation : Boolean default false {
-            ref :> shackLog.autoOnAtStations; ref :> shackLog.logFilePort.importRefused; }
         enum def CallsignNamed {
             doc /* The 'station_callsign' of a record of the file. */
             enum presentCallsign;

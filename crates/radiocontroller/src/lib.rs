@@ -15,6 +15,7 @@
 //! The radio thread takes a HaltTransmitter before everything else that waits for it.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod audio;
 mod bands;

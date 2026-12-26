@@ -182,11 +182,19 @@ fn a_grid_locator_typed_when_the_server_stops_is_given_once_finished_after_the_n
     assert_eq!(page.disabled(&grid), Some(true));
     assert_eq!(page.disabled(&setting("operator_callsign")), Some(true));
     given(&mut page, 1);
-    assert!(asks_before_leaving(&mut page), "typed and not given");
+    assert!(!asks_before_leaving(&mut page), "the shack closes");
+    loses_the_socket(&mut page);
+    assert_text(&mut page, &grid, "JN37");
+    assert!(!asks_before_leaving(&mut page), "the socket is lost");
 
     let callsign = ShackValue::Callsign("HB9XYZ".into());
     let operator = ShackValue::OperatorCallsign(None);
-    starts_again(&mut page, shack_with(vec![callsign, operator]));
+    let shack = shack_with(vec![callsign, operator]);
+    new_socket_with(
+        &mut page,
+        with_shack(shack, ShackValue::ShackClosing(false)),
+    );
+    assert!(page.visible(&drawer()), "the drawer is still open");
     assert_text(&mut page, &grid, "JN37");
     given(&mut page, 1);
     assert!(asks_before_leaving(&mut page), "still not given");
@@ -409,7 +417,7 @@ fn the_answer_of_an_open_question_of_the_editor_is_disabled_until_the_new_start(
     }
 }
 
-/// Cancel closes the question and keeps the draft.
+/// Cancel closes the question and keeps the draft, which is still not saved after the new start.
 // Proves: TC-039-021-P
 // Factor: section=strategies; a question of the editor is open when the shack closes, from the requirement
 #[test]
@@ -430,6 +438,8 @@ fn the_cancel_and_the_halt_of_an_open_question_stay_usable_while_the_server_stop
         assert!(page.visible(&drawer()), "{name}: the drawer stays open");
         given(&mut page, 1);
         if name == "leave_edited" {
+            assert_text(&mut page, &draft_name(), DRAFT_NAME);
+            starts_again(&mut page, full_shack(LevelMode::Manual));
             assert_text(&mut page, &draft_name(), DRAFT_NAME);
             assert!(asks_before_leaving(&mut page), "the draft is kept");
         }
@@ -577,7 +587,10 @@ fn a_typed_text_stands_over_the_new_start_in_a_tab_that_is_not_shown() {
         page.fill(&field, text);
         stops(&mut page);
         page.click(&tab("display"));
-        assert!(asks_before_leaving(&mut page), "{field}: not given");
+        page.click(&tab("files"));
+        assert_text(&mut page, &field, text);
+        page.click(&tab("display"));
+        page.assert_no_post();
         starts_again(&mut page, full_shack(LevelMode::Manual));
         assert_eq!(tab_shown(&mut page), "display");
         assert!(asks_before_leaving(&mut page), "{field}: still not given");
@@ -630,7 +643,7 @@ fn a_typed_drive_goes_where_the_levels_are_automatic_after_the_new_start() {
         page.fill(&drive_field(), "-12");
         stops(&mut page);
         assert_text(&mut page, &drive_field(), "-12");
-        assert!(asks_before_leaving(&mut page), "typed and not given");
+        page.assert_no_post();
 
         let mut given_at_once = shack_base();
         given_at_once.retain(|v| !matches!(v, ShackValue::LevelMode(_)));

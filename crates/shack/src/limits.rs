@@ -42,6 +42,12 @@ pub mod thin_link_budget {
     pub const STATUS_SHOWN_MS: i64 = 2000;
 }
 
+pub mod app_window_limits {
+    pub const RETURN_MS: i64 = 12_000;
+    pub const OPENS_MS: i64 = 10_000;
+    pub const CLOSES_MS: i64 = 2000;
+}
+
 pub mod link_traffic_log {
     pub const FILE_NAME: &str = "link-traffic.log";
     pub const ROTATE_BYTES: u64 = 4_194_304;

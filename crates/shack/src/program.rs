@@ -91,7 +91,7 @@ pub struct ProgramSeams {
     pub pc_session: Filler<dyn PcSessionSeam>,
     /// Where the operator is told what failed at the start.
     pub start_error: Filler<dyn StartErrorSeam>,
-    /// The BrowserPage opened on the PC; in the product OperatingSystemAppWindow.
+    /// The app windows on the PC; in the product OperatingSystemAppWindow.
     pub app_window: Filler<dyn AppWindowSeam>,
     /// The settings' timer; in the product OperatingSystemTimer.
     pub settings_timer: AnsweringFiller<dyn TimerSeam, TimerId>,
@@ -221,7 +221,7 @@ impl ShackProgram {
             let run = run.clone();
             let mut shared = shared;
             move || {
-                let mut runs = shack::Runs::new(fillers);
+                let mut runs = shack::Runs::new(fillers, &shared.data_directory);
                 while runs.run(shared, queued) {
                     (shared, queued) = run_seams.begin();
                     run.publish(Arc::clone(&shared));
@@ -261,7 +261,7 @@ impl ShackProgram {
     /// Waits until the shack has ended and starts no more, every thread of it has ended, and what
     /// they held of the PC is given back. A call of Hamlib that has not returned is not waited for,
     /// nor is what it holds ('CL-005-09'). A failure where the last start was refused, but not where
-    /// it opened the page of the shack that holds the PC ('CL-005-22').
+    /// it showed the main window of the shack that holds the PC ('CL-005-22').
     pub fn wait(self) -> ExitCode {
         let ends_with_error = self.shack.join().unwrap_or(true);
         if ends_with_error || self.run.read().failed() {

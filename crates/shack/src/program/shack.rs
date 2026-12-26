@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
@@ -48,7 +48,7 @@ use crate::operator_link::{
     OperatorLinkSeams, UisSeam,
 };
 use crate::shack::{
-    OtherShackSeam, PcSeams, PcSessionSeam, Shack, ShackLife, ShackSeams, ShackValue,
+    OtherShackSeam, PcSeams, PcSessionSeam, Shack, ShackLife, ShackSeams, ShackValue, ShackWindows,
     StartErrorSeam,
 };
 use crate::station::{letter_name, FIRST_OFFSET_HZ};
@@ -70,23 +70,23 @@ pub(super) struct Runs {
     fillers: Fillers,
     /// The PC, for the next run; none once no run follows.
     pc: Option<PcSeams>,
-    /// Whether the next run opens the BrowserPage on the PC: the first alone does.
-    opens_page: bool,
+    /// Whether the next run is the program's start: the first alone is.
+    program_starts: bool,
     ends_with_error: bool,
 }
 
 impl Runs {
-    pub fn new(fillers: Fillers) -> Self {
+    pub fn new(fillers: Fillers, data_directory: &Path) -> Self {
         let pc = PcSeams {
             other_shack: (fillers.shack.other_shack)(),
             pc_session: (fillers.shack.pc_session)(),
             start_error: (fillers.shack.start_error)(),
-            app_window: (fillers.shack.app_window)(),
+            windows: ShackWindows::new((fillers.shack.app_window)(), data_directory),
         };
         Self {
             fillers,
             pc: Some(pc),
-            opens_page: true,
+            program_starts: true,
             ends_with_error: false,
         }
     }
@@ -102,8 +102,8 @@ impl Runs {
         let Some(pc) = self.pc.take() else {
             return false;
         };
-        let shack = run(&shared, queued, &mut self.fillers, pc, self.opens_page);
-        self.opens_page = false;
+        let shack = run(&shared, queued, &mut self.fillers, pc, self.program_starts);
+        self.program_starts = false;
         self.ends_with_error = shack.ends_with_error();
         if shack.starts_again() && !shared.failed() {
             self.pc = Some(shack.into_pc());
@@ -118,7 +118,7 @@ fn run(
     queued: Queued,
     fillers: &mut Fillers,
     pc: PcSeams,
-    opens_page: bool,
+    program_starts: bool,
 ) -> Shack {
     let _ends_all = EndsAllAtPanic(Arc::clone(shared));
     let Queued {
@@ -177,7 +177,7 @@ fn run(
         Ok(link) => {
             shared.origin.publish(Some(link.origin().to_owned()));
             announce(&link, fillers.standard_output.as_mut());
-            thread.shack.listens(link.origin(), opens_page);
+            thread.shack.listens(link.origin(), program_starts);
             let others = [
                 spawn("radio", {
                     let shared = Arc::clone(shared);
@@ -212,6 +212,10 @@ fn run(
     if let Some(link) = link {
         thread.shack.listens_no_longer();
         link.end();
+        while thread.shack.closes_windows() {
+            std::thread::sleep(PAUSE);
+            shared.thread_pace.before_events(ShackThread::Shack);
+        }
     }
     let stations = ctx.station_threads.take().into_iter();
     let stations = stations.map(|(_, thread)| thread);

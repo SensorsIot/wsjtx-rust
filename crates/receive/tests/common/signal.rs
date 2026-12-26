@@ -1,5 +1,5 @@
 //! The signal maker of the tests: the audio of FT8 and FT4 transmissions in noise, made by parts 1
-//! and 2 of docs/sysml/shared/Protocol.md, independently of the product's decoder.
+//! and 2 of docs/reference/Protocol.md, independently of the product's decoder.
 //!
 //! A transmission is the noise-free output of WSJT-X's ft8sim or ft4sim for its message, lowest
 //! tone and DT, scaled to its level ('CL-007-06'): made in the single-precision order of
@@ -8,8 +8,6 @@
 //!
 //! All audio is rounded to steps of 1/32768 of full scale, so that a WAV file of it holds exactly
 //! the samples the product gets.
-
-#![allow(dead_code)]
 
 use std::collections::HashMap;
 use std::f32::consts::PI as PI32;
@@ -765,7 +763,9 @@ pub fn read_wav(path: &Path) -> Vec<i16> {
         if name == b"data" {
             let end = (body + size).min(bytes.len());
             return bytes[body..end]
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|b| i16::from_le_bytes([b[0], b[1]]))
                 .collect();
         }

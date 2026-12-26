@@ -5,11 +5,14 @@
 //! and what the filler owes beside it stand at HamlibSeam.
 
 #![deny(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
-// Hamlib is a C library: its functions are declared in `ffi` and called in `rig`.
-#[allow(unsafe_code)]
+#[allow(
+    unsafe_code,
+    reason = "it declares the functions of Hamlib, a C library"
+)]
 mod ffi;
-#[allow(unsafe_code)]
+#[allow(unsafe_code, reason = "it calls the functions of Hamlib, a C library")]
 mod rig;
 #[cfg(test)]
 mod tests;
@@ -56,7 +59,10 @@ fn locked(call: &Mutex<Call>) -> MutexGuard<'_, Call> {
 
 impl LinkedHamlib {
     /// Registers Hamlib's rigs. It opens nothing.
-    #[allow(clippy::new_without_default)] // Loading a library is no default value.
+    #[allow(
+        clippy::new_without_default,
+        reason = "loading a library is no default value"
+    )]
     pub fn new() -> Self {
         rig::registered_rigs();
         let (exchanges, received) = channel();

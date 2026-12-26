@@ -149,10 +149,6 @@ fn import_refused(reason: &ImportRefusalReason) -> (&'static str, &'static str) 
             "shackClosing",
             "The server is stopping. Import the file after its next start.",
         ),
-        ImportRefusalReason::AutoOn => (
-            "autoOn",
-            "Auto is on at a station. Switch Auto off and import the file again.",
-        ),
         ImportRefusalReason::NotADIF => (
             "notADIF",
             "The file is no ADIF file. Nothing was imported; export the log as ADIF and import \
