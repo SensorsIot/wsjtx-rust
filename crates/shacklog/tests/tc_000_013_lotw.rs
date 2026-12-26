@@ -2,17 +2,15 @@
 //! with the real ShackSettings and the real ShackTime (support/real.rs), the PC's processes and
 //! the TQSL simulator. Suite shacklog-simulator.
 //!
-//! Base run: uploadEnd taken, leftFromBefore false: two QSOs of this run; tqslPath names the TQSL
-//! simulator, which takes the upload; the records are marked sent on the UTC day of the shack
-//! time.
+//! Base run: uploadEnd taken, qsosToSend newToTQSL, leftFromBefore false: two QSOs of this run;
+//! tqslPath names the TQSL simulator, which signs both and takes the upload; the records are marked
+//! sent on the UTC day of the shack time.
 //!
 //! Safety: the station location is WSJT-RUST-TEST-<uuid>; tqslPath names a copy of the simulator in
 //! the test's own folder; udpTargets are empty.
 
 mod support;
 
-use std::fs;
-use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use support::adif::*;
@@ -22,30 +20,8 @@ use wsjt_rust_settings::{LoTWStationLocation, SettingChange};
 use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
-const CONTROL: &str = "tqsl-simulator-control.txt";
-const ARGUMENTS: &str = "tqsl-simulator-arguments.txt";
-
-fn station_location() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    format!(
-        "WSJT-RUST-TEST-{:08x}-0000-4000-8000-{:012x}",
-        std::process::id(),
-        nanos as u64 & 0xffff_ffff_ffff
-    )
-}
-
-/// The TQSL simulator as tqsl.exe in a folder of the test, ending with `control`.
-fn simulator(control: &str) -> (TestFolder, PathBuf) {
-    let folder = TestFolder::new();
-    let program = folder.join("tqsl.exe");
-    fs::copy(env!("CARGO_BIN_EXE_tqsl-simulator"), &program)
-        .unwrap_or_else(|e| panic!("inconclusive: the TQSL simulator cannot be copied: {e}"));
-    fs::write(folder.join(CONTROL), control).expect("the control file");
-    (folder, program)
-}
+const LIMIT_MS: i64 = log_limits::LOTW_UPLOAD_MAX_SECONDS * 1000;
+const FIRST_PART: usize = log_limits::LOTW_FIRST_PART_QSOS_MAX;
 
 /// The station location of this name, for the shack's callsign.
 fn of_shack(name: String) -> LoTWStationLocation {
@@ -56,23 +32,30 @@ fn of_shack(name: String) -> LoTWStationLocation {
 }
 
 /// The shack log on the real neighbours, with the LoTW values the settings hold.
-fn bench(location: Option<String>, program: &Path, uploads: &TestFolder) -> Bench {
+fn bench(location: Option<String>, sim: &TqslSimulator, uploads: &TestFolder) -> Bench {
     let mut b = Bench::with_real_neighbours(vec![
         SettingChange::Callsign(SHACK_CALL.into()),
-        SettingChange::TqslPath(Some(program.to_string_lossy().into_owned())),
+        SettingChange::TqslPath(Some(sim.program().to_string_lossy().into_owned())),
         SettingChange::LotwStationLocations(Vec::from_iter(location.map(of_shack))),
     ]);
     b.pc.tqsl_upload_folder = Some(uploads.path().to_path_buf());
     b
 }
 
-fn end_shack(b: &mut Bench) {
-    b.log().shack_ends();
+/// Runs the shack log at the pace of the PC until `done`.
+#[track_caller]
+fn run_until(b: &mut Bench, what: &str, done: impl Fn(&mut Bench) -> bool) {
     let until = Instant::now() + Duration::from_secs(30);
-    while !b.log().lotw_upload_done() {
-        assert!(Instant::now() < until, "the upload ends within 30 s");
+    while !done(b) {
+        assert!(Instant::now() < until, "{what} within 30 s");
         b.wait_real(RUN_MS);
     }
+}
+
+#[track_caller]
+fn end_shack(b: &mut Bench) {
+    b.log().shack_ends();
+    run_until(b, "the upload ends", |b| b.log().lotw_upload_done());
 }
 
 fn keep(b: &mut Bench, qsos: &[CompletedQSO]) {
@@ -81,25 +64,51 @@ fn keep(b: &mut Bench, qsos: &[CompletedQSO]) {
     }
 }
 
-// Proves: TC-000-013-P
-#[test]
-#[ignore = "the TQSL simulator: suite shacklog-simulator"]
-fn qsos_taken_by_tqsl_are_marked_sent_on_the_day_of_the_shack_time() {
-    let (tqsl, program) = simulator("0");
-    let uploads = TestFolder::new();
-    let mut b = bench(Some(station_location()), &program, &uploads);
-    b.start();
-    keep(&mut b, &[qso(1), qso(2)]);
-    end_shack(&mut b);
-
+/// Every record is marked sent on the UTC day of the shack time, and no failure is kept.
+#[track_caller]
+fn assert_all_sent(b: &mut Bench) {
     let day = adif_date_time(b.clock.0.get()).0;
     for r in b.records() {
         assert_eq!(r.lotw_qsl_sent, "Y");
         assert_eq!(r.lotw_qslsdate.as_deref(), Some(day.as_str()));
     }
     assert_eq!(b.log().lotw_upload_failures(), []);
-    assert!(tqsl.join(ARGUMENTS).exists(), "TQSL ran");
-    assert!(uploads.files().is_empty());
+    assert_eq!(b.log().lotw_not_signed(), []);
+}
+
+fn failure(cause: LoTWUploadCause, not_sent: usize) -> [LoTWUploadFailure; 1] {
+    [LoTWUploadFailure {
+        callsign: SHACK_CALL.into(),
+        cause,
+        not_sent,
+    }]
+}
+
+/// The calls of these QSOs.
+fn calls<const N: usize>(numbers: [u32; N]) -> Vec<String> {
+    numbers.map(|n| qso(n).call).to_vec()
+}
+
+/// The calls each run of TQSL was given, with whether it uploads.
+fn given(sim: &TqslSimulator) -> Vec<(bool, Vec<String>)> {
+    let runs = sim.runs();
+    runs.iter().map(|r| (r.uploads(), r.calls())).collect()
+}
+
+// Proves: TC-000-013-P
+#[test]
+#[ignore = "the TQSL simulator: suite shacklog-simulator"]
+fn qsos_taken_by_tqsl_are_marked_sent_on_the_day_of_the_shack_time() {
+    let sim = TqslSimulator::new("");
+    let uploads = TestFolder::new();
+    let mut b = bench(Some(station_location()), &sim, &uploads);
+    b.start();
+    keep(&mut b, &[qso(1), qso(2)]);
+    end_shack(&mut b);
+
+    assert_all_sent(&mut b);
+    assert_eq!(given(&sim), [(false, calls([2, 1])), (true, calls([2, 1]))]);
+    assert_eq!(uploads.files(), []);
 }
 
 // Factor: uploadEnd=failed
@@ -107,86 +116,25 @@ fn qsos_taken_by_tqsl_are_marked_sent_on_the_day_of_the_shack_time() {
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
 fn failed_upload_keeps_the_records_and_the_next_end_sends_them() {
-    let (tqsl, program) = simulator("1");
+    let sim = TqslSimulator::new("upload: 1");
     let uploads = TestFolder::new();
-    let mut b = bench(Some(station_location()), &program, &uploads);
+    let mut b = bench(Some(station_location()), &sim, &uploads);
     b.start();
     keep(&mut b, &[qso(1), qso(2)]);
     end_shack(&mut b);
-    assert_eq!(
-        b.log().lotw_upload_failures(),
-        [LoTWUploadFailure {
-            callsign: SHACK_CALL.into(),
-            cause: LoTWUploadCause::TqslFailed { exit_code: 1 },
-            not_sent: 2,
-        }]
-    );
+    let failed = failure(LoTWUploadCause::TqslFailed { exit_code: 1 }, 2);
+    assert_eq!(b.log().lotw_upload_failures(), failed);
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
 
-    fs::write(tqsl.join(CONTROL), "0").expect("the control file");
+    sim.control("");
     b.restart();
-    assert!(
-        !b.log().lotw_upload_failures().is_empty(),
+    assert_eq!(
+        b.log().lotw_upload_failures(),
+        failed,
         "shown from the next start"
     );
     end_shack(&mut b);
-    assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "Y"));
-    assert_eq!(b.log().lotw_upload_failures(), []);
-}
-
-/// The calls of the records in the file TQSL got last, in their order.
-fn calls_given(tqsl: &TestFolder) -> Vec<String> {
-    let copy = fs::read_to_string(tqsl.join("tqsl-simulator-file.adi")).expect("the file TQSL got");
-    copy.split("<call:")
-        .skip(1)
-        .map(|rest| {
-            let (length, value) = rest.split_once('>').expect("the end of the tag");
-            let length = length.parse().expect("the length of the call");
-            value.chars().take(length).collect()
-        })
-        .collect()
-}
-
-// Factor: uploadEnd=skipped
-// Proves: TC-000-013-P
-#[test]
-#[ignore = "the TQSL simulator: suite shacklog-simulator"]
-fn upload_with_skipped_qsos_marks_none_and_the_next_end_sends_them_with_a_new_one() {
-    let (tqsl, program) = simulator("9");
-    let uploads = TestFolder::new();
-    let mut b = bench(Some(station_location()), &program, &uploads);
-    b.start();
-    let qsos = [qso(1), qso(2), qso(3), qso(4)];
-    let calls: Vec<String> = qsos.iter().map(|q| record_of(q).call).collect();
-    keep(&mut b, &qsos[..3]);
-    end_shack(&mut b);
-    assert_eq!(calls_given(&tqsl), calls[..3]);
-    let skipped = [LoTWUploadFailure {
-        callsign: SHACK_CALL.into(),
-        cause: LoTWUploadCause::TqslSkippedQSOs,
-        not_sent: 3,
-    }];
-    assert_eq!(b.log().lotw_upload_failures(), skipped);
-    assert_eq!(b.records().len(), 3);
-    assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
-
-    fs::write(tqsl.join(CONTROL), "0").expect("the control file");
-    b.restart();
-    assert_eq!(
-        b.log().lotw_upload_failures(),
-        skipped,
-        "it stands from the next start"
-    );
-    keep(&mut b, &qsos[3..]);
-    end_shack(&mut b);
-    assert_eq!(calls_given(&tqsl), calls, "the same three and the new one");
-    let day = adif_date_time(b.clock.0.get()).0;
-    assert_eq!(b.records().len(), 4);
-    for r in b.records() {
-        assert_eq!(r.lotw_qsl_sent, "Y");
-        assert_eq!(r.lotw_qslsdate.as_deref(), Some(day.as_str()));
-    }
-    assert_eq!(b.log().lotw_upload_failures(), []);
+    assert_all_sent(&mut b);
 }
 
 // Factor: uploadEnd=noStationLocation
@@ -194,14 +142,117 @@ fn upload_with_skipped_qsos_marks_none_and_the_next_end_sends_them_with_a_new_on
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
 fn without_a_station_location_nothing_is_uploaded() {
-    let (tqsl, program) = simulator("0");
+    let sim = TqslSimulator::new("");
     let uploads = TestFolder::new();
-    let mut b = bench(None, &program, &uploads);
+    let mut b = bench(None, &sim, &uploads);
     b.start();
     keep(&mut b, &[qso(1)]);
     end_shack(&mut b);
-    assert!(!tqsl.join(ARGUMENTS).exists(), "TQSL did not run");
+    assert_eq!(sim.runs(), [], "TQSL did not run");
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
+    assert_eq!(b.log().lotw_upload_failures(), []);
+}
+
+/// The simulator leaves a QSO it signed before out where it is not asked for all, as TQSL does.
+// Factor: qsosToSend=signedBefore
+// Proves: TC-000-013-P
+#[test]
+#[ignore = "the TQSL simulator: suite shacklog-simulator"]
+fn qso_tqsl_signed_before_is_sent_with_the_others() {
+    let sim = TqslSimulator::new(&format!("signed before: {}", qso(1).call));
+    let uploads = TestFolder::new();
+    let mut b = bench(Some(station_location()), &sim, &uploads);
+    b.start();
+    keep(&mut b, &[qso(1), qso(2)]);
+    end_shack(&mut b);
+    assert_eq!(given(&sim), [(false, calls([2, 1])), (true, calls([2, 1]))]);
+    assert_all_sent(&mut b);
+}
+
+// Factor: qsosToSend=notSigned
+// Proves: TC-000-013-P
+#[test]
+#[ignore = "the TQSL simulator: suite shacklog-simulator"]
+fn qso_tqsl_cannot_sign_is_named_from_the_next_start_until_it_is_sent() {
+    let sim = TqslSimulator::new(&format!("leave out: {}\nseconds: 00", qso(2).call));
+    let uploads = TestFolder::new();
+    let mut b = bench(Some(station_location()), &sim, &uploads);
+    b.start();
+    keep(&mut b, &[qso(1), qso(2), qso(3)]);
+    end_shack(&mut b);
+    assert_eq!(
+        given(&sim),
+        [(false, calls([3, 2, 1])), (true, calls([3, 1]))]
+    );
+
+    b.restart();
+    let sent: Vec<String> = b.records().into_iter().map(|r| r.lotw_qsl_sent).collect();
+    assert_eq!(sent, ["Y", "N", "Y"]);
+    assert_eq!(b.log().lotw_upload_failures(), []);
+    let count = LoTWNotSigned {
+        callsign: SHACK_CALL.into(),
+        count: 1,
+    };
+    assert_eq!(b.log().lotw_not_signed(), [count]);
+    let r = record_of(&qso(2));
+    let named = LoTWNotSignedQSO {
+        callsign: SHACK_CALL.into(),
+        call: r.call,
+        qso_date: r.qso_date,
+        time_on: r.time_on,
+        band: r.band,
+        mode: r.mode,
+    };
+    assert_eq!(b.log().lotw_not_signed_qsos(), [named]);
+
+    sim.control("");
+    end_shack(&mut b);
+    assert_all_sent(&mut b);
+    b.restart();
+    assert_eq!(b.log().lotw_not_signed(), [], "named no more");
+}
+
+/// Each of the first two ends sends one part, and the run of TQSL that signs the next does not
+/// end; the third end sends the rest.
+// Factor: qsosToSend=largeLog
+// Proves: TC-000-013-P
+#[test]
+#[ignore = "the TQSL simulator: suite shacklog-simulator"]
+fn log_too_large_for_one_end_is_sent_over_several_the_newest_qso_first() {
+    let sim = TqslSimulator::new("sign: 0\nsign: no end\nsign: 0\nsign: no end\nsign: 0");
+    let uploads = TestFolder::new();
+    let mut b = bench(Some(station_location()), &sim, &uploads);
+    let count = 2 * FIRST_PART + 50;
+    let records: Vec<_> = (0..count as u32).map(|n| record_of(&qso(n))).collect();
+    b.put_log(SHACK_CALL, &records);
+    b.start();
+    let mut left = count;
+    for (end, runs) in [(1, 3), (2, 6)] {
+        b.log().shack_ends();
+        run_until(&mut b, "the second part begins", |_| {
+            sim.runs().len() == runs
+        });
+        b.wait(LIMIT_MS);
+        run_until(&mut b, "the upload ends", |b| b.log().lotw_upload_done());
+        left -= FIRST_PART;
+        let stopped = failure(LoTWUploadCause::TimeLimit, left);
+        assert_eq!(b.log().lotw_upload_failures(), stopped, "end {end}");
+        b.restart();
+        assert_eq!(b.log().lotw_upload_failures(), stopped, "end {end}");
+        if end == 1 {
+            let new = CompletedQSO {
+                call: "Q0NEW".into(),
+                ..qso(count as u32)
+            };
+            keep(&mut b, &[new]);
+            left += 1;
+        }
+    }
+    assert_eq!(sim.runs()[3].calls()[0], "Q0NEW", "first at the second end");
+    end_shack(&mut b);
+    assert_eq!(b.records().len(), count + 1);
+    assert_all_sent(&mut b);
+    b.restart();
     assert_eq!(b.log().lotw_upload_failures(), []);
 }
 
@@ -210,9 +261,9 @@ fn without_a_station_location_nothing_is_uploaded() {
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
 fn records_left_from_an_earlier_run_go_with_this_end() {
-    let (tqsl, program) = simulator("0");
+    let sim = TqslSimulator::new("");
     let uploads = TestFolder::new();
-    let mut b = bench(None, &program, &uploads);
+    let mut b = bench(None, &sim, &uploads);
     b.start();
     keep(&mut b, &[qso(1)]);
     end_shack(&mut b);
@@ -224,12 +275,6 @@ fn records_left_from_an_earlier_run_go_with_this_end() {
     keep(&mut b, &[qso(2)]);
     end_shack(&mut b);
 
-    let copy = fs::read_to_string(tqsl.join("tqsl-simulator-file.adi")).expect("the file TQSL got");
-    for r in b.records() {
-        assert_eq!(r.lotw_qsl_sent, "Y");
-        assert!(
-            copy.contains(&format!("<call:{}>{}", r.call.len(), r.call)),
-            "{copy}"
-        );
-    }
+    assert_eq!(given(&sim), [(false, calls([2, 1])), (true, calls([2, 1]))]);
+    assert_all_sent(&mut b);
 }

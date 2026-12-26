@@ -98,7 +98,8 @@ package WsjtRustUIRequirements {
              station's letter (stationLetter), its band (bandChoicePort::band) and the text of
              txLine of its transmitCondition (CL-111-04), as the station gives them:
              '<letter> · <band> · <text>'.
-             No UI shows the shack log's records.
+             No UI shows the shack log's records, but for the QSOs TQSL cannot sign, which the
+             ShackUI lists in Settings at files ('CL-227-01').
              The theme is the setting theme (displaySettings), chosen by hand. */
         require 'CL-010-07' { in :>> ui = ui; }
         require 'CL-010-08' { in :>> ui = ui; }
@@ -111,6 +112,11 @@ package WsjtRustUIRequirements {
         @FollowsSource {
             reference = "W3C Web Content Accessibility Guidelines (WCAG) 2.2: contrast ratio and "
                 + "relative luminance";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X has no view of its log's records; the ShackUI lists the QSOs TQSL "
+                + "cannot sign, so that the operator can put right what keeps them from LoTW "
+                + "('CL-010-16').";
         }
         @DiffersFromSource {
             what = "WSJT-X takes the background and the text colour of a row each from the first "
@@ -981,9 +987,13 @@ package WsjtRustUIRequirements {
         enum lotwUploadFailed {
             doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
                  order: 'Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with
-                 the exit code> · they go when the server next stops'; the cause tqslSkippedQSOs
-                 reads 'TQSL skipped some or all of them', and an exit code shows only where the
-                 failure has one. */
+                 the exit code> · they go when the server next stops'; an exit code shows only
+                 where the failure has one. */
+        }
+        enum lotwQSOsNotSigned {
+            doc /* logFilePort::lotwNotSigned not empty; warn; one entry for each, in their order:
+                 'TQSL cannot sign <count> QSOs of <callsign> for LoTW · they are tried again when
+                 the server next stops'. */
         }
         enum lotwStationLocationMissing {
             doc /* logFilePort::logsWithoutStationLocation not empty while
@@ -1367,6 +1377,10 @@ package WsjtRustUIRequirements {
             what = "how the list of the values a log import corrected or left out is laid out, as "
                 + "long as the operator can reach every entry";
         }
+        @LeftOpen {
+            what = "the wording of what the operator can check for the QSOs TQSL cannot sign, as "
+                + "long as it says that the shack does not know which of them is the reason";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1432,11 +1446,16 @@ package WsjtRustUIRequirements {
                  not changed, since no SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the server';
                  the upload to LoTW: the TQSL path; the LoTWStationLocations, each with its callsign
-                 and its name, to add, change and delete; and for each callsign log without one
-                 that has records not yet sent, its callsign and their number
-                 (logsWithoutStationLocation).
+                 and its name, to add, change and delete; for each callsign log without one that has
+                 records not yet sent, its callsign and their number (logsWithoutStationLocation);
+                 and for each entry of lotwNotSigned its callsign and its QSOs TQSL cannot sign
+                 (lotwNotSignedQSOs), one line each with call, date, time, band, or 'no band' where
+                 it is absent, and mode, then 'and <n> more' when the count is higher by n than the
+                 QSOs given; below them, while there is an entry, what the operator can check: that
+                 the callsign certificate is there, and its dates, the band and the mode in TQSL,
+                 and the callsign and the locator of the station location.
                  Given with it: cabrilloHeader, countryFileStatus, udpTargets, webBind, webOrigin,
-                 settingsDirectory, tqslPath. */
+                 settingsDirectory, tqslPath; of the shack log lotwNotSignedQSOs. */
         }
         enum pskReporter {
             doc /* Listen to PSK Reporter spots, Use PSK Reporter and Enable PSK Reporter
@@ -1552,6 +1571,14 @@ package WsjtRustUIRequirements {
             enum adifExported { doc /* its run: section files */ }
             enum cabrilloExported { doc /* its run: section files */ }
         }
+        enum def NotSignedShown {
+            doc /* The QSOs TQSL cannot sign. */
+            enum 'none';
+            enum some { doc /* its run: section files */ }
+            enum moreThanShown {
+                doc /* More of one callsign log than the port gives; its run: section files. */
+            }
+        }
         in section : SectionTried default SectionTried::shack {
             ref :> shackUI.settingsPort; }
         in change : ChangeKind default ChangeKind::saveShack {
@@ -1565,6 +1592,9 @@ package WsjtRustUIRequirements {
         in levelMode : LevelModeShown default LevelModeShown::automatic {
             ref :> shackUI.transmitterStatusPort.levelMode; }
         in logFile : LogFileUse default LogFileUse::'none' { ref :> shackUI.logFilePort; }
+        in notSigned : NotSignedShown default NotSignedShown::'none' {
+            ref :> shackUI.logFilePort.lotwNotSigned;
+            ref :> shackUI.logFilePort.lotwNotSignedQSOs; }
         objective { verify 'CL-227-01'; }
     }
 
@@ -1706,13 +1736,15 @@ package WsjtRustUIRequirements {
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
              swrHigh, swrFault, noLogFile, callsignLogUnreadable, logWriteError, lotwUploadFailed,
-             lotwStationLocationMissing, settingsDirectoryMissing, savedNotUsable, strategyRenamed
-             and the operator link's entries, whether or not a station is active.
-             A click on lotwUploadFailed, lotwStationLocationMissing or settingsDirectoryMissing
-             opens Settings at files, one on strategyRenamed at strategies, one on radioNotReady,
-             otherRadioFound, alcHigh, poLow, powerNotReached, swrHigh or swrFault at radio; the
-             operator link's entries take the clicks of CL-037-02; a click on noLogFile,
-             callsignLogUnreadable, logWriteError or savedNotUsable does nothing. */
+             lotwQSOsNotSigned, lotwStationLocationMissing, settingsDirectoryMissing,
+             savedNotUsable, strategyRenamed and the operator link's entries, whether or not a
+             station is active.
+             A click on lotwUploadFailed, lotwQSOsNotSigned, lotwStationLocationMissing or
+             settingsDirectoryMissing opens Settings at files, one on strategyRenamed at
+             strategies, one on radioNotReady, otherRadioFound, alcHigh, poLow, powerNotReached,
+             swrHigh or swrFault at radio; the operator link's entries take the clicks of
+             CL-037-02; a click on noLogFile, callsignLogUnreadable, logWriteError or
+             savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
@@ -1742,10 +1774,7 @@ package WsjtRustUIRequirements {
             enum callsignLogUnreadable {
                 doc /* The file of another callsign than the shack's could not be used. */
             }
-            enum logWriteError; enum lotwUploadFailed;
-            enum lotwQSOsSkipped {
-                doc /* The entry lotwUploadFailed with the cause tqslSkippedQSOs. */
-            }
+            enum logWriteError; enum lotwUploadFailed; enum lotwQSOsNotSigned;
             enum lotwStationLocationMissing;
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
         }
@@ -1758,6 +1787,7 @@ package WsjtRustUIRequirements {
         enum def EntryClicked {
             enum notClicked;
             enum opensFiles { doc /* its run: problem settingsDirectoryMissing */ }
+            enum opensFilesForNotSigned { doc /* its run: problem lotwQSOsNotSigned */ }
             enum opensStrategies { doc /* its run: problem strategyRenamed */ }
             enum opensRadio { doc /* its run: problem radioNotReady */ }
             enum doesNothing { doc /* its run: problem savedNotUsable */ }
@@ -1781,6 +1811,7 @@ package WsjtRustUIRequirements {
             ref :> shackUI.timeConditionPort.timeCondition;
             ref :> shackUI.radioControllerPort.radioDiffers;
             ref :> shackUI.logFilePort.lotwUploadFailures;
+            ref :> shackUI.logFilePort.lotwNotSigned;
             ref :> shackUI.logFilePort.logsWithoutStationLocation;
             ref :> shackUI.settingsPort.lotwStationLocations;
             ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs;
