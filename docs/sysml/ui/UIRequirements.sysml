@@ -1226,14 +1226,14 @@ package WsjtRustUIRequirements {
              the field is disabled and shows the level in use, and the typed text goes and does not
              count as a typed change not given. The other is the question for new settings, which
              drops every typed change (CL-010-40).
-             A change in Settings, or of the slice count on the bar, that still waits (CL-073-01)
-             when shackClosing turns true is not given, neither during the closing nor by itself
-             after the new start, whatever becomes of the earlier change. A text typed in the
-             field of a setting then stands in its field as a typed change not yet given. Every
-             other one is dropped: a chosen value, a switch, a member added or deleted by a
-             button, a level or an output power. Its control shows its owner's value, and where a
-             refusal of the change would show, the ShackUI says that it was not given because the
-             server stops (CL-010-31).
+             A change of the ShackUI that still waits (CL-073-01) when shackClosing turns true is
+             not given, neither during the closing nor by itself after the new start, whatever
+             becomes of the earlier change. A text typed in the field of a setting, but for a
+             level or an output power, goes back into its field as a typed change not yet given.
+             Every other one is dropped and counts as refused, with the reason that the server
+             stops (CL-010-31), which stays as any refusal's does (CL-010-16), also over the new
+             socket and the new start. In both cases a tab asked for before does not open; the
+             next click opens it.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1955,7 +1955,7 @@ package WsjtRustUIRequirements {
              the switch of a setting such as Call 1st or a Retain included, while an earlier change
              of the same value from that UI waits for its answer, the UI gives the later one once
              the earlier has been answered or its link has failed, so that the later one holds.
-             Which changes that wait when the shack closes are not given, CL-227-01 says. Of
+             A change of the ShackUI that waits when the shack closes is not given (CL-227-01). Of
              several changes of one field that come while the earlier waits, the UI gives only the
              last. An earlier one that was answered never makes the owner refuse the later one, as
              by the revision ('CL-005-07'); after one left without an answer the later one goes
@@ -1986,9 +1986,10 @@ package WsjtRustUIRequirements {
              A change given after it has waited is no next request for any place that shows a
              refusal (CL-010-16), a field, a list or the result line: the reason of a refused
              change of another field stays. Where a further change of the field has been given
-             since or waits, neither a refusal nor a failure nor a missing answer of the earlier
-             one shows, but the outcome of the further one. A text typed and not finished is no
-             such change and hides nothing. */
+             since, waits or was dropped at the closing (CL-227-01), neither a refusal nor a
+             failure nor a missing answer of the earlier one shows, but the outcome of the further
+             one. A text typed and not finished, also one gone back into its field at the closing,
+             is no such change and hides nothing. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
