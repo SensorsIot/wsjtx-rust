@@ -30,7 +30,7 @@ use crate::port::{
 use crate::record;
 use crate::seams::{
     signed_path, ControlsSeam, PassedTimeMs, PassedTimeSeam, RandomSeam, ReadersSeam, SettingsSeam,
-    ShackSeam, ShackTimeSeam, ShackUISeam, StationReportsSeam, StoreError, StoreSeam, TqslCommand,
+    ShackTimeSeam, ShackUISeam, StationReportsSeam, StoreError, StoreSeam, TqslCommand,
     TqslProcess, TqslProgram, TqslSeam, UdpSeam, UploadFileSeam,
 };
 use crate::signed_file::SignedFile;
@@ -44,13 +44,10 @@ const NONE_EXIT_CODE: i32 = 8;
 /// TQSL's exit code for some QSOs signed.
 const SOME_EXIT_CODE: i32 = 9;
 
-/// The ports, the bound attributes and the PC's means of WsjtRustShackLog::ShackLog, filled by the
-/// entry point.
+/// The ports and the PC's means of WsjtRustShackLog::ShackLog, filled by the entry point.
 pub struct ShackLogSeams {
     /// ShackLog::settingsPort.
     pub settings: Box<dyn SettingsSeam>,
-    /// The attributes of ShackLog the shack binds.
-    pub shack: Box<dyn ShackSeam>,
     /// ShackLog::stationReportsPort, its attribute.
     pub station_reports: Box<dyn StationReportsSeam>,
     /// ShackLog::shackTimePort.
@@ -1010,16 +1007,9 @@ impl ShackLog {
 
     // The log imports ('CL-010-18').
 
-    /// What a log import writes of each callsign log its records go to; absent where it is
-    /// refused. Auto is judged here, when the import's turn comes.
+    /// What a log import writes of each callsign log its records go to; absent where it is refused.
     fn begin_import(&mut self, request: LogImport) -> Option<Writing> {
-        let auto_on = self.seams.shack.auto_on_at_stations().contains(&true);
-        let read = if auto_on {
-            Err(ImportRefusalReason::AutoOn)
-        } else {
-            import_read::read(&request.file)
-        };
-        let of_logs = read.and_then(|file| {
+        let of_logs = import_read::read(&request.file).and_then(|file| {
             let by_log = self.by_callsign_log(file.records);
             Ok((by_log?, file.faults))
         });
