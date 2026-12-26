@@ -26,15 +26,12 @@ use crate::port::{
 pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
-    /// SettingsPort::cabrilloHeader.
     fn cabrillo_header(&self) -> CabrilloHeader;
     /// SettingsPort::udpTargets, in their order.
     fn udp_targets(&self) -> Vec<UDPTarget>;
-    /// SettingsPort::tqslPath.
     fn tqsl_path(&self) -> Option<String>;
     /// SettingsPort::lotwStationLocations, in their order.
     fn lotw_station_locations(&self) -> Vec<LoTWStationLocation>;
-    /// SettingsPort::selectedContest.
     fn selected_contest(&self) -> Option<Contest>;
     /// SettingsPort::contestSelectedAt, YYYY-MM-DDTHH:MM:SSZ; present with selectedContest.
     fn contest_selected_at(&self) -> Option<String>;
@@ -80,23 +77,16 @@ pub trait PassedTimeSeam {
 /// gives a LogAgainAnswer to the controls of the station its request names, and a QSOKept to the
 /// controls of every station.
 pub trait ControlsSeam {
-    /// LogAgainPort::logAgainAnswer.
     fn log_again_answer(&mut self, log_again_answer: LogAgainAnswer);
-    /// LogAgainPort::qsoKept.
     fn qso_kept(&mut self, qso_kept: QSOKept);
 }
 
 /// ShackLog::logFilePort (LogFilePort), its out items, connection logFiles.
 pub trait ShackUISeam {
-    /// LogFilePort::cabrilloFile.
     fn cabrillo_file(&mut self, cabrillo_file: CabrilloFile);
-    /// LogFilePort::cabrilloRefused.
     fn cabrillo_refused(&mut self, cabrillo_refused: CabrilloRefused);
-    /// LogFilePort::adifFile.
     fn adif_file(&mut self, adif_file: ADIFFile);
-    /// LogFilePort::importResult.
     fn import_result(&mut self, import_result: ImportResult);
-    /// LogFilePort::importRefused.
     fn import_refused(&mut self, import_refused: ImportRefused);
 }
 
@@ -202,7 +192,6 @@ pub struct LinkOpening {
     /// UDPTarget::address, as the settings give it: an IPv4 address, an IPv6 address without
     /// brackets, or a host name.
     pub address: String,
-    /// UDPTarget::port.
     pub port: u16,
     /// What the link sends with where `address` is, or resolves to, a multicast address; else
     /// it is not used.

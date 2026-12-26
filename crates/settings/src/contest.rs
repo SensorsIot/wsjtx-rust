@@ -3,115 +3,70 @@
 use crate::neighbours::Activity;
 use crate::strategy::{AutoKeys, OperatorAlertSound, RankingKeys};
 
-/// WsjtRustSettings::Contest.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Contest {
-    /// id.
     pub id: String,
-    /// adifContestId.
     pub adif_contest_id: Option<String>,
-    /// name.
     pub name: String,
-    /// contestSpecialActivity.
     pub contest_special_activity: Activity,
-    /// cqWords.
     pub cq_words: Vec<String>,
-    /// bands.
     pub bands: Vec<String>,
-    /// duplicateQSORule.
     pub duplicate_qso_rule: DuplicateQSORule,
-    /// pointsRule.
     pub points_rule: PointsRule,
-    /// multiplierRule.
     pub multiplier_rule: MultiplierRule,
-    /// countedModes.
     pub counted_modes: CountedModes,
-    /// automationText.
     pub automation_text: String,
-    /// notes.
     pub notes: Vec<String>,
-    /// rankingKeys.
     pub ranking_keys: RankingKeys,
-    /// autoKeys.
     pub auto_keys: AutoKeys,
-    /// operatorAlertSound.
     pub operator_alert_sound: Option<OperatorAlertSound>,
 }
 
-/// WsjtRustSettings::ContestKeys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ContestKeys {
-    /// rankingKeys.
     pub ranking_keys: RankingKeys,
-    /// autoKeys.
     pub auto_keys: AutoKeys,
-    /// operatorAlertSound.
     pub operator_alert_sound: Option<OperatorAlertSound>,
 }
 
-/// WsjtRustSettings::KeptContestKeys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct KeptContestKeys {
-    /// contestId.
     pub contest_id: String,
-    /// keys.
     pub keys: ContestKeys,
 }
 
-/// WsjtRustSettings::DuplicateQSORule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 pub enum DuplicateQSORule {
-    /// perBand.
     PerBand,
-    /// perBandClassMode.
     PerBandClassMode,
-    /// perCallsign.
     PerCallsign,
-    /// perBandGrid.
     PerBandGrid,
 }
 
-/// WsjtRustSettings::PointsRule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PointsRule {
-    /// onePlusPer3000Km.
     OnePlusPer3000Km,
-    /// onePlusPer500KmUp.
     OnePlusPer500KmUp,
-    /// fieldDayPoints.
     FieldDayPoints,
-    /// vhfJanuary.
     VhfJanuary,
-    /// vhfJuneSeptember.
     VhfJuneSeptember,
-    /// kilometres.
     Kilometres,
-    /// onePerCallsign.
     OnePerCallsign,
 }
 
-/// WsjtRustSettings::MultiplierRule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MultiplierRule {
-    /// noMultiplier.
     NoMultiplier,
-    /// fieldPerBand.
     FieldPerBand,
-    /// gridPerBand.
     GridPerBand,
 }
 
-/// WsjtRustSettings::CountedModes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CountedModes {
-    /// ft8FT4.
     Ft8Ft4,
-    /// digital.
     Digital,
-    /// digitalNoRTTY.
     DigitalNoRtty,
-    /// any.
     Any,
 }
 

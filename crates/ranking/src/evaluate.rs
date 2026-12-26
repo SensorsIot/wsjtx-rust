@@ -219,7 +219,6 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// RankedList::offBand.
     fn off_band(&self) -> bool {
         let selection = &self.inputs.selection;
         let off_keys = self.off_bands(selection.keys());

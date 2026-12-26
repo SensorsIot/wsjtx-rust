@@ -154,15 +154,12 @@ pub mod layout {
         given as u32
     }
 
-    /// minWidthPx.
     pub fn min_width_px() -> u32 {
         bound("MIN_WIDTH_PX", "minWidthPx")
     }
-    /// minHeightPx.
     pub fn min_height_px() -> u32 {
         bound("MIN_HEIGHT_PX", "minHeightPx")
     }
-    /// phoneWidthPx.
     pub fn phone_width_px() -> u32 {
         bound("PHONE_WIDTH_PX", "phoneWidthPx")
     }

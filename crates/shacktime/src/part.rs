@@ -111,7 +111,6 @@ impl ShackTime {
         }
     }
 
-    /// rhythmOffStands.
     fn rhythm_off_stands(&self) -> bool {
         self.any_kept(TimingEvidence::RhythmOff) && !self.any_kept(TimingEvidence::StationDecoded)
     }
