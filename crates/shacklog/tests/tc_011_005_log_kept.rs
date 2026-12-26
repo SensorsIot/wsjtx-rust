@@ -167,6 +167,69 @@ fn log_import_adds_its_records_and_confirmations_and_both_are_kept() {
     assert_eq!(b.records(), [confirmed, new]);
 }
 
+/// The shack log started with these records of the present callsign, those at `marked` with the
+/// mark not signed, and with a station location, without which no mark is given.
+fn with_marks(records: &[ShackLogRecord], marked: &[usize]) -> Bench {
+    let mut b = Bench::unstarted();
+    b.station_locations(&[(SHACK_CALL, "Home")]);
+    let id = |n: &usize| records[*n].app_wsjtrust_contact_id.clone();
+    let marks = kept_not_signed(&marked.iter().map(id).collect::<Vec<_>>());
+    let text = kept_text(Some(PRESENT_FORM), &marks, records);
+    fs::write(b.log_file(), text).expect("a file of the test");
+    b.start();
+    b
+}
+
+/// The calls of the records with the mark not signed, the latest first.
+fn marked_calls(b: &mut Bench) -> Vec<String> {
+    let marked = b.log().lotw_not_signed_qsos();
+    marked.into_iter().map(|q| q.call).collect()
+}
+
+/// They stand in the file, through each change of another kind and each start, and in no export.
+// Factor: logUse=recordAdded
+// Proves: TC-011-005-E
+#[test]
+fn marks_not_signed_are_kept_through_later_changes_and_starts_and_no_export_has_them() {
+    let kept = [1, 2, 3].map(|n| record_of(&contest_qso(n, TEST_CONTEST, "1", "2")));
+    let mut b = with_marks(&kept, &[0, 2]);
+    let calls = [&kept[2], &kept[0]].map(|r| r.call.clone());
+    assert_eq!(marked_calls(&mut b), calls);
+    let new = qso(4);
+    b.complete("A", new.clone());
+    b.select(Some((contest(TEST_CONTEST, None), T0)));
+    for run in ["this run", "the next"] {
+        assert_eq!(marked_calls(&mut b), calls, "{run}");
+        let records = [kept.as_slice(), &[record_of(&new)]].concat();
+        assert_eq!(b.records(), records, "{run}: they are no field of a record");
+        let at = b.clock.0.get();
+        assert_eq!(b.export_text(), export_text(&created(at), &records));
+        let file = cabrillo(&mut b).expect("a file of the contest");
+        assert!(!file.contains(&kept[0].app_wsjtrust_contact_id), "{file}");
+        b.restart();
+    }
+}
+
+/// Neither a file that names the marks as the log file does nor one with the records marked.
+// Factor: logUse=logImport
+// Proves: TC-011-005-N
+#[test]
+fn log_import_neither_reads_nor_changes_the_marks_not_signed() {
+    let kept = [1, 2].map(|n| record_of(&qso(n)));
+    let new = record_of(&qso(7));
+    let mut b = with_marks(&kept, &[1]);
+    let ids = [&kept[0], &new].map(|r| r.app_wsjtrust_contact_id.clone());
+    let marks = kept_not_signed(&ids);
+    let export = export_text(&created(T0), &[kept.as_slice(), &[new]].concat());
+    let file = export.replacen("<eoh>", &format!("{marks}<eoh>"), 1);
+    let result = result_of(&b.import(file.as_bytes()), 3);
+    assert_eq!((result.added, result.present), (1, 2));
+    for run in ["this run", "the next"] {
+        assert_eq!(marked_calls(&mut b), [kept[1].call.clone()], "{run}");
+        b.restart();
+    }
+}
+
 /// Two records of another log program under the present callsign: the first with every field of a record, each confirmation
 /// among them, the second with letters beyond ASCII and an end tag in its values.
 fn imported_records() -> [ShackLogRecord; 2] {

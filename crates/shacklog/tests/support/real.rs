@@ -1,6 +1,7 @@
 //! The real neighbours of the shack log: the real ShackSettings and the real ShackTime, wired as
 //! docs/sysml/shack/Shack.sysml connects them (shackLogSettings, shackLogShackTime). TestFakes
-//! stand in for what the settings need of the parts that are not built and of the PC.
+//! stand in for what the settings need of the parts that are not built and of the PC. And the TQSL
+//! simulator, which the PC's processes run for the shack log.
 //!
 //! Safety: the settings start with udpTargets 127.0.0.1:2237; `start` empties them in the
 //! operator's first save, before the shack log starts, and stops as inconclusive where they are
@@ -8,12 +9,14 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use wsjt_rust_settings as st;
 use wsjt_rust_shacktime as sh;
 
+use super::adif::records_for_tqsl;
+use super::folder::TestFolder;
 use super::SharedMs;
 
 type Queue<T> = Rc<RefCell<VecDeque<T>>>;
@@ -252,6 +255,86 @@ impl RealSettings {
 
     pub fn values<T>(&self, of: impl FnOnce(&st::SettingsValues) -> T) -> T {
         of(self.part.borrow().values())
+    }
+}
+
+/// A station location no operator has: WSJT-RUST-TEST- and a UUID of this run.
+pub fn station_location() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!(
+        "WSJT-RUST-TEST-{:08x}-0000-4000-8000-{:012x}",
+        std::process::id(),
+        nanos as u64 & 0xffff_ffff_ffff
+    )
+}
+
+/// The TQSL simulator as tqsl.exe in a folder of the test (simulators/tqsl_simulator.rs).
+pub struct TqslSimulator {
+    pub folder: TestFolder,
+}
+
+/// One run of the TQSL simulator: the arguments and the file it was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SimulatorRun {
+    pub arguments: Vec<String>,
+    pub text: String,
+}
+
+impl SimulatorRun {
+    pub fn uploads(&self) -> bool {
+        self.arguments.iter().any(|a| a == "-u")
+    }
+    /// The argument behind this option.
+    pub fn argument_of(&self, option: &str) -> Option<&str> {
+        let at = self.arguments.iter().position(|a| a == option)?;
+        self.arguments.get(at + 1).map(String::as_str)
+    }
+    /// The calls of the records it was given, in their order.
+    pub fn calls(&self) -> Vec<String> {
+        let records = records_for_tqsl(&self.text);
+        records.into_iter().map(|r| r.call).collect()
+    }
+}
+
+impl TqslSimulator {
+    /// A copy of it whose control file holds these lines; without one TQSL signs every QSO and
+    /// takes every upload.
+    pub fn new(control: &str) -> TqslSimulator {
+        let folder = TestFolder::new();
+        let program = folder.join("tqsl.exe");
+        std::fs::copy(env!("CARGO_BIN_EXE_tqsl-simulator"), program)
+            .unwrap_or_else(|e| panic!("inconclusive: the TQSL simulator cannot be copied: {e}"));
+        let simulator = TqslSimulator { folder };
+        simulator.control(control);
+        simulator
+    }
+
+    /// Its later runs go by these lines.
+    pub fn control(&self, lines: &str) {
+        let file = self.folder.join("tqsl-simulator-control.txt");
+        std::fs::write(file, lines).expect("the control file");
+    }
+
+    pub fn program(&self) -> PathBuf {
+        self.folder.join("tqsl.exe")
+    }
+
+    /// Its runs until now, in their order.
+    pub fn runs(&self) -> Vec<SimulatorRun> {
+        let read = |run: usize, name: &str| {
+            let file = format!("tqsl-simulator-run-{run}-{name}");
+            std::fs::read_to_string(self.folder.join(&file))
+        };
+        let recorded = (1..).map_while(|run| Some((run, read(run, "arguments.txt").ok()?)));
+        recorded
+            .map(|(run, arguments)| SimulatorRun {
+                arguments: arguments.lines().map(String::from).collect(),
+                text: read(run, "file.adi").expect("the file TQSL was given"),
+            })
+            .collect()
     }
 }
 

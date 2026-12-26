@@ -8,6 +8,7 @@ use wsjt_rust_settings::{
     CountryFileStatus, DecodeDepth, DisplaySettings, OperatingMode, OperatingStrategy,
     RunDirectory, SettingsQuestion, SplitOperation, UDPMessage, UDPTarget, WorkingFrequency,
 };
+use wsjt_rust_shacklog::LoTWNotSignedQSO;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_ui::{MostWantedListDate, ShackValue};
 
@@ -233,6 +234,19 @@ pub fn tab_values() -> Vec<(&'static str, Vec<TabValue>)> {
                     V::TqslPath(some("C:/tqsl.exe")),
                     r#""C:/tqsl.exe""#,
                 ),
+                (
+                    "lotw_not_signed_qs_os",
+                    V::LotwNotSignedQsos(vec![LoTWNotSignedQSO {
+                        callsign: "K1ABC".into(),
+                        call: "W9XYZ".into(),
+                        qso_date: "20261214".into(),
+                        time_on: "120130".into(),
+                        band: some("20m"),
+                        mode: "FT8".into(),
+                    }]),
+                    r#"[{"callsign":"K1ABC","call":"W9XYZ","qso_date":"20261214",
+                        "time_on":"120130","band":"20m","mode":"FT8"}]"#,
+                ),
             ],
         ),
         (
@@ -298,6 +312,7 @@ pub fn opening_values() -> Vec<(&'static str, ShackValue)> {
             "logs_without_station_location",
             V::LogsWithoutStationLocation(Vec::new()),
         ),
+        ("lotw_not_signed", V::LotwNotSigned(Vec::new())),
         (
             "unreadable_callsign_logs",
             V::UnreadableCallsignLogs(Vec::new()),
