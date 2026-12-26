@@ -12,6 +12,7 @@ use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_ui::ShackCloseAnswer;
 
 use super::*;
+use crate::operator_link::MainWindow;
 
 /// What the fakes of the shack's parts say, and what the shack told them, in order.
 #[derive(Default)]
@@ -29,7 +30,33 @@ struct Parts {
     other_shack: Cell<bool>,
     /// The origin the other shack gives.
     origin: RefCell<Option<String>>,
+    /// What the desktop shows at the next look.
+    windows: RefCell<AppWindowsThere>,
+    /// Another program asks for a main window.
+    other_asks: Cell<bool>,
+    asks_for_window: Cell<bool>,
+    place: Cell<Option<WindowPlace>>,
     no_browser: Cell<bool>,
+}
+
+impl Parts {
+    /// These main windows stand from now on, by their numbers, and whether each is connected.
+    fn main(&self, windows: &[(isize, bool)]) {
+        let windows = windows.iter().map(|&(id, connected)| MainWindow {
+            id: AppWindowId(id),
+            connected,
+        });
+        self.windows.borrow_mut().main = windows.collect();
+    }
+
+    fn unloaded(&self, windows: &[isize]) {
+        self.windows.borrow_mut().unloaded = windows.iter().copied().map(AppWindowId).collect();
+    }
+
+    /// What the shack has told since the last call.
+    fn take_told(&self) -> Vec<String> {
+        self.told.take()
+    }
 }
 
 struct Fake(Rc<Parts>);
@@ -116,9 +143,38 @@ impl OtherShackSeam for Fake {
 }
 
 impl AppWindowSeam for Fake {
-    fn open(&mut self, origin: &str) -> bool {
+    fn look(&mut self, _origin: &str) -> AppWindowsThere {
+        AppWindowsThere {
+            asked_for: self.0.asks_for_window.get() || self.0.other_asks.get(),
+            ..self.0.windows.borrow().clone()
+        }
+    }
+    fn ask(&mut self, _origin: &str) -> bool {
+        let is_free = !self.0.other_asks.get();
+        self.0.asks_for_window.set(is_free);
+        is_free
+    }
+    fn ask_over(&mut self) {
+        self.0.asks_for_window.set(false);
+    }
+    fn open(&mut self, origin: &str) -> PageOpening {
         self.told(format!("page {origin}"));
-        !self.0.no_browser.get()
+        match self.0.no_browser.get() {
+            true => PageOpening::NotOpened,
+            false => PageOpening::AppWindow,
+        }
+    }
+    fn bring_to_front(&mut self, window: AppWindowId) {
+        self.told(format!("front {}", window.0));
+    }
+    fn close(&mut self, window: AppWindowId) {
+        self.told(format!("close {}", window.0));
+    }
+    fn place(&self, _window: AppWindowId) -> Option<WindowPlace> {
+        self.0.place.get()
+    }
+    fn set_place(&mut self, window: AppWindowId, place: WindowPlace) {
+        self.told(format!("put {} at {}", window.0, place.left));
     }
 }
 
@@ -145,6 +201,11 @@ impl PassedTimeSeam for FakeTime {
     }
 }
 
+/// A folder that is not there: no place is kept, and one written is lost.
+fn folder() -> PathBuf {
+    std::env::temp_dir().join("wsjt-rust-shack-no-such-folder")
+}
+
 /// A shack that holds the PC.
 fn shack(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
     let (mut shack, time) = start(parts);
@@ -165,7 +226,7 @@ fn start(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
             other_shack: fake(),
             pc_session: fake(),
             start_error: fake(),
-            app_window: fake(),
+            windows: ShackWindows::new(fake(), &folder()),
         },
         passed_time: Box::new(FakeTime(Arc::clone(&time))),
     });
@@ -324,6 +385,9 @@ fn the_shack_finishes_at_the_close_wait_and_not_before() {
     assert_eq!(shack.run(), [ShackValue::ShackInService(false)]);
     assert_eq!(shack.life(), ShackLife::Ended);
     shack.run();
+    assert!(!parts.told.borrow().contains(&"released".to_owned()));
+    assert!(!shack.closes_windows());
+    assert!(!shack.closes_windows());
     let told = parts.told.borrow();
     assert_eq!(told.iter().filter(|what| *what == "released").count(), 1);
     assert_eq!(told.iter().filter(|what| *what == "log ends").count(), 1);
@@ -393,6 +457,7 @@ fn a_confirmed_closing_or_the_end_of_the_session_takes_the_next_start_away() {
             assert!(!shack.starts_again());
             parts.all_in_shutdown.set(true);
             finish(&parts, &mut shack);
+            assert!(!shack.closes_windows());
             let told = parts.told.borrow();
             assert_eq!(told.last().map(String::as_str), Some("released"));
         }
@@ -419,14 +484,20 @@ fn a_callsign_changed_in_startup_closes_the_shack_once_it_is_in_service() {
 }
 
 #[test]
-fn a_second_start_opens_the_page_once_and_ends_without_an_error() {
+fn a_second_start_opens_the_page_once_and_ends_once_its_window_stands() {
     let parts = Rc::new(Parts::default());
     parts.other_shack.set(true);
     let (mut second, _) = start(&parts);
     assert!(second.waits_for_pc());
     parts.origin.replace(Some("http://a".to_owned()));
+    assert!(second.waits_for_pc());
+    // The shack ends meanwhile: this start has shown its window and does not go on.
+    parts.other_shack.set(false);
+    assert!(second.waits_for_pc());
+    parts.main(&[(1, false)]);
     assert!(!second.waits_for_pc());
     assert!(!second.waits_for_pc());
+    assert!(!parts.asks_for_window.get());
     assert_eq!(second.life(), ShackLife::Ended);
     assert_eq!(second.start_refusal(), Some(ShackStartRefusal::OtherShack));
     assert!(!second.ends_with_error());
@@ -478,6 +549,218 @@ fn a_new_start_gives_its_origin_and_opens_no_page() {
     let (mut shack, _) = shack(&parts);
     shack.listens("http://a", false);
     assert_eq!(*parts.told.borrow(), [r#"origin Some("http://a")"#]);
+}
+
+/// A shack that listens at 0 ms.
+fn listening(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
+    let (mut shack, time) = shack(parts);
+    shack.listens("http://a", true);
+    assert_eq!(parts.take_told()[0], r#"origin Some("http://a")"#);
+    (shack, time)
+}
+
+/// The shack looks at this time; gives what it told.
+fn at(shack: &mut Shack, time: &AtomicI64, ms: i64, parts: &Parts) -> Vec<String> {
+    time.store(ms, Ordering::Relaxed);
+    shack.run();
+    parts.take_told()
+}
+
+#[test]
+fn of_several_windows_left_the_first_connected_stays() {
+    let parts = Rc::new(Parts::default());
+    parts.main(&[(1, false), (2, false), (3, false)]);
+    let (mut shack, time) = listening(&parts);
+    let before = app_window_limits::RETURN_MS - 1;
+    assert!(at(&mut shack, &time, before, &parts).is_empty());
+    parts.main(&[(1, false), (2, true), (3, false)]);
+    let told = at(&mut shack, &time, before + 1, &parts);
+    assert_eq!(told, ["close 1", "close 3"]);
+    assert!(at(&mut shack, &time, 60_000, &parts).is_empty());
+}
+
+#[test]
+fn windows_left_that_do_not_connect_close_and_one_opens_at_the_edges() {
+    let parts = Rc::new(Parts::default());
+    parts.main(&[(1, false), (2, false)]);
+    let (mut shack, time) = listening(&parts);
+    let over = app_window_limits::RETURN_MS;
+    assert!(at(&mut shack, &time, over - 1, &parts).is_empty());
+    assert_eq!(at(&mut shack, &time, over, &parts), ["close 1", "close 2"]);
+    parts.main(&[(2, false)]);
+    let closed = over + app_window_limits::CLOSES_MS;
+    assert!(at(&mut shack, &time, closed - 1, &parts).is_empty());
+    assert_eq!(at(&mut shack, &time, closed, &parts), ["page http://a"]);
+    // The one that did not close stays beside the new one, connected or not.
+    parts.main(&[(3, false), (2, true)]);
+    assert!(at(&mut shack, &time, closed + 100, &parts).is_empty());
+    parts.main(&[(3, true), (2, true)]);
+    assert!(at(&mut shack, &time, closed + 200, &parts).is_empty());
+}
+
+/// One of an earlier version has no origin in its title until it has loaded itself again.
+#[test]
+fn a_window_that_comes_beside_the_new_one_leaves_one_of_them() {
+    let parts = Rc::new(Parts::default());
+    let (mut shack, time) = listening(&parts);
+    parts.main(&[(1, true)]);
+    assert!(at(&mut shack, &time, 1000, &parts).is_empty());
+    parts.main(&[(2, true), (1, true)]);
+    assert_eq!(at(&mut shack, &time, 2000, &parts), ["close 2"]);
+    assert!(at(&mut shack, &time, 2100, &parts).is_empty());
+    parts.main(&[(3, true), (1, true)]);
+    let late = app_window_limits::OPENS_MS;
+    assert!(at(&mut shack, &time, late, &parts).is_empty());
+}
+
+#[test]
+fn a_window_asked_for_counts_as_standing_until_its_limit() {
+    let parts = Rc::new(Parts::default());
+    let (mut shack, time) = listening(&parts);
+    assert!(parts.asks_for_window.get());
+    at(&mut shack, &time, app_window_limits::OPENS_MS - 1, &parts);
+    assert!(parts.asks_for_window.get());
+    let told = at(&mut shack, &time, app_window_limits::OPENS_MS, &parts);
+    assert!(!parts.asks_for_window.get());
+    assert!(told.is_empty(), "it opens none by itself");
+}
+
+#[test]
+fn a_start_awaits_the_window_another_start_asks_for() {
+    let parts = Rc::new(Parts::default());
+    parts.other_asks.set(true);
+    let (mut shack, time) = listening(&parts);
+    assert!(at(&mut shack, &time, 100, &parts).is_empty());
+    parts.main(&[(1, true)]);
+    parts.other_asks.set(false);
+    assert!(at(&mut shack, &time, 200, &parts).is_empty());
+    assert!(at(&mut shack, &time, 60_000, &parts).is_empty());
+}
+
+#[test]
+fn a_second_start_awaits_the_window_another_asks_for_and_opens_one_at_the_limit() {
+    let parts = Rc::new(Parts::default());
+    parts.other_shack.set(true);
+    parts.other_asks.set(true);
+    parts.origin.replace(Some("http://a".to_owned()));
+    let (mut second, time) = start(&parts);
+    assert!(second.waits_for_pc());
+    time.store(app_window_limits::OPENS_MS - 1, Ordering::Relaxed);
+    assert!(second.waits_for_pc());
+    assert!(parts.take_told().is_empty());
+    time.store(app_window_limits::OPENS_MS, Ordering::Relaxed);
+    assert!(second.waits_for_pc());
+    assert_eq!(parts.take_told(), ["page http://a"]);
+}
+
+#[test]
+fn a_second_start_shows_the_connected_window_and_opens_none() {
+    let parts = Rc::new(Parts::default());
+    parts.other_shack.set(true);
+    parts.origin.replace(Some("http://a".to_owned()));
+    parts.main(&[(1, false), (2, true)]);
+    let (mut second, _) = start(&parts);
+    assert!(!second.waits_for_pc());
+    assert!(!second.ends_with_error());
+    assert_eq!(parts.take_told(), ["front 2", "released"]);
+}
+
+const PLACE: WindowPlace = WindowPlace {
+    left: 10,
+    top: 20,
+    right: 900,
+    bottom: 700,
+    maximised: false,
+};
+
+/// Where Edge puts a window is not taken for the place it is to have.
+#[test]
+fn a_new_window_is_put_to_the_place_the_one_before_had() {
+    let parts = Rc::new(Parts::default());
+    let (mut shack, time) = listening(&parts);
+    parts.main(&[(1, true)]);
+    assert!(
+        at(&mut shack, &time, 100, &parts).is_empty(),
+        "none is kept"
+    );
+    parts.place.set(Some(PLACE));
+    at(&mut shack, &time, 200, &parts);
+    parts.main(&[]);
+    at(&mut shack, &time, 300, &parts);
+
+    let edges = WindowPlace { left: 0, ..PLACE };
+    for (id, comes) in [(2, 400), (3, 3000)] {
+        parts.main(&[(id, true)]);
+        parts.place.set(Some(edges));
+        let told = at(&mut shack, &time, comes, &parts);
+        assert_eq!(told, [format!("put {id} at 10")]);
+        at(&mut shack, &time, comes + 100, &parts);
+        at(&mut shack, &time, comes + 200, &parts);
+        parts.main(&[]);
+        at(&mut shack, &time, comes + 300, &parts);
+    }
+}
+
+#[test]
+fn a_window_left_stays_where_it_is_and_its_place_is_kept() {
+    let parts = Rc::new(Parts::default());
+    parts.main(&[(1, false)]);
+    parts.place.set(Some(PLACE));
+    let (mut shack, time) = listening(&parts);
+    parts.main(&[(1, true)]);
+    assert!(at(&mut shack, &time, 100, &parts).is_empty());
+    parts.main(&[]);
+    at(&mut shack, &time, 200, &parts);
+    parts.main(&[(2, true)]);
+    assert_eq!(at(&mut shack, &time, 300, &parts), ["put 2 at 10"]);
+}
+
+/// A shack in service whose closing is confirmed and whose life has ended, at the time it began.
+fn ended(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    parts.all_in_shutdown.set(true);
+    parts.link_closed.set(true);
+    parts.lotw_upload_done.set(true);
+    let (mut shack, time) = listening(parts);
+    shack.run();
+    shack.shack_close_answer(ShackCloseAnswer);
+    shack.run();
+    assert_eq!(shack.life(), ShackLife::Ended);
+    parts.take_told();
+    (shack, time)
+}
+
+#[test]
+fn the_end_closes_every_window_once_and_waits_for_them_up_to_its_limit() {
+    let parts = Rc::new(Parts::default());
+    parts.main(&[(1, true)]);
+    parts.windows.borrow_mut().detached = vec![AppWindowId(2)];
+    let (mut shack, time) = ended(&parts);
+    assert!(shack.closes_windows());
+    assert_eq!(parts.take_told(), ["close 1", "close 2"]);
+    time.store(app_window_limits::CLOSES_MS - 1, Ordering::Relaxed);
+    assert!(shack.closes_windows());
+    assert!(parts.take_told().is_empty());
+    time.store(app_window_limits::CLOSES_MS, Ordering::Relaxed);
+    assert!(!shack.closes_windows());
+    assert_eq!(parts.take_told(), ["released"]);
+}
+
+/// The listener has gone, so the page of the window asked for does not load.
+#[test]
+fn the_end_awaits_the_window_asked_for_and_closes_it_also_unloaded() {
+    let parts = Rc::new(Parts::default());
+    parts.unloaded(&[7]);
+    let (mut shack, time) = ended(&parts);
+    assert!(shack.closes_windows());
+    parts.unloaded(&[8, 7]);
+    time.store(500, Ordering::Relaxed);
+    assert!(shack.closes_windows());
+    assert_eq!(parts.take_told(), ["close 8"], "7 stood there before");
+    parts.unloaded(&[7]);
+    time.store(600, Ordering::Relaxed);
+    assert!(!shack.closes_windows());
+    assert_eq!(parts.take_told(), ["released"]);
 }
 
 #[test]

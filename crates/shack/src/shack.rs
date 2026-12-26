@@ -11,8 +11,11 @@ use wsjt_rust_settings::{SettingsQuestion, StationLetter};
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_ui::ShackCloseAnswer;
 
-use crate::limits::shack_end_limits;
-use crate::operator_link::{AppWindowSeam, ListenRefusalCode};
+use crate::limits::{app_window_limits, shack_end_limits};
+use crate::operating_system::PlaceFile;
+use crate::operator_link::{
+    AppWindowId, AppWindowSeam, AppWindowsThere, ListenRefusalCode, PageOpening, WindowPlace,
+};
 
 /// The CodeSeams of WsjtRustShack::Shack, filled by the entry point.
 pub struct ShackSeams {
@@ -39,8 +42,8 @@ pub struct PcSeams {
     pub pc_session: Box<dyn PcSessionSeam>,
     /// Where the operator is told what failed at the start.
     pub start_error: Box<dyn StartErrorSeam>,
-    /// The BrowserPage opened on the PC; in the product OperatingSystemAppWindow.
-    pub app_window: Box<dyn AppWindowSeam>,
+    /// The app windows on the PC.
+    pub windows: ShackWindows,
 }
 
 /// WsjtRustRadioController::RadioHaltPort and RadioController, as the shack uses them.
@@ -180,6 +183,8 @@ pub struct Shack {
     /// callsignAtStart, once the settings are read.
     callsign_at_start: Option<String>,
     starts_again: bool,
+    /// Its life has ended after a confirmed closing, and its app windows are still to be closed.
+    windows_to_close: bool,
     /// shackInService.
     in_service: bool,
     /// The values that changed since the last `run` gave them.
@@ -205,29 +210,45 @@ impl Shack {
             ends_since: PassedTimeMs(0),
             callsign_at_start: None,
             starts_again: false,
+            windows_to_close: false,
             in_service: false,
             changed: Vec::new(),
         }
     }
 
-    /// The first call of the shack ('CL-005-22'): it claims the PC, or opens the page of the shack
-    /// that holds it and ends. True: it can do neither yet, and is to be called again, at most
+    /// The first call of the shack ('CL-005-22'): it claims the PC, or shows the main window of the
+    /// shack that holds it and ends. True: it can do neither yet, and is to be called again, at most
     /// 100 ms later. Until it gives false nothing else of the program starts.
     pub fn waits_for_pc(&mut self) -> bool {
         if self.holds_pc || self.life == ShackLife::Ended {
             return false;
         }
-        self.holds_pc = self.seams.pc.other_shack.claim();
-        if self.holds_pc {
-            return false;
+        let now = self.seams.passed_time.read();
+        let pc = &mut self.seams.pc;
+        // One that has asked for a main window has done its work, whatever becomes of that shack.
+        if !pc.windows.has_asked() {
+            self.holds_pc = pc.other_shack.claim();
+            if self.holds_pc {
+                return false;
+            }
+            if let Some(origin) = pc.other_shack.origin() {
+                pc.windows.origin = Some(origin);
+            } else if now.0 - self.started.0 >= Self::ORIGIN_WAIT_MS {
+                pc.start_error.tell(NO_ADDRESS);
+                self.ends_with_error = true;
+            } else {
+                return true;
+            }
         }
-        if let Some(origin) = self.seams.pc.other_shack.origin() {
-            self.ends_with_error = !self.open_page(&origin);
-        } else if self.seams.passed_time.read().0 - self.started.0 >= Self::ORIGIN_WAIT_MS {
-            self.seams.pc.start_error.tell(NO_ADDRESS);
-            self.ends_with_error = true;
-        } else {
-            return true;
+        if !self.ends_with_error {
+            match self.seams.pc.windows.show(now) {
+                Shown::NotYet => return true,
+                Shown::Main => {}
+                Shown::NotOpened => {
+                    self.page_not_opened();
+                    self.ends_with_error = true;
+                }
+            }
         }
         self.start_refusal = Some(ShackStartRefusal::OtherShack);
         self.end();
@@ -244,6 +265,7 @@ impl Shack {
     /// most 100 ms apart, once the shack holds the PC. It gives the values that changed, for whoever
     /// reads them.
     pub fn run(&mut self) -> Vec<ShackValue> {
+        self.run_windows();
         if self.life == ShackLife::Startup {
             self.run_startup();
         }
@@ -269,6 +291,7 @@ impl Shack {
                 self.in_service = false;
                 self.changed.push(ShackValue::ShackInService(false));
             }
+            self.windows_to_close = !self.starts_again;
             self.end();
         }
         std::mem::take(&mut self.changed)
@@ -295,19 +318,34 @@ impl Shack {
         }
     }
 
-    /// The operator link listens: every start of the program finds the origin from now on. The page
-    /// opens on the PC where `opens_page` says so: at the program's start, not at a new start after
-    /// a change of the callsign ('CL-103-01').
-    pub fn listens(&mut self, origin: &str, opens_page: bool) {
+    /// The operator link listens: every start of the program finds the origin from now on, and the
+    /// shack goes by the main windows where `program_starts` says so: at the program's start, not at
+    /// a new start after a change of the callsign ('CL-103-02').
+    pub fn listens(&mut self, origin: &str, program_starts: bool) {
         self.seams.pc.other_shack.give_origin(Some(origin));
-        if opens_page {
-            self.open_page(origin);
-        }
+        let now = self.seams.passed_time.read();
+        self.seams.pc.windows.listens(origin, program_starts, now);
+        self.run_windows();
     }
 
     /// The operator link is about to stop listening.
     pub fn listens_no_longer(&mut self) {
         self.seams.pc.other_shack.give_origin(None);
+    }
+
+    /// Once its life has ended and the operator link listens no more: closes the app windows as
+    /// 'CL-103-02' says, and then lets the PC's session end. True: they are not closed yet, and it is
+    /// to be called again, at most 100 ms later, before the program ends.
+    pub fn closes_windows(&mut self) -> bool {
+        if !self.windows_to_close {
+            return false;
+        }
+        let now = self.seams.passed_time.read();
+        self.windows_to_close = self.seams.pc.windows.close_all(now);
+        if !self.windows_to_close {
+            self.seams.pc.pc_session.released();
+        }
+        self.windows_to_close
     }
 
     /// HaltRequestPort::emergencyHaltRequest, from the ShackUI or a StationUI.
@@ -361,14 +399,18 @@ impl Shack {
         self.ends_with_error
     }
 
-    /// Opens the page on the PC, or tells the operator its origin; gives whether it opened.
-    fn open_page(&mut self, origin: &str) -> bool {
-        let opened = self.seams.pc.app_window.open(origin);
-        if !opened {
-            let text = format!("Page not opened \u{b7} {origin}");
-            self.seams.pc.start_error.tell(&text);
+    fn run_windows(&mut self) {
+        let now = self.seams.passed_time.read();
+        if self.life != ShackLife::Ended && !self.seams.pc.windows.run(now) {
+            self.page_not_opened();
         }
-        opened
+    }
+
+    /// Neither Edge nor the default browser can be started: tells the operator the origin.
+    fn page_not_opened(&mut self) {
+        let origin = self.seams.pc.windows.origin.as_deref().unwrap_or_default();
+        let text = format!("Page not opened \u{b7} {origin}");
+        self.seams.pc.start_error.tell(&text);
     }
 
     fn run_startup(&mut self) {
@@ -457,9 +499,417 @@ impl Shack {
 
     fn end(&mut self) {
         self.life = ShackLife::Ended;
-        if !self.starts_again {
+        if !self.starts_again && !self.windows_to_close {
             self.seams.pc.pc_session.released();
         }
+    }
+}
+
+/// The app windows on the desktop of the user who runs the program: the main window from its asking to
+/// its place, and their closing ('CL-103-01', 'CL-103-02').
+pub struct ShackWindows {
+    seam: Box<dyn AppWindowSeam>,
+    /// That of the shack whose windows they are; none until it listens.
+    origin: Option<String>,
+    start: WindowsAtStart,
+    /// The main window this program has asked for and that is still awaited.
+    asked: Option<Asked>,
+    /// This program has asked for a main window, whatever has become of that.
+    has_asked: bool,
+    /// The passed time at which another program was first seen to ask for one that is still awaited.
+    others_ask_since: Option<PassedTimeMs>,
+    /// The unloaded app windows of the last look at which nobody asked for a main window: none of
+    /// them is the one asked for.
+    unloaded_before: Vec<AppWindowId>,
+    /// The main windows of the last look; none before the first of a shack that listens.
+    known: Option<Vec<AppWindowId>>,
+    followed: Option<Followed>,
+    place_file: PlaceFile,
+    /// What the file holds, or is about to.
+    place: Option<WindowPlace>,
+    closing: Option<Closing>,
+}
+
+/// How far the shack is with the main windows it finds at its start.
+enum WindowsAtStart {
+    /// It opens none by itself any more.
+    Over,
+    /// Those of an earlier run may still connect, or there is none and one is to be opened.
+    Awaits { since: PassedTimeMs },
+    /// It has asked these to close, since none of them connected.
+    Closes {
+        since: PassedTimeMs,
+        left: Vec<AppWindowId>,
+    },
+    /// It has opened one: where another one comes beside it, the first connected stays.
+    Opened {
+        since: PassedTimeMs,
+        stays: Option<AppWindowId>,
+        /// Those it has asked to close: one that did not stays too.
+        closed: Vec<AppWindowId>,
+    },
+}
+
+struct Asked {
+    since: PassedTimeMs,
+    /// The main windows that stood already.
+    beside: Vec<AppWindowId>,
+    /// It has come, with its page not loaded yet.
+    came: Option<AppWindowId>,
+}
+
+/// The main window whose place is kept.
+struct Followed {
+    id: AppWindowId,
+    /// Where the shack has just put it, and until when it may still stand elsewhere.
+    put: Option<(WindowPlace, PassedTimeMs)>,
+    /// Where it stood at the last look.
+    seen: Option<WindowPlace>,
+}
+
+struct Closing {
+    since: PassedTimeMs,
+    /// A main window is asked for that has not come yet.
+    awaits: bool,
+    asked_to_close: Vec<AppWindowId>,
+}
+
+/// What became of the main window a second start is to show.
+enum Shown {
+    NotYet,
+    Main,
+    NotOpened,
+}
+
+enum Opened {
+    /// Another program asks for a main window, or one has just come.
+    ByAnother,
+    Yes,
+    No,
+}
+
+/// How long a window the shack has put to its place may take to stand there.
+const PUT_MS: i64 = 1000;
+
+impl ShackWindows {
+    /// The windows by the seam, in the product OperatingSystemAppWindow, and the place of the main
+    /// window in a file of the dataDirectory. Nothing is opened, read or written yet.
+    pub fn new(seam: Box<dyn AppWindowSeam>, data_directory: &Path) -> Self {
+        Self {
+            seam,
+            origin: None,
+            start: WindowsAtStart::Over,
+            asked: None,
+            has_asked: false,
+            others_ask_since: None,
+            unloaded_before: Vec::new(),
+            known: None,
+            followed: None,
+            place_file: PlaceFile::new(data_directory),
+            place: None,
+            closing: None,
+        }
+    }
+
+    fn has_asked(&self) -> bool {
+        self.has_asked
+    }
+
+    /// The operator link listens under the origin.
+    fn listens(&mut self, origin: &str, program_starts: bool, now: PassedTimeMs) {
+        self.origin = Some(origin.to_owned());
+        if program_starts {
+            self.start = WindowsAtStart::Awaits { since: now };
+            self.place = self.place_file.read();
+        } else {
+            self.start = WindowsAtStart::Over;
+        }
+    }
+
+    /// Takes what stands now; false: a page was to be opened, and neither Edge nor the default
+    /// browser could be started.
+    fn run(&mut self, now: PassedTimeMs) -> bool {
+        let Some(there) = self.look(now) else {
+            return true;
+        };
+        self.follow_place(&there, now);
+        self.run_start(&there, now)
+    }
+
+    /// Looks, and ends the asking for a main window that has come or is awaited no longer.
+    fn look(&mut self, now: PassedTimeMs) -> Option<AppWindowsThere> {
+        let there = self.seam.look(self.origin.as_deref()?);
+        if !there.asked_for {
+            self.others_ask_since = None;
+            self.unloaded_before.clone_from(&there.unloaded);
+        } else if self.asked.is_none() {
+            self.others_ask_since.get_or_insert(now);
+        }
+        if let Some(asked) = &mut self.asked {
+            let mut unloaded = there.unloaded.iter();
+            let new = unloaded.find(|window| !self.unloaded_before.contains(window));
+            // One that came and is gone has been closed.
+            let is_gone = asked.came.is_some() && new.is_none();
+            asked.came = new.copied();
+            let mut main = there.main.iter();
+            let stands = main.any(|window| !asked.beside.contains(&window.id));
+            if stands || is_gone || now.0 - asked.since.0 >= app_window_limits::OPENS_MS {
+                self.asked = None;
+                self.seam.ask_over();
+            }
+        }
+        Some(there)
+    }
+
+    /// Whether a main window that does not stand yet counts as standing.
+    fn is_awaited(&self, now: PassedTimeMs) -> bool {
+        let of_others = self
+            .others_ask_since
+            .is_some_and(|since| now.0 - since.0 < app_window_limits::OPENS_MS);
+        self.asked.is_some() || of_others
+    }
+
+    /// Asks for a main window beside those that are there.
+    fn open(&mut self, there: &AppWindowsThere, now: PassedTimeMs) -> Opened {
+        let Some(origin) = self.origin.clone() else {
+            return Opened::ByAnother;
+        };
+        let is_first = self.seam.ask(&origin);
+        if !is_first && (self.others_ask_since.is_none() || self.is_awaited(now)) {
+            return Opened::ByAnother;
+        }
+        let beside: Vec<AppWindowId> = there.main.iter().map(|window| window.id).collect();
+        // One that came between the look and the asking.
+        let main = self.seam.look(&origin).main;
+        if main.iter().any(|window| !beside.contains(&window.id)) {
+            self.seam.ask_over();
+            return Opened::ByAnother;
+        }
+        let opened = self.seam.open(&origin);
+        if opened == PageOpening::AppWindow {
+            self.has_asked = true;
+            self.asked = Some(Asked {
+                since: now,
+                beside,
+                came: None,
+            });
+        } else {
+            self.seam.ask_over();
+        }
+        match opened {
+            PageOpening::AppWindow | PageOpening::DefaultBrowser => Opened::Yes,
+            PageOpening::NotOpened => Opened::No,
+        }
+    }
+
+    /// A second start: brings the main window to the front or opens one ('CL-005-22'). To be called
+    /// again at NotYet.
+    fn show(&mut self, now: PassedTimeMs) -> Shown {
+        let Some(there) = self.look(now) else {
+            return Shown::NotYet;
+        };
+        if self.has_asked {
+            return match self.asked {
+                Some(_) => Shown::NotYet,
+                None => Shown::Main,
+            };
+        }
+        let connected = there.main.iter().find(|window| window.connected);
+        if let Some(window) = connected.or(there.main.first()) {
+            self.seam.bring_to_front(window.id);
+            return Shown::Main;
+        }
+        if self.is_awaited(now) {
+            return Shown::NotYet;
+        }
+        match self.open(&there, now) {
+            Opened::Yes if self.asked.is_none() => Shown::Main,
+            Opened::Yes | Opened::ByAnother => Shown::NotYet,
+            Opened::No => Shown::NotOpened,
+        }
+    }
+
+    /// The main windows at the shack's start ('CL-103-02'); false: none could be opened.
+    fn run_start(&mut self, there: &AppWindowsThere, now: PassedTimeMs) -> bool {
+        let connected = there.main.iter().find(|window| window.connected);
+        let connected = connected.map(|window| window.id);
+        match &mut self.start {
+            WindowsAtStart::Over => return true,
+            WindowsAtStart::Opened {
+                since,
+                stays,
+                closed,
+            } => {
+                let of_now = there.main.iter().filter(|one| !closed.contains(&one.id));
+                let of_now: Vec<_> = of_now.collect();
+                let connected = of_now.iter().find(|one| one.connected);
+                *stays = stays
+                    .filter(|id| of_now.iter().any(|one| one.id == *id))
+                    .or(connected.map(|one| one.id));
+                if now.0 - since.0 >= app_window_limits::OPENS_MS {
+                    self.start = WindowsAtStart::Over;
+                } else if stays.is_some() {
+                    for one in of_now.iter().filter(|one| *stays != Some(one.id)) {
+                        self.seam.close(one.id);
+                        closed.push(one.id);
+                    }
+                }
+                return true;
+            }
+            WindowsAtStart::Awaits { since } => {
+                let is_over = now.0 - since.0 >= app_window_limits::RETURN_MS;
+                if let Some(stays) = connected {
+                    for window in there.main.iter().filter(|window| window.id != stays) {
+                        self.seam.close(window.id);
+                    }
+                    self.start = WindowsAtStart::Over;
+                    return true;
+                }
+                if !there.main.is_empty() {
+                    if is_over {
+                        let left = there.main.iter().map(|window| window.id).collect();
+                        for window in &there.main {
+                            self.seam.close(window.id);
+                        }
+                        self.start = WindowsAtStart::Closes { since: now, left };
+                    }
+                    return true;
+                }
+            }
+            WindowsAtStart::Closes { since, left } => {
+                let stands = |id: &AppWindowId| there.main.iter().any(|window| window.id == *id);
+                if there.main.iter().any(|window| !left.contains(&window.id)) {
+                    // A second start has opened one.
+                    self.start = WindowsAtStart::Over;
+                    return true;
+                }
+                if left.iter().any(stands) {
+                    if now.0 - since.0 < app_window_limits::CLOSES_MS {
+                        return true;
+                    }
+                    if connected.is_some() {
+                        self.start = WindowsAtStart::Over;
+                        return true;
+                    }
+                }
+            }
+        }
+        if self.is_awaited(now) {
+            return true;
+        }
+        match self.open(there, now) {
+            Opened::ByAnother => true,
+            opened => {
+                self.start = WindowsAtStart::Opened {
+                    since: now,
+                    stays: None,
+                    closed: there.main.iter().map(|window| window.id).collect(),
+                };
+                matches!(opened, Opened::Yes)
+            }
+        }
+    }
+
+    /// Puts a main window that has come to the place kept, and keeps the place of the one there is.
+    fn follow_place(&mut self, there: &AppWindowsThere, now: PassedTimeMs) {
+        let ids: Vec<AppWindowId> = there.main.iter().map(|window| window.id).collect();
+        // Those of an earlier run stay where they are.
+        let known = self.known.get_or_insert_with(|| ids.clone());
+        let new = ids.iter().find(|id| !known.contains(id)).copied();
+        known.clone_from(&ids);
+        let is_gone = |one: &Followed| !ids.contains(&one.id);
+        if self.followed.as_ref().is_some_and(is_gone) {
+            self.keep_last_place();
+        }
+        if let Some(id) = new {
+            let put = self
+                .place
+                .map(|place| (place, PassedTimeMs(now.0 + PUT_MS)));
+            if let Some((place, _)) = put {
+                self.seam.set_place(id, place);
+            }
+            let seen = None;
+            self.followed = Some(Followed { id, put, seen });
+            return;
+        }
+        let first = ids.first().copied();
+        let of_first = |id| Followed {
+            id,
+            put: None,
+            seen: None,
+        };
+        let Some(mut followed) = self.followed.take().or(first.map(of_first)) else {
+            return;
+        };
+        let seen = self.seam.place(followed.id);
+        if followed
+            .put
+            .is_some_and(|(place, until)| seen == Some(place) || now >= until)
+        {
+            followed.put = None;
+        }
+        if followed.put.is_none() && seen.is_some() {
+            // Not while it is being moved.
+            if seen == followed.seen {
+                self.keep_place(seen);
+            }
+            followed.seen = seen;
+        }
+        self.followed = Some(followed);
+    }
+
+    /// Follows the main window no longer, and keeps where it stood at the last look.
+    fn keep_last_place(&mut self) {
+        let followed = self.followed.take().filter(|one| one.put.is_none());
+        self.keep_place(followed.and_then(|one| one.seen));
+    }
+
+    fn keep_place(&mut self, place: Option<WindowPlace>) {
+        if let Some(place) = place.filter(|place| self.place != Some(*place)) {
+            self.place = Some(place);
+            self.place_file.write(place);
+        }
+    }
+
+    /// Closes every app window and the main window that is asked for; true: one still stands or is
+    /// awaited, and there is time left for it.
+    fn close_all(&mut self, now: PassedTimeMs) -> bool {
+        let looked = self.look(now);
+        let is_awaited = self.is_awaited(now);
+        let Some(there) = looked else {
+            return false;
+        };
+        let is_first = self.closing.is_none();
+        if is_first {
+            self.follow_place(&there, now);
+            self.keep_last_place();
+        }
+        let closing = self.closing.get_or_insert(Closing {
+            since: now,
+            awaits: is_awaited,
+            asked_to_close: Vec::new(),
+        });
+        closing.awaits &= is_awaited;
+        let main = there.main.iter().map(|window| window.id);
+        let mut windows: Vec<AppWindowId> = main.chain(there.detached).collect();
+        if closing.awaits {
+            let unloaded = there.unloaded.into_iter();
+            windows.extend(unloaded.filter(|window| !self.unloaded_before.contains(window)));
+        }
+        for &window in &windows {
+            if !closing.asked_to_close.contains(&window) {
+                self.seam.close(window);
+                closing.asked_to_close.push(window);
+                closing.awaits &= is_first;
+            }
+        }
+        let is_waiting = (!windows.is_empty() || closing.awaits)
+            && now.0 - closing.since.0 < app_window_limits::CLOSES_MS;
+        if !is_waiting {
+            self.seam.ask_over();
+            self.place_file.settle();
+        }
+        is_waiting
     }
 }
 
