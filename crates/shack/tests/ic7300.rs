@@ -21,6 +21,8 @@
 //! The suite `shack-simulator` runs every ignored test of wsjt-rust-shack; without the variables of
 //! the IC-7300 this test opens no port and only says that it was skipped.
 
+mod common;
+
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
