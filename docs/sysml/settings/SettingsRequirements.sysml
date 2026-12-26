@@ -370,40 +370,36 @@ package WsjtRustSettingsRequirements {
         enum def AutoKeysKept {
             enum withLeaveForCallingStations;
             enum withoutLeaveForCallingStations {
-                doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
-                       contestKeys and a kept ContestFile whose AutoKeys lack the member
-                       leave_for_calling_stations: each part is used, with leaveForCallingStations
-                       true. */
+                doc /* A kept operating strategy, kept contestKeys and a kept ContestFile whose
+                       AutoKeys lack the member leave_for_calling_stations: each part is used, with
+                       leaveForCallingStations true. */
             }
         }
         in autoKeysKept : AutoKeysKept default AutoKeysKept::withLeaveForCallingStations {
-            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.operatingStrategies;
             ref :> settings.contestKeys; ref :> settings.contests; }
         enum def RankingKeysKept {
             enum withMinimumSnrDb;
             enum withoutMinimumSnrDb {
-                doc /* A kept operating strategy and a StationRecord's selectedStrategy whose
-                       RankingKeys lack the member minimum_snr_db: each part is used, with
-                       minimumSnrDb -15; kept contestKeys and a kept ContestFile without it are
-                       used without a minimum. */
+                doc /* A kept operating strategy whose RankingKeys lack the member
+                       minimum_snr_db: the part is used, with minimumSnrDb -15; kept contestKeys
+                       and a kept ContestFile without it are used without a minimum. */
             }
             enum withoutSkipWorked {
-                doc /* A kept operating strategy and a StationRecord's selectedStrategy whose
-                       RankingKeys lack the member skip_worked: each part is used, with
-                       skipWorked true; kept contestKeys and a kept ContestFile without it are
-                       used without one. */
+                doc /* A kept operating strategy whose RankingKeys lack the member skip_worked:
+                       the part is used, with skipWorked true; kept contestKeys and a kept
+                       ContestFile without it are used without one. */
             }
         }
         in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
-            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.operatingStrategies;
             ref :> settings.contestKeys; ref :> settings.contests; }
         enum def HighlightsKept {
             enum withHighlights;
             enum withoutHighlights {
-                doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
-                       contestKeys and a kept ContestFile that lack the member highlights: each part
-                       is used, with the highlights SettingsFiles gives its kind and all its other
-                       values. */
+                doc /* A kept operating strategy, kept contestKeys and a kept ContestFile that
+                       lack the member highlights: each part is used, with the highlights
+                       SettingsFiles gives its kind and all its other values. */
             }
             enum emptyHighlights {
                 doc /* A kept operating strategy whose member highlights is empty: the part
@@ -411,7 +407,7 @@ package WsjtRustSettingsRequirements {
             }
         }
         in highlightsKept : HighlightsKept default HighlightsKept::withHighlights {
-            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.operatingStrategies;
             ref :> settings.contestKeys; ref :> settings.contests;
             ref :> settings.unusableSaved; }
         assert constraint unusableSmallFileNamesNone {
@@ -472,7 +468,7 @@ package WsjtRustSettingsRequirements {
             what = "a file that is owed a copy but is not there at its first change gets none, and "
                 + "the change is kept";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-014'> 'Kept settings of another version read and changed' {
@@ -507,6 +503,16 @@ package WsjtRustSettingsRequirements {
             enum converted;
             enum notConverted { doc /* its run: keptForm earlier */ }
         }
+        enum def StrategyCopy {
+            doc /* The other members of the selected_strategy of a StationRecord, beside its
+                   name (SettingsFiles). */
+            enum withinRules;
+            enum outsideRules {
+                doc /* One holds a value outside its rule, one a value of another kind, and one is
+                       missing: the file is used, the record has the name, and every other value of
+                       the file is as kept; its run: keptForm earlier. */
+            }
+        }
         in keptForm : KeptForm default KeptForm::present {
             ref :> settings.settingsPort; ref :> settings.unusableSaved; }
         in changeAfter : ChangeAfter default ChangeAfter::'none' {
@@ -514,6 +520,10 @@ package WsjtRustSettingsRequirements {
             ref :> settings.settingsPort.settingsFailed; }
         in conversion : Conversion default Conversion::converted {
             ref :> settings.unusableSaved; }
+        in strategyCopy : StrategyCopy default StrategyCopy::withinRules {
+            ref :> settings.stationRecords; }
+        assert constraint strategyCopyOfAnEarlierFormOnly {
+            strategyCopy == StrategyCopy::withinRules or keptForm == KeptForm::earlier }
         assert constraint copyOfAnEarlierFormOnly {
             (changeAfter != ChangeAfter::copyNotKept and conversion == Conversion::converted)
                 or keptForm == KeptForm::earlier }

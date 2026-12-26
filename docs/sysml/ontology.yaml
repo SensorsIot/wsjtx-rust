@@ -443,11 +443,11 @@ StationRecord:
   is: "What the settings keep for one station under its letter from one run to the next: its
     whole state but what would transmit by itself."
   for: "A station reopens as it was."
-  limits: "It keeps the band, OperatingMode, operating strategy, special activity and QSO
-    exchange, Rx and Tx offsets, Tx power and propagation mode; not Auto, a QSO in progress, Tune
-    or the contest, which the settings own. The station and its slice twin own the values while
-    the shack runs; the station updates the record at each change; it is no copy. The Tx power
-    and the propagation mode are taken up only while their retain is on; without a record
+  limits: "It keeps the band, OperatingMode, the name of the operating strategy, special activity
+    and QSO exchange, Rx and Tx offsets, Tx power and propagation mode; not Auto, a QSO in
+    progress, Tune or the contest, which the settings own. The station and its slice twin own the
+    values while the shack runs; the station updates the record at each change; it is no copy. The
+    Tx power and the propagation mode are taken up only while their retain is on; without a record
     WSJT-X's first-start values."
   not: [OwnStation]
   source: "WSJT-X (each instance's settings file)"
@@ -1442,9 +1442,9 @@ selectedStrategy:
   group: value
   is: "The operating strategy of a station, by which it works while no contest is selected."
   for: "Ranking and Auto of one station follow one choice, and each station may have its own."
-  limits: "The station owns it, always exactly one, and its StationRecord keeps it, also while a
-    contest is selected. Ranking and Auto are bound to it; the operator asks for another in the
-    controls."
+  limits: "The station owns it, always exactly one, and its StationRecord keeps its name, also
+    while a contest is selected. Ranking and Auto are bound to it; the operator asks for another
+    in the controls."
   not: [selectedContest]
   source: "ours"
 

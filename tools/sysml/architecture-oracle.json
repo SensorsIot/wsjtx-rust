@@ -219,7 +219,7 @@
       ["record.propagationMode", "propagationMode"],
       ["record.qsoExchange", "qsoExchange"],
       ["record.rxOffset", "receive.rxOffset"],
-      ["record.selectedStrategy", "selectedStrategy"],
+      ["record.selectedStrategyName", "selectedStrategy.name"],
       ["record.specialActivity", "specialActivity"],
       ["record.stationLetter", "letter"],
       ["record.txOffset", "transmit.txOffset"],
