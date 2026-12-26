@@ -130,6 +130,10 @@ package WsjtRustUIRequirements {
                 + "of that StationUI, in place of what stood there, until its next request or "
                 + "until its window opens";
         }
+        @CoderChoice {
+            what = "in the title of a detached StationUI's window ' · wsjt-rust · <origin>' "
+                + "follows the text this rule gives, whether its BrowserPage is connected or not";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 

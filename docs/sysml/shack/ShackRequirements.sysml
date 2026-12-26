@@ -286,7 +286,7 @@ package WsjtRustShackRequirements {
                 + "as every part starts as at any start of the program and the shack holds the PC "
                 + "without a gap ('CL-005-22')";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -519,7 +519,11 @@ package WsjtRustShackRequirements {
              A second start starts no station, keys nothing, does not listen, neither reads nor
              changes a file of the settings or of the shack log, and makes no dataDirectory ready:
              it creates, takes over and removes nothing there ('CL-005-19', 'CL-005-20'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice {
+            what = "where several main windows stand and none is connected, the second start "
+                + "brings the foremost of them to the front";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-016'> 'A start while the shack runs' {
@@ -1576,8 +1580,10 @@ package WsjtRustShackRequirements {
              chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
              The BrowserPage offers no full-screen control: it fills its window. */
         @ImplementedIn {
-            module = "crates/shack/src/operating_system.rs; crates/shack/src/program/shack.rs; "
-                + "crates/shack/src/shack.rs; "
+            module = "crates/shack/src/operating_system.rs; "
+                + "crates/shack/src/operating_system/app_windows.rs; "
+                + "crates/shack/src/operator_link.rs; crates/shack/src/program/shack.rs; "
+                + "crates/shack/src/shack.rs; crates/ui/page/page.mjs; "
                 + "crates/ui/page/manifest.webmanifest; crates/ui/page/icon_192.png; "
                 + "crates/ui/page/icon_512.png";
         }
@@ -1586,7 +1592,11 @@ package WsjtRustShackRequirements {
             what = "the name and the form of the file with the place of the main window, and by "
                 + "which means the shack follows and sets that place";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice {
+            what = "the title of a BrowserPage: 'wsjt-rust · <origin>' while it is connected "
+                + "('CL-003-04'), 'wsjt-rust · No link · <origin>' while it is not";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
@@ -1668,12 +1678,17 @@ package WsjtRustShackRequirements {
              Where Edge cannot be started, the page opens in the default browser ('CL-103-01') at
              each start and at each second start; a page there is no app window, so it is neither
              found, brought to the front nor closed. */
+        @ImplementedIn {
+            module = "crates/shack/src/shack.rs; crates/shack/src/program/shack.rs; "
+                + "crates/shack/src/operating_system/app_windows.rs; "
+                + "crates/shack/src/operator_link.rs; crates/ui/page/page.mjs";
+        }
         @LeftOpen {
             what = "by which means the shack finds its app windows, tells the main window from the "
                 + "others and closes them, as long as it takes no window of another origin and no "
                 + "tab of a browser for one of its own";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-103-002'> 'The windows on the shack\'s PC from its start to its end' {
