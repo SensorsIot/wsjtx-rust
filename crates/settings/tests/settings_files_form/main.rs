@@ -265,9 +265,6 @@ impl Highlights {
     fn shack_settings(self, i: usize) -> KeptShackSettings {
         let mut shack = shack_settings(i).1;
         if self == Highlights::Shipped {
-            for record in &mut shack.station_records {
-                record.selected_strategy.highlights = shipped_strategy_highlights();
-            }
             for contest in &mut shack.contest_keys {
                 contest.keys.highlights = shipped_contest_highlights();
             }
@@ -633,6 +630,11 @@ const CABRILLO: [&str; 14] = [
     "address2",
 ];
 
+/// The strategy name of each StationRecord of the files; the settings hold no strategy of it.
+const SELECTED: &str = "Selected";
+/// The member of a StationRecord that holds it (SettingsFiles).
+const STRATEGY_NAME: &str = "selected_strategy_name";
+
 /// The part shackSettings with every value present and its i-th literals; none is the value of
 /// the first start but where a literal comes round to it.
 fn shack_settings(i: usize) -> (String, KeptShackSettings) {
@@ -641,7 +643,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
     let (depth, decode_depth) = nth(&DEPTHS, i);
     let (split, split_value) = nth(&SPLITS, i);
     let (continent, shack_continent) = nth(&CONTINENTS, i);
-    let (strategy_text, selected_strategy) = strategy("Selected", 0);
     let (keys_text, keys) = contest_keys();
     let (kind, kind_value, slices) = [
         ("cat", RadioKind::Cat, 1),
@@ -658,10 +659,10 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "retain_propagation_mode":true,
         "station_records":[
             {{"station_letter":"B","band":"20m","operating_mode":"ft4",
-              "selected_strategy":{strategy_text},"special_activity":"hound",
+              "{STRATEGY_NAME}":"{SELECTED}","special_activity":"hound",
               "qso_exchange":"","rx_offset":1500,"tx_offset":0,"tx_power":{any},
               "propagation_mode":"EME"}},
-            {{"station_letter":"A","operating_mode":"ft8","selected_strategy":{strategy_text},
+            {{"station_letter":"A","operating_mode":"ft8","{STRATEGY_NAME}":"{SELECTED}",
               "special_activity":"none"}}],
         "display_settings":{{"theme":"{theme}","waterfall_rows":"{rows}","zero_db":-7,"gain_db":70,
             "speed":1.5,"flatten":false,"spectrum_line":true,"signal_height_px":240,
@@ -716,7 +717,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
                 station_letter: "B".into(),
                 band: some("20m"),
                 operating_mode: OperatingMode::Ft4,
-                selected_strategy: selected_strategy.clone(),
+                selected_strategy_name: SELECTED.into(),
                 special_activity: Activity::Hound,
                 qso_exchange: some(""),
                 rx_offset_hz: Some(1500),
@@ -728,7 +729,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
                 station_letter: "A".into(),
                 band: None,
                 operating_mode: OperatingMode::Ft8,
-                selected_strategy,
+                selected_strategy_name: SELECTED.into(),
                 special_activity: Activity::None,
                 qso_exchange: None,
                 rx_offset_hz: None,
@@ -1187,10 +1188,10 @@ fn setting_the_file_lacks_has_its_first_value_and_the_others_stay() {
     }
 }
 
-// Factor: unusablePart=noPart, a StationRecord without its selectedStrategy
+// Factor: unusablePart=noPart, a StationRecord without its selectedStrategyName
 // Proves: TC-022-003-E
 #[test]
-fn station_record_without_its_strategy_has_default_and_stays_otherwise() {
+fn station_record_without_its_strategy_name_has_that_of_default_and_stays_otherwise() {
     let folder = TestFolder::new();
     write_files(folder.path(), 0);
     let (text, mut shack) = shack_settings(0);
@@ -1198,13 +1199,13 @@ fn station_record_without_its_strategy_has_default_and_stays_otherwise() {
     let Json::Array(records) = json.at(&["station_records"]) else {
         panic!("an array")
     };
-    records[0].members().remove("selected_strategy").unwrap();
+    records[0].members().remove(STRATEGY_NAME).unwrap();
     fs::write(folder.join(SHACK_SETTINGS), json.write()).unwrap();
 
     let v = start(folder.path()).values();
     assert_eq!(v.unusable_saved, vec![]);
-    shack.station_records[0].selected_strategy =
-        builtin(builtin_operating_strategies::DEFAULT_NAME);
+    shack.station_records[0].selected_strategy_name =
+        builtin_operating_strategies::DEFAULT_NAME.into();
     assert_eq!(v.station_records, shack.station_records);
 }
 
@@ -1248,12 +1249,11 @@ fn auto_keys_kept_without_leave_for_calling_stations_have_it_true_in_every_file(
     let (_, shack) = shack_settings(0);
     let (_, saved) = strategies();
     let (_, mut contests) = contests();
-    // Two StationRecords and one contestKeys; every strategy; every contest.
-    let in_shack = shack.station_records.len() + shack.contest_keys.len();
+    // One contestKeys; every strategy; every contest.
     assert_eq!(
         removed,
         [
-            (SHACK_SETTINGS, in_shack),
+            (SHACK_SETTINGS, shack.contest_keys.len()),
             (OPERATING_STRATEGIES, saved.len()),
             (CONTEST_FILE, contests.len())
         ],
@@ -1270,17 +1270,6 @@ fn auto_keys_kept_without_leave_for_calling_stations_have_it_true_in_every_file(
         strategy.auto_keys.leave_for_calling_stations = true;
     }
     assert_eq!(v.operating_strategies, expected, "an operating strategy");
-    let mut records = shack.station_records.clone();
-    for record in &mut records {
-        record
-            .selected_strategy
-            .auto_keys
-            .leave_for_calling_stations = true;
-    }
-    assert_eq!(
-        v.station_records, records,
-        "a StationRecord's selectedStrategy"
-    );
     for contest in &mut contests {
         contest.auto_keys.leave_for_calling_stations = true;
     }
@@ -1314,11 +1303,11 @@ fn ranking_keys_kept_without_minimum_snr_db_have_the_shipped_one_and_a_contest_n
     let (_, shack) = shack_settings(0);
     let (_, saved) = strategies();
     let (_, contests) = contests();
-    // Two StationRecords' selectedStrategy; every strategy; a contest has none to remove.
+    // Every strategy; a contest has none to remove, in contestKeys neither.
     assert_eq!(
         removed,
         [
-            (SHACK_SETTINGS, shack.station_records.len()),
+            (SHACK_SETTINGS, 0),
             (OPERATING_STRATEGIES, saved.len()),
             (CONTEST_FILE, 0)
         ],
@@ -1346,14 +1335,6 @@ fn ranking_keys_kept_without_minimum_snr_db_have_the_shipped_one_and_a_contest_n
         strategy.ranking_keys.minimum_snr_db = Some(shipped);
     }
     assert_eq!(v.operating_strategies, expected, "an operating strategy");
-    let mut records = shack.station_records.clone();
-    for record in &mut records {
-        record.selected_strategy.ranking_keys.minimum_snr_db = Some(shipped);
-    }
-    assert_eq!(
-        v.station_records, records,
-        "a StationRecord's selectedStrategy"
-    );
     assert_eq!(v.contests, contests, "the ContestFile: without a minimum");
     // contestKeys is no value of settingsPort: the part, written whole as it was taken, has none.
     assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
@@ -1387,11 +1368,11 @@ fn ranking_keys_kept_without_skip_worked_have_the_shipped_one_and_a_contest_none
     let (_, shack) = shack_settings(0);
     let (_, saved) = strategies();
     let (_, contests) = contests();
-    // Two StationRecords' selectedStrategy; every strategy; a contest has none to remove.
+    // Every strategy; a contest has none to remove, in contestKeys neither.
     assert_eq!(
         removed,
         [
-            (SHACK_SETTINGS, shack.station_records.len()),
+            (SHACK_SETTINGS, 0),
             (OPERATING_STRATEGIES, saved.len()),
             (CONTEST_FILE, 0)
         ],
@@ -1400,7 +1381,6 @@ fn ranking_keys_kept_without_skip_worked_have_the_shipped_one_and_a_contest_none
     assert!(
         saved
             .iter()
-            .chain(shack.station_records.iter().map(|r| &r.selected_strategy))
             .any(|s| s.ranking_keys.skip_worked != Some(shipped)),
         "inconclusive: every kept strategy had the shipped skipWorked already"
     );
@@ -1426,14 +1406,6 @@ fn ranking_keys_kept_without_skip_worked_have_the_shipped_one_and_a_contest_none
         strategy.ranking_keys.skip_worked = Some(shipped);
     }
     assert_eq!(v.operating_strategies, expected, "an operating strategy");
-    let mut records = shack.station_records.clone();
-    for record in &mut records {
-        record.selected_strategy.ranking_keys.skip_worked = Some(shipped);
-    }
-    assert_eq!(
-        v.station_records, records,
-        "a StationRecord's selectedStrategy"
-    );
     assert_eq!(v.contests, contests, "the ContestFile: without skipWorked");
     // contestKeys is no value of settingsPort: the part, written whole as it was taken, has none.
     assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
@@ -1464,12 +1436,11 @@ fn parts_kept_without_highlights_are_used_with_the_shipped_ones_of_their_kind() 
     let (_, shack) = shack_settings(0);
     let (_, saved) = strategies();
     let (_, mut contests) = contests();
-    // Two StationRecords and one contestKeys; every strategy; every contest.
-    let in_shack = shack.station_records.len() + shack.contest_keys.len();
+    // One contestKeys; every strategy; every contest.
     assert_eq!(
         removed,
         [
-            (SHACK_SETTINGS, in_shack),
+            (SHACK_SETTINGS, shack.contest_keys.len()),
             (OPERATING_STRATEGIES, saved.len()),
             (CONTEST_FILE, contests.len())
         ],
@@ -1486,14 +1457,6 @@ fn parts_kept_without_highlights_are_used_with_the_shipped_ones_of_their_kind() 
         strategy.highlights = shipped_strategy_highlights();
     }
     assert_eq!(v.operating_strategies, expected, "an operating strategy");
-    let mut records = shack.station_records.clone();
-    for record in &mut records {
-        record.selected_strategy.highlights = shipped_strategy_highlights();
-    }
-    assert_eq!(
-        v.station_records, records,
-        "a StationRecord's selectedStrategy"
-    );
     for contest in &mut contests {
         contest.highlights = shipped_contest_highlights();
     }

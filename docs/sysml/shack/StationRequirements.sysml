@@ -96,8 +96,8 @@ package WsjtRustStationRequirements {
              (SetOperatingStrategy via strategySelectionPort).
              The strategies are those the settings hold (operatingStrategies): the built-in ones
              and the operator's own ('CL-216-01').
-             At the shack's start the station takes up the one its StationRecord keeps
-             ('CL-045-01') where the settings hold it by its exact name, else Default
+             At the shack's start the station takes up the one of exactly the name its
+             StationRecord keeps ('CL-045-01') where the settings hold it, else Default
              (BuiltinOperatingStrategies::defaultName). A station whose slice is gone keeps its
              strategy ('CL-005-09').
              A SetOperatingStrategy is carried out when its name is exactly the name of a held
@@ -183,19 +183,20 @@ package WsjtRustStationRequirements {
         doc /* The station MUST keep its state in its StationRecord at each change of a value the
              record keeps, and start with what the record keeps, as 'CL-045-04' says for the
              shack and its stations.
-             The record keeps the station's band, its OperatingMode, its operating strategy, its
-             special activity and QSO exchange, its receive's rxOffset, its transmit's txOffset, its
-             Tx power and its propagation mode (record, StationRecord); the contest selected is the
-             settings' ('CL-063-10'). The settings keep the record under the station's letter
-             (stationRecords). At each change of one of these values, whoever asked for it, the
-             station sends its record as an UpdateEntry of the collection stationRecords with its
-             letter as key (via settingsPort); an update of a letter without a record creates it.
+             The record keeps the station's band, its OperatingMode, the name of its operating
+             strategy, its special activity and QSO exchange, its receive's rxOffset, its
+             transmit's txOffset, its Tx power and its propagation mode (record, StationRecord);
+             the contest selected is the settings' ('CL-063-10'). The settings keep the record
+             under the station's letter (stationRecords). At each change of one of these values,
+             whoever asked for it, the station sends its record as an UpdateEntry of the
+             collection stationRecords with its letter as key (via settingsPort); an update of a
+             letter without a record creates it.
              A value brought into its range at the start ('CL-006-10') is no change of it: the
              record is sent at the next change.
              At the shack's start the station takes up the record of its letter: its
-             OperatingMode; its operating strategy where the settings hold one of its exact name,
-             else Default ('CL-063-03'); its special activity and QSO exchange; the Rx offset as
-             its receive's rxOffset, as 'CL-006-10' says, and the Tx offset as its transmit's
+             OperatingMode; the operating strategy of exactly the name kept where the settings hold
+             one, else Default ('CL-063-03'); its special activity and QSO exchange; the Rx offset
+             as its receive's rxOffset, as 'CL-006-10' says, and the Tx offset as its transmit's
              txOffset; the Tx power and the propagation mode each while its retain is on
              (retainTxPower, retainPropagationMode), as WSJT-X's Log QSO window, else absent.
              Its slice twin takes up its band ('CL-008-11'). Without a record of its letter the
@@ -225,6 +226,15 @@ package WsjtRustStationRequirements {
             enum noChange; enum band; enum operatingMode; enum operatingStrategy;
             enum specialActivity; enum rxOffset; enum txOffset; enum logFields;
         }
+        enum def KeptStrategy {
+            enum operatorsOwn {
+                doc /* The record names a strategy of the operator's own that the settings hold. */
+            }
+            enum builtin { doc /* The record names a built-in other than Default. */ }
+            enum notHeld {
+                doc /* The record names none the settings hold: the station has Default. */
+            }
+        }
         in recordOf : RecordOf default RecordOf::ownLetter {
             ref :> station.settingsPort.stationRecords; ref :> station.letter;
             ref :> station.record; }
@@ -234,7 +244,8 @@ package WsjtRustStationRequirements {
             ref :> station.specialActivity; ref :> station.receive.rxOffset;
             ref :> station.transmit.txOffset;
             ref :> station.txPower; ref :> station.propagationMode; }
-        in keptStrategyHeld : Boolean default true { ref :> station.operatingStrategies; }
+        in keptStrategy : KeptStrategy default KeptStrategy::operatorsOwn {
+            ref :> station.operatingStrategies; }
         in retainOn : Boolean default false {
             ref :> station.settingsPort.retainTxPower;
             ref :> station.settingsPort.retainPropagationMode; }

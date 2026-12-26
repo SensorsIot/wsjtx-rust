@@ -960,7 +960,7 @@ package WsjtRustShack {
         bind record.stationLetter = letter;
         bind record.band = band;
         bind record.operatingMode = operatingMode;
-        bind record.selectedStrategy = selectedStrategy;
+        bind record.selectedStrategyName = selectedStrategy.name;
         bind record.specialActivity = specialActivity;
         bind record.qsoExchange = qsoExchange;
         bind record.rxOffset = receive.rxOffset;
