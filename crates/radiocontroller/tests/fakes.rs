@@ -9,7 +9,7 @@ use common::radio::{
     USB_DATA, X,
 };
 use common::sound::{same, scale, FakeOutput, Opens};
-use common::{waveform_of, Clock, Events, OUT};
+use common::{waveform_of, Clock, Events, Setup, World, OUT};
 use wsjt_rust_radiocontroller::{
     output_limits, AudioOutputSeam, AudioOutputState, ExchangeFailure, ExchangeTimes, FlexCommand,
     FlexCommandFailure, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, HamlibAnswer,
@@ -157,6 +157,31 @@ fn a_call_that_hangs_holds_the_next_exchange_up() {
     assert!(!radio.ready());
     radio.call_returns();
     assert!(radio.ready());
+}
+
+/// `port_fails` ends the link by one failed reading; `ends_of` and `logged` give only what came
+/// since their mark, and of one kind of exchange.
+#[test]
+fn a_port_that_fails_ends_the_link_and_the_log_takes_its_line() {
+    let mut w = World::linked(Setup::cat());
+    assert!(!w.link_missing());
+    let mark = w.mark();
+    w.port_fails();
+    assert!(w.link_missing());
+    let failed = |ends: Vec<(i64, Result<HamlibAnswer, ExchangeFailure>)>| {
+        let failures = ends.into_iter().filter_map(|(_, end)| end.err());
+        failures.collect::<Vec<_>>()
+    };
+    let port = ExchangeFailure::PortFailed;
+    assert_eq!(failed(w.ends_of(mark, X::ReadFrequency)), [port]);
+    assert_eq!(failed(w.ends_of(mark, X::ReadRadioMode)), []);
+    let lines = w.logged(mark);
+    let of_the_port = lines.iter().filter(|l| l.ended == port);
+    let asked: Vec<_> = of_the_port.map(|l| l.asked.clone()).collect();
+    assert_eq!(asked, [HamlibExchange::ReadFrequency]);
+    let mark = w.mark();
+    assert_eq!(w.logged(mark), []);
+    assert_eq!(w.ends_of(mark, X::ReadFrequency), []);
 }
 
 #[test]

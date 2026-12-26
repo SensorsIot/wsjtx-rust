@@ -30,9 +30,9 @@ use wsjt_rust_radiocontroller::{
     AudioBlock, BandLevel, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand,
     FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
     LevelMode, NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
-    RadioNotReady, ReceiveSeam, RegisteredRig, SetAudioDrive, SetTxPower, SettingsSeam, ShackSeam,
-    SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation, StationValues,
-    TransmitSeam, TransmitterTwinValues,
+    RadioLinkLine, RadioLinkLogSeam, RadioNotReady, ReceiveSeam, RegisteredRig, SetAudioDrive,
+    SetTxPower, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues,
+    SplitOperation, StationValues, TransmitSeam, TransmitterTwinValues,
 };
 use wsjt_rust_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
@@ -170,6 +170,8 @@ pub enum Event {
     Block(StationLetter, AudioBlock),
     Halt(HaltCause),
     Save(SaveShack),
+    /// A line given to the radio link log.
+    Logged(RadioLinkLine),
 }
 
 #[derive(Clone)]
@@ -272,6 +274,12 @@ impl SettingsSeam for TwinEnd {
     fn save_shack(&mut self, save_shack: SaveShack) {
         self.events.push(Event::Save(save_shack.clone()));
         self.saves.borrow_mut().push_back(save_shack);
+    }
+}
+
+impl RadioLinkLogSeam for TwinEnd {
+    fn line(&mut self, line: RadioLinkLine) {
+        self.events.push(Event::Logged(line));
     }
 }
 
@@ -528,6 +536,7 @@ impl World {
             audio_input: Box::new(input.clone()),
             audio_output: Box::new(output.clone()),
             flex_session: Box::new(flex.clone()),
+            radio_link_log: Box::new(end.clone()),
         };
         fill(&mut seams);
         let to_twin = Queue::default();
@@ -1099,6 +1108,37 @@ impl World {
 
     pub fn count(&self, mark: usize, of: X) -> usize {
         self.times_of(mark, of).len()
+    }
+
+    /// The end of each exchange of the kind since then, with its time.
+    pub fn ends_of(&self, mark: usize, of: X) -> Vec<(i64, Result<HamlibAnswer, ExchangeFailure>)> {
+        self.since(mark, |at, e| match e {
+            Event::ExchangeEnd(exchange, end) if kind(exchange) == of => Some((at, end.clone())),
+            _ => None,
+        })
+    }
+
+    /// The lines given to the radio link log.
+    pub fn logged(&self, mark: usize) -> Vec<RadioLinkLine> {
+        self.since(mark, |_, e| match e {
+            Event::Logged(line) => Some(line.clone()),
+            _ => None,
+        })
+    }
+
+    /// The link over CAT is missing.
+    pub fn link_missing(&self) -> bool {
+        self.not_ready().contains(&RadioNotReady::LinkMissing)
+    }
+
+    /// The link over CAT goes missing by a serial port that fails under a reading of a poll, for a
+    /// test that needs a missing link, whatever its cause.
+    #[track_caller]
+    pub fn port_fails(&mut self) {
+        let failure = ExchangeFailure::PortFailed;
+        self.radio
+            .once(X::ReadFrequency, radio::Does::Fails(failure));
+        self.until("the link missing", 10_000, World::link_missing);
     }
 
     pub fn halt_causes(&self, mark: usize) -> Vec<HaltCause> {

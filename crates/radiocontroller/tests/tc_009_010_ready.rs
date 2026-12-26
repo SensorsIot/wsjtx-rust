@@ -152,10 +152,10 @@ fn the_radio_is_ready_once_its_link_is_there_and_it_counts_as_released() {
 #[test]
 fn a_failed_attempt_leaves_the_link_missing_and_shows_the_wait() {
     let mut w = linked();
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
     let port_failed = Does::Fails(ExchangeFailure::PortFailed);
     w.radio.always(X::Open, port_failed);
     let mark = w.mark();
+    w.port_fails();
     w.until("a failed attempt", 20_000, |w| {
         w.count(mark, X::Open) >= 1 && w.rc.retry_after_ms().is_some()
     });
@@ -169,7 +169,8 @@ fn a_failed_attempt_leaves_the_link_missing_and_shows_the_wait() {
 #[test]
 fn a_missing_link_takes_the_approval_back_and_is_no_fault() {
     let mut w = linked();
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    let port_failed = Does::Fails(ExchangeFailure::PortFailed);
+    w.radio.once(X::ReadFrequency, port_failed);
     let mark = w.mark();
     w.until("the reading", 1000, |w| w.radio.in_work(X::ReadFrequency));
     w.request(A, ForMessage);
@@ -586,8 +587,7 @@ fn without_a_link_a_missing_input_is_not_named() {
     input_goes_missing(&mut w, Opens::Missing);
     let port_failed = Does::Fails(ExchangeFailure::PortFailed);
     w.radio.once(X::Open, port_failed);
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
-    until_fault(&mut w, RadioNotReady::LinkMissing);
+    w.port_fails();
     let mark = w.mark();
     while !dial_reported(&w, mark) {
         assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
@@ -641,7 +641,7 @@ fn a_flex_slice_without_its_stream_leaves_the_radio_ready() {
 #[test]
 fn a_fault_outlasts_a_link_made_anew_by_itself_and_a_release_confirmed_later() {
     let mut w = key_not_confirmed();
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    w.port_fails();
     until_closed(&mut w);
     until_linked(&mut w);
     assert_eq!(w.twin().transmitting, Some(false));

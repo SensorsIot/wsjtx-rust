@@ -295,10 +295,8 @@ fn a_frequency_chosen_stays_when_the_slice_is_gone_and_attached_again() {
 #[test]
 fn a_frequency_chosen_stays_when_the_link_comes_back() {
     let mut w = on_the_other_of_20_m(Setup::cat());
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
-    w.until("the link missing", 5000, |w| {
-        w.rc.link_closed() && w.rc.retry_after_ms().is_some()
-    });
+    w.port_fails();
+    w.until("the link closed", 100, |w| w.rc.link_closed());
     w.radio.set(|r| r.dial_hz = DIAL_20M_FT8);
     has(&w, Some("20m"), Some(DIAL_20M_FT8_OTHER));
     w.until("the frequency chosen at the radio again", 60_000, |w| {
@@ -573,10 +571,8 @@ fn no_offer_is_desired_once_an_edit_removes_the_frequency_chosen() {
 #[test]
 fn a_band_chosen_without_a_link_is_set_when_the_link_is_back() {
     let mut w = World::linked(Setup::cat());
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
-    w.until("the link missing", 5000, |w| {
-        w.rc.link_closed() && w.rc.retry_after_ms().is_some()
-    });
+    w.port_fails();
+    w.until("the link closed", 100, |w| w.rc.link_closed());
     w.choose_band(A, "40m");
     has(&w, Some("40m"), Some(DIAL_40M_FT8));
     assert_eq!(w.slice(A).band_refusal, None);
@@ -969,9 +965,10 @@ fn a_dial_frequency_at_the_end_of_a_range_is_inside() {
 fn the_ranges_of_the_radio_found_count_also_without_a_link() {
     let mut w = World::linked(Setup::cat());
     let port_failed = Does::Fails(ExchangeFailure::PortFailed);
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
     w.radio.always(X::Open, port_failed);
+    w.port_fails();
     w.run_ms(5000);
+    assert!(w.link_missing());
     w.choose_band(A, OUTSIDE);
     let refusal = w.slice(A).band_refusal;
     assert_eq!(refusal, Some(BandRefusal::OutsideRadio));

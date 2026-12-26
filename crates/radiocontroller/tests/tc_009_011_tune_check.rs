@@ -7,7 +7,8 @@ use common::sound::{Opens, FLOAT_STEREO};
 use common::{Event, Setup, World, A, B, DIAL_40M_FT8, IN, OUT, STEP_MS};
 use wsjt_rust_radiocontroller::output_limits::OPEN_MAX_MS;
 use wsjt_rust_radiocontroller::{
-    AudioCondition, AudioInputEvent, ExchangeFailure, HaltCause, RadioAbility, RadioNotReady,
+    cat_link, AudioCondition, AudioInputEvent, ExchangeFailure, HaltCause, RadioAbility,
+    RadioNotReady,
 };
 use wsjt_rust_transmit::TransmitterRefusal::{OtherStationTransmits, RadioNotReady as NotReady};
 use wsjt_rust_transmit::TransmitterUse::{self, ForLevelFinding, ForMessage, ForTune};
@@ -58,10 +59,8 @@ fn fails(w: &mut World) {
 
 #[track_caller]
 fn link_goes_missing(w: &mut World) {
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
-    w.until("the link closed", 5000, |w| {
-        w.rc.link_closed() && w.rc.retry_after_ms().is_some()
-    });
+    w.port_fails();
+    w.until("the link closed", 100, |w| w.rc.link_closed());
 }
 
 /// A linked radio that refused a key; the station made its own halt since.
@@ -188,6 +187,113 @@ fn a_check_while_connecting_takes_the_attempt_in_work() {
     let mark = w.mark();
     passes(&mut w);
     assert_eq!(w.count(mark, X::Open), 0);
+}
+
+/// A link made anew, with the slice still live, on which a reading of the first poll gets no
+/// answer, `times` in a row. Gives the mark of the new link; the reading in work is the first of
+/// these.
+#[track_caller]
+fn first_poll_unanswered(times: usize) -> (World, usize) {
+    let mut w = linked();
+    link_goes_missing(&mut w);
+    let link = w.mark();
+    // The attempt reads the dial once, and then the first poll does.
+    w.radio.once(X::ReadFrequency, Does::AnswersAfter(5));
+    w.radio.times(X::ReadFrequency, Does::NoAnswer, times);
+    w.until("the reading of the first poll", 10_000, |w| {
+        w.count(link, X::ReadFrequency) == 2
+    });
+    assert_eq!(w.not_ready(), []);
+    assert!(w.slice(A).slice_live, "live since the link before");
+    (w, link)
+}
+
+// Factor: atCheck=firstPollUnanswered
+// Proves: TC-009-011-P
+#[test]
+fn a_check_waits_for_the_end_of_a_first_poll_whose_reading_got_no_answer() {
+    let (mut w, link) = first_poll_unanswered(1);
+    let mark = w.mark();
+    w.request(A, ForTune);
+    assert!(check_ended(&mut w, mark), "approved");
+    assert_eq!(w.not_ready(), []);
+    let reads = w.ends_of(link, X::ReadFrequency);
+    assert!(reads[1].1.is_err() && reads[2].1.is_ok(), "{reads:?}");
+    let released = w.times_of(link, X::Release);
+    assert_eq!(released.len(), 1);
+    assert!(reads[2].0 <= released[0], "after the answer");
+    for read in [X::ReadRadioMode, X::ReadSplit, X::ReadVox] {
+        let ended = w.ends_of(link, read);
+        assert!(ended[0].0 <= released[0], "{read:?}: the first poll ended");
+    }
+    assert_eq!(w.count(link, X::Open), 1);
+    w.until_keyed();
+}
+
+// Factor: atCheck=firstPollUnanswered finding=faultFound; from the requirement
+// Proves: TC-009-011-N
+#[test]
+fn a_link_that_goes_missing_in_the_first_poll_fails_the_check_that_waits() {
+    let last = cat_link::FAILED_READINGS as usize;
+    let (mut w, _) = first_poll_unanswered(last);
+    let mark = w.mark();
+    w.request(A, ForTune);
+    assert!(!check_ended(&mut w, mark), "refused");
+    assert_eq!(w.refusals(mark, A), [NotReady]);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+    assert_eq!(w.ends_of(mark, X::ReadFrequency).len(), last);
+    w.run_ms(10_000);
+    assert_eq!(w.kinds_of(mark, &[X::Key, X::Release]), []);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+/// The third step makes each reading once: a refused one leaves the link, and one without an answer
+/// or not understood ends it at once, with no row of failed readings.
+// Factor: finding=faultFound; from the requirement
+// Proves: TC-009-011-N
+#[test]
+fn a_failed_reading_of_the_third_step_is_not_made_again() {
+    let not_understood = Does::Fails(ExchangeFailure::Protocol);
+    let ends = [
+        (REFUSED, false),
+        (Does::NoAnswer, true),
+        (not_understood, true),
+    ];
+    for (does, ends_the_link) in ends {
+        let mut w = linked();
+        let mark = w.mark();
+        w.request(A, ForTune);
+        w.until("the second step", 1000, |w| w.count(mark, X::Release) == 1);
+        w.radio.once(X::ReadVox, does.clone());
+        assert!(!check_ended(&mut w, mark), "{does:?}: refused");
+        assert_eq!(w.refusals(mark, A), [NotReady], "{does:?}");
+        w.run_ms(100);
+        assert_eq!(w.link_missing(), ends_the_link, "{does:?}");
+        assert_eq!(w.count(mark, X::ReadVox), 1, "{does:?}");
+        if ends_the_link {
+            assert_eq!(w.halt_causes(mark), [], "{does:?}");
+        }
+        w.run_ms(2000);
+        assert_eq!(w.count(mark, X::Key), 0, "{does:?}");
+    }
+}
+
+/// The setting back of the fourth step is one as any other: a reading of it without an answer is
+/// made again.
+// Factor: atCheck=afterValueNotSetBack; from the requirement
+// Proves: TC-009-011-E
+#[test]
+fn an_unanswered_reading_of_the_fourth_step_is_made_again_and_the_check_passes() {
+    let mut w = linked();
+    let mark = w.mark();
+    w.radio.set(|r| r.vox = true);
+    w.request(A, ForTune);
+    w.until("the setting back", 5000, |w| w.count(mark, X::SetVox) == 1);
+    w.radio.once(X::ReadVox, Does::NoAnswer);
+    assert!(check_ended(&mut w, mark), "approved");
+    assert_eq!(w.count(mark, X::SetVox), 1);
+    assert_eq!(w.count(mark, X::Close), 0);
+    assert_eq!(w.logged(mark).len(), 1, "the reading failed");
 }
 
 // Factor: atCheck=whileCannotKey

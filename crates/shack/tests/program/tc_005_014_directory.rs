@@ -10,7 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use wsjt_rust_radiocontroller::{radio_link_log, RadioNotReady};
 use wsjt_rust_settings::SettingChange;
+use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_shack::{data_directory, link_traffic_log, program_directory, socket_protocol};
 
 use super::tls;
@@ -82,9 +84,16 @@ fn the_shack_in_another_working_directory() {
     page_opened(&program);
     let log = data.join("Logs").join(link_traffic_log::FILE_NAME);
     program.run_until("the byte log in the dataDirectory's Logs", |_| log.exists());
+    // The radio link log, by readings the radio does not answer.
+    program.name_radio();
+    program.wait_stations_active();
+    program.cat.set(|c| c.silent = true);
+    let log = data.join("Logs").join(radio_link_log::FILE_NAME);
+    program.run_until("the radio link log beside it", |_| log.exists());
     program.close();
 }
 
+// Factor: base
 // Proves: TC-005-014-P
 #[test]
 fn the_files_of_a_run_stand_in_the_data_directory() {
@@ -113,6 +122,10 @@ fn the_files_of_a_run_stand_in_the_data_directory() {
     assert_eq!(names(&working), none, "the working directory stays empty");
     assert_eq!(names(&program), none, "the program's directory too");
     assert!(kept_settings(&data).is_some());
+    let logs = [link_traffic_log::FILE_NAME, radio_link_log::FILE_NAME];
+    assert_eq!(names(&data.join("Logs")), logs);
+    let beside = |name: &&str| data.join(name).exists();
+    assert!(!logs.iter().any(beside), "no log beside the folder Logs");
 }
 
 /// The folder Windows names, asked another way: Windows gives each process the folder of the local
@@ -129,7 +142,9 @@ fn the_data_directory_is_the_folder_windows_names() {
     assert_eq!(data_directory(), named_by_the_environment());
 }
 
-/// Without its folder Logs only the lines of the link byte log are lost.
+/// Without its folder Logs only the lines of the link byte log and of the radio link log are lost:
+/// the settings are kept, and the radio's link goes missing and comes back.
+// Factor: base; from the requirement
 // Proves: TC-005-014-E
 #[test]
 fn a_shack_whose_folder_logs_cannot_be_created_starts() {
@@ -142,6 +157,15 @@ fn a_shack_whose_folder_logs_cannot_be_created_starts() {
     page_opened(&program);
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");
+    program.name_radio();
+    program.wait_stations_active();
+    program.cat.set(|c| c.silent = true);
+    program.run_until("the link missing", |p| {
+        p.radio_not_ready() == [RadioNotReady::LinkMissing]
+    });
+    program.cat.set(|c| c.silent = false);
+    program.run_until("the link back", |p| p.radio_not_ready().is_empty());
+    assert!(program.slice_live(A));
     assert_eq!(
         fs::read_to_string(&logs).expect("the file"),
         "a file, no folder"

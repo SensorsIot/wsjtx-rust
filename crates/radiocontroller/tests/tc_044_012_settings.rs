@@ -6,11 +6,11 @@ mod common;
 use common::radio::{
     set_radio_mode, set_second_vfo_radio_mode, width_of, Does, LSB, OWN_WIDTH_HZ, USB_DATA, X,
 };
-use common::{power, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
+use common::{power, Event, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, STEP_MS};
 use wsjt_rust_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
 use wsjt_rust_radiocontroller::{
-    keying_limits, ExchangeFailure, HaltCause, HamlibAnswer, HamlibExchange, RadioNotReady,
-    SetTxPower, SplitOperation,
+    cat_link, keying_limits, ExchangeFailure, HaltCause, HamlibAnswer, HamlibExchange,
+    RadioNotReady, SetTxPower, SplitOperation,
 };
 use wsjt_rust_transmit::TransmitterUse;
 
@@ -215,22 +215,168 @@ fn a_readback_that_stays_wrong_ends_the_setting_after_its_time_and_not_before() 
     not_set_back(&w, mark);
 }
 
+/// The link has gone missing without a fault.
+#[track_caller]
+fn missing_without_a_fault(w: &World, mark: usize) {
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+    assert!(!w.slice(A).value_not_set_back);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
 // Factor: changedValue=outputPower
 // Proves: TC-044-012-N
 #[test]
-fn a_readback_refused_or_not_answered_ends_the_link_and_is_no_fault() {
-    for end in [REJECTED, Does::NoAnswer] {
+fn a_refused_readback_ends_the_link_at_once_and_is_no_fault() {
+    let mut w = World::linked(Setup::cat());
+    w.radio.once(X::ReadOutputPower, Does::AnswersAfter(5));
+    w.radio.once(X::ReadOutputPower, REJECTED);
+    let mark = w.mark();
+    set_power(&mut w, 50);
+    w.until("the link missing", 1000, |w| w.link_missing());
+    let course = w.kinds_of(mark, &POWER);
+    let read = X::ReadOutputPower;
+    assert_eq!(course, [read, X::SetOutputPower, read]);
+    missing_without_a_fault(&w, mark);
+}
+
+/// The setting of the 40 m dial, up to its set command; the readings after it are still to come.
+#[track_caller]
+fn until_dial_set(w: &mut World) -> usize {
+    let mark = w.mark();
+    w.choose_band(A, "40m");
+    w.until("the set", 2000, |w| w.count(mark, X::SetFrequency) == 1);
+    w.mark()
+}
+
+/// The new reading comes after keyingLimits::switchSettleMs, also when switchMaxMs has passed.
+// Factor: readback=unansweredOnce
+// Proves: TC-044-012-P
+#[test]
+fn a_readback_without_an_answer_is_made_again_and_confirms_the_value_set_once() {
+    let mut w = World::linked(Setup::cat());
+    let mark = w.mark();
+    let set = until_dial_set(&mut w);
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    until_dial(&mut w, DIAL_40M_FT8);
+    let (failed, end) = w.ends_of(set, X::ReadFrequency)[0].clone();
+    assert!(end.is_err());
+    let set_at = w.times_of(mark, X::SetFrequency)[0];
+    assert!(failed - set_at >= keying_limits::SWITCH_MAX_MS);
+    let again = w.times_of(set, X::ReadFrequency)[1] - failed;
+    let settle = keying_limits::SWITCH_SETTLE_MS;
+    assert!((settle..=settle + 3 * STEP_MS).contains(&again), "{again}");
+    w.run_ms(2000);
+    assert_eq!(w.count(mark, X::SetFrequency), 1);
+    assert_eq!(w.kinds_of(mark, &[X::Close, X::Open]), []);
+    assert!(!w.slice(A).value_not_set_back);
+    assert_eq!(w.not_ready(), []);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: readback=unansweredThreeTimes
+// Proves: TC-044-012-P
+#[test]
+fn a_readback_without_an_answer_three_times_in_a_row_ends_the_link_and_is_no_fault() {
+    let mut w = World::linked(Setup::cat());
+    let mark = w.mark();
+    let set = until_dial_set(&mut w);
+    w.radio.always(X::ReadFrequency, Does::NoAnswer);
+    let last = cat_link::FAILED_READINGS as usize;
+    w.until("the last failed readback", 10_000, |w| {
+        let failed = w.ends_of(set, X::ReadFrequency).len();
+        assert_eq!(w.link_missing(), failed == last, "{failed}");
+        failed == last
+    });
+    assert_eq!(w.count(mark, X::SetFrequency), 1);
+    missing_without_a_fault(&w, mark);
+}
+
+/// The reading before the set (step 1), and each of the two at the setting's end; one that is not
+/// understood is made again like one without an answer.
+// Factor: readback=unansweredOnce; from the requirement
+// Proves: TC-044-012-E
+#[test]
+fn a_failed_reading_before_the_set_or_at_the_end_of_the_setting_is_made_again() {
+    let not_understood = Does::Fails(ExchangeFailure::Protocol);
+    for does in [Does::NoAnswer, not_understood] {
+        // Step 1.
         let mut w = World::linked(Setup::cat());
-        w.radio.once(X::ReadOutputPower, Does::AnswersAfter(5));
-        w.radio.once(X::ReadOutputPower, end.clone());
+        w.radio.once(X::ReadOutputPower, does.clone());
         let mark = w.mark();
         set_power(&mut w, 50);
-        w.until("the link missing", 3000, |w| {
-            w.rc.retry_after_ms().is_some()
-        });
-        assert_eq!(w.count(mark, X::SetOutputPower), 1, "{end:?}");
-        assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing], "{end:?}");
-        assert_eq!(w.halt_causes(mark), [], "{end:?}");
+        until_power(&mut w, 50);
+        let read = X::ReadOutputPower;
+        let course = w.kinds_of(mark, &POWER);
+        assert_eq!(course, [read, read, X::SetOutputPower, read], "{does:?}");
+        assert_eq!(w.halt_causes(mark), [], "{does:?}");
+        // The end: after the readback both values are read once more.
+        for at_end in [X::ReadRadioMode, X::ReadFrequency] {
+            let mut w = World::linked(Setup::cat());
+            let mark = w.mark();
+            let set = until_dial_set(&mut w);
+            w.until("the readback", 1000, |w| {
+                w.ends_of(set, X::ReadFrequency).len() == 1
+            });
+            w.radio.once(at_end, does.clone());
+            w.run_ms(4000);
+            let ends = w.ends_of(set, at_end);
+            let failed = ends.iter().filter(|(_, end)| end.is_err()).count();
+            assert_eq!(failed, 1, "{does:?} {at_end:?}");
+            let dial = w.slice(A).actual_dial_frequency_hz;
+            assert_eq!(dial, Some(DIAL_40M_FT8), "{does:?} {at_end:?}");
+            assert_eq!(w.count(mark, X::SetFrequency), 1, "{does:?} {at_end:?}");
+            assert_eq!(w.count(mark, X::Close), 0, "{does:?} {at_end:?}");
+            assert!(!w.slice(A).value_not_set_back, "{does:?} {at_end:?}");
+            assert_eq!(w.halt_causes(mark), [], "{does:?} {at_end:?}");
+        }
+    }
+}
+
+/// A reading of the poll fails, and then those of the setting that began meanwhile.
+// Factor: readback=unansweredThreeTimes; from the requirement
+// Proves: TC-044-012-E
+#[test]
+fn failed_readings_of_a_poll_and_of_a_setting_count_in_one_row() {
+    let last = cat_link::FAILED_READINGS as usize;
+    let mut w = World::linked(Setup::cat());
+    let mark = w.mark();
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    w.until("the reading of the poll", 1000, |w| {
+        w.radio.in_work(X::ReadFrequency)
+    });
+    // The setting begins with its reading, before the poll's reading is made again.
+    w.radio.always(X::ReadOutputPower, Does::NoAnswer);
+    set_power(&mut w, 50);
+    w.until("the link missing", 10_000, |w| w.link_missing());
+    let polled = w.count(mark, X::ReadFrequency);
+    let read = w.count(mark, X::ReadOutputPower);
+    assert!(polled >= 1 && read >= 1, "both failed: {polled}, {read}");
+    let answered = w.since(mark, |_, e| match e {
+        Event::ExchangeEnd(_, end) => Some(end.is_ok()),
+        _ => None,
+    });
+    let row = &answered[answered.len() - last..];
+    assert!(row.iter().all(|ok| !ok), "{answered:?}");
+    assert_eq!(w.logged(mark).len(), last);
+    assert_eq!(w.count(mark, X::SetOutputPower), 0);
+    missing_without_a_fault(&w, mark);
+}
+
+/// A set command is made once: the first without an answer or not understood ends the link.
+// Factor: base; from the requirement
+// Proves: TC-044-012-N
+#[test]
+fn a_set_command_that_gets_no_answer_ends_the_link_at_its_first_failure() {
+    let not_understood = Does::Fails(ExchangeFailure::Protocol);
+    for does in [Does::NoAnswer, not_understood] {
+        let mut w = World::linked(Setup::cat());
+        w.radio.once(X::SetFrequency, does.clone());
+        let mark = w.mark();
+        w.choose_band(A, "40m");
+        w.until("the link missing", 3000, |w| w.link_missing());
+        assert_eq!(w.count(mark, X::SetFrequency), 1, "{does:?}");
+        assert_eq!(w.logged(mark).len(), 1, "{does:?}");
+        missing_without_a_fault(&w, mark);
     }
 }
 

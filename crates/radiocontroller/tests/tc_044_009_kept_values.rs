@@ -138,10 +138,7 @@ fn a_new_link_sets_every_value_back_in_their_order() {
     let mut w = World::linked(Setup::cat().with(|s| {
         s.kept_tx_powers = vec![power("20m", 50)];
     }));
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
-    w.until("the link missing", 3000, |w| {
-        w.rc.retry_after_ms().is_some()
-    });
+    w.port_fails();
     w.radio.set(|r| {
         r.radio_mode = LSB;
         r.dial_hz = 14_200_000.0;

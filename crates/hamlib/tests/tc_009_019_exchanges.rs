@@ -32,8 +32,8 @@ use common::{civ, comes, ends, ends_beside_a_silent_radio, linked, steps, Log};
 /// Why a test of a fault of the simulator skips on the real radio.
 const NEEDS_A_FAULT: &str = "needs a fault of the IC-7300 simulator";
 use wsjt_rust_radiocontroller::{
-    keying_limits, link_times, HaltCause, HamlibAnswer, HamlibExchange, Meter, RadioAbility,
-    RadioNotReady,
+    cat_link, keying_limits, link_times, HaltCause, HamlibAnswer, HamlibExchange, Meter,
+    RadioAbility, RadioNotReady,
 };
 use wsjt_rust_settings::OperatingMode::Ft8;
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
@@ -369,9 +369,18 @@ impl Drop for AnswersAgain {
 /// What a time the test measures in the PC's own time may be late by: the steps of the test.
 const SLACK: Duration = Duration::from_millis(100);
 
+/// The exchanges since `mark` that failed, up to the close.
+fn failed_before_the_close(log: &Log, mark: usize) -> Vec<common::Exchanged> {
+    let mut failed = log.failed(mark);
+    failed.retain(|e| kind(&e.exchange) != X::Close);
+    failed
+}
+
 /// The radio stops answering under a link, with this time of the model for one answer. One call
 /// of Hamlib can send several commands, each waiting the model's time, so it can last after the
-/// exchange has ended with timeout; the close goes out when it has returned ('CL-008-06').
+/// exchange has ended with timeout; the next exchange, and the close, goes out when it has returned
+/// ('CL-008-06'). The link goes missing at the last failed reading of the row, or before it when a
+/// call has not returned connectMaxMs after its exchange has ended.
 #[track_caller]
 fn stops_answering(model_ms: Option<i64>) {
     civ::the_simulator_answers_before_the_start();
@@ -389,18 +398,21 @@ fn stops_answering(model_ms: Option<i64>) {
         panic!("{why}; since the request {}", last_exchanges(&log, mark));
     }
     let connect_max = Duration::from_millis(link_times::CONNECT_MAX_MS as u64);
-    let first_failed = || {
-        log.failed(mark)
-            .first()
-            .cloned()
-            .expect("an exchange that failed")
-    };
-    let first = first_failed();
-    assert!(first.timed_out(), "{first:?}");
-    assert!(first.took() <= connect_max + SLACK, "{first:?}");
     until_closed_after(&mut w, &log, mark);
-    let first = first_failed();
-    let returned = first.returned.expect("its call returned before the close");
+    let failed = failed_before_the_close(&log, mark);
+    for exchange in &failed {
+        assert!(exchange.timed_out(), "{exchange:?}");
+        assert!(exchange.took() <= connect_max + SLACK, "{exchange:?}");
+    }
+    let last = failed.last().expect("an exchange that failed");
+    let last_ended = last.end.as_ref().expect("its end").0;
+    let returned = last.returned.expect("its call returned before the close");
+    let row = usize::try_from(cat_link::FAILED_READINGS).expect("a number of readings");
+    let held = returned - last_ended >= connect_max - SLACK;
+    assert!(
+        failed.len() == row || failed.len() < row && held,
+        "{row} failed readings, or a call that did not return: {failed:#?}"
+    );
     let after = log.since(mark);
     let close = after
         .iter()
@@ -411,6 +423,11 @@ fn stops_answering(model_ms: Option<i64>) {
     assert!(close.begun - returned <= SLACK, "at once: {close:?}");
     let closed = close.end.as_ref().expect("its end").0;
     assert!(closed - returned <= connect_max, "{close:?}");
+    if !held {
+        // Asked for when the last reading had failed: its latest end counts from then.
+        let lasted = closed - last_ended;
+        assert!(lasted <= connect_max + SLACK, "{lasted:?}: {close:?}");
+    }
     assert_eq!(w.halt_causes(events), [], "no fault");
     assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
     silent.ask();
@@ -460,7 +477,7 @@ fn until_closed_after(w: &mut World, log: &Log, mark: usize) {
 // Proves: TC-009-019-P
 #[test]
 #[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
-fn a_radio_that_stops_answering_ends_the_exchange_and_the_link_is_closed() {
+fn a_radio_that_stops_answering_ends_each_exchange_and_then_the_link_is_closed() {
     if skips_on_the_real_radio(NEEDS_A_FAULT) {
         return;
     }

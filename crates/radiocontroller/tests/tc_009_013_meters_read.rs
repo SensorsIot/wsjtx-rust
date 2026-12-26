@@ -5,8 +5,9 @@ mod common;
 use common::radio::{Does, X};
 use common::{Setup, World, A};
 use wsjt_rust_radiocontroller::{
-    audio_drive, ExchangeFailure, HamlibExchange, Meter, MeterReadings,
+    audio_drive, cat_link, ExchangeFailure, HamlibExchange, Meter, MeterReadings,
 };
+use wsjt_rust_transmit::TransmitterUse;
 
 /// The meters asked for since then.
 fn asked(w: &World, mark: usize) -> Vec<Meter> {
@@ -103,6 +104,26 @@ fn a_reading_that_fails_leaves_the_link_and_the_transmission() {
         assert_eq!(w.not_ready(), [], "{does:?}");
         assert!(w.radio.transmitting(), "{does:?}");
     }
+}
+
+/// The readings of the meters stand in no row: more of them than end a link fail during a Tune.
+// Factor: base; from the requirement
+// Proves: TC-009-013-N
+#[test]
+fn readings_that_fail_one_after_the_other_leave_the_link_and_the_tone() {
+    let mut w = World::linked(Setup::cat().direct());
+    w.tone_for(A, TransmitterUse::ForTune);
+    w.radio.always(X::ReadMeter, Does::NoAnswer);
+    let mark = w.mark();
+    let more = cat_link::FAILED_READINGS as usize + 1;
+    w.until("the failed readings", 20_000, |w| {
+        w.ends_of(mark, X::ReadMeter).len() == more
+    });
+    w.run_ms(1000);
+    assert!(w.ends_of(mark, X::ReadMeter).iter().all(|e| e.1.is_err()));
+    assert_eq!(w.count(mark, X::Close), 0);
+    assert_eq!(w.not_ready(), []);
+    assert!(w.radio.transmitting());
 }
 
 // Proves: TC-009-013-N

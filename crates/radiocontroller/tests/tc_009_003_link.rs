@@ -294,10 +294,10 @@ fn at_the_shacks_end_the_slices_are_closed_and_then_the_link() {
 fn a_close_that_does_not_end_takes_the_slice_away_until_a_new_link() {
     let mut w = World::linked(Setup::cat());
     assert!(w.audio_ready(A));
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
     w.radio.once(X::Close, Does::CallHangs);
     let mark = w.mark();
-    w.until("the close", 3000, |w| w.count(mark, X::Close) == 1);
+    w.port_fails();
+    w.until("the close", 100, |w| w.count(mark, X::Close) == 1);
     w.run_ms(link_times::CONNECT_MAX_MS - SOON_MS);
     assert!(w.slice(A).slice_live, "the close is in its time");
     w.run_ms(2 * SOON_MS);
@@ -323,11 +323,11 @@ fn a_close_that_does_not_end_takes_the_slice_away_until_a_new_link() {
 #[test]
 fn a_close_that_ends_with_an_error_has_closed_the_link() {
     let mut w = World::linked(Setup::cat());
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
     let failure = Does::Fails(ExchangeFailure::Protocol);
     w.radio.once(X::Close, failure);
     let mark = w.mark();
-    w.until("the link closed", 3000, |w| w.rc.link_closed());
+    w.port_fails();
+    w.until("the link closed", 100, |w| w.rc.link_closed());
     assert_eq!(w.rc.retry_after_ms(), Some(FIRST_WAIT_MS));
     w.until_ready();
     let around = w.kinds_of(mark, &[X::Close, X::Open]);
@@ -423,6 +423,55 @@ fn a_radio_through_cat_is_linked_with_its_one_slice() {
     assert_eq!(w.radio.open_at(), Some((COM4.into(), 115_200)));
     assert_eq!(w.flex_commands(mark), []);
     assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (0, 0));
+}
+
+/// The reading of the dial fails in the first poll at the program's start.
+// Factor: radioKind=cat; from the requirement
+// Proves: TC-009-003-E
+#[test]
+fn a_slice_is_not_live_before_a_first_poll_with_a_failed_dial_reading_has_ended() {
+    let mut w = World::new(Setup::cat());
+    // The search and the attempt read the dial once each, and then the first poll does.
+    w.radio.times(X::ReadFrequency, Does::AnswersAfter(5), 2);
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    let mark = w.mark();
+    w.in_service();
+    w.until("the failed reading", 10_000, |w| {
+        w.ends_of(mark, X::ReadFrequency).len() == 3
+    });
+    let failed = w.mark();
+    assert!(w.not_ready().is_empty(), "the link is there");
+    let first_poll = [X::ReadFrequency, X::ReadRadioMode, X::ReadSplit, X::ReadVox];
+    w.until("the readings of the first poll", 5000, |w| {
+        let ended = first_poll.iter().all(|x| !w.ends_of(failed, *x).is_empty());
+        assert!(ended || !w.slice(A).slice_live, "live before its end");
+        ended
+    });
+    assert_eq!(w.kinds(failed)[0], X::ReadFrequency, "the failed one first");
+    w.until("the slice live", 200, |w| w.slice(A).slice_live);
+    assert_eq!(w.count(mark, X::Open), 2, "a search, one attempt");
+}
+
+/// The first reading of whether the radio transmits, with nothing owed from an earlier link.
+// Factor: radioKind=cat; from the requirement
+// Proves: TC-009-003-E
+#[test]
+fn a_first_reading_that_fails_leaves_the_new_link_and_is_made_again_without_a_release() {
+    let mut w = World::new(Setup::cat());
+    w.radio.once(X::ReadTransmitting, Does::NoAnswer);
+    let mark = w.mark();
+    w.in_service();
+    w.until("the failed reading", 10_000, |w| {
+        w.ends_of(mark, X::ReadTransmitting).len() == 1
+    });
+    let failed = w.mark();
+    until_live(&mut w);
+    assert_eq!(w.kinds(failed)[0], X::ReadTransmitting, "made again first");
+    assert_eq!(w.not_ready(), []);
+    w.run_ms(5000);
+    assert_eq!(w.count(mark, X::Release), 0);
+    assert_eq!(w.count(mark, X::Open), 2, "a search, one attempt");
+    assert_eq!(w.halt_causes(mark), []);
 }
 
 // Factor: sliceEvent=countRaised
@@ -1371,10 +1420,7 @@ fn a_link_that_goes_missing_is_made_again_at_the_kept_place_without_a_search() {
     w.link();
     assert_eq!(w.settings.cat_place, Some(kept_at("COM5", 115_200)));
     let mark = w.mark();
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
-    w.until("the link missing", 3000, |w| {
-        w.rc.retry_after_ms().is_some()
-    });
+    w.port_fails();
     w.until_ready();
     assert_eq!(opens(&w, mark), [("COM5".to_owned(), 115_200)]);
     assert_eq!(ports_read(&w, mark), 1, "the attempt reads the ports");
