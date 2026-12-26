@@ -26,12 +26,9 @@ const RTTY_HIGHEST_SERIAL: i64 = 7999;
 const STAND_IN_CALLSIGN: &str = "K1A";
 const STAND_IN_GRID_LOCATOR: &str = "AA00";
 
-/// QSO::Tx4Form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tx4Form {
-    /// rrr.
     Rrr,
-    /// rr73.
     Rr73,
 }
 

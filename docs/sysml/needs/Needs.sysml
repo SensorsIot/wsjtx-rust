@@ -61,8 +61,9 @@ package WsjtRustNeeds {
         enum def StationEvent {
             enum none; enum sliceGone; enum attachedAgain; enum shackClosed;
             enum radioSettingsChanged {
-                doc /* The radio settings change while nothing runs: every slice is gone, the radio
-                       is found and connected, and the stations are active again. */
+                doc /* The radio settings change while nothing runs and the radio link is there:
+                       every slice is gone, the radio is found and connected, and the stations are
+                       active again. */
             }
         }
         in slices : RadioSlices default RadioSlices::twoSlices {
@@ -316,6 +317,7 @@ package WsjtRustNeeds {
     verification <'TC-000-001'> 'A QSO carried on and logged' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def StartedBy { enum byManualSelector; enum byAuto; }
         enum def QSOEnd { enum completed; enum halted; }
         enum def WantedEntryKind {
@@ -413,10 +415,10 @@ package WsjtRustNeeds {
              a change of the radio settings ('CL-005-02') the radio controller connects anew by
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
              choice of a band, change of the OperatingMode or change of the radio settings
-             ('CL-008-11'). A change of the settings directory takes effect at the next start of
-             the program. A change of the shack's callsign starts the shack again, and it works from
-             the new start on with the callsign the settings then hold ('FR-039'). At a start
-             without settings the operator says first whether new ones are written or which
+             ('CL-008-11', 'CL-005-15'). A change of the settings directory takes effect at the
+             next start of the program. A change of the shack's callsign starts the shack again, and
+             it works from the new start on with the callsign the settings then hold ('FR-039'). At
+             a start without settings the operator says first whether new ones are written or which
              directory holds his, and until then no setting is kept, the settingsDirectory excepted
              ('CL-005-24', 'CL-010-40').
              The shack and each station keep their state at every change and take it up at the
@@ -467,6 +469,11 @@ package WsjtRustNeeds {
                        every station. */
             }
             enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
+            enum highlightsEdited {
+                doc /* The highlights of an operating strategy edited in the ShackUI: at the
+                       station that has it selected the rows of the latest period get the new
+                       highlight in Band Activity and Rx Frequency. */
+            }
             enum createdAtStart {
                 doc /* The program starts with an empty directory: the page shows the question, and
                        nothing has reached the radio. After the CreateSettings the file is there,
@@ -484,7 +491,8 @@ package WsjtRustNeeds {
             ref :> shack.settings.settingsPort.createEntry; ref :> shack.settings.wantedList;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.radio;
+            ref :> shack.settings.radio; ref :> shack.settings.settingsPort.updateEntry;
+            ref :> shack.stations.ranking.rankingPort.rankedMessage;
             ref :> shack.settings.settingsPort.createSettings;
             ref :> shack.settings.settingsQuestion; ref :> shack.shackInService; }
         in refused : Boolean default false {
@@ -595,12 +603,13 @@ package WsjtRustNeeds {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
              that LoTW can confirm it.
-             At the shack's end the shack log uploads every record not yet sent and marks the
-             records of an upload sent only when TQSL took the whole upload; a record an upload
-             leaves not yet sent goes with the next end of the shack, and the ShackUI shows why the
-             upload failed ('CL-010-33'). The log of each callsign goes by itself, signed for that
-             callsign; while the operator has named no station location for it, its QSOs wait, and
-             the ShackUI shows them. */
+             At the shack's end the shack log uploads every record not yet sent, in parts, and
+             marks the records of a part sent only when LoTW took that part; a record left not yet
+             sent goes with the next end of the shack, and the ShackUI shows why an upload failed. A
+             QSO TQSL cannot sign stays not yet sent, holds no other back and is shown to the
+             operator, from the next start of the shack on, until it is sent ('CL-010-33'). The log
+             of each callsign goes by itself, signed for that callsign; while the operator has named
+             no station location for it, its QSOs wait, and the ShackUI shows them. */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
@@ -610,15 +619,29 @@ package WsjtRustNeeds {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def UploadEnd {
-            enum taken; enum failed;
-            enum skipped {
-                doc /* TQSL ends with exit code 9, and at the next end of the shack, with a new
-                       record added, with 0. */
-            }
-            enum noStationLocation;
+            enum taken; enum failed; enum noStationLocation;
             enum twoLogs {
                 doc /* QSOs logged under two callsigns, each with its station location: TQSL takes
                        two uploads, each of the QSOs of one callsign and signed for it. */
+            }
+        }
+        enum def QSOsToSend {
+            enum newToTQSL { doc /* TQSL signs each and has signed none before. */ }
+            enum signedBefore {
+                doc /* TQSL has signed the QSO before and LoTW never received it: it is sent and
+                       marked sent. */
+            }
+            enum notSigned {
+                doc /* TQSL cannot sign one of the QSOs: the others are sent, and the next start of
+                       the shack gives it as not signed; once TQSL signs it, it is sent and given
+                       no more. */
+            }
+            enum largeLog {
+                doc /* More QSOs than one end of the shack can send, and a new one logged before the
+                       next end: the first end stops at the time limit and leaves a
+                       lotwUploadFailure (timeLimit); the new one goes first at the next; after
+                       further ends all are sent, and the end that sends the last part removes the
+                       lotwUploadFailure. */
             }
         }
         in uploadEnd : UploadEnd default UploadEnd::taken {
@@ -626,6 +649,10 @@ package WsjtRustNeeds {
             ref :> environment.shack.shackLog.settingsPort.lotwStationLocations;
             ref :> environment.shack.shackLog.callsignLogs;
             ref :> environment.shack.shackLog.lotwUploadFailures; }
+        in qsosToSend : QSOsToSend default QSOsToSend::newToTQSL {
+            ref :> environment.lotwUpload; ref :> environment.shack.shackLog.records;
+            ref :> environment.shack.shackLog.logFilePort.lotwNotSigned;
+            ref :> environment.shack.shackLog.logFilePort.lotwNotSignedQSOs; }
         in leftFromBefore : Boolean default false { ref :> environment.shack.shackLog.records; }
         objective { verify 'FR-037'; }
     }

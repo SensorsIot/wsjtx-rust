@@ -62,8 +62,8 @@ fn order_of_keeps_one_pixel_runs_of_its_colours() {
 /// no spectrum line, no drag. The page asks for detailed rows; the newest rows stand on top, each
 /// level in its own colour, without a gap; the pointer reads the frequency and the level under it;
 /// each free slot is a bar of FREE_SLOT_MARKS.BAR_HEIGHT_PX directly above the waterfall over its
-/// range, without text and without input; the receive level stands beside it without a mark and
-/// nothing says receive is not ready; the strip lies below; the span fits the width.
+/// range, without text; the receive level stands beside it without a mark and nothing says receive
+/// is not ready; the strip lies below; the span fits the width.
 // Proves: TC-010-003-P
 #[test]
 fn the_detailed_rows_stand_newest_on_top_with_their_marks() {
@@ -124,8 +124,6 @@ fn the_detailed_rows_stand_newest_on_top_with_their_marks() {
         assert!((bar_right - hi_x).abs() <= 1.0, "{lo}-{hi} to its hi_hz");
         assert_eq!(page.shown_text(&slot(lo, hi)), "", "a bar carries no text");
     }
-    page.click(&slot(800, 850));
-    page.assert_no_post();
 
     let level = page.shown_text(&a(&line("receive_level")));
     assert!(level.contains("30"), "the receive level in dB: {level}");

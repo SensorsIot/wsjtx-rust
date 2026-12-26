@@ -76,6 +76,7 @@ package WsjtRustShackRequirements {
     verification <'TC-009-015'> 'An emergency halt from each cause' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def StationAtHalt {
             enum inStartup; enum inReceive; enum qsoInProgress; enum onTheAir; enum inTune;
             enum withAutoOn;
@@ -208,11 +209,13 @@ package WsjtRustShackRequirements {
              From when it is in service on the radio controller finds the radio, opens the slices
              up to the slice count, attaches each to the station of its letter and keeps the radio
              link by itself ('CL-008-04').
-             At a change of the radio settings ('CL-005-02') every station is
-             as one whose slice is gone until the radio controller has connected anew and its slice
-             is attached and live ('CL-005-15'). While no radio is named and the radio controller
-             finds none (noRadio), the stations stay in startup and the ShackUI asks the operator
-             to choose the radio ('CL-010-32').
+             At a change of the radio settings ('CL-005-02') while the radio link is there every
+             station is as one whose slice is gone until the radio controller has connected anew
+             and its slice is attached and live; with the link already missing the station stays
+             as it is ('CL-008-04').
+             While no radio is named and the radio controller finds none (noRadio), the
+             stations stay in startup and the ShackUI asks the operator to choose the radio
+             ('CL-010-32').
              Nothing the shack does keys the radio: not its start, a radio link that comes back
              or a slice attached again. A station transmits only by a QSO start or a Tune (life of
              OwnStation).
@@ -290,6 +293,7 @@ package WsjtRustShackRequirements {
     verification <'TC-005-004'> 'The start and the end of the shack' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def ShackStart {
             enum alone;
             enum otherShack { doc /* The other shack holds the PC until the start has ended. */ }
@@ -298,8 +302,8 @@ package WsjtRustShackRequirements {
         enum def RadioAt {
             enum found; enum noRadio;
             enum otherAddress {
-                doc /* The FlexRadio's own address changes: every station is in startup, then active
-                       again. */
+                doc /* The FlexRadio's own address changes while the radio link is there: every
+                       station is in startup, then active again. */
             }
             enum otherRadio {
                 doc /* The operator names a radio that offers four slices, then one that offers one:
@@ -626,6 +630,7 @@ package WsjtRustShackRequirements {
     verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def ProgramDirectoryHolds {
             enum nothingKept;
             enum everyFile {
@@ -747,8 +752,10 @@ package WsjtRustShackRequirements {
              and a contest selected, for the contest file. A refused change takes nothing half-way
              and changes nothing, so that a transmission on the air runs on, and its refusal names
              what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
-             offset or for a free slot is told by no item, since the StationUI gives no such
-             request while Auto is on ('CL-010-16').
+             offset or for a free slot is told by no item: the StationUI gives no such request
+             while Auto is on ('CL-010-16'), and one an agent gives then ('CL-012-02') is ignored.
+             It changes nothing, its answer is v alone ('CL-003-08'), and the offset among the
+             values shows it.
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
              What uses a value is decided value by value:
@@ -770,13 +777,16 @@ package WsjtRustShackRequirements {
              goes out on the band chosen.
              A value the stations share is refused while it is used at any station. What uses
              each such value: Auto uses the contest selected for the shack, so no contest is
-             selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
+             selected or ended while Auto is on at any station ('CL-063-10'), but for the selection
+             a UseShippedContests ends when the shipped file lacks that contest; a station uses its
              operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
-             selection, 'CL-039-01'); a selected contest uses the contest file, which is not
-             replaced while one is selected ('CL-005-18'); the radio settings ('CL-005-02') are
+             selection, 'CL-039-01'); a selected contest uses the contest file, so a
+             ReplaceContestFile is refused while one is selected ('CL-005-18');
+             the radio settings ('CL-005-02') are
              refused while at any station Auto is on, a QSO is active, a transmission is on the air
              or a Tune, a level finding among them, runs, since each of them ends when the radio
-             controller connects anew ('CL-008-04'); the callsign is refused while any station has
+             controller closes a radio link that is there and connects anew ('CL-008-04');
+             the callsign is refused while any station has
              Auto on or a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
              The settings directory is never refused: a change of it takes effect at the next
@@ -785,9 +795,11 @@ package WsjtRustShackRequirements {
              the closing of the program, every read and every export; the fetch of
              the country file and of the most-wanted list, a change of the wanted list, and an
              edit of the values of an operating strategy, a selected one among them, or of a
-             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
-             the next period uses them; a change of the working frequencies, which moves no dial
-             ('CL-008-11'); and a part's own request, which is
+             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, the
+             next period uses them, and an edit of the highlights shows at once ('CL-055-02'); a
+             change of the working frequencies, which moves no dial ('CL-008-11'); a
+             UseShippedContests, also while Auto is on and while a contest is selected
+             ('CL-005-18'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {
@@ -983,6 +995,7 @@ package WsjtRustShackRequirements {
              countryFileStatus tells of it; shackId, keptAudioDrives, keptTuneLevels,
              keptTxPowers, keptCommonAudioDrive and stationRecords are not carried,
              since no UI shows them;
+             catPlace is carried though no UI shows it, given at the opening and with no tab;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
              named above. Two values more are made by the operator link from the settings' and
              named here: strategyNames, the name of each of operatingStrategies, and contestNames,
@@ -1010,27 +1023,31 @@ package WsjtRustShackRequirements {
              change of a value of another. A change of a value of a tab goes with the revision that
              counts it, where one counts it.
              At the opening it is given these events too, in this order: for each station the
-             periods Band Activity shows (CL-057-03) and the one whose RankedList has not come yet,
-             of each its RankedMessages as ranking last gave them and after them its RankedList;
-             and for each station the latest rows of Rx Frequency, decoded messages and own
-             transmissions, at most RxFrequencyRows::atOpening, oldest first, each decoded message
-             with its RankedMessage. Each of these events is given once and stands once in the
-             value of its name: a RankedMessage that has gone with its period does not go again
-             with its row of Rx Frequency; source and messageNumber join the two. From then on the
-             BrowserPage is given each change of a value given at the opening and each event as it
-             comes, an event by itself and never its list again, at the pace of SocketProtocol. Of
-             the events the UIs were given the operator link holds those a BrowserPage is given at
-             its socket's opening, and nothing beyond them; they are gone when the program ends.
+             periods Band Activity shows and the one whose RankedList has not come yet, but none
+             that a change of the band or OperatingMode has hidden (CL-057-03), of each its
+             RankedMessages as ranking last gave them and after them its RankedList; and for each
+             station the latest rows of Rx Frequency, decoded messages and own transmissions, at
+             most RxFrequencyRows::atOpening, oldest first, each decoded message with its
+             RankedMessage, also one of a hidden period. Each of these events is given once and
+             stands once in the value of its name: a RankedMessage that has gone with its period
+             does not go again with its row of Rx Frequency; source and messageNumber join the
+             two. From then on the BrowserPage is given each change of a value given at the
+             opening and each event as it comes, an event by itself and never its list again, at
+             the pace of SocketProtocol. A RankedList that comes for a hidden period goes so too
+             and carries hidden, true; every other RankedList carries no hidden. The StationUI
+             makes this mark; ranking does not give it. Of the events the UIs were given the
+             operator link holds those a BrowserPage is given at its socket's opening, and
+             nothing beyond them; they are gone when the program ends.
              The message numbers begin anew with each NewSource of a station's receive, which is
              not carried itself: the link counts the station's sources, 1 the first since the
              shack's start, and gives this count as source with each decoded message,
              RankedMessage and RankedList. A RankedMessage carries its decoded message whole, a
              RankedList its PeriodDecoded. A RankedMessage inside a RankedList carries only
              messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult,
-             and its decoded message whole where that names no other station, since ranking gives
-             no other RankedMessage of it ('CL-055-02'). In a StationChosen the RankedMessage is
-             written as source, messageNumber and dxpeditionAddressee. A count or an id of the
-             link is from 0 to maxCount. */
+             and, where its decoded message names no other station, that message whole and its
+             highlight, since ranking gives no other RankedMessage of it ('CL-055-02'). In a
+             StationChosen the RankedMessage is written as source, messageNumber and
+             dxpeditionAddressee. A count or an id of the link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
         require 'CL-003-13' { in :>> link = link; }
         require 'CL-003-07' { in :>> link = link; }
@@ -1083,6 +1100,17 @@ package WsjtRustShackRequirements {
             ref :> link.ui; ref :> link.socketProtocol; }
         in uiKind : UIKind default UIKind::stationUI { ref :> link.ui; }
         in refused : Boolean default false { ref :> link.statusRule; }
+        enum def HighlightsInRequest {
+            enum given;
+            enum lacking {
+                doc /* A ReplaceContestFile whose contests, and a CreateEntry and an UpdateEntry
+                       whose operating strategy, lack the member highlights: each goes to the
+                       settings with the highlights SettingsFiles gives its kind and all its other
+                       values; its run: uiKind shackUI. */
+            }
+        }
+        in highlightsInRequest : HighlightsInRequest default HighlightsInRequest::given {
+            ref :> link.ui; }
         objective { verify 'CL-003-08'; verify 'CL-003-12'; }
     }
 

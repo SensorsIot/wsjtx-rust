@@ -2,7 +2,7 @@
 //! error leaves.
 
 use std::cell::{Cell, RefCell};
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -11,7 +11,9 @@ use wsjt_rust_settings::{contest_table, CabrilloHeader, LoTWStationLocation, UDP
 use wsjt_rust_shacktime::CurrentTimeMs;
 
 use super::*;
+use crate::adif_read;
 use crate::callsign_logs::FILE_WAIT_MS;
+use crate::limits::log_limits::LOTW_FIRST_PART_QSOS_MAX;
 use crate::record::tests::record;
 use crate::seams::{FileNotWritten, LinkOpening, ShackLogFile, UdpOpening};
 
@@ -41,6 +43,9 @@ struct World {
     /// The arguments of each start of TQSL from its "-l" on.
     uploads: RefCell<Vec<Vec<OsString>>>,
     exit_code: Cell<Option<i32>>,
+    /// The file TQSL was given last. It signs each QSO of it but those with a call of `left_out`.
+    given: RefCell<String>,
+    left_out: RefCell<Vec<String>>,
     /// What went out: QSOKept, the answers and the values told.
     out: RefCell<Vec<String>>,
 }
@@ -219,7 +224,9 @@ impl UdpSeam for Fake {
 
 impl TqslSeam for Fake {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
-        let from_location = command.arguments[5..].to_vec();
+        let mut from_location = command.arguments.clone();
+        let at = from_location.iter().position(|a| a == "-l");
+        from_location.drain(..at.expect("a station location"));
         self.0.uploads.borrow_mut().push(from_location);
         Ok(Box::new(self.clone()))
     }
@@ -233,8 +240,35 @@ impl TqslProcess for Fake {
 }
 
 impl UploadFileSeam for Fake {
-    fn write(&mut self, _: &str) -> Result<PathBuf, FileNotWritten> {
+    fn write(&mut self, text: &str) -> Result<PathBuf, FileNotWritten> {
+        *self.0.given.borrow_mut() = text.to_owned();
         Ok(PathBuf::from("upload.adi"))
+    }
+    fn read_signed(&mut self, path: &Path) -> io::Result<Vec<u8>> {
+        assert_eq!(path, Path::new("upload.tq8"));
+        let given = adif_read::read(self.0.given.borrow().as_bytes()).expect("the file given");
+        let mut content = String::new();
+        for fields in &given.records {
+            let of = |name| adif_read::value(fields, name).unwrap_or_default();
+            if !self
+                .0
+                .left_out
+                .borrow()
+                .iter()
+                .any(|call| call == of("call"))
+            {
+                let (date, time) = (of("qso_date"), of("time_on"));
+                content.push_str(&format!(
+                    "<Rec_Type:8>tCONTACT<CALL:{}>{}<BAND:3>20M<QSO_DATE:8>{date}<QSO_TIME:{}>{time}<eor>",
+                    of("call").len(),
+                    of("call"),
+                    time.len()
+                ));
+            }
+        }
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(content.as_bytes())?;
+        encoder.finish()
     }
     fn remove(&mut self, _: &Path) -> io::Result<()> {
         Ok(())
@@ -480,7 +514,7 @@ fn what_comes_while_the_read_waits_is_taken_after_it() {
 fn the_writes_of_a_file_of_an_earlier_form_ask_for_its_copy_until_one_succeeds() {
     let world = Rc::new(World::default());
     let text = kept::render(&Kept::default());
-    let first_form = text.replace("<app_wsjtrust_form_number:1>3\n", "");
+    let first_form = text.replace("<app_wsjtrust_form_number:1>4\n", "");
     assert_ne!(first_form, text);
     put_text(&world, CALLSIGN, &first_form);
     let mut log = start(&world);
@@ -584,6 +618,8 @@ fn a_marking_not_written_leaves_the_records_not_yet_sent() {
         world.answer.set(answer);
         world.exit_code.set(Some(0));
         log.run();
+        assert!(!log.lotw_upload_done(), "the second run goes on");
+        log.run();
         assert!(log.lotw_upload_done());
         assert_eq!(log.records()[0].lotw_qsl_sent, sent);
     }
@@ -627,9 +663,17 @@ fn each_log_with_a_station_location_is_uploaded_once_the_one_before_it_has_ended
     let mut log = start(&world);
     log.shack_ends();
     let of = |callsign: &str| -> Vec<OsString> {
-        ["-l", "Home", "-c", callsign, "upload.adi"]
-            .map(OsString::from)
-            .to_vec()
+        [
+            "-l",
+            "Home",
+            "-c",
+            callsign,
+            "-o",
+            "upload.tq8",
+            "upload.adi",
+        ]
+        .map(OsString::from)
+        .to_vec()
     };
     assert_eq!(*world.uploads.borrow(), [of("DL1ABC")]);
     world.exit_code.set(Some(1));
@@ -650,6 +694,105 @@ fn each_log_with_a_station_location_is_uploaded_once_the_one_before_it_has_ended
         (&without[0].callsign[..], without[0].not_sent),
         ("K1ABC", 1)
     );
+}
+
+/// A world with a station location for the shack's callsign and these QSOs in its log, all of the
+/// same start.
+fn world_with(ids: usize) -> Rc<World> {
+    let world = Rc::new(World::default());
+    let ids: Vec<String> = (0..ids).map(|n| format!("id-{n}")).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    put(&world, CALLSIGN, &ids);
+    world.locations.borrow_mut().push(CALLSIGN.into());
+    world
+}
+
+/// Runs the shack log until the uploads are done, at most `runs` times.
+fn finish(log: &mut ShackLog, runs: usize) {
+    for _ in 0..runs {
+        log.run();
+    }
+    assert!(log.lotw_upload_done());
+}
+
+#[test]
+fn a_part_not_written_ends_its_upload_alone() {
+    let world = world_with(LOTW_FIRST_PART_QSOS_MAX + 1);
+    put(&world, "DL1ABC", &["id-a", "id-b"]);
+    world.locations.borrow_mut().push("DL1ABC".into());
+    *world.refused.borrow_mut() = Some("DL1ABC".into());
+    let mut log = start(&world);
+    log.shack_ends();
+    world.exit_code.set(Some(0));
+    // Two runs of TQSL for DL1ABC, and two for each of the two parts of the other log.
+    finish(&mut log, 6);
+    assert_eq!(world.uploads.borrow().len(), 6);
+    assert!(log.records().iter().all(is_sent));
+    assert_eq!(log.lotw_upload_failures(), []);
+}
+
+#[test]
+fn the_time_of_an_upload_counts_from_its_first_run_and_the_parts_before_its_end_stay_sent() {
+    let world = world_with(LOTW_FIRST_PART_QSOS_MAX + 1);
+    let mut log = start(&world);
+    log.shack_ends();
+    world.exit_code.set(Some(0));
+    run_at(&world, &mut log, 1000);
+    run_at(&world, &mut log, LOTW_UPLOAD_MAX_MS - 1);
+    world.exit_code.set(None);
+    log.run();
+    assert!(!log.lotw_upload_done());
+    run_at(&world, &mut log, LOTW_UPLOAD_MAX_MS);
+    assert!(log.lotw_upload_done());
+    let failures = log.lotw_upload_failures();
+    assert_eq!(failures[0].cause, LoTWUploadCause::TimeLimit);
+    assert_eq!(failures[0].not_sent, 1);
+}
+
+#[test]
+fn no_run_begins_once_the_time_of_the_upload_is_over() {
+    let world = world_with(LOTW_FIRST_PART_QSOS_MAX + 1);
+    let mut log = start(&world);
+    log.shack_ends();
+    world.exit_code.set(Some(0));
+    log.run();
+    // LoTW took the first part, but its end is seen late, as after a sleep of the PC.
+    run_at(&world, &mut log, LOTW_UPLOAD_MAX_MS);
+    assert!(log.lotw_upload_done());
+    assert_eq!(world.uploads.borrow().len(), 2);
+    assert_eq!(log.lotw_upload_failures()[0].not_sent, 1);
+}
+
+#[test]
+fn a_qso_left_out_is_told_only_while_its_callsign_has_a_station_location() {
+    let world = world_with(1);
+    world.left_out.borrow_mut().push("DL1ABC".into());
+    let mut log = start(&world);
+    log.completed_qso("A".into(), qso("id-b"));
+    log.shack_ends();
+    out(&world);
+    world.exit_code.set(Some(9));
+    log.run();
+    world.exit_code.set(Some(0));
+    log.run();
+    let told = ["LotwUploadDone", "LotwNotSigned", "LotwNotSignedQSOs"];
+    assert_eq!(out(&world), [&["Records"][..], &told].concat());
+    assert_eq!(log.lotw_not_signed()[0].count, 1);
+    let shown = log.lotw_not_signed_qsos();
+    assert_eq!(
+        (&shown[0].call[..], shown[0].band.as_deref()),
+        ("DL1ABC", Some("20m"))
+    );
+
+    world.locations.borrow_mut().clear();
+    log.run();
+    let told = [
+        "LogsWithoutStationLocation",
+        "LotwNotSigned",
+        "LotwNotSignedQSOs",
+    ];
+    assert_eq!(out(&world), told);
+    assert!(log.lotw_not_signed().is_empty() && log.lotw_not_signed_qsos().is_empty());
 }
 
 #[test]

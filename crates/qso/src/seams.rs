@@ -17,21 +17,13 @@ pub trait SettingsSeam {
     fn callsign(&self) -> String;
     /// SettingsPort::gridLocator; empty: the shack has none.
     fn grid_locator(&self) -> String;
-    /// SettingsPort::operatorCallsign.
     fn operator_callsign(&self) -> Option<String>;
-    /// SettingsPort::qsoComment.
     fn qso_comment(&self) -> Option<String>;
-    /// SettingsPort::callFirst.
     fn call_first(&self) -> bool;
-    /// SettingsPort::holdTx.
     fn hold_tx(&self) -> bool;
-    /// SettingsPort::repetitionLimit.
     fn repetition_limit(&self) -> i64;
-    /// SettingsPort::foxVerificationURL.
     fn fox_verification_url(&self) -> String;
-    /// SettingsPort::selectedContest.
     fn selected_contest(&self) -> Option<Contest>;
-    /// SettingsPort::contestSelectedAt.
     fn contest_selected_at(&self) -> Option<String>;
 }
 
@@ -39,32 +31,21 @@ pub trait SettingsSeam {
 /// them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsAttribute {
-    /// SettingsPort::repetitionLimit.
     RepetitionLimit,
 }
 
 /// The attributes of QSO the station binds (WsjtRustShack, the station's binds of qso), and those
 /// of them the QSO sets. The station keeps what it is given, and the next read gives it.
 pub trait StationSeam {
-    /// QSO::operatingMode.
     fn operating_mode(&self) -> OperatingMode;
-    /// QSO::activityInForce.
     fn activity_in_force(&self) -> Activity;
-    /// QSO::qsoExchange.
     fn qso_exchange(&self) -> Option<String>;
-    /// QSO::autoOn.
     fn auto_on(&self) -> bool;
-    /// QSO::txPower.
     fn tx_power(&self) -> Option<String>;
-    /// QSO::propagationMode.
     fn propagation_mode(&self) -> Option<String>;
-    /// QSO::ownParity.
     fn own_parity(&self) -> PeriodParity;
-    /// QSO::lastTransmissionStartMs.
     fn last_transmission_start_ms(&self) -> Option<i64>;
-    /// QSO::previousRr73Ms.
     fn previous_rr73_ms(&self) -> Option<i64>;
-    /// QSO::foxVerifiedMinuteMs.
     fn fox_verified_minute_ms(&self) -> Option<i64>;
     /// The QSO sets ownParity.
     fn set_own_parity(&mut self, own_parity: PeriodParity);
@@ -80,11 +61,8 @@ pub trait StationSeam {
 /// them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
-    /// QSO::activityInForce.
     ActivityInForce,
-    /// QSO::qsoExchange.
     QsoExchange,
-    /// QSO::autoOn.
     AutoOn,
 }
 
@@ -108,7 +86,6 @@ pub trait TransmitSeam {
     );
     /// A change of MessageToSendPort::ownParity; it comes before the message that goes in it.
     fn own_parity_changed(&mut self, own_parity: PeriodParity);
-    /// MessageToSendPort::setTxOffset.
     fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset);
     /// MessageToSendPort::txOffset, as transmit last published it: a SetTxOffset shows once
     /// transmit has taken it.
@@ -117,13 +94,10 @@ pub trait TransmitSeam {
 
 /// QSO::qsoReceivePort (~WsjtRustReceive::QSOReceivePort).
 pub trait ReceiveSeam {
-    /// QSOReceivePort::sliceLive.
     fn slice_live(&self) -> bool;
     /// QSOReceivePort::actualDialFrequency.
     fn actual_dial_frequency_hz(&self) -> Option<f64>;
-    /// QSOReceivePort::freeSlotStatus.
     fn free_slot_status(&self) -> Option<FreeSlotStatus>;
-    /// QSOReceivePort::setRxOffset.
     fn set_rx_offset(&mut self, set_rx_offset: SetRxOffset);
     /// QSOReceivePort::aPrioriContext has changed; QSO::a_priori_context gives it.
     fn a_priori_context_changed(&mut self);
@@ -132,7 +106,6 @@ pub trait ReceiveSeam {
 /// QSO::completedQSOPort (CompletedQSOPort), the station's own end of the connection: its filler
 /// adds the station's letter.
 pub trait ShackLogSeam {
-    /// CompletedQSOPort::nextContestSerial.
     fn next_contest_serial(&self) -> i64;
     /// CompletedQSOPort::contestSerialSent: one at the TransmissionStarted of the first message
     /// that carries the serial, none at a repeat ('CL-010-12'). It comes before the CompletedQSO of

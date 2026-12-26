@@ -6,8 +6,8 @@ use crate::prelude::*;
 use crate::tc_010_023_radio::{give_radio_list, ic705};
 use crate::tc_010_027_new_settings as new_settings;
 use crate::tc_039_021_shack_settings::{
-    first_dial, new_wanted, opened, refusal, save, section, setting, shack_with, wanted,
-    working_frequencies,
+    first_dial, new_wanted, not_signed_counts, not_signed_lines, not_signed_place, not_signed_qso,
+    opened, refusal, save, section, setting, shack_with, wanted, working_frequencies,
 };
 use crate::tc_097_020_editor as editor;
 use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
@@ -147,6 +147,30 @@ fn a_collection_takes_no_new_member_until_it_comes() {
     page.answer_tab();
     assert_eq!(page.disabled(&add), Some(false));
     assert!(page.exists(&first_dial()));
+}
+
+/// Their number is given at the opening, the QSOs themselves with the tab: until these come nothing
+/// is said to be left out of them.
+// Proves: TC-039-021-N
+// Factor: section=files, notSigned=moreThanShown, course=valuesNotCome
+#[test]
+fn the_qsos_not_signed_show_as_not_known_until_the_values_of_the_tab_come() {
+    let qsos = vec![not_signed_qso("HB9BLA", "K1ABC", Some("20m"))];
+    let mut page = open_shack(shack_with(vec![
+        not_signed_counts(&[("HB9BLA", 3)]),
+        ShackValue::LotwNotSignedQsos(qsos),
+    ]));
+    page.hold_tabs(true);
+    open_tab(&mut page, "files");
+    let text = page.shown_text(&not_signed_place());
+    assert!(text.contains("not known"), "{text}");
+    assert!(!text.contains("more"), "{text}");
+    page.answer_tab();
+    let text = page.shown_text(&not_signed_place());
+    assert!(!text.contains("not known"), "{text}");
+    let lines = not_signed_lines(&mut page, "HB9BLA");
+    assert!(lines[0].contains("K1ABC"), "{lines:?}");
+    assert_eq!(lines[1..], ["and 2 more"]);
 }
 
 // Proves: TC-039-021-P

@@ -18,19 +18,13 @@ pub trait SettingsPortSeam {
 
 /// The attributes of ShackSettings the shack binds (WsjtRustShack::Shack, the binds of settings).
 pub trait ShackSeam {
-    /// ShackSettings::autoOnAtStations.
     fn auto_on_at_stations(&self) -> Vec<bool>;
-    /// ShackSettings::qsoActiveAtStations.
     fn qso_active_at_stations(&self) -> Vec<bool>;
-    /// ShackSettings::onAirAtStations.
     fn on_air_at_stations(&self) -> Vec<bool>;
-    /// ShackSettings::tuneOnAtStations.
     fn tune_on_at_stations(&self) -> Vec<bool>;
-    /// ShackSettings::slicesOffered.
     fn slices_offered(&self) -> i64;
     /// ShackSettings::hamlibRigs, in Hamlib's order.
     fn hamlib_rigs(&self) -> Vec<HamlibRig>;
-    /// ShackSettings::radioPlace.
     fn radio_place(&self) -> Option<RadioPlace>;
     /// ShackSettings::selectedStrategies: one of each station, also while a contest is
     /// selected.
@@ -40,21 +34,13 @@ pub trait ShackSeam {
 /// The attributes of ShackSettings that ShackSeam reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackAttribute {
-    /// ShackSettings::autoOnAtStations.
     AutoOnAtStations,
-    /// ShackSettings::qsoActiveAtStations.
     QsoActiveAtStations,
-    /// ShackSettings::onAirAtStations.
     OnAirAtStations,
-    /// ShackSettings::tuneOnAtStations.
     TuneOnAtStations,
-    /// ShackSettings::slicesOffered.
     SlicesOffered,
-    /// ShackSettings::hamlibRigs.
     HamlibRigs,
-    /// ShackSettings::radioPlace.
     RadioPlace,
-    /// ShackSettings::selectedStrategies.
     SelectedStrategies,
 }
 
@@ -66,19 +52,16 @@ pub trait ShackTimeSeam {
 
 /// ShackSettings::pcAudioPort (PCAudioPort), its out item.
 pub trait PcAudioSeam {
-    /// PCAudioPort::readAudioEndpoints.
     fn read_audio_endpoints(&mut self, read: ReadAudioEndpoints);
 }
 
 /// ShackSettings::mostWantedListPort (MostWantedListPort), its out item.
 pub trait MostWantedListSeam {
-    /// MostWantedListPort::mostWantedQuery.
     fn most_wanted_query(&mut self, query: MostWantedQuery);
 }
 
 /// ShackSettings::countryFilePort (CountryFilePort), its out item.
 pub trait CountryFileSeam {
-    /// CountryFilePort::countryFileQuery.
     fn country_file_query(&mut self, query: CountryFileQuery);
 }
 

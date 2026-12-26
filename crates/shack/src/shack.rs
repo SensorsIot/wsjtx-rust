@@ -49,12 +49,10 @@ pub trait RadioControllerSeam {
     /// the operator's halt the shack gives it first, before the stations their EmergencyHalt
     /// ('CL-008-20').
     fn halt_transmitter(&mut self);
-    /// ShackEnds.
     fn shack_ends(&mut self);
     /// RadioController::slicesOffered: as many stations the shack has, at most six
     /// (stationsAsSlices).
     fn slices_offered(&self) -> i64;
-    /// RadioController::linkClosed.
     fn link_closed(&self) -> bool;
 }
 
@@ -78,23 +76,18 @@ pub trait StationsSeam {
 
 /// WsjtRustSettings::ShackSettings, as the shack uses it.
 pub trait SettingsSeam {
-    /// ShackSettings::saving.
     fn saving(&self) -> bool;
     /// ShackSettings::callsign, as last kept.
     fn callsign(&self) -> String;
-    /// ShackSettings::settingsQuestion.
     fn settings_question(&self) -> SettingsQuestion;
 }
 
 /// WsjtRustShackLog::ShackLog, as the shack uses it.
 pub trait ShackLogSeam {
-    /// ShackLog::logFileRead.
     fn log_file_read(&self) -> Option<LogFileRead>;
     /// ShackLog::unusableLogFile, there with LogFileRead::ReadError.
     fn unusable_log_file(&self) -> Option<PathBuf>;
-    /// ShackLog::lotwUploadDone.
     fn lotw_upload_done(&self) -> bool;
-    /// ShackEnds.
     fn shack_ends(&mut self);
 }
 
@@ -139,39 +132,26 @@ pub trait PassedTimeSeam: Send + Sync {
 /// Shack::life.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackLife {
-    /// startup.
     Startup,
-    /// awaitingSettings.
     AwaitingSettings,
-    /// inService.
     InService,
-    /// ending.
     Ending,
-    /// finishing.
     Finishing,
-    /// ended.
     Ended,
 }
 
-/// WsjtRustShack::ShackStartRefusal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackStartRefusal {
-    /// otherShack.
     OtherShack,
-    /// dataDirectoryNotReady.
     DataDirectoryNotReady,
-    /// shackLogUnusable.
     ShackLogUnusable,
-    /// listenerRefused.
     ListenerRefused,
 }
 
 /// The attributes the shack owns and its parts read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackValue {
-    /// shackClosing.
     ShackClosing(bool),
-    /// shackInService.
     ShackInService(bool),
 }
 
@@ -185,7 +165,6 @@ pub(crate) const STATION_LETTERS: [StationLetter; 6] = [
     StationLetter::F,
 ];
 
-/// WsjtRustShack::Shack.
 pub struct Shack {
     seams: ShackSeams,
     life: ShackLife,
@@ -339,7 +318,6 @@ impl Shack {
         }
     }
 
-    /// RadioHaltPort::haltCauseSeen.
     pub fn halt_cause_seen(&mut self, halt_cause: HaltCause) {
         if self.has_stations() {
             self.seams.stations.emergency_halt(halt_cause);
@@ -361,12 +339,10 @@ impl Shack {
         self.seams.pc
     }
 
-    /// life.
     pub fn life(&self) -> ShackLife {
         self.life
     }
 
-    /// startRefusal.
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
         self.start_refusal
     }

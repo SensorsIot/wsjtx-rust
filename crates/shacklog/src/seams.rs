@@ -26,15 +26,12 @@ use crate::port::{
 pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
-    /// SettingsPort::cabrilloHeader.
     fn cabrillo_header(&self) -> CabrilloHeader;
     /// SettingsPort::udpTargets, in their order.
     fn udp_targets(&self) -> Vec<UDPTarget>;
-    /// SettingsPort::tqslPath.
     fn tqsl_path(&self) -> Option<String>;
     /// SettingsPort::lotwStationLocations, in their order.
     fn lotw_station_locations(&self) -> Vec<LoTWStationLocation>;
-    /// SettingsPort::selectedContest.
     fn selected_contest(&self) -> Option<Contest>;
     /// SettingsPort::contestSelectedAt, YYYY-MM-DDTHH:MM:SSZ; present with selectedContest.
     fn contest_selected_at(&self) -> Option<String>;
@@ -80,23 +77,16 @@ pub trait PassedTimeSeam {
 /// gives a LogAgainAnswer to the controls of the station its request names, and a QSOKept to the
 /// controls of every station.
 pub trait ControlsSeam {
-    /// LogAgainPort::logAgainAnswer.
     fn log_again_answer(&mut self, log_again_answer: LogAgainAnswer);
-    /// LogAgainPort::qsoKept.
     fn qso_kept(&mut self, qso_kept: QSOKept);
 }
 
 /// ShackLog::logFilePort (LogFilePort), its out items, connection logFiles.
 pub trait ShackUISeam {
-    /// LogFilePort::cabrilloFile.
     fn cabrillo_file(&mut self, cabrillo_file: CabrilloFile);
-    /// LogFilePort::cabrilloRefused.
     fn cabrillo_refused(&mut self, cabrillo_refused: CabrilloRefused);
-    /// LogFilePort::adifFile.
     fn adif_file(&mut self, adif_file: ADIFFile);
-    /// LogFilePort::importResult.
     fn import_result(&mut self, import_result: ImportResult);
-    /// LogFilePort::importRefused.
     fn import_refused(&mut self, import_refused: ImportRefused);
 }
 
@@ -202,7 +192,6 @@ pub struct LinkOpening {
     /// UDPTarget::address, as the settings give it: an IPv4 address, an IPv6 address without
     /// brackets, or a host name.
     pub address: String,
-    /// UDPTarget::port.
     pub port: u16,
     /// What the link sends with where `address` is, or resolves to, a multicast address; else
     /// it is not used.
@@ -237,7 +226,7 @@ pub trait TqslSeam {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>>;
 }
 
-/// TQSL's process of one upload. Dropping it leaves nothing of it running that `end` did not
+/// TQSL's process of one run. Dropping it leaves nothing of it running that `end` did not
 /// end.
 pub trait TqslProcess {
     /// TQSL's exit code once it has ended; absent while it runs. It does not wait.
@@ -264,16 +253,30 @@ pub enum TqslProgram {
     SearchPath,
 }
 
-/// The ADIF file of an upload to LoTW, which TQSL reads. Where it stands is the filler's. The
-/// product fills it with an UploadFolder.
+/// The files of an upload to LoTW: the ADIF file of each run of TQSL, which TQSL reads, and the
+/// signed file, which it writes. Where they stand is the filler's. The product fills it with an
+/// UploadFolder.
 pub trait UploadFileSeam {
-    /// Writes `text` as UTF-8 into a new file and gives its path.
+    /// Writes `text` as UTF-8 into a new file and gives its path. It has an extension, and no file
+    /// stands at the path with `.tq8` in its place, that of the signed file.
     fn write(&mut self, text: &str) -> Result<PathBuf, FileNotWritten>;
-    /// Takes the file out; a file that is not there is no error.
+    /// The whole content of the signed file at `path`, once TQSL's run has ended; an error where
+    /// none stands there or it cannot be read. A filler that starts no TQSL has none.
+    fn read_signed(&mut self, path: &Path) -> io::Result<Vec<u8>> {
+        let _ = path;
+        Err(io::ErrorKind::NotFound.into())
+    }
+    /// Takes an ADIF file or a signed file out; a file that is not there is no error.
     fn remove(&mut self, path: &Path) -> io::Result<()>;
 }
 
-/// The upload file could not be written whole (fileNotWritten).
+/// The path of the signed file of the run of TQSL that is given the ADIF file at `path`
+/// (LoTWUploadLink).
+pub(crate) fn signed_path(path: &Path) -> PathBuf {
+    path.with_extension("tq8")
+}
+
+/// An ADIF file for TQSL could not be written whole (fileNotWritten).
 #[derive(Debug)]
 pub struct FileNotWritten {
     /// The file that stands, not written whole; absent where none stands.

@@ -17,7 +17,7 @@ pub mod wire;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
@@ -621,17 +621,58 @@ pub fn station_id(letter: &str) -> String {
 pub enum TqslEnd {
     /// TQSL cannot be started.
     NotFound,
-    /// It ends with this exit code once this much time has passed from its start.
+    /// It ends once this much time has passed from its start, with the exit code of what it did:
+    /// 0 for every QSO signed, 9 for some and 8 for none.
+    Done { after_ms: i64 },
+    /// It ends then with this exit code.
     Exit { after_ms: i64, code: i32 },
     /// It does not end until it is ended.
     NoEnd,
 }
 
+/// How the runs of TQSL of one kind end.
+#[derive(Debug)]
+pub struct TqslEnds {
+    pub end: TqslEnd,
+    /// How the next ones end, the first one first, before `end` holds again.
+    pub next: VecDeque<TqslEnd>,
+}
+
+impl TqslEnds {
+    fn done_after_2_s() -> TqslEnds {
+        TqslEnds {
+            end: TqslEnd::Done { after_ms: 2000 },
+            next: VecDeque::new(),
+        }
+    }
+}
+
+/// The signed file that a run which signs leaves when it ends with 0 or 9.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignedFile {
+    /// The QSOs TQSL signed, in its form.
+    OfTheQSOs,
+    /// These bytes.
+    Of(Vec<u8>),
+    /// None.
+    Missing,
+    /// One the PC cannot read.
+    CannotBeRead,
+}
+
 #[derive(Debug)]
 pub struct TqslState {
-    pub end: TqslEnd,
-    /// How the next runs end, the first one first, before `end` holds again.
-    pub next_ends: VecDeque<TqslEnd>,
+    /// The ends of the runs that sign and upload nothing.
+    pub sign: TqslEnds,
+    /// The ends of the runs that upload.
+    pub upload: TqslEnds,
+    /// The calls TQSL cannot sign.
+    pub left_out: Vec<String>,
+    /// TQSL writes 00 for the seconds of every QSO.
+    pub no_seconds: bool,
+    /// Each QSO signed stands twice in the signed file.
+    pub twice: bool,
+    pub signed_file: SignedFile,
     pub commands: Vec<TqslCommand>,
     /// The passed time of each start.
     pub started_at: Vec<i64>,
@@ -641,59 +682,153 @@ pub struct TqslState {
     pub running: bool,
 }
 
-/// The TestFake of TQSL's running: it starts nothing; its process ends as the test says.
+/// The TestFake of TQSL's running: it starts nothing; its process ends as the test says. It reads
+/// the ADIF file its command names from the TestFake of the files, and there it leaves the signed
+/// file: whole after exit code 0 or 9, a part of one when it is ended.
 #[derive(Clone)]
 pub struct Tqsl {
     pub state: Rc<RefCell<TqslState>>,
     pub passed: Passed,
+    pub files: UploadFile,
 }
 
 struct TqslRun {
-    state: Rc<RefCell<TqslState>>,
-    passed: Passed,
+    tqsl: Tqsl,
     started_at: i64,
     end: TqslEnd,
+    /// Where it writes the signed file; none for a run that uploads.
+    signed_path: Option<PathBuf>,
+    /// The exit code of what it does, and the signed file.
+    done: (i32, SignedFile),
     ended_by_shack_log: bool,
+}
+
+/// The band TQSL signs a record of the tests with: its band, else that of its frequency; without
+/// both it signs none.
+fn band_for_tqsl(r: &ShackLogRecord) -> Option<String> {
+    let of_freq = || r.freq.as_ref().filter(|f| f.starts_with("14."));
+    let band = r.band.clone();
+    band.or_else(|| of_freq().map(|_| "20m".into()))
+}
+
+impl TqslState {
+    /// The exit code TQSL has for these records, and their signed file.
+    fn signed(&self, records: &[ShackLogRecord]) -> (i32, SignedFile) {
+        let mut content = signed_head(SHACK_CALL);
+        let mut signed = 0;
+        for r in records {
+            let Some(band) = band_for_tqsl(r).filter(|_| !self.left_out.contains(&r.call)) else {
+                continue;
+            };
+            signed += 1;
+            for _ in 0..if self.twice { 2 } else { 1 } {
+                content += &signed_contact(r, &band, self.no_seconds);
+            }
+        }
+        let code = match signed {
+            0 => 8,
+            _ if signed == records.len() => 0,
+            _ => 9,
+        };
+        let file = match &self.signed_file {
+            SignedFile::OfTheQSOs => SignedFile::Of(gzip(&[content.as_bytes()])),
+            other => other.clone(),
+        };
+        (code, file)
+    }
+}
+
+/// These members of a gzip, one behind the other.
+pub fn gzip(members: &[&[u8]]) -> Vec<u8> {
+    let mut all = Vec::new();
+    for member in members {
+        let mut encoder = flate2::write::GzEncoder::new(&mut all, flate2::Compression::fast());
+        encoder.write_all(member).expect("a member of the gzip");
+        encoder.finish().expect("a member of the gzip");
+    }
+    all
+}
+
+/// The argument of TQSL behind this option.
+pub fn argument_of(command: &TqslCommand, option: &str) -> Option<String> {
+    let mut after = command.arguments.iter().skip_while(|a| *a != option);
+    after.nth(1).map(|a| a.to_string_lossy().into_owned())
+}
+
+/// Whether this run of TQSL uploads.
+pub fn uploads(command: &TqslCommand) -> bool {
+    command.arguments.iter().any(|a| a == "-u")
 }
 
 impl TqslSeam for Tqsl {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
         let mut s = self.state.borrow_mut();
         s.commands.push(command.clone());
-        let end = s.next_ends.pop_front().unwrap_or(s.end);
+        let ends = match uploads(command) {
+            true => &mut s.upload,
+            false => &mut s.sign,
+        };
+        let end = ends.next.pop_front().unwrap_or(ends.end);
         if end == TqslEnd::NotFound {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no TQSL"));
         }
         let started_at = self.passed.0.get();
         s.started_at.push(started_at);
         s.running = true;
+        let file = command.arguments.last().map(PathBuf::from);
+        let text = file.and_then(|f| self.files.text_at(&f));
+        let records = text.map(|t| records_for_tqsl(&t)).unwrap_or_default();
+        let done = s.signed(&records);
+        let signed_path = argument_of(command, "-o").map(PathBuf::from);
         Ok(Box::new(TqslRun {
-            state: self.state.clone(),
-            passed: self.passed.clone(),
+            tqsl: self.clone(),
             started_at,
             end,
+            signed_path: signed_path.filter(|_| !uploads(command)),
+            done,
             ended_by_shack_log: false,
         }))
     }
 }
 
-impl TqslProcess for TqslRun {
-    fn exit_code(&mut self) -> Option<i32> {
-        match self.end {
-            _ if self.ended_by_shack_log => Some(1),
-            TqslEnd::Exit { after_ms, code }
-                if self.passed.0.get() >= self.started_at + after_ms =>
-            {
-                self.state.borrow_mut().running = false;
-                Some(code)
-            }
-            _ => None,
+impl TqslRun {
+    /// Leaves this signed file where its command says, once.
+    fn leave(&mut self, file: SignedFile) {
+        if let Some(path) = self
+            .signed_path
+            .take()
+            .filter(|_| file != SignedFile::Missing)
+        {
+            let mut files = self.tqsl.files.0.borrow_mut();
+            files.signed.push((path, file));
         }
     }
+}
+
+impl TqslProcess for TqslRun {
+    fn exit_code(&mut self) -> Option<i32> {
+        let (after_ms, code) = match self.end {
+            _ if self.ended_by_shack_log => return Some(1),
+            TqslEnd::Done { after_ms } => (after_ms, self.done.0),
+            TqslEnd::Exit { after_ms, code } => (after_ms, code),
+            TqslEnd::NotFound | TqslEnd::NoEnd => return None,
+        };
+        if self.tqsl.passed.0.get() < self.started_at + after_ms {
+            return None;
+        }
+        self.tqsl.state.borrow_mut().running = false;
+        if [0, 9].contains(&code) {
+            self.leave(self.done.1.clone());
+        }
+        Some(code)
+    }
     fn end(&mut self) {
-        let mut s = self.state.borrow_mut();
-        s.ended += 1;
-        s.running = false;
+        {
+            let mut s = self.tqsl.state.borrow_mut();
+            s.ended += 1;
+            s.running = false;
+        }
+        self.leave(SignedFile::Of(b"a part".to_vec()));
         self.ended_by_shack_log = true;
     }
 }
@@ -710,27 +845,39 @@ pub enum UploadWrite {
 #[derive(Debug)]
 pub struct UploadState {
     pub write: UploadWrite,
+    /// How the next writes end, the first one first, before `write` holds again.
+    pub next_writes: VecDeque<UploadWrite>,
     /// Each file written whole, with its text.
     pub written: Vec<(PathBuf, String)>,
     /// Each file that stands not written whole.
     pub parts: Vec<PathBuf>,
+    /// Each signed file TQSL has left.
+    pub signed: Vec<(PathBuf, SignedFile)>,
+    /// The paths of the signed files asked for.
+    pub read: Vec<PathBuf>,
     pub removed: Vec<PathBuf>,
 }
 
-/// The TestFake of the upload file: it keeps the text and gives a path of its own.
+/// The TestFake of the files of an upload: it keeps the text, gives each file a path of its own,
+/// with an extension and no signed file beside it, and has what TQSL's TestFake leaves.
 #[derive(Clone)]
 pub struct UploadFile(pub Rc<RefCell<UploadState>>);
 
 impl UploadFile {
-    /// The files that stand now.
+    /// The files that stand now, the signed ones among them.
     pub fn standing(&self) -> Vec<PathBuf> {
         let s = self.0.borrow();
-        let all = s
-            .written
-            .iter()
-            .map(|(p, _)| p.clone())
-            .chain(s.parts.clone());
+        let written = s.written.iter().map(|(p, _)| p.clone());
+        let signed = s.signed.iter().map(|(p, _)| p.clone());
+        let all = written.chain(s.parts.clone()).chain(signed);
         all.filter(|p| !s.removed.contains(p)).collect()
+    }
+    /// The text of the file at this path while it stands.
+    fn text_at(&self, path: &Path) -> Option<String> {
+        let s = self.0.borrow();
+        let stands = !s.removed.iter().any(|p| p == path);
+        let at = s.written.iter().find(|(p, _)| p == path && stands);
+        at.map(|(_, text)| text.clone())
     }
     pub fn texts(&self) -> Vec<String> {
         self.0
@@ -747,7 +894,7 @@ impl UploadFileSeam for UploadFile {
         let mut s = self.0.borrow_mut();
         let n = s.written.len() + s.parts.len();
         let path = PathBuf::from(format!("upload-{n}.adi"));
-        match s.write {
+        match s.next_writes.pop_front().unwrap_or(s.write) {
             UploadWrite::Written => {
                 s.written.push((path.clone(), text.to_string()));
                 Ok(path)
@@ -763,6 +910,16 @@ impl UploadFileSeam for UploadFile {
             }
         }
     }
+    fn read_signed(&mut self, path: &Path) -> io::Result<Vec<u8>> {
+        let mut s = self.0.borrow_mut();
+        s.read.push(path.to_path_buf());
+        let stands = !s.removed.iter().any(|p| p == path);
+        match s.signed.iter().rfind(|(p, _)| p == path && stands) {
+            Some((_, SignedFile::Of(bytes))) => Ok(bytes.clone()),
+            Some((_, SignedFile::CannotBeRead)) => Err(io::ErrorKind::PermissionDenied.into()),
+            _ => Err(io::ErrorKind::NotFound.into()),
+        }
+    }
     fn remove(&mut self, path: &Path) -> io::Result<()> {
         self.0.borrow_mut().removed.push(path.to_path_buf());
         Ok(())
@@ -776,6 +933,89 @@ impl RandomSeam for Numbers {
     fn random_u32(&mut self) -> u32 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         self.0
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The TQSL simulator, which the PC's processes run for the shack log.
+
+/// A station location no operator has: WSJT-RUST-TEST- and a UUID of this run.
+pub fn station_location() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!(
+        "WSJT-RUST-TEST-{:08x}-0000-4000-8000-{:012x}",
+        std::process::id(),
+        nanos as u64 & 0xffff_ffff_ffff
+    )
+}
+
+/// The TQSL simulator as tqsl.exe in a folder of the test (simulators/tqsl_simulator.rs).
+pub struct TqslSimulator {
+    pub folder: TestFolder,
+}
+
+/// One run of the TQSL simulator: the arguments and the file it was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SimulatorRun {
+    pub arguments: Vec<String>,
+    pub text: String,
+}
+
+impl SimulatorRun {
+    pub fn uploads(&self) -> bool {
+        self.arguments.iter().any(|a| a == "-u")
+    }
+    /// The argument behind this option.
+    pub fn argument_of(&self, option: &str) -> Option<&str> {
+        let at = self.arguments.iter().position(|a| a == option)?;
+        self.arguments.get(at + 1).map(String::as_str)
+    }
+    /// The calls of the records it was given, in their order.
+    pub fn calls(&self) -> Vec<String> {
+        let records = records_for_tqsl(&self.text);
+        records.into_iter().map(|r| r.call).collect()
+    }
+}
+
+impl TqslSimulator {
+    /// A copy of it whose control file holds these lines; without one TQSL signs every QSO and
+    /// takes every upload.
+    pub fn new(control: &str) -> TqslSimulator {
+        let folder = TestFolder::new();
+        let program = folder.join("tqsl.exe");
+        std::fs::copy(env!("CARGO_BIN_EXE_tqsl-simulator"), program)
+            .unwrap_or_else(|e| panic!("inconclusive: the TQSL simulator cannot be copied: {e}"));
+        let simulator = TqslSimulator { folder };
+        simulator.control(control);
+        simulator
+    }
+
+    /// Its later runs go by these lines.
+    pub fn control(&self, lines: &str) {
+        let file = self.folder.join("tqsl-simulator-control.txt");
+        std::fs::write(file, lines).expect("the control file");
+    }
+
+    pub fn program(&self) -> PathBuf {
+        self.folder.join("tqsl.exe")
+    }
+
+    /// Its runs until now, in their order.
+    pub fn runs(&self) -> Vec<SimulatorRun> {
+        let read = |run: usize, name: &str| {
+            let file = format!("tqsl-simulator-run-{run}-{name}");
+            std::fs::read_to_string(self.folder.join(&file))
+        };
+        let recorded = (1..).map_while(|run| Some((run, read(run, "arguments.txt").ok()?)));
+        recorded
+            .map(|(run, arguments)| SimulatorRun {
+                arguments: arguments.lines().map(String::from).collect(),
+                text: read(run, "file.adi").expect("the file TQSL was given"),
+            })
+            .collect()
     }
 }
 
@@ -850,6 +1090,15 @@ impl Bench {
     pub fn unstarted() -> Bench {
         let folder = Rc::new(TestFolder::new());
         let passed = Passed(Rc::new(Cell::new(1_000_000)));
+        let upload = UploadFile(Rc::new(RefCell::new(UploadState {
+            write: UploadWrite::Written,
+            next_writes: VecDeque::new(),
+            written: Vec::new(),
+            parts: Vec::new(),
+            signed: Vec::new(),
+            read: Vec::new(),
+            removed: Vec::new(),
+        })));
         Bench {
             log: None,
             settings: Settings(Rc::new(RefCell::new(SettingsValues {
@@ -876,24 +1125,21 @@ impl Bench {
             udp: Udp::default(),
             tqsl: Tqsl {
                 state: Rc::new(RefCell::new(TqslState {
-                    end: TqslEnd::Exit {
-                        after_ms: 2000,
-                        code: 0,
-                    },
-                    next_ends: VecDeque::new(),
+                    sign: TqslEnds::done_after_2_s(),
+                    upload: TqslEnds::done_after_2_s(),
+                    left_out: Vec::new(),
+                    no_seconds: false,
+                    twice: false,
+                    signed_file: SignedFile::OfTheQSOs,
                     commands: Vec::new(),
                     started_at: Vec::new(),
                     ended: 0,
                     running: false,
                 })),
                 passed,
+                files: upload.clone(),
             },
-            upload: UploadFile(Rc::new(RefCell::new(UploadState {
-                write: UploadWrite::Written,
-                written: Vec::new(),
-                parts: Vec::new(),
-                removed: Vec::new(),
-            }))),
+            upload,
             pc: PcSeams::default(),
         }
     }

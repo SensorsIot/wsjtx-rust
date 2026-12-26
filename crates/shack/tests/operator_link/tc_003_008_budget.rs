@@ -4,11 +4,16 @@
 //! The band, the shack's side and the thin link all go by the test's clock, and it goes on only once
 //! each of them has done all that is due: how busy the PC is changes no measure. Each page answers
 //! pings by itself, as the BrowserPage's browser does.
+//!
+//! Bytes alone do not show that the link keeps up with a busy band: a slow link lowers them, as at
+//! thin only the latest row waits, and the send buffers hide the rest. So the run thinBusyBand also
+//! judges when what a period gives has arrived, and the same load is refused on half the width.
 
 use std::collections::HashSet;
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
+use wsjt_rust_receive::operating_mode_figures::FT8_PERIOD_MS;
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_shack::thin_link_budget::{
     BITS_PER_SECOND, IDLE_BYTES_PER_SECOND, MEASUREMENT_SECONDS, ROUND_TRIP_MS, STATUS_SHOWN_MS,
@@ -28,6 +33,30 @@ const STEP_MS: i64 = 250;
 /// One step of the clock while a value is on its way to the pages: how exactly that is measured.
 const FINE_STEP_MS: i64 = 25;
 
+/// The stations decoded in each period of a busy band.
+const BUSY_STATIONS: u32 = 40;
+
+/// The same where the link is judged: inside the budget at its width, and at half of it late in most
+/// periods of the measurement, not only in the last ones.
+const LOADING_STATIONS: u32 = 44;
+
+/// Why the link does not keep up.
+#[derive(Debug, PartialEq, Eq)]
+enum NotKeptUp {
+    /// The shack ended the socket of a page, by this time after T0.
+    SocketEnded { by_ms: i64 },
+    /// The page did not have all that the period gave before the next one began.
+    Late { page: usize, period_ms: i64 },
+}
+
+/// What a page has of a period: when its RankedList and its message to send arrived whole, in ms
+/// after the period began.
+#[derive(Clone, Copy, Default)]
+struct Arrivals {
+    ranked_list: Option<i64>,
+    message_to_send: Option<i64>,
+}
+
 /// A shack with two BrowserPages over one thin link.
 struct ThinPages {
     link: TestLink,
@@ -35,17 +64,26 @@ struct ThinPages {
     pages: Vec<Socket>,
     /// The threads that read the clock before the first page.
     others: HashSet<ThreadId>,
+    /// The first sample of the next row of the thin waterfall.
+    next_row: u64,
 }
 
 impl ThinPages {
-    /// Both pages, their openings over.
+    /// Both pages on a link of the budget's width, their openings over.
     #[track_caller]
     fn open() -> Self {
+        Self::open_at(BITS_PER_SECOND)
+    }
+
+    /// The same on a link of this width.
+    #[track_caller]
+    fn open_at(bits_per_second: i64) -> Self {
         let link = TestLink::start();
         let mut opened = ThinPages {
-            thin: ThinLink::new(&link.address(), BITS_PER_SECOND, ROUND_TRIP_MS / 2),
+            thin: ThinLink::new(&link.address(), bits_per_second, ROUND_TRIP_MS / 2),
             pages: Vec::new(),
             others: link.clock.readers(),
+            next_row: 0,
             link,
         };
         for page in 0..2 {
@@ -67,7 +105,7 @@ impl ThinPages {
     /// else a thread has yet to give it.
     #[track_caller]
     fn go_on(&mut self) {
-        self.settle();
+        self.settle().expect("the socket stays open");
         if self.thin.carries() > 0 {
             self.link.clock.step(STEP_MS);
         } else {
@@ -76,9 +114,10 @@ impl ThinPages {
     }
 
     /// Returns once all that is due at the time on the clock is done: a whole round of the link,
-    /// the pages and the shack's sockets brings nothing more.
+    /// the pages and the shack's sockets brings nothing more. It fails where the shack has ended a
+    /// socket.
     #[track_caller]
-    fn settle(&mut self) {
+    fn settle(&mut self) -> Result<(), NotKeptUp> {
         let now = self.link.clock.now();
         loop {
             let messages = self.messages();
@@ -89,15 +128,26 @@ impl ThinPages {
                 });
             }
             did |= self.wait_looked(now);
-            assert!(
-                !self.thin.shack_ended_one(),
-                "the socket stays open: the shack ended it by {} ms",
-                now - T0
-            );
+            if self.shack_ended_one() {
+                return Err(NotKeptUp::SocketEnded { by_ms: now - T0 });
+            }
             if !did && self.messages() == messages {
-                return;
+                return Ok(());
             }
         }
+    }
+
+    /// The threads of the shack's sockets.
+    fn socket_threads(&self) -> HashSet<ThreadId> {
+        &self.link.clock.readers() - &self.others
+    }
+
+    /// Whether the shack has ended a socket. Behind a full link its end is not seen on the link: it
+    /// is known by its thread, which has ended.
+    fn shack_ended_one(&self) -> bool {
+        let clock = &self.link.clock;
+        let ended = |thread: &ThreadId| clock.reader_has_ended(*thread);
+        self.thin.shack_ended_one() || self.socket_threads().iter().any(ended)
     }
 
     /// Waits until the thread of each of the shack's sockets has seen what is there now and sends
@@ -111,30 +161,28 @@ impl ThinPages {
     fn wait_looked(&mut self, now: i64) -> bool {
         const LOOKS: u64 = 4;
         let clock = self.link.clock.clone();
-        let threads = &clock.readers() - &self.others;
+        let threads = self.socket_threads();
         let looks_now = || -> Vec<u64> { threads.iter().map(|t| clock.reads_now(*t)).collect() };
         let (mut from, mut messages) = (looks_now(), self.messages());
         let mut did = false;
-        // Behind a full link the end of a socket is not seen: it is known by the looks that stop.
-        let looks_on = "the socket stays open: the next look of each of the shack's sockets";
-        wait_until(looks_on, || {
+        wait_until("the next look of each of the shack's sockets", || {
             let (looks, sent) = (looks_now(), self.messages());
             if sent != messages {
                 (from, messages) = (looks.clone(), sent);
             }
             did = self.thin.run(now);
             // The thread of a socket that has ended looks no more.
-            did || self.thin.shack_ended_one()
-                || looks.iter().zip(&from).all(|(l, f)| *l >= f + LOOKS)
+            did || self.shack_ended_one() || looks.iter().zip(&from).all(|(l, f)| *l >= f + LOOKS)
         });
         did
     }
 
     /// The clock goes on by a step once all that is due before it is done.
     #[track_caller]
-    fn step(&mut self, ms: i64) {
-        self.settle();
+    fn step(&mut self, ms: i64) -> Result<(), NotKeptUp> {
+        self.settle()?;
         self.link.clock.step(ms);
+        Ok(())
     }
 
     /// The text messages that have arrived at the page; its socket is still open.
@@ -155,12 +203,12 @@ impl ThinPages {
     #[track_caller]
     fn all_carried(&mut self) {
         let from = self.link.clock.now();
-        self.settle();
+        self.settle().expect("the socket stays open");
         while self.thin.carries() > 0 {
             let took = Duration::from_millis((self.link.clock.now() - from) as u64);
             assert!(took < HANGS, "the link never comes to rest");
-            self.step(STEP_MS);
-            self.settle();
+            self.step(STEP_MS).expect("the socket stays open");
+            self.settle().expect("the socket stays open");
         }
         for page in 0..self.pages.len() {
             self.texts(page);
@@ -179,59 +227,150 @@ impl ThinPages {
         within.map(|l| l.bytes).sum()
     }
 
-    /// A busy band at one station, for whole periods: a period of 40 decoded stations every 15 s, a
-    /// row of the thin waterfall each step, one QSO whose values change each period.
+    /// Both pages ask the thin waterfall of these stations.
     #[track_caller]
-    fn busy_band(&mut self, seconds: i64) {
-        let begins = self.link.clock.now();
-        let mut sent = 0;
-        while self.link.clock.now() < begins + seconds * 1000 {
-            let now = self.link.clock.now();
-            let uis = &self.link.uis;
-            if (now - begins) % 15_000 == 0 {
-                let period = (now - T0) / 15_000;
-                let start = T0 + period * 15_000;
-                let messages = (0..40)
-                    .map(|n| ranked_message(n, &format!("CQ K{n}ABC FN42"), start))
-                    .collect();
-                uis.item(A, ranked_list(start, 40 * period as u32, messages));
-                let message = format!("K1ABC W9XYZ R-{:02}", period % 30);
-                uis.value(A, StationValue::MessageToSend(Some(message)));
-                uis.value(A, StationValue::OnAir(period % 2 == 0));
-                uis.value(A, StationValue::TransmitCondition(TransmitCondition::On));
+    fn at_thin(&self, stations: &[&str]) {
+        for page in &self.pages {
+            for station in stations {
+                page.send(&spectrum("thin", 1, station));
             }
-            uis.item(A, thin_row(sent));
-            uis.item(B, thin_row(sent));
-            sent += 512;
-            self.step(STEP_MS);
         }
+    }
+
+    /// A period of a busy band at one station: its RankedList with this many decoded stations and
+    /// the changed values of one QSO as it begins, and a row of the thin waterfall each step. What
+    /// each page had of it, to a step of the clock, before the next one began.
+    #[track_caller]
+    fn busy_period(&mut self, stations: u32) -> Result<Vec<Arrivals>, NotKeptUp> {
+        let begins = self.link.clock.now();
+        let period = (begins - T0) / FT8_PERIOD_MS;
+        let start = T0 + period * FT8_PERIOD_MS;
+        let messages = (0..stations)
+            .map(|n| ranked_message(n, &format!("CQ K{n}ABC FN42"), start))
+            .collect();
+        let message = format!("K1ABC W9XYZ R-{:02}", period % 30);
+        let uis = &self.link.uis;
+        uis.item(A, ranked_list(start, stations * period as u32, messages));
+        uis.value(A, StationValue::MessageToSend(Some(message.clone())));
+        uis.value(A, StationValue::OnAir(period % 2 == 0));
+        uis.value(A, StationValue::TransmitCondition(TransmitCondition::On));
+        let mut arrivals = vec![Arrivals::default(); self.pages.len()];
+        while self.link.clock.now() < begins + FT8_PERIOD_MS {
+            self.link.uis.item(A, thin_row(self.next_row));
+            self.link.uis.item(B, thin_row(self.next_row));
+            self.next_row += 512;
+            self.step(STEP_MS)?;
+            self.settle()?;
+            let took = self.link.clock.now() - begins;
+            for (page, arrivals) in arrivals.iter_mut().enumerate() {
+                for text in self.texts(page) {
+                    let mut text = Json::read(&text);
+                    if is_ranked_list_of(&mut text, start) {
+                        arrivals.ranked_list = Some(took);
+                    }
+                    if gives_message_to_send(&mut text, &message) {
+                        arrivals.message_to_send = Some(took);
+                    }
+                }
+            }
+        }
+        Ok(arrivals)
+    }
+
+    /// The judgement of the run thinBusyBand, after a period of warming up: the link keeps up when
+    /// each page has the RankedList and the message to send of each period of the measurement whole
+    /// before the next period begins. What is measured, or why it does not keep up.
+    #[track_caller]
+    fn keeps_up(&mut self, stations: u32) -> Result<Measured, NotKeptUp> {
+        self.at_thin(&["A", "B"]);
+        self.busy_period(stations)?;
+        let from = self.link.clock.now();
+        let mut latest_ms = 0;
+        for _ in 0..MEASUREMENT_SECONDS * 1000 / FT8_PERIOD_MS {
+            let period_ms = self.link.clock.now() - T0;
+            for (page, arrivals) in self.busy_period(stations)?.iter().enumerate() {
+                let (Some(list), Some(message)) = (arrivals.ranked_list, arrivals.message_to_send)
+                else {
+                    return Err(NotKeptUp::Late { page, period_ms });
+                };
+                latest_ms = latest_ms.max(list).max(message);
+            }
+        }
+        let until = self.link.clock.now();
+        assert_eq!(until - from, MEASUREMENT_SECONDS * 1000, "whole periods");
+        Ok(Measured {
+            bytes: self.bytes_between(from, until),
+            latest_ms,
+        })
     }
 }
 
-/// Both pages at thin on a busy band: at most thinBytesPerSecond over measurementSeconds.
+/// What a link that keeps up was measured at.
+#[derive(Debug, PartialEq, Eq)]
+struct Measured {
+    /// The bytes of the link byte log over measurementSeconds.
+    bytes: usize,
+    /// The latest arrival of what a period gave, after that period began.
+    latest_ms: i64,
+}
+
+/// Whether the message is the RankedList of the period that starts then.
+fn is_ranked_list_of(message: &mut Json, period_start_ms: i64) -> bool {
+    if message.members().get("name") != Some(&Json::text("ranked_list")) {
+        return false;
+    }
+    let start = message.at(&["item", "period_decoded", "period_start_ms"]);
+    *start == Json::Number(period_start_ms.to_string())
+}
+
+/// Whether the message gives this message to send.
+fn gives_message_to_send(message: &mut Json, content: &str) -> bool {
+    let Some(Json::Object(values)) = message.members().get("values") else {
+        return false;
+    };
+    values.get("message_to_send") == Some(&Json::text(content))
+}
+
+/// Both pages at thin on a busy band: at most thinBytesPerSecond over measurementSeconds, and the
+/// link keeps up.
 // Proves: TC-003-008-P
 // Factor: load=thinBusyBand
 #[test]
-fn two_pages_at_thin_on_a_busy_band_stay_within_thin_bytes_per_second() {
+fn two_pages_at_thin_on_a_busy_band_stay_within_thin_bytes_per_second_and_are_kept_up_to_date() {
     let mut shown = ThinPages::open();
-    for page in &shown.pages {
-        for station in ["A", "B"] {
-            page.send(&spectrum("thin", 1, station));
-        }
-    }
-    // A period of warming up, then the measurement.
-    shown.busy_band(15);
-    let from = shown.link.clock.now();
-    shown.busy_band(MEASUREMENT_SECONDS);
-    let until = shown.link.clock.now();
-    shown.all_carried();
-    let bytes = shown.bytes_between(from, until);
+    let measured = shown.keeps_up(LOADING_STATIONS);
+    println!("{LOADING_STATIONS} stations at {BITS_PER_SECOND} bit/s: {measured:?}");
+    let measured = measured.expect("the link keeps up");
     let budget = THIN_BYTES_PER_SECOND as usize * MEASUREMENT_SECONDS as usize;
+    let bytes = measured.bytes;
     assert!(
         bytes <= budget,
         "{bytes} bytes over {MEASUREMENT_SECONDS} s"
     );
     assert!(bytes > 0, "the band was carried");
+    shown.all_carried();
+}
+
+/// The judgement of the run above can fail: a link of half the width does not keep up with the same
+/// load.
+#[test]
+fn half_the_width_does_not_keep_up_with_the_busy_band() {
+    let half = BITS_PER_SECOND / 2;
+    let mut shown = ThinPages::open_at(half);
+    let measured = shown.keeps_up(LOADING_STATIONS);
+    println!("{LOADING_STATIONS} stations at {half} bit/s: {measured:?}");
+    measured.expect_err("half the width is refused");
+}
+
+/// A socket the shack ends is a refusal of the judgement, not its panic: here that of a page that
+/// answers no ping, after silentMs.
+#[test]
+fn a_socket_the_shack_ends_is_told_as_not_kept_up() {
+    let mut shown = ThinPages::open();
+    shown.pages[0].answer_pings(false);
+    let measured = shown.keeps_up(BUSY_STATIONS);
+    let ended = matches!(measured, Err(NotKeptUp::SocketEnded { .. }));
+    assert!(ended, "{measured:?}");
 }
 
 /// Both pages at off with the operator idle: at most idleBytesPerSecond.
@@ -247,7 +386,7 @@ fn two_idle_pages_at_off_stay_within_idle_bytes_per_second() {
         // Receive goes on, but no page asks for rows.
         shown.link.uis.item(A, thin_row(first_sample));
         first_sample += 512;
-        shown.step(STEP_MS);
+        shown.step(STEP_MS).expect("the socket stays open");
     }
     shown.all_carried();
     let bytes = shown.bytes_between(from, until);
@@ -266,16 +405,15 @@ fn two_idle_pages_at_off_stay_within_idle_bytes_per_second() {
 #[test]
 fn a_value_changed_is_shown_within_status_shown_ms() {
     let mut shown = ThinPages::open();
-    for page in &shown.pages {
-        page.send(&spectrum("thin", 1, "A"));
-    }
-    shown.busy_band(15);
+    shown.at_thin(&["A"]);
+    let busy = shown.busy_period(BUSY_STATIONS);
+    busy.expect("the socket stays open");
     shown.all_carried();
     let from = shown.link.clock.now();
     shown.link.uis.value(A, StationValue::AutoOn(true));
     let mut waiting = vec![0, 1];
     loop {
-        shown.settle();
+        shown.settle().expect("the socket stays open");
         waiting.retain(|page| !shown.texts(*page).iter().any(|t| t.contains("auto_on")));
         let took = shown.link.clock.now() - from;
         assert!(took <= STATUS_SHOWN_MS, "{took} ms, pages {waiting:?}");

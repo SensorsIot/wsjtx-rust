@@ -15,21 +15,13 @@ pub(crate) const CONTEST_NAMES: &str = "contest_names";
 /// ShackSettingsSection: a tab of the ShackUI's Settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsSection {
-    /// shack.
     Shack,
-    /// radio.
     Radio,
-    /// operating.
     Operating,
-    /// wantedAndContests.
     WantedAndContests,
-    /// files.
     Files,
-    /// pskReporter.
     PskReporter,
-    /// strategies.
     Strategies,
-    /// display.
     Display,
 }
 
@@ -114,7 +106,8 @@ impl SettingsSection {
             | Name::WebBind
             | Name::WebOrigin
             | Name::SettingsDirectory
-            | Name::TqslPath => SettingsSection::Files,
+            | Name::TqslPath
+            | Name::LotwNotSignedQsos => SettingsSection::Files,
             Name::PskSpotsRead
             | Name::PskSpotsUsed
             | Name::PskSpotsBroker

@@ -89,7 +89,6 @@ impl ManualSelector {
         }
     }
 
-    /// ManualCQPort::startCQ.
     pub fn start_cq(&mut self, start_cq: StartCQ) {
         self.held_refused = None;
         if let Some(refused) = self.take(Start::Cq(start_cq)) {
@@ -97,7 +96,6 @@ impl ManualSelector {
         }
     }
 
-    /// StartPort::qsoEnded.
     pub fn qso_ended(&mut self, _qso_ended: QSOEnded) {
         if let Some(HeldStart { start, shown }) = self.held.take() {
             self.held_refused = self.give(start).map(|refused| HeldStartRefused {
@@ -114,12 +112,10 @@ impl ManualSelector {
         }
     }
 
-    /// ManualSelector::waitingStart.
     pub fn waiting_start(&self) -> Option<&WaitingStart> {
         self.held.as_ref().map(|held| &held.shown)
     }
 
-    /// ManualSelector::heldStartRefused.
     pub fn held_start_refused(&self) -> Option<&HeldStartRefused> {
         self.held_refused.as_ref()
     }

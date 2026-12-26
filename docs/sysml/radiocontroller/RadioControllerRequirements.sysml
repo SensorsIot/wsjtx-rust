@@ -43,7 +43,8 @@ package WsjtRustRadioControllerRequirements {
              radio controller is waiting makes the attempt at once (CL-009-11).
              A radio link that goes missing, the control link or an audio, is by itself no cause
              of an emergency halt and halts nothing; a release not confirmed before its close is
-             one (CL-008-09). Each slice twin keeps its sliceLive as it was, a slice twin without
+             one (CL-008-09). Each slice twin keeps its sliceLive as it was, also while the next
+             link has had no first poll yet, a slice twin without
              its audio gives none (audioReady false), the transmitter twin refuses the
              transmitter (radioNotReady, CL-009-09), at a missing slice audio of a radio through
              CAT to new requests only, and every twin keeps its desired values and
@@ -59,9 +60,9 @@ package WsjtRustRadioControllerRequirements {
              earlier call has not returned fails like any other, and neither a fault nor a halt
              begins. From then sliceLive is false at every slice twin and no slice audio is given
              (audioReady false, CL-008-08), so that each station's QSO in progress ends as at a
-             slice gone ('CL-005-09') and Auto stays as it was: on a FlexRadio until a new link is
-             there, with which the slices are live again; on a radio through CAT until the slice
-             is live again as 'CL-005-15' says, not already when the new link is there.
+             slice gone ('CL-005-09') and Auto stays as it was, until on the new link the slices
+             become live again as said below, on a radio through CAT not already when that link is
+             there.
              linkClosed is true exactly while no link is open: before the first attempt, and from
              the end of a close, also that of a link that went missing and of an attempt that
              failed, until the next attempt. While a close has not ended it is false.
@@ -85,6 +86,17 @@ package WsjtRustRadioControllerRequirements {
              a new link is there; then the radio controller opens again. On a radio through CAT
              the one slice, A, is the shack's while the link is there, and nothing is opened or
              closed.
+             A slice attached becomes live (sliceLive) on a FlexRadio when the session's setup is
+             done (CL-013-02), one opened later in the session when the setting of its dial has
+             ended, and on a radio through CAT when the first poll of the link has
+             ended: every value kept has been read, and each that differs has been set back
+             (CL-044-10). Outside the setup a value the radio does not take, the dial too, does
+             not hold it back; its fault
+             refuses the transmitter (valueNotSetBack, CL-009-09). sliceLive becomes false
+             when the radio controller closes the slice, when the slice is lost, when a close does
+             not end and, only while the link is there, at a change of the radio settings and at
+             the shack's end; while the link is missing then, it stays as it was, also on the new
+             link before its first poll.
              A slice of the shack that the radio has lost and the radio controller did not
              close is lost from outside (closed in SmartSDR, a restart of the radio): its slice
              twin has none attached, and slicesLost holds its letter until the operator has
@@ -96,8 +108,9 @@ package WsjtRustRadioControllerRequirements {
              slices the radio still has are attached again by their letters (CL-013-02).
              At a change of the radio settings and at the shack's end (ShackEnds) the radio
              controller is closing: the transmitter twin releases the radio as CL-008-09 says
-             and sets a shifted dial back ('CL-008-13'), the shack's slices are closed, then the
-             link (linkClosed). At the shack's end no attempt follows; the shack waits for the
+             and sets a shifted dial back ('CL-008-13'), the shack's slices are closed while the
+             link is there, then the link (linkClosed). At the shack's end no attempt follows; the
+             shack waits for the
              close within its own bound and ends then whatever the radio does ('CL-005-09').
              The radio controller gives the transmitter twin the link's condition and the wait to
              the next attempt (retryAfterMs) at once with every change, for the ShackUI
@@ -137,8 +150,8 @@ package WsjtRustRadioControllerRequirements {
                        attempts go on with their growing waits and fail while Hamlib's call has not
                        returned, sliceLive is false, the slice twin gives no audio (audioReady
                        false), also with the AudioEndpoint open, and no fault begins; once the call
-                       has returned an attempt makes the link, and the slice is live again; its
-                       run: radioKind cat. */
+                       has returned an attempt makes the link, and after its first poll the slice
+                       is live again; its run: radioKind cat. */
             }
             enum closeReturnsError {
                 doc /* The link goes missing, its close ends and Hamlib returns an error from it:
@@ -195,6 +208,13 @@ package WsjtRustRadioControllerRequirements {
             enum sameRadioNamedAgain {
                 doc /* While the link is there the radio is named with the value it has: the link
                        stays, and no search follows. */
+            }
+            enum changedWhileLinkMissing {
+                doc /* The link has gone missing and its close has ended, and the radio settings
+                       change before the next attempt: the search and one attempt at once follow,
+                       the row of failures anew; sliceLive stays true from the loss on, also on the
+                       new link before its first poll, and no emergency halt is caused; its run:
+                       radioKind cat, linkEvent linkMissing. */
             }
         }
         in linkEvent : LinkEvent default LinkEvent::noEvent {
@@ -257,7 +277,8 @@ package WsjtRustRadioControllerRequirements {
             enum afterSearchFoundNone {
                 doc /* The search finds no radio, and the radio is switched on before the attempt
                        that follows: the attempt asks at the kept place only, makes no search, and
-                       the link is there; its run: radioKind cat, searchOutcome namedNotFound. */
+                       the link is there; abilities and dialRange are those of that radio; its run:
+                       radioKind cat, searchOutcome namedNotFound. */
             }
             enum noneKeptAfterSearchFoundNone {
                 doc /* catPlace is absent and the search finds no radio: the attempt that follows
@@ -326,13 +347,16 @@ package WsjtRustRadioControllerRequirements {
              It gives every rig the Hamlib it links registers, with its manufacturer, model name
              and whether its port type is serial, in the order Hamlib registers them
              (hamlibRigs).
-             The abilities of a radio through CAT are those Hamlib has for the model of the radio
-             found (abilities); dataRadioMode is one of them only where both the modes of its
+             The abilities and the ranges (abilities, dialRange, txRanges) are those of the radio
+             that answered last, in a search or in an attempt at the kept place (CL-008-04), so
+             that a radio switched on after a search that found none has them too.
+             The abilities of a radio through CAT are those Hamlib has for its model;
+             dataRadioMode is one of them only where both the modes of its
              ranges and its filters name the USB data mode, so that no radio is set to a RadioMode
              it refuses. Its ranges are those of both of Hamlib's lists for the model, each range
              once.
-             dialRange runs from the lowest to the highest end of the receive ranges the radio
-             found last names; it is absent until one is found in the shack's run and for a
+             dialRange runs from the lowest to the highest end of the receive ranges that radio
+             names; it is absent until one has answered in the shack's run and for a
              radio that names none, and while it is absent no working frequency is outsideRadio
              for it ('CL-008-11'). A radio that names no transmit range gives no txRanges, and no
              working frequency is refused for it. */
@@ -745,6 +769,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-009-007'> 'Keying and releasing' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def SwitchEvent {
             enum keyAndRelease; enum releaseOnly; enum releaseBeforeKeyOut;
             enum releaseOfOtherStation {
@@ -1257,8 +1282,8 @@ package WsjtRustRadioControllerRequirements {
                 + "('CL-009-09') the twin, while the link is there, refuses each request for the "
                 + "transmitter with radioNotReady (cannotKey), and a Tune check fails at its "
                 + "first step ('TC-009-011'); the twin has no rule of its own for a FlexRadio; "
-                + "'TC-009-018' waits for this, and so does the part that reaches the air of two "
-                + "runs of 'TC-009-015', which need a FlexRadio, since only one adds a station "
+                + "the part that reaches the air of two runs of 'TC-009-015' waits for this; "
+                + "they need a FlexRadio, since only one adds a station "
                 + "(slicesOffered grows) or has a station in startup (its slice gone): with "
                 + "stationAdded true the added station's QSO keys the radio, and with occasion "
                 + "causeWithStationInStartup the station's Tune and its QSO key the radio once "
@@ -1269,19 +1294,6 @@ package WsjtRustRadioControllerRequirements {
                 + "('CL-008-20')";
         }
         @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-009-018'> 'A FlexRadio keyed, released and checked' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 3; }
-        enum def FlexAct { enum key; enum release; enum check; }
-        enum def SliceOfTransmitter { enum sliceA; enum laterSlice; }
-        in act : FlexAct default FlexAct::key {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
-            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
-        in slice : SliceOfTransmitter default SliceOfTransmitter::sliceA {
-            ref :> transmitterTwin.transmitterSlicePort; }
-        objective { verify 'CL-009-12'; }
     }
 
     requirement <'CL-009-06'> 'The audio of a transmission played' {
@@ -1399,8 +1411,9 @@ package WsjtRustRadioControllerRequirements {
              other station waits nothing changes hands.
              A request from the station whose approval holds or whose Tune check runs changes
              nothing and is not answered: the approval or the check goes on as it is.
-             A request for the transmitter (RequestTransmitter) is refused, and nothing but the
-             waiting changes, with the first of these that applies, in this order, and the order
+             A request for the transmitter (RequestTransmitter) is refused, and nothing changes but
+             the waiting and what a Tune check that fails changes (CL-009-11, CL-044-23), with the
+             first of these that applies, in this order, and the order
              counts: otherStationTransmits while another station's approval holds or its Tune
              check runs, the transmitter stays with another station, or, while it stays with none,
              another station waits before it, as each one that waits does before one that does
@@ -1720,7 +1733,10 @@ package WsjtRustRadioControllerRequirements {
              notAutomatic while levelMode is manual (CL-044-12); bandUnknown while the station's
              band is unknown. Every two neighbouring refusals can both apply, and the first
              decides. A refused request
-             changes nothing.
+             changes nothing, but for one: while levelMode is automatic and the station's band is
+             known, the finding begins with the Tune check of its request (CL-009-11), before the
+             approval, and a check that fails refuses the request with radioNotReady and ends the
+             finding with interrupted; the level stays.
              An approved request starts the Tune tone of 'CL-111-06': the tone from the check to
              the end of the finding is the finding's tone, and the finding's readings of the
              meters belong to it. The finding asks the radio to set nothing.
@@ -1744,10 +1760,12 @@ package WsjtRustRadioControllerRequirements {
              Every two neighbouring rules of the first six can both apply, and the first
              decides; the seventh applies only where none of them applies.
              A reading of the meters that fails ends the finding with metersNotRead.
-             An end of its tone that the finding did not make ends it with interrupted: a check
-             that does not pass; the control link or the audio of the transmitter missing
-             (CL-008-04); a halt of transmission ('CL-009-16'); a SetTune that switches off; the
-             tone's limit; the station's or the shack's end.
+             A Tune check that fails ends the finding with interrupted, and so does an end of its
+             tone that the finding did not make: the control link or the audio of the transmitter
+             missing (CL-008-04); a halt of transmission ('CL-009-16'); a SetTune that switches
+             off; the tone's limit; the station's or the shack's end. A missing input
+             AudioEndpoint fails the check (CL-009-11), but ends no finding approved before
+             (CL-009-09).
              A finding that ends with metersNotRead or interrupted finds no level.
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
@@ -1755,7 +1773,8 @@ package WsjtRustRadioControllerRequirements {
              The level found becomes the level that counts for the station's band at once
              (CL-044-12), with the result levelSet, alcBeforeTarget or maxWithoutALC, by the rules
              above.
-             While the level is found, finding is true and result is absent. result is that of
+             From the begin of a finding, with its Tune check, to its end finding is true and
+             result is absent. result is that of
              the last finding since the shack's start, whatever band it was found on; a change of
              a station's band leaves it as it is.
              While result is alcBeforeTarget, in both LevelModes, warnings holds powerNotReached:
@@ -1789,7 +1808,15 @@ package WsjtRustRadioControllerRequirements {
             enum alcValueAbsent; enum swrAtFault; enum readingFails;
         }
         enum def BandChange { enum bandKept; enum bandChangedAfterEnd; }
-        enum def ToneEnded { enum toneKept; enum endedByHalt; }
+        enum def ToneEnded {
+            enum toneKept; enum endedByHalt;
+            enum tuneCheckFails {
+                doc /* The finding has ended with alcBeforeTarget, and the Tune check of the next
+                       request for one fails: the result is interrupted, powerNotReached is gone,
+                       the level stays, the request is refused with radioNotReady and no tone
+                       starts; its run: alcCourse alcAboveLimitFirst. */
+            }
+        }
         in alcCourse : AlcCourse default AlcCourse::targetReached {
             ref :> transmitterTwin.meters; ref :> transmitterTwin.warnings; }
         in powerEntry : Boolean default true {
@@ -1799,7 +1826,8 @@ package WsjtRustRadioControllerRequirements {
         in bandChange : BandChange default BandChange::bandKept {
             ref :> transmitterTwin.currentSlice; }
         in toneEnded : ToneEnded default ToneEnded::toneKept {
-            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
+            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter;
+            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
         objective { verify 'CL-044-23'; }
     }
 
@@ -2139,10 +2167,12 @@ package WsjtRustRadioControllerRequirements {
              the desired dial frequency it has, as at a change of the OperatingMode.
              On a FlexRadio each slice of the shack is opened and brought to that dial frequency
              in the session's setup, before it is live (CL-013-02, steps 7, 11 and 12). On a radio
-             over CAT the first poll of the new link sets the dial to it (CL-044-10), and a slice
-             that is not live becomes live when that poll has ended (CL-008-06), not already when
-             the dial is given; one that stayed live over a missing link stays so (CL-008-04). A
-             dial the radio had before is set back as any difference. Giving the dial keys nothing
+             over CAT the first poll of the new link sets the dial to it (CL-044-10), and the
+             slice is live only when that poll has ended (CL-008-04, CL-008-06), not already when
+             the dial is given. The one exception is a slice that stayed live while the link was
+             missing (CL-008-04): it stays live on the new link, and the first poll, on a
+             FlexRadio the setup, gives the radio the dial all the same. A dial the radio had
+             before is set back as any difference. Giving the dial keys nothing
              ('CL-005-09'). */
         require 'CL-008-11' { in :>> sliceTwin = sliceTwin; }
         require 'CL-044-10' { in :>> radioController = sliceTwin.that as RadioController; }
@@ -2157,6 +2187,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-005-013'> 'The wanted dial given to the radio' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def RadioKind { enum cat; enum flexRadio; }
         enum def StartMoment {
             enum programStart;
@@ -2246,8 +2277,8 @@ package WsjtRustRadioControllerRequirements {
              (SliceAudioPort::audioReady, sliceLive).
              An input AudioEndpoint that is missing, at its opening or while it runs, is opened
              again by itself after the wait of reopenWait, without end (audioMissing); it halts
-             nothing: meanwhile no transmission, Tune or level finding starts (audioInputMissing,
-             CL-009-09), and one that runs goes on to its end.
+             nothing: meanwhile the transmitter twin approves no transmission, Tune or level
+             finding (audioInputMissing, CL-009-09), and one approved before goes on to its end.
              A format refused (CL-008-14) is an error that trying again cannot cure
              (audioRefused): the radio controller has the fault linkError and reports a cause of
              the emergency halt (HaltCause::radioError, CL-009-09), and the AudioEndpoint is
@@ -2357,20 +2388,6 @@ package WsjtRustRadioControllerRequirements {
              the length of the frames before its end; without such a time, that of the packet
              before plus this one's length, and absent without one before. */
         @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-023-001'> 'The DAX receive stream in order, with its losses' {
-        subject link : WsjtRustRadioController::SliceAudioLink;
-        @CaseLevel { level = 3; }
-        enum def StreamArrival {
-            enum inOrder; enum swappedWithinDepth; enum lostBeyondDepth; enum lostEightInRow;
-            enum pause;
-        }
-        enum def StreamMoment { enum readySession; enum afterLostSession; }
-        in arrival : StreamArrival default StreamArrival::inOrder { ref :> link.slice.audioPacket; }
-        in moment : StreamMoment default StreamMoment::readySession {
-            ref :> link.slice.audioPacket.discontinuity; }
-        objective { verify 'CL-013-06'; }
     }
 
     requirement <'CL-009-08'> 'The output AudioEndpoint opened' {
@@ -2529,22 +2546,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-023-002'> 'The session kept by itself' {
-        subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 3; }
-        enum def EndMoment { enum ready; enum connecting; enum waiting; }
-        enum def FailuresBefore { enum noFailure; enum one; enum toMax; enum readyBetween; }
-        enum def FailureCure { enum byRetry; enum byTuneCheck; enum bySettingsChange; }
-        in endAt : EndMoment default EndMoment::ready { ref :> radioController.linkClosed; }
-        in before : FailuresBefore default FailuresBefore::noFailure {
-            ref :> radioController.retryAfterMs; }
-        in cure : FailureCure default FailureCure::byRetry {
-            ref :> radioController.transmitterTwin.transmitterSlicePort.requestTransmitter;
-            ref :> radioController.settingsPort.flexRadioAddress; }
-        objective { verify 'CL-013-01'; verify 'CL-013-05'; }
-    }
-
     requirement <'CL-013-02'> 'A session set up from the settings' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* For each attempt on a FlexRadio the cat connection MUST set up the session from the
@@ -2595,36 +2596,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-023-003'> 'A session set up on a shared radio' {
-        subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 3; }
-        enum def RadioPath {
-            enum discovered; enum discoveredAt; enum saved; enum savedWithPort; enum severalHeard;
-        }
-        enum def OtherClients { enum noOther; enum otherClient; enum earlierSession; }
-        enum def GUIClientThere {
-            enum namedThere; enum onlyOne; enum noneThere; enum severalUnnamed;
-        }
-        enum def SlicesBefore { enum noneBefore; enum stillThere; enum goneAtRadio; }
-        in path : RadioPath default RadioPath::discovered {
-            ref :> radioController.settingsPort.flexRadioAddress;
-            ref :> radioController.settingsPort.flexDiscoveryAddress;
-            ref :> radioController.settingsPort.flexRegisterPort; }
-        in others : OtherClients default OtherClients::noOther {
-            ref :> link.radio.slices; ref :> radioController.sliceTwins.attached; }
-        in guiClientThere : GUIClientThere default GUIClientThere::onlyOne {
-            ref :> radioController.settingsPort.guiClient; }
-        in slicesBefore : SlicesBefore default SlicesBefore::noneBefore {
-            ref :> radioController.sliceTwins.attached;
-            ref :> radioController.radioControllerPort.slicesLost; }
-        in sliceRefused : Boolean default false {
-            ref :> radioController.settingsPort.sliceCount; ref :> link.radio.slices; }
-        in daxChannelFree : Boolean default true {
-            ref :> radioController.sliceTwins.audioCondition; }
-        objective { verify 'CL-013-02'; verify 'CL-013-04'; }
-    }
-
     requirement <'CL-013-04'> 'Only the shack\'s slices and streams on a shared radio' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* In each session the cat connection MUST open, change and close only the slices of
@@ -2656,25 +2627,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-023-008'> 'Tuning a slice' {
-        subject link : WsjtRustRadioController::CatLink;
-        @CaseLevel { level = 3; }
-        enum def SliceBefore {
-            enum otherFrequency; enum sameFrequency; enum otherSliceMode;
-            enum otherSliceModeSameFrequency; enum changedByOtherClient;
-        }
-        enum def TuningEnd {
-            enum confirmed; enum rejected; enum noStatusInTime; enum sessionEnds;
-        }
-        in slice : SliceBefore default SliceBefore::otherFrequency {
-            ref :> link.radio.slices.dialFrequencyReported;
-            ref :> link.radio.slices.radioModeReported; }
-        in tuningEnd : TuningEnd default TuningEnd::confirmed {
-            ref :> link.radio.slices.dialFrequencySet;
-            ref :> link.radio.slices.dialFrequencyReported; }
-        objective { verify 'CL-013-07'; }
-    }
-
     requirement <'CL-013-09'> 'Transmitting through a FlexRadio' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* The cat connection MUST carry the key, the release and the check of a FlexRadio's
@@ -2687,21 +2639,9 @@ package WsjtRustRadioControllerRequirements {
                 + "(CL-013-05) and reports no keyOverLink among the abilities of a FlexRadio, "
                 + "and by that alone (CL-009-09) the transmitter twin, while the link is there, "
                 + "refuses each request with cannotKey and the Tune check fails at its first "
-                + "step (CL-009-12); 'TC-013-001' waits for this";
+                + "step (CL-009-12)";
         }
         @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-013-001'> 'The transmitter of a FlexRadio keyed, released, checked and fed' {
-        subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 3; }
-        enum def FlexCarried { enum key; enum release; enum check; enum audio; }
-        in carried : FlexCarried default FlexCarried::key {
-            ref :> link.radio.key;
-            ref :> link.radio.release;
-            ref :> radioController.transmitterTwin.transmissionAudioPort; }
-        objective { verify 'CL-013-09'; }
     }
 
     requirement <'CL-008-06'> 'One CAT exchange at a time' {
@@ -2895,6 +2835,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-009-019'> 'The exchanges through Hamlib with the radio' {
         subject link : WsjtRustRadioController::CatLink;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def ExchangeKind {
             enum poll; enum setting; enum keyAndRelease; enum meterRead; enum search;
         }

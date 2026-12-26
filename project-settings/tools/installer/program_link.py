@@ -75,14 +75,36 @@ class ProgramLink:
                 pass
         return found
 
-    def reasons_to_wait(self):
+    def closing(self):
+        """Whether the program has taken a request to close. It never withdraws from it."""
+        return self._flag("shack_closing")
+
+    def receives(self):
+        """Whether a station receives."""
+        for letter in self.stations():
+            try:
+                if self._flag("receive_ready", letter):
+                    return True
+            except NotGiven:
+                pass
+        return False
+
+    def radio_port(self):
+        """The serial port of the program's place of the radio, None while its link to the radio is missing."""
+        missing, place = self.read("radio_not_ready"), self.read("cat_place")
+        if not isinstance(missing, list) or not isinstance(place, (dict, type(None))):
+            raise Unreadable("the link to the radio is not told in the form expected")
+        return None if "link_missing" in missing or place is None else place.get("serial_port")
+
+    def reasons_to_wait(self, auto_counts=True):
         """Why the program is not to be closed now, in words; empty where nothing speaks against it. An error where a
-        value cannot be read."""
+        value cannot be read. `auto_counts`: whether Auto on is such a reason."""
         found = []
-        if self._flag("shack_closing"):
+        if self.closing():
             found.append("the program is closing")
         for letter in self.stations():
-            for view, words in (("auto_on", "has Auto on"), ("on_air", "is on air"), ("tune_on", "is tuning")):
+            auto = (("auto_on", "has Auto on"),) if auto_counts else ()
+            for view, words in (*auto, ("on_air", "is on air"), ("tune_on", "is tuning")):
                 if self._flag(view, letter):
                     found.append(f"station {letter} {words}")
             for view, words in (("message_to_send", "has a message to send"), ("other_callsign", "has a QSO"),

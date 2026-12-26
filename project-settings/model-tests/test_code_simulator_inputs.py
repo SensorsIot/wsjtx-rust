@@ -23,9 +23,10 @@ import checkout
 ROOT = checkout.ROOT
 # {suite: (the crate, the test targets its run builds beside those it names)}.
 SUITES = {"shack-simulator": ("wsjt-rust-shack", ()), "install-simulator": ("wsjt-rust-shack", ("installed_program",)),
-          "hamlib-simulator": ("wsjt-rust-hamlib", ()), "hamlib-ic7300": ("wsjt-rust-hamlib", ())}
-# Suites that select less than they are built from: a run of theirs keys a real radio.
-SELECTS_LESS = {"hamlib-ic7300"}
+          "shack-ic7300": ("wsjt-rust-shack", ()), "hamlib-simulator": ("wsjt-rust-hamlib", ()),
+          "hamlib-ic7300": ("wsjt-rust-hamlib", ())}
+# Suites that select less than they are built from: a run of theirs takes the real radio.
+SELECTS_LESS = {"hamlib-ic7300", "shack-ic7300"}
 # The prefixes of an entry this test can judge; the others name tools and what the tests read.
 JUDGED = ("crates/", "docs/", "Cargo.")
 
@@ -204,12 +205,14 @@ class SimulatorInputs(unittest.TestCase):
 
     def test_a_target_another_suite_of_its_crate_runs_is_left_to_that_suite(self):
         rows = {"shack-simulator": {"run": "--test a"}, "install-simulator": {"run": "--test e"},
+                "shack-ic7300": {"run": "--test f"},
                 "hamlib-simulator": {"run": "--test b"}, "hamlib-ic7300": {"run": "--test c"}}
-        ignored = {"a", "b", "c", "d", "e"}
-        self.assertEqual(left_to("hamlib-simulator", rows, ignored), {"a", "b", "d", "e"})
-        self.assertEqual(left_to("hamlib-ic7300", rows, ignored), {"a", "c", "d", "e"})
+        ignored = {"a", "b", "c", "d", "e", "f"}
+        self.assertEqual(left_to("hamlib-simulator", rows, ignored), {"a", "b", "d", "e", "f"})
+        self.assertEqual(left_to("hamlib-ic7300", rows, ignored), {"a", "c", "d", "e", "f"})
         self.assertEqual(left_to("shack-simulator", rows, ignored), {"a", "b", "c", "d"})
         self.assertEqual(left_to("install-simulator", rows, ignored), {"b", "c", "d", "e"})
+        self.assertEqual(left_to("shack-ic7300", rows, ignored), {"b", "c", "d", "f"})
 
     def test_a_dependency_is_followed_without_its_unit_tests(self):
         for _, built, _ in self.each():

@@ -100,6 +100,23 @@ fn an_rr73_to_another_hound_changes_nothing() {
     }
 }
 
+/// Standard alone: a multi-message has no place for an RRR, it rogers with RR73 only.
+// Factor: fox=foxRrr
+// Proves: TC-024-011-N
+#[test]
+fn the_fox_s_rrr_neither_moves_nor_logs_the_qso_and_his_rr73_after_it_does() {
+    for start in [calling, reported] {
+        let mut b = start();
+        let before = (b.step(), b.text());
+        b.hear(to_me("RRR"));
+        assert_eq!((b.step(), b.text()), before);
+        assert!(b.active());
+        assert_eq!(b.take(), [], "nothing is logged");
+        b.hear(to_me("RR73"));
+        assert_logged(&mut b);
+    }
+}
+
 // Factor: fox=foxSignalReport; the counted messages that move no Hound, from the requirement
 // Proves: TC-024-011-N
 #[test]

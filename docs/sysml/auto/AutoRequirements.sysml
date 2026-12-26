@@ -160,6 +160,7 @@ package WsjtRustAutoRequirements {
     verification <'TC-039-004'> 'Auto calls the most valuable station' {
         subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def PickList {
             enum firstCallable; enum firstInRetryPause;
             enum firstInRetryPauseCalls {

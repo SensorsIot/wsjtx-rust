@@ -110,15 +110,15 @@ package WsjtRustRadioController {
         }
         attribute abilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the cat connection reports it for the
-                   radio found. The radio controller owns it. */
+                   radio that answered last ('CL-044-15'). The radio controller owns it. */
         }
         attribute dialRange : FrequencyRange[0..1] {
-            doc /* The dial frequencies the radio can be set to; absent until a radio found names
-                   receive ranges ('CL-044-15'). The radio controller owns it. */
+            doc /* The dial frequencies the radio that answered last can be set to; absent until
+                   one has named receive ranges ('CL-044-15'). The radio controller owns it. */
         }
         attribute txRanges : FrequencyRange[0..*] {
-            doc /* The ranges the radio may transmit in, where it names them. The radio controller
-                   owns it. */
+            doc /* The ranges the radio that answered last may transmit in, where it names them
+                   ('CL-044-15'). The radio controller owns it. */
         }
         attribute linkTimes : LinkTimes;
         attribute radioModeLimits : RadioModeLimits;
@@ -155,7 +155,8 @@ package WsjtRustRadioController {
             }
             state closing {
                 doc /* At a change of the radio settings and at the shack's end: the transmitter is
-                       released, the shack's slices are closed, then the radio link. After a change
+                       released, the shack's slices are closed while the radio link is there, then
+                       the link. After a change
                        the search and an attempt follow, at the shack's end nothing. */
             }
         }
@@ -176,10 +177,9 @@ package WsjtRustRadioController {
                    */
         }
         attribute sliceLive : Boolean {
-            doc /* A slice of the shack with the slice twin's letter is attached and the radio has
-                   it, on a radio through CAT only from the moment 'CL-005-15' gives; false from
-                   when a radio link that does not close counts as missing until the slice is live
-                   again ('CL-008-04'). */
+            doc /* A slice of the shack with the slice twin's letter is attached, and the radio has
+                   it and has been given the values kept for it. 'CL-008-04' says when it becomes
+                   true and false. */
         }
         bind sliceAudioPort.sliceLive = sliceLive;
         attribute split : SplitOperation;

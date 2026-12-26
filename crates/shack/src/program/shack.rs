@@ -1112,6 +1112,8 @@ fn log_values(log: &LogValues) -> Vec<UiValue> {
     vec![
         UiValue::LotwUploadFailures(log.lotw_upload_failures.clone()),
         UiValue::LogsWithoutStationLocation(log.logs_without_station_location.clone()),
+        UiValue::LotwNotSigned(log.lotw_not_signed.clone()),
+        UiValue::LotwNotSignedQsos(log.lotw_not_signed_qsos.clone()),
         UiValue::LogFileRead(log.log_file_read),
         UiValue::UnreadableCallsignLogs(log.unreadable_callsign_logs.clone()),
         UiValue::NotLoggedQsos(log.not_logged_qsos.clone()),

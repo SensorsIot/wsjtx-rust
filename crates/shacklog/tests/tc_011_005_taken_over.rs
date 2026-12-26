@@ -274,6 +274,35 @@ fn contest_values_go_to_a_present_log_that_has_none_and_the_upload_failure_goes_
     }
 }
 
+/// The mark the present log has stays.
+// Factor: otherFilesAtStart=withoutCallsign
+// Proves: TC-011-005-E
+#[test]
+fn file_without_a_callsign_gives_no_mark_not_signed_and_takes_none() {
+    let records = [worked(SHACK_CALL, 1), worked(SHACK_CALL, 2)];
+    let ids: Vec<String> = [1, 2].map(uuid).to_vec();
+    let mut b = Bench::unstarted();
+    let marks = kept_not_signed(&ids);
+    let text = kept_text(Some(PRESENT_FORM), &marks, &records);
+    fs::write(b.file_without_callsign(), text).expect("a file of the test");
+    let own = kept_text(
+        Some(PRESENT_FORM),
+        &kept_not_signed(&ids[..1]),
+        &records[..1],
+    );
+    fs::write(b.log_file(), own).expect("a file of the test");
+    b.station_locations(&[(SHACK_CALL, "Home")]);
+    b.start();
+
+    assert_eq!(b.records(), records);
+    for run in ["the first", "the next"] {
+        let marked = b.log().lotw_not_signed_qsos();
+        let marked: Vec<_> = marked.iter().map(|q| q.call.clone()).collect();
+        assert_eq!(marked, [records[0].call.clone()], "{run}");
+        b.restart();
+    }
+}
+
 // Factor: otherFilesAtStart=withoutCallsign
 // Proves: TC-011-005-E
 #[test]
@@ -313,6 +342,7 @@ fn records_for_a_damaged_log_wait_in_a_file_of_their_own_until_it_can_be_read() 
     for name in ["selection", "next_contest_serial", "lotw_failure"] {
         assert!(!header.contains(&format!("app_wsjtrust_{name}")), "{name}");
     }
+    assert!(!header.contains(NOT_SIGNED_FIELD), "{header}");
 
     b.restart();
     assert_eq!(b.log().log_file_read(), Some(LogFileRead::RecordsRead));

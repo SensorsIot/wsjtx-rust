@@ -295,10 +295,10 @@ class Tool(unittest.TestCase):
         self.addCleanup(self.dir.cleanup)
         self.new_place()
 
-    def new_place(self):
-        """A folder and a port of its own, for a test or for one row of it."""
+    def new_place(self, port=None):
+        """A folder and a port of its own, for a test or for one row of it; `port`: one the test holds."""
         self.here = Path(tempfile.mkdtemp(dir=self.dir.name))
-        self.port = closed_port()
+        self.port = port or closed_port()
         for name, text in (("server.py", SERVER), ("launcher.py", LAUNCHER), ("steps.py", STEPS),
                            ("driver.py", DRIVER), ("port.txt", str(self.port))):
             (self.here / name).write_text(text, encoding="utf-8")
@@ -637,7 +637,9 @@ class ExitCode(Tool):
 
     def test_a_port_another_process_holds_is_inconclusive_and_that_process_is_left_alone(self):
         def check(self, speaks):
-            with socket.create_server(("127.0.0.1", self.port)) as other:
+            with socket.create_server(("127.0.0.1", 0)) as other:   # held from its choice on: nothing takes it in between
+                self.new_place(other.getsockname()[1])
+
                 def serve():
                     with contextlib.suppress(OSError):
                         while True:

@@ -13,7 +13,6 @@ use crate::port::{DecodesCleared, FeedCondition, PSKSpot, StationDecode};
 
 /// BandPicture::decodingPort (~WsjtRustReceive::DecodingPort), its attribute.
 pub trait ReceiveSeam {
-    /// DecodingPort::receiveReady.
     fn receive_ready(&self) -> bool;
 }
 
@@ -25,15 +24,10 @@ pub trait SettingsSeam {
     fn grid_locator(&self) -> String;
     /// SettingsPort::radio, its RadioChoice::model.
     fn radio_model(&self) -> Option<String>;
-    /// SettingsPort::pskSpotsRead.
     fn psk_spots_read(&self) -> bool;
-    /// SettingsPort::pskSpotsUsed.
     fn psk_spots_used(&self) -> bool;
-    /// SettingsPort::shackId.
     fn shack_id(&self) -> String;
-    /// SettingsPort::pskSpotsBroker.
     fn psk_spots_broker(&self) -> Option<String>;
-    /// SettingsPort::receptionReportsSent.
     fn reception_reports_sent(&self) -> bool;
 }
 
@@ -41,48 +35,32 @@ pub trait SettingsSeam {
 /// others when it needs them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsAttribute {
-    /// SettingsPort::callsign.
     Callsign,
-    /// SettingsPort::pskSpotsRead.
     PskSpotsRead,
-    /// SettingsPort::pskSpotsUsed.
     PskSpotsUsed,
-    /// SettingsPort::receptionReportsSent.
     ReceptionReportsSent,
 }
 
 /// The attributes of BandPicture the station binds (WsjtRustShack, the station's binds of
 /// bandPicture), but the one of ShackTimeSeam.
 pub trait StationSeam {
-    /// BandPicture::sliceLive.
     fn slice_live(&self) -> bool;
-    /// BandPicture::band.
     fn band(&self) -> Option<String>;
-    /// BandPicture::operatingMode.
     fn operating_mode(&self) -> OperatingMode;
-    /// BandPicture::stationLetter.
     fn station_letter(&self) -> String;
-    /// BandPicture::otherCallsign.
     fn other_callsign(&self) -> Option<String>;
     /// BandPicture::dialFrequency.
     fn dial_frequency_hz(&self) -> Option<f64>;
-    /// StationStatus::otherGrid.
     fn other_grid(&self) -> Option<String>;
-    /// StationStatus::reportSent.
     fn report_sent(&self) -> Option<QSOExchange>;
-    /// StationStatus::autoOn.
     fn auto_on(&self) -> bool;
-    /// StationStatus::onAir.
     fn on_air(&self) -> bool;
-    /// StationStatus::decoding.
     fn decoding(&self) -> bool;
     /// StationStatus::rxOffset.
     fn rx_offset_hz(&self) -> f64;
     /// StationStatus::txOffset.
     fn tx_offset_hz(&self) -> f64;
-    /// StationStatus::activityInForce.
     fn activity_in_force(&self) -> Activity;
-    /// StationStatus::messageToSend.
     fn message_to_send(&self) -> Option<String>;
 }
 
@@ -90,15 +68,10 @@ pub trait StationSeam {
 /// needs them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
-    /// BandPicture::sliceLive.
     SliceLive,
-    /// BandPicture::band.
     Band,
-    /// BandPicture::otherCallsign.
     OtherCallsign,
-    /// BandPicture::dialFrequency.
     DialFrequency,
-    /// StationStatus::decoding.
     Decoding,
 }
 
@@ -137,7 +110,6 @@ pub trait ShackTimeSeam {
 
 /// BandPicture::decodedMessagePort (DecodedMessagePort), connection qsoBandPicture.
 pub trait QsoSeam {
-    /// DecodedMessagePort::decodedMessage.
     fn decoded_message(&mut self, decoded_message: DecodedMessage);
     /// DecodedMessagePort::periodDecoded, after the period's decoded messages and before ranking
     /// has it. A reader that does not need it may leave it.
@@ -146,27 +118,20 @@ pub trait QsoSeam {
 
 /// BandPicture::bandPicturePort (BandPicturePort), its items, connection rankingBandPicture.
 pub trait RankingSeam {
-    /// BandPicturePort::decodedMessage.
     fn decoded_message(&mut self, decoded_message: DecodedMessage);
-    /// BandPicturePort::periodDecoded.
     fn period_decoded(&mut self, period_decoded: PeriodDecoded);
-    /// BandPicturePort::newSource.
     fn new_source(&mut self, new_source: NewSource);
 }
 
 /// BandPicture::rxFrequencyPort (RxFrequencyPort), its items, connection uiBandPicture.
 pub trait RxFrequencySeam {
-    /// RxFrequencyPort::decodedMessage.
     fn decoded_message(&mut self, decoded_message: DecodedMessage);
-    /// RxFrequencyPort::newSource.
     fn new_source(&mut self, new_source: NewSource);
 }
 
 /// BandPicture::stationReportsPort (StationReportsPort), its items, connection stationReports.
 pub trait ShackLogSeam {
-    /// StationReportsPort::stationDecode.
     fn station_decode(&mut self, station_decode: StationDecode);
-    /// StationReportsPort::decodesCleared.
     fn decodes_cleared(&mut self, decodes_cleared: DecodesCleared);
 }
 
@@ -184,19 +149,13 @@ pub trait PskSpotsSeam {
 /// What BandPicture gives its pskSpots connection ('CL-039-27').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FeedInputs {
-    /// BandPicture::sliceLive.
     pub slice_live: bool,
-    /// SettingsPort::pskSpotsRead.
     pub psk_spots_read: bool,
-    /// SettingsPort::pskSpotsBroker.
     pub psk_spots_broker: Option<String>,
     /// SettingsPort::callsign; empty: the shack has none.
     pub callsign: String,
-    /// SettingsPort::shackId.
     pub shack_id: String,
-    /// BandPicture::stationLetter.
     pub station_letter: String,
-    /// PSKSpotsPort::spotsWanted.
     pub spots_wanted: FeedSpotsWanted,
 }
 

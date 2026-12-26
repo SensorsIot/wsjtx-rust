@@ -139,9 +139,7 @@ pub enum LogImportAnswer {
 /// How far the upload is.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LogImportTaken {
-    /// id.
     pub id: String,
-    /// total_bytes.
     pub total_bytes: u64,
     /// taken: the bytes taken so far.
     pub taken: u64,
@@ -166,15 +164,10 @@ impl LogImportTaken {
 pub enum LogImportRefusal {
     /// invalidRequest, with the field.
     InvalidRequest(FaultyField),
-    /// outOfRange.
     OutOfRange,
-    /// requestTooLarge.
     RequestTooLarge,
-    /// stateConflict.
     StateConflict,
-    /// busy.
     Busy,
-    /// notFound.
     NotFound,
 }
 
@@ -195,7 +188,6 @@ struct Upload {
 }
 
 enum Progress {
-    /// uploading.
     Uploading {
         bytes: Vec<u8>,
         last_request: PassedTimeMs,

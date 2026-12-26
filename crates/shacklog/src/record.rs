@@ -198,6 +198,15 @@ pub(crate) fn export_text<'a>(
     created: &str,
     version: &str,
 ) -> String {
+    let mut text = export_header(created, version);
+    for record in records {
+        text.push_str(&record_line(record));
+    }
+    text
+}
+
+/// The header of an export, up to its "<eoh>".
+fn export_header(created: &str, version: &str) -> String {
     let mut text = String::from("ADIF Export\n");
     for (name, value) in [
         ("adif_ver", ADIF_VERSION),
@@ -209,8 +218,42 @@ pub(crate) fn export_text<'a>(
         text.push('\n');
     }
     text.push_str("<eoh>\n");
+    text
+}
+
+/// The fields TQSL is given of a record (WsjtRustShackLog::LoTWUploadFile).
+const UPLOAD_FIELDS: [&str; 12] = [
+    "call",
+    "mode",
+    "submode",
+    "qso_date",
+    "time_on",
+    "band",
+    "freq",
+    "station_callsign",
+    "my_gridsquare",
+    "prop_mode",
+    "sat_name",
+    "freq_rx",
+];
+
+/// The text of the ADIF file of `records` for TQSL (WsjtRustShackLog::LoTWUploadFile), created as an
+/// export is.
+pub(crate) fn upload_text<'a>(
+    records: impl IntoIterator<Item = &'a ShackLogRecord>,
+    created: &str,
+    version: &str,
+) -> String {
+    let mut text = export_header(created, version);
     for record in records {
-        text.push_str(&record_line(record));
+        for (name, value) in FIELD_NAMES.iter().zip(values(record)) {
+            let value = value.unwrap_or_default();
+            if !value.is_empty() && UPLOAD_FIELDS.contains(name) {
+                // TQSL counts bytes, where the shack log's own files count characters.
+                text.push_str(&format!("<{name}:{}>{value} ", value.len()));
+            }
+        }
+        text.push_str("<eor>\n");
     }
     text
 }

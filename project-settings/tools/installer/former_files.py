@@ -232,6 +232,7 @@ def differing(taken, link):
             found.append(name)
     if taken.strategies:
         strategies = {s["name"]: s for s in _present(link.read("operating_strategies") or [])}
-        if any(strategies.get(s["name"]) != s for s in taken.strategies):
+        if any(strategies.get(kept["name"], {}).get(part) != value
+               for kept in taken.strategies for part, value in kept.items()):
             found.append("operating_strategies")
     return found

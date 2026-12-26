@@ -356,7 +356,6 @@ impl Transmit {
         }
     }
 
-    /// TransmissionAudioPort::audioStarted.
     pub fn audio_started(&mut self, audio_started: AudioStarted) {
         let AudioStarted = audio_started;
         let now_ms = self.passed_ms();
@@ -386,7 +385,6 @@ impl Transmit {
         }
     }
 
-    /// TransmissionAudioPort::audioEnded.
     pub fn audio_ended(&mut self, audio_ended: AudioEnded) {
         let AudioEnded = audio_ended;
         if matches!(self.course, Course::Sending { .. }) {
@@ -395,7 +393,6 @@ impl Transmit {
         }
     }
 
-    /// TunePort::setTune.
     pub fn set_tune(&mut self, set_tune: SetTune) {
         if set_tune.enabled {
             let tx_offset_hz = set_tune.tx_offset_hz.unwrap_or(tune_tone::TONE_HZ as f64);
@@ -405,7 +402,6 @@ impl Transmit {
         }
     }
 
-    /// TunePort::findLevel.
     pub fn find_level(&mut self, find_level: FindLevel) {
         let FindLevel = find_level;
         self.take_tune(tune_tone::TONE_HZ as f64, TransmitterUse::ForLevelFinding);
@@ -416,27 +412,22 @@ impl Transmit {
         self.tx_offset_hz
     }
 
-    /// Transmit::onAir.
     pub fn on_air(&self) -> bool {
         self.approved
     }
 
-    /// Transmit::refusal.
     pub fn refusal(&self) -> Option<TransmissionRefusal> {
         self.refusal
     }
 
-    /// Transmit::transmitterRefusal.
     pub fn transmitter_refusal(&self) -> Option<TransmitterRefusal> {
         self.transmitter_refusal
     }
 
-    /// Transmit::tuneOn.
     pub fn tune_on(&self) -> bool {
         matches!(self.course, Course::Tuning(_))
     }
 
-    /// Transmit::tuneRemainingSeconds.
     pub fn tune_remaining_seconds(&self) -> i64 {
         match &self.course {
             Course::Tuning(Tune {
@@ -450,7 +441,6 @@ impl Transmit {
         }
     }
 
-    /// Transmit::periodGonePct.
     pub fn period_gone_pct(&self) -> i64 {
         let current_time = self.seams.shack_time.read().current_time;
         period_gone_pct(self.operating_mode, current_time.0)

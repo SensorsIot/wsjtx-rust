@@ -13,14 +13,14 @@ use crate::country::position;
 use crate::geo::{azimuth_deg, distance_km, locator_centre, square_centre, whole_km, whole_miles};
 use crate::sets::Sets;
 use crate::settings::{
-    Contest, Continent, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, MostWantedList,
-    OperatingMode, OperatingStrategy, QSOValueCriterion, RankingKeys, RegionKind, WantedEntry,
-    WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    Contest, Continent, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, HighlightClass,
+    HighlightEntry, MostWantedList, OperatingMode, OperatingStrategy, QSOValueCriterion,
+    RankingKeys, RegionKind, WantedEntry, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
 };
 use crate::types::{
     ContestRankingResult, ContestTally, DXpeditionAddressee, DisplayedDXCCEntity, GridDistance,
-    Highlight, NotWorkedBeforeFlag, OperatingModeNames, QSOValueOrder, RankedMessage,
-    RankingResultKind, WhyText, WorkedBeforeResult, WorkedBeforeThingNames,
+    NotWorkedBeforeFlag, OperatingModeNames, QSOValueOrder, RankedMessage, RankingResultKind,
+    WhyText, WorkedBeforeResult, WorkedBeforeThingNames,
 };
 use crate::worked::{Key, WorkedSet};
 
@@ -43,6 +43,13 @@ impl Selection {
         match self {
             Selection::Strategy(s) => &s.ranking_keys,
             Selection::Contest { contest, .. } => &contest.ranking_keys,
+        }
+    }
+
+    pub(crate) fn highlights(&self) -> &[HighlightEntry] {
+        match self {
+            Selection::Strategy(s) => &s.highlights,
+            Selection::Contest { contest, .. } => &contest.highlights,
         }
     }
 }
@@ -219,7 +226,6 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// RankedList::offBand.
     fn off_band(&self) -> bool {
         let selection = &self.inputs.selection;
         let off_keys = self.off_bands(selection.keys());
@@ -284,7 +290,8 @@ impl<'a> Evaluation<'a> {
             callsign_standing: None,
             highlight: None,
         };
-        self.add_facts(&mut rm, view, station.as_ref(), calls_shack);
+        self.add_facts(&mut rm, view, station.as_ref());
+        rm.highlight = self.highlight(&rm, view, calls_shack);
         // A message that names no other station is ordered by its own key, not by criteria.
         let criteria = match (&self.inputs.selection, &station) {
             (Selection::Strategy(s), Some(st)) => {
@@ -806,15 +813,8 @@ impl<'a> Evaluation<'a> {
             .collect()
     }
 
-    /// The facts of 'CL-055-02'.
-    fn add_facts(
-        &self,
-        rm: &mut RankedMessage,
-        view: &View,
-        station: Option<&Station<'_>>,
-        calls_shack: bool,
-    ) {
-        let my_call = self.inputs.my_call.as_str();
+    /// The facts of 'CL-055-02' but the highlight.
+    fn add_facts(&self, rm: &mut RankedMessage, view: &View, station: Option<&Station<'_>>) {
         let miles = self.inputs.miles;
         if let Some(entity) = station.and_then(|s| s.entity.as_ref()) {
             let km = self
@@ -891,29 +891,53 @@ impl<'a> Evaluation<'a> {
                     Some(set.result(st.call, self.band.as_deref(), self.inputs.mode));
             }
         }
+    }
+
+    /// The highlight of a RankedMessage that has its facts and its contest facts ('CL-055-07'): the
+    /// background of the selection's first entry that is on and applies.
+    fn highlight(&self, rm: &RankedMessage, view: &View, calls_shack: bool) -> Option<String> {
+        let my_call = self.inputs.my_call.as_str();
         // Both RankedMessages of a DXpedition message go to the shack when either does.
         let to_shack = view.to(my_call) || (view.addressee.is_some() && calls_shack);
-        rm.highlight = if to_shack {
-            Some(Highlight::MyCall)
-        } else if view.named.iter().any(|c| c == my_call) {
-            Some(Highlight::Tx)
-        } else if view.cq {
-            use NotWorkedBeforeFlag as F;
-            [
-                (F::NotWorkedBeforeContinent, Highlight::Continent),
-                (F::NotWorkedBeforeContinentBand, Highlight::ContinentBand),
-                (F::NotWorkedBeforeCQZone, Highlight::CqZone),
-                (F::NotWorkedBeforeCQZoneBand, Highlight::CqZoneBand),
-                (F::NotWorkedBeforeDXCCEntity, Highlight::Dxcc),
-                (F::NotWorkedBeforeDXCCEntityBand, Highlight::DxccBand),
-            ]
-            .into_iter()
-            .find(|(flag, _)| rm.flags.contains(flag))
-            .map_or(Some(Highlight::Cq), |(_, h)| Some(h))
-        } else {
-            None
+        let applies = |class: HighlightClass| match class {
+            HighlightClass::ToOwnCallsign => to_shack,
+            HighlightClass::NamesOwnCallsign => {
+                !to_shack && view.named.iter().any(|c| c == my_call)
+            }
+            HighlightClass::Cq => view.cq,
+            HighlightClass::NewMultiplier => {
+                view.cq && rm.contest_result.is_some_and(|r| r.new_multiplier)
+            }
+            _ => view.cq && flag_of(class).is_some_and(|flag| rm.flags.contains(&flag)),
         };
+        self.inputs
+            .selection
+            .highlights()
+            .iter()
+            .find(|entry| entry.on && applies(entry.highlight_class))
+            .map(|entry| entry.background.clone())
     }
+}
+
+/// The NotWorkedBeforeFlag a HighlightClass stands for; none for a class of another kind.
+fn flag_of(class: HighlightClass) -> Option<NotWorkedBeforeFlag> {
+    use HighlightClass as H;
+    use NotWorkedBeforeFlag as F;
+    Some(match class {
+        H::NotWorkedBeforeContinent => F::NotWorkedBeforeContinent,
+        H::NotWorkedBeforeContinentBand => F::NotWorkedBeforeContinentBand,
+        H::NotWorkedBeforeCQZone => F::NotWorkedBeforeCQZone,
+        H::NotWorkedBeforeCQZoneBand => F::NotWorkedBeforeCQZoneBand,
+        H::NotWorkedBeforeItuZone => F::NotWorkedBeforeItuZone,
+        H::NotWorkedBeforeItuZoneBand => F::NotWorkedBeforeItuZoneBand,
+        H::NotWorkedBeforeDXCCEntity => F::NotWorkedBeforeDXCCEntity,
+        H::NotWorkedBeforeDXCCEntityBand => F::NotWorkedBeforeDXCCEntityBand,
+        H::NotWorkedBeforeGrid => F::NotWorkedBeforeGrid,
+        H::NotWorkedBeforeGridBand => F::NotWorkedBeforeGridBand,
+        H::NotWorkedBeforeCallsign => F::NotWorkedBeforeCallsign,
+        H::NotWorkedBeforeCallsignBand => F::NotWorkedBeforeCallsignBand,
+        H::ToOwnCallsign | H::NamesOwnCallsign | H::Cq | H::NewMultiplier => return None,
+    })
 }
 
 /// The first of the two RankedMessages of a DXpedition message: the one to the shack's
