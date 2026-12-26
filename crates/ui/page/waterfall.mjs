@@ -406,19 +406,43 @@ export function buildWaterfall(place, act) {
     else act("set_rx_offset", { frequency });
   };
 
+  // The browser moves the click of a tap, and the target of its press, to a near element that takes
+  // a click: from the waterfall up to a bar, or from a bar down. So a tap goes by where the finger
+  // was; its click only tells that it was a tap. That click comes also after a redraw of the bars.
+  // Some browsers do not name the pointer at a click, so the press before it tells whether it is a
+  // finger's.
+  let finger = null;
   // The browser gives no click of the mouse when the pressed bar is redrawn before the release, so
   // the press and the release are taken themselves.
-  ruler.addEventListener("pointerdown", (pressed) => {
-    if (isTouch(pressed) || !isPlainPress(pressed) || !barAt(pressed)) return;
+  let forgetPress = () => {};
+  scale.addEventListener("pointerdown", (pressed) => {
+    // The release of an earlier press may never have come.
+    forgetPress();
+    finger = null;
+    const isOnBar = barAt(pressed) !== undefined;
+    if (pressed.pointerType === "touch") {
+      finger = { began: isOnBar ? "bar" : isOnStage(pressed) && "stage", at: pressed };
+      return;
+    }
+    if (!isOnBar || !isPlainPress(pressed)) return;
     const view = here();
     const end = (ended) => {
       if (ended.pointerId !== pressed.pointerId) return;
+      forgetPress();
+      if (ended.type === "pointerup" && ruler.contains(ended.target)) clickBar(ended, ended);
+    };
+    forgetPress = () => {
       view.removeEventListener("pointerup", end);
       view.removeEventListener("pointercancel", end);
-      if (ended.type === "pointerup" && ruler.contains(ended.target)) clickBar(ended, ended);
     };
     view.addEventListener("pointerup", end);
     view.addEventListener("pointercancel", end);
+  });
+  scale.addEventListener("pointerup", (event) => {
+    if (finger?.at.pointerId === event.pointerId) finger.at = event;
+  });
+  scale.addEventListener("pointercancel", (event) => {
+    if (finger?.at.pointerId === event.pointerId) finger = null;
   });
 
   // A click counts whole pixels; the press before it has the place of the pointer to the fraction.
@@ -427,23 +451,12 @@ export function buildWaterfall(place, act) {
     pressedX = event.clientX;
   });
   stage.addEventListener("click", (event) => {
-    if (isTouch(event)) return;
+    if (finger) return;
     const isSame = pressedX !== null && Math.abs(pressedX - event.clientX) < 1;
     clickStage(event, isSame ? pressedX : event.clientX);
   });
-
-  // The browser moves the click of a tap, and the target of its press, to a near element that takes
-  // a click: from the waterfall up to a bar, or from a bar down. So a tap goes by where the finger
-  // was; its click only tells that it was a tap. That click comes also after a redraw of the bars.
-  let finger = null;
-  scale.addEventListener("pointerdown", (event) => {
-    if (isTouch(event)) finger = { began: barAt(event) ? "bar" : isOnStage(event) && "stage", at: event };
-  });
-  scale.addEventListener("pointerup", (event) => {
-    if (isTouch(event) && finger) finger.at = event;
-  });
   scale.addEventListener("click", (event) => {
-    if (!isTouch(event) || !finger) return;
+    if (!finger) return;
     const { began, at } = finger;
     finger = null;
     if (began === "bar") clickBar(event, at);
@@ -638,8 +651,6 @@ export function buildWaterfall(place, act) {
     },
   };
 }
-
-const isTouch = (event) => event.pointerType === "touch";
 
 /** Whether the first button acts with no key held. */
 const isPlainPress = (event) =>
