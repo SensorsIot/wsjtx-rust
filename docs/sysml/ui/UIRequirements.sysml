@@ -366,11 +366,12 @@ package WsjtRustUIRequirements {
              A decoded message that carries a Fox's code ('CL-024-07') shows only while the
              station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
              and its code is other than 000000; else it stays hidden.
-             An empty Band Activity shows 'Listening for <OperatingMode>' until ranking gives the
-             first RankedList. For a period whose RankedList held no RankedMessage from the start
-             (CL-057-03) it shows 'No stations decoded' while the RankedList's
-             PeriodDecoded has complete true; 'No stations decoded in partial attempt' for one
-             whose PeriodDecoded has complete false.
+             While Band Activity has no period to show (CL-057-03), it shows 'Listening for
+             <OperatingMode>', so also after a change of the band or OperatingMode and when the
+             only RankedList that came is one of a hidden period. For a period whose RankedList
+             held no RankedMessage from the start (CL-057-03) it shows 'No stations decoded'
+             while the RankedList's PeriodDecoded has complete true; 'No stations decoded in
+             partial attempt' for one whose PeriodDecoded has complete false.
              Rows are as tight as the normal size of text allows; with a touch pointer a row stays
              tall enough to tap; on a narrow window a row is a compact row of two lines without
              headers. */
@@ -764,8 +765,11 @@ package WsjtRustUIRequirements {
              'Alerts' beside it opens the OperatorAlerts (CL-042-07).
              Under a contest the line shows, at every station, the contest, the moment it was
              selected (settingsPort::contestSelectedAt) and the tally of the latest RankedList:
-             QSOs, multipliers and score. While the settings give a selectionEnd, it shows
-             'Contest ended · not in the contest file' at every station.
+             QSOs, multipliers and score. A BrowserPage opened after a change of the band or
+             OperatingMode shows no tally until a RankedList comes to it, since that of a hidden
+             period is not given at the opening ('CL-003-08'). While the settings give a
+             selectionEnd, the line shows 'Contest ended · not in the contest file' at every
+             station.
              While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
         require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
