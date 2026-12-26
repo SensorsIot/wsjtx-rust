@@ -23,6 +23,7 @@ mod tc_000_003_shack_run;
 mod tc_000_004_problem_shown;
 mod tc_000_005_radio_link;
 mod tc_000_007_auto_works;
+mod tc_000_008_highlights;
 mod tc_000_008_taking_effect;
 mod tc_000_008_wanted_callsign;
 mod tc_000_012_shared_setting;

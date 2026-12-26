@@ -2,8 +2,8 @@
 //! simulator with the PC's processes (OperatingSystemTqsl, UploadFolder). Suite
 //! shacklog-simulator.
 //!
-//! Base run: tqslFound byPath, tqslEnd exitZero: tqslPath names the simulator, copied as
-//! tqsl.exe into the test's own folder; it ends with exit code 0.
+//! Base run: tqslFound byPath, tqslEnd exitZero, signed all: tqslPath names the simulator, copied
+//! as tqsl.exe into the test's own folder; it signs both QSOs, and both runs end with exit code 0.
 //!
 //! Safety: the station location is WSJT-RUST-TEST-<uuid>; tqslPath names only the test's folder;
 //! the search path is the test's folder alone while a test needs it, and a tqsl.exe where Windows
@@ -19,57 +19,11 @@ use std::time::{Duration, Instant};
 use support::adif::*;
 use support::folder::TestFolder;
 use support::*;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const LIMIT_MS: i64 = log_limits::LOTW_UPLOAD_MAX_SECONDS * 1000;
-const CONTROL: &str = "tqsl-simulator-control.txt";
-const ARGUMENTS: &str = "tqsl-simulator-arguments.txt";
-const FILE_COPY: &str = "tqsl-simulator-file.adi";
-
-/// A station location no operator has: WSJT-RUST-TEST- and a UUID of this run.
-fn station_location() -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    format!(
-        "WSJT-RUST-TEST-{:08x}-0000-4000-8000-{:012x}",
-        std::process::id(),
-        nanos as u64 & 0xffff_ffff_ffff
-    )
-}
-
-/// The simulator as tqsl.exe in a folder of the test, with its control line.
-struct Simulator {
-    folder: TestFolder,
-}
-
-impl Simulator {
-    fn new(control: &str) -> Simulator {
-        let folder = TestFolder::new();
-        fs::copy(
-            env!("CARGO_BIN_EXE_tqsl-simulator"),
-            folder.join("tqsl.exe"),
-        )
-        .unwrap_or_else(|e| panic!("inconclusive: the TQSL simulator cannot be copied: {e}"));
-        fs::write(folder.join(CONTROL), control).expect("the control file");
-        Simulator { folder }
-    }
-
-    fn program(&self) -> PathBuf {
-        self.folder.join("tqsl.exe")
-    }
-
-    fn arguments(&self) -> Option<Vec<String>> {
-        let text = fs::read_to_string(self.folder.join(ARGUMENTS)).ok()?;
-        Some(text.lines().map(String::from).collect())
-    }
-
-    fn file_copy(&self) -> Option<String> {
-        fs::read_to_string(self.folder.join(FILE_COPY)).ok()
-    }
-}
 
 /// The search path is the test's folder alone until it is dropped.
 struct SearchPathGuard {
@@ -118,7 +72,7 @@ fn no_tqsl_where_windows_looks_first() {
     }
 }
 
-/// A shack log with these QSOs, the PC's TQSL running and an upload folder of the test.
+/// A shack log with the QSOs 1 and 2, the PC's TQSL running and an upload folder of the test.
 fn bench(tqsl_path: Option<PathBuf>, uploads: &TestFolder) -> Bench {
     let mut b = Bench::unstarted();
     b.pc.tqsl_upload_folder = Some(uploads.path().to_path_buf());
@@ -140,49 +94,61 @@ fn failure(cause: LoTWUploadCause) -> [LoTWUploadFailure; 1] {
     }]
 }
 
-/// ShackEnds, then the shack log runs at the pace of the PC until lotwUploadDone.
-fn end_shack(b: &mut Bench) {
+/// ShackEnds, then the shack log runs at the pace of the PC until lotwUploadDone; no file of the
+/// upload stands then.
+fn end_shack(b: &mut Bench, uploads: &TestFolder) {
     b.log().shack_ends();
     let until = Instant::now() + Duration::from_secs(30);
     while !b.log().lotw_upload_done() {
         assert!(Instant::now() < until, "the upload ends within 30 s");
         b.wait_real(RUN_MS);
     }
+    assert_eq!(uploads.files(), [], "each file is removed");
 }
 
+/// TQSL ran twice, by the commands of LoTWUploadLink: it got the two records, the latest first,
+/// to sign and those `signed` to upload.
 #[track_caller]
-fn assert_taken(
-    b: &mut Bench,
-    sim: &Simulator,
-    uploads: &TestFolder,
-    records: &[wsjt_rust_ranking::shack_log::ShackLogRecord],
-) {
+fn assert_runs(b: &Bench, sim: &TqslSimulator, signed: &[ShackLogRecord]) {
     let location = b.settings.0.borrow().lotw_station_locations[0].name.clone();
-    let arguments = sim.arguments().expect("TQSL ran");
-    assert_eq!(arguments.len(), 10, "{arguments:?}");
-    let options = ["-d", "-u", "-a", "compliant", "-x", "-l"];
-    assert_eq!(&arguments[..6], options);
-    assert_eq!(&arguments[6..9], [location.as_str(), "-c", SHACK_CALL]);
-    let copy = sim.file_copy().expect("the file TQSL was given");
-    assert!(copy.starts_with("ADIF Export\n"), "{copy}");
-    for r in records {
-        assert!(copy.contains(&record_line(r)), "{copy}");
+    let runs = sim.runs();
+    assert_eq!(runs.len(), 2, "{runs:?}");
+    let own = ["-a", "all", "-x", "-l", &location, "-c", SHACK_CALL];
+    let file = runs[0].arguments.last().expect("the file");
+    let signed_file = Path::new(file).with_extension("tq8");
+    let signed_file = signed_file.to_str().expect("a path of the test");
+    let sign = [&["-d"], own.as_slice(), &["-o", signed_file, file]].concat();
+    assert_eq!(runs[0].arguments, sign);
+    let file = runs[1].arguments.last().expect("the file");
+    let upload = [&["-d", "-u"], own.as_slice(), &[file.as_str()]].concat();
+    assert_eq!(runs[1].arguments, upload);
+
+    let part = [2, 1].map(|n| record_of(&qso(n)));
+    for (run, records) in runs.iter().zip([part.as_slice(), signed]) {
+        let (_, lines) = run.text.split_once("<eoh>\n").expect("a header");
+        let expected: String = records.iter().map(upload_line).collect();
+        assert_eq!(lines, expected);
     }
+}
+
+/// Both records were signed and uploaded and are marked sent.
+#[track_caller]
+fn assert_taken(b: &mut Bench, sim: &TqslSimulator) {
+    assert_runs(b, sim, &[2, 1].map(|n| record_of(&qso(n))));
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "Y"));
     assert_eq!(b.log().lotw_upload_failures(), []);
-    assert!(uploads.files().is_empty(), "the upload file is removed");
+    assert_eq!(b.log().lotw_not_signed(), []);
 }
 
 // Proves: TC-011-030-P
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
-fn tqsl_named_by_its_path_takes_the_upload() {
-    let sim = Simulator::new("0");
+fn tqsl_named_by_its_path_signs_and_takes_the_upload() {
+    let sim = TqslSimulator::new("");
     let uploads = TestFolder::new();
     let mut b = bench(Some(sim.program()), &uploads);
-    let records = b.records();
-    end_shack(&mut b);
-    assert_taken(&mut b, &sim, &uploads, &records);
+    end_shack(&mut b, &uploads);
+    assert_taken(&mut b, &sim);
 }
 
 // Factor: tqslFound=bySearchPath
@@ -191,13 +157,12 @@ fn tqsl_named_by_its_path_takes_the_upload() {
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
 fn tqsl_found_by_the_search_path_takes_the_upload() {
     no_tqsl_where_windows_looks_first();
-    let sim = Simulator::new("0");
+    let sim = TqslSimulator::new("");
     let uploads = TestFolder::new();
     let _path = SearchPathGuard::only(sim.folder.path());
     let mut b = bench(None, &uploads);
-    let records = b.records();
-    end_shack(&mut b);
-    assert_taken(&mut b, &sim, &uploads, &records);
+    end_shack(&mut b, &uploads);
+    assert_taken(&mut b, &sim);
 }
 
 // Factor: tqslFound=notFound
@@ -205,34 +170,33 @@ fn tqsl_found_by_the_search_path_takes_the_upload() {
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
 fn tqsl_that_cannot_be_started_fails_as_not_found() {
-    let sim = Simulator::new("0");
+    let sim = TqslSimulator::new("");
     let uploads = TestFolder::new();
     let missing = sim.folder.join("missing").join("tqsl.exe");
     let mut b = bench(Some(missing), &uploads);
-    end_shack(&mut b);
+    end_shack(&mut b, &uploads);
     assert_eq!(
         b.log().lotw_upload_failures(),
         failure(LoTWUploadCause::TqslNotFound)
     );
-    assert!(sim.arguments().is_none(), "the simulator did not run");
-    assert!(uploads.files().is_empty());
+    assert_eq!(sim.runs(), [], "the simulator did not run");
 }
 
 // Factor: tqslEnd=otherExitCode
 // Proves: TC-011-030-P
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
-fn tqsl_exit_code_other_than_0_8_9_fails_with_it() {
-    let sim = Simulator::new("1");
+fn exit_code_other_than_0_8_9_of_the_signing_run_fails_with_it() {
+    let sim = TqslSimulator::new("sign: 1");
     let uploads = TestFolder::new();
     let mut b = bench(Some(sim.program()), &uploads);
-    end_shack(&mut b);
+    end_shack(&mut b, &uploads);
     assert_eq!(
         b.log().lotw_upload_failures(),
         failure(LoTWUploadCause::TqslFailed { exit_code: 1 })
     );
+    assert_eq!(sim.runs().len(), 1, "no second run");
     assert!(b.records().iter().all(|r| r.lotw_qsl_sent == "N"));
-    assert!(uploads.files().is_empty());
 }
 
 // Factor: tqslEnd=noEnd
@@ -240,17 +204,17 @@ fn tqsl_exit_code_other_than_0_8_9_fails_with_it() {
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
 fn tqsl_not_ended_within_the_limit_is_ended() {
-    let sim = Simulator::new("no end");
+    let sim = TqslSimulator::new("sign: no end");
     let uploads = TestFolder::new();
     let mut b = bench(Some(sim.program()), &uploads);
     b.log().shack_ends();
     let started = Instant::now() + Duration::from_secs(10);
-    while sim.arguments().is_none() {
+    while sim.runs().is_empty() {
         assert!(Instant::now() < started, "TQSL starts within 10 s");
         b.wait_real(RUN_MS);
     }
     b.wait(LIMIT_MS + RUN_MS);
-    end_shack(&mut b);
+    end_shack(&mut b, &uploads);
 
     assert_eq!(
         b.log().lotw_upload_failures(),
@@ -265,5 +229,65 @@ fn tqsl_not_ended_within_the_limit_is_ended() {
         );
         std::thread::sleep(Duration::from_millis(100));
     }
-    assert!(uploads.files().is_empty());
+}
+
+/// The one TQSL leaves out of its signed file is not uploaded and gets the mark not signed.
+// Factor: signed=some
+// Proves: TC-011-030-P
+#[test]
+#[ignore = "the TQSL simulator: suite shacklog-simulator"]
+fn only_the_qso_in_the_signed_file_is_uploaded_and_the_other_is_named() {
+    let left_out = record_of(&qso(2));
+    let sim = TqslSimulator::new(&format!("leave out: {}", left_out.call));
+    let uploads = TestFolder::new();
+    let mut b = bench(Some(sim.program()), &uploads);
+    end_shack(&mut b, &uploads);
+
+    assert_runs(&b, &sim, &[record_of(&qso(1))]);
+    let sent: Vec<String> = b.records().into_iter().map(|r| r.lotw_qsl_sent).collect();
+    assert_eq!(sent, ["Y", "N"]);
+    assert_eq!(b.log().lotw_upload_failures(), []);
+    let count = LoTWNotSigned {
+        callsign: SHACK_CALL.into(),
+        count: 1,
+    };
+    assert_eq!(b.log().lotw_not_signed(), [count]);
+    assert_eq!(b.log().lotw_not_signed_qsos()[0].call, left_out.call);
+}
+
+/// The first end stands for one that left its signed file, which holds the QSO TQSL leaves out at
+/// the next: nothing of it counts there.
+// Factor: signed=some
+// Proves: TC-011-030-E
+#[test]
+#[ignore = "the TQSL simulator: suite shacklog-simulator"]
+fn signed_file_an_earlier_end_left_does_not_count_at_the_next() {
+    let sim = TqslSimulator::new("sign: 1");
+    let uploads = TestFolder::new();
+    let mut b = bench(Some(sim.program()), &uploads);
+    end_shack(&mut b, &uploads);
+    let runs = sim.runs();
+    let left = PathBuf::from(runs[0].argument_of("-o").expect("the signed file"));
+    let records = [1, 2].map(|n| record_of(&qso(n)));
+    let contacts = records.iter().map(|r| signed_contact(r, "20m", false));
+    let content = signed_head(SHACK_CALL) + &contacts.collect::<String>();
+    fs::write(&left, gzip(&[content.as_bytes()])).expect("the file of the earlier end");
+
+    sim.control(&format!("leave out: {}", records[1].call));
+    b.restart();
+    b.log().shack_ends();
+    let until = Instant::now() + Duration::from_secs(30);
+    while !b.log().lotw_upload_done() {
+        assert!(Instant::now() < until, "the upload ends within 30 s");
+        b.wait_real(RUN_MS);
+    }
+    let sent: Vec<String> = b.records().into_iter().map(|r| r.lotw_qsl_sent).collect();
+    assert_eq!(sent, ["Y", "N"]);
+    assert_eq!(b.log().lotw_upload_failures(), []);
+    assert_eq!(sim.runs()[2].calls(), [records[0].call.clone()]);
+    let others = uploads.files().into_iter().map(|(name, _)| name);
+    let others: Vec<_> = others
+        .filter(|name| !left.ends_with(name.as_str()))
+        .collect();
+    assert_eq!(others, [] as [String; 0], "none of its own files stands");
 }

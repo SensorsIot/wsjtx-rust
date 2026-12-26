@@ -52,8 +52,8 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
-    ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
-    LogWithoutStationLocation, QSOKept, UDPTargetCondition,
+    ImportResult, LoTWNotSigned, LoTWNotSignedQSO, LoTWUploadFailure, LogAgain, LogAgainAnswer,
+    LogFileRead, LogImport, LogQSO, LogWithoutStationLocation, QSOKept, UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
@@ -204,6 +204,8 @@ flows! {
         time_condition => TimeCondition(ShackTimeCondition),
         lotw_upload_failures => LotwUploadFailures(Vec<LoTWUploadFailure>),
         logs_without_station_location => LogsWithoutStationLocation(Vec<LogWithoutStationLocation>),
+        lotw_not_signed => LotwNotSigned(Vec<LoTWNotSigned>),
+        lotw_not_signed_qs_os => LotwNotSignedQsos(Vec<LoTWNotSignedQSO>),
         log_file_read => LogFileRead(Option<LogFileRead>),
         unreadable_callsign_logs => UnreadableCallsignLogs(Vec<String>),
         not_logged_qs_os => NotLoggedQsos(Vec<LogQSO>),

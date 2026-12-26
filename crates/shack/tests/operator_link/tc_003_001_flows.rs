@@ -5,9 +5,10 @@ use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::SetAudioDrive;
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
-    builtin_operating_strategies, contest_table, BandLevel, CatPlace, Contest, CreateEntry,
-    DeleteEntry, OperatingStrategy, SelectContest, SettingsCollection, SettingsRefusal,
-    SettingsRefused, SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
+    self as settings, builtin_operating_strategies, contest_table, BandLevel, CatPlace, Contest,
+    ContestKeys, CreateEntry, DeleteEntry, OperatingStrategy, OperatorAlertSound,
+    ReplaceContestFile, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
+    SettingsRequest, SettingsTaken, ToJson, UpdateEntry, WantedEntry, WhatRuns,
 };
 use wsjt_rust_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
 use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;
@@ -243,6 +244,105 @@ fn a_refused_entry_of_the_wanted_list_carries_its_code_to_the_station_ui() {
         link.uis.answer_next(ActAnswer::Item(Box::new(refused)));
         let answer = link.post(&format!("/stations/A/{name}"), body);
         assert_refused(&answer, 409, code, None);
+    }
+}
+
+/// The value as the link writes it, without its member `highlights`.
+#[track_caller]
+fn without_highlights(value: &impl ToJson) -> String {
+    let settings::Json::Object(mut members) = value.to_json() else {
+        panic!("an object");
+    };
+    let before = members.len();
+    members.retain(|(name, _)| name != "highlights");
+    assert_eq!(members.len(), before - 1, "it had its highlights");
+    settings::Json::Object(members).text()
+}
+
+/// A page of before the highlights and a ContestFile written then give none: each request reaches
+/// the settings with those its kind ships with, and with all its other values, which here are not
+/// the shipped ones.
+// Proves: TC-003-001-P
+// Factor: feature=setting
+// Factor: uiKind=shackUI
+// Factor: highlightsInRequest=lacking
+#[test]
+fn a_request_without_highlights_goes_to_the_settings_with_the_shipped_ones() {
+    let mut strategy = settings::builtin_operating_strategies().remove(0);
+    strategy.name = "My DX".into();
+    strategy.ranking_keys.minimum_snr_db = Some(-7);
+    strategy.auto_keys.cq_calls += 1;
+    let mut contests = settings::contest_table();
+    contests.truncate(2);
+    for contest in &mut contests {
+        contest.notes = vec!["the operator's own".into()];
+        contest.auto_keys.cq_calls += 1;
+    }
+    let keys = ContestKeys {
+        ranking_keys: contests[0].ranking_keys.clone(),
+        auto_keys: contests[0].auto_keys,
+        operator_alert_sound: Some(OperatorAlertSound::Bell),
+        highlights: contests[0].highlights.clone(),
+    };
+    let update = |collection, key: &str| UpdateEntry {
+        collection,
+        expected_revision: Some(7),
+        key: key.into(),
+        operating_strategy: None,
+        frequency: None,
+        station_record: None,
+        contest_keys: None,
+    };
+    let given_contests: Vec<String> = contests.iter().map(without_highlights).collect();
+    let requests = [
+        (
+            "replace_contest_file",
+            format!(r#"{{"v":1,"contests":[{}]}}"#, given_contests.join(",")),
+            ShackAct::ReplaceContestFile(ReplaceContestFile {
+                contests: contests.clone(),
+            }),
+        ),
+        (
+            "create_entry",
+            format!(
+                r#"{{"v":1,"collection":"operating_strategies","expected_revision":7,"operating_strategy":{}}}"#,
+                without_highlights(&strategy)
+            ),
+            ShackAct::CreateEntry(Box::new(CreateEntry {
+                collection: SettingsCollection::OperatingStrategies,
+                expected_revision: Some(7),
+                operating_strategy: Some(strategy.clone()),
+                wanted: None,
+                frequency: None,
+            })),
+        ),
+        (
+            "update_entry",
+            format!(
+                r#"{{"v":1,"collection":"operating_strategies","expected_revision":7,"key":"My DX","operating_strategy":{}}}"#,
+                without_highlights(&strategy)
+            ),
+            ShackAct::UpdateEntry(Box::new(UpdateEntry {
+                operating_strategy: Some(strategy),
+                ..update(SettingsCollection::OperatingStrategies, "My DX")
+            })),
+        ),
+        (
+            "update_entry",
+            format!(
+                r#"{{"v":1,"collection":"contest_keys","expected_revision":7,"key":"ARRL-FD","contest_keys":{}}}"#,
+                without_highlights(&keys)
+            ),
+            ShackAct::UpdateEntry(Box::new(UpdateEntry {
+                contest_keys: Some(keys),
+                ..update(SettingsCollection::ContestKeys, "ARRL-FD")
+            })),
+        ),
+    ];
+    for (name, body, act) in requests {
+        let link = TestLink::start();
+        assert_v_alone(&link.post(&format!("/shack/{name}"), &body));
+        assert_eq!(link.uis.request(), UiAct::Shack(act), "{name}");
     }
 }
 

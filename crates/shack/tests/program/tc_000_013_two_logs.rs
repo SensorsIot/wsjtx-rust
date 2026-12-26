@@ -21,7 +21,8 @@ use crate::common::program::{
 };
 use crate::common::TestFolder;
 
-/// The TQSL simulator, built, as tqsl.exe in a folder of the test; it takes each upload.
+/// The TQSL simulator, built, as tqsl.exe in a folder of the test; it signs every QSO and takes
+/// each upload.
 fn tqsl_simulator(folder: &TestFolder) -> PathBuf {
     let mut build = Command::new(env!("CARGO"));
     build.args(["build", "--locked", "-p", "wsjt-rust-shacklog"]);
@@ -41,7 +42,7 @@ fn tqsl_simulator(folder: &TestFolder) -> PathBuf {
     fs::copy(&simulator, &program).unwrap_or_else(|e| {
         panic!("inconclusive: the TQSL simulator cannot be copied from {simulator:?}: {e}")
     });
-    fs::write(own_folder.join("tqsl-simulator-control.txt"), "0").expect("the control file");
+    fs::write(own_folder.join("tqsl-simulator-control.txt"), "").expect("the control file");
     program
 }
 
@@ -77,16 +78,26 @@ fn the_qsos_of_two_callsigns_go_in_two_uploads_each_signed_for_its_callsign() {
     assert_eq!(program.close(), ExitCode::SUCCESS);
 
     let runs = program.tqsl.runs.lock().expect("the runs").clone();
-    assert_eq!(runs.len(), 2, "two uploads: {runs:?}");
-    for (callsign, location) in [(CALLSIGN, FIRST), (NEW_CALLSIGN, SECOND)] {
-        let of_callsign = |arguments: &[String]| argument(arguments, "-c") == Some(callsign);
-        let run = runs.iter().find(|run| of_callsign(&run.arguments));
-        let run = run.unwrap_or_else(|| panic!("an upload for {callsign}: {runs:?}"));
-        assert_eq!(argument(&run.arguments, "-l"), Some(location));
-        let given = adif_records(&run.file);
-        assert_eq!(given.len(), 1, "its QSO alone: {}", run.file);
-        assert_eq!(field(&given[0], "call"), Some(OTHER));
-        assert_eq!(field(&given[0], "station_callsign"), Some(callsign));
+    assert_eq!(runs.len(), 4, "two uploads of two runs each: {runs:?}");
+    // One upload after the other, in the order of the callsigns.
+    let uploads = [(CALLSIGN, FIRST), (NEW_CALLSIGN, SECOND)];
+    for (runs, (callsign, location)) in runs.chunks(2).zip(uploads) {
+        let uploading = runs
+            .iter()
+            .map(|run| run.arguments.iter().any(|a| a == "-u"));
+        assert_eq!(
+            uploading.collect::<Vec<_>>(),
+            [false, true],
+            "signed, then uploaded: {runs:?}"
+        );
+        for run in runs {
+            assert_eq!(argument(&run.arguments, "-c"), Some(callsign));
+            assert_eq!(argument(&run.arguments, "-l"), Some(location));
+            let given = adif_records(&run.file);
+            assert_eq!(given.len(), 1, "its QSO alone: {}", run.file);
+            assert_eq!(field(&given[0], "call"), Some(OTHER));
+            assert_eq!(field(&given[0], "station_callsign"), Some(callsign));
+        }
 
         let log = log_file_of(&program.data_directory, callsign);
         let kept = adif_records(&fs::read_to_string(&log).expect("its log"));

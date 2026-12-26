@@ -829,10 +829,11 @@ package WsjtRustShackRequirements {
              the closing of the program, every read and every export; the fetch of
              the country file and of the most-wanted list, a change of the wanted list, and an
              edit of the values of an operating strategy, a selected one among them, or of a
-             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
-             the next period uses them; a change of the working frequencies, which moves no dial
-             ('CL-008-11'); a UseShippedContests, also while Auto is on and while a contest is
-             selected ('CL-005-18'); and a part's own request, which is
+             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, the
+             next period uses them, and an edit of the highlights shows at once ('CL-055-02'); a
+             change of the working frequencies, which moves no dial ('CL-008-11'); a
+             UseShippedContests, also while Auto is on and while a contest is selected
+             ('CL-005-18'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {
@@ -1130,6 +1131,17 @@ package WsjtRustShackRequirements {
             ref :> link.ui; ref :> link.socketProtocol; }
         in uiKind : UIKind default UIKind::stationUI { ref :> link.ui; }
         in refused : Boolean default false { ref :> link.statusRule; }
+        enum def HighlightsInRequest {
+            enum given;
+            enum lacking {
+                doc /* A ReplaceContestFile whose contests, and a CreateEntry and an UpdateEntry
+                       whose operating strategy, lack the member highlights: each goes to the
+                       settings with the highlights SettingsFiles gives its kind and all its other
+                       values; its run: uiKind shackUI. */
+            }
+        }
+        in highlightsInRequest : HighlightsInRequest default HighlightsInRequest::given {
+            ref :> link.ui; }
         objective { verify 'CL-003-08'; verify 'CL-003-12'; }
     }
 

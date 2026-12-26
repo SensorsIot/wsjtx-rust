@@ -26,9 +26,11 @@ struct Period {
 }
 
 struct Ranked {
+    /// As ranking gave it last, by itself or inside a RankedList.
     item: SourcedItem,
-    /// Given by itself, not only inside a RankedList.
-    by_itself: bool,
+    /// As ranking gave it last by itself, whose highlight its row has ('CL-010-09'); absent while it
+    /// came only inside a RankedList.
+    by_itself: Option<SourcedItem>,
 }
 
 /// The items kept.
@@ -184,7 +186,11 @@ impl ShownItems {
             dxpedition_addressee: message.dxpedition_addressee,
         };
         self.next_number = self.next_number.max(key.message_number as usize + 1);
-        let by_itself = by_itself || self.ranked.get(&key).is_some_and(|held| held.by_itself);
+        let by_itself = if by_itself {
+            Some(item.clone())
+        } else {
+            self.ranked.remove(&key).and_then(|held| held.by_itself)
+        };
         self.ranked.insert(key, Ranked { item, by_itself });
         if self.ranked.len() > RANKED_HELD {
             self.let_go();
@@ -217,8 +223,13 @@ impl ShownItems {
                 message_number: message.message_number,
                 dxpedition_addressee,
             })
-            .filter(|key| self.ranked.get(key).is_some_and(|held| held.by_itself))
+            .filter(|key| self.by_itself(key).is_some())
             .collect()
+    }
+
+    /// The RankedMessage of the key as ranking gave it last by itself.
+    fn by_itself(&self, key: &RankedMessageRef) -> Option<&SourcedItem> {
+        self.ranked.get(key)?.by_itself.as_ref()
     }
 
     /// StationUI::shown, its items.
@@ -227,8 +238,8 @@ impl ShownItems {
         let mut items = Vec::new();
         for period in &self.periods {
             for key in &period.ranked {
-                if let Some(ranked) = self.ranked.get(key).filter(|_| given.insert(*key)) {
-                    items.push(&ranked.item);
+                if let Some(ranked) = self.by_itself(key).filter(|_| given.insert(*key)) {
+                    items.push(ranked);
                 }
             }
             items.extend(&period.list);
@@ -236,8 +247,8 @@ impl ShownItems {
         for row in &self.rows {
             items.push(row);
             for key in self.ranked_of(row) {
-                if let Some(ranked) = self.ranked.get(&key).filter(|_| given.insert(key)) {
-                    items.push(&ranked.item);
+                if let Some(ranked) = self.by_itself(&key).filter(|_| given.insert(key)) {
+                    items.push(ranked);
                 }
             }
         }

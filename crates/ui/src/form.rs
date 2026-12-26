@@ -88,6 +88,8 @@ impl ShackValue {
                 TimeCondition,
                 LotwUploadFailures,
                 LogsWithoutStationLocation,
+                LotwNotSigned,
+                LotwNotSignedQsos,
                 LogFileRead,
                 UnreadableCallsignLogs,
                 NotLoggedQsos,
