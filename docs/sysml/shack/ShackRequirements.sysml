@@ -913,7 +913,10 @@ package WsjtRustShackRequirements {
             module = "crates/shack/src/operator_link.rs; "
                 + "crates/shack/src/operator_link/listener.rs; "
                 + "crates/shack/src/operator_link/accept.rs; "
+                + "crates/shack/src/operator_link/connection.rs; "
                 + "crates/shack/src/operator_link/http.rs; "
+                + "crates/shack/src/operator_link/page_feed.rs; "
+                + "crates/shack/src/operator_link/page_socket.rs; "
                 + "crates/shack/src/operator_link/wire.rs; crates/shack/src/program.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/shack.rs";
         }
@@ -964,7 +967,7 @@ package WsjtRustShackRequirements {
             what = "the largest request target and header section the listener takes, as the "
                 + "HTTP library gives them";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
