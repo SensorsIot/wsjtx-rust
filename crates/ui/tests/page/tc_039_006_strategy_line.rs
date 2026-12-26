@@ -214,6 +214,44 @@ fn under_a_contest_before_any_ranked_list_the_line_shows_the_contest() {
     assert!(line.contains("11:00"), "{line}");
 }
 
+/// The page is open while the band changes, which hides its period. The period's RankedList, given
+/// again with the mark hidden, is the latest one, and the line shows its tally.
+///
+/// A RegressionTest: it fails where the RankedList of a hidden period is withheld from the page or
+/// left out of the tally.
+// Proves: TC-039-006-P
+// Factor: ranked=ofHiddenPeriod, selection=contest
+#[test]
+fn the_ranked_list_of_a_hidden_period_gives_the_contest_line_its_tally() {
+    let with_tally = |qsos, multipliers, points, score| {
+        let mut list = ranked_list(T0, three_cqs(T0, 1));
+        list.tally = Some(ContestTally {
+            qsos,
+            multipliers,
+            points,
+            score,
+        });
+        list
+    };
+    let mut page = open_shack(under_contest());
+    let before = with_tally(17, 9, 34, 306);
+    page.item(A, sourced(StationItem::RankedList(Box::new(before))));
+    let line_before = page.shown_text(&a(&line("contest")));
+    assert!(line_before.contains("306"), "{line_before}");
+
+    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
+    page.settle();
+    page.item(A, of_hidden_period(with_tally(28, 23, 56, 1288)));
+    let line_after = page.shown_text(&a(&line("contest")));
+    for part in ["28", "23", "1288"] {
+        assert!(line_after.contains(part), "{part} in {line_after}");
+    }
+    assert!(
+        !line_after.contains("306"),
+        "the tally before: {line_after}"
+    );
+}
+
 // Proves: TC-039-006-P
 // Factor: selection=contestEnded
 #[test]

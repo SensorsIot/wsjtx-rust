@@ -497,6 +497,15 @@ pub fn sourced(item: StationItem) -> SourcedItem {
     }
 }
 
+/// This RankedList as the StationUI gives it for a period that a change of the band or OperatingMode
+/// has hidden: with the mark hidden ('CL-003-08').
+pub fn of_hidden_period(list: RankedList) -> SourcedItem {
+    SourcedItem {
+        hidden: true,
+        ..sourced(StationItem::RankedList(Box::new(list)))
+    }
+}
+
 /// The items of one period: its RankedMessages and then its RankedList.
 pub fn period(period_start_ms: i64, ranked_messages: Vec<RankedMessage>) -> Vec<SourcedItem> {
     let mut items: Vec<SourcedItem> = ranked_messages
