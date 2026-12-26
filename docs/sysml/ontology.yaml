@@ -636,8 +636,8 @@ Ranking:
     known callsign, a worked one only where it calls the station or skipWorked is off, and
     ranks a wanted station first. It gives Band Activity and Auto each period's order, with
     a RankedMessage for each of its messages, two for a DXpedition message, and Band Activity
-    and Rx Frequency at once the facts of each message naming a station. It owns its station's
-    ignoreList for one run, and refuses a change of it while Auto is on."
+    and Rx Frequency at once the facts of each message. It owns its station's ignoreList for one
+    run, and refuses a change of it while Auto is on."
   not: [Auto, BandActivity, BandPicture]
   source: "ours: WSJT-X answers the first station that calls"
 
@@ -1406,7 +1406,8 @@ txOffset:
 FreeSlot:
   group: value
   is: "A stretch of a station's slice audio where no station was decoded in the last periods of
-    the parity the station receives in, and where the level is near the passband floor."
+    the parity the station receives in, or of the other parity while none of that one counts, and
+    where the level is near the passband floor."
   for: "Auto, a start with a station and Free put the Tx offset where it disturbs no one, by the
     one judgement the waterfall shows too; the operator's click on its bar also puts the Tx offset
     there."

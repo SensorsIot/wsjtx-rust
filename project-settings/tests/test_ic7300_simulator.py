@@ -55,6 +55,10 @@ class Simulator(Sim):
     def start_serial(self, port, baud):
         note(f"{{port}} {{baud}}")
         super().start_serial(port, baud)
+
+    def start_tcp(self, port, echo):
+        note(f"network {{port}} {{echo}}")
+        return super().start_tcp(port, echo)
 """
 
 
@@ -86,7 +90,17 @@ class Sim:
         self.asked.append(("start_serial", port, baud))
         if not self.opens:
             raise OSError(f"{port} is held")
-        self.thread = threading.Thread(target=threading.Event().wait, args=(60,), daemon=True)
+        self.run()
+
+    def start_tcp(self, port, echo):
+        self.asked.append(("start_tcp", port, echo))
+        if not self.opens:
+            raise OSError("no port is free")
+        self.run()
+        return {"transport": {"endpoint": f"127.0.0.1:{port or 40001}"}}
+
+    def run(self, seconds=60):
+        self.thread = threading.Thread(target=threading.Event().wait, args=(seconds,), daemon=True)
         self.thread.start()
 
     def configure(self, fields):
@@ -125,11 +139,11 @@ class Settings(unittest.TestCase):
         self.marker = Path(self.dir.name) / "ran.txt"
         self.started = Path(self.dir.name) / "started.txt"
 
-    def run_tool(self, entry, code="", **env):
+    def run_tool(self, entry, code="", options=("--pair",), **env):
         config = Path(self.dir.name) / "config.yaml"
         config.write_text(yaml.safe_dump({"simulator_runs": {"ic7300": entry}}), encoding="utf-8")
         command = python(f"open({str(self.marker)!r}, 'w').write('ran')\n{code}")
-        return subprocess.run([sys.executable, str(TOOL), "--config", str(config), "--", *command],
+        return subprocess.run([sys.executable, str(TOOL), "--config", str(config), *options, "--", *command],
                               capture_output=True, text=True, timeout=120, env={**os.environ, **env})
 
     def entry(self, **changed):
@@ -214,6 +228,16 @@ class Settings(unittest.TestCase):
         self.assertIn("GIVEN ['COM8', None, None, None]", r.stdout)
         self.assertEqual(self.started.read_text().splitlines(), ["loaded", "COM7 115200"], "it serves its own end alone")
 
+    def test_without_the_pair_the_command_gets_the_address_of_its_own_simulator(self):
+        self.with_simulator()
+        home = self.this_pc(serial_pair_simulator="COM7", serial_pair_product="COM8", radio_port="COM3")
+        names = [TESTS_PORT, "WSJT_RUST_TEST_RADIO_PORT"]
+        r = self.run_tool(self.own_entry(), f"import os\nprint('GIVEN', [os.environ.get(n) for n in {names!r}])", options=(),
+                          **home, **dict(zip(names, ("COM99", "COM3"))))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("GIVEN ['127.0.0.1:40001', None]", r.stdout)
+        self.assertEqual(self.started.read_text().splitlines(), ["loaded", "network 0 True"], "no serial port is opened")
+
     def test_one_line_names_both_ports_before_the_command_runs(self):
         self.with_simulator()
         r = self.run_tool(self.entry(), "print('COMMAND')")
@@ -281,6 +305,16 @@ class Serve(unittest.TestCase):
         self.assertIn(("fault", "civ_timeout"), sim.asked)
         self.assertIn(("configure", {"frequency_hz": 14_076_500}), sim.asked)
         self.assertTrue(sim.stopped)
+
+    def test_a_simulator_whose_connection_has_ended_serves_the_same_address_again(self):
+        sim, ended = Sim(), threading.Event()
+        self.addCleanup(ended.set)
+        sim.run = lambda: Sim.run(sim, 0.1)
+        self.assertEqual(tool.open_port(sim, tool.NETWORK, 115200, ended, 0), "127.0.0.1:40001")
+        until = time.monotonic() + 60
+        while len(sim.asked) < 2 and time.monotonic() < until:
+            time.sleep(0.05)
+        self.assertEqual(sim.asked[:2], [("start_tcp", 0, True), ("start_tcp", 40001, True)])
 
     def test_a_port_that_cannot_be_served_is_inconclusive_and_the_command_does_not_run(self):
         sim, marker, out = Sim(opens=False), Path(self.dir.name) / "ran.txt", io.StringIO()

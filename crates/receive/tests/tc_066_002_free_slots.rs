@@ -93,6 +93,12 @@ impl Band {
         self.rows(period_start_ms, self.audio.len())
     }
 
+    /// The rows of a period that the build at the period start just reached has read, before the
+    /// last block given was taken.
+    fn rows_at_start(&self, period_start_ms: i64) -> PeriodRows {
+        self.rows(period_start_ms, self.audio.len() - BLOCK)
+    }
+
     #[track_caller]
     fn status(&self) -> FreeSlotStatus {
         let status = self.b.receive.free_slot_status().cloned();
@@ -198,6 +204,20 @@ fn ft4_is_judged_on_its_own_grid_and_signal_width() {
 fn each_message_of_an_ended_counted_period_is_judged_as_it_is_written() {
     let mut a = Band::new(|w| w.context = in_qso());
     a.periods(&[&[]]);
+    assert_judged_as_each_message_is_written(a);
+}
+
+// Factor: trigger=decodedMessagesWritten, countedPeriods=onlyOtherParity, atOffsets=decodedStation
+// Proves: TC-066-002-E
+#[test]
+fn each_message_of_the_other_parity_is_judged_as_it_is_written_while_that_one_is_judged() {
+    assert_judged_as_each_message_is_written(Band::at(T0 + 15_000, |_| ()));
+}
+
+/// The period that begins at T0 + 15 s comes next, with stations whose messages are written before
+/// and after it ends; it alone counts from its end on.
+#[track_caller]
+fn assert_judged_as_each_message_is_written(mut a: Band) {
     // So that the final decoder run has messages of its own: the first is ended by its time
     // limit, and the second is not made.
     a.b.pace.hold(hold(First, Begun));
@@ -214,7 +234,7 @@ fn each_message_of_an_ended_counted_period_is_judged_as_it_is_written() {
 
     // The build at the period start, before the last block of the period was taken.
     let counted = T0 + 15_000;
-    let ended = 2 * period_samples(Ft8);
+    let ended = samples_of_ms(counted + 15_000 - a.start_ms);
     let before = a.stations();
     assert!(!before.is_empty());
     a.assert_build(&[a.rows(counted, ended - BLOCK)], &before);
@@ -254,16 +274,18 @@ fn start_and_end_of_a_qso_or_a_cq_change_the_judged_parity_at_once() {
         qso_active: true,
         ..no_qso()
     };
-    let mut a = Band::new(|w| w.own_parity = Odd);
-    a.periods(&[&[undecodable(1000.0)]]);
+    let mut a = Band::new(|w| w.own_parity = Even);
+    a.periods(&[&[undecodable(1000.0)], &[undecodable(1800.0)]]);
+    // An even period is in progress, and the station receives a QSO in the odd ones.
     a.feed(&noise(samples_of_ms(5000), 44));
+    let (even, odd) = (a.rows_now(T0), a.rows_now(T0 + 15_000));
     for active in [in_qso(), cq_called] {
-        a.assert_none_counted();
+        a.assert_build(std::slice::from_ref(&even), &[]);
         a.b.context(active);
-        a.assert_build(&[a.rows_now(T0)], &[]);
+        a.assert_build(std::slice::from_ref(&odd), &[]);
         a.b.context(no_qso());
     }
-    a.assert_none_counted();
+    a.assert_build(&[even], &[]);
 }
 
 // Factor: trigger=ownParityChanged, inQSO=true
@@ -411,9 +433,118 @@ fn period_the_other_station_transmits_in_is_judged_at_each_period_start() {
 // Proves: TC-066-002-N
 #[test]
 fn offset_without_a_counted_period_has_no_level_and_is_not_free() {
-    let mut a = Band::new(|_| ());
-    a.periods(&[&[]]);
+    // The one period that has ended began before the source.
+    let mut a = Band::at(T0 + 5_000, |_| ());
+    a.feed(&noise(samples_of_ms(10_000), 65));
     a.assert_none_counted();
+}
+
+// Factor: countedPeriods=onlyOtherParity
+// Proves: TC-066-002-P
+#[test]
+fn without_a_qso_the_other_parity_is_judged_while_none_of_the_present_one_counts() {
+    let mut a = Band::new(|_| ());
+    a.periods(&[&[undecodable(1000.0)]]);
+    // An odd period is in progress, and none has been received.
+    a.assert_build(&[a.rows_at_start(T0)], &[]);
+    assert!(!a.status().slots.is_empty());
+}
+
+/// The start of the one odd period `odd_heard` has received.
+const ODD: i64 = T0 + 15_000;
+
+/// A source that begins with an odd period; the even one after it is in progress.
+fn odd_heard(set: impl FnOnce(&mut World)) -> Band {
+    let mut a = Band::at(ODD, set);
+    a.periods(&[&[undecodable(1800.0)]]);
+    a
+}
+
+/// In a QSO whose other station transmits in the even periods.
+fn hears_him_in_even(w: &mut World) {
+    w.own_parity = Odd;
+    w.context = in_qso();
+}
+
+// Factor: countedPeriods=onlyOtherParity, inQSO=true
+// Proves: TC-066-002-P
+#[test]
+fn in_a_qso_the_other_parity_is_judged_while_none_of_the_other_stations_counts() {
+    let a = odd_heard(hears_him_in_even);
+    a.assert_build(&[a.rows_at_start(ODD)], &[]);
+    assert!(!a.status().slots.is_empty());
+}
+
+// Factor: countedPeriods=onlyOtherParity, inQSO=true, and then a period of his parity ends
+// Proves: TC-066-002-E
+#[test]
+fn first_counted_period_of_the_judged_parity_ends_the_judging_of_the_other() {
+    let mut a = odd_heard(hears_him_in_even);
+    a.periods(&[&[undecodable(1000.0)]]);
+    a.assert_build(&[a.rows_at_start(ODD + 15_000)], &[]);
+}
+
+// Factor: countedPeriods=onlyOtherParity, trigger=completePeriod, the period in progress is of the
+// parity judged first
+// Proves: TC-066-002-E
+#[test]
+fn complete_period_in_progress_ends_the_judging_of_the_other_parity_at_once() {
+    let mut a = odd_heard(|_| ());
+    let odd = a.rows_at_start(ODD);
+    a.b.pace.hold(hold(Final, BeforeEnd));
+    a.feed(&period(Ft8, &[undecodable(1000.0)], 66)[..place(Final)]);
+    a.b.assert_held();
+    a.assert_build(&[odd], &[]);
+    a.b.release();
+    a.assert_build(&[a.rows_now(ODD + 15_000)], &[]);
+}
+
+// Factor: countedPeriods=onlyOtherParity, trigger=completePeriod, inQSO=true, the period in
+// progress is of the other parity
+// Proves: TC-066-002-E
+#[test]
+fn complete_period_in_progress_of_the_other_parity_is_judged_at_once() {
+    let mut a = Band::new(|w| {
+        w.own_parity = Even;
+        w.context = in_qso();
+    });
+    a.b.pace.hold(hold(Final, BeforeEnd));
+    a.feed(&period(Ft8, &[undecodable(1000.0)], 67)[..place(Final)]);
+    a.b.assert_held();
+    a.assert_none_counted();
+    a.b.release();
+    a.assert_build(&[a.rows_now(T0)], &[]);
+}
+
+// Factor: countedPeriods=onlyOtherParity, the station transmits in each even period after the first
+// Proves: TC-066-002-E
+#[test]
+fn periods_transmitted_in_leave_the_other_parity_once_the_last_received_is_too_old() {
+    let mut a = Band::new(|w| w.mode = Ft4);
+    let samples = period_samples(Ft4);
+    a.periods(&[&[undecodable(500.0)], &[undecodable(700.0)]]);
+    for n in 1..=PERIODS_PER_PARITY {
+        a.b.transmit();
+        a.feed(&vec![0.0; samples - BLOCK]);
+        a.b.on_air(false);
+        a.feed(&[0.0; BLOCK]);
+        a.periods(&[&[undecodable(700.0 + 300.0 * n as f64)]]);
+        // The next even period begins; the due ones reach back to the first until the last turn.
+        let now = a.audio.len() - BLOCK;
+        let counted: Vec<PeriodRows> = if n < PERIODS_PER_PARITY {
+            vec![a.rows(T0, now)]
+        } else {
+            // A row finished on the air is marked as of a transmit period.
+            (1..=n)
+                .map(|k| 2 * k + 1)
+                .map(|p| {
+                    let start = T0 + p as i64 * period_ms(Ft4);
+                    a.rows(start, now.min((p + 1) * samples))
+                })
+                .collect()
+        };
+        a.assert_build(&counted, &[]);
+    }
 }
 
 // Factor: countedPeriods=gapLeft, a period the station transmitted in, and one not received
@@ -571,23 +702,18 @@ fn loud_last_row_marked_as_of_a_transmit_period_is_never_read() {
     a.assert_build(&[rows], &[]);
 }
 
-// Factor: countedPeriods=noneCounted, the source starts exactly at the period start or 1 ms after
-// it; from the requirement
+// Factor: countedPeriods=onlyOtherParity, the source starts exactly at the period start or 1 ms
+// after it, which leaves the odd period alone; from the requirement
 // Proves: TC-066-002-E
 #[test]
 fn period_counts_when_it_starts_at_the_start_of_the_source() {
-    for (after_ms, counts) in [(0, true), (1, false)] {
+    for (after_ms, counted) in [(0, T0), (1, T0 + period_ms(Ft4))] {
         let mut a = Band::at(T0 + after_ms, |w| w.mode = Ft4);
         a.feed(&noise(
             2 * period_samples(Ft4) - samples_of_ms(after_ms),
             54,
         ));
-        a.feed(&noise(BLOCK, 55));
-        if counts {
-            a.assert_build(&[a.rows_now(T0)], &[]);
-        } else {
-            a.assert_none_counted();
-        }
+        a.assert_build(&[a.rows_at_start(counted)], &[]);
     }
 }
 
@@ -607,7 +733,8 @@ fn no_period_counts_that_starts_before_the_first_dial_frequency() {
     a.b.dial(Some(DIAL));
     a.assert_none_counted();
     a.feed(&noise(2 * period_samples(Ft4) - BLOCK, 57));
-    a.assert_none_counted();
+    // The even period began before the dial frequency came, and the odd one after it.
+    a.assert_build(&[a.rows_at_start(T0 + 3 * period)], &[]);
     a.periods(&[&[], &[]]);
     a.assert_build(&[a.rows_now(T0 + 4 * period)], &[]);
     // An absence by itself is no change.
@@ -616,8 +743,8 @@ fn no_period_counts_that_starts_before_the_first_dial_frequency() {
     a.assert_build(&[a.rows_now(T0 + 4 * period)], &[]);
 }
 
-// Factor: countedPeriods=noneCounted, a change of the dial frequency just after the period start,
-// and then a correction of the shack time back across it; from the requirement
+// Factor: countedPeriods=onlyOtherParity, a change of the dial frequency just after the period
+// start, and then a correction of the shack time back across it; from the requirement
 // Proves: TC-066-002-E
 #[test]
 fn later_correction_does_not_move_a_change_of_the_dial_frequency() {
@@ -633,10 +760,12 @@ fn later_correction_does_not_move_a_change_of_the_dial_frequency() {
         a.b.shack_time_ms(),
         T0 + 4 * period_ms(Ft4) + LATENCY_MS as i64
     );
-    a.assert_none_counted();
+    // The even period began before the change, and the odd one after it.
+    a.start_ms -= 1000;
+    a.assert_build(&[a.rows_at_start(T0 + 3 * period_ms(Ft4))], &[]);
 }
 
-// Factor: countedPeriods=noneCounted, the shack time is set back into the period; from the
+// Factor: countedPeriods=onlyOtherParity, the shack time is set back into the period; from the
 // requirement
 // Proves: TC-066-002-E
 #[test]
@@ -647,8 +776,10 @@ fn part_of_a_period_that_begins_with_a_set_back_does_not_count() {
     a.set_back(2 * period_ms(Ft4));
     let rest = period_samples(Ft4) - samples_of_ms(2500);
     a.feed(&noise(rest, 61));
-    a.periods(&[&[]]);
     a.assert_none_counted();
+    a.periods(&[&[]]);
+    // The odd period after it is whole.
+    a.assert_build(&[a.rows_at_start(T0 + period_ms(Ft4))], &[]);
 }
 
 // Factor: base run, a change of the dial frequency before the shack time is set back; from the

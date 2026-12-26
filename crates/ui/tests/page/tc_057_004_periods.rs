@@ -628,6 +628,39 @@ fn a_list_given_again_without_a_message_leaves_the_rows_of_an_open_page() {
     assert!(text.contains("No stations decoded"), "{text}");
 }
 
+/// A page opened after the empty RankedList of each period begins with their rows, as the real
+/// StationUI gives them; the list of the period on top came so after a NewSource. The same empty
+/// list once more leaves them.
+// Proves: TC-057-004-E
+// Factor: next=listGivenAgainEmpty; the page opened later, from the requirement
+#[test]
+fn a_page_opened_after_an_empty_list_given_again_begins_with_the_rows() {
+    let mut ui = quiet_station_ui(station_base(A));
+    let odd = T0 + 15_000;
+    for (start, call) in [(T0, "K1EVN"), (odd, "K1ODD")] {
+        for item in period(start, vec![cq(1 + (start - T0) as u32, call, start)]) {
+            ui.item(item.item);
+        }
+    }
+    ui.item(list_again(T0, Vec::new()).item);
+    ui.new_source();
+    ui.item(list_again(odd, Vec::new()).item);
+    let given = ui.shown().1.into_iter().cloned().collect();
+    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(given));
+    let assert_rows = |page: &mut Page| {
+        assert_eq!(messages(page), ["CQ K1ODD FN42", "CQ K1EVN FN42"]);
+        let text = page.shown_text(&a(&part("band_activity")));
+        assert!(!text.contains("No stations decoded"), "{text}");
+    };
+    assert_rows(&mut page);
+    let of_the_new_source = SourcedItem {
+        source: Some(2),
+        ..list_again(odd, Vec::new())
+    };
+    page.item(A, of_the_new_source);
+    assert_rows(&mut page);
+}
+
 /// The period of a later source waits for its RankedList while one of an earlier source with the same
 /// start is shown. The empty RankedList is of the one that waits, which so comes. A DetailTest.
 #[test]

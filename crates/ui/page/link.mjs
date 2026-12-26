@@ -19,8 +19,7 @@
  *   dxpedition_addressee
  * @property {object[]} ranked_lists the RankedLists, oldest first, each with its source; its
  *   ranked_messages stand for those of `messages`, but carry their own rank, result_kind, grey, why
- *   and contest_result, and one that names no other station its decoded_message and
- *   its highlight too; hidden is true in one of a period that a change of the band or
+ *   and contest_result; hidden is true in one of a period that a change of the band or
  *   OperatingMode has hidden, else absent
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
  *   as in `messages` or a sent_message */
@@ -385,9 +384,6 @@ function keepMessage(ui, source, decoded) {
 function takeRankedList(ui, list) {
   const start = list.period_decoded?.period_start_ms;
   if (!Number.isFinite(start) || !Array.isArray(list.ranked_messages)) return;
-  for (const ranked of list.ranked_messages) {
-    if (ranked.decoded_message) keepMessage(ui, list.source, ranked.decoded_message);
-  }
   // Ranking gives a RankedList again when a worked set or the highlights change, and after a change
   // of a worked set without its messages once their source has ended: the period then stays as it
   // stands.

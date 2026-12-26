@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Run one command while the IC-7300 simulator serves its end of the com0com pair, and do what
+"""Run one command while an IC-7300 simulator of its own serves it over the network, and do what
 the command's tests ask of the tester in their lines `TESTER:`.
 
 Task: start the IC-7300 simulator around a simulator suite's tests and follow their TESTER lines
 Used by: gate, tester, TestWriter
 
-    python project-settings/tools/ic7300_simulator.py [--config FILE] -- COMMAND...
+    python project-settings/tools/ic7300_simulator.py [--config FILE] [--pair] -- COMMAND...
 
 `simulator_runs: ic7300` of the project's settings (FILE, default project-settings/config.yaml)
-names the simulator's checkout (`folder`) and its Python (`python`), and the two ends of a com0com
-pair: the one the simulator serves (`port`) at `baud`, and the one the product's tests open
-(`tests_port`), which COMMAND gets in TESTS_PORT. Neither may be one of `not_ports`, the port of the
+names the simulator's checkout (`folder`) and its Python (`python`). The simulator serves a free
+port of 127.0.0.1, whose address COMMAND gets in TESTS_PORT, so that several runs go side by side.
+With --pair it serves one end of a com0com pair (`port`) at `baud`, and COMMAND gets the other end
+(`tests_port`): for the tests of the serial line itself. Neither end may be one of `not_ports`, the port of the
 real IC-7300, nor both the same. COMMAND never gets a variable of WITHHELD, which would point a
 test at the real IC-7300.
 
@@ -50,6 +51,7 @@ WITHHELD = ("WSJT_RUST_TEST_RADIO_", "WSJT_RUST_TEST_IC7300_")
 TESTS_PORT = "WSJT_RUST_TEST_SIMULATOR_PORT"   # the port the tests open, for COMMAND
 GRACE_SECONDS = 30    # how long a child is given to set back what it started after Ctrl-C
 OPEN_SECONDS = 10     # how long the first opening of the port is tried
+NETWORK = "network"   # in place of a serial port: a free port of 127.0.0.1
 ALC_SECONDS = 60      # how long a raised ALC stays
 
 
@@ -184,11 +186,17 @@ def add_civ(radio, bcd, unbcd):
 
 def open_port(sim, port, baud, ended, seconds):
     """Open the simulator's port, tried for `seconds`; afterwards, until `ended`, open it again
-    whenever its transport has ended. Raises the last error when the first opening fails."""
+    whenever its transport has ended. Gives what the simulator serves; raises the last error when the first opening fails."""
+    def begin(port):
+        if port != NETWORK and ":" not in port:
+            sim.start_serial(port, baud)
+            return port
+        return sim.start_tcp(int(port.rpartition(":")[2]) if ":" in port else 0, echo=True)["transport"]["endpoint"]
+
     until = time.monotonic() + seconds
     while True:
         try:
-            sim.start_serial(port, baud)
+            port = begin(port)
             break
         except Exception:            # the port may be held a moment longer by a run before
             if time.monotonic() >= until:
@@ -199,26 +207,29 @@ def open_port(sim, port, baud, ended, seconds):
         while not ended.wait(0.05):
             if not (sim.thread and sim.thread.is_alive()):
                 try:
-                    sim.start_serial(port, baud)
+                    begin(port)
                 except Exception as e:        # said, and tried again
                     print(f"ic7300_simulator: {port}: {e}", flush=True)
                     ended.wait(1)
 
     threading.Thread(target=keep, daemon=True).start()
+    return port
 
 
 def serve(sim, port, baud, command, seconds=OPEN_SECONDS):
     """COMMAND's exit code, run while `sim` serves `port`; 77 when the port cannot be served."""
     ended, tester, lock = threading.Event(), Tester(sim), threading.Lock()
     try:
-        open_port(sim, port, baud, ended, seconds)
+        served = open_port(sim, port, baud, ended, seconds)
     except Exception as e:
         ended.set()
         print(f"ic7300_simulator: INCONCLUSIVE: the IC-7300 simulator does not serve {port}: {e}",
               file=sys.stderr, flush=True)
         return INCONCLUSIVE
+    if port == NETWORK:
+        os.environ[TESTS_PORT] = served
     # COMMAND inherits this environment: the line names the port its tests open.
-    print(f"ic7300_simulator: serves {port}; the tests open {os.environ.get(TESTS_PORT)}", flush=True)
+    print(f"ic7300_simulator: serves {served}; the tests open {os.environ.get(TESTS_PORT)}", flush=True)
 
     def follow(stream, shown):
         out = getattr(shown, "buffer", None)
@@ -300,6 +311,7 @@ def main(argv=None):
         return serve_main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--config", default=CONFIG, help="the project's settings (default: %(default)s)")
+    parser.add_argument("--pair", action="store_true", help="serve one end of the com0com pair, not the network")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="-- COMMAND...")
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
@@ -314,9 +326,9 @@ def main(argv=None):
         print(f"ic7300_simulator: INCONCLUSIVE: no IC-7300 simulator at {s['folder']} with {s['python']}",
               file=sys.stderr, flush=True)
         return INCONCLUSIVE
-    child = subprocess.Popen([s["python"], str(Path(__file__).resolve()), "--serve", s["folder"], s["port"],
+    child = subprocess.Popen([s["python"], str(Path(__file__).resolve()), "--serve", s["folder"], s["port"] if args.pair else NETWORK,
                               str(s["baud"]), "--", *command],
-                             env={**environment(os.environ), TESTS_PORT: s["tests_port"]})
+                             env={**environment(os.environ), TESTS_PORT: s["tests_port"] if args.pair else ""})
     return wait_for(child)
 
 

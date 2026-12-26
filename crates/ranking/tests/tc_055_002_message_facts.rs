@@ -199,15 +199,269 @@ fn filled_hashed_callsign_gets_its_facts() {
     assert_eq!(r.callsign_standing, Some(WorkedBeforeResult::NotWorked));
 }
 
-// Factor: otherStationForm=noOtherStation
+/// The RankedMessage has neither dxccEntity, flags nor callsignStanding, and is not grey.
+#[track_caller]
+fn assert_no_facts_of_a_station(r: &RankedMessage) {
+    assert_eq!(r.dxcc_entity, None);
+    assert_eq!(flags(r), set(&[]));
+    assert_eq!(r.callsign_standing, None);
+    assert!(!r.grey);
+}
+
+// Factor: otherStationForm=noOtherStation, gridInMessage=false, dxccEntityKnown=false
+// Proves: TC-055-002-P
+#[test]
+fn message_that_names_no_other_station_has_its_ranked_message_without_facts() {
+    for m in [
+        free_text("TNX BOB 73 GL"),
+        telemetry("0123456789ABCDEF01"),
+        wspr("K1ABC FN42 37"),
+    ] {
+        let mut bench = Bench::start(base());
+        let given = bench.give(m);
+        let direct = bench.direct();
+        assert_eq!(direct.len(), 1, "{direct:#?}");
+        let r = &direct[0];
+        assert_eq!(r.decoded_message, given);
+        assert_no_facts_of_a_station(r);
+        assert_eq!(r.grid_distance, None);
+        assert_eq!(
+            (r.rank, r.result_kind, r.contest_result),
+            (None, None, None)
+        );
+        assert_eq!(r.why, None, "its why stands in the RankedList only");
+
+        bench.end_period();
+        assert_eq!(bench.direct().len(), 1, "the evaluation changes no grey");
+    }
+}
+
+/// "CQ <...> PM95".
+fn cq_of_unresolved_hash() -> DecodedMessage {
+    std_fields(token("CQ"), hash_unresolved(), exch_grid("PM95"))
+}
+
+// Factor: otherStationForm=unresolvedHashWithGrid, dxccEntityKnown=false
+// Proves: TC-055-002-P
+#[test]
+fn cq_from_an_unresolved_hash_has_the_distance_to_its_grid_alone() {
+    let r = facts(base(), cq_of_unresolved_hash());
+    assert_no_facts_of_a_station(&r);
+    let to = grid_centre("PM95");
+    let grid = r.grid_distance.expect("the distance to the grid locator");
+    assert_eq!(grid.km, round_half_up(km_raw(shack(), to)));
+    assert_eq!(grid.azimuth_deg, azimuth_deg(shack(), to));
+    assert_eq!(
+        r.highlight,
+        background(&strategy_highlights(), HighlightClass::Cq)
+    );
+}
+
+// Factor: otherStationForm=unresolvedHashWithGrid, dxccEntityKnown=false, trigger=setsChanged
+// Factor: otherStationForm=unresolvedHashWithGrid, dxccEntityKnown=false, trigger=bandChanged
+// Proves: TC-055-002-E
+#[test]
+fn message_that_names_no_other_station_is_among_those_given_again() {
+    type Change = fn(&mut Bench);
+    let changes: [Change; 2] = [
+        |b| {
+            b.log(|l| {
+                l.records
+                    .push(rec("JA2ABC", Some("20m"), "20250102", "120000"));
+            })
+        },
+        |b| b.station(StationAttribute::Band, |s| s.band = Some("40m".into())),
+    ];
+    for change in changes {
+        let mut bench = Bench::start(base());
+        bench.give(cq_of_unresolved_hash());
+        bench.end_period();
+        change(&mut bench);
+        let direct = bench.direct();
+        assert_eq!(direct.len(), 2, "{direct:#?}");
+        assert_eq!(direct[0], direct[1]);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The grey of the evaluation of a period.
+
+const CQ_WORD: &str = "POTA";
+
+/// The base run with CQ_WORD as a CQ word of the shack.
+fn with_cq_word() -> Setup {
+    Setup {
+        cq_words: vec![CQ_WORD.into()],
+        ..base()
+    }
+}
+
+/// "CQ POTA JA1XYZ PM95", grey only while CQ_WORD is no CQ word of the shack.
+fn directed_cq() -> DecodedMessage {
+    cq_word(CQ_WORD, "JA1XYZ", Some("PM95"))
+}
+
+fn set_cq_words(bench: &mut Bench, words: &[&str]) {
+    bench.settings(SettingsAttribute::CqWords, |s| {
+        s.cq_words = words.iter().map(|w| w.to_string()).collect()
+    });
+}
+
+fn grey_why(continent: &str) -> Option<String> {
+    let (prefix, not_for) = (WhyText::CQ_PREFIX, WhyText::NOT_FOR);
+    Some(format!("{prefix}{CQ_WORD}{not_for}{continent}"))
+}
+
+/// Ends the period: `before` RankedMessages were given by themselves until then, and the evaluation
+/// gives `again` more. Returns the last one.
+#[track_caller]
+fn evaluated(bench: &mut Bench, before: usize, again: usize) -> RankedMessage {
+    assert_eq!(bench.direct().len(), before, "before the evaluation");
+    let list = bench.end_period();
+    let direct = bench.direct();
+    assert_eq!(direct.len(), before + again, "{direct:#?}");
+    let last = direct.last().expect("a RankedMessage").clone();
+    let in_list = ranked(&list, &last.decoded_message.content);
+    assert_eq!(last.grey, in_list.grey, "one grey");
+    if last.grey {
+        assert_eq!(last.why, in_list.why, "one why");
+    }
+    last
+}
+
+// Factor: trigger=evaluatedAfterCQWordsChanged
+// Proves: TC-055-002-P
+#[test]
+fn cq_its_period_greys_is_given_again_grey_before_the_ranked_list() {
+    let mut bench = Bench::start(with_cq_word());
+    bench.give(directed_cq());
+    set_cq_words(&mut bench, &[]);
+    let given = bench.out.borrow().order.len();
+    let last = evaluated(&mut bench, 1, 1);
+
+    let first = bench.direct()[0].clone();
+    assert!(!first.grey, "{first:#?}");
+    let expected = RankedMessage {
+        grey: true,
+        why: grey_why("EU"),
+        ..first
+    };
+    assert_eq!(last, expected, "all else as before");
+
+    // The order of the two ports among each other is not promised.
+    let order = bench.out.borrow().order[given..].to_vec();
+    assert_eq!(order.len(), 4, "{order:?}");
+    for given in [Given::MessageToBandActivity, Given::MessageToRxFrequency] {
+        assert!(order[..2].contains(&given), "{order:?}");
+    }
+    for given in [Given::ListToBandActivity, Given::ListToAuto] {
+        assert!(order[2..].contains(&given), "{order:?}");
+    }
+}
+
+// Factor: trigger=evaluatedAfterCQWordsChanged, the CQ word added
+// Proves: TC-055-002-E
+#[test]
+fn grey_cq_its_period_does_not_grey_is_given_again_without_a_why() {
+    let mut bench = Bench::start(base());
+    bench.give(directed_cq());
+    assert!(bench.direct()[0].grey);
+    set_cq_words(&mut bench, &[CQ_WORD]);
+    let last = evaluated(&mut bench, 1, 1);
+    assert_eq!((last.grey, last.why), (false, None));
+}
+
+// Factor: trigger=evaluatedAfterCQWordsChanged, the shack's continent changed in place of the CQ
+// words
+// Proves: TC-055-002-E
+#[test]
+fn grey_cq_is_given_again_for_another_why_alone() {
+    let mut bench = Bench::start(base());
+    bench.give(directed_cq());
+    assert_eq!(bench.direct()[0].why, grey_why("EU"));
+    bench.settings(SettingsAttribute::ShackContinent, |s| {
+        s.shack_continent = Some(Continent::Na)
+    });
+    let last = evaluated(&mut bench, 1, 1);
+    assert_eq!((last.grey, last.why), (true, grey_why("NA")));
+}
+
+// Factor: trigger=evaluatedAfterCQWordsChanged, with the grey and the why as given last
 // Proves: TC-055-002-N
 #[test]
-fn message_that_names_no_other_station_gets_none() {
-    for m in [free_text("TNX BOB 73 GL"), wspr("K1ABC FN42 37")] {
-        let mut bench = Bench::start(base());
-        bench.give(m);
-        assert!(bench.direct().is_empty());
+fn message_its_period_greys_as_before_is_not_given_again() {
+    for setup in [with_cq_word(), base()] {
+        let mut bench = Bench::start(setup);
+        bench.give(directed_cq());
+        // Another CQ word, and facts that have changed, are no other grey.
+        bench.settings(SettingsAttribute::CqWords, |s| {
+            s.cq_words.push("SOTA".into())
+        });
+        bench.settings(SettingsAttribute::GridLocator, |s| {
+            s.grid_locator = String::new()
+        });
+        evaluated(&mut bench, 1, 0);
     }
+}
+
+// Factor: trigger=evaluatedAfterCQWordsChanged, the shack's grid locator gone too
+// Proves: TC-055-002-E
+#[test]
+fn message_given_again_for_its_grey_has_the_facts_of_that_evaluation() {
+    let mut bench = Bench::start(with_cq_word());
+    bench.give(directed_cq());
+    assert!(bench.direct()[0].grid_distance.is_some());
+    set_cq_words(&mut bench, &[]);
+    bench.settings(SettingsAttribute::GridLocator, |s| {
+        s.grid_locator = String::new()
+    });
+    let last = evaluated(&mut bench, 1, 1);
+    assert!(last.grey);
+    assert_eq!(last.grid_distance, None);
+}
+
+// Factor: trigger=evaluatedAfterCQWordsChanged, messageKept=givenSince, given again between
+// Proves: TC-055-002-E
+#[test]
+fn grey_is_compared_with_the_ranked_message_given_last() {
+    // A change of the band judges the message anew: it is grey before its period is evaluated.
+    let mut bench = Bench::start(with_cq_word());
+    bench.give(directed_cq());
+    set_cq_words(&mut bench, &[]);
+    bench.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
+    assert!(bench.direct()[1].grey);
+    evaluated(&mut bench, 2, 0);
+
+    // Edited highlights alone keep the grey, so the evaluation is the first to change it.
+    let mut bench = Bench::start(with_cq_word());
+    bench.give(directed_cq());
+    set_cq_words(&mut bench, &[]);
+    bench.settings(SettingsAttribute::OperatingStrategies, |s| {
+        for entry in &mut s.operating_strategies[0].highlights {
+            entry.background = "#12345a".into();
+        }
+    });
+    assert!(!bench.direct()[1].grey);
+    assert!(evaluated(&mut bench, 2, 1).grey);
+}
+
+// Factor: trigger=setsChanged, the CQ words changed since the PeriodDecoded
+// Proves: TC-055-002-E
+#[test]
+fn worked_set_change_that_greys_a_message_gives_it_again_once() {
+    let mut bench = Bench::start(with_cq_word());
+    bench.give(directed_cq());
+    evaluated(&mut bench, 1, 0);
+    set_cq_words(&mut bench, &[]);
+    bench.log(|l| {
+        l.records
+            .push(rec("JA2ABC", Some("20m"), "20250102", "120000"));
+    });
+    let direct = bench.direct();
+    assert_eq!(direct.len(), 2, "{direct:#?}");
+    assert_eq!((direct[1].grey, &direct[1].why), (true, &grey_why("EU")));
+    let list = bench.last_list();
+    assert!(ranked(&list, &direct[1].decoded_message.content).grey);
 }
 
 // Factor: bandKnown=false
