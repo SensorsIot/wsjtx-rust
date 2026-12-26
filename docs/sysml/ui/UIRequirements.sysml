@@ -175,11 +175,16 @@ package WsjtRustUIRequirements {
                        covers another, and the page does not scroll. */
             }
             enum roomy { doc /* A PC, 2560x1372: as wide, at full size. */ }
-            enum narrower { doc /* A PC, 1265x1372: as wide, everything smaller. */ }
-            enum small { doc /* A PC, 1000x700: as narrower. */ }
-            enum smallest { doc /* A PC, 800x600: as narrower. */ }
+            enum narrower { doc /* A PC, 1265x1372: as wide. */ }
+            enum small {
+                doc /* A PC, 1000x700: as wide, everything smaller than at full size. */
+            }
+            enum smallest {
+                doc /* A PC, 800x600: as wide, everything smaller than at full size. */
+            }
             enum detached {
-                doc /* The window of a detached StationUI on a PC, 800x600: as narrower. */
+                doc /* The window of a detached StationUI on a PC, 800x600: as wide, everything
+                       smaller than at full size. */
             }
             enum phone {
                 doc /* A touch pointer, phoneWidthPx wide: the parts stack, and the page scrolls
