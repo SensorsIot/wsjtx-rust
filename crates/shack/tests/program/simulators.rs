@@ -4,6 +4,9 @@
 //! 20 m, and closes the program with the port free and the simulator receiving; a loss of the band's
 //! sound on its way fails the test. `qso_on_the_simulators` puts one whole QSO between the start and
 //! the close, from StartCQ until it is kept. The output shows what station A receives and sends.
+//!
+//! Here stand the tests of this frame and of the other aids of this test program too: the reading of
+//! the ADIF text, the stand-in for a program the shack starts, and the way to a real Edge.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -37,11 +40,14 @@ use wsjt_rust_ui::{
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
     bound_tcp, first_settings, free_port, judges_its_port_first, on_the_pc, put_settings,
-    save_anew_on_the_pc, simulator_address, simulator_port_given, taken, HamlibEnd, INPUT,
-    SIMULATOR_PORT_VARIABLE,
+    save_anew_on_the_pc, simulator_address, simulator_port_given, taken, HamlibEnd, RadioSetup,
+    Start, TestProgram, INPUT, SIMULATOR_PORT_VARIABLE,
 };
 use crate::common::uis::ranked_list;
 use crate::common::{TestFolder, T0};
+use crate::stand_in::{self, Host};
+use crate::tc_000_001_ft4_simulator::{adif_mode, adif_records, field};
+use crate::tc_103_002_main_window::edge;
 
 /// What the run needs, all of it on this PC, under the reservation `simulator`. It stands in the
 /// messages for the band's address or sound that is missing and for the looks before the program
@@ -1247,4 +1253,90 @@ fn the_tests_of_a_lost_link_judge_their_port_before_the_sound() {
     ] {
         judges_its_port_first(&format!("tc_000_005_radio_link::{test}"));
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The reading of the ADIF text (tc_000_001_ft4_simulator).
+
+#[test]
+fn the_adif_reading_of_the_test_finds_each_record_and_its_mode() {
+    let text = "header <ADIF_VER:5>3.1.4 <EOH>\n\
+        <call:5>K1ABC <mode:3>FT8 <eor>\n\
+        <CALL:5>W9XYZ <MODE:4:S>MFSK <SUBMODE:3>ft4 <EOR>\n\
+        <call:5>G4ABC <mode:4>MFSK <EOR>\n";
+    let records = adif_records(text);
+    assert_eq!(records.len(), 3);
+    assert_eq!(field(&records[0], "call"), Some("K1ABC"));
+    assert_eq!(adif_mode(&records[0]).as_deref(), Some("FT8"));
+    assert_eq!(field(&records[1], "call"), Some("W9XYZ"));
+    assert_eq!(adif_mode(&records[1]).as_deref(), Some("FT4"));
+    assert_eq!(adif_mode(&records[2]).as_deref(), Some("MFSK"));
+    assert!(adif_records("<EOH>").is_empty());
+}
+
+// ---------------------------------------------------------------------------------------------
+// The stand-in for a program the shack starts (stand_in).
+
+/// The self-test of the stand-in: it sees a console window where there is one.
+#[test]
+fn a_stand_in_reports_its_console_window() {
+    let folder = TestFolder::new();
+    let mut host = Host::start(folder.path(), "starts with a console", &["program"], "");
+    host.end();
+    let reports = stand_in::wait_reports(folder.path(), 1);
+    assert!(reports[0].console_window, "{reports:?}");
+    stand_in::wait("the stand-in's end", || stand_in::ended(folder.path()) == 1);
+}
+
+/// The self-test of the reading to the end: a stand-in that holds the output keeps it from its end.
+#[test]
+fn an_output_handed_on_to_a_stand_in_ends_only_with_the_stand_in() {
+    let folder = TestFolder::new();
+    stand_in::hold_stand_ins(folder.path());
+    let role = "hands its output on";
+    let mut host = Host::start(folder.path(), role, &["program"], "");
+    host.end();
+    stand_in::wait_reports(folder.path(), 1);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            // Time for a reading that nothing holds to end first, which would fail below.
+            thread::sleep(Duration::from_millis(500));
+            stand_in::release_stand_ins(folder.path());
+        });
+        host.written();
+        assert_eq!(stand_in::ended(folder.path()), 1);
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The app windows of a real Edge on a desktop of the test's own (tc_103_002_main_window::edge).
+
+/// The self-test of the two ways to wait and of the time that goes on: only `comes` leaves the
+/// clock as it is.
+#[test]
+fn the_clock_stands_while_something_comes_and_goes_on_else() {
+    let folder = TestFolder::new();
+    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
+    program.wait_in_service();
+    let third_look = || {
+        let mut looks = 0;
+        move || {
+            looks += 1;
+            (looks == 3).then_some(looks)
+        }
+    };
+    let begun = program.clock.now();
+    assert_eq!(edge::comes(&program, "the third look", third_look()), 3);
+    assert_eq!(program.clock.now(), begun);
+    assert_eq!(edge::waits(&program, "the third look", third_look()), 3);
+    assert_eq!(program.clock.now(), begun + 2 * edge::CLOCK_MS);
+    edge::goes_on_for(&program, 3 * edge::REAL);
+    assert_eq!(program.clock.now(), begun + 5 * edge::CLOCK_MS);
+}
+
+/// The self-test of the way to the desktop: a scenario that fails fails the test, and says why.
+#[test]
+#[should_panic(expected = "a scenario")]
+fn a_scenario_that_fails_on_its_desktop_fails_the_test() {
+    edge::on_a_desktop_of_its_own("no such one");
 }

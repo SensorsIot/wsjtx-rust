@@ -1,8 +1,7 @@
 //! The assembled program on the real IC-7300, in the PC's own time, receiving only.
 //!
-//! A LiveTest, run by the tester in the suite `shack-ic7300` under the reservation `IC-7300`. It
-//! carries no TestTag: TC-005-008 with radioKind cat is proven on the simulators by the suite
-//! `shack-simulator`. The program is given the radio's port alone as its serial ports and the
+//! The LiveTest of TC-005-008, run by the tester in the suite `shack-ic7300` under the reservation
+//! `IC-7300`; on the simulators the suite `shack-simulator` proves the same run. The program is given the radio's port alone as its serial ports and the
 //! radio's USB Audio CODEC as the band's input and output. It keys nothing: Auto stays off and Hold
 //! Tx on, no CQ and no Tune is given.
 //! It lets four FT8 periods on 20 m pass and prints each decode, so that the run can be compared
@@ -530,6 +529,8 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
     );
 }
 
+// Factor: base; from the requirement: the radio itself
+// Proves: TC-005-008-P
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite shack-ic7300"]
 fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {

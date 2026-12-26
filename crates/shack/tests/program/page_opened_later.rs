@@ -1,4 +1,4 @@
-//! DetailTests of what the assembled program gives a page that opens after a change of the band or
+//! TC-003-001: what the assembled program gives a page that opens after a change of the band or
 //! OperatingMode ('CL-003-08', 'CL-057-03'): the program keeps a copy of what the StationUI shows,
 //! and the copy has to change together with the band and the OperatingMode.
 
@@ -91,6 +91,8 @@ fn no_period_of_before(
     );
 }
 
+// Factor: pushed=atOpening; from the requirement: a page opened after another band
+// Proves: TC-003-001-E
 #[test]
 fn a_page_opened_after_another_band_is_given_no_period_of_the_old_one() {
     no_period_of_before(
@@ -99,7 +101,9 @@ fn a_page_opened_after_another_band_is_given_no_period_of_the_old_one() {
     );
 }
 
-/// A RegressionTest: the new source that begins with another OperatingMode renews the copy too.
+/// The new source that begins with another OperatingMode renews the copy too.
+// Factor: pushed=atOpening; from the requirement: a page opened after another mode
+// Proves: TC-003-001-E
 #[test]
 fn a_page_opened_after_another_mode_is_given_no_period_of_the_old_one() {
     no_period_of_before(

@@ -1,8 +1,10 @@
 //! The self-tests of the helpers and the TestFakes of the page's tests; no VerificationCase.
 
+use std::cell::Cell;
 use std::fs::FileTimes;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -28,7 +30,10 @@ use crate::page::{
     layout, model_integer, page_constant, shack_at, state_of, tab_of, tabs, values_message,
     Opening, Page,
 };
+use crate::port::{accepted, refused, PORT_ATTEMPTS};
 use crate::server::test_index;
+use crate::spectrum::bands;
+use crate::tc_010_003_waterfall::order_of;
 
 #[test]
 fn utc_writes_hours_minutes_and_seconds() {
@@ -1830,4 +1835,100 @@ fn the_page_opens_with_the_base_values() {
         Json::Number("1".into())
     );
     page.shack(vec![ShackValue::SliceCount(1)]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The choice of the port (port). These tests need no browser and no socket.
+
+/// A listener that counts itself as open until it is dropped.
+struct Open<'a>(&'a Cell<usize>);
+
+impl<'a> Open<'a> {
+    fn new(open: &'a Cell<usize>) -> Self {
+        open.set(open.get() + 1);
+        Open(open)
+    }
+}
+
+impl Drop for Open<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.0.get() - 1);
+    }
+}
+
+#[test]
+fn the_first_port_the_browser_accepts_is_taken_with_its_listener() {
+    let mut given = [("a", 2049), ("b", 6000), ("c", 8080), ("d", 8081)].into_iter();
+    assert_eq!(accepted(|| given.next().expect("a port")), ("c", 8080));
+    assert_eq!(given.next(), Some(("d", 8081)), "no port is taken after it");
+}
+
+#[test]
+fn a_good_port_at_the_last_attempt_is_taken() {
+    let mut attempts = 0;
+    let (_, port) = accepted(|| {
+        attempts += 1;
+        ((), if attempts < PORT_ATTEMPTS { 2049 } else { 8080 })
+    });
+    assert_eq!((attempts, port), (PORT_ATTEMPTS, 8080));
+}
+
+#[test]
+fn refused_ports_alone_fail_at_the_limit_and_are_named() {
+    const REFUSED: [u16; 3] = [2049, 5060, 6000];
+    let mut attempts = 0;
+    let failed = catch_unwind(AssertUnwindSafe(|| {
+        accepted(|| {
+            attempts += 1;
+            // A good port after the limit ends a choice that goes past it.
+            let past = attempts > PORT_ATTEMPTS;
+            ((), if past { 8080 } else { REFUSED[attempts % 3] })
+        })
+    }));
+    let message = failed.expect_err("no port is accepted");
+    let message = message.downcast_ref::<String>().expect("a text");
+    assert_eq!(attempts, PORT_ATTEMPTS);
+    assert!(message.starts_with(HELPER), "{message}");
+    for port in REFUSED {
+        assert!(message.contains(&port.to_string()), "{port}: {message}");
+    }
+}
+
+#[test]
+fn the_refused_listeners_stay_open_until_the_choice() {
+    let open = Cell::new(0);
+    let mut ports = [2049, 5060, 6000, 8080].into_iter();
+    let mut open_before = Vec::new();
+    let _chosen = accepted(|| {
+        open_before.push(open.get());
+        (Open::new(&open), ports.next().expect("a port"))
+    });
+    assert_eq!(open_before, [0, 1, 2, 3], "open before each attempt");
+    assert_eq!(open.get(), 1, "the chosen listener alone stays open");
+}
+
+/// Values of kRestrictedPorts in Chromium's net/base/port_util.cc, and ports outside it.
+#[test]
+fn the_ports_of_chromiums_list_are_refused_and_ordinary_ports_are_not() {
+    for port in [
+        1, 25, 1719, 1720, 1723, 2049, 4190, 5060, 5061, 6000, 6665, 6666, 6667, 6668, 6669, 6679,
+        6697, 10080,
+    ] {
+        assert!(refused(port), "{port}");
+    }
+    for port in [80, 443, 1024, 2048, 2050, 8080, 18001] {
+        assert!(!refused(port), "{port}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The reading of the waterfall's columns.
+
+/// The self-test of `order_of`: a one-pixel run counts, other colours are passed over.
+#[test]
+fn order_of_keeps_one_pixel_runs_of_its_colours() {
+    let (n, g, o, line) = ([1, 1, 1], [2, 2, 2], [3, 3, 3], [9, 9, 9]);
+    let column = [n, n, line, n, g, n, n, o, o, line];
+    assert_eq!(order_of(&column, &[n, g, o]), [n, g, n, o]);
+    assert_eq!(bands(&column), [n, o], "bands drops the gap");
 }

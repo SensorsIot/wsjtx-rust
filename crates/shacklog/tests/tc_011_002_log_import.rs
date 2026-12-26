@@ -10,7 +10,7 @@
 mod support;
 
 use support::adif::*;
-use support::import::{call, entry, expected, record, refusal, result_of, taken, time, DATE};
+use support::import::{entry, expected, record, refusal, result_of, taken};
 use support::*;
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_shacklog::*;
@@ -825,14 +825,4 @@ fn two_file_records_that_confirm_one_record_count_two() {
     expected.lotw_qsl_rcvd = Some("Y".into());
     expected.qsl_rcvd = Some("Y".into());
     assert_eq!(b.records(), [expected]);
-}
-
-/// The fixtures give each QSO of a file a start of its own, so that none is present by another.
-#[test]
-fn the_qsos_of_the_files_are_further_apart_than_one_qso() {
-    assert_eq!(
-        (call(1), time(1), DATE.len()),
-        ("DL1XYZ".into(), "121000".into(), 8)
-    );
-    assert_eq!((call(7), time(7)), ("DL7XYZ".into(), "131000".into()));
 }

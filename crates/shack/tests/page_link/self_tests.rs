@@ -1,14 +1,17 @@
-//! The self-tests of the relay's silence and of the running clock: each does what these tests rely
-//! on.
+//! The self-tests of the relay's silence, of the running clock and of the mark that tells a reload:
+//! each does what these tests rely on.
 
 use std::io::{self, Read, Write};
 use std::net::TcpListener;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use wsjt_rust_settings::Json;
+
 use crate::common::relay::Relay;
 use crate::common::{wait_until, web, TestClock, T0};
 use crate::running_clock::run_on;
+use crate::LinkedPage;
 
 /// Whether nothing comes on the stream for a moment, neither a byte nor its end.
 fn is_silent(stream: &mut std::net::TcpStream) -> bool {
@@ -88,4 +91,15 @@ fn a_clock_that_runs_on_goes_with_real_time_until_it_is_dropped() {
     let stands = clock.now();
     thread::sleep(Duration::from_millis(100));
     assert_eq!(clock.now(), stands);
+}
+
+/// `marked` tells a reload from its beginning, while the page still stands.
+#[test]
+fn a_reload_begun_takes_the_mark() {
+    let mut page = LinkedPage::open();
+    page.mark();
+    assert!(page.marked());
+    let begun = page.eval("window.location.reload(); window.wsjtRustTestLeaves === true");
+    assert_eq!(begun, Json::Bool(true));
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
 }

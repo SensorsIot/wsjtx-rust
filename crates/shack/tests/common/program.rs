@@ -644,10 +644,6 @@ impl TestAudio {
         }
     }
 
-    pub fn frames_written(&self) -> u64 {
-        *lock(&self.written)
-    }
-
     /// Listens to the output from now on.
     pub fn listen(&self) {
         *lock(&self.heard) = Some(Vec::new());
@@ -936,18 +932,6 @@ impl FlexStandIn {
                 letter,
                 dial_frequency_hz,
             });
-        });
-    }
-
-    /// The session ends by itself; the radio controller makes it anew.
-    pub fn session_ends(&self) {
-        self.set(|f| {
-            if f.work == FlexWork::Session {
-                f.work = FlexWork::Nothing;
-                f.streams.clear();
-                let end = wsjt_rust_radiocontroller::SessionEnd::TransportLost;
-                f.reports.push(FlexReport::Ended(end));
-            }
         });
     }
 
@@ -4586,9 +4570,4 @@ pub fn log_file(directory: &Path) -> PathBuf {
 /// The path of the file of this callsign's shack log in the directory.
 pub fn log_file_of(directory: &Path, callsign: &str) -> PathBuf {
     LogFolder::new(directory.to_owned()).path(&ShackLogFile::OfCallsign(callsign.into()))
-}
-
-/// A file name the test's OsString form of.
-pub fn os(text: &str) -> OsString {
-    OsString::from(text)
 }

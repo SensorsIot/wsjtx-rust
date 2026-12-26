@@ -105,7 +105,9 @@ fn a_started_qso_runs_on_after_the_off() {
 
 /// The connection qsoHalt in the assembled program: the station passes otherCallsign, busyWith,
 /// repetitionCount and repetitionLimitReached from its QSO to its controls as they change. What
-/// each of them says is proven at the QSO (TC-008-001, TC-010-014), so this test has no TestTag.
+/// each of them says is proven at the QSO (TC-008-001, TC-010-014).
+// Factor: told=otherStationAndCount
+// Proves: TC-010-028-P
 #[test]
 fn the_controls_are_given_the_count_the_limit_and_whom_he_works() {
     let folder = TestFolder::new();
