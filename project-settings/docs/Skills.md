@@ -83,6 +83,10 @@ The simulators of this product:
 | TQSL | the TQSL simulator | `crates/shacklog/simulators/` | the text at the top of its code | by the test itself, a copy in a folder of its own | asked for: "simulator for all tests where a real interface is used" |
 | an external log | the ExternalLog simulator | `crates/shacklog/tests/external_log_simulator/` | the text at the top of its code | by the test itself, on a free port of its own | asked for: "simulator for all tests where a real interface is used" |
 
+Its TestConnector joins the sound of the FT-8 Band Simulator to the program without a sound device:
+`project-settings/tools/band_sound.py` is the band's end, `crates/shack/tests/common/band_sound.rs` the program's.
+The text at the top of the first is its specification.
+
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
 - The factory may use the real transmitter whenever it is available. Tests with less than 5 % power run at any time on a silent spot. Tests with more power, or with a QSO, run only with the principal at the station.
