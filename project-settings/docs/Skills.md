@@ -76,10 +76,16 @@ empty
 
 The simulators of this product:
 
-| OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
-|---|---|---|---|---|
-| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the repositories `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
-| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the repository `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
+| OutsideThing | Simulator | Where it is | Its specification | How it is started | The principal's word in general |
+|---|---|---|---|---|---|
+| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the repositories `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | `docs/FSD.md` in each | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the repository `FT-8-Simulator`, outside this repository | `docs/PSK-Reporter.md` there | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
+| TQSL | the TQSL simulator | `crates/shacklog/simulators/` | the text at the top of its code | by the test itself, a copy in a folder of its own | asked for: "simulator for all tests where a real interface is used" |
+| an external log | the ExternalLog simulator | `crates/shacklog/tests/external_log_simulator/` | the text at the top of its code | by the test itself, on a free port of its own | asked for: "simulator for all tests where a real interface is used" |
+
+Its TestConnector joins the sound of the FT-8 Band Simulator to the program without a sound device:
+`project-settings/tools/band_sound.py` is the band's end, `crates/shack/tests/common/band_sound.rs` the program's.
+The text at the top of the first is its specification.
 
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
@@ -121,7 +127,8 @@ The simulators of this product:
   makes the run INCONCLUSIVE.
 - Windows' sound is tested on the USB Audio CODEC of the real IC-7300, by the TestSuite
   `hamlib-ic7300`: `gate.py --suite hamlib-ic7300 --device IC-7300`. Its tests carry no TestTag.
-- The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
+- The IC-7300 simulator and the FT-8 Band Simulator share one reservation, `simulator`; the TQSL simulator and the
+  ExternalLog simulator need none, since each test has its own. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> --minutes <N> -- <command>`).
 - An open contact on the simulator is never the principal's: who holds its reservation aborts it and takes
