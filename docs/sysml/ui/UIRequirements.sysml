@@ -2178,6 +2178,49 @@ package WsjtRustUIRequirements {
              after the changes still waiting, whatever became of these, Delete under the name the
              settings then have. The settings refuse to delete or rename a strategy a station has
              selected ('CL-119-09'), and the editor shows the refusal. */
+        @CoderChoice {
+            what = "each opening of Settings begins the editor at Default; but while a request of "
+                + "the editor still waits for its answer or to be given, at the entry that request "
+                + "belongs to";
+        }
+        @CoderChoice {
+            what = "a value refused, failed or left without an answer after Settings has been "
+                + "closed is kept while a request of the editor still waits, and a waiting change "
+                + "of its group carries it; once none waits and Settings is still closed, it is "
+                + "dropped. Its reason stands in the result line: a change that waited already "
+                + "when the reason came is no next request there (CL-010-16), but the reason goes "
+                + "once the next request of its group is taken";
+        }
+        @CoderChoice {
+            what = "a Copy, a Delete or a confirmed Factory reset that still waits when "
+                + "shackClosing turns true, and so is not given, shows 'No answer from the "
+                + "server' at the list, with Settings closed in the result line";
+        }
+        @CoderChoice {
+            what = "a rename left without an answer and taken all the same: once the settings "
+                + "give a strategy under the new name and none under the old one, the editor goes "
+                + "on with it under the new name, and the reason goes";
+        }
+        @CoderChoice {
+            what = "a value refused, failed or left without an answer that the operator has "
+                + "meanwhile changed again, or taken away by a choice, shows no reason, neither "
+                + "in the editor nor in the result line; what comes of the later change shows. "
+                + "Another entry chosen, or Copy, is held back by it as by any other refusal";
+        }
+        @CoderChoice {
+            what = "a change made of a strategy while its Delete waits is not given once the "
+                + "Delete is taken; where the Delete is not taken, it is given after it";
+        }
+        @CoderChoice {
+            what = "a text typed in a field of the editor, kept over a new start (CL-227-01) and "
+                + "not yet finished, goes when another entry opens or Settings is closed, and "
+                + "nothing is given of it";
+        }
+        @CoderChoice {
+            what = "while the background of a highlight is being chosen, the name in its line "
+                + "shows on each colour passed over; where the choice is left without one, the "
+                + "line shows the background as before";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
