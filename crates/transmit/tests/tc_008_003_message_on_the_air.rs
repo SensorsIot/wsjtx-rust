@@ -390,12 +390,8 @@ fn due_under(obstacles: &[Obstacle]) -> Bench {
     if has(Obstacle::ShackTime) {
         b.unsynchronize();
     }
-    // A DXpedition message is not packed ('CL-009-10').
-    let text = if has(Obstacle::Text) {
-        "K1ABC RR73; W9XYZ <HB9BLA> -08"
-    } else {
-        TEXT
-    };
+    // The packer cannot encode "!", so the text is not packed ('CL-009-10').
+    let text = if has(Obstacle::Text) { "!" } else { TEXT };
     b.message(text);
     b.to(0);
     if has(Obstacle::Twin) && !has(Obstacle::Tune) && b.take().contains(&request(stored as f64)) {

@@ -23,15 +23,6 @@ pub mod tune_tone {
     pub const LIMIT_SECONDS: i64 = 90;
 }
 
-pub mod message_text_limits {
-    pub const MAX_CHARACTERS: usize = 37;
-}
-
-pub mod free_text_limits {
-    pub const ALPHABET: &str = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ+-./?";
-    pub const MAX_CHARACTERS: usize = 13;
-}
-
 pub mod encode_reference {
     pub const TONE_ZERO_HZ: f64 = 1500.0;
 }

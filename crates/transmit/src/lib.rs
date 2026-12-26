@@ -24,11 +24,10 @@ mod part;
 mod period;
 mod port;
 mod seams;
-mod text;
 
 pub use limits::{
-    encode_reference, free_text_limits, message_text_limits, release_limits, start_window,
-    transmit, tune_tone, tx_offset_range, waveform_match,
+    encode_reference, release_limits, start_window, transmit, tune_tone, tx_offset_range,
+    waveform_match,
 };
 pub use part::{Transmit, TransmitSeams};
 pub use port::{
