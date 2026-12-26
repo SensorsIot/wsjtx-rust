@@ -302,8 +302,7 @@
       ["startPort.messageToSend", "messageToSend"],
       ["startPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["startPort.qsoActive", "aPrioriContext.qsoActive"],
-      ["startPort.qsoExchangeRcvd", "qsoExchangeRcvd"],
-      ["startPort.started", "started"]
+      ["startPort.qsoExchangeRcvd", "qsoExchangeRcvd"]
     ],
     "ShackEnvironment.shack.stations.ranking": [
       ["rankingPort.ignoreList", "ignoreList"],

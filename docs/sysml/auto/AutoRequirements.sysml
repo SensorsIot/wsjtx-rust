@@ -44,12 +44,12 @@ package WsjtRustAutoRequirements {
         @CaseLevel { level = 1; }
         enum def SwitchBefore { enum firstStart; enum afterAnOff; }
         enum def SwitchTrigger { enum autoSwitchedOn; enum keysChanged; }
-        enum def SwitchHolding { enum noQSO; enum notStarted; enum startedQSO; }
+        enum def SwitchHolding { enum noQSO; enum qsoInProgress; }
         in autoBefore : SwitchBefore default SwitchBefore::firstStart { ref :> auto.retryPauses; }
         in trigger : SwitchTrigger default SwitchTrigger::autoSwitchedOn {
-            ref :> auto.settingsPort.operatingStrategies; }
+            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
         in holding : SwitchHolding default SwitchHolding::noQSO {
-            ref :> auto.startPort.qsoActive; ref :> auto.startPort.started; }
+            ref :> auto.startPort.qsoActive; }
         objective { verify 'CL-039-22'; }
     }
 
@@ -236,7 +236,7 @@ package WsjtRustAutoRequirements {
              station, give HaltQSO for the QSO in progress only where its rules say, and show how
              far that QSO is from being left (leaveCount).
              The QSO is the one in progress (CL-039-05), whoever started it, and the other station
-             is its otherCallsign; the QSO says whether it is started (startPort, QSO::started).
+             is its otherCallsign.
              At the CallStation Auto gives for it the counts start at 0 and it has no progress,
              also where an earlier QSO with him goes on ('CL-010-34').
              For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, for
@@ -472,9 +472,10 @@ package WsjtRustAutoRequirements {
              The count is 0 at Auto's start (CL-039-22) and whenever the QSO or the CQ in progress
              ends while Auto stays on; the first list Auto takes as waiting after the end counts
              as the first, also a list with nothing to call but the station left out (CL-039-05).
-             The list at which the end came counts as the first only at a leaving (the RankedList at which CL-097-04 left the station) and at a
-             completion by a message in it (CL-039-05); after every other end Auto makes, also of
-             the CQ at cqCalls with cqQuietPeriods 0 (CL-097-11), the next list is the first.
+             The list at which the end came counts as the first only at a leaving (the RankedList
+             at which CL-097-04 left the station) and at a completion by a message in it
+             (CL-039-05); after every other end Auto makes, also of the CQ at cqCalls with
+             cqQuietPeriods 0 (CL-097-11), the next list is the first.
              During the CQ, at each list of the parity opposite ownParity, Auto calls the first
              RankedMessage that can be called, as CL-039-05 calls it, with the Tx offset the Tx
              offset choice keeps for a call from the CQ; a station answering the CQ is one of
