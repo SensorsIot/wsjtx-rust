@@ -15,14 +15,15 @@ package WsjtRustUIRequirements {
              In a StationUI the waterfall stands across the width at the top; below it Band
              Activity, and Rx Frequency to its right; the controls below the two lists.
              Each part shows the latest value each owner gives it. A value not given yet shows as
-             not known, never as a default or a guess. A UI keeps no value of its own and judges
-             nothing: an order, a colour, a mark, a free slot, a warning and a refusal show as
-             their owner gives them; an order is shown as given or, where a rule names it, read
-             from its last entry to its first (CL-042-07). There are three exceptions, the same in
-             every UI. One is this fixed mapping of an owner's state to a colour or a severity: the
-             period bar red while onAir, else green (CL-010-14); Tune red while the station's
-             emergencyHaltCause is swrFault or tunePort::transmitterRefusal is swrFaultLasts
-             (CL-037-04); the SWR in the error colour while the transmitter twin gives swrHigh or
+             not known, never as a default or a guess. No readiness is shown as following from
+             another. A UI keeps no value of its own and judges nothing: an order, a colour, a
+             mark, a free slot, a warning and a refusal show as their owner gives them; an order is
+             shown as given or, where a rule names it, read from its last entry to its first
+             (CL-042-07). There are three exceptions, the same in every UI. One is this fixed
+             mapping of an owner's state to a colour or a severity: the period bar red while onAir,
+             else green (CL-010-14); Tune red while the station's emergencyHaltCause is swrFault or
+             tunePort::transmitterRefusal is swrFaultLasts (CL-037-04); the SWR in the error colour
+             while the transmitter twin gives swrHigh or
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
              (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02); and every
              text that stands on a highlight, of a row or of a HighlightClass in the editor
@@ -67,7 +68,8 @@ package WsjtRustUIRequirements {
              messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
-             is on: only the halts act', and a row, the waterfall and the strip give nothing;
+             is on: only the halts act'; a row of Band Activity offers 'Wanted' or 'Not wanted'
+             alone (CL-037-05); a row of Rx Frequency, the waterfall and the strip give nothing;
              Halt QSO, Tune off while a Tune is on and Auto off stay.
              Every control shows a short help on hover and on focus: what it does and when, and
              while it is disabled, why.
@@ -146,7 +148,6 @@ package WsjtRustUIRequirements {
              No UI shows the shack log's records, but for the QSOs TQSL cannot sign, which the
              ShackUI lists in Settings at files ('CL-227-01').
              The theme is the setting theme (displaySettings), chosen by hand. */
-        require 'CL-010-07' { in :>> ui = ui; }
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
         @FollowsSource {
@@ -306,19 +307,7 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.transmitCondition; }
         in theme : Theme default Theme::dark {
             ref :> ui.controls.settingsPort.displaySettings; }
-        objective { verify 'CL-010-16'; verify 'CL-010-07'; }
-    }
-
-    requirement <'CL-010-07'> 'Each readiness shown by itself' {
-        subject ui : WsjtRustUI::UI;
-        doc /* Each UI MUST show the readiness of each owner it is given by itself, from that
-             owner's own value, and a readiness not given as not known.
-             In a StationUI the waterfall shows receive's (receiveReady with its reason); the
-             controls show the slice's (sliceLive), transmit's refusal and the transmitter twin's
-             refusal (CL-037-02). The ShackUI shows the shack time's condition, the shack log's
-             (logFileRead) and why the radio cannot transmit and the warnings, as the transmitter
-             twin gives them (CL-010-31). No readiness is shown as following from another. */
-        @BuildStatus { build = BuildProgress::built; }
+        objective { verify 'CL-010-16'; }
     }
 
     requirement <'CL-037-03'> 'One Emergency halt always on screen' {
@@ -435,7 +424,7 @@ package WsjtRustUIRequirements {
              independent port of WSJT-X, not made or endorsed by its authors; its licence,
              GPL-3.0-only, with its text; the sources it uses: WSJT-X, AD1C's country file, Club
              Log's most-wanted list and PSK Reporter; links to WSJT-X's online User Guide.
-             For the two choices on a row of Band Activity (CL-037-05) it names both ways, the
+             For the choices on a row of Band Activity (CL-037-05) it names both ways, the
              other button and the long press, the long press as one that only some browsers give.
              A control of a function the radio cannot do over its link (missing from
              bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
@@ -711,35 +700,13 @@ package WsjtRustUIRequirements {
         objective { verify 'CL-057-03'; verify 'CL-113-01'; }
     }
 
-    requirement <'CL-057-01'> 'A new period shown at once' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show each period whole and at once at its RankedList
-             (CL-055-04); it shows nothing on a timer. */
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-057-001'> 'A new period at once' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        @CaseLevel { level = 3; }
-        enum def Arrival {
-            enum beforeRankedList {
-                doc /* The period's RankedMessages have come and its RankedList has not: nothing of
-                       the period shows. */
-            }
-            enum atRankedList;
-        }
-        in arrival : Arrival default Arrival::atRankedList {
-            ref :> bandActivity.rankingPort.rankedMessage;
-            ref :> bandActivity.rankingPort.rankedList; }
-        objective { verify 'CL-057-01'; }
-    }
-
     requirement <'CL-055-04'> 'The order of Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show each period in the order ranking gives it, and order nothing
              itself.
-             A period shows only from its RankedList on, in that list's order: a RankedMessage of
-             a period whose RankedList has not come does not show. A RankedList whose
+             A period shows only from its RankedList on, in that list's order, whole and at once
+             when the list comes: a RankedMessage of a period whose RankedList has not come does
+             not show. Band Activity shows nothing on a timer. A RankedList whose
              PeriodDecoded has complete false, a partial attempt, shows in its order too, and the
              period's next RankedList takes its place as CL-057-03 says. It offers no sort by a
              column, nor by a message's value. */
@@ -750,10 +717,13 @@ package WsjtRustUIRequirements {
         subject bandActivity : WsjtRustUI::BandActivity;
         @CaseLevel { level = 3; }
         enum def RankedUse {
-            enum come;
+            enum come {
+                doc /* The period shows whole at its RankedList, before any time has passed, and
+                       time alone changes nothing. */
+            }
             enum notCome {
                 doc /* The period's RankedMessages have come and its RankedList has not: nothing of
-                       the period shows. */
+                       the period shows, nor does it after time has passed. */
             }
             enum partialThenComplete {
                 doc /* A RankedList with complete false, then the period's RankedList with complete
@@ -784,17 +754,17 @@ package WsjtRustUIRequirements {
              asks, in one line, the why of its RankedMessage and 'Answer anyway?', with Answer
              anyway and Cancel; Answer anyway gives the StationChosen again with
              cqDirectiveConfirmed true.
-             The other button on a row offers two choices, 'Ignore <callsign>', and 'Wanted
-             <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that transmitted the
-             row's message; a row offers nothing else.
-             A long press by touch on a row offers the same two choices in every browser that tells
-             the page of it as a request for the row's menu, also where it names no button with
-             it, as in Chromium browsers; where the browser tells the page nothing of it, a touch
-             has no way to the two choices. What is said here of the other button holds for the
-             long press too. A key by which a browser asks for that menu offers neither choice
-             (CL-010-08).
+             The other button on a row offers, while Auto is off, two choices, 'Ignore <callsign>',
+             and 'Wanted <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that
+             transmitted the row's message, and while Auto is on (autoOn) 'Wanted' or 'Not wanted'
+             alone; a row offers nothing else.
+             A long press by touch on a row offers the same in every browser that tells the page
+             of it as a request for the row's menu, also where it names no button with it, as in
+             Chromium browsers; where the browser tells the page nothing of it, a touch has no way
+             to a choice. What is said here of the other button holds for the long press too. A
+             key by which a browser asks for that menu offers no choice (CL-010-08).
              'Ignore' gives ranking an IgnoreCommand with that callsign and ignore true.
-             The second choice is 'Not wanted' when an entry of wantedList has a pattern
+             'Not wanted' is offered when an entry of wantedList has a pattern
              (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
              with "*" or "?" matches it. 'Wanted' gives the settings one CreateEntry of wantedList
              with that callsign as WantedEntry::pattern, 'Not wanted' one DeleteEntry of
@@ -802,14 +772,16 @@ package WsjtRustUIRequirements {
              wantedListRevision the settings gave last when the choice is pressed, and goes over
              the controls' settingsPort (settingsUI). Neither changes a QSO, a transmission or the
              ignore list. A refusal or a failure shows in the result line (CL-010-16).
-             The two choices stay as they were when the other button opened them: a change of
-             wantedList meanwhile does not turn one into its opposite, and the settings refuse a
-             request the list does not fit by then (entryExists, entryUnknown, 'CL-039-01').
+             What the other button opened stays open while values come, and as it was then: a
+             change of wantedList meanwhile does not turn a choice into its opposite, and the
+             settings refuse a request the list does not fit by then (entryExists, entryUnknown,
+             'CL-039-01'); one opened while Auto is on gains no 'Ignore' when Auto goes off. But
+             choices opened while Auto is off close when Auto goes on, and give nothing.
              On a row whose message names no callsign that transmitted it, as with a hashed
              callsign receive has not resolved, a click, a tap or Enter gives no DX call and the
              other button offers nothing.
-             While Auto is on, no act on a row gives anything (CL-010-16); choices still open when
-             Auto goes on close and give nothing. */
+             While Auto is on, every other act on a row, a click, a tap, Enter, a double-click or a
+             double tap, gives nothing (CL-010-16). */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "handleDecodeSelection with quick call";
@@ -836,6 +808,11 @@ package WsjtRustUIRequirements {
             enum wantedChoice {
                 doc /* The other button offers both choices, and the second is pressed: 'Wanted' or
                        'Not wanted', as wantedStanding says. */
+            }
+            enum wantedChoiceUnderAuto {
+                doc /* The other button while Auto is on offers 'Wanted' or 'Not wanted' alone, as
+                       wantedStanding says, without 'Ignore'; pressed, it gives its CreateEntry or
+                       DeleteEntry; its run: autoOn true. */
             }
             enum autoOnWhileChoicesOpen {
                 doc /* The other button opens the choices while Auto is off, and then Auto goes on:
@@ -2068,7 +2045,7 @@ package WsjtRustUIRequirements {
         in clicked : EntryClicked default EntryClicked::notClicked { ref :> shackUI; }
         in seconds : SecondsShown default SecondsShown::asGiven {
             ref :> shackUI.timeConditionPort.currentTimeMs; }
-        objective { verify 'CL-010-31'; verify 'CL-010-07'; verify 'CL-010-16'; }
+        objective { verify 'CL-010-31'; verify 'CL-010-16'; }
     }
 
     requirement <'CL-010-32'> 'The radio chosen and a slice lost' {

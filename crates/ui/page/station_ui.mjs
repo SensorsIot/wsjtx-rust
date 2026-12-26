@@ -373,7 +373,8 @@ export function buildStationUI(place, letter, act, now) {
     });
   }
 
-  /** The choices on a row while they are open; they stay as they were opened ('CL-037-05'). */
+  /** The choices on a row while they are open; they stay as they were opened, and only those opened
+   * while Auto was off close when it goes on ('CL-037-05'). */
   let rowChoices = null;
   function offerChoices(callsign, event) {
     const choice = (label, help, name, features) =>
@@ -402,7 +403,9 @@ export function buildStationUI(place, letter, act, now) {
           // The settings set the moment it was added.
           wanted: { pattern: callsign, added_utc_ms: 0 },
         }));
-    rowChoices = openOverlay(layer, { name: "row_choices", question: true }, [ignore, wanted]);
+    const isUnderAuto = isAuto();
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true }, isUnderAuto ? [wanted] : [ignore, wanted]);
+    rowChoices.isUnderAuto = isUnderAuto;
     const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
@@ -960,7 +963,7 @@ export function buildStationUI(place, letter, act, now) {
       showPeriod();
       return;
     }
-    if (isAuto()) rowChoices?.close();
+    if (isAuto() && !rowChoices?.isUnderAuto) rowChoices?.close();
     bandActivity.show(shown, shackShown);
     rxFrequency.show(shown, shackShown);
     waterfall.show(shown, shackShown, names);
