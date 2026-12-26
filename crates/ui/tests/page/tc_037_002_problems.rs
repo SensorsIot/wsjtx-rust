@@ -2,6 +2,7 @@
 //! the page's own ERROR_ENTRIES, and a value in words is the page's `words`: the test fills the
 //! templates in as the requirement says and compares.
 
+use crate::prelude::fit::{scroll_bars, Bars, NO_BARS};
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::{AudioCondition, HaltCause};
 use wsjt_rust_shacklog::{UDPCondition, UDPTargetCondition};
@@ -36,8 +37,9 @@ fn with_no_problem_the_block_shows_no_problems() {
     assert!(controls.contains("No problems"), "{controls}");
 }
 
+/// Its text fits, so the block shows no scroll bar.
 // Proves: TC-037-002-P
-// Factor: shown=none; the link lost, from the requirement
+// Factor: shown=linkLost
 #[test]
 fn a_lost_link_names_the_server_and_stands_alone() {
     let mut page = slice_not_live();
@@ -51,6 +53,61 @@ fn a_lost_link_names_the_server_and_stands_alone() {
     assert_eq!(page.count(&station_entries()), 1, "alone in its list");
     let severity = page.attr(&station_entry("link_lost"), "data-severity");
     assert_eq!(severity.as_deref(), Some("error"));
+    assert_eq!(scroll_bars(&mut page, &station_entry("link_lost")), NO_BARS);
+}
+
+/// The two texts are shown one after the other: one far too long for the width of the block, and in
+/// it a word that is longer than the block is wide. Each goes on in the next line, whole.
+// Proves: TC-037-002-E
+// Factor: shown=externalLogFailed; a text too long for the block, from the requirement
+#[test]
+fn a_text_too_long_for_the_block_goes_on_in_the_next_line() {
+    let mut page = open_base();
+    let short = "192.168.1.10";
+    let mut heights = Vec::new();
+    for address in [
+        short.to_owned(),
+        "a host of a long name ".repeat(20).trim().to_owned(),
+        "a-host-of-a-long-name-".repeat(20),
+    ] {
+        let mut one = targets(1);
+        one[0].address = address.clone();
+        page.station(A, vec![StationValue::UdpConditions(one)]);
+        page.settle();
+        let entry = station_entry("external_log_failed");
+        assert!(page.shown_text(&entry).contains(&address), "{address}");
+        let is_down = address != short && scroll_bars(&mut page, &entry).down;
+        let no_bar_sideways = Bars {
+            down: is_down,
+            sideways: false,
+        };
+        assert_eq!(
+            scroll_bars(&mut page, &entry),
+            no_bar_sideways,
+            "{address}: a bar"
+        );
+        assert_eq!(
+            text_beyond_block(&mut page, &entry),
+            Json::Bool(false),
+            "{address}: a letter lies beside the block"
+        );
+        let [_, top, _, bottom] = place(&mut page, &entry);
+        heights.push(bottom - top);
+    }
+    assert!(
+        heights[1] > 1.5 * heights[0] && heights[2] > 1.5 * heights[0],
+        "the long ones take more lines: {heights:?}"
+    );
+}
+
+/// Whether a line of the entry's text goes beyond the block's sides.
+fn text_beyond_block(page: &mut Page, entry: &str) -> Json {
+    page.eval(&format!(
+        "(() => {{ const e = __wsjtRust.one({}); const block = e.parentElement.getBoundingClientRect(); \
+         const range = document.createRange(); range.selectNodeContents(e); \
+         return [...range.getClientRects()].some((b) => b.left < block.left || b.right > block.right + 0.5); }})()",
+        quoted(entry)
+    ))
 }
 
 /// The page waits to load itself again while a QSO runs.

@@ -724,7 +724,6 @@ impl StationThread {
             }
             StationValue::SelectedStrategy => {
                 self.at_ranking(|ranking| ranking.station_changed(ForRanking::SelectedStrategy));
-                self.at_auto(|auto| auto.station_changed(ForAuto::SelectedStrategy));
             }
             StationValue::QsoExchange => {
                 self.at_qso(|qso| qso.station_changed(ForQso::QsoExchange));

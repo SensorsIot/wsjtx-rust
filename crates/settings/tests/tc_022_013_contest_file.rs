@@ -21,6 +21,13 @@ fn file() -> Vec<Contest> {
     ]
 }
 
+/// Auto switched on or off at the shack's one station.
+fn set_auto(bench: &mut Bench, on: bool) {
+    bench.shack(ShackAttribute::AutoOnAtStations, |s| {
+        s.auto_on_at_stations = vec![on]
+    });
+}
+
 // Proves: TC-022-013-P
 #[test]
 fn replaced_file_is_kept_answered_and_in_use_in_its_order() {
@@ -129,28 +136,37 @@ fn return_whose_keeping_aside_fails_fails_and_leaves_the_file_as_it_is() {
 }
 
 // Factor: request=useShipped
-// Proves: TC-022-013-E
+// Proves: TC-022-013-N
 #[test]
-fn return_while_a_contest_is_selected_keeps_its_end_in_the_same_step_where_it_is_left_out() {
+fn return_while_a_contest_is_selected_is_refused_with_auto_on_and_off_until_it_has_ended() {
     let mut own = file();
     let shared = contest_table()[0].clone();
     own.push(shared.clone());
-    for (id, left_out) in [("alpha_test", true), (shared.id.as_str(), false)] {
+    // A contest the shipped file lacks, and one it holds.
+    for id in ["alpha_test", shared.id.as_str()] {
         let mut bench = Bench::new();
         assert_taken(&bench.replace_contests(own.clone()));
         assert_taken(&bench.select_contest(Some(id)));
-        let before = bench.answer_count();
-        let steps = bench.steps().len();
-        let request = SettingsRequest::UseShippedContests(UseShippedContests);
-        bench.send(op(), request.clone());
-        assert_eq!(bench.answer_count(), before, "answered only once kept");
-        bench.finish_keepings();
-        assert_taken(&bench.answer_since(before, op(), &request));
-        assert_eq!(bench.steps().len(), steps + 1, "{id}: in one step");
-        assert_eq!(kept_file(&bench), KeptRead::Absent, "{id}");
-        let expected = (!left_out).then(|| shared.clone());
-        assert_eq!(bench.values().selected_contest, expected, "{id}");
-        assert_eq!(bench.restart().values().selected_contest, expected, "{id}");
+        let (before, steps) = (bench.values(), bench.steps().len());
+        for auto_on in [true, false] {
+            set_auto(&mut bench, auto_on);
+            let r = refused(&bench.use_shipped());
+            assert_eq!(
+                (r.reason, r.field),
+                (SettingsRefusal::ContestInForce, None),
+                "{id}, Auto on: {auto_on}"
+            );
+            assert_eq!(bench.values(), before, "{id}, Auto on: {auto_on}");
+            assert_eq!(
+                kept_file(&bench),
+                KeptRead::Read(KeptPart::ContestFile(own.clone())),
+                "{id}, Auto on: {auto_on}"
+            );
+            assert_eq!(bench.steps().len(), steps, "{id}: nothing kept anew");
+        }
+        assert_taken(&bench.select_contest(None));
+        assert_taken(&bench.use_shipped());
+        assert_eq!(bench.values().contests, contest_table(), "{id}");
     }
 }
 
@@ -164,14 +180,18 @@ fn of_two_replacements_the_later_stands() {
     assert_eq!(bench.values().contests, later);
 }
 
+// Factor: request=replace; a contest selected, from the requirement
 // Proves: TC-022-013-N
 #[test]
-fn replacement_while_a_contest_is_selected_is_refused() {
+fn replacement_while_a_contest_is_selected_is_refused_with_auto_on_and_off() {
     let mut bench = Bench::new();
     assert_taken(&bench.select_contest(Some(&contest_table()[0].id)));
-    let r = refused(&bench.replace_contests(file()));
-    assert_eq!((r.reason, r.field), (SettingsRefusal::ContestInForce, None));
-    assert_eq!(bench.values().contests, contest_table());
+    for auto_on in [true, false] {
+        set_auto(&mut bench, auto_on);
+        let r = refused(&bench.replace_contests(file()));
+        assert_eq!((r.reason, r.field), (SettingsRefusal::ContestInForce, None));
+        assert_eq!(bench.values().contests, contest_table());
+    }
 }
 
 // Proves: TC-022-013-N

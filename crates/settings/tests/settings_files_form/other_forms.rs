@@ -187,7 +187,7 @@ impl Set {
     }
 }
 
-/// The operator's file is replaced only while no contest is selected.
+/// The contest file in use is changed only while no contest is selected.
 fn select_none_for(bench: &mut Bench, file: &str) {
     if file == CONTEST_FILE {
         assert_taken(&bench.select_contest(None));
@@ -503,6 +503,11 @@ fn taking_a_file_of_form_1_away_leaves_its_copy() {
     let contests = fs::read(set.path(CONTEST_FILE)).unwrap();
     let small = fs::read(set.path(SMALL_FILE)).unwrap();
     let mut bench = set.start();
+    // The set keeps a contest selected, and the return is refused while one is. Its end is the
+    // first change of shackSettings alone: the two files taken away have no copy yet.
+    assert_taken(&bench.select_contest(None));
+    let copies: Vec<String> = set.copies().concat().into_iter().map(|(n, _)| n).collect();
+    assert_eq!(copies, [set.copy_name(SHACK_SETTINGS, 1)]);
     assert_taken(&bench.use_shipped());
     assert!(!set.path(CONTEST_FILE).exists());
     let copy = fs::read(set.settings.join(set.copy_name(CONTEST_FILE, 1))).unwrap();

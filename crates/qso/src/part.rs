@@ -390,7 +390,7 @@ impl QSO {
             .map_or(&[], |active| active.dialogue.entries())
     }
 
-    /// QSO::started, which StartPort gives too.
+    /// QSO::started.
     pub fn started(&self) -> bool {
         self.active
             .as_ref()

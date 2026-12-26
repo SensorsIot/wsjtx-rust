@@ -71,10 +71,6 @@ impl Ends {
         Context::read(&self.0.band_picture, BandPicture::psk_spots_in_use).unwrap_or(false)
     }
 
-    fn started(&self) -> bool {
-        Context::read(&self.0.qso, QSO::started).unwrap_or(false)
-    }
-
     fn message_to_send(&self) -> Option<String> {
         Context::read(&self.0.qso, |qso| qso.message_to_send().map(str::to_owned)).flatten()
     }
@@ -143,7 +139,7 @@ impl crate::station::StationQsoSeam for Ends {
     }
 
     fn started(&self) -> bool {
-        self.started()
+        Context::read(&self.0.qso, QSO::started).unwrap_or(false)
     }
 
     /// Before all that waits: nothing of this call is told before the QSO has halted.
@@ -909,10 +905,6 @@ impl wsjt_rust_auto::QsoSeam for Ends {
 
     fn qso_active(&self) -> bool {
         self.0.a_priori_context().qso_active
-    }
-
-    fn started(&self) -> bool {
-        self.started()
     }
 
     fn other_callsign(&self) -> Option<String> {

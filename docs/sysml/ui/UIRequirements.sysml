@@ -74,10 +74,52 @@ package WsjtRustUIRequirements {
              Halt QSO, Tune off while a Tune is on and Auto off stay.
              Every control shows a short help on hover and on focus: what it does and when, and
              while it is disabled, why.
-             From a window of screenLayout::minWidthPx by screenLayout::minHeightPx on, the four
-             parts stand in the layout this rule gives, all at once without the page scrolling,
-             and only lists scroll; on a window narrower than minWidthPx or lower than
-             minHeightPx the parts stack and the page scrolls up and down, never sideways, down to
+             How the parts stand depends on whether the page is shown on a touch device.
+             On every other device the four parts stand in the layout this rule gives in every
+             window, that of a detached StationUI too: all at once, every part, every control and
+             every line whole, none covering another, in a window with the ShackUI together with
+             what it shows around them. The page never scrolls, neither down nor sideways; only
+             lists scroll and, each in itself, the blocks of problems (CL-037-02) and an open
+             overlay.
+             What the layout of a window needs at full size is what that window shows. It includes
+             the waterfall at its height (displaySettings.signalHeightPx), the 25 rows of Band
+             Activity, the width at which a row of it holds the longest text of each column in one
+             line (CL-113-01), and room for every line that can stand in the layout itself: the
+             controls' block of problems (CL-037-02) and, but in the window of a detached
+             StationUI, the ShackUI's (CL-010-31), each at its greatest height, the result lines,
+             the line above Band Activity (CL-039-04, CL-057-03), the lines above Rx Frequency
+             (CL-050-09), the transmit line (CL-111-04), Auto's line (CL-039-31) and the lines of
+             CL-050-05. This room is kept whether the line shows or not, so that a line that comes
+             or goes changes the size of nothing. Only while a line shown needs more room than is
+             kept for it, as a long result line or several 'Logged' lines can, the layout needs
+             that room too, and in a window without it everything becomes smaller until that line
+             is whole as well. A question (CL-010-31, CL-010-32, CL-037-05, CL-010-40), every other
+             overlay and the second Emergency halt (CL-037-03) lie over the screen, may cover it
+             and change the size of nothing.
+             In a window with room for this everything has its full size, and nothing is ever
+             larger; one of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has
+             this room while the waterfall has its default height and the browser its default text
+             size. In a smaller window everything the page shows becomes smaller in the same
+             measure, text, controls, waterfall and an open overlay too, until all the layout needs
+             fits, and no smaller than that; there is no smallest size of the text. A size in
+             pixels that a rule or a setting names (freeSlotMarks::barHeightPx,
+             displaySettings.signalHeightPx) is the size at full size. At every size an act of the
+             pointer meets what is shown under the pointer.
+             On a device that is no touch device, all at once, whole and none covering another has
+             one exception: while the divider of the waterfall is dragged (CL-006-08), the size of
+             everything stays as it was at the press, until the release. Meanwhile a part may be
+             cut off or covered, and the page still does not scroll. After the release the size
+             follows the height the settings give, as always.
+             On a touch device nothing becomes smaller, and the page scrolls only as said here,
+             also while the divider is dragged. From a window of screenLayout::minWidthPx by
+             screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
+             once, none covering another and without the page scrolling; only lists scroll and, each
+             in itself, the blocks of problems (CL-037-02) and an open overlay. Band Activity shows
+             the rows it has room for, which may be fewer while a line shows, and the others by
+             scrolling. Only where the waterfall's height leaves no room for even one row of Band
+             Activity beside the rest, the page scrolls up and down there, and still no part covers
+             another. On a window narrower than minWidthPx or lower than minHeightPx the parts
+             stack and the page scrolls up and down, never sideways, down to
              screenLayout::phoneWidthPx. Both sizes are edges: a window of exactly minWidthPx by
              minHeightPx has the side-by-side layout.
              The controls hold the band selector, which offers the working frequencies the slice
@@ -139,7 +181,25 @@ package WsjtRustUIRequirements {
             what = "in the title of a detached StationUI's window ' · wsjt-rust · <origin>' "
                 + "follows the text this rule gives, whether its BrowserPage is connected or not";
         }
+        @CoderChoice {
+            what = "on a touch device with the parts side by side the room for one row of Band "
+                + "Activity is that of its headers and of a row of three lines of text, 72 CSS "
+                + "pixels in all, whatever rows stand at the moment; so the page already scrolls "
+                + "where a row of one line, 40 CSS pixels high, would still fit below the headers";
+        }
+        @LeftOpen {
+            what = "how much room is kept for each line this rule names on a device that is no "
+                + "touch device, as long as it is at least one line of text for each and a window "
+                + "of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has room for "
+                + "all at full size where this rule says so";
+        }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    enum def WideOrSmallestWindow {
+        doc /* The windows in which an act of the pointer is tried, on no touch device. */
+        enum wide { doc /* 1366x800. */ }
+        enum smallest { doc /* 800x600: everything is smaller than at full size (CL-010-16). */ }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -148,15 +208,51 @@ package WsjtRustUIRequirements {
         @ForRegressionTests;
         enum def WindowSize {
             enum wide {
-                doc /* Exactly minWidthPx by minHeightPx (1366x800): the four parts stand side by
-                       side, and the page does not scroll. */
+                doc /* No touch device, 1366x800: the four parts stand side by side, everything
+                       whole, nothing covers another, and the page does not scroll. */
             }
-            enum low {
-                doc /* minWidthPx by minHeightPx - 1 (1366x799): the parts stack and the page
-                       scrolls up and down, not sideways. */
+            enum roomy {
+                doc /* No touch device, fullSizeWidthPx by fullSizeHeightPx (2560x1372): as in
+                       wide, at full size. */
             }
-            enum narrow {
-                doc /* minWidthPx - 1 by minHeightPx (1365x800): the parts stack as in low. */
+            enum narrower { doc /* No touch device, 1265x1372: as in wide. */ }
+            enum small {
+                doc /* No touch device, 1000x700: as in wide, everything smaller than at full size.
+                       */
+            }
+            enum smallest {
+                doc /* No touch device, 800x600: as in wide, everything smaller than at full size.
+                       */
+            }
+            enum detached {
+                doc /* The window of a detached StationUI, no touch device, 800x600: as in wide,
+                       everything smaller than at full size. */
+            }
+            enum phone {
+                doc /* A touch device, phoneWidthPx wide: the parts stack, and the page scrolls
+                       down and not sideways. */
+            }
+            enum touchAtMin {
+                doc /* A touch device, exactly minWidthPx by minHeightPx (1366x800): the parts
+                       stand side by side, and no part covers another. */
+            }
+            enum touchLow {
+                doc /* A touch device, minWidthPx by minHeightPx - 1 (1366x799): the parts stack.
+                       */
+            }
+            enum touchNarrow {
+                doc /* A touch device, minWidthPx - 1 by minHeightPx (1365x800): the parts stack.
+                       */
+            }
+        }
+        enum def LinesShown {
+            enum 'none';
+            enum 'all' {
+                doc /* Every line CL-010-16 names is shown at once, each with a text that fits one
+                       line: in the same window everything has the same size as with none, in
+                       touchAtMin text and controls, while Band Activity may show fewer rows there;
+                       its runs: window wide, and window roomy, and window narrower, and window
+                       small, and window smallest, and window detached, and window touchAtMin. */
             }
         }
         enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
@@ -187,7 +283,12 @@ package WsjtRustUIRequirements {
             enum refusedAgain { doc /* Refused twice for the same reason, shown both times. */ }
         }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
-        in window : WindowSize default WindowSize::wide { ref :> ui.controls; }
+        in window : WindowSize default WindowSize::wide {
+            doc /* In each window but those of a touch device a click in the middle of each control
+                   meets that control. */
+            ref :> ui.controls; }
+        in lines : LinesShown default LinesShown::'none' {
+            ref :> ui.controls; ref :> ui.bandActivity; }
         in readiness : ReadinessShown default ReadinessShown::allReady {
             ref :> ui.waterfall.receiveWaterfallPort.receiveReady; }
         in selection : SelectionChange default SelectionChange::'none' {
@@ -215,12 +316,12 @@ package WsjtRustUIRequirements {
         doc /* The ShackUI MUST keep one Emergency halt on screen at all times and give the
              EmergencyHaltRequest at once from it, whatever the stations do.
              It stands on the ShackUI's bar (CL-010-30); it asks nothing and waits behind no
-             other request. While an overlay covers the bar, or the page of stacked parts has
-             scrolled it away (CL-010-16), a second Emergency halt stands at the top of the
-             screen; an open question carries one of its own. Each StationUI's controls offer an
-             Emergency halt of their own as well (CL-037-04), so that a detached StationUI has
-             one; both ask for the same one halt of every station. After an emergency halt each
-             station's controls show its cause (CL-037-02). */
+             other request. While an overlay covers the bar, or the page has scrolled it away
+             (CL-010-16), a second Emergency halt stands at the top of the screen; an open question
+             carries one of its own. Each StationUI's controls offer an Emergency halt of their own
+             as well (CL-037-04), so that a detached StationUI has one; both ask for the same one
+             halt of every station. After an emergency halt each station's controls show its cause
+             (CL-037-02). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -369,9 +470,10 @@ package WsjtRustUIRequirements {
              held no RankedMessage from the start (CL-057-03) it shows 'No stations decoded'
              while the RankedList's PeriodDecoded has complete true; 'No stations decoded in
              partial attempt' for one whose PeriodDecoded has complete false.
-             Rows are as tight as the normal size of text allows; with a touch pointer a row stays
-             tall enough to tap; on a narrow window a row is a compact row of two lines without
-             headers. */
+             Rows are as tight as the normal size of text allows; on a touch device a row stays
+             tall enough to tap. Where the parts stack (CL-010-16) a row is a compact row of two
+             lines without headers; on every device but a touch device it has its columns and
+             headers in every window. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Band Activity's columns, the a-priori "
                 + "marker and the question mark of a decoded message of low confidence; every "
@@ -421,7 +523,13 @@ package WsjtRustUIRequirements {
         enum def EmptyStatus {
             enum withDecodedMessages; enum noPeriodYet; enum completeEmpty; enum partialEmpty;
         }
-        enum def WindowSize { enum wide; enum narrow; }
+        enum def WindowSize {
+            enum wide { doc /* No touch device, 1366x800. */ }
+            enum smallest {
+                doc /* No touch device, 800x600: a row with its columns and headers. */
+            }
+            enum phone { doc /* A touch device, phoneWidthPx wide: the compact row. */ }
+        }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> bandActivity.operatingMode; }
         in 'message' : MessageKind default MessageKind::standardWithGrid {
@@ -551,14 +659,28 @@ package WsjtRustUIRequirements {
             enum notHound; enum verified; enum invalid;
             enum twoResults { doc /* Two results of one period. */ }
         }
-        enum def WindowHeight {
-            enum atMinHeight {
-                doc /* A window of 1366x800: Band Activity shows at least 25 rows at the default
-                       text size without scrolling. */
+        enum def WindowSize {
+            doc /* The windows of these names of TC-007-002. */
+            enum wide; enum roomy; enum narrower; enum small; enum smallest; enum detached;
+            enum phone {
+                doc /* The parts stack, and Band Activity shows its 25 rows without scrolling of
+                       its own. */
             }
-            enum belowMinHeight {
-                doc /* A window of 1366x799: the parts stack (CL-010-16), and Band Activity still
-                       shows at least 25 rows without scrolling of its own. */
+        }
+        enum def LinesShown {
+            enum 'none';
+            enum 'all' {
+                doc /* Every line CL-010-16 names is shown at once; its runs: window wide, and
+                       window roomy, and window narrower, and window small, and window smallest,
+                       and window detached, and window phone. */
+            }
+        }
+        enum def RowTexts {
+            enum ordinary;
+            enum longest {
+                doc /* Every row has the longest text in each column (CL-113-01): each row is still
+                       one line, at least 25 show, and in the same window everything has the same
+                       size as with ordinary; its runs: window wide, and window narrower. */
             }
         }
         in next : NextPeriod default NextPeriod::otherParity {
@@ -569,7 +691,14 @@ package WsjtRustUIRequirements {
         in scrolled : Boolean default false { ref :> bandActivity; }
         in foxCode : FoxCodeShown default FoxCodeShown::notHound {
             ref :> bandActivity.activityInForce; ref :> bandActivity.foxVerificationResult; }
-        in windowHeight : WindowHeight default WindowHeight::atMinHeight { ref :> bandActivity; }
+        in window : WindowSize default WindowSize::wide {
+            doc /* In each at least 25 whole rows show without scrolling; a row counts only where
+                   nothing covers it but the second Emergency halt (CL-037-03). */
+            ref :> bandActivity; }
+        in lines : LinesShown default LinesShown::'none' { ref :> bandActivity; }
+        in rowTexts : RowTexts default RowTexts::ordinary {
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.rankingPort.rankedList; }
         objective { verify 'CL-057-03'; verify 'CL-113-01'; }
     }
 
@@ -722,6 +851,9 @@ package WsjtRustUIRequirements {
         in row : RowKind default RowKind::cq {
             ref :> bandActivity.rankingPort.rankedMessage;
             ref :> bandActivity.manualChoicePort.notForStation; }
+        in window : WideOrSmallestWindow default WideOrSmallestWindow::wide {
+            doc /* In each a click gives the callsign of the row under the pointer. */
+            ref :> bandActivity; }
         objective { verify 'CL-037-05'; }
     }
 
@@ -811,10 +943,26 @@ package WsjtRustUIRequirements {
     requirement <'CL-113-01'> 'Band Activity\'s rows and its jump to the top' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST jump to the top, best-ranked first, at each new period; letters
-             are never clipped, a row grows with its text, and at the default text size it shows
-             at least 25 rows without scrolling.
-             This holds also where the parts stack (CL-010-16): Band Activity keeps its height,
-             and the page scrolls.
+             are never clipped, on any device.
+             On every device but a touch device a row of a decoded message is always one line. The
+             layout is wide enough for the longest text each column can hold, whatever texts stand
+             at the moment, so that the size of everything (CL-010-16) does not change with the
+             texts of the rows: a message of the greatest length ('CL-007-09') with its a-priori
+             mark and its question mark, a shown name of the greatest length
+             (DXCCEntity::shownName) and the longest distance with its azimuth. On a touch device a
+             row grows with its text.
+             On every device but a touch device in every window, in the size everything has there,
+             and where the parts stack (CL-010-16), it shows at the browser's default text size at
+             least 25 whole rows without scrolling, also while every line CL-010-16 names is shown;
+             the drag of the divider is the exception CL-010-16 states. No control and no line
+             covers any of them but the second Emergency halt, where the page has scrolled the bar
+             away (CL-037-03); a row under it counts. The rows of decoded messages count among the
+             25 and, where they show, those of foxVerificationResult (CL-057-03). The headers, the
+             divider between the two periods and the Tx row (CL-057-03) stand beside the 25 and are
+             not counted: there is room for these too. Where the parts stack the 25 are compact
+             rows of two lines (CL-010-09), Band Activity keeps its height, and the page scrolls; a
+             row whose text needs more lines grows, and then fewer may show. On a touch device with
+             the parts side by side no number of rows is promised; what holds there says CL-010-16.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
         @BuildStatus { build = BuildProgress::built; }
@@ -931,10 +1079,11 @@ package WsjtRustUIRequirements {
              Each ErrorEntry that applies shows its text while it applies; an entry goes by itself
              when its owner stops giving its problem; there is no history and no acknowledgement;
              with none the block shows 'No problems'. The block scrolls inside and never moves the
-             controls. An entry takes no input, but a click on shackUpdated loads the BrowserPage
-             again. After an emergency halt, the entry of its cause says what
-             clears it: a Tune tone that runs clean for swrFault; a Tune for radioDiffers and
-             radioError; nothing for operatorAsked.
+             controls. It shows a scroll bar only while its entries do not fit into it, and never
+             one sideways: a text too long for its width goes on in the next line. An entry takes
+             no input, but a click on shackUpdated loads the BrowserPage again. After an emergency
+             halt, the entry of its cause says what clears it: a Tune tone that runs clean for
+             swrFault; a Tune for radioDiffers and radioError; nothing for operatorAsked.
              Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
              */
         @BuildStatus { build = BuildProgress::built; }
@@ -1053,6 +1202,10 @@ package WsjtRustUIRequirements {
             enum 'none'; enum haltOperatorAsked; enum haltRadioDiffers; enum haltRadioError;
             enum haltSwrFault; enum sliceNotLive; enum txRefused; enum audioNotReady;
             enum externalLogFailed;
+            enum linkLost {
+                doc /* The BrowserPage's socket is lost: the entry stands alone, its text fits, and
+                       the block shows no scroll bar. */
+            }
         }
         enum def EntryCourse {
             enum stays;
@@ -1848,6 +2001,10 @@ package WsjtRustUIRequirements {
             enum logWriteError; enum lotwUploadFailed; enum lotwQSOsNotSigned;
             enum lotwStationLocationMissing;
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
+            enum linkLost {
+                doc /* The BrowserPage's socket is lost: the entry stands alone, its text fits, and
+                       the block shows no scroll bar. */
+            }
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
         enum def BarLine {
@@ -2452,12 +2609,18 @@ package WsjtRustUIRequirements {
              Across the screen's width: the frequency ruler of 0 to 3000 Hz, the waterfall below it
              with a ruler of seconds at its side, the spectrum line above it while the setting
              spectrumLine is on, the strip below (CL-050-01). The whole span fits the width at
-             every width. The divider below sets the waterfall's height by pointer: at the end of
-             the drag it gives the settings one SaveShack of displaySettings.signalHeightPx, a
-             view change without a revision (CL-005-07), one value for every StationUI; at the
-             default height and speed it shows about two FT8 periods. The waterfall gives this
-             SaveShack and those of CL-054-02 over the controls' settingsPort (settingsUI); their
-             refusal shows in the result line (CL-010-16).
+             every width. The divider below sets the waterfall's height by pointer: it stays under
+             the pointer while it is dragged, in the size everything keeps during the drag
+             (CL-010-16), and at the end of the drag it gives the settings one SaveShack of
+             displaySettings.signalHeightPx, a view change without a revision (CL-005-07), one
+             value for every StationUI. The height given is the one at full size: the height shown
+             at the release divided by the size everything has then, taken as a fraction of its
+             full size, rounded to the nearest whole pixel and at least 1. So also in a smaller
+             window it shows the divider where the pointer let it go, but for a change of the size
+             of everything that the new height itself brings. At the default height and speed it
+             shows about two FT8 periods. The waterfall gives this SaveShack and those of CL-054-02
+             over the controls' settingsPort (settingsUI); their refusal shows in the result line
+             (CL-010-16).
              It shows the rows of the setting waterfallRows: detailed the detailed rows, thin the
              spectrum rows, off none. The BrowserPage asks the shack for the rows of each
              StationUI it shows by spectrum.detail while the setting is detailed, by spectrum.thin
@@ -2502,6 +2665,12 @@ package WsjtRustUIRequirements {
                 + "period as one thin dark red band in the place of its time, the rule of "
                 + "'CL-006-08'.";
         }
+        @CoderChoice {
+            what = "where a row is lower than a pixel of the screen, as a detailed row can be at "
+                + "full size too, a pixel shows one row alone, and a row that falls between two "
+                + "pixels is not seen; a grey gap row and the thin line at the start of a period "
+                + "always keep a pixel";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -2526,6 +2695,15 @@ package WsjtRustUIRequirements {
             ref :> waterfall.receiveWaterfallPort.receiveReady; }
         in spectrumLine : Boolean default false { ref :> waterfall.displaySettings; }
         in dividerDragged : Boolean default false { ref :> waterfall; }
+        enum def WindowSize {
+            enum wide { doc /* No touch device, 1366x800. */ }
+            enum smallest {
+                doc /* No touch device, 800x600: the drag leaves the size of everything as it is
+                       until the release, and the height given is the one at full size; its run:
+                       dividerDragged true. */
+            }
+        }
+        in window : WindowSize default WindowSize::wide { ref :> waterfall; }
         objective { verify 'CL-006-08'; }
     }
 
@@ -2670,6 +2848,10 @@ package WsjtRustUIRequirements {
         in autoOn : Boolean default false { ref :> waterfall.autoOn; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> waterfall.operatingMode; }
+        in window : WideOrSmallestWindow default WideOrSmallestWindow::wide {
+            doc /* In each a click and a Shift-click give the frequency shown under the pointer,
+                   and a click on a bar its slot. */
+            ref :> waterfall; }
         objective { verify 'CL-050-01'; }
     }
 }

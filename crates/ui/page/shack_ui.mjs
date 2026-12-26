@@ -463,20 +463,29 @@ export function buildShackUI(place, act, now) {
   const panels = el("div", { class: "panels" });
   ui.append(bar, topHalt, el("div", { class: "below-bar" }, problems.element, asking.line), tabs, panels);
 
-  // A second Emergency halt while the bar is scrolled away ('CL-037-03'); an overlay that covers the
-  // bar carries its own.
-  let isBarSeen = true;
-  const showTopHalt = () => {
-    const isCovered = document.querySelector("[data-overlay]") !== null;
-    topHalt.hidden = isBarSeen || isCovered;
+  // A second Emergency halt while neither that of the bar nor one of an open overlay can be pressed
+  // ('CL-037-03'): it is scrolled away, wholly or in part, or lies under an overlay without one.
+  const isPressable = (one) => {
+    const { left, right, top, bottom, height } = one.getBoundingClientRect();
+    if (height === 0 || top < 0 || bottom > view.innerHeight) return false;
+    const inside = Math.min(2, height / 4);
+    return [top + inside, bottom - inside].every((y) => {
+      // The second one may itself lie over it.
+      const met = document.elementsFromPoint((left + right) / 2, y).find((element) => !topHalt.contains(element));
+      return one.contains(met ?? null);
+    });
   };
-  if (view?.IntersectionObserver) {
-    new view.IntersectionObserver((seen) => {
-      isBarSeen = seen.at(-1).isIntersecting;
-      showTopHalt();
-    }).observe(bar);
+  const showTopHalt = () => {
+    const others = [halt, ...document.querySelectorAll("[data-overlay] [data-act=emergency_halt_request]")];
+    const isHidden = others.some(isPressable);
+    if (topHalt.hidden !== isHidden) topHalt.hidden = isHidden;
+  };
+  if (view?.MutationObserver) {
+    new view.MutationObserver(showTopHalt).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    // Also the scrolling of a part of the page, which does not bubble.
+    view.addEventListener("scroll", showTopHalt, { capture: true, passive: true });
+    view.addEventListener("resize", showTopHalt);
   }
-  if (view?.MutationObserver) new view.MutationObserver(showTopHalt).observe(document.body, { childList: true, subtree: true });
 
   // --- The tabs ---------------------------------------------------------------------------------
   /** Each letter's tab, panel and place. */
