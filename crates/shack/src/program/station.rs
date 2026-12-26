@@ -1234,7 +1234,7 @@ impl StationThread {
             let mut heard_by = band_picture.heard_by();
             heard_by.sort_unstable();
             values.extend([
-                UiValue::HeardByCount(band_picture.psk_spots_in_use().then_some(heard_by.len())),
+                UiValue::HeardByCount(band_picture.heard_by_count()),
                 UiValue::HeardBy(heard_by),
                 UiValue::OtherStationHearing(band_picture.other_station_hearing()),
                 UiValue::FeedCondition(band_picture.feed_condition()),

@@ -867,7 +867,7 @@ impl Receive {
             if complete {
                 self.free_slots.period_complete(start_ms);
                 let in_progress = period_start_ms(now.now_ms(), mode) == start_ms;
-                if in_progress && parity(start_ms, mode) == self.judged_parity(now) {
+                if in_progress && self.free_slots.counts(start_ms, &self.build_moment(now)) {
                     self.build_free_slots(now);
                 }
             }
@@ -909,7 +909,8 @@ impl Receive {
         }
     }
 
-    fn judged_parity(&self, now: Moment) -> PeriodParity {
+    /// The parity of the periods the station receives in ('CL-065-01').
+    fn receives_in(&self, now: Moment) -> PeriodParity {
         if self.qso_active {
             opposite(self.seams.station.own_parity())
         } else {
@@ -920,7 +921,7 @@ impl Receive {
     fn build_moment(&self, now: Moment) -> Build<'_> {
         Build {
             now_ms: now.now_ms(),
-            judged: self.judged_parity(now),
+            receives_in: self.receives_in(now),
             transmitted: &self.transmitted,
         }
     }

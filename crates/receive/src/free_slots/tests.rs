@@ -16,7 +16,7 @@ fn heard(periods: &[i64]) -> FreeSlots {
 fn at<'a>(now_ms: i64, transmitted: &'a TransmitPeriods) -> Build<'a> {
     Build {
         now_ms,
-        judged: PeriodParity::Even,
+        receives_in: PeriodParity::Even,
         transmitted,
     }
 }
@@ -78,4 +78,33 @@ fn no_period_counts_from_before_a_change_of_the_dial() {
     slots.dial_changed(1);
     assert!(!slots.counts(0, &at(46_000, &transmitted)));
     assert!(slots.counts(30_000, &at(46_000, &transmitted)));
+}
+
+#[test]
+fn the_other_parity_is_judged_only_while_none_of_the_first_counts() {
+    let mut transmitted = TransmitPeriods::default();
+    let mut slots = heard(&[1]);
+    assert!(!slots.counts(15_000, &at(29_999, &transmitted)), "not due");
+    assert!(slots.counts(15_000, &at(30_000, &transmitted)));
+    assert_eq!(slots.build(&at(30_000, &transmitted)).slots.len(), 1);
+
+    slots.station_decoded(15_000, 1000.0);
+    slots.row(30_000, &[40; DETAILED_LEVELS]);
+    let of_other = slots.build(&at(44_999, &transmitted));
+    assert_eq!(of_other.slots.len(), 2, "the station of the other parity");
+    assert!(!slots.counts(15_000, &at(45_000, &transmitted)));
+    assert!(slots.counts(30_000, &at(45_000, &transmitted)));
+    let of_first = slots.build(&at(45_000, &transmitted));
+    assert_eq!(of_first.slots.len(), 1, "the two are not mixed");
+
+    transmitted.mark(30_000, FT8);
+    assert!(slots.counts(15_000, &at(45_000, &transmitted)));
+}
+
+#[test]
+fn the_period_in_progress_of_the_other_parity_counts_once_complete() {
+    let transmitted = TransmitPeriods::default();
+    let mut slots = heard(&[1]);
+    slots.period_complete(15_000);
+    assert!(slots.counts(15_000, &at(29_000, &transmitted)));
 }

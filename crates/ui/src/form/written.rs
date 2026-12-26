@@ -753,18 +753,14 @@ impl OnLink for RankedList {
 /// A RankedList, its RankedMessages shortened to what the RankedMessages given by themselves lack.
 fn ranked_list(list: &RankedList) -> Json {
     let messages = list.ranked_messages.iter().map(|ranked| {
-        let message = &ranked.decoded_message;
-        let only_here = (!names_other_station(message)).then_some(ranked);
         object!(
-            message_number: message.message_number,
+            message_number: ranked.decoded_message.message_number,
             dxpedition_addressee: ranked.dxpedition_addressee,
             rank: ranked.rank,
             result_kind: ranked.result_kind,
             grey: ranked.grey,
             why: ranked.why,
             contest_result: ranked.contest_result,
-            decoded_message: only_here.map(|ranked| &ranked.decoded_message),
-            highlight: only_here.and_then(|ranked| ranked.highlight.as_ref()),
         )
     });
     let mut features = members_of(object!(period_decoded: list.period_decoded));
@@ -776,28 +772,6 @@ fn ranked_list(list: &RankedList) -> Json {
         object!(off_band: list.off_band, tally: list.tally),
     ));
     Json::Object(features)
-}
-
-/// Whether a decoded message names another station, so that ranking gives a RankedMessage of it
-/// by itself ('CL-055-02').
-fn names_other_station(message: &ranked::DecodedMessage) -> bool {
-    use ranked::{CallsignFieldKind, PayloadFields};
-    let sender = match &message.fields {
-        None | Some(PayloadFields::FreeText(_) | PayloadFields::Telemetry(_)) => return false,
-        Some(PayloadFields::Standard(fields)) => &fields.from_callsign,
-        Some(PayloadFields::RttyRoundup(fields)) => &fields.from_callsign,
-        Some(PayloadFields::FieldDay(fields)) => &fields.from_callsign,
-        Some(PayloadFields::EuVhf(fields)) => &fields.from_callsign,
-        Some(PayloadFields::Dxpedition(fields)) => &fields.hashed_callsign,
-        Some(PayloadFields::Nonstandard(fields)) if fields.hash_second && !fields.cq => {
-            &fields.hashed_callsign
-        }
-        Some(PayloadFields::Nonstandard(fields)) => &fields.full_callsign,
-    };
-    // A hash receive has not resolved has no text, or "<...>".
-    let text = sender.text.as_deref().unwrap_or_default();
-    let name = text.trim().trim_start_matches('<').trim_end_matches('>');
-    sender.callsign_kind != CallsignFieldKind::IsToken && !name.is_empty() && !name.contains("...")
 }
 
 impl OnLink for Message {

@@ -198,6 +198,63 @@ fn the_list_given_again_without_messages_after_a_new_source_is_of_the_same_perio
     assert_eq!(shown(&ui), ["r0", "l0"]);
 }
 
+/// The one RankedList shown: its source, the numbers of its RankedMessages and its offBand.
+fn listed(ui: &StationUI) -> (Option<u64>, Vec<u32>, bool) {
+    let (_, items) = ui.shown();
+    let mut lists = items.iter().filter_map(|item| match &item.item {
+        StationItem::RankedList(list) => {
+            let numbers = list.ranked_messages.iter();
+            let numbers = numbers.map(|m| m.decoded_message.message_number).collect();
+            Some((item.source, numbers, list.off_band))
+        }
+        _ => None,
+    });
+    let list = lists.next().expect("a RankedList is shown");
+    assert!(lists.next().is_none(), "one RankedList");
+    list
+}
+
+#[test]
+fn an_empty_list_given_again_leaves_a_later_page_the_rows_and_gives_it_all_else() {
+    let empty_off_band = || {
+        let StationItem::RankedList(mut empty) = list(0, Vec::new()) else {
+            unreachable!("list() gives a RankedList");
+        };
+        empty.off_band = true;
+        StationItem::RankedList(empty)
+    };
+    for is_new_source in [false, true] {
+        let (mut ui, links) = with_a_period(true);
+        if is_new_source {
+            ui.new_source();
+        }
+        for _ in 0..2 {
+            ui.item(empty_off_band());
+            assert_eq!(listed(&ui), (Some(1), vec![0], true), "{is_new_source}");
+        }
+        let given = links.0.borrow().last().cloned().expect("the list given");
+        let StationItem::RankedList(given_list) = &given.item else {
+            panic!("{given:?}");
+        };
+        assert!(
+            given_list.ranked_messages.is_empty(),
+            "to the open pages as it came"
+        );
+        assert_eq!(given.source, Some(if is_new_source { 2 } else { 1 }));
+    }
+}
+
+#[test]
+fn a_list_with_messages_takes_the_place_of_the_rows_kept() {
+    let (mut ui, _) = with_a_period(true);
+    ui.item(list(0, Vec::new()));
+    ui.item(list(
+        0,
+        vec![message(1, 0, Some(1)), message(0, 0, Some(2))],
+    ));
+    assert_eq!(listed(&ui), (Some(1), vec![1, 0], false));
+}
+
 #[test]
 fn another_band_begins_empty_and_the_same_one_given_again_does_not() {
     let (mut ui, _) = station_ui();

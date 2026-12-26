@@ -286,7 +286,14 @@ impl BandPicture {
 
     /// BandPicture::heardByCount at the shack time of this read; none while it is unknown.
     pub fn heard_by_count(&self) -> Option<usize> {
-        self.psk_spots_in_use().then(|| self.heard_by().len())
+        let count = self.heard_by().len();
+        // With no spot the count is known only where one would have come.
+        let is_known = count > 0
+            || (self.psk_spots_in_use()
+                && self.feed_condition() == FeedCondition::Connected
+                && self.told.band.is_some()
+                && may_be_asked_for(&self.told.callsign));
+        is_known.then_some(count)
     }
 
     /// BandPicture::sendingPSKSpots at the shack time of this read, in no order.
