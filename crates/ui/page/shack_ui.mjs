@@ -1984,6 +1984,26 @@ export function buildShackUI(place, act, now) {
         if (isKnown()) form.append(el("p", { text: "Choose an operating strategy or a contest." }));
       } else if (drawnEntry !== entry) buildForm();
       for (const showOne of shows) showOne();
+      showReasons();
+    }
+
+    /** Whether the operator holds a button of the pointer down. */
+    let isPressing = false;
+    const released = () =>
+      view.setTimeout(() => {
+        isPressing = false;
+        showReasons();
+      }, 0);
+    document.addEventListener("pointerdown", () => {
+      isPressing = true;
+    }, true);
+    document.addEventListener("pointerup", released, true);
+    document.addEventListener("pointercancel", released, true);
+
+    /** Shows the reasons; while a button is held down they wait until its click has come, since a
+     * reason that comes or goes moves the control under the pointer away, and the click is lost. */
+    function showReasons() {
+      if (isPressing) return;
       setText(listReason, listText);
       for (const [path, place] of places) {
         const ofGroups = [...reasons.values()].filter(({ at }) => at === path).map(({ text }) => text);
