@@ -747,6 +747,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-009-007'> 'Keying and releasing' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def SwitchEvent {
             enum keyAndRelease; enum releaseOnly; enum releaseBeforeKeyOut;
             enum releaseOfOtherStation {
@@ -2148,6 +2149,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-005-013'> 'The wanted dial given to the radio' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def RadioKind { enum cat; enum flexRadio; }
         enum def StartMoment {
             enum programStart;
@@ -2826,6 +2828,7 @@ package WsjtRustRadioControllerRequirements {
     verification <'TC-009-019'> 'The exchanges through Hamlib with the radio' {
         subject link : WsjtRustRadioController::CatLink;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def ExchangeKind {
             enum poll; enum setting; enum keyAndRelease; enum meterRead; enum search;
         }
