@@ -18,7 +18,8 @@
  * @property {object[]} ranked_lists the RankedLists, oldest first, each with its source; its
  *   ranked_messages stand for those of `messages`, but carry their own rank, result_kind, grey, why
  *   and contest_result, and one that names no other station its decoded_message and
- *   its highlight too
+ *   its highlight too; hidden is true in one of a period that a change of the band or
+ *   OperatingMode has hidden, else absent
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
  *   as in `messages` or a sent_message */
 

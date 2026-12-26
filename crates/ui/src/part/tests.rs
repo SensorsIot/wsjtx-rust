@@ -201,7 +201,6 @@ fn the_list_given_again_without_messages_after_a_new_source_is_of_the_same_perio
 #[test]
 fn another_band_begins_empty_and_the_same_one_given_again_does_not() {
     let (mut ui, _) = station_ui();
-    let band = |text: &str| StationValue::Band(Some(text.to_owned()));
     ui.value(band("20m"));
     ui.item(decoded(0, 0));
     ui.item(list(0, Vec::new()));
@@ -209,6 +208,163 @@ fn another_band_begins_empty_and_the_same_one_given_again_does_not() {
     assert_eq!(shown(&ui), ["l0", "d0"]);
     ui.value(band("40m"));
     assert_eq!(shown(&ui), ["d0"]);
+}
+
+fn band(text: &str) -> StationValue {
+    StationValue::Band(Some(text.to_owned()))
+}
+
+/// On 20m in FT8, with the period of 0 s come: its message 0, and its RankedList where listed.
+fn with_a_period(listed: bool) -> (StationUI, Links) {
+    let (mut ui, links) = station_ui();
+    ui.value(StationValue::OperatingMode(OperatingMode::Ft8));
+    ui.value(band("20m"));
+    ui.item(ranked_item(0, 0));
+    if listed {
+        ui.item(list_of_0());
+    }
+    (ui, links)
+}
+
+/// The RankedList of the period of 0 s with its message.
+fn list_of_0() -> StationItem {
+    list(0, vec![message(0, 0, Some(1))])
+}
+
+/// The marks of the RankedLists given to the links, in their order.
+fn marks(links: &Links) -> Vec<bool> {
+    let given = links.0.borrow();
+    let lists = given
+        .iter()
+        .filter(|given| matches!(given.item, StationItem::RankedList(_)));
+    lists.map(|given| given.hidden).collect()
+}
+
+#[test]
+fn a_list_given_again_after_another_band_or_mode_is_marked_and_not_shown() {
+    for changed in [band("40m"), StationValue::OperatingMode(OperatingMode::Ft4)] {
+        let (mut ui, links) = with_a_period(true);
+        ui.value(changed);
+        ui.item(list_of_0());
+        assert!(shown(&ui).is_empty());
+        assert_eq!(marks(&links), [false, true]);
+    }
+}
+
+#[test]
+fn messages_given_again_after_another_band_do_not_bring_their_period_back() {
+    let (mut ui, links) = with_a_period(true);
+    ui.value(band("40m"));
+    ui.item(ranked_item(0, 0));
+    assert!(shown(&ui).is_empty(), "no period that waits either");
+    ui.item(list_of_0());
+    assert!(shown(&ui).is_empty());
+    assert_eq!(marks(&links), [false, true]);
+    let messages = links.0.borrow();
+    let messages = messages
+        .iter()
+        .filter(|given| matches!(given.item, StationItem::RankedMessage(_)));
+    assert_eq!(messages.count(), 2, "the message itself goes to the links");
+}
+
+#[test]
+fn a_first_list_after_another_band_is_marked_where_its_messages_came_before() {
+    let (mut ui, links) = with_a_period(false);
+    ui.value(band("40m"));
+    ui.item(list_of_0());
+    assert!(shown(&ui).is_empty());
+    assert_eq!(marks(&links), [true]);
+}
+
+/// The list came before the change of the band, or after it for a period hidden already.
+#[test]
+fn an_empty_list_of_a_later_source_is_marked_where_its_period_is_hidden() {
+    for listed in [true, false] {
+        let (mut ui, links) = with_a_period(listed);
+        ui.value(band("40m"));
+        if !listed {
+            ui.item(list_of_0());
+        }
+        ui.new_source();
+        ui.item(list(0, Vec::new()));
+        assert!(shown(&ui).is_empty());
+        assert_eq!(marks(&links), [!listed, true]);
+    }
+}
+
+#[test]
+fn an_empty_list_of_a_later_source_is_not_marked_where_no_list_had_come() {
+    let (mut ui, links) = with_a_period(false);
+    ui.value(band("40m"));
+    ui.new_source();
+    ui.item(list(0, Vec::new()));
+    assert_eq!(shown(&ui), ["l0"]);
+    assert_eq!(marks(&links), [false]);
+}
+
+#[test]
+fn a_second_change_of_the_band_forgets_no_hidden_period() {
+    let (mut ui, links) = with_a_period(true);
+    ui.value(band("40m"));
+    ui.value(band("20m"));
+    ui.item(list_of_0());
+    assert!(shown(&ui).is_empty());
+    assert_eq!(marks(&links), [false, true]);
+}
+
+/// Its RankedList given again without a message, after one more source, is of that period too.
+#[test]
+fn a_period_of_a_later_source_with_a_message_shows_at_the_same_start() {
+    let (mut ui, links) = with_a_period(true);
+    ui.value(band("40m"));
+    ui.new_source();
+    ui.item(ranked_item(0, 0));
+    ui.item(list_of_0());
+    assert_eq!(shown(&ui), ["r0", "l0"]);
+    ui.new_source();
+    ui.item(list(0, Vec::new()));
+    assert_eq!(shown(&ui), ["r0", "l0"]);
+    assert_eq!(marks(&links), [false, false, false]);
+}
+
+#[test]
+fn the_next_period_after_another_band_shows_without_a_mark() {
+    let (mut ui, links) = with_a_period(true);
+    ui.value(band("40m"));
+    ui.item(ranked_item(1, 15_000));
+    ui.item(list(15_000, vec![message(1, 15_000, Some(1))]));
+    assert_eq!(shown(&ui), ["r1", "l15"]);
+    assert_eq!(marks(&links), [false, false]);
+}
+
+#[test]
+fn a_list_given_again_on_the_same_band_has_no_mark() {
+    let (mut ui, links) = with_a_period(true);
+    ui.value(band("20m"));
+    ui.item(list_of_0());
+    assert_eq!(shown(&ui), ["r0", "l0"]);
+    assert_eq!(marks(&links), [false, false]);
+}
+
+#[test]
+fn a_newer_period_waits_on_while_the_hidden_one_is_given_again() {
+    let (mut ui, _) = with_a_period(true);
+    ui.value(band("40m"));
+    ui.item(ranked_item(1, 15_000));
+    ui.item(ranked_item(0, 0));
+    ui.item(list_of_0());
+    assert_eq!(shown(&ui), ["r1"]);
+}
+
+#[test]
+fn a_message_of_a_hidden_period_can_be_named_while_its_source_counts() {
+    let (mut ui, _) = with_a_period(true);
+    ui.value(band("40m"));
+    ui.item(list(0, vec![message(0, 0, Some(7))]));
+    let rank = ui.ranked_message(named(1, 0)).and_then(|m| m.rank);
+    assert_eq!(rank, Some(7), "as given last");
+    ui.new_source();
+    assert!(ui.ranked_message(named(1, 0)).is_none());
 }
 
 #[test]

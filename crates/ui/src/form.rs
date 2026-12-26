@@ -228,7 +228,8 @@ impl StationValue {
 }
 
 impl SourcedItem {
-    /// The features of the item, with `source` where the item has one.
+    /// The features of the item, with `source` where the item has one, and `hidden`, true, in the
+    /// RankedList of a hidden period alone.
     ///
     /// A RankedMessage carries its decoded message whole, and a RankedList its PeriodDecoded. A
     /// RankedMessage inside a RankedList is shorter: `message_number`, `dxpedition_addressee`,
@@ -253,6 +254,9 @@ impl SourcedItem {
             .map(|source| ("source".to_owned(), source))
             .into_iter()
             .collect();
+        if self.hidden {
+            features.push(("hidden".to_owned(), true.json()));
+        }
         features.extend(members_of(item));
         features
     }

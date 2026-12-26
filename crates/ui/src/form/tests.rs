@@ -357,8 +357,12 @@ fn member<'a>(features: &'a Features, name: &str) -> Option<&'a Json> {
     found.map(|(_, value)| value)
 }
 
-/// The JSON of the RankedList with these three RankedMessages, of source 2.
+/// The JSON of the RankedList with these three RankedMessages, of source 2, of a period not hidden.
 fn ranked_list(ranked_messages: [RankedMessage; 3]) -> Features {
+    ranked_list_of(ranked_messages.into(), false)
+}
+
+fn ranked_list_of(ranked_messages: Vec<RankedMessage>, hidden: bool) -> Features {
     let list = RankedList {
         period_decoded: PeriodDecoded {
             period_start_ms: 15_000,
@@ -368,12 +372,13 @@ fn ranked_list(ranked_messages: [RankedMessage; 3]) -> Features {
             transmit_period: false,
             decoded_late: false,
         },
-        ranked_messages: ranked_messages.into(),
+        ranked_messages,
         off_band: false,
         tally: None,
     };
     SourcedItem {
         source: Some(2),
+        hidden,
         item: StationItem::RankedList(Box::new(list)),
     }
     .json()
@@ -426,10 +431,18 @@ fn a_ranked_list_has_the_highlight_only_where_no_other_station_is_named_and_one_
 }
 
 #[test]
+fn only_the_ranked_list_of_a_hidden_period_has_the_mark() {
+    let of = |hidden| ranked_list_of(Vec::new(), hidden);
+    assert_eq!(member(&of(true), "hidden"), Some(&json("true")));
+    assert_eq!(member(&of(false), "hidden"), None);
+}
+
+#[test]
 fn a_ranked_message_carries_its_decoded_message_whole() {
     let item = StationItem::RankedMessage(Box::new(ranked_message(4, Some(field("K1JT")))));
     let features = SourcedItem {
         source: Some(1),
+        hidden: false,
         item,
     }
     .json();

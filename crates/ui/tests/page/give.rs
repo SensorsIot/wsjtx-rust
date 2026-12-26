@@ -490,7 +490,11 @@ pub fn sourced(item: StationItem) -> SourcedItem {
         | StationItem::RankedList(_) => Some(1),
         _ => None,
     };
-    SourcedItem { source, item }
+    SourcedItem {
+        source,
+        hidden: false,
+        item,
+    }
 }
 
 /// The items of one period: its RankedMessages and then its RankedList.
