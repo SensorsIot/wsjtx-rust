@@ -8,8 +8,8 @@ package WsjtRustAutoRequirements {
     requirement <'CL-039-22'> 'Auto switched on' {
         subject auto : WsjtRustAuto::Auto;
         doc /* When the station switches Auto on ('CL-081-01'), Auto MUST start with its memory
-             empty, under every operating strategy and every contest, work on a QSO or a CQ in
-             progress, and start anew at each change of the selection while it is on.
+             empty, under every operating strategy and every contest, and work on a QSO or a CQ in
+             progress.
              Auto exists while autoOn is true. It saves nothing: the retry pauses, the station
              left out at the next pick (CL-039-05), the station left last, the CQ counts (the
              lists of the CQ wait and the CQs without an answer) and the CQ pause are its memory,
@@ -20,8 +20,9 @@ package WsjtRustAutoRequirements {
              (settingsPort.selectedContest) while there is one, else of the station's operating
              strategy (selectedStrategy), as the settings hold them
              (settingsPort.operatingStrategies, settingsPort.contests). That contest or strategy
-             is here the selection. Whether a contest's rules allow automatic operation is the
-             operator's to decide.
+             is here the selection. It stays the same while Auto is on, since what would change it
+             is refused then ('CL-119-09'). Whether a contest's rules allow automatic operation is
+             the operator's to decide.
              Auto changes no setting ('CL-081-01'). What the QSO leaves undone while autoOn is
              true ('CL-010-01', 'CL-010-11', 'CL-039-06') leaves to Auto which station that calls
              the station is answered (CL-097-08), where the Tx offset stays (CL-039-09) and when
@@ -30,22 +31,11 @@ package WsjtRustAutoRequirements {
              QSO or CQ in progress (CL-097-04, CL-097-08). Two end at Auto's start: a QSO while
              receive is not ready then (CL-097-04), and a CQ while a context reason holds then
              (CL-097-08).
-             A change of the selection while Auto is on starts Auto anew without the station
-             switching it off: Auto gives HaltQSO for the CQ and for a QSO that is not started
-             (QSO::started), a started QSO goes on and Auto works it by the new keys, and the
-             memory is empty as at its start: no retry pause, no station left out or left, no
-             count of the QSO, both CQ counts 0 and no CQ pause. A QSO that is not started at the
-             change was Auto's choice by the keys before it, and goes. txChoice is no part of the
-             memory: it stays at a change of the selection.
              A changed key of the same strategy or contest counts from the next list Auto takes.
-             The selection changes while Auto is on only when a ContestFile in use leaves the
-             selected contest out ('CL-063-10'): a SelectContest and a SetOperatingStrategy are
-             refused then ('CL-119-09').
              Auto reads no shack time: each moment it measures is the periodStartMs of a list it
              took. */
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-097-08' { in :>> auto = auto; }
-        @CoderChoice { what = "txChoice stays at a change of the selection"; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -53,11 +43,10 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
         enum def SwitchBefore { enum firstStart; enum afterAnOff; }
-        enum def SwitchTrigger { enum autoSwitchedOn; enum selectionChanged; enum keysChanged; }
+        enum def SwitchTrigger { enum autoSwitchedOn; enum keysChanged; }
         enum def SwitchHolding { enum noQSO; enum notStarted; enum startedQSO; }
         in autoBefore : SwitchBefore default SwitchBefore::firstStart { ref :> auto.retryPauses; }
         in trigger : SwitchTrigger default SwitchTrigger::autoSwitchedOn {
-            ref :> auto.selectedStrategy; ref :> auto.settingsPort.selectedContest;
             ref :> auto.settingsPort.operatingStrategies; }
         in holding : SwitchHolding default SwitchHolding::noQSO {
             ref :> auto.startPort.qsoActive; ref :> auto.startPort.started; }
@@ -253,9 +242,7 @@ package WsjtRustAutoRequirements {
              For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, for
              untilLogged the period of the first list Auto takes stands for his newest decoded
              message until a list it takes carries one of his, and no message of his is left out
-             of its progress: Auto did not call him. At a change of the selection the counts of a
-             started QSO that goes on start at 0 too, and its newest decoded message for
-             untilLogged is his newest one before the change.
+             of its progress: Auto did not call him.
              The calls of the QSO go unanswered at each list of the other station's parity (the
              opposite of ownParity) that Auto takes, whose period follows one in which a
              transmission of the station started (lastTransmissionStartMs), and that brings no
@@ -289,9 +276,9 @@ package WsjtRustAutoRequirements {
              offset where it is. A change point counts as one of the txChanges also where no move
              is made (a moveEvery of 0, or after his first progress).
              With AutoKeys::leaveForCallingStations true, the QSO in progress is a call without
-             progress while Auto gave CallStation for it since its start or the last change of the
-             selection, the decoded message Auto called him on is not to the shack's callsign, and
-             no list Auto took since brought progress. At a list Auto takes while the QSO is a call
+             progress while Auto gave CallStation for it since its start, the decoded message Auto
+             called him on is not to the shack's callsign, and no list Auto took since brought
+             progress. At a list Auto takes while the QSO is a call
              without progress and no context reason applies (CL-039-05), in which a station that
              calls the station can be called (CL-039-05, which names what calls the station; an RR73
              or a 73 of a station in keptCallsigns does), Auto leaves him at that list
@@ -301,9 +288,9 @@ package WsjtRustAutoRequirements {
              ('CL-097-03'), before any other; a CallStation that starts nothing goes on with the
              next such one, and with none left the list is taken as CL-039-05 takes it. A QSO with
              progress, a QSO Auto started on a message to the shack's callsign, and a QSO in
-             progress at Auto's start or going on across a change of the selection are never left
-             for a station that calls the station. Under both values the paused calls
-             (CL-097-06) and leaveCount stay as this requirement gives them.
+             progress at Auto's start are never left for a station that calls the station. Under
+             both values the paused calls (CL-097-06) and leaveCount stay as this requirement
+             gives them.
              The LeaveMode and leaveForCallingStations alone decide how long a station is called:
              while Auto is on no repetition limit halts the QSO ('CL-039-06').
              At a leaving Auto gives HaltQSO (startPort), which ends the QSO as 'CL-011-04' says;
@@ -316,26 +303,24 @@ package WsjtRustAutoRequirements {
              his that calls the station can be called during his pause, and he can be called on
              another band or in another OperatingMode. A station left while the band was unknown
              is in his pause only
-             while the band is unknown. Only Auto's start and a change of the selection clear the
-             pauses (CL-039-22); retryPauses holds them.
+             while the band is unknown. Only Auto's start clears the pauses (CL-039-22);
+             retryPauses holds them.
              Auto gives HaltQSO for the QSO in progress also: when receive turns not ready
              (freeSlotsPort.receiveReady false), at once, and at Auto's start for a QSO in
-             progress while receive is not ready then; for a QSO whose messageToSend is absent
+             progress while receive is not ready then; and for a QSO whose messageToSend is absent
              at a list Auto takes, which sends no more ('CL-010-03'), with no retry pause, and Auto
-             picks from the next list; and as CL-039-22 says. It gives HaltQSO for no other
+             picks from the next list. It gives HaltQSO for no other
              cause: not while the station's band is unknown, not for a more valuable station, and
              with leaveForCallingStations false not for a station that calls the station; they
              wait for the next pick.
              leaveCount is present while the QSO is in progress, by the LeaveMode: the unanswered
              calls left, the minutes left, rounded up so that a begun minute counts as one, or
              the Tx offset changes left (remaining), and staying. At Auto's start, also with a
-             QSO in progress, and at a change of the selection it is absent (CL-039-34), and it is
-             present from the first list Auto takes while the QSO is in progress. */
+             QSO in progress, it is absent (CL-039-34), and it is present from the first list Auto
+             takes while the QSO is in progress. */
         require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @CoderChoice {
-            what = "leaveCount from Auto's start or a change of the selection to the first list";
-        }
+        @CoderChoice { what = "leaveCount from Auto's start to the first list"; }
         @CoderChoice { what = "the minutes left rounded up"; }
         @CoderChoice { what = "HaltQSO at Auto's start while receive is not ready"; }
         @BuildStatus { build = BuildProgress::built; }
@@ -354,7 +339,6 @@ package WsjtRustAutoRequirements {
         }
         enum def QSOOrigin {
             enum calledByAuto; enum inProgressAtAutoStart; enum notSendingAtAutoStart;
-            enum goesOnAtSelectionChange;
             enum calledAgainAfterLeaving {
                 doc /* Auto left him, and calls him again on his message to the shack's callsign,
                        the QSO started already: the counts start at 0. */
@@ -414,7 +398,7 @@ package WsjtRustAutoRequirements {
         enum def LeaveList { enum callableInIt; enum noneInIt; }
         enum def Retry {
             enum withinPause; enum afterPause; enum onOtherBand; enum leftWithBandUnknown;
-            enum clearedByAutoStart; enum clearedBySelectionChange;
+            enum clearedByAutoStart;
         }
         in leaveCase : LeaveCase default LeaveCase::callsNotHeard {
             ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests;
@@ -422,8 +406,7 @@ package WsjtRustAutoRequirements {
         in leaveProgress : LeaveProgress default LeaveProgress::noProgress {
             ref :> auto.rankedListPort.rankedList; ref :> auto.startPort.busyWith; }
         in origin : QSOOrigin default QSOOrigin::calledByAuto {
-            ref :> auto.startPort.qsoActive; ref :> auto.startPort.messageToSend;
-            ref :> auto.selectedStrategy; ref :> auto.settingsPort.selectedContest; }
+            ref :> auto.startPort.qsoActive; ref :> auto.startPort.messageToSend; }
         in ending : QSOEnd default QSOEnd::noHaltQSO {
             ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady;
             ref :> auto.startPort.messageToSend; ref :> auto.band; }
@@ -431,7 +414,7 @@ package WsjtRustAutoRequirements {
             ref :> auto.rankedListPort.rankedList; }
         in retry : Retry default Retry::withinPause {
             ref :> auto.rankedListPort.rankedList; ref :> auto.band; ref :> auto.operatingMode;
-            ref :> auto.retryPauses; ref :> auto.settingsPort.selectedContest; }
+            ref :> auto.retryPauses; }
         in forCallers : ForCallers default ForCallers::leaveAndAnswer {
             ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
         in caller : CallerCase default CallerCase::noCaller {
@@ -486,11 +469,10 @@ package WsjtRustAutoRequirements {
              is, so StartCQ is given again at the next list with nothing to call. A StartCQ that
              starts the CQ ends the wait. With cqWhenIdle off Auto counts nothing and never
              transmits CQ.
-             The count is 0 at Auto's start, at a change of the selection (CL-039-22) and whenever
-             the QSO or the CQ in progress ends while Auto stays on; the first list Auto takes as
-             waiting after the end counts as the first, also a list with nothing to call but the
-             station left out (CL-039-05). The list at which the end came counts as the first
-             only at a leaving (the RankedList at which CL-097-04 left the station) and at a
+             The count is 0 at Auto's start (CL-039-22) and whenever the QSO or the CQ in progress
+             ends while Auto stays on; the first list Auto takes as waiting after the end counts
+             as the first, also a list with nothing to call but the station left out (CL-039-05).
+             The list at which the end came counts as the first only at a leaving (the RankedList at which CL-097-04 left the station) and at a
              completion by a message in it (CL-039-05); after every other end Auto makes, also of
              the CQ at cqCalls with cqQuietPeriods 0 (CL-097-11), the next list is the first.
              During the CQ, at each list of the parity opposite ownParity, Auto calls the first
@@ -535,7 +517,7 @@ package WsjtRustAutoRequirements {
         }
         enum def CountStart {
             enum afterAutoStart; enum afterCompletion; enum afterLeaving; enum afterEndByAnother;
-            enum afterCQEnd; enum afterSelectionChange;
+            enum afterCQEnd;
         }
         enum def WaitList { enum nothingCallable; enum callable; enum reasonApplies; }
         enum def DuringCq {
@@ -548,7 +530,7 @@ package WsjtRustAutoRequirements {
             ref :> auto.startPort.startCQ; ref :> auto.startPort.qsoActive;
             ref :> auto.startPort.messageToSend; }
         in countStart : CountStart default CountStart::afterAutoStart {
-            ref :> auto.startPort.qsoEnded; ref :> auto.settingsPort.selectedContest; }
+            ref :> auto.startPort.qsoEnded; }
         in waitList : WaitList default WaitList::nothingCallable {
             ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady; }
         in duringCQ : DuringCq default DuringCq::cqGoesOn {
@@ -563,7 +545,7 @@ package WsjtRustAutoRequirements {
              an answer (CL-097-08), call no CQ for AutoKeys::cqQuietPeriods lists and still call
              every station that can be called.
              A CQ pause starts at the list at which CL-097-08 ends the CQ at cqCalls CQs without
-             an answer. Auto's start and a change of the selection (CL-039-22) end it. Every other
+             an answer. Auto's start (CL-039-22) ends it. Every other
              end of the CQ (an end by another, a CQ that sends no more, a context reason, a
              station called from it) is followed by the CQ wait of CL-097-08.
              The pause lasts cqQuietPeriods lists, counted as the CQ wait counts its lists
@@ -587,15 +569,14 @@ package WsjtRustAutoRequirements {
         @CaseLevel { level = 1; }
         enum def PauseList { enum nothingCallable; enum callable; enum reasonApplies; }
         enum def PauseEnd {
-            enum pauseRunsOut; enum qsoStarted; enum autoStart; enum selectionChanged;
+            enum pauseRunsOut; enum qsoStarted; enum autoStart;
         }
         in quietPeriods : Integer default 2 {
             ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
         in pauseList : PauseList default PauseList::nothingCallable {
             ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady; }
         in pauseEnd : PauseEnd default PauseEnd::pauseRunsOut {
-            ref :> auto.cqPauseLeft; ref :> auto.startPort.startCQ;
-            ref :> auto.settingsPort.selectedContest; }
+            ref :> auto.cqPauseLeft; ref :> auto.startPort.startCQ; }
         objective { verify 'CL-097-11'; }
     }
 

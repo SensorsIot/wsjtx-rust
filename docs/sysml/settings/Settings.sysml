@@ -270,7 +270,7 @@ package WsjtRustSettings {
         attribute selectedContest : Contest[0..1] {
             doc /* The contest of contests selected for the shack and all its stations, as
                    contests holds it now; absent while none is ('CL-063-10'). While one is selected
-                   a ReplaceContestFile is refused ('CL-005-18'). */
+                   a ReplaceContestFile and a UseShippedContests are refused ('CL-005-18'). */
         }
         attribute contestSelectedAt : String[0..1] {
             doc /* The moment selectedContest was selected, in UTC by the shack time, written
@@ -1033,7 +1033,8 @@ package WsjtRustSettings {
     enum def SettingsRefusal {
         doc /* Why the settings refuse a request: a value outside its rule; made from another
                revision; a key the collection has; a key it lacks; a full collection; a
-               contest selected, for another ContestFile; something that uses the value runs. */
+               contest selected, for a change of the ContestFile in use; something that uses the
+               value runs. */
         enum invalidSettings;
         enum revisionConflict;
         enum entryExists;
@@ -2682,8 +2683,8 @@ package WsjtRustSettings {
     }
 
     enum def SelectionEnd {
-        doc /* What ended the selection of a contest without a request: the ContestFile in use
-               leaves the contest out. */
+        doc /* What ended the selection of a contest without a request, at the shack's start: the
+               ContestFile then in use leaves the contest out. */
         enum contestLeftOut;
     }
 
