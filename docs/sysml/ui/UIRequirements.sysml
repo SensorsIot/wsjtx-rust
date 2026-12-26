@@ -307,13 +307,13 @@ package WsjtRustUIRequirements {
         doc /* The ShackUI MUST keep one Emergency halt on screen at all times and give the
              EmergencyHaltRequest at once from it, whatever the stations do.
              It stands on the ShackUI's bar (CL-010-30); it asks nothing and waits behind no
-             other request. While an overlay covers the bar, or the page of stacked parts has
-             scrolled it away (CL-010-16), a second Emergency halt stands at the top of the
-             screen; an open question carries one of its own. Each StationUI's controls offer an
-             Emergency halt of their own as well (CL-037-04), so that a detached StationUI has
-             one; both ask for the same one halt of every station. After an emergency halt each
-             station's controls show its cause (CL-037-02). */
-        @BuildStatus { build = BuildProgress::built; }
+             other request. While an overlay covers the bar, or the page has scrolled it away
+             (CL-010-16), a second Emergency halt stands at the top of the screen; an open question
+             carries one of its own. Each StationUI's controls offer an Emergency halt of their own
+             as well (CL-037-04), so that a detached StationUI has one; both ask for the same one
+             halt of every station. After an emergency halt each station's controls show its cause
+             (CL-037-02). */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-08'> 'The keyboard' {
