@@ -177,10 +177,10 @@ package WsjtRustUIRequirements {
                 + "follows the text this rule gives, whether its BrowserPage is connected or not";
         }
         @LeftOpen {
-            what = "how much room is kept for each line this rule names, as long as it is at least "
-                + "one line of text for each and a window of screenLayout::fullSizeWidthPx by "
-                + "screenLayout::fullSizeHeightPx has room for all at full size where this rule "
-                + "says so";
+            what = "how much room is kept for each line this rule names on a device that is no "
+                + "touch device, as long as it is at least one line of text for each and a window "
+                + "of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has room for "
+                + "all at full size where this rule says so";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
