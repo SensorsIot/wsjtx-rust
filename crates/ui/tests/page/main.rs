@@ -7,6 +7,7 @@
 //! simulator is used.
 
 mod browser;
+mod fit;
 mod give;
 mod page;
 mod port;

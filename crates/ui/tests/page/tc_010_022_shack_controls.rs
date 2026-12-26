@@ -3,6 +3,7 @@
 //! in words the page's `words`; the texts of the entries of the callsign logs and the order of all
 //! entries are read from the SysmlModel.
 
+use crate::fit::{scroll_bars, texts_of, NO_BARS};
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
 use wsjt_rust_settings::{
@@ -426,6 +427,32 @@ fn power_not_reached_shows_its_entry() {
     let mut page = shack_page(vec![ShackValue::Warnings(vec![warning])]);
     assert_shack_entry(&mut page, "power_not_reached", &[]);
     assert_eq!(swr_state(&mut page), None, "the SWR keeps its colour");
+}
+
+/// The problem shown before goes: what the shack gave is stale.
+// Proves: TC-010-022-P
+// Factor: problem=linkLost
+#[test]
+fn a_lost_link_stands_alone_in_the_shacks_block_without_a_scroll_bar() {
+    let mut page = shack_page(vec![no_log_file()]);
+    assert_eq!(entries_of_bar(&mut page), ["no_log_file"]);
+    page.eval("__wsjtRust.lose()");
+    page.settle();
+    assert_eq!(entries_of_bar(&mut page), ["link_lost"]);
+    let shown = "[data-ui=\"shack\"] .below-bar [data-entry=\"link_lost\"]";
+    let (severity, text) = error_entry(&mut page, "link_lost");
+    assert_eq!(page.shown_text(shown), text);
+    assert_eq!(page.attr(shown, "data-severity"), Some(severity));
+    assert_eq!(scroll_bars(&mut page, shown), NO_BARS);
+}
+
+/// The names of the entries below the bar, without those of a StationUI.
+fn entries_of_bar(page: &mut Page) -> Vec<String> {
+    let names = page.eval(
+        "__wsjtRust.all('[data-ui=\"shack\"] [data-entry]') \
+         .filter((e) => !e.closest('[data-ui=\"station\"]')).map((e) => e.dataset.entry)",
+    );
+    texts_of(names)
 }
 
 // Proves: TC-010-022-P

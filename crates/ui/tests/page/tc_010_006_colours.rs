@@ -2,6 +2,7 @@
 //! after flatten is switched off, and the waterfall's own Zero, Gain and Speed. The mapping itself
 //! is run by node on waterfall.mjs (crates/ui/tests/modules/waterfall.test.js).
 
+use crate::fit::fraction;
 use crate::prelude::*;
 use crate::spectrum::*;
 use wsjt_rust_settings::{DisplaySettingChange, DisplaySettings};
@@ -84,12 +85,15 @@ fn speed_chosen_at_the_waterfall_is_saved_and_sets_the_row_height() {
     );
     page.shack(vec![display_with(|d| d.speed = 0.5)]);
     page.settle();
+    // So many rows of one level that the height tells this speed from another.
+    let newest = 20;
     let at = give_detailed(&mut page, FIRST, 1, 10, false);
-    give_detailed(&mut page, at, 1, 30, false);
-    let height = row_height(&mut page, DETAILED_MS, 0.5);
+    give_detailed(&mut page, at, newest, 30, false);
+    let row = row_height(&mut page, DETAILED_MS, 0.5) * fraction(&mut page);
+    let height = row * f64::from(newest);
     let runs = runs(&column(&mut page, 0.5));
     assert!(
         (runs[0].1 as f64 - height).abs() <= 1.0,
-        "the newest row {height} px high at speed 0.5: {runs:?}"
+        "the newest {newest} rows {height} px high at speed 0.5: {runs:?}"
     );
 }

@@ -2,6 +2,7 @@
 //! StationUI's window is the browser TestFake's: a frame of this origin, `[data-test-window]`,
 //! whose size stands for the window's; an act in it is a press of its element.
 
+use crate::fit::{assert_no_part_covers_another, give_many_rows, Window};
 use crate::prelude::*;
 use crate::server::PAGE_BUILD;
 use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
@@ -623,6 +624,78 @@ fn while_an_overlay_covers_the_bar_a_second_emergency_halt_stands_at_the_top() {
     page.click("[data-test-halt]");
     let post = page.one_post();
     assert_eq!(post.name, "emergency_halt_request");
+}
+
+/// The Emergency halts of the ShackUI that lie at the top of the window, whole and uncovered: the
+/// middle of each.
+fn halts_at_the_top(page: &mut Page) -> Vec<(f64, f64)> {
+    let halts = page.eval(&format!(
+        "__wsjtRust.all({}).filter((e) => !e.closest('[data-ui=\"station\"]')).map((e) => {{ \
+         const b = e.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + b.height / 2; \
+         const met = document.elementFromPoint(x, y); \
+         return b.top >= 0 && y < innerHeight / 4 && b.left >= 0 && b.right <= innerWidth && met && e.contains(met) \
+           ? [x, y] : null; }}).filter((one) => one !== null)",
+        quoted(&act("emergency_halt_request"))
+    ));
+    let Json::Array(halts) = halts else {
+        panic!("the halts: {}", halts.text());
+    };
+    halts
+        .iter()
+        .map(|place| match place {
+            Json::Array(two) => (number(&two[0]), number(&two[1])),
+            other => panic!("a place: {}", other.text()),
+        })
+        .collect()
+}
+
+/// The page scrolls the bar away: a second Emergency halt stands at the top of the window, where the
+/// bar's own was, and a press of it gives the request at once.
+#[track_caller]
+fn assert_second_halt_once_the_bar_is_away(page: &mut Page) {
+    let bar = shack_at(&control("settings"));
+    assert_eq!(halts_at_the_top(page).len(), 1, "the bar's own alone");
+    page.eval("window.scrollTo(0, document.scrollingElement.scrollHeight)");
+    page.settle();
+    let [_, _, _, bottom] = place(page, &bar);
+    assert!(bottom <= 0.0, "the bar is scrolled away: {bottom}");
+    page.wait(
+        "__wsjtRust.all('[data-act=\"emergency_halt_request\"]').some((e) => { \
+         const b = e.getBoundingClientRect(); return b.height > 0 && b.top >= 0 && b.bottom < innerHeight / 4; })",
+        "the second Emergency halt shows",
+    );
+    let halts = halts_at_the_top(page);
+    assert_eq!(halts.len(), 1, "{halts:?}");
+    page.click_at(halts[0].0, halts[0].1, "left", 0);
+    let post = page.one_post();
+    assert_eq!(post.name, "emergency_halt_request");
+    assert_eq!(post.station, None);
+    assert!(!page.exists("[data-overlay]"), "nothing asks");
+}
+
+/// On a phone, whose page scrolls.
+// Proves: TC-010-021-P
+// Factor: halt=coveredOrScrolled
+#[test]
+fn while_the_bar_is_scrolled_away_a_second_emergency_halt_stands_at_the_top() {
+    let mut page = Window::Phone.open();
+    assert_second_halt_once_the_bar_is_away(&mut page);
+}
+
+/// A touch device with its parts side by side, on which the waterfall leaves no room for a row of Band
+/// Activity: its page scrolls too.
+// Proves: TC-010-021-E
+// Factor: halt=coveredOrScrolled; a touch device of 1366x800 with a very high waterfall, from the requirement
+#[test]
+fn a_very_high_waterfall_on_a_touch_device_brings_the_second_emergency_halt_too() {
+    let window = Window::TouchAtMin;
+    let high = display_with(|d| d.signal_height_px = Some(1_500));
+    let mut page = window.open_with(with_shack(shack_base(), high));
+    give_many_rows(&mut page, T0);
+    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("wide"));
+    assert_eq!(page.eval("__wsjtRust.scrollsDown()"), Json::Bool(true));
+    assert_no_part_covers_another(&mut page, window);
+    assert_second_halt_once_the_bar_is_away(&mut page);
 }
 
 // Proves: TC-010-021-P

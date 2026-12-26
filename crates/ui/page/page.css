@@ -423,7 +423,8 @@ body.detached {
 }
 
 .list {
-  /* It takes the height the rest leaves, at the least that of the head and one row. */
+  /* It takes the height the rest leaves, at the least that of the head and one row, whose
+     longest text takes three lines on a touch device. */
   flex: 1 1 0px;
   min-height: calc(4 * 1.35em + 2px);
   overflow-y: auto;

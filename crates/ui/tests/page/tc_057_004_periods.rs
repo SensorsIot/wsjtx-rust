@@ -1,5 +1,6 @@
 //! TC-057-004 'The latest even and odd periods' (CL-057-03, CL-113-01), in Band Activity.
 
+use crate::fit::*;
 use crate::prelude::*;
 use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult};
 use wsjt_rust_radiocontroller::AudioCondition;
@@ -37,9 +38,10 @@ fn periods(values: Vec<StationValue>, given: Vec<Vec<SourcedItem>>) -> Page {
 }
 
 /// The base run: an even period, then an odd one: the odd on top, the even below a divider with
-/// its UTC. In a window of exactly minWidthPx by minHeightPx, the four parts stand side by side
-/// and Band Activity, given more, shows at least 25 rows without scrolling.
+/// its UTC. In a window of 1366x800 Band Activity, given more, shows at least 25 rows without
+/// scrolling, and nothing covers one of them.
 // Proves: TC-057-004-P, TC-057-004-E
+// Factor: base
 #[test]
 fn the_latest_period_stands_on_top_and_the_other_parity_below_its_divider() {
     let mut page = periods(
@@ -65,73 +67,227 @@ fn the_latest_period_stands_on_top_and_the_other_parity_below_its_divider() {
     let other_parity = page.attr(&message_row(1), "data-period");
     assert!(latest_parity.is_some() && other_parity.is_some());
     assert_ne!(latest_parity, other_parity, "two parities");
-    let mut full = many_rows(layout::min_height_px());
-    assert_eq!(full.attr("body", "data-layout").as_deref(), Some("wide"));
-    assert_eq!(full.eval("__wsjtRust.scrollsDown()"), Json::Bool(false));
-    let shown = rows_shown_whole(&mut full);
-    assert!(
-        shown >= LEAST_ROWS,
-        "{shown} rows shown, at least {LEAST_ROWS}"
-    );
+    assert_25_rows(Window::Wide);
 }
 
-/// The rows Band Activity shows at least, at the default text size ('CL-113-01').
-const LEAST_ROWS: usize = 25;
+/// Band Activity in this window, given a period of more messages than it shows, shows at least 25
+/// whole rows that nothing covers.
+#[track_caller]
+fn assert_25_rows(window: Window) {
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    assert_least_rows(&mut page, window, "no line shown");
+}
 
-/// Band Activity given 60 messages of one period, in a window of this height and the least wide.
-fn many_rows(height: u32) -> Page {
-    let many: Vec<RankedMessage> = (1..=60)
-        .map(|n| {
-            let mut m = cq(n, &format!("K{n}AA"), T0);
-            m.rank = Some(n);
-            m
-        })
+// Proves: TC-057-004-P
+// Factor: window=roomy
+#[test]
+fn a_window_of_the_full_size_shows_25_rows() {
+    assert_25_rows(Window::Roomy);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=narrower
+#[test]
+fn a_narrower_window_shows_25_rows() {
+    assert_25_rows(Window::Narrower);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=small
+#[test]
+fn a_small_window_shows_25_rows() {
+    assert_25_rows(Window::Small);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=smallest
+#[test]
+fn the_smallest_window_shows_25_rows() {
+    assert_25_rows(Window::Smallest);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=detached
+#[test]
+fn a_detached_window_shows_25_rows() {
+    assert_25_rows(Window::Detached);
+}
+
+/// The page scrolls to each row; Band Activity itself is not scrolled.
+// Proves: TC-057-004-P
+// Factor: window=phone
+#[test]
+fn a_phone_shows_25_rows_without_scrolling_of_band_activity_itself() {
+    let mut page = Window::Phone.open();
+    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("stacked"));
+    give_many_rows(&mut page, T0);
+    assert_least_rows(&mut page, Window::Phone, "no line shown");
+}
+
+/// The rows stay whole and uncovered while every line CL-010-16 names shows.
+#[track_caller]
+fn assert_25_rows_with_all_lines(window: Window) {
+    let mut page = window.open();
+    give_all_lines(&mut page, window, T0);
+    assert_least_rows(&mut page, window, "every line shown");
+}
+
+// Proves: TC-057-004-P
+// Factor: window=wide, lines=all
+#[test]
+fn a_wide_window_with_every_line_shows_25_rows() {
+    assert_25_rows_with_all_lines(Window::Wide);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=roomy, lines=all
+#[test]
+fn a_window_of_the_full_size_with_every_line_shows_25_rows() {
+    assert_25_rows_with_all_lines(Window::Roomy);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=narrower, lines=all
+#[test]
+fn a_narrower_window_with_every_line_shows_25_rows() {
+    assert_25_rows_with_all_lines(Window::Narrower);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=small, lines=all
+#[test]
+fn a_small_window_with_every_line_shows_25_rows() {
+    assert_25_rows_with_all_lines(Window::Small);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=smallest, lines=all
+#[test]
+fn the_smallest_window_with_every_line_shows_25_rows() {
+    assert_25_rows_with_all_lines(Window::Smallest);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=detached, lines=all
+#[test]
+fn a_detached_window_with_every_line_shows_25_rows() {
+    assert_25_rows_with_all_lines(Window::Detached);
+}
+
+// Proves: TC-057-004-P
+// Factor: window=phone, lines=all
+#[test]
+fn a_phone_with_every_line_shows_25_rows() {
+    assert_25_rows_with_all_lines(Window::Phone);
+}
+
+/// The message with the longest text in each column: 37 characters with its a-priori mark and its
+/// question mark, a shown name of 40, and 5 digits of km with 3 of azimuth.
+fn longest(mut message: RankedMessage) -> RankedMessage {
+    let decoded = &mut message.decoded_message;
+    decoded.content = "K1ABC/R <PJ4/KA1ABC> R 590003 JO22DBWW"
+        .chars()
+        .take(37)
         .collect();
-    Page::open(
-        Opening::new(shack_base(), station_base(A))
-            .items(period(T0, many))
-            .sized(layout::min_width_px(), height),
-    )
+    assert_eq!(decoded.content.len(), 37, "the longest text of 'CL-007-09'");
+    decoded.a_priori = Some(8);
+    decoded.low_confidence = true;
+    decoded.family = None;
+    decoded.fields = None;
+    decoded.frequency_hz = 2_999.0;
+    decoded.snr_db = -24;
+    decoded.dt_s = -2.4;
+    let entity = message.dxcc_entity.as_mut().expect("its DXCC entity");
+    entity.shown_name = "W".repeat(40);
+    let distance = message.grid_distance.as_mut().expect("its distance");
+    distance.km = 20_015;
+    distance.azimuth_deg = 285;
+    message
 }
 
-/// The received rows of Band Activity shown whole, with Band Activity at the top of its own
-/// scrolling and the page scrolled, where it scrolls, until Band Activity's top is at the top of
-/// the window: rows inside every box that clips them up to Band Activity, and inside the window.
-fn rows_shown_whole(page: &mut Page) -> usize {
-    let shown = page.eval(&format!(
-        "(() => {{ const part = __wsjtRust.one({}); const first = part.querySelector('[data-row]'); \
-         for (let e = first.parentElement; e && e !== part.parentElement; e = e.parentElement) \
-           e.scrollTop = 0; \
-         window.scrollTo(0, window.scrollY + part.getBoundingClientRect().top); \
-         let top = 0, bottom = window.innerHeight; \
-         for (let e = first.parentElement; e && e !== part.parentElement; e = e.parentElement) {{ \
-           if (getComputedStyle(e).overflowY !== 'visible') {{ \
-             const b = e.getBoundingClientRect(); \
-             top = Math.max(top, b.top + e.clientTop); \
-             bottom = Math.min(bottom, b.top + e.clientTop + e.clientHeight); }} }} \
-         return [...part.querySelectorAll({})].filter((r) => {{ \
-           const b = r.getBoundingClientRect(); \
-           return b.height > 0 && b.top >= top - 0.5 && b.bottom <= bottom + 0.5; }}).length; }})()",
-        quoted(&a(&part("band_activity"))),
-        quoted(&rows_of("received"))
-    ));
-    match shown {
-        Json::Number(n) => n.parse().expect("a count"),
-        other => panic!("a count: {}", other.text()),
+/// The same window once with ordinary texts and once with the longest: a row is as high, so one line,
+/// no letter of it is cut off, 25 show, and everything keeps its size.
+#[track_caller]
+fn assert_longest_texts_change_nothing(window: Window) {
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    let ordinary = heights(&mut page, window);
+    let start = T0 + 30_000;
+    let all = many_messages(start, 101).into_iter().map(longest).collect();
+    for item in period(start, all) {
+        page.item(A, item);
     }
+    assert_same_size(
+        &heights(&mut page, window),
+        &ordinary,
+        "with the longest texts",
+    );
+    let cut = window.run(
+        &mut page,
+        "const wrong = []; for (const row of doc.querySelectorAll('[data-row=\"received\"]')) { \
+           const tops = new Set(); \
+           for (const cell of row.querySelectorAll('[data-column]')) { \
+             const range = doc.createRange(); range.selectNodeContents(cell); const text = range.getBoundingClientRect(); \
+             if (!isInside(text, box(cell)) || cell.scrollWidth > cell.clientWidth + 1) wrong.push(`cut off: ${nameOf(cell)}`); \
+             tops.add(Math.round(text.top)); } \
+           if (Math.max(...tops) - Math.min(...tops) > 1) wrong.push(`more than one line: ${nameOf(row)}`); } \
+         return wrong.slice(0, 5);",
+    );
+    let cut = texts_of(cut);
+    assert!(cut.is_empty(), "{window:?}: {cut:#?}");
+    let text = page.shown_text(&format!("{} [data-column=\"message\"]", message_row(101)));
+    assert!(text.ends_with("a8 ?") && text.len() > 37, "whole: {text}");
+    assert_least_rows(&mut page, window, "with the longest texts");
 }
 
 // Proves: TC-057-004-E
-// Factor: windowHeight=belowMinHeight
+// Factor: window=wide, rowTexts=longest
 #[test]
-fn a_window_one_pixel_lower_stacks_the_parts_and_band_activity_keeps_25_rows() {
-    let mut page = many_rows(layout::min_height_px() - 1);
-    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("stacked"));
-    let shown = rows_shown_whole(&mut page);
-    assert!(
-        shown >= LEAST_ROWS,
-        "{shown} rows shown, at least {LEAST_ROWS}"
-    );
+fn the_longest_texts_keep_their_one_line_in_a_wide_window() {
+    assert_longest_texts_change_nothing(Window::Wide);
+}
+
+// Proves: TC-057-004-E
+// Factor: window=narrower, rowTexts=longest
+#[test]
+fn the_longest_texts_keep_their_one_line_in_a_narrower_window() {
+    assert_longest_texts_change_nothing(Window::Narrower);
+}
+
+/// The latest period has 20 rows, so that those of the other parity follow below the divider; then
+/// it is one this station transmitted in, whose Tx row stands on top. Both stand beside the 25.
+// Proves: TC-057-004-E
+// Factor: window=wide; two periods with their divider in view, from the requirement
+// Factor: next=transmitted; 25 rows beside the Tx row and the divider, from the requirement
+#[test]
+fn the_25_rows_show_beside_the_divider_and_the_tx_row() {
+    let window = Window::Wide;
+    let start = T0 + 15_000;
+    let mut twenty = many_messages(start, 101);
+    twenty.truncate(20);
+    let tx_row = format!("{} {}", part("band_activity"), rows_of("tx_period"));
+    for (latest, beside) in [
+        (period(start, twenty), None),
+        (transmitted(start), Some(tx_row)),
+    ] {
+        let mut page = window.open();
+        give_many_rows(&mut page, T0);
+        for item in latest {
+            page.item(A, item);
+        }
+        for shown in [Some(line("divider")), beside].into_iter().flatten() {
+            let is_whole = window.run(
+                &mut page,
+                &format!(
+                    "const e = doc.querySelector({}); return cuts(e, box(e), true) === null && meets(e);",
+                    quoted(&a(&shown))
+                ),
+            );
+            assert_eq!(is_whole, Json::Bool(true), "{shown} is seen");
+        }
+        assert_least_rows(&mut page, window, "two periods");
+    }
 }
 
 /// The received row of Band Activity of this message number.

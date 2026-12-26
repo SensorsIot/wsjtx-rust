@@ -163,6 +163,12 @@ pub mod layout {
     pub fn phone_width_px() -> u32 {
         bound("PHONE_WIDTH_PX", "phoneWidthPx")
     }
+    pub fn full_size_width_px() -> u32 {
+        bound("FULL_SIZE_WIDTH_PX", "fullSizeWidthPx")
+    }
+    pub fn full_size_height_px() -> u32 {
+        bound("FULL_SIZE_HEIGHT_PX", "fullSizeHeightPx")
+    }
 }
 
 /// The letter as the link writes it.
@@ -274,6 +280,8 @@ pub enum Key {
 pub struct Opening {
     pub width: u32,
     pub height: u32,
+    /// Whether the page is shown on a touch device.
+    pub is_touch: bool,
     /// The build station.status names.
     pub build: String,
     pub shack: Vec<ShackValue>,
@@ -281,11 +289,13 @@ pub struct Opening {
 }
 
 impl Opening {
-    /// A window of ScreenLayout's least wide size, the page's own build, and these values.
+    /// A window of ScreenLayout's least wide size on no touch device, the page's own build, and these
+    /// values.
     pub fn new(shack: Vec<ShackValue>, station: Vec<StationValue>) -> Self {
         Opening {
             width: layout::min_width_px(),
             height: layout::min_height_px(),
+            is_touch: false,
             build: PAGE_BUILD.to_owned(),
             shack,
             stations: vec![(StationLetter::A, station, Vec::new())],
@@ -302,6 +312,12 @@ impl Opening {
     pub fn sized(mut self, width: u32, height: u32) -> Self {
         self.width = width;
         self.height = height;
+        self
+    }
+
+    /// On a touch device, which it is before the page starts.
+    pub fn touch(mut self) -> Self {
+        self.is_touch = true;
         self
     }
 }
@@ -365,6 +381,9 @@ pub struct Page {
     /// out.
     pub is_restored: bool,
 }
+
+/// Whether the browser shows the page on a touch device ('CL-010-16').
+const IS_TOUCH: &str = "matchMedia('(pointer: coarse)').matches";
 
 /// The address of the server of all pages, which runs as long as the test process.
 fn address() -> String {
@@ -472,19 +491,23 @@ impl Drop for Page {
 impl Page {
     /// The BrowserPage as `load` gives it, its socket opened and given the opening.
     pub fn open(opening: Opening) -> Self {
-        Page::load(opening.width, opening.height).opened(&opening)
+        Page::load_on(opening.width, opening.height, opening.is_touch).opened(&opening)
     }
 
     /// The same in a context of the test's own, which is removed at its end: for a test about the
     /// opening, the closing or the reload of the page itself.
     pub fn open_own(opening: Opening) -> Self {
         let browser = Browser::start(&address(), opening.width, opening.height);
-        Page::started(browser).opened(&opening)
+        Page::started(browser, opening.is_touch).opened(&opening)
     }
 
     /// The BrowserPage in an idle page, else in a new one that is laid idle at the end of the test;
     /// started with the TestFakes: it has begun its first socket.
     pub fn load(width: u32, height: u32) -> Self {
+        Page::load_on(width, height, false)
+    }
+
+    fn load_on(width: u32, height: u32, is_touch: bool) -> Self {
         let browser = match Browser::idle_or_new(&address(), width, height) {
             Place::Idle(browser) => browser,
             Place::New(mut browser) => {
@@ -496,14 +519,17 @@ impl Page {
                 browser
             }
         };
-        Page::started(browser)
+        Page::started(browser, is_touch)
     }
 
-    fn started(browser: Browser) -> Self {
+    fn started(browser: Browser, is_touch: bool) -> Self {
         let mut page = Page {
             browser: ManuallyDrop::new(browser),
             is_restored: true,
         };
+        if is_touch {
+            page.take_touches();
+        }
         page.eval("__wsjtRust.start()");
         page
     }
@@ -948,19 +974,28 @@ impl Page {
         );
     }
 
-    /// The tab takes touches.
+    /// The tab is one of a touch device from now on, and the page has followed it: its parts may stand
+    /// at other places than before.
     fn take_touches(&mut self) {
         self.browser.page(
             "Emulation.setTouchEmulationEnabled",
             object(vec![("enabled", Json::Bool(true))]),
         );
+        self.wait(IS_TOUCH, "the browser shows a touch device");
+        self.settle();
     }
 
-    /// A finger comes down at a place of the window; `touch_end` completes the tap. The browser
-    /// takes a finger held for about half a second for a long press, so `touch_end` follows at once:
-    /// what shall happen while the finger is down, the page is told before.
+    /// A finger comes down at a place of the window of a touch device (`Opening::touch`); `touch_end`
+    /// completes the tap. The browser takes a finger held for about half a second for a long press, so
+    /// `touch_end` follows at once: what shall happen while the finger is down, the page is told
+    /// before.
+    #[track_caller]
     pub fn touch_start(&mut self, x: f64, y: f64) {
-        self.take_touches();
+        assert_eq!(
+            self.eval(IS_TOUCH),
+            Json::Bool(true),
+            "{HELPER} a place to touch is worked out on a touch device: open the page with touch()"
+        );
         self.touch("touchStart", x, y);
     }
 
@@ -1014,18 +1049,15 @@ impl Page {
     /// `selectstart` it gives while the finger is still down, so no time of the PC decides. It asks
     /// for the menu when the finger goes up, with a `contextmenu` of its own whose pointer is the
     /// touch and which names no button; it does so for a touch it makes of the mouse, and for none of
-    /// `Input.dispatchTouchEvent`.
+    /// `Input.dispatchTouchEvent`. The tab stays one of a touch device, and the page as it is there.
     pub fn long_press(&mut self, selector: &str) {
+        self.take_touches();
         let (x, y) = self.centre(selector);
         let number = |n: f64| Json::Number(format!("{n}"));
         let emulated = |page: &mut Page, on: bool| {
-            for method in [
-                "Emulation.setTouchEmulationEnabled",
-                "Emulation.setEmitTouchEventsForMouse",
-            ] {
-                let enabled = object(vec![("enabled", Json::Bool(on))]);
-                page.browser.page(method, enabled);
-            }
+            let enabled = object(vec![("enabled", Json::Bool(on))]);
+            page.browser
+                .page("Emulation.setEmitTouchEventsForMouse", enabled);
         };
         self.eval(
             "(() => { window.wsjtRustTestLong = false; window.wsjtRustTestHeld = null; \
