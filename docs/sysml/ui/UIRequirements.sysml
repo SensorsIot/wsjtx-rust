@@ -1338,7 +1338,8 @@ package WsjtRustUIRequirements {
              count as a typed change not given. The second is the question for new settings, which
              drops every typed change (CL-010-40). The third is a change that waits in the editor
              of CL-097-12: what becomes of it is said there. A value that this editor keeps after a
-             refusal, a failure or no answer stays through all of this in the same way.
+             refusal, a failure or no answer stays over the closing, a new socket and the new start
+             as long as CL-097-12 says.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -2142,23 +2143,30 @@ package WsjtRustUIRequirements {
              together, and a refused value holds back no change of another group.
              Another leaveMode, region or kind of workedSince chosen takes away the values of its
              group that it does not have (AutoKeys, RankingKeys::regionContinents, WorkedSince),
-             with their reasons: their fields are empty, and a request that carries the choice
-             leaves them out. A value it has is carried as it stands; one taken away before shows
-             again, and is carried, as the settings give it. A value typed afterwards that the
-             choice does not have is given and refused as any other.
-             A value refused, failed or left without an answer stays at its control with the
-             reason until it is changed or taken, or until the operator chooses another entry of
-             the list, opens another tab, closes Settings or confirms a Factory reset: then the
-             settings' value shows again. Of later requests only one that carries the value changes
-             its reason, by its own answer. A text the field itself refuses, as no number where one
-             is needed or no list in the form of the DXCC entities, gives nothing and stays in the
-             same way; a request for another change carries the settings' value of that key.
+             with every reason at their fields: these are empty, and a request that carries the
+             choice leaves them out. A value it has is carried as it stands; one taken away before
+             shows again, and is carried, as the settings give it. A value typed afterwards that
+             the choice does not have is given and refused as any other.
+             A value refused, failed or left without an answer stays at its control until it is
+             changed or taken, or until the operator chooses another entry of the list, opens
+             another tab or closes Settings, a confirmed Factory reset is given, or the question
+             for new settings shows (CL-010-40): then the settings' value shows again.
+             Its reason shows where CL-227-01 says: for region selected without a continent at the
+             continents, for leaveMode untilLogged without its number at goneMinutes, for
+             workedSince fromTo without dates at firstDate. A group shows one such reason, as long
+             as the values it is of stay and until the next request of the group has its outcome:
+             taken, it clears the reason; else its own reason shows instead.
+             A text the field itself refuses, as no number where one is needed or no list in the
+             form of the DXCC entities, gives nothing and stays as long as a refused value, its
+             reason at that field, whatever is answered for the rest of its group; a request for
+             another change carries the settings' value of that key.
              The editor gives one request at a time: a change made while the one before waits for
              its answer, or before the settings' values after that answer have come, is given after
              it, in order and with the revision they then have, also when Settings has been closed
-             meanwhile; so the editor's own change before it refuses none with revisionConflict.
-             While the socket alone is lost, it waits until the settings' values come again. What
-             still waits when shackClosing turns true is given neither then nor after the new
+             meanwhile; so a change of the editor that was answered refuses none after it with
+             revisionConflict.
+             While the socket alone is lost, a change waits until the settings' values come again.
+             What still waits when shackClosing turns true is given neither then nor after the new
              start: a change counts as one without an answer and stays at its control with that
              reason (CL-073-01); where Settings is closed, the reason shows in the result line.
              Another entry chosen in the list leaves the field, and opens once every change of the
@@ -2166,9 +2174,10 @@ package WsjtRustUIRequirements {
              field's own among them, or without an answer, the entry shown stays with the reason,
              and the next choice opens the other. The same holds for Copy. After a rename is taken
              the editor goes on with the strategy under its new name.
-             Delete, of the operator's own only, gives its request; the settings refuse to delete
-             or rename a strategy a station has selected ('CL-119-09'), and the editor shows the
-             refusal. */
+             Delete, of the operator's own only, and a confirmed Factory reset give their request
+             after the changes still waiting, whatever became of these, Delete under the name the
+             settings then have. The settings refuse to delete or rename a strategy a station has
+             selected ('CL-119-09'), and the editor shows the refusal. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -2185,10 +2194,18 @@ package WsjtRustUIRequirements {
             }
             enum typedValueEdited {
                 doc /* Of an own strategy a typed value is given by leaving its field and one by
-                       Enter, each by one UpdateEntry; there is no button Save. */
+                       Enter, each by one UpdateEntry; there is no button Save. In a field of
+                       several lines Enter begins a new line and gives nothing, and leaving it gives
+                       the text by one UpdateEntry. The name is typed and taken: the editor shows
+                       the strategy under its new name, and a value changed then gives one
+                       UpdateEntry under that name. */
             }
             enum choiceMade { doc /* A choice and a switch give one UpdateEntry each, at once. */ }
-            enum deleted; enum selectedDeleted; enum operatorAlertChosen;
+            enum deleted {
+                doc /* Also with a typed value just left and refused: it does not hold back
+                       Delete. */
+            }
+            enum selectedDeleted; enum operatorAlertChosen;
             enum builtinEdited {
                 doc /* A typed value, a choice or a switch, and a highlight are changed, and
                        Settings is closed without anything else: each was given, and the next
@@ -2202,10 +2219,13 @@ package WsjtRustUIRequirements {
                        settings' value shows. */
             }
             enum keysValidTogether {
-                doc /* Region selected is refused and stays; a continent set then gives one request
-                       with both. LeaveMode untilLogged chosen in the place of calls gives one
-                       request without the numbers of calls, whose fields are empty, and is refused;
-                       goneMinutes typed then gives one request with both. */
+                doc /* Region selected is refused and stays at its control, and the reason shows at
+                       the continents; a continent set then gives one request with both, and once it
+                       is taken the reason is gone. LeaveMode untilLogged chosen in the place of
+                       calls gives one request without the numbers of calls, whose fields are empty;
+                       it is refused and stays, and the reason shows at goneMinutes; goneMinutes
+                       typed then gives one request with both, and once it is taken the reason is
+                       gone. */
             }
             enum changedWhileAwaited {
                 doc /* A second change made while the first waits for its answer goes only after
