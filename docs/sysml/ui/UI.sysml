@@ -212,8 +212,7 @@ package WsjtRustUI {
     }
 
     attribute def ScreenLayout {
-        doc /* The window sizes of 'CL-010-16', in CSS pixels: the first three count only on a touch
-               device, the two of the full size only on every other device. */
+        doc /* The window sizes of 'CL-010-16', in CSS pixels. */
         attribute minWidthPx : Integer = 1366;
         attribute minHeightPx : Integer = 800;
         attribute phoneWidthPx : Integer = 360;

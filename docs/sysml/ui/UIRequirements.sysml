@@ -102,13 +102,14 @@ package WsjtRustUIRequirements {
              as always.
              On a touch device nothing becomes smaller. From a window of screenLayout::minWidthPx
              by screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
-             once, none covering another and without the page scrolling; only lists scroll, and
-             Band Activity shows the rows it has room for, and the others by scrolling. Only where
-             the waterfall's height leaves no room for even one row of Band Activity beside the
-             rest, the page scrolls up and down there, and still no part covers another. On a
-             window narrower than minWidthPx or lower than minHeightPx the parts stack and the page
-             scrolls up and down, never sideways, down to screenLayout::phoneWidthPx. Both sizes
-             are edges: a window of exactly minWidthPx by minHeightPx has the side-by-side layout.
+             once, none covering another and without the page scrolling; only lists and the blocks
+             of problems (CL-037-02) scroll, and Band Activity shows the rows it has room for, and
+             the others by scrolling. Only where the waterfall's height leaves no room for even one
+             row of Band Activity beside the rest, the page scrolls up and down there, and still no
+             part covers another. On a window narrower than minWidthPx or lower than minHeightPx
+             the parts stack and the page scrolls up and down, never sideways, down to
+             screenLayout::phoneWidthPx. Both sizes are edges: a window of exactly minWidthPx by
+             minHeightPx has the side-by-side layout.
              The controls hold the band selector, which offers the working frequencies the slice
              twin gives (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which
              asks the station (SetOperatingMode); the dial frequency the slice actually has; the
@@ -956,14 +957,15 @@ package WsjtRustUIRequirements {
              row grows with its text.
              On every device but a touch device in every window, in the size everything has there,
              and where the parts stack (CL-010-16), it shows at the browser's default text size at
-             least 25 whole rows of decoded messages without scrolling, and no control and no line
-             covers any of them, also while every line CL-010-16 names is shown; the drag of the
-             divider is the exception CL-010-16 states. The headers, the divider between the two
-             periods and the Tx row (CL-057-03) stand beside the 25 and are not counted: there is
-             room for these too. Where the parts stack the 25 are compact rows of two lines
-             (CL-010-09), Band Activity keeps its height, and the page scrolls; a row whose text
-             needs more lines grows, and then fewer may show. On a touch device with the parts side
-             by side no number of rows is promised; what holds there says CL-010-16.
+             least 25 whole rows without scrolling, and no control and no line covers any of them,
+             also while every line CL-010-16 names is shown; the drag of the divider is the
+             exception CL-010-16 states. The rows of decoded messages count among the 25 and, where
+             they show, those of foxVerificationResult (CL-057-03). The headers, the divider
+             between the two periods and the Tx row (CL-057-03) stand beside the 25 and are not
+             counted: there is room for these too. Where the parts stack the 25 are compact rows of
+             two lines (CL-010-09), Band Activity keeps its height, and the page scrolls; a row
+             whose text needs more lines grows, and then fewer may show. On a touch device with the
+             parts side by side no number of rows is promised; what holds there says CL-010-16.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
