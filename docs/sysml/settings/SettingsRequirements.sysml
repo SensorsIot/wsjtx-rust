@@ -32,8 +32,8 @@ package WsjtRustSettingsRequirements {
              without kept keys has the keys it ships with (contestTable).
              A change of a built-in's values or of a contest's keys, and its Factory reset, leave
              every station's selected strategy ('CL-063-03') and the selected contest
-             ('CL-063-10') selected; ranking and Auto read the new values over settingsPort at
-             once.
+             ('CL-063-10') selected; ranking, Auto and the manual selector read the new values
+             over settingsPort at once.
              A strategy the operator created has no shipped values and no Factory reset. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -414,6 +414,20 @@ package WsjtRustSettingsRequirements {
             ref :> settings.operatingStrategies; ref :> settings.stationRecords;
             ref :> settings.contestKeys; ref :> settings.contests;
             ref :> settings.unusableSaved; }
+        enum def UnnamedMembers {
+            enum noUnnamedMember;
+            enum withUnnamedMembers {
+                doc /* The file of shackSettings has the members call_first and repetition_limit,
+                       and the RankingKeys of a kept operating strategy, of a StationRecord's
+                       selectedStrategy, of kept contestKeys and of a kept ContestFile have
+                       calling_stations_first: each part is used, with every other value as it is
+                       written; and a ReplaceContestFile whose contests have it is taken alike. */
+            }
+        }
+        in unnamedMembers : UnnamedMembers default UnnamedMembers::noUnnamedMember {
+            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.contestKeys; ref :> settings.contests; ref :> settings.holdTx;
+            ref :> settings.settingsPort.replaceContestFile; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory
                 or directoryNamed == DirectoryNamed::noneNamed }

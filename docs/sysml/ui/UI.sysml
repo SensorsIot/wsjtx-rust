@@ -25,6 +25,7 @@ package WsjtRustUI {
     private import WsjtRustRadioController::RadioControllerPort;
     private import WsjtRustRadioController::HaltCause;
     private import WsjtRustRanking::RankingPort;
+    private import WsjtRustRanking::RetryPause;
     private import WsjtRustManualSelector::ManualChoicePort;
     private import WsjtRustManualSelector::ManualCQPort;
     private import WsjtRustBandPicture::RxFrequencyPort;
@@ -145,6 +146,7 @@ package WsjtRustUI {
         port logAgainPort : ~LogAgainPort;
         port settingsPort : ~SettingsPort;
         port bandChoicePort : ~BandChoicePort;
+        attribute retryPauses : RetryPause[0..*];
         attribute emergencyHaltCause : HaltCause[0..1];
         attribute sliceLive : Boolean;
         attribute activityInForce : Activity;

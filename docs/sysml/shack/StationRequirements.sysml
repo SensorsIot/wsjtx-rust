@@ -60,25 +60,29 @@ package WsjtRustStationRequirements {
              'CL-008-20'). offReason names the cause from the off until Auto is switched on again,
              and is absent before the first off.
              Nothing else switches Auto off: no operating strategy, no contest, no end of a QSO or
-             of its sending, no refused transmission, no repetition limit, no slice gone
-             ('CL-005-09'), and nobody's absence.
+             of its sending, no refused transmission, no slice gone ('CL-005-09'), and nobody's
+             absence.
              At a SetAuto with on false the station gives HaltQSO to a QSO that calls CQ and to
              one that is not started (QSO::started). A started QSO runs on by the QSO's rules
-             under the operator's hand: the repetition limit bounds it again ('CL-039-06'). At an
-             emergency halt the halt itself ends the QSO ('CL-008-20'). A HaltQSO lets a
-             transmission on the air finish its period, and nothing is sent after it
-             ('CL-011-04').
-             Auto changes no setting, so the off gives none back: Hold Tx, Call 1st and the
-             repetition limit are the shack's settings, and hold as written from the off on
-             ('CL-010-01', 'CL-010-11', 'CL-039-06'). */
-        @BuildStatus { build = BuildProgress::built; }
+             under the operator's hand, and the manual selector gives it up by its rule
+             ('CL-010-41'). At an emergency halt the halt itself ends the QSO ('CL-008-20'). A
+             HaltQSO lets a transmission on the air finish its period, and nothing is sent after
+             it ('CL-011-04').
+             Auto changes no setting, so the off gives none back: Hold Tx is the shack's setting,
+             and holds as written from the off on ('CL-010-11'). */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-033'> 'Every cause of Auto off, with what the QSO gets' {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 1; }
         enum def OffCause { enum bySetAutoOff; enum byEmergencyHalt; }
-        enum def OffHolding { enum notStartedQSO; enum noQSO; enum startedQSO; }
+        enum def OffHolding {
+            enum notStartedQSO; enum noQSO;
+            enum startedQSO {
+                doc /* At the operator's off the station gives no HaltQSO: messageToSend stays. */
+            }
+        }
         enum def AutoSwitchOn { enum fromOff; enum whileOn; }
         in offCause : OffCause default OffCause::bySetAutoOff {
             ref :> station.autoPort.setAuto; ref :> station.emergencyHaltPort.haltGiven; }
@@ -108,8 +112,9 @@ package WsjtRustStationRequirements {
              one carried out meanwhile counts from then.
              A selected strategy is neither deleted nor renamed, also while a contest is selected
              ('CL-119-09'). Every other change of the held strategies leaves it selected; a changed
-             key of it counts at once for ranking and Auto, which are bound to selectedStrategy and
-             read the keys from the settings ('CL-039-02', 'CL-039-22'). */
+             key of it counts at once for ranking, Auto and the manual selector, which are bound to
+             selectedStrategy and read the keys from the settings ('CL-039-02', 'CL-039-22',
+             'CL-010-41'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
