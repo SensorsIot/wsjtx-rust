@@ -18,7 +18,7 @@ MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
 WITH_FORM = {"sysml-documentation", "sysml-checkout-tests",
              "settings-tests", "settings-live", "bandpicture-simulator", "shacklog-simulator", "hamlib-simulator",
-             "hamlib-ic7300", "shack-simulator", "install-simulator", "source-model-traces"}
+             "hamlib-ic7300", "shack-simulator", "shack-ic7300", "install-simulator", "source-model-traces"}
 WITHOUT_FORM = {"sysml-equivalence", "product-knows-no-test", "product-ontology", "model-drawing"}
 REASON = "# No filter form:"
 

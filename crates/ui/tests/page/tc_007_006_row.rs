@@ -362,6 +362,62 @@ fn a_ranked_list_given_again_leaves_the_highlight_given_by_itself() {
     }
 }
 
+/// The RankedList of the period T0, given alone: none of its RankedMessages comes by itself.
+fn list_alone(messages: Vec<RankedMessage>) -> SourcedItem {
+    sourced(StationItem::RankedList(Box::new(ranked_list(T0, messages))))
+}
+
+// Proves: TC-007-006-P
+// Factor: message=unresolvedHash
+#[test]
+fn a_message_from_an_unresolved_hash_is_on_the_highlight_of_the_ranked_list() {
+    let list = list_alone(vec![from_unresolved_hash(1, "-10", T0)]);
+    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(vec![list]));
+    assert_eq!(page.texts(&cell("message")), ["HB9BLA <...> -10"]);
+    assert_eq!(look(&mut page, &row()), Look::on(BLACK_ON, BLACK));
+}
+
+/// The page with a CQ, given by itself too, and two messages from unresolved hashes, 2 and 3; then
+/// the RankedList again with this highlight for the first of the two. The rows keep their places, and
+/// the two others their look.
+fn list_given_again(highlight: Option<&str>) -> Page {
+    let cq = ranked(1, "CQ K1ABC FN42", T0);
+    let mut messages = vec![
+        cq.clone(),
+        from_unresolved_hash(2, "-10", T0),
+        from_unresolved_hash(3, "-12", T0),
+    ];
+    let by_itself = sourced(StationItem::RankedMessage(Box::new(cq)));
+    let items = vec![by_itself, list_alone(messages.clone())];
+    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(items));
+    let contents = ["CQ K1ABC FN42", "HB9BLA <...> -10", "HB9BLA <...> -12"];
+    assert_eq!(page.texts(&cell("message")), contents);
+    messages[1].highlight = highlight.map(Into::into);
+    page.item(A, list_alone(messages));
+    assert_eq!(page.texts(&cell("message")), contents, "each in its place");
+    for other in [1, 3] {
+        assert_eq!(look(&mut page, &row_of(other)), Look::on(BLACK_ON, BLACK));
+    }
+    page
+}
+
+// Proves: TC-007-006-P
+// Factor: rowGround=listGivenAgain, message=unresolvedHash
+#[test]
+fn a_ranked_list_given_again_gives_a_message_from_an_unresolved_hash_its_other_highlight() {
+    let mut page = list_given_again(Some(WHITE_ON));
+    assert_eq!(look(&mut page, &row_of(2)), Look::on(WHITE_ON, WHITE));
+}
+
+// Proves: TC-007-006-E
+// Factor: rowGround=listGivenAgain, message=unresolvedHash
+#[test]
+fn a_ranked_list_given_again_without_the_highlight_gives_the_row_the_theme() {
+    let mut page = list_given_again(None);
+    let theme = theme_look(&mut page, &row_of(2));
+    assert_eq!(look(&mut page, &row_of(2)), theme);
+}
+
 // Proves: TC-007-006-P
 // Factor: message=unranked
 #[test]

@@ -288,6 +288,7 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def LogUse {
             enum readByRanking; enum exported; enum recordAdded; enum logImport;
             enum selectionChanged;
@@ -416,6 +417,7 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-033'> 'A kept log file of another version read and changed' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def KeptForm {
             doc /* The form of a log file at the start. The log file these factors speak of is that
                    of the present callsign log, where a value names no other. */
@@ -525,6 +527,7 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-001'> 'A completed QSO kept once' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def QSOIdentity { enum newToLog; enum inShackLog; }
         enum def Writing {
             enum written;
@@ -721,6 +724,7 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def ImportContent {
             enum presentRecords; enum newRecords; enum presentInFile; enum severalPresent;
         }
@@ -867,6 +871,7 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def UploadEnd {
             enum taken;
             enum otherExitCode {

@@ -4,7 +4,7 @@ mod common;
 
 use std::io::{self, Cursor, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -336,6 +336,27 @@ fn the_clock_counts_the_reads_of_each_thread_at_the_time_it_shows() {
     let other = read.join().unwrap();
     assert_eq!(clock.reads_now(other), 1);
     assert_eq!(clock.readers(), [own, other].into());
+}
+
+#[test]
+fn the_clock_knows_which_of_its_readers_have_ended() {
+    let clock = TestClock::at(T0);
+    let own = thread::current().id();
+    let _ = clock.read();
+    let (go_on, goes_on) = mpsc::channel::<()>();
+    let (has_read, read) = mpsc::channel();
+    let other = clock.clone();
+    let reader = thread::spawn(move || {
+        let _ = other.read();
+        has_read.send(thread::current().id()).unwrap();
+        let _ = goes_on.recv();
+    });
+    let other = read.recv().unwrap();
+    assert!(!clock.reader_has_ended(other), "it still runs");
+    drop(go_on);
+    reader.join().unwrap();
+    assert!(clock.reader_has_ended(other));
+    assert!(!clock.reader_has_ended(own));
 }
 
 #[test]

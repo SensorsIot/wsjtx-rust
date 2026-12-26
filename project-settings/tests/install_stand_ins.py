@@ -86,6 +86,7 @@ class Behaviour:
     starts: bool = True
     answers: bool = True
     ends: bool = True
+    hears_closing: bool = True                          # a request to close reaches it
     names: str = None                                   # the commit it names, its own by default
     changes: dict = field(default_factory=dict)         # values it has other than they were written
     refuses_import: dict = None                         # (status 4xx) its answer to a log import
@@ -106,7 +107,8 @@ class Program:
         shipped = {"ranking_keys": {"order": []}, "auto_keys": {"leave_mode": "contest"}, "highlights": HIGHLIGHTS}
         self.values = {
             "shack_closing": False, "log_file_read": self.behaviour.log_read,
-            "unusable_saved": list(self.behaviour.unusable), "cat_place": None, **settings,
+            "unusable_saved": list(self.behaviour.unusable), "cat_place": None,
+            "radio_not_ready": [], **settings,
             "operating_strategies": [{"name": name, "highlights": HIGHLIGHTS} for name in ("Default", "Casual")],
             "contests": [{"id": contest, **shipped, **kept.get(contest, {})} for contest in CONTESTS]}
         for strategy in (self.file("operating_strategies.json") or {}).get("operating_strategies", []):
@@ -191,6 +193,8 @@ class Program:
     def act(self, request, body):
         if request == "shack_close_answer":
             self.pc.closings.append(self.commit)
+            if not self.behaviour.hears_closing:
+                raise Unreachable("the request does not arrive")
             if self.behaviour.ends:
                 self.pc.programs.remove(self)
             else:
@@ -359,7 +363,8 @@ class PC:
         self.clock, self.windows, self.builder = Clock(), Windows(self), Builder(self)
         self.behaviours = {commit: Behaviour() for commit in (OLD, NEW, NEXT)}
         self.stations = {"A": {"station_letter": "A", "auto_on": False, "on_air": False, "tune_on": False,
-                               "message_to_send": None, "other_callsign": None, "waiting_start": None}}
+                               "message_to_send": None, "other_callsign": None, "waiting_start": None,
+                               "receive_ready": True}}
         self.programs, self.former, self.former_ends, self.unreadable = [], None, True, set()
         self.starts, self.closings, self.forced, self.builds, self.output = [], [], [], [], []
         self.build_seconds, self.times = 60, 0

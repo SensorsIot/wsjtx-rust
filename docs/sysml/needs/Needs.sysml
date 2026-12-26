@@ -315,6 +315,7 @@ package WsjtRustNeeds {
     verification <'TC-000-001'> 'A QSO carried on and logged' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def StartedBy { enum byManualSelector; enum byAuto; }
         enum def QSOEnd { enum completed; enum halted; }
         enum def WantedEntryKind {

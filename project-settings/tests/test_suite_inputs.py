@@ -58,9 +58,14 @@ STARTED_BY = {
         ("crates/shack/src/main.rs", "crates/shack/tests/program/tc_005_008_simulator.rs", "crates/shack/tests/common/mod.rs",
          "crates/ui/page/main.mjs", "crates/hamlib/vendor/stub/pthread.h", "crates/settings/data/cty.dat",
          "docs/sysml/settings/dxcc-entity-numbers.json", "project-settings/tools/band_simulator.py", "Cargo.lock"),
-        ("crates/shack/tests/operator_link/main.rs", "crates/receive/tests/common/corpus.rs",
+        ("crates/shack/tests/operator_link/main.rs", "crates/shack/tests/ic7300.rs", "crates/receive/tests/common/corpus.rs",
          "crates/ui/tests/modules/waterfall.test.js", "docs/sysml/shack/Shack.sysml", "fixtures/transmit/ft8code-vectors.json",
          "README.md")),
+    "shack-ic7300": (
+        ("crates/shack/tests/ic7300.rs",),
+        ("crates/shack/src/main.rs", "crates/shack/tests/common/program.rs", "crates/shack/tests/program/tc_005_008_simulator.rs",
+         "crates/radiocontroller/src/windows_audio.rs", "crates/hamlib/tests/windows_input.rs",
+         "project-settings/tools/ic7300_radio.py", "Cargo.lock")),
     "install-simulator": (
         ("project-settings/tools/install.py", "project-settings/tools/installer/procedure.py",
          "project-settings/tools/installer/start.ps1", "project-settings/tests/install_simulator.py",
