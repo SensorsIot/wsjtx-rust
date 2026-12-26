@@ -8,7 +8,7 @@
 // The functions below the builder have no DOM, so that node runs them alone. A width and a height are
 // in CSS pixels, a colour is [red, green, blue], each 0 to 255.
 
-import { ask, button, make, NOT_KNOWN, setDisabled, setHelp, setMark, setText } from "./dom.mjs";
+import { ask, button, isStepOf, make, NOT_KNOWN, setDisabled, setHelp, setMark, setText } from "./dom.mjs";
 import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs";
 
 /** The end of the frequency scale ('CL-006-08'), in Hz. */
@@ -43,10 +43,12 @@ export const AUTO_HOLDS = "Auto is on: only the halts act";
 
 /** Builds the waterfall.
  * @param {HTMLElement} place
- * @param {(name: string, features: object) => Promise<object>} act
+ * @param {(key: string, isAtOnce: boolean, name: string, features: object) => void} change gives a
+ *   request that sets the value of this key: at once, or once the changes of it before are answered
+ *   ('CL-073-01')
  * @returns {{row(row: object): void, show(shown: import("./link.mjs").Shown,
  *   shack: import("./link.mjs").Shown, names: string[]): void}} */
-export function buildWaterfall(place, act) {
+export function buildWaterfall(place, change) {
   const document = place.ownerDocument;
   /** The window the waterfall stands in now: a detached StationUI takes it along. */
   const here = () => place.ownerDocument.defaultView;
@@ -69,10 +71,21 @@ export function buildWaterfall(place, act) {
   const notReady = el("div", { class: "not-ready", "data-text": "not_ready", "data-value": "receive_ready", hidden: true });
   const level = el("div", { class: "receive-level", "data-text": "receive_level" });
 
+  const saveView = (name, isAtOnce, value) => {
+    const path = `display_settings.${name}`;
+    change(path, isAtOnce, "save_shack", { changes: [{ [path]: value }] });
+  };
+  /** Sets the offset "rx" or "tx". */
+  const setOffset = (which, isAtOnce, frequency) => change(`${which}_offset`, isAtOnce, `set_${which}_offset`, { frequency });
+
   const view = (name, label, help, range, path) => {
     const input = el("input", { type: "number", "data-control": name, ...stringsOf(range) });
     input.setAttribute("aria-label", label);
     setHelp(input, help);
+    let isStep = false;
+    input.addEventListener("input", (event) => {
+      isStep = isStepOf(event);
+    });
     input.addEventListener("change", () => {
       const value = input.valueAsNumber;
       const isRight = value >= range.min && value <= range.max && value % range.step === 0;
@@ -81,7 +94,7 @@ export function buildWaterfall(place, act) {
         say(`${label} is ${range.min} to ${range.max} in steps of ${range.step}`);
         return;
       }
-      act("save_shack", { changes: [{ [`display_settings.${path}`]: value }] });
+      saveView(path, isStep, value);
     });
     return { input, path, label: el("label", { class: "view", text: `${label} ` }, input) };
   };
@@ -394,7 +407,7 @@ export function buildWaterfall(place, act) {
   };
   const clickBar = (event, at) => {
     const bar = barAt(at);
-    if (bar && !auto && isPlainPress(event)) act("set_tx_offset", { frequency: bar.wsjtRustLoHz });
+    if (bar && !auto && isPlainPress(event)) setOffset("tx", true, bar.wsjtRustLoHz);
   };
   const clickStage = (event, clientX) => {
     if (auto || event.target.closest(".corner")) return;
@@ -402,8 +415,7 @@ export function buildWaterfall(place, act) {
     const box = canvas.getBoundingClientRect();
     const hz = Math.round(xToHz(clientX - box.left, box.width));
     const frequency = Math.min(SCALE_HZ, Math.max(0, hz));
-    if (event.shiftKey) act("set_tx_offset", { frequency });
-    else act("set_rx_offset", { frequency });
+    setOffset(event.shiftKey ? "tx" : "rx", true, frequency);
   };
 
   // The browser moves the click of a tap, and the target of its press, to a near element that takes
@@ -503,7 +515,7 @@ export function buildWaterfall(place, act) {
       const px = draggedHeight;
       draggedHeight = null;
       if (ended.type === "pointerup" && px !== null && px !== fromHeight) {
-        act("save_shack", { changes: [{ "display_settings.signal_height_px": px }] });
+        saveView("signal_height_px", true, px);
       }
       redraw();
     };
@@ -520,15 +532,10 @@ export function buildWaterfall(place, act) {
       controls.push(control);
       element.append(control);
     };
-    const set = (which, frequency) => {
-      if (auto) return;
-      if (which === "rx") act("set_rx_offset", { frequency });
-      else act("set_tx_offset", { frequency });
-    };
     const fields = {};
     const step = (which, by) => {
       const offset = offsets[which];
-      if (Number.isFinite(offset)) set(which, Math.round(offset) + by);
+      if (Number.isFinite(offset) && !auto) setOffset(which, true, Math.round(offset) + by);
     };
     const stepOf = (event) => (event.shiftKey ? RX_TX_STRIP.SHIFT_STEP_HZ : RX_TX_STRIP.STEP_HZ);
     for (const [which, label] of [
@@ -553,7 +560,7 @@ export function buildWaterfall(place, act) {
           say("Frequency must be a whole number of Hz");
           return;
         }
-        set(which, Number(text));
+        if (!auto) setOffset(which, false, Number(text));
       });
       field.addEventListener("keydown", (event) => {
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -584,17 +591,17 @@ export function buildWaterfall(place, act) {
         "Free",
         "Moves the Tx offset to the quietest free slot, clear of the station in the QSO. A transmission on the air stays where it is.",
         { "data-act": "move_to_free_slot" },
-        () => act("move_to_free_slot", {}),
+        () => change("tx_offset", true, "move_to_free_slot", {}),
       ),
     );
     add(
       button(document, "Tx=Rx", "Sets the Tx offset to the Rx offset.", { "data-control": "tx_equals_rx" }, () => {
-        if (Number.isFinite(offsets.rx)) set("tx", Math.round(offsets.rx));
+        if (Number.isFinite(offsets.rx) && !auto) setOffset("tx", true, Math.round(offsets.rx));
       }),
     );
     add(
       button(document, "Rx=Tx", "Sets the Rx offset to the Tx offset.", { "data-control": "rx_equals_tx" }, () => {
-        if (Number.isFinite(offsets.tx)) set("rx", Math.round(offsets.tx));
+        if (Number.isFinite(offsets.tx) && !auto) setOffset("rx", true, Math.round(offsets.tx));
       }),
     );
     function showField(which, always) {
