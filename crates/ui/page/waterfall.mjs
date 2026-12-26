@@ -6,9 +6,9 @@
 // data-canvas="spectrum_line" stands above it while the setting spectrum_line is on.
 //
 // The functions below the builder have no DOM, so that node runs them alone. A width and a height are
-// in CSS pixels, a colour is [red, green, blue], each 0 to 255.
+// in CSS pixels at full size (sizeOf), a colour is [red, green, blue], each 0 to 255.
 
-import { ask, button, isStepOf, make, NOT_KNOWN, setDisabled, setHelp, setMark, setText } from "./dom.mjs";
+import { ask, button, isStepOf, make, NOT_KNOWN, setDisabled, setHelp, setMark, setText, sizeOf } from "./dom.mjs";
 import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs";
 
 /** The end of the frequency scale ('CL-006-08'), in Hz. */
@@ -46,12 +46,15 @@ export const AUTO_HOLDS = "Auto is on: only the halts act";
  * @param {(key: string, isAtOnce: boolean, name: string, features: object) => void} change gives a
  *   request that sets the value of this key: at once, or once the changes of it before are answered
  *   ('CL-073-01')
- * @returns {{row(row: object): void, show(shown: import("./link.mjs").Shown,
+ * @returns {{row(row: object): void, redraw(): void, show(shown: import("./link.mjs").Shown,
  *   shack: import("./link.mjs").Shown, names: string[]): void}} */
 export function buildWaterfall(place, change) {
   const document = place.ownerDocument;
   /** The window the waterfall stands in now: a detached StationUI takes it along. */
   const here = () => place.ownerDocument.defaultView;
+  const size = () => sizeOf(place.ownerDocument);
+  /** The pixels of the screen for one at full size. */
+  const pixelRatio = () => (here()?.devicePixelRatio || 1) * size();
   const say = (text) => ask(place, "say", { text });
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
 
@@ -194,7 +197,7 @@ export function buildWaterfall(place, change) {
     const width = Math.round(stage.clientWidth);
     const context = canvas.getContext?.("2d");
     if (!context || width === 0) return;
-    const ratio = here()?.devicePixelRatio || 1;
+    const ratio = pixelRatio();
     const wide = Math.round(width * ratio);
     const high = Math.round(full * ratio);
     if (canvas.width !== wide || canvas.height !== high) {
@@ -208,10 +211,14 @@ export function buildWaterfall(place, change) {
     let top = 0;
     let msDown = 0;
     let nextMark = 0;
+    let drawn = 0;
     const marks = [];
     for (const segment of isOff() ? [] : segments(full)) {
-      const from = Math.round(top * ratio);
-      const to = Math.min(high, Math.round((top + segment.px) * ratio));
+      // A row lower than a pixel may fall between two; a gap and the line of a period keep one.
+      const from = Math.max(drawn, Math.round(top * ratio));
+      const least = segment.row.gap || segment.startsPeriod ? from + 1 : from;
+      const to = Math.min(high, Math.max(least, Math.round((top + segment.px) * ratio)));
+      drawn = Math.max(drawn, to);
       // The ruler tells the age in seconds, whatever the height a band of a transmission has.
       while (nextMark <= msDown + segment.ms) {
         const share = segment.ms > 0 ? (nextMark - msDown) / segment.ms : 0;
@@ -264,7 +271,7 @@ export function buildWaterfall(place, change) {
     const width = lineCanvas.clientWidth;
     const full = lineCanvas.clientHeight;
     if (!context || width === 0) return;
-    const ratio = here()?.devicePixelRatio || 1;
+    const ratio = pixelRatio();
     lineCanvas.width = Math.round(width * ratio);
     lineCanvas.height = Math.round(full * ratio);
     const row = rows.findLast((one) => !one.gap && !one.transmit);
@@ -361,9 +368,9 @@ export function buildWaterfall(place, change) {
     slots.replaceChildren(
       ...given.map(({ lo_hz: lo, hi_hz: hi }) => {
         const bar = el("div", { class: "slot", "data-slot": `${lo}-${hi}` });
-        // Half a pixel in on each side: touching bars stay apart and each spans its range.
-        bar.style.left = `calc(${hzToX(lo, 100)}% + 0.5px)`;
-        bar.style.width = `calc(${hzToX(hi - lo, 100)}% - 1px)`;
+        // Half a line in on each side: touching bars stay apart and each spans its range.
+        bar.style.left = `calc(${hzToX(lo, 100)}% + var(--hairline, 1px) / 2)`;
+        bar.style.width = `calc(${hzToX(hi - lo, 100)}% - var(--hairline, 1px))`;
         bar.style.height = `${FREE_SLOT_MARKS.BAR_HEIGHT_PX}px`;
         bar.wsjtRustLoHz = lo;
         return bar;
@@ -391,14 +398,15 @@ export function buildWaterfall(place, change) {
   }
 
   /** The bar drawn at the pixel of a place of the window. The browser's own target is not it at an
-   * edge between two pixels: a bar is drawn from the nearest whole pixel, but hit from the
-   * fraction. */
+   * edge between two pixels: a bar is drawn from the nearest whole pixel at full size, but hit
+   * from the fraction. */
   function barAt({ clientX, clientY }) {
     const x = Math.floor(clientX) + 0.5;
     const y = Math.floor(clientY) + 0.5;
+    const drawnAt = (edge) => Math.round(edge / size()) * size();
     return [...slots.children].find((bar) => {
       const box = bar.getBoundingClientRect();
-      return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+      return x >= drawnAt(box.left) && x < drawnAt(box.right) && y >= drawnAt(box.top) && y < drawnAt(box.bottom);
     });
   }
   const isOnStage = ({ clientX, clientY }) => {
@@ -483,7 +491,7 @@ export function buildWaterfall(place, change) {
       pointer.hidden = true;
       return;
     }
-    const row = rowAt(event.clientY - box.top);
+    const row = rowAt((event.clientY - box.top) / size());
     const cells = row?.levels;
     const at = cells ? Math.min(cells.length - 1, Math.floor((hz / SCALE_HZ) * cells.length)) : 0;
     const cell = cells && !row.transmit ? cells[at] : null;
@@ -491,8 +499,8 @@ export function buildWaterfall(place, change) {
     setMark(pointer, "data-level", cell);
     setText(pointer, cell === null ? `${hz} Hz` : `${hz} Hz · level ${cell}`);
     pointer.hidden = false;
-    pointer.style.left = `${Math.min(x + 12, box.width - 130)}px`;
-    pointer.style.top = `${Math.max(0, event.clientY - box.top - 18)}px`;
+    pointer.style.left = `${Math.min(x / size() + 12, box.width / size() - 130)}px`;
+    pointer.style.top = `${Math.max(0, (event.clientY - box.top) / size() - 18)}px`;
   });
   stage.addEventListener("pointerleave", () => {
     pointer.hidden = true;
@@ -503,9 +511,10 @@ export function buildWaterfall(place, change) {
     event.preventDefault();
     const fromY = event.clientY;
     const fromHeight = height();
+    ask(place, "hold_size", { pointerId: event.pointerId });
     divider.setPointerCapture?.(event.pointerId);
     const move = (moved) => {
-      draggedHeight = Math.max(1, Math.round(fromHeight + moved.clientY - fromY));
+      draggedHeight = Math.max(1, Math.round(fromHeight + (moved.clientY - fromY) / size()));
       redraw();
     };
     const end = (ended) => {
@@ -627,6 +636,7 @@ export function buildWaterfall(place, change) {
 
   return {
     row: take,
+    redraw,
     show(shown, shack, names) {
       const values = shown.values;
       const time = shack.values.get("current_time_ms");

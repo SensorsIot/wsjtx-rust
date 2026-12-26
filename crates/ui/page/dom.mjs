@@ -17,6 +17,7 @@
 //                           front; gives whether it is open
 //   tab_chosen              another tab is shown
 //   after { call, ms }      calls call after ms on the timers of the page's window
+//   hold_size { pointerId }   keeps the size of everything until this pointer is released
 // What holds a UI tells it downwards (tell):
 //   item { name, item }     an item of its station, as it came
 //   updated { isUpdated }   the program is of another build than the page
@@ -24,6 +25,7 @@
 //   window { letter, isOpen }   whether this page has the window of a StationUI open
 //   window_back { letter }  the operator has put a StationUI back to the tabs
 //   window_moved { letter, place }   a detached window has come to rest at another place
+//   sized                   the size of everything has changed (sizeOf)
 
 const eventOf = (element, name, bubbles, detail) => {
   const Event = element.ownerDocument.defaultView?.CustomEvent ?? CustomEvent;
@@ -56,6 +58,14 @@ export function hear(place, name, take) {
   place.addEventListener(`wsjt-rust-${name}`, (event) => {
     if (event.target === place) take(event.detail);
   });
+}
+
+/** The size everything in this document has, as a fraction of its full size ('CL-010-16'). The
+ * browser tells the place of a pointer and of an element (getBoundingClientRect) in pixels of the
+ * window; a style and a clientWidth are in pixels at full size.
+ * @returns {number} above 0, at most 1 */
+export function sizeOf(document) {
+  return document.wsjtRustSize ?? 1;
 }
 
 /** Builds an element.
@@ -489,11 +499,13 @@ export function helpOnFocus(document) {
     tip.hidden = false;
     const place = control.getBoundingClientRect();
     const view = document.defaultView;
-    const left = Math.min(place.left, view.innerWidth - tip.offsetWidth - 4);
+    const size = sizeOf(document);
+    const own = tip.getBoundingClientRect();
+    const left = Math.min(place.left, view.innerWidth - own.width - 4);
     const below = place.bottom + 4;
-    const isRoom = below + tip.offsetHeight < view.innerHeight;
-    tip.style.left = `${Math.max(4, left)}px`;
-    tip.style.top = `${isRoom ? below : Math.max(4, place.top - tip.offsetHeight - 4)}px`;
+    const isRoom = below + own.height < view.innerHeight;
+    tip.style.left = `${Math.max(4, left) / size}px`;
+    tip.style.top = `${(isRoom ? below : Math.max(4, place.top - own.height - 4)) / size}px`;
   };
   const hide = () => {
     tip.hidden = true;

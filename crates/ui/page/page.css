@@ -1,5 +1,8 @@
 /* The look of the UIs. A size of WsjtRustUI::ScreenLayout stands in words.mjs: page.mjs sets
-   data-layout of the body from it, so that no size stands here a second time. */
+   data-layout of the body from it, so that no size stands here a second time. It also sets, on
+   every device but a touch device, data-fitted of the root with --size, the size of everything as a
+   fraction of its full size, --view-width and --view-height, the window's at full size, --spare,
+   the height left over, and --hairline, the thinnest line that shows. */
 
 :root {
   --mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
@@ -147,16 +150,40 @@ textarea:disabled {
   margin: 2px 0 6px;
 }
 
+/* --- Every device but a touch device: the body at full size, made smaller as a whole ---------- */
+
+:root[data-fitted] {
+  /* The window's, not that of the body at full size. */
+  height: 100%;
+  overflow: hidden;
+}
+
+:root[data-fitted] body {
+  display: flex;
+  flex-direction: column;
+  width: var(--view-width);
+  height: var(--view-height);
+  min-height: 0;
+  overflow: clip;
+  transform: scale(var(--size));
+  transform-origin: 0 0;
+}
+
+/* Each takes the height it needs, by which page.mjs finds the size. */
+:root[data-fitted] :is(.shack-place, .panels, .panel, .station-place, .window-place, .station, .lists) {
+  flex: none;
+}
+
+:root[data-fitted] .shack {
+  min-height: 0;
+}
+
 /* --- The ShackUI ---------------------------------------------------------------------------- */
 
 .shack {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-}
-
-body[data-layout="wide"] .shack {
-  height: 100vh;
 }
 
 .bar {
@@ -205,8 +232,19 @@ body[data-layout="wide"] .shack {
 .problems {
   flex: 1;
   max-height: 4.6em;
+  overflow-x: hidden;
   overflow-y: auto;
   font-size: 13px;
+}
+
+/* The room of the block and of the result line beside it is kept. */
+:root[data-fitted] .below-bar > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+:root[data-fitted] .below-bar .problems {
+  height: 4.6em;
 }
 
 .problems[data-none] {
@@ -215,7 +253,9 @@ body[data-layout="wide"] .shack {
 
 .problems .entry {
   display: block;
+  box-sizing: border-box;
   width: 100%;
+  overflow-wrap: anywhere;
   text-align: left;
   border: 0;
   border-left: 4px solid var(--warn);
@@ -262,15 +302,13 @@ button.entry:hover {
 }
 
 .panels {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
 
 .panel {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
@@ -288,8 +326,7 @@ button.entry:hover {
 
 .station-place,
 .window-place {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
 }
@@ -298,10 +335,6 @@ body.detached {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-}
-
-body.detached[data-layout="wide"] {
-  height: 100vh;
 }
 
 .window-head {
@@ -314,8 +347,7 @@ body.detached[data-layout="wide"] {
 
 .station {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -336,18 +368,20 @@ body.detached[data-layout="wide"] {
 }
 
 .lists {
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 3fr) 10px minmax(0, 2fr);
   gap: 6px;
+}
+
+:root[data-fitted] .lists {
+  grid-template-columns: minmax(auto, 3fr) 10px minmax(auto, 2fr);
 }
 
 .band-activity,
 .rx-frequency {
   display: flex;
   flex-direction: column;
-  min-height: 0;
 }
 
 .strategy-line,
@@ -374,10 +408,24 @@ body.detached[data-layout="wide"] {
   color: var(--warn);
 }
 
+/* The header of Band Activity, and those of Rx Frequency, which take two lines. */
+:root[data-fitted] .band-activity .list-title {
+  min-height: 1.35em;
+}
+
+:root[data-fitted] .rx-frequency .list-title {
+  min-height: calc(2 * 1.35em);
+}
+
+:root[data-fitted] .heard {
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+
 .list {
-  flex: 1;
-  /* The head and 25 rows of one line (CL-113-01), with the head's border. */
-  min-height: calc(26 * 1.35em + 2px);
+  /* It takes the height the rest leaves, at the least that of the head and one row. */
+  flex: 1 1 0px;
+  min-height: calc(4 * 1.35em + 2px);
   overflow-y: auto;
   overflow-x: hidden;
   font-size: 13px;
@@ -394,6 +442,31 @@ body.detached[data-layout="wide"] {
 
 .rx-frequency .list .row {
   grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr);
+}
+
+/* 25 rows of one line, the head and the Tx row, and the divider in its smaller text
+   ('CL-113-01'). */
+:root[data-fitted] .band-activity .list {
+  flex: none;
+  height: calc(28 * 1.35em + 3px + var(--spare));
+  /* The columns, their gaps, the row's padding and a scroll bar. */
+  min-width: calc(118ch + 6 * 6px + 8px + 17px);
+}
+
+:root[data-fitted] .rx-frequency .list {
+  min-height: calc(10 * 1.35em);
+  min-width: calc(48ch + 4 * 6px + 8px + 17px);
+}
+
+/* Each column as wide as its longest text: a message of 37 characters with ' a7 ?', a shown name of
+   40, and a distance of 5 digits with its azimuth. */
+:root[data-fitted] .band-activity .list .row {
+  grid-template-columns: 10ch 3ch 5ch 4ch minmax(43ch, 1fr) 40ch 13ch;
+  white-space: nowrap;
+}
+
+:root[data-fitted] .rx-frequency .list .row {
+  grid-template-columns: 10ch 3ch 5ch 4ch minmax(26ch, 1fr);
 }
 
 .list .row.head {
@@ -497,6 +570,25 @@ body.detached[data-layout="wide"] {
   gap: 4px;
 }
 
+/* Side by side the lines stand beside the block of problems, below the rest. */
+body[data-layout="wide"] .controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+body[data-layout="wide"] .controls > :not(.lines, .problems) {
+  grid-column: 1 / -1;
+}
+
+/* The room of the lines that come and go: two for Auto's, and one for each of the five below. */
+:root[data-fitted] .auto-line {
+  min-height: calc(2 * 1.35em);
+}
+
+:root[data-fitted] .lines {
+  min-height: calc(5 * 1.35em);
+}
+
 .controls .buttons button[aria-pressed="true"] {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
@@ -530,6 +622,12 @@ body.detached[data-layout="wide"] {
   flex: none;
   height: 4.2em;
   max-height: 4.2em;
+}
+
+/* As high as the room of the lines beside it. */
+:root[data-fitted] .controls .problems {
+  height: calc(5 * 1.35 * 14px);
+  max-height: none;
 }
 
 /* --- The waterfall --------------------------------------------------------------------------- */
@@ -623,7 +721,7 @@ canvas.rows {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px solid;
+  border-left: var(--hairline, 1px) solid;
   pointer-events: none;
 }
 
@@ -631,7 +729,7 @@ canvas.rows {
 .offset-line::before {
   content: "";
   position: absolute;
-  left: -1px;
+  left: calc(-1 * var(--hairline, 1px));
   right: 0;
   top: 0;
   height: 4px;
@@ -709,6 +807,10 @@ canvas.rows {
   gap: 4px;
   align-items: center;
   overflow-x: auto;
+}
+
+:root[data-fitted] .strip {
+  overflow-x: visible;
 }
 
 .strip-label.rx {
@@ -864,7 +966,7 @@ canvas.rows {
 .import-faults {
   padding: 4px 6px;
   margin: 6px 0;
-  max-height: 40vh;
+  max-height: calc(0.4 * var(--view-height, 100vh));
   overflow-y: auto;
   border: 1px solid var(--line);
 }
@@ -912,7 +1014,7 @@ canvas.rows {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  max-width: min(640px, 92vw);
+  max-width: min(640px, 0.92 * var(--view-width, 100vw));
   box-shadow: 0 6px 24px #000a;
 }
 
@@ -987,7 +1089,7 @@ canvas.rows {
 .licence {
   white-space: pre-wrap;
   font-size: 12px;
-  max-height: 40vh;
+  max-height: calc(0.4 * var(--view-height, 100vh));
   overflow-y: auto;
 }
 
@@ -1003,7 +1105,7 @@ canvas.rows {
   pointer-events: none;
 }
 
-/* --- A narrow window: the parts stack and the screen scrolls up and down, never sideways. --- */
+/* --- A small window of a touch device: the parts stack and the page scrolls up and down. ------ */
 
 body[data-layout="stacked"] {
   overflow-x: hidden;
@@ -1067,16 +1169,17 @@ body[data-layout="stacked"] .period-bar {
 }
 
 body[data-layout="stacked"] .list {
+  flex: 1 1 auto;
   max-height: 60vh;
   min-height: 8em;
 }
 
-/* Band Activity keeps 25 rows here too (CL-113-01): room for 25 rows of two lines, as where the
-   message has a line of its own, and the page scrolls instead of the list. */
+/* Band Activity keeps 25 rows here too (CL-113-01): room for 25 rows of two lines, each high enough
+   to tap, with the Tx row and the divider, and the page scrolls instead of the list. */
 body[data-layout="stacked"] .band-activity .list {
   flex: none;
   max-height: none;
-  min-height: calc(25 * 2 * 1.35em + 2px);
+  min-height: calc(25 * max(40px, 2 * 1.35em) + 2 * 1.35em + 2px);
 }
 
 body[data-layout="stacked"] .list .row.head {
