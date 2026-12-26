@@ -260,9 +260,9 @@ package WsjtRustSettingsRequirements {
              The part shackSettings cannot be used when it cannot be read, is not of its form, or
              holds a value outside the rule of its definition or of 'CL-005-02', but for the two
              rules that hold for a change only: sliceCount at most slicesOffered and a radio of
-             radioList. The StationRecords, the kept levels and output powers and the kept contest
-             keys are values of shackSettings. A shackSettings that cannot be used gives every
-             setting of it its value at the first start, and shackId is drawn anew.
+             radioList. The StationRecords, the kept audio drives, Tune levels and output powers and
+             the kept contest keys are values of shackSettings. A shackSettings that cannot be used
+             gives every setting of it its value at the first start, and shackId is drawn anew.
              The saved operating strategies are read so: one with exactly a built-in's name is
              that built-in changed ('CL-216-01'); one whose name is a built-in's in another
              letter case is read under that name, a blank and "copy", else "copy 2", "copy 3" and

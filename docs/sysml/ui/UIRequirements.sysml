@@ -1323,10 +1323,10 @@ package WsjtRustUIRequirements {
              neither the closing nor a loss of the focus or another tab opened meanwhile nor the
              new start gives it. After the new start the operator finishes the change, also without
              typing anything more, and only then is it given. There are two exceptions. One is a
-             typed level of the audio drive when levelMode comes as automatic after the new start:
-             the field is disabled and shows the level in use, and the typed text goes and does not
-             count as a typed change not given. The other is the question for new settings, which
-             drops every typed change (CL-010-40).
+             typed audio drive when levelMode comes as automatic after the new start: the field is
+             disabled and shows the one in use, and the typed text goes and does not count as a
+             typed change not given. The other is the question for new settings, which drops every
+             typed change (CL-010-40).
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1337,12 +1337,12 @@ package WsjtRustUIRequirements {
              neither gives anything, and the field keeps its text. Another tab asked for, by a click
              or by the ShackUI itself (CL-010-31, CL-010-40), leaves the field too; the last one
              asked for opens once every change of a value or a member still waiting for its answer
-             has been answered without a refusal or a failure, a level or a power also where the
-             transmitter twin did not take it ('CL-044-12'); an Update, the Reset of the working
-             frequencies, a Refresh and a file chosen hold back no tab. After a refusal, the field's
-             own among them, or a failure, or without an answer (CL-073-01), the tab shown stays; a
-             setting's field left, not one of that editor, shows its owner's value again, so the
-             next click opens the other tab.
+             has been answered without a refusal or a failure, an audio drive or an output power
+             also where the transmitter twin did not take it ('CL-044-12'); an Update, the Reset of
+             the working frequencies, a Refresh and a file chosen hold back no tab. After a refusal,
+             the field's own among them, or a failure, or without an answer (CL-073-01), the tab
+             shown stays; a setting's field left, not one of that editor, shows its owner's value
+             again, so the next click opens the other tab.
              A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
              or one the tab does not show (revisionConflict, storageUnavailable), at the field or
              the list its change was made in; a change refused while something that uses its value
@@ -1357,19 +1357,19 @@ package WsjtRustUIRequirements {
              no number, or empty, says 'Frequency must be a number in MHz'.
              While a typed change has not been given, a close or a reload of the window brings
              the browser's own question whether to leave the page; none comes otherwise.
-             The levels, the Tune levels, the output powers and the LevelMode show as the
-             transmitter twin gives them; a level or a power changed gives it SetAudioDrive or
-             SetTxPower. The field of a band's output power offers 1 to 100. While levelMode is
-             automatic the field of each band's audio drive is disabled and shows the level in
-             use, and its help says that the shack sets the drive itself. Either field emptied, or
-             without a whole number, gives no request, and its refusal says '<label> must be a
-             whole number'. A value out of range is given as typed; the twin does not take it
-             ('CL-044-12'), nor a level once levelMode has become automatic. After Enter or on
-             leaving, whether a request is given or the field itself refuses, both fields show at
-             once the value the transmitter twin gives, never the typed one. A refusal of the
+             The audio drives, the Tune levels, the output powers and the LevelMode show as the
+             transmitter twin gives them; an audio drive or an output power changed gives it
+             SetAudioDrive or SetTxPower. The field of a band's output power offers 1 to 100. While
+             levelMode is automatic the field of each band's audio drive is disabled and shows the
+             one in use, and its help says that the shack sets the drive itself. Either field
+             emptied, or without a whole number, gives no request, and its refusal says '<label>
+             must be a whole number'. A value out of range is given as typed; the twin does not take
+             it ('CL-044-12'), nor an audio drive once levelMode has become automatic. After Enter
+             or on leaving, whether a request is given or the field itself refuses, both fields show
+             at once the value the transmitter twin gives, never the typed one. A refusal of the
              request itself shows at the field.
-             The display settings count for every StationUI; the operating
-             strategies and the contests' keys are edited in the editor of CL-097-12. */
+             The display settings count for every StationUI; the operating strategies and the
+             contests' keys are edited in the editor of CL-097-12. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Frequencies tab of Configuration "
@@ -1609,6 +1609,11 @@ package WsjtRustUIRequirements {
                        */
             }
             enum importRefused { doc /* Refused as qsoUnreadable; its run: section files. */ }
+            enum importAnswerLost {
+                doc /* The answer to a part of the upload is lost once: the upload is reserved again
+                       with the same id and size and goes on at the bytes taken, and its result
+                       shows as at importTaken, with no refusal; its run: section files. */
+            }
             enum adifExported { doc /* its run: section files */ }
             enum cabrilloExported { doc /* its run: section files */ }
         }
@@ -1636,7 +1641,7 @@ package WsjtRustUIRequirements {
         in notSigned : NotSignedShown default NotSignedShown::'none' {
             ref :> shackUI.logFilePort.lotwNotSigned;
             ref :> shackUI.logFilePort.lotwNotSignedQSOs; }
-        objective { verify 'CL-227-01'; }
+        objective { verify 'CL-227-01'; verify 'CL-073-01'; }
     }
 
     requirement <'CL-227-02'> 'The station\'s settings' {
@@ -2048,11 +2053,21 @@ package WsjtRustUIRequirements {
     requirement <'CL-073-01'> 'A request given once' {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST give each request of the operator once, take its owner's answer as its
-             outcome, and never give a request again by itself.
+             outcome, and never give a request again by itself, but for the upload of a log file.
              A value the request changes shows as changed only once its owner gives it; a refusal
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
              answer from the server' where a refusal in its answer would show; whether it was taken
-             shows in the values its owner gives. */
+             shows in the values its owner gives.
+             When the answer to a reservation or a part of an upload ('CL-003-13') is lost, the
+             BrowserPage reserves the upload again by itself, with the same id and size, and goes
+             on at the bytes taken, so that a single lost answer shows nothing and the import has
+             its result as if none had been lost. When answers stay lost in a row it gives up, and
+             the upload shows 'No answer from the server'. */
+        @LeftOpen {
+            what = "how many answers lost in a row end an upload; the limits: one lost answer does "
+                + "not end it, and it ends while the link stays down, so that the operator sees "
+                + "'No answer from the server'";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -2312,8 +2327,8 @@ package WsjtRustUIRequirements {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset,
              from the waterfall and from the strip, transmit also for the low end of a free slot,
-             from the slot's bar, and the QSO for a Tx offset in the quietest free slot, from the
-             strip alone, by one request each, on one frequency scale.
+             from the slot's bar, and give the QSO Free, from the strip alone, by one request each,
+             on one frequency scale.
              In the waterfall a click gives receive a SetRxOffset of the frequency under the
              pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
              click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
@@ -2334,10 +2349,10 @@ package WsjtRustUIRequirements {
              The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
              +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
              Tx offset).
-             A press of Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and
-             transmit nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx
-             stays. Press Free again later or set Tx by hand.'; a move taken shows only in the Tx
-             offset as transmit gives it ('CL-073-01').
+             Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and transmit
+             nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx stays. Press
+             Free again later or set Tx by hand.'; a move taken shows only in the Tx offset as
+             transmit gives it ('CL-073-01').
              An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
              wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each change gives one
              request; the fields show the offsets only as their owners give them. A typed offset
@@ -2377,7 +2392,7 @@ package WsjtRustUIRequirements {
             enum click; enum shiftClick; enum otherButtonOrKey; enum typed; enum stepped;
             enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
             enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
-            enum freeWithNoneFree { doc /* A press of Free that the QSO answers by NoFreeSlot. */ }
+            enum freeWithNoneFree { doc /* Free, which the QSO answers by NoFreeSlot. */ }
             enum slotClicked {
                 doc /* A click on a bar at its left end, and one at its right end; its runs: autoOn
                        false, and autoOn true. */
