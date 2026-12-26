@@ -81,6 +81,7 @@ package WsjtRustRankingRequirements {
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
         subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def EvaluationTrigger { enum periodDecodedGiven; enum setsChanged; }
         enum def SelectionKind { enum strategySelected; enum contestSelected; }
         enum def SpanKept {
@@ -464,6 +465,7 @@ package WsjtRustRankingRequirements {
     verification <'TC-042-001'> 'Each key WorkedBefore or not, by scope and basis' {
         subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def WorkedBeforeThingChecked {
             enum dxccChecked; enum callsignChecked; enum gridChecked; enum prefixChecked;
         }
