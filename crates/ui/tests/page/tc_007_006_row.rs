@@ -1,6 +1,6 @@
 //! TC-007-006 'A decoded message's row' (CL-010-09), in Band Activity on the page.
 
-use crate::fit::Window;
+use crate::prelude::fit::Window;
 use crate::prelude::*;
 use wsjt_rust_ranking::{DXpeditionAddressee, RankedMessage, WhyText};
 use wsjt_rust_settings::{Activity, OperatingMode, Theme};

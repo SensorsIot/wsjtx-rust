@@ -1,6 +1,6 @@
 //! TC-037-004 'A row's actions' (CL-037-05), in Band Activity.
 
-use crate::fit::*;
+use crate::prelude::fit::*;
 use crate::prelude::*;
 use wsjt_rust_manualselector::{NotForStation, StationChosen};
 use wsjt_rust_ranking::band_picture::PayloadFields;

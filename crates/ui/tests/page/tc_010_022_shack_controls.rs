@@ -3,7 +3,7 @@
 //! in words the page's `words`; the texts of the entries of the callsign logs and the order of all
 //! entries are read from the SysmlModel.
 
-use crate::fit::{scroll_bars, texts_of, NO_BARS};
+use crate::prelude::fit::{scroll_bars, texts_of, NO_BARS};
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
 use wsjt_rust_settings::{

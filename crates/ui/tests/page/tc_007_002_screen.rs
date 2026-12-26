@@ -1,6 +1,6 @@
 //! TC-007-002 'The operating screen and its readinesses' (CL-010-16, CL-010-07), on the page.
 
-use crate::fit::*;
+use crate::prelude::fit::*;
 use crate::prelude::*;
 use wsjt_rust_qso::{StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};

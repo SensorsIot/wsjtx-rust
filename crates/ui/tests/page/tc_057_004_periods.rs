@@ -1,6 +1,6 @@
 //! TC-057-004 'The latest even and odd periods' (CL-057-03, CL-113-01), in Band Activity.
 
-use crate::fit::*;
+use crate::prelude::fit::*;
 use crate::prelude::*;
 use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult};
 use wsjt_rust_radiocontroller::AudioCondition;

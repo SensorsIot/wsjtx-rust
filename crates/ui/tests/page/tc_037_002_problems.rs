@@ -2,7 +2,7 @@
 //! the page's own ERROR_ENTRIES, and a value in words is the page's `words`: the test fills the
 //! templates in as the requirement says and compares.
 
-use crate::fit::{scroll_bars, Bars, NO_BARS};
+use crate::prelude::fit::{scroll_bars, Bars, NO_BARS};
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::{AudioCondition, HaltCause};
 use wsjt_rust_shacklog::{UDPCondition, UDPTargetCondition};

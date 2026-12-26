@@ -2,7 +2,7 @@
 //! after flatten is switched off, and the waterfall's own Zero, Gain and Speed. The mapping itself
 //! is run by node on waterfall.mjs (crates/ui/tests/modules/waterfall.test.js).
 
-use crate::fit::fraction;
+use crate::prelude::fit::fraction;
 use crate::prelude::*;
 use crate::spectrum::*;
 use wsjt_rust_settings::{DisplaySettingChange, DisplaySettings};

@@ -2,7 +2,7 @@
 //! level come over the socket as the shack gives them; what the waterfall draws is read from its
 //! canvas, its marks by the names page.mjs gives them.
 
-use crate::fit::*;
+use crate::prelude::fit::*;
 use crate::prelude::*;
 use crate::spectrum::*;
 use wsjt_rust_receive::{LevelMark, ReceiveNotReady};

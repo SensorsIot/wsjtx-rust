@@ -1,7 +1,7 @@
 //! TC-010-008: the offsets from the pointer and the strip ('CL-050-01'). Each act is read back as
 //! the operator link reads it; the offsets the owners give come over the socket.
 
-use crate::fit::{fraction, Window};
+use crate::prelude::fit::{fraction, Window};
 use crate::prelude::*;
 use crate::spectrum::*;
 use crate::tc_073_001_request::hold;

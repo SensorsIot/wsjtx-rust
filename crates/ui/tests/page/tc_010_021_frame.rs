@@ -2,7 +2,7 @@
 //! StationUI's window is the browser TestFake's: a frame of this origin, `[data-test-window]`,
 //! whose size stands for the window's; an act in it is a press of its element.
 
-use crate::fit::{assert_no_part_covers_another, give_many_rows, Window};
+use crate::prelude::fit::{assert_no_part_covers_another, give_many_rows, Window};
 use crate::prelude::*;
 use crate::server::PAGE_BUILD;
 use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
