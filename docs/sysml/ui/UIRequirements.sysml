@@ -17,16 +17,51 @@ package WsjtRustUIRequirements {
              not known, never as a default or a guess. A UI keeps no value of its own and judges
              nothing: an order, a colour, a mark, a free slot, a warning and a refusal show as
              their owner gives them; an order is shown as given or, where a rule names it, read
-             from its last entry to its first (CL-042-07). The one exception is this fixed
-             mapping of an owner's state to a colour or a severity, the same in every UI: the
+             from its last entry to its first (CL-042-07). There are three exceptions, the same in
+             every UI. One is this fixed mapping of an owner's state to a colour or a severity: the
              period bar red while onAir, else green (CL-010-14); Tune red while the station's
              emergencyHaltCause is swrFault or tunePort::transmitterRefusal is swrFaultLasts
              (CL-037-04); the SWR in the error colour while the transmitter twin gives swrHigh or
              swrFault (CL-010-31); the Hound mark green while houndVerified, else red
-             (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
-             A refusal of a request shows in words in the result line until the next request; a
-             request taken shows nothing more there. A text of the station, a callsign or a
-             message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
+             (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02); and every
+             text that stands on a highlight, of a row or of a HighlightClass in the editor
+             (CL-097-12), black (0, 0, 0 in sRGB) or white (255, 255, 255) in every theme,
+             whichever has the higher contrast ratio of WCAG 2 to that highlight, black where both
+             are equal.
+             The second is the seconds a UI counts by itself between two values of their owner, by
+             the time passed since the last one came, in two places: the shack time, which runs on
+             (CL-010-31), and the rest of the Tune (CL-037-04). The next value stands in its place
+             at once. A value that is stale ('CL-003-04') or not given does not run, and the
+             period bar stays as given (CL-010-14).
+             The third is the UI's own check whether a typed text or a chosen file has the form its
+             request needs, such as a number (CL-227-01, CL-050-01); where it has not, the UI gives
+             nothing.
+             A refusal, by the owner or by the UI's own check, or a failure shows in words at the
+             field or in the list it came from, in a tab of Settings (CL-227-01), the station's
+             Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
+             (CL-039-04), or in the question for new settings (CL-010-40), while that is open and
+             until the next request given in it; one its owner gives as a value shows only where
+             the rule on that value says (CL-050-05, CL-111-04, CL-037-02, CL-227-02), the band's
+             as said below; every other, and one that comes with the act that closes its place,
+             after that or while another tab is open, shows in the result line until the next
+             request. A request taken shows nothing more there. Each UI on a page has its own
+             result line, and only a request given in that UI counts for it.
+             From the answer to a ChooseBand that the operator link takes until the next request of
+             the same StationUI, or until the BrowserPage is connected again ('CL-003-04'), that
+             StationUI's result line shows bandRefusal (bandChoicePort) in words as the slice twin
+             gives it, also when it is the same as before, following its changes, and is empty
+             while it is absent. bandRefusal comes on the socket: until the new value is there the
+             line can still show the one before. Once the BrowserPage is connected again, the line
+             is empty of bandRefusal until the next such answer to a ChooseBand given there, also
+             while bandRefusal still stands.
+             Every text a UI shows, the messages of the operator link's refusals ('CL-003-12')
+             among them, that speaks of the program as what the page is linked to, what answers
+             it, its build or its start calls it the server, as does the text that asks the
+             operator to allow its pop-ups. The shack stays the name of the operator's station,
+             with its log, settings, time and radio, and the software keeps its name in Help and
+             in its licence.
+             A text of the station, a callsign or a message, shows as text. Lists, frequencies and
+             messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
              is on: only the halts act', and a row, the waterfall and the strip give nothing;
@@ -54,10 +89,9 @@ package WsjtRustUIRequirements {
              entry can be chosen. Until the slice twin gives the new choice, and after a refusal,
              it shows the one before.
              A band or OperatingMode chosen gives its request at once and asks nothing; a refusal
-             ('CL-119-09') shows in words in the result line, as its owner gives it
-             (bandChoicePort::bandRefusal for the band).
+             ('CL-119-09') shows in the result line.
              Erase among the buttons empties Rx Frequency; a double-click on it empties Band
-             Activity too; each in its own BrowserPage alone and until that opens a new socket
+             Activity too; each in its own BrowserPage alone and until that is connected again
              ('CL-003-04'). Each list then shows what comes after: Rx Frequency its next rows,
              Band Activity the next period (CL-057-03).
              A StationUI's tab label, and the title of its window when it is detached, show the
@@ -73,6 +107,22 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: on_EraseButton_clicked "
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
+        }
+        @FollowsSource {
+            reference = "W3C Web Content Accessibility Guidelines (WCAG) 2.2: contrast ratio and "
+                + "relative luminance";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X takes the background and the text colour of a row each from the first "
+                + "entry that is on, applies and has one (DecodeHighlightingModel.cpp, "
+                + "displaytext.cpp), so that a row can show two of them; here the text follows "
+                + "from the highlight, and a row shows one HighlightClass only ('CL-010-16').";
+        }
+        @CoderChoice {
+            what = "when the browser refuses the window of a detached StationUI ('CL-010-30'), "
+                + "the text that asks the operator to allow the pop-ups shows in the result line "
+                + "of that StationUI, in place of what stood there, until its next request or "
+                + "until its window opens";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -106,6 +156,19 @@ package WsjtRustUIRequirements {
                        and the frequency, and the entry shows as selected once the slice twin gives
                        it. */
             }
+            enum bandRefusedAgain {
+                doc /* The band is refused twice for the same reason: the result line shows it both
+                       times. */
+            }
+            enum bandTakenAfterRefusal {
+                doc /* The band is refused and then taken: the result line is empty. */
+            }
+        }
+        enum def StartShown {
+            doc /* The start asked for, and the result line after its answer. */
+            enum 'none';
+            enum refused { doc /* A StartRefused answers it: its reason shows in words. */ }
+            enum refusedAgain { doc /* Refused twice for the same reason, shown both times. */ }
         }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
         in window : WindowSize default WindowSize::wide { ref :> ui.controls; }
@@ -116,6 +179,10 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.bandChoicePort.bandRefusal;
             ref :> ui.controls.bandChoicePort.bandOffers;
             ref :> ui.controls.operatingModePort.setOperatingMode; }
+        in startAsked : StartShown default StartShown::'none' {
+            ref :> ui.controls.manualCQPort.startCQ; ref :> ui.controls.manualCQPort.startRefused;
+            ref :> ui.bandActivity.manualChoicePort.stationChosen;
+            ref :> ui.bandActivity.manualChoicePort.startRefused; }
         in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
         in erase : EraseUsed default EraseUsed::'none' {
             ref :> ui.bandActivity; ref :> ui.rxFrequency; }
@@ -158,18 +225,22 @@ package WsjtRustUIRequirements {
         doc /* Each UI MUST let the operator press each of its controls by keyboard with the keys of
              a browser page alone, and offer no shortcut key.
              Calling a station from a row and ignoring one by the other button are acts of the
-             pointer only, as in WSJT-X, and so are 'Wanted' and 'Not wanted' by the other button;
+             pointer and of no key, as in WSJT-X; so are 'Wanted' and 'Not wanted' by the other
+             button and, a touch being the pointer here, each of these choices by a long press
+             (CL-037-05);
              by keyboard Enter on a row of Band Activity gives the DX call (CL-037-05), an entry is
              put on the ignore list in the opened list (CL-039-04), and the wanted list is changed
              in the ShackUI's Settings (CL-227-01).
              Tab moves the focus from control to control, with the focus visible; Enter and Space
-             press the control that has the focus; the arrow keys step an offset field that has
-             the focus (CL-050-01); Esc closes the open question, else the open overlay, and does
-             nothing else. Every other key does what the browser does with it; no key gives a
-             request of its own.
+             press the control that has the focus; Enter in the field of a setting gives its text
+             (CL-227-01); the arrow keys step an offset field that has the focus (CL-050-01); Esc
+             closes the open question, else the open overlay, and does nothing else; it closes
+             neither the question for new settings nor anything behind it (CL-010-40). Every other
+             key does what the browser does with it; no key gives a request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
-             Shift-click, a drag of the divider, the wheel) stand with the part that takes them;
+             long press, a Shift-click, a drag of the divider, the wheel) stand with the part
+             that takes them;
              every other act on a part does nothing. */
         @DiffersFromSource {
             what = "WSJT-X's main window gives keyboard shortcuts (F1 to F5, Alt+1 to Alt+6, "
@@ -244,11 +315,13 @@ package WsjtRustUIRequirements {
         doc /* The StationUI MUST offer the help: the pointer's acts, the keys, the program's
              version, the notice, the licence and the sources.
              Help in the controls opens it over the screen. It shows the keys of CL-010-08 and
-             what the pointer does in the waterfall, in Band Activity and in Rx Frequency; the
-             program's version and build; the notice that this program is an independent port of
-             WSJT-X, not made or endorsed by its authors; its licence, GPL-3.0-only, with its
-             text; the sources it uses: WSJT-X, AD1C's country file, Club Log's most-wanted list
-             and PSK Reporter; links to WSJT-X's online User Guide.
+             what the pointer, a touch included, does in the waterfall, in Band Activity and in Rx
+             Frequency; the program's version and build; the notice that this program is an
+             independent port of WSJT-X, not made or endorsed by its authors; its licence,
+             GPL-3.0-only, with its text; the sources it uses: WSJT-X, AD1C's country file, Club
+             Log's most-wanted list and PSK Reporter; links to WSJT-X's online User Guide.
+             For the two choices on a row of Band Activity (CL-037-05) it names both ways, the
+             other button and the long press, the long press as one that only some browsers give.
              A control of a function the radio cannot do over its link (missing from
              bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
              each offer is disabled by its own outsideRadio alone, its help 'The radio cannot
@@ -270,17 +343,25 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show every decoded message of the periods it shows, from each
-             period's RankedList on (CL-055-04), unranked ones too, each as the RankedMessage
-             ranking gives it, as one row of the columns of RowColumn, in the colour (highlight),
-             with the facts and the tip (why) ranking gives it; a message ranking does not rank
-             (rank absent) shows without a rank.
+             period's RankedList on (CL-055-04), unranked ones too, each as one row of the columns
+             of RowColumn, on its highlight as the row's ground, with the facts and the tip (why)
+             ranking gives it; a message ranking does not rank (rank absent) shows without a rank.
+             A row has its place, its rank, its tip and its grey from the latest RankedList of its
+             period that has a RankedMessage (CL-057-03), and its highlight and the other facts from
+             its RankedMessage given last by itself, not inside a RankedList; a message that names
+             no other station has none given by itself, and its row has its highlight from that
+             latest RankedList. A RankedMessage given again by itself changes neither the place,
+             the rank, the tip nor the grey, and gives no other row.
+             The text on a highlight is that of CL-010-16. A row without a highlight has the ground
+             and the text colour of the theme, a grey one among them the grey text.
              A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
-             the place and the colour of the first of them ('CL-039-02').
+             the place and with the highlight of the first of them ('CL-039-02').
              A decoded message that carries a Fox's code ('CL-024-07') shows only while the
              station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
              and its code is other than 000000; else it stays hidden.
              An empty Band Activity shows 'Listening for <OperatingMode>' until ranking gives the
-             first RankedList; 'No stations decoded' for a RankedList without a RankedMessage whose
+             first RankedList. For a period whose RankedList held no RankedMessage from the start
+             (CL-057-03) it shows 'No stations decoded' while the RankedList's
              PeriodDecoded has complete true; 'No stations decoded in partial attempt' for one
              whose PeriodDecoded has complete false.
              Rows are as tight as the normal size of text allows; with a touch pointer a row stays
@@ -291,7 +372,7 @@ package WsjtRustUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def RowColumn {
@@ -326,8 +407,8 @@ package WsjtRustUIRequirements {
             enum noGrid; enum dxpedition; enum unranked; enum foxCodeShown; enum foxCodeHidden;
             enum unresolvedHash {
                 doc /* A message to the shack's callsign from a hashed callsign not filled in, whose
-                       RankedMessage comes only in the RankedList: its row is in the colour of
-                       myCall. */
+                       RankedMessage comes only in the RankedList: its row is on the highlight that
+                       RankedMessage has there. */
             }
         }
         enum def EmptyStatus {
@@ -344,6 +425,29 @@ package WsjtRustUIRequirements {
             ref :> bandActivity.rankingPort.rankedList; }
         in miles : Boolean default false { ref :> bandActivity.rankingPort.rankedMessage; }
         in window : WindowSize default WindowSize::wide { ref :> bandActivity; }
+        enum def RowGround {
+            enum highlightWithBlackText { doc /* The highlight #ff6666. */ }
+            enum highlightWithWhiteText { doc /* The highlight #0000ff. */ }
+            enum noHighlight {
+                doc /* The ground and the text colour of the theme. */
+            }
+            enum greyWithoutHighlight {
+                doc /* The ground of the theme and the grey text. */
+            }
+            enum givenAgain {
+                doc /* The RankedMessage given again with another highlight and no why once the
+                       period shows: the same row in its place and with its tip, on the other
+                       highlight. */
+            }
+            enum listGivenAgain {
+                doc /* The period's RankedList given again with another highlight for the message,
+                       which names no other station: the same row in its place, on the other
+                       highlight; its run: message unresolvedHash. */
+            }
+        }
+        in rowGround : RowGround default RowGround::highlightWithBlackText {
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.rankingPort.rankedList; }
         objective { verify 'CL-010-09'; }
     }
 
@@ -352,8 +456,15 @@ package WsjtRustUIRequirements {
         doc /* Band Activity MUST show the latest period on top with all its RankedMessages, and
              below a divider with its UTC the latest period of the other parity, as ranking's
              RankedLists give them, each naming its PeriodDecoded.
-             A period comes at its RankedList (CL-055-04). When a period of one parity comes, the
-             older shown period of that parity goes.
+             A period comes at its first RankedList (CL-055-04). When a period of one parity comes,
+             the older shown period of that parity goes.
+             A RankedList given again for a period that has come ('CL-039-02', 'CL-055-02') is no
+             new period: Band Activity does not jump to the top, no other period goes, and a
+             period erased, or hidden by a change of the band or OperatingMode, stays hidden. One
+             with
+             RankedMessages takes the place of the one before, in its order. One without a
+             RankedMessage, as after a loss of the slice audio or a new source, leaves the
+             period's rows as they are shown, and 'No stations decoded' is not shown for it.
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
              come after show, also one whose RankedMessages came before Erase. A BrowserPage
              opened later begins with the periods shown ('CL-003-08').
@@ -380,12 +491,16 @@ package WsjtRustUIRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
                 + "MainWindow::applyBandChange (widgets/mainwindow.cpp), the decode windows "
-                + "erased only when the band changes, not at another dial frequency on it; "
+                + "erased at a change of the band only while the setting to erase them then is on "
+                + "(erase_BandActivity, off by default; Configuration.cpp), and never at another "
+                + "dial frequency on it; "
                 + "Show OTP messages and the verification line (MainWindow, ShowOTP)";
         }
         @DiffersFromSource {
-            what = "WSJT-X keeps a running list in Band Activity; Band Activity shows the latest "
-                + "period of each parity, each in ranking's order, the rule of 'CL-057-03'.";
+            what = "WSJT-X keeps a running list in Band Activity, also at a change of the band "
+                + "unless its setting to erase the decode windows then is on; Band Activity shows "
+                + "the latest period of each parity, each in ranking's order, and begins empty at "
+                + "each change of the band or OperatingMode, the rule of 'CL-057-03'.";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -402,6 +517,19 @@ package WsjtRustUIRequirements {
             enum listAfterSourceChange {
                 doc /* The band changes after the period's RankedMessages and before its
                        RankedList: the period does not show; its run: source bandOrOperatingMode. */
+            }
+            enum listGivenAgain {
+                doc /* The period's RankedList comes again in another order: the rows take that
+                       order, no other period goes, and a scrolled list stays where it was; its
+                       run: scrolled true. */
+            }
+            enum listGivenAgainEmpty {
+                doc /* The period's RankedList comes again without a RankedMessage, on a BrowserPage
+                       that is open then: the rows stay, without 'No stations decoded'. */
+            }
+            enum listGivenAgainAfterErase {
+                doc /* The period's RankedList comes again after Erase: Band Activity stays empty;
+                       its run: erased true. */
             }
         }
         enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
@@ -461,8 +589,8 @@ package WsjtRustUIRequirements {
              A period shows only from its RankedList on, in that list's order: a RankedMessage of
              a period whose RankedList has not come does not show. A RankedList whose
              PeriodDecoded has complete false, a partial attempt, shows in its order too, and the
-             period's next RankedList takes its place. It offers no sort by a column, nor by a
-             message's value. */
+             period's next RankedList takes its place as CL-057-03 says. It offers no sort by a
+             column, nor by a message's value. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -507,6 +635,12 @@ package WsjtRustUIRequirements {
              The other button on a row offers two choices, 'Ignore <callsign>', and 'Wanted
              <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that transmitted the
              row's message; a row offers nothing else.
+             A long press by touch on a row offers the same two choices in every browser that tells
+             the page of it as a request for the row's menu, also where it names no button with
+             it, as in Chromium browsers; where the browser tells the page nothing of it, a touch
+             has no way to the two choices. What is said here of the other button holds for the
+             long press too. A key by which a browser asks for that menu offers neither choice
+             (CL-010-08).
              'Ignore' gives ranking an IgnoreCommand with that callsign and ignore true.
              The second choice is 'Not wanted' when an entry of wantedList has a pattern
              (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
@@ -543,6 +677,9 @@ package WsjtRustUIRequirements {
             enum click; enum enterOnRow; enum doubleClick; enum doubleTap;
             enum otherButton {
                 doc /* The other button offers both choices, and 'Ignore' is pressed. */
+            }
+            enum longPress {
+                doc /* A long press by touch offers both choices, and 'Ignore' is pressed. */
             }
             enum wantedChoice {
                 doc /* The other button offers both choices, and the second is pressed: 'Wanted' or
@@ -591,9 +728,10 @@ package WsjtRustUIRequirements {
         doc /* The StationUI MUST offer the selection of the station's operating strategy and of the
              shack's contest in the controls, and above Band Activity the ignore list, the
              OperatorAlerts and, under a contest, its tally.
-             The selector offers the operating strategies of the settings, Default first, and the
-             contests of the file in use (settingsPort::contests), each by its name, grouped
-             'Strategy' and 'Contest', and shows the contest selected for the shack
+             The selector offers every operating strategy of the settings, Default first, and every
+             contest of the file in use, each by its name, as strategyNames and contestNames give
+             them ('CL-003-08'), whether or not Settings was opened, grouped 'Strategy' and
+             'Contest', and shows the contest selected for the shack
              (settingsPort::selectedContest), else the station's selectedStrategy. A contest chosen
              gives the settings a SelectContest with its id. A strategy chosen while a contest is
              selected gives the settings first a SelectContest without an id and, once that is
@@ -620,7 +758,11 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         @CaseLevel { level = 3; }
         enum def SelectionKind {
-            enum operatingStrategy; enum contest; enum contestEnded;
+            enum operatingStrategy {
+                doc /* The selector offers every operating strategy and every contest while no tab
+                       of Settings was opened; a strategy chosen gives its request. */
+            }
+            enum contest; enum contestEnded;
             enum strategyAfterContest {
                 doc /* A strategy chosen while a contest is selected: the SelectContest without an
                        id first, the SetOperatingStrategy once it is taken. */
@@ -640,6 +782,7 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.settingsPort.selectedContest;
             ref :> ui.controls.settingsPort.contestSelectedAt;
             ref :> ui.controls.settingsPort.selectionEnd;
+            ref :> ui.controls.settingsPort.operatingStrategies;
             ref :> ui.controls.settingsPort.contests; }
         in ranked : RankedGiven default RankedGiven::given {
             ref :> ui.bandActivity.rankingPort.rankedList; }
@@ -669,28 +812,33 @@ package WsjtRustUIRequirements {
              the band picture gives it, which receive marked for it, and each own transmission, from
              the StationUI's start or the last Erase on (CL-010-16), and select none itself; and
              show who hears the station.
+             A change of the station's band or OperatingMode leaves its rows.
              A BrowserPage opened later begins with the latest of these rows, at most
              rxFrequencyRows::atOpening ('CL-003-08').
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
-             (RowColumn), in the colour of the message's RankedMessage (rankingPort), without one
-             while ranking gives none. While the setting txMessagesToRxFrequency is on, each
-             message transmit gives as it goes on the air (sentMessagePort) shows as one row at
-             its period: its UTC, 'Tx', its Tx offset and its message, in the colour of own
-             transmissions.
+             (RowColumn). It takes its highlight and its grey from the message's RankedMessage given
+             last (rankingPort), in its place and without another row, and has neither while
+             ranking gives none; its ground and its text are as CL-010-09 says of a row of Band
+             Activity. While the setting txMessagesToRxFrequency is on, each message transmit gives
+             as it goes on the air (sentMessagePort) shows as one row at its period: its UTC, 'Tx',
+             its Tx offset and its message, in the colour of own transmissions.
              A double-click or a double tap on a received row gives the manual selector a
              StationChosen of its RankedMessage (manualChoicePort) and takes NotForStation as
              Band Activity does (CL-037-05); a row without a RankedMessage, an own transmission
              and every other act on a row give nothing; while Auto is on no act gives anything
              (CL-010-16).
              Above the rows, from the band picture: PSK Reporter's feedCondition; 'Heard by <n>',
-             <n> heardByCount, with the callsigns of heardBy on the pointer; and, while a QSO has
-             an other station, from otherStationHearing: 'Hears us at <HH:MM:SS> · <dB> dB' while
-             heard (' · <dB> dB' only with an SNR); 'Hears us: no' while no; 'Does not report'
-             while notReporting; 'Hears us: unknown' while unknown or absent. While
-             receptionReportLost is true: 'Reception report lost'. */
+             <n> heardByCount, or 'Heard by —' while it is absent, with the callsigns of heardBy on
+             the pointer; and, while a QSO has an other station, from otherStationHearing: 'Hears
+             us at <HH:MM:SS> · <dB> dB' while heard (' · <dB> dB' only with an SNR); 'Hears us:
+             no' while no; 'Does not report' while notReporting; 'Hears us: unknown' while unknown
+             or absent. While receptionReportLost is true: 'Reception report lost'. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Rx Frequency pane "
-                + "(DecodeOutputPlan::decideRouting, displayTransmittedText, Tx2QSO)";
+                + "(DecodeOutputPlan::decideRouting, displayTransmittedText, Tx2QSO), erased at a "
+                + "change of the band only while the setting to erase the decode windows then is "
+                + "on (erase_BandActivity, off by default; MainWindow::applyBandChange in "
+                + "widgets/mainwindow.cpp, Configuration.cpp)";
         }
         @DiffersFromSource {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
@@ -704,6 +852,11 @@ package WsjtRustUIRequirements {
         @CaseLevel { level = 3; }
         enum def RowSource { enum marked; enum withoutRankedMessage; enum ownTransmission; }
         enum def HearingShown { enum heard; enum notHeard; enum doesNotReport; enum unknown; }
+        enum def HeardByShown {
+            enum several;
+            enum zero { doc /* heardByCount is 0: 'Heard by 0'. */ }
+            enum absent { doc /* heardByCount is absent: 'Heard by —'. */ }
+        }
         enum def TxMessages { enum on; enum off { doc /* its run: row ownTransmission */ } }
         in row : RowSource default RowSource::marked {
             ref :> rxFrequency.rxFrequencyPort.decodedMessage;
@@ -711,15 +864,34 @@ package WsjtRustUIRequirements {
             ref :> rxFrequency.sentMessagePort.sentMessage; }
         in txMessages : TxMessages default TxMessages::on { ref :> rxFrequency.displaySettings; }
         in erased : Boolean default false { ref :> rxFrequency; }
+        in bandChanged : Boolean default false {
+            doc /* The station's band changes after the rows have come: the rows stay. */
+            ref :> rxFrequency; }
         in doubleClick : Boolean default false {
             ref :> rxFrequency.manualChoicePort.stationChosen; ref :> rxFrequency.autoOn; }
         in hearing : HearingShown default HearingShown::unknown {
             ref :> rxFrequency.rxFrequencyPort.otherStationHearing;
-            ref :> rxFrequency.rxFrequencyPort.heardBy;
-            ref :> rxFrequency.rxFrequencyPort.heardByCount;
             ref :> rxFrequency.rxFrequencyPort.feedCondition; }
+        in heardByShown : HeardByShown default HeardByShown::several {
+            ref :> rxFrequency.rxFrequencyPort.heardBy;
+            ref :> rxFrequency.rxFrequencyPort.heardByCount; }
         in reportLost : Boolean default false {
             ref :> rxFrequency.rxFrequencyPort.receptionReportLost; }
+        enum def HighlightShown {
+            enum firstGiven;
+            enum givenAgain {
+                doc /* The RankedMessage of a row already shown given again with another highlight:
+                       the same row in its place, on the other highlight. */
+            }
+            enum greyGivenAgain {
+                doc /* A row without a highlight and not grey, its RankedMessage given again grey,
+                       without a highlight: the same row in its place, with the grey text. */
+            }
+        }
+        in highlightShown : HighlightShown default HighlightShown::firstGiven {
+            ref :> rxFrequency.rankingPort.rankedMessage; }
+        assert constraint highlightOfARankedMessage {
+            highlightShown == HighlightShown::firstGiven or row == RowSource::marked }
         objective { verify 'CL-050-09'; }
     }
 
@@ -754,12 +926,12 @@ package WsjtRustUIRequirements {
         doc /* The entries of the error fields, in the order shown; each its source, its severity
              and its text. */
         enum linkLost {
-            doc /* The BrowserPage's socket is lost ('CL-003-04'); error; 'No link to the shack ·
+            doc /* The BrowserPage's socket is lost ('CL-003-04'); error; 'No link to the server ·
                  reconnecting', alone in its list. */
         }
         enum shackUpdated {
             doc /* The program is of another build than the BrowserPage, which waits to load
-                 itself again ('CL-051-02'); warn; 'Shack updated · reload'. */
+                 itself again ('CL-051-02'); warn; 'Server updated · reload'. */
         }
         enum emergencyHalt {
             doc /* emergencyHaltCause present; error; 'Emergency halt · <cause in words> · <what
@@ -800,6 +972,11 @@ package WsjtRustUIRequirements {
             doc /* logFilePort::logFileRead noLogFile; warn; 'No log file · the shack log started
                  empty'; it stands for the rest of the run. */
         }
+        enum callsignLogUnreadable {
+            doc /* logFilePort::unreadableCallsignLogs not empty; error; one entry for each, in
+                 their order: 'Log file read error · <path> · its QSOs are not uploaded'; each
+                 stands for the rest of the run. */
+        }
         enum logWriteError {
             doc /* logFilePort::notLoggedQSOs not empty; error; one entry for each, the oldest
                  first: 'Log file error · not logged: <stationLetter> <call> <qsoDate> <timeOn>';
@@ -814,10 +991,17 @@ package WsjtRustUIRequirements {
                  'External log not reached · <address> · <condition in words>'. */
         }
         enum lotwUploadFailed {
-            doc /* logFilePort::lotwUploadFailure present, whose cause tqslSkippedQSOs reads
-                 'TQSL skipped some or all of them'; warn; 'Not uploaded to LoTW · <notSent>
-                 QSOs · <cause in words, with the exit code> · they go when the server next
-                 stops'; an exit code shows only where lotwUploadFailure has one. */
+            doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
+                 order: 'Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with
+                 the exit code> · they go when the server next stops'; the cause tqslSkippedQSOs
+                 reads 'TQSL skipped some or all of them', and an exit code shows only where the
+                 failure has one. */
+        }
+        enum lotwStationLocationMissing {
+            doc /* logFilePort::logsWithoutStationLocation not empty while
+                 settingsPort::lotwStationLocations is not empty; warn; one entry for each, in
+                 their order: 'No LoTW station location for <callsign> · <notSent> QSOs not
+                 uploaded'. */
         }
         enum settingsDirectoryMissing {
             doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
@@ -869,8 +1053,9 @@ package WsjtRustUIRequirements {
              CQ gives the manual selector a StartCQ (manualCQPort), also during a QSO in
              progress, after whose end it is given. Auto as CL-039-31 says. Tune gives transmit a
              SetTune on, and off while tunePort::tuneOn; while on it shows
-             tunePort::tuneRemainingSeconds; its colour is the one CL-010-16 maps to an SWR
-             fault. Halt QSO gives HaltQSO; it is offered at all times, also while Auto is on.
+             tunePort::tuneRemainingSeconds, which runs down between two values (CL-010-16), not
+             below 0; its colour is the one CL-010-16 maps to an SWR fault. Halt QSO gives
+             HaltQSO; it is offered at all times, also while Auto is on.
              Log again gives the shack log its request (LogAgain); its answer shows in the result
              line: 'Log again: sent again' while given, else 'Log again: no QSO of this station
              kept in this run'; it logs nothing. Erase as CL-010-16 says.
@@ -893,6 +1078,14 @@ package WsjtRustUIRequirements {
         }
         enum def ActivityShown { enum 'none'; enum fieldDay; enum houndVerified;
             enum houndNotVerified; }
+        enum def TuneSeconds {
+            enum asGiven;
+            enum counted {
+                doc /* The seconds left run down between two values, not below 0; as CL-010-16 says,
+                       the next value takes their place, and a stale one stands still. Its run:
+                       button tuneOn. */
+            }
+        }
         in button : ButtonPressed default ButtonPressed::'none' {
             ref :> stationControls.manualCQPort.startCQ; ref :> stationControls.tunePort.setTune;
             ref :> stationControls.haltQSOPort.haltQSO; ref :> stationControls.logAgainPort;
@@ -904,17 +1097,34 @@ package WsjtRustUIRequirements {
         in activity : ActivityShown default ActivityShown::'none' {
             ref :> stationControls.strategySelectionPort.specialActivity;
             ref :> stationControls.houndVerified; }
+        in tuneSeconds : TuneSeconds default TuneSeconds::asGiven {
+            ref :> stationControls.tunePort.tuneRemainingSeconds; }
         objective { verify 'CL-037-04'; }
     }
 
     requirement <'CL-050-05'> 'What the station transmits next' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show in one fixed area the QSO's message to send, the start that
-             waits and each QSO of their station logged.
+        doc /* The controls MUST show in one fixed area the QSO's message to send with how often it
+             has been transmitted and may be, or that the repetition limit or a Hound's limit has
+             halted the sending, whom the other station works instead, the start that waits or why
+             it began nothing, and each QSO of their station logged.
              The message to send (haltQSOPort.messageToSend) shows while it is present, with Auto
-             on or off.
+             on or off. While repetitionCount is present, ' · ' and '<transmissions> of <limit>'
+             follow it, as in 'K1ABC HB9BLA -12 · 3 of 6'; without it, as with Auto on, the
+             message stands alone.
+             While repetitionLimitReached is true, 'Repetition limit reached · not sending' stands
+             in the place of the message to send, so also while the last transmission allowed still
+             runs to its end ('CL-039-06'). While houndLimitReached is true, 'Hound limit reached ·
+             not sending' stands there, for either limit of the Hound ('CL-111-10'). While
+             messageToSend is absent for another reason, its place is empty.
+             While busyWith is present, a line of its own reads '<otherCallsign> works <busyWith>',
+             with Auto on or off and whatever stands in the message's place; the callsign he works
+             shows as given, also '<...>' ('CL-010-28').
              While the manual selector holds a start (waitingStart): 'After this QSO: call
-             <callsign>' with an otherCallsign, else 'After this QSO: CQ'.
+             <callsign>' where that start has an otherCallsign, else 'After this QSO: CQ'. While
+             heldStartRefused is present, never together with waitingStart ('CL-010-29'), the same
+             line reads 'Not started: call <callsign> · <reason in words>' where it has an
+             otherCallsign, else 'Not started: CQ · <reason in words>'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
@@ -924,15 +1134,56 @@ package WsjtRustUIRequirements {
     verification <'TC-050-005'> 'The lines of the controls' {
         subject stationControls : WsjtRustUI::Controls;
         @CaseLevel { level = 3; }
-        enum def StartWaiting { enum 'none'; enum cq; enum call; }
+        enum def StartWaiting {
+            enum 'none'; enum cq; enum call;
+            enum heldCallRefused {
+                doc /* heldStartRefused has a callsign: 'Not started: call' with the callsign and
+                       the reason. */
+            }
+            enum heldCQRefused {
+                doc /* heldStartRefused has no callsign: 'Not started: CQ' with the reason. */
+            }
+        }
         enum def LogShown {
             enum 'none'; enum kept;
             enum otherStation { doc /* A QSOKept of another station shows no line. */ }
         }
-        in messagePresent : Boolean default true {
-            ref :> stationControls.haltQSOPort.messageToSend; }
+        enum def MessagePlace {
+            enum present;
+            enum absent {
+                doc /* Absent for another reason than a limit: the place is empty. */
+            }
+            enum limitReached {
+                doc /* The repetition limit has halted the sending: its line stands in the place. */
+            }
+            enum houndLimitReached {
+                doc /* A Hound's limit has halted the sending: its line stands in the place. */
+            }
+            enum nextAfterLimit {
+                doc /* After the repetition limit has halted the sending a message to send is
+                       present again: it stands in the place, and the line of the limit is gone. */
+            }
+        }
+        enum def CountGiven {
+            enum whileAutoOff { doc /* A message to send has its repetitionCount. */ }
+            enum whileAutoOn { doc /* It has none and stands alone. */ }
+        }
+        enum def OtherStationBusy {
+            enum notBusy; enum busy;
+            enum busyEnded { doc /* busyWith was present and is absent: its line is gone. */ }
+        }
+        in messagePlace : MessagePlace default MessagePlace::present {
+            ref :> stationControls.haltQSOPort.messageToSend;
+            ref :> stationControls.haltQSOPort.repetitionLimitReached;
+            ref :> stationControls.haltQSOPort.houndLimitReached; }
+        in countGiven : CountGiven default CountGiven::whileAutoOff {
+            ref :> stationControls.haltQSOPort.repetitionCount; }
+        in otherStationBusy : OtherStationBusy default OtherStationBusy::notBusy {
+            ref :> stationControls.haltQSOPort.busyWith;
+            ref :> stationControls.haltQSOPort.otherCallsign; }
         in waiting : StartWaiting default StartWaiting::'none' {
-            ref :> stationControls.manualCQPort.waitingStart; }
+            ref :> stationControls.manualCQPort.waitingStart;
+            ref :> stationControls.manualCQPort.heldStartRefused; }
         in log : LogShown default LogShown::'none' {
             ref :> stationControls.logAgainPort.qsoKept; }
         objective { verify 'CL-050-05'; }
@@ -1000,26 +1251,85 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-227-01'> 'The shack\'s settings' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* The ShackUI MUST offer every setting of the shack in a Settings drawer of the
-             sections of ShackSettingsSection, showing each as the settings give it, and ask the
-             settings for each change.
-             Settings on the bar opens the drawer over the screen; the stations keep running and
-             Emergency halt stays on screen; its close control or a click outside closes it.
+        doc /* The ShackUI MUST offer every setting of the shack in Settings, a drawer over the
+             screen with one tab for each section of ShackSettingsSection, showing each as the
+             settings give it, and ask the settings for each change.
+             Settings on the bar opens the drawer at the tab shack; the stations keep running and
+             Emergency halt stays on screen; its close control, a click outside or Esc (CL-010-08)
+             closes it. The tabs stand in the order of ShackSettingsSection, and the content of one
+             shows at a time; the page changes from one to another by itself and gives the owners
+             no request for it.
+             The BrowserPage asks for a tab at its socket (SocketProtocol) each time the tab is
+             opened, and again on a new socket for the one open then ('CL-003-04'); when Settings
+             closes, in whichever way, it closes the tab there. A value that is not known takes no
+             change, and a collection that is not known no new member. Until the answer with the
+             tab's values ('CL-003-08') has come, a value given with the tab (ShackSettingsSection)
+             shows as not known where the BrowserPage has none, and stale where it has one; a value
+             given at the opening shows as everywhere else ('CL-003-04').
+             Until the list of radios ('CL-003-08') has come, the choice of the radio shows the
+             radio named and takes no change; where the list could not be read, the field says so.
+             An open drawer stays open, at the tab shown, while the shack closes
+             (shackLifePort::shackClosing), over a new socket and over a new start of the shack
+             ('CL-003-04', 'CL-005-09'), except where the BrowserPage loads itself again for a new
+             build ('CL-051-02').
+             From shackClosing true until the ShackUI is given it as false, also while the socket
+             is lost in between, every control of the drawer is disabled and gives nothing, and
+             its help says why (CL-010-31), except the Emergency halt, the tabs and the close
+             control, which stay usable; a tab opened meanwhile shows its values as said above.
+             Once shackClosing is given as false, every control can be used again, except one that
+             another rule disables (the audio drive while levelMode is automatic, the import while
+             one runs).
+             Every typed change of the drawer not yet given, in the tab shown or in another one,
+             stays in its field through all of this, whether or not the field has the focus:
+             neither the closing nor a loss of the focus or another tab opened meanwhile nor the
+             new start gives it. After the new start the operator finishes the change, also without
+             typing anything more, and only then is it given. There are two exceptions. One is a
+             typed level of the audio drive when levelMode comes as automatic after the new start:
+             the field is disabled and shows the level in use, and the typed text goes and does not
+             count as a typed change not given. The other is the question for new settings, which
+             drops every typed change (CL-010-40).
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
-             changed or deleted by its own request. A refusal shows its reason at the field it
-             names; a change refused while something that uses its value runs ('CL-119-09') says
-             what runs. A value shows as changed once the settings give it.
+             changed or deleted by its own request; a new one is created with its Add, and leaving
+             the field for it gives nothing.
+             A text changed in the field of a setting is given once: with Enter or, where Enter was
+             not pressed on it, when the operator leaves the field; in the editor of CL-097-12
+             neither gives anything, and the field keeps its text. Another tab asked for, by a click
+             or by the ShackUI itself (CL-010-31, CL-010-40), leaves the field too; the last one
+             asked for opens once every change of a value or a member still waiting for its answer
+             has been answered without a refusal or a failure, a level or a power also where the
+             transmitter twin did not take it ('CL-044-12'); an Update, the Reset of the working
+             frequencies, a Refresh and a file chosen hold back no tab. After a refusal, the field's
+             own among them, or a failure, or without an answer (CL-073-01), the tab shown stays; a
+             setting's field left, not one of that editor, shows its owner's value again, so the
+             next click opens the other tab.
+             A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
+             or one the tab does not show (revisionConflict, storageUnavailable), at the field or
+             the list its change was made in; a change refused while something that uses its value
+             runs ('CL-119-09') says what runs. A value shows as changed once the settings give it.
+             A field that takes a number gives nothing for a text that is no number, nor for an
+             empty text where the value cannot be absent, and its refusal says '<label> must be a
+             number', <label> the field's; the fields of a working frequency, an audio drive and an
+             output power refuse as said below. Every other check is its owner's.
              A working frequency shows its dial frequency in MHz with six decimals, as WSJT-X's
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
-             the typed value in whole Hz, rounded to the nearest Hz. A text that is no number is
-             not given, and the field's refusal says 'Frequency must be a number in MHz'.
+             the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
+             no number, or empty, says 'Frequency must be a number in MHz'.
              While a typed change has not been given, a close or a reload of the window brings
              the browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
-             transmitter twin gives them; a level or a power changed gives it SetTxLevel or
-             SetTxPower. The display settings count for every StationUI; the operating
+             transmitter twin gives them; a level or a power changed gives it SetAudioDrive or
+             SetTxPower. The field of a band's output power offers 1 to 100. While levelMode is
+             automatic the field of each band's audio drive is disabled and shows the level in
+             use, and its help says that the shack sets the drive itself. Either field emptied, or
+             without a whole number, gives no request, and its refusal says '<label> must be a
+             whole number'. A value out of range is given as typed; the twin does not take it
+             ('CL-044-12'), nor a level once levelMode has become automatic. After Enter or on
+             leaving, whether a request is given or the field itself refuses, both fields show at
+             once the value the transmitter twin gives, never the typed one. A refusal of the
+             request itself shows at the field.
+             The display settings count for every StationUI; the operating
              strategies and the contests' keys are edited in the editor of CL-097-12. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }
         @FollowsSource {
@@ -1031,9 +1341,39 @@ package WsjtRustUIRequirements {
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
         @CoderChoice {
+            what = "a typed change not given is a text typed in the field of a setting, an edit "
+                + "in the editor of CL-097-12 that is not saved, and the path typed in the "
+                + "question of CL-010-40 and not yet given; the text in the box for a new "
+                + "member, which its Add alone gives, is none";
+        }
+        @CoderChoice {
             what = "while a log import of a BrowserPage runs, that page's control for the import "
                 + "of a log is disabled and says why, so that a second import cannot take the "
                 + "place of the first one's result";
+        }
+        @CoderChoice {
+            what = "the callsign or the name of a station location that is being typed stays in "
+                + "its field when the settings change that row meanwhile, and is given only once "
+                + "the operator has finished it; when that station location is itself deleted "
+                + "meanwhile, its row goes and the typed text with it: nothing is given, and the "
+                + "text brings no question whether to leave the page";
+        }
+        @CoderChoice {
+            what = "a question of the operating strategies' editor ('CL-097-12') that is open when "
+                + "shackClosing turns true stays open: its answer that gives a request or drops "
+                + "the unsaved changes is disabled and its help says why, as for the drawer's "
+                + "controls, and its Cancel stays usable; once shackClosing is given as false, "
+                + "every answer can be used again";
+        }
+        @CoderChoice {
+            what = "after the new start the operator finishes a typed change kept over it by Enter "
+                + "in its field, or by leaving the field after he has been in it again; the "
+                + "browser's window losing the focus finishes nothing; a text with a button of its "
+                + "own (Add beside it, Save in the operating strategies' editor) is given by that "
+                + "button, as at any other time";
+        }
+        @LeftOpen {
+            what = "the name of each tab, as long as it says what the tab holds";
         }
         @LeftOpen {
             what = "how the list of the values a log import corrected or left out is laid out, as "
@@ -1043,12 +1383,17 @@ package WsjtRustUIRequirements {
     }
 
     enum def ShackSettingsSection {
-        doc /* The sections of the ShackUI's drawer, in the order shown; each what it shows. */
+        doc /* The sections of the ShackUI's Settings, each one tab, in the order of the tabs
+             (CL-227-01); each what it shows, and the values given with its tab, which no UI
+             shows elsewhere ('CL-003-08'). */
         enum shack {
-            doc /* The shack's callsign, grid locator, continent and CQ words; the operator's
-                 callsign and the QSO comment each CompletedQSO takes from the settings, the
-                 comment with its Retain, and the Retain of the Tx power and of the propagation
-                 mode, with the labels of WSJT-X's Log QSO window. */
+            doc /* The shack's callsign, with 'A change restarts the server', grid locator,
+                 continent and CQ words; the operator's callsign and the QSO comment each
+                 CompletedQSO takes from the settings, the comment with its Retain, and the Retain
+                 of the Tx power and of the propagation mode, with the labels of WSJT-X's Log QSO
+                 window.
+                 Given with it: callsign, gridLocator, shackContinent, cqWords, operatorCallsign,
+                 qsoComment, retainQSOComment, retainTxPower, retainPropagationMode. */
         }
         enum radio {
             doc /* The radio, chosen from the list of radios (CL-010-32); the GUIClient; the
@@ -1058,48 +1403,68 @@ package WsjtRustUIRequirements {
                  the transmitter twin gives them; the memory of the Tune levels; the working
                  frequencies; the input and the output AudioEndpoint, chosen from the
                  AudioEndpoint list with its labels, or why it failed, and Refresh, which gives the
-                 settings ListAudioEndpoints. */
+                 settings ListAudioEndpoints.
+                 Given with it: guiClient, flexRadioAddress, flexDiscoveryAddress,
+                 flexRegisterPort, split, rememberTuneLevel, workingFrequencies,
+                 inputAudioEndpoint, outputAudioEndpoint, audioEndpoints and audioEndpointFailure;
+                 of the transmitter twin audioDrives, txPowers, tuneLevels, toneLevel, levelMode,
+                 finding and result. */
         }
         enum operating {
             doc /* Call 1st, Hold Tx Freq, the repetition limit; Enable AP and
-                 Decode depth, as WSJT-X's Decode menu; F Tol; OTP URL and Show OTP messages. */
+                 Decode depth, as WSJT-X's Decode menu; F Tol; OTP URL and Show OTP messages.
+                 Given with it: callFirst, holdTx, repetitionLimit, enableAP, decodeDepth,
+                 superFoxTolerance, foxVerificationURL. */
         }
         enum wantedAndContests {
             doc /* The wanted list; the most-wanted list with its date and Update; the contest
-                 file. */
+                 file, with the name of each of its contests (contestNames, 'CL-003-08').
+                 Given with it: mostWantedListInUse, mostWantedAttribution. */
         }
         enum files {
             doc /* The import of a log, with its result (ImportResult): the records added, present
-                 and confirmed, the values corrected and left out, and for each entry of faults its
+                 and confirmed, for each callsign log a record went to its callsign with the
+                 records added and present (callsignLogCounts), the values corrected and left out,
+                 and for each entry of faults its
                  record number, callsign, date, field and fault in words, and 'corrected to' with
                  takenValue, or 'left out' without one; the result, the answer to an act and no
                  value or event ('CL-003-04'), stands until the next import or until the page is
                  loaded anew, also over a new socket and a new start of the program. An import
-                 refused shows its message alone (ImportRefused), for qsoUnreadable with the record
-                 number, the callsign and the date where given, the field and the fault in words.
+                 refused shows, as CL-010-16 says of a refusal, its message alone (ImportRefused),
+                 for qsoUnreadable with the record number, the callsign and the date where given,
+                 the field and the fault in words; but one refused with writeError also shows each
+                 callsign log written before the error, with the same counts as in a result
+                 (callsignLogCounts).
                  Export ADIF, of every record (ExportLog); Export Cabrillo, of the contest the
-                 operator chooses among those of the file in use, with its header, or why it was
-                 refused (CabrilloRefused); either export gives the file to the browser as a
-                 download; the country file with Update; the UDPTargets of the external logs, each
-                 with its address, enabled, its UDPMessages, its multicastTtl and its
-                 multicastInterface; the operator link's webBind and webOrigin, shown and not
-                 changed, since no SaveShack changes them;
-                 the settings directory, with 'Takes effect at the next start of the program';
-                 the upload to LoTW: the TQSL path and the station location, with 'Without a
-                 station location nothing is uploaded'. */
+                 operator chooses among those of the file in use (contestNames, 'CL-003-08'), with
+                 its header, or why it was refused (CabrilloRefused); either export gives the file
+                 to the browser as a download; the country file with Update; the UDPTargets of the
+                 external logs, each with its address, enabled, its UDPMessages, its multicastTtl
+                 and its multicastInterface; the operator link's webBind and webOrigin, shown and
+                 not changed, since no SaveShack changes them;
+                 the settings directory, with 'Takes effect at the next start of the server';
+                 the upload to LoTW: the TQSL path; the LoTWStationLocations, each with its callsign
+                 and its name, to add, change and delete; and for each callsign log without one
+                 that has records not yet sent, its callsign and their number
+                 (logsWithoutStationLocation).
+                 Given with it: cabrilloHeader, countryFileStatus, udpTargets, webBind, webOrigin,
+                 settingsDirectory, tqslPath. */
         }
         enum pskReporter {
             doc /* Listen to PSK Reporter spots, Use PSK Reporter and Enable PSK Reporter
-                 Spotting, as WSJT-X's. */
+                 Spotting, as WSJT-X's; the broker of the spots.
+                 Given with it: pskSpotsRead, pskSpotsUsed, pskSpotsBroker, receptionReportsSent.
+                 */
         }
         enum strategies {
             doc /* The editor of the operating strategies and of the contests' keys (CL-097-12).
-                 */
+                 Given with it: operatingStrategies, contests, strategiesRevision. */
         }
         enum display {
             doc /* The theme; the waterfall's rows, Detailed, Thin or Off; Flatten and the
                  spectrum line; distances in km or miles; Tx messages to Rx Frequency; the
-                 OperatorAlerts' Sound and Browser notification, which apply to the ring too. */
+                 OperatorAlerts' Sound and Browser notification, which apply to the ring too.
+                 Given with it: none, since displaySettings operates the page. */
         }
     }
 
@@ -1107,8 +1472,13 @@ package WsjtRustUIRequirements {
         subject shackUI : WsjtRustUI::ShackUI;
         @CaseLevel { level = 3; }
         enum def SectionTried {
-            enum shack; enum radio; enum operating; enum wantedAndContests; enum files;
-            enum pskReporter; enum strategies; enum display;
+            enum shack; enum radio; enum operating;
+            enum wantedAndContests { doc /* its run: change createMember */ }
+            enum files; enum pskReporter;
+            enum strategies {
+                doc /* An operating strategy is edited and saved; its run: change updateMember */
+            }
+            enum display;
         }
         enum def ChangeKind {
             enum saveShack;
@@ -1117,13 +1487,75 @@ package WsjtRustUIRequirements {
             enum deleteMember { doc /* its run: section wantedAndContests */ }
             enum refused; enum refusedWhileUsed;
             enum settingsDirectory { doc /* its run: section files */ }
+            enum stationLocations {
+                doc /* A LoTWStationLocation is added, one is changed and one is deleted, each by
+                       one SaveShack with the whole list; its run: section files */
+            }
             enum typedNotGiven;
+            enum typedOverNewStart {
+                doc /* In this order: the callsign is given, and the operator begins to type his
+                       grid locator; shackClosing turns true: the typed text stands in its field,
+                       that field and another one are disabled, and nothing is given; the socket is
+                       lost, and a new one opens after the new start with shackClosing false: the
+                       drawer is still open at the same tab, and the typed text still stands in its
+                       field; finished without more typing, it gives exactly one SaveShack, of the
+                       grid locator; another field can be changed, and its change is given; its run:
+                       section shack. */
+            }
             enum notAFrequency { doc /* its run: section radio */ }
+            enum notANumber {
+                doc /* A text that is no number, and an empty one where the value cannot be absent:
+                       nothing is given, and the field says so; an empty one where it can be absent
+                       gives the change. In the fields of an audio drive and an output power a
+                       number that is not whole is refused too, and the value in use shows again at
+                       once. Its run: section radio, levelMode manual. */
+            }
+            enum powerZeroTyped {
+                doc /* An output power of 0 is typed: the field shows the value in use again; its
+                       run: section radio. */
+            }
+            enum driveOutOfRange {
+                doc /* An audio drive out of its range is typed: the field shows the value in use
+                       again; its run: section radio, levelMode manual. */
+            }
         }
-        enum def LevelModeShown { enum manual { doc /* its run: section radio */ } enum automatic; }
+        enum def TabCourse {
+            enum opened {
+                doc /* The tab is opened, its values come, and then the change is made. */
+            }
+            enum valuesNotCome {
+                doc /* The tab shows its values as not known and takes no change until they
+                       come. */
+            }
+            enum changedElsewhere {
+                doc /* Another BrowserPage changes a value of the open tab, and it shows. */
+            }
+            enum openedWhenAnswered {
+                doc /* A text is changed and another tab clicked: the text is given, the tab shown
+                       stays until the answer, and the other opens once it is answered without a
+                       refusal or a failure. */
+            }
+            enum keptByRefusal {
+                doc /* As openedWhenAnswered, but refused: the tab stays, with the reason at the
+                       field, which shows the settings' value again; the next click opens the other
+                       tab and gives nothing. Its run: change refused. */
+            }
+            enum closed {
+                doc /* Settings is closed, and the page closes the tab at its socket. */
+            }
+        }
+        enum def LevelModeShown {
+            enum manual {
+                doc /* The field of the audio drive can be changed; its run: section radio. */
+            }
+            enum automatic {
+                doc /* In section radio the field of the audio drive is disabled and says why. */
+            }
+        }
         enum def LogFileUse {
             enum 'none';
             enum importTaken { doc /* its run: section files */ }
+            enum importIntoTwoLogs { doc /* its run: section files */ }
             enum importWithFaults {
                 doc /* An import taken with values corrected and left out; its run: section files.
                        */
@@ -1135,7 +1567,13 @@ package WsjtRustUIRequirements {
         in section : SectionTried default SectionTried::shack {
             ref :> shackUI.settingsPort; }
         in change : ChangeKind default ChangeKind::saveShack {
-            ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused; }
+            ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused;
+            ref :> shackUI.transmitterStatusPort.setAudioDrive;
+            ref :> shackUI.transmitterStatusPort.setTxPower;
+            ref :> shackUI.transmitterStatusPort.audioDrives;
+            ref :> shackUI.transmitterStatusPort.txPowers;
+            ref :> shackUI.shackLifePort.shackClosing; }
+        in course : TabCourse default TabCourse::opened { ref :> shackUI.settingsPort; }
         in levelMode : LevelModeShown default LevelModeShown::automatic {
             ref :> shackUI.transmitterStatusPort.levelMode; }
         in logFile : LogFileUse default LogFileUse::'none' { ref :> shackUI.logFilePort; }
@@ -1147,7 +1585,8 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST offer the station's own values, its Tx power and its propagation
              mode, in a Settings drawer of the sections of StationSettingsSection, showing each as
              the station gives it, and ask the station for each change, as CL-227-01 says of the
-             ShackUI's drawer.
+             ShackUI's drawer. Its sections show all at once, and what CL-227-01 says of tabs does
+             not hold here.
              Settings in the controls opens the drawer over the StationUI; the waterfall keeps
              running; its close control or a click outside closes it.
              A change of the Tx power or the propagation mode gives the station a SetLogFields
@@ -1191,9 +1630,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-30'> 'The shack\'s frame' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST frame the shack: its bar of the shack's own controls on top, its
-             problems below the bar (CL-010-31), and below them a tab for each active station,
-             tab A always, and place each station's StationUI as a tab or, detached, as its own
-             window, where the settings keep it.
+             problems below the bar (CL-010-31), the result line (CL-010-16) to their right, and
+             below them a tab for each active station, tab A always, and place each station's
+             StationUI as a tab or, detached, as its own window, where the settings keep it.
              A station is active while its letter stands in radioControllerPort::attachedLetters
              ('CL-005-09'). The tabs stand in the order of the letters, A
              first; tab A stands also while station A is not active. A tab chosen shows its
@@ -1263,7 +1702,8 @@ package WsjtRustUIRequirements {
              While the shack log's read has not ended (logFilePort::logFileRead absent) the bar
              shows 'Starting', and while the shack closes (shackLifePort::shackClosing) 'Stopping',
              and in both not the closing; while the shack closes no page shows the closing's
-             question.
+             question. The question for new settings (CL-010-40) offers the closing too, with the
+             same button and question.
              Every text the ShackUI shows about the end of the shack says that the server stops,
              never that a program or the shack closes: also the help of the button and of Yes, why
              a control is disabled meanwhile, and the message of the refusal shackClosing of a log
@@ -1277,14 +1717,14 @@ package WsjtRustUIRequirements {
              and the output power.
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
-             swrHigh, swrFault, noLogFile, logWriteError, lotwUploadFailed,
-             settingsDirectoryMissing, savedNotUsable, strategyRenamed and the operator link's
-             entries, whether or not a station is active.
-             A click on lotwUploadFailed or settingsDirectoryMissing opens Settings at files, one
-             on strategyRenamed at strategies, one on radioNotReady, otherRadioFound, alcHigh,
-             poLow, powerNotReached, swrHigh or swrFault at radio; the operator link's entries
-             take the clicks of
-             CL-037-02; a click on noLogFile, logWriteError or savedNotUsable does nothing. */
+             swrHigh, swrFault, noLogFile, callsignLogUnreadable, logWriteError, lotwUploadFailed,
+             lotwStationLocationMissing, settingsDirectoryMissing, savedNotUsable, strategyRenamed
+             and the operator link's entries, whether or not a station is active.
+             A click on lotwUploadFailed, lotwStationLocationMissing or settingsDirectoryMissing
+             opens Settings at files, one on strategyRenamed at strategies, one on radioNotReady,
+             otherRadioFound, alcHigh, poLow, powerNotReached, swrHigh or swrFault at radio; the
+             operator link's entries take the clicks of CL-037-02; a click on noLogFile,
+             callsignLogUnreadable, logWriteError or savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
@@ -1310,10 +1750,15 @@ package WsjtRustUIRequirements {
             enum alcHigh; enum poLow; enum powerNotReached;
             enum swrHigh { doc /* its run: swr high */ }
             enum swrFault { doc /* its run: swr fault */ }
-            enum noLogFile; enum logWriteError; enum lotwUploadFailed;
+            enum noLogFile;
+            enum callsignLogUnreadable {
+                doc /* The file of another callsign than the shack's could not be used. */
+            }
+            enum logWriteError; enum lotwUploadFailed;
             enum lotwQSOsSkipped {
                 doc /* The entry lotwUploadFailed with the cause tqslSkippedQSOs. */
             }
+            enum lotwStationLocationMissing;
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
@@ -1329,6 +1774,13 @@ package WsjtRustUIRequirements {
             enum opensRadio { doc /* its run: problem radioNotReady */ }
             enum doesNothing { doc /* its run: problem savedNotUsable */ }
         }
+        enum def SecondsShown {
+            enum asGiven;
+            enum counted {
+                doc /* Between two values the shack time runs on; the next value takes its place,
+                       and a stale one stands still. */
+            }
+        }
         in slicesOffered : Integer default 1 {
             ref :> shackUI.radioControllerPort.slicesOffered;
             ref :> shackUI.settingsPort.sliceCount; }
@@ -1340,8 +1792,11 @@ package WsjtRustUIRequirements {
             ref :> shackUI.transmitterStatusPort.warnings;
             ref :> shackUI.timeConditionPort.timeCondition;
             ref :> shackUI.radioControllerPort.radioDiffers;
-            ref :> shackUI.logFilePort.lotwUploadFailure;
+            ref :> shackUI.logFilePort.lotwUploadFailures;
+            ref :> shackUI.logFilePort.logsWithoutStationLocation;
+            ref :> shackUI.settingsPort.lotwStationLocations;
             ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs;
+            ref :> shackUI.logFilePort.unreadableCallsignLogs;
             ref :> shackUI.settingsPort.runDirectory; ref :> shackUI.settingsPort.unusableSaved;
             ref :> shackUI.settingsPort.renamedStrategies; }
         in barLine : BarLine default BarLine::'none' {
@@ -1350,6 +1805,8 @@ package WsjtRustUIRequirements {
             ref :> shackUI.transmitterStatusPort.meters;
             ref :> shackUI.transmitterStatusPort.warnings; }
         in clicked : EntryClicked default EntryClicked::notClicked { ref :> shackUI; }
+        in seconds : SecondsShown default SecondsShown::asGiven {
+            ref :> shackUI.timeConditionPort.currentTimeMs; }
         objective { verify 'CL-010-31'; verify 'CL-010-07'; verify 'CL-010-16'; }
     }
 
@@ -1358,11 +1815,17 @@ package WsjtRustUIRequirements {
         doc /* The ShackUI MUST ask the operator for the radio while none is named and none is
              found, warn while the radio found is another than the one named, and ask him whether
              to open a new slice for each slice of the shack lost from outside it.
-             While radioControllerPort::noRadio is true, and so not before the first search for
-             the radio has ended, the ShackUI opens Settings at radio with 'Choose the radio'. The
-             radio is chosen from the list of radios, Hamlib's rigs and the FlexRadio models, each
-             with the slices it offers; a choice gives the settings a SaveShack of radio, and the
-             radio controller connects to it by itself ('CL-008-04').
+             When radioControllerPort::noRadio comes as true, and so not before the first search for
+             the radio has ended, and the last value the page had was false or it had none, the
+             ShackUI opens Settings at the tab radio, also when it comes with a new socket's
+             opening ('CL-003-04'); where Settings is open already, neither the tab nor the focus
+             moves, since the operator may be typing. At no other moment does noRadio open it: once
+             the operator has closed Settings, it stays closed while noRadio is still true.
+             While Settings is open and noRadio is true, Settings shows 'Choose the radio' above
+             the content of whichever tab is shown; the line goes when noRadio turns false.
+             The radio is chosen from the list of radios, Hamlib's rigs and the FlexRadio models,
+             each with the slices it offers; a choice gives the settings a SaveShack of radio, and
+             the radio controller connects to it by itself ('CL-008-04').
              While the radio found differs from the one named (radioDiffers), otherRadioFound
              stands below the bar (CL-010-31); the setting stays as it is.
              For each letter of a slice lost and not answered, as the radio controller gives them
@@ -1384,6 +1847,15 @@ package WsjtRustUIRequirements {
         enum def RadioState {
             enum named; enum noneNamedNoneFound; enum chosen; enum differs;
             enum searchNotEnded { doc /* None is named and the first search has not ended. */ }
+            enum noneFoundWhileSettingsOpen {
+                doc /* The operator is typing in the tab shack of Settings when noRadio turns true:
+                       'Choose the radio' shows above the tab's content, and the tab, the focus and
+                       the text stay. */
+            }
+            enum noneFoundOverLoss {
+                doc /* Settings is closed, and noRadio is false when the socket is lost and true in
+                       the new opening: Settings opens at the tab radio. */
+            }
         }
         enum def SliceLost {
             enum 'none'; enum answeredYes; enum answeredNo; enum two; enum answeredOnOtherPage;
@@ -1398,14 +1870,128 @@ package WsjtRustUIRequirements {
         objective { verify 'CL-010-32'; }
     }
 
+    requirement <'CL-010-40'> 'The question for new settings' {
+        subject shackUI : WsjtRustUI::ShackUI;
+        doc /* While settingsPort::settingsQuestion is not none ('CL-005-24'), the ShackUI MUST show
+             the question for new settings over the screen on every open page.
+             While it is open the question reads 'No settings found in <directory>. Create new
+             settings?', with two answers, 'Create new settings' and 'Use another directory'.
+             'Create new settings' gives the settings one CreateSettings. Once its answer says that
+             it is taken and settingsQuestion is none, Settings opens at the tab shack on the page
+             that gave it, so that the operator enters his callsign, his grid locator, his radio
+             and the output power of his bands.
+             'Use another directory' shows a field for the path and its confirmation, which gives
+             one SaveShack of settingsDirectory with the revision; unlike in the field of a setting
+             in Settings (CL-227-01), neither Enter in this field nor leaving it gives anything. An
+             empty path is not given. A path not given, an empty one or one of blanks only, brings
+             no refusal (CL-010-16). A path typed and not confirmed is dropped when the question
+             closes or has no answer to give any more.
+             A refusal, a failure or no answer (CL-073-01) shows in words in the question, which
+             stays, and not in the result line (CL-010-16); one that comes when the question is
+             gone already, answered on another page, shows in the result line.
+             While it is otherDirectoryNamed the question reads 'Settings directory <directory> is
+             used from the next start. Stop the server and start it again.' and has no answer to
+             give.
+             In both texts <directory> is settingsPort::questionDirectory.
+             In both the question offers the closing, 'Stop server' with its own question, where
+             the bar offers it (CL-010-31), and an Emergency halt (CL-037-03).
+             Only the value closes the question, on every page at once: not Esc (CL-010-08), a
+             click outside, a reload or a new socket. By itself it does not hold the load of a new
+             build ('CL-051-02'), but a path typed in it and not yet given does, as a typed change
+             of the settings, and the closing's question over it does, as a confirmation.
+             Nothing else of the page takes an act meanwhile. What was typed or edited in Settings
+             (CL-227-01) or in a station's Settings (CL-227-02) and not given is dropped when the
+             question shows, and is given neither then nor after the answer, since it belonged to
+             settings that are gone; either stays open behind the question. While the shack closes
+             (shackLifePort::shackClosing) the question does not show. */
+        @CoderChoice { what = "the confirmation of the path reads 'Use this directory'"; }
+        @CoderChoice {
+            what = "a path given and not taken, or left without an answer, stays in the field and "
+                + "counts as given, so the load of a new build does not wait for it";
+        }
+        @CoderChoice {
+            what = "the path is given without the blanks at its ends, and one of blanks only, like "
+                + "an empty one, is not given";
+        }
+        @CoderChoice {
+            what = "while the answer to 'Create new settings' or to the confirmation of the path "
+                + "is awaited, pressing either gives nothing; the closing and the Emergency halt "
+                + "act as ever";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-027'> 'The question for new settings, shown and answered' {
+        subject shackUI : WsjtRustUI::ShackUI;
+        @CaseLevel { level = 3; }
+        enum def QuestionShown {
+            enum open;
+            enum notAsked { doc /* No question shows; its run: course reloaded. */ }
+            enum otherDirectoryNamed {
+                doc /* The text shows without an answer to give; its run: course reloaded. */
+            }
+        }
+        enum def QuestionCourse {
+            enum created {
+                doc /* One CreateSettings; the question goes once settingsQuestion is none, and
+                       Settings opens at the tab shack once the answer says too that it is taken. */
+            }
+            enum createFails { doc /* The failure shows in the question, which stays. */ }
+            enum directoryGiven {
+                doc /* One SaveShack of the path with the revision; an empty path gives none. */
+            }
+            enum directoryRefused { doc /* The reason shows in the question, which stays. */ }
+            enum answeredOnOtherPage {
+                doc /* The question goes, and Settings does not open. */
+            }
+            enum directoryGivenAfterOtherPageCreated {
+                doc /* The path is confirmed just as another page has created the settings: the
+                       question is gone, the refusal revisionConflict shows in the result line, and
+                       Settings does not open. */
+            }
+            enum reloaded;
+            enum escPressed { doc /* The question stays, and so does what is behind it. */ }
+            enum closingAsked {
+                doc /* The closing's question stands over it; No leads back to it, and Yes gives the
+                       ShackCloseAnswer and takes it away. */
+            }
+            enum newBuildSeen {
+                doc /* The page loads itself again, and the question shows after it. */
+            }
+            enum newBuildWhileTyped {
+                doc /* A path is typed and not given: the page loads itself only once it is given or
+                       dropped. */
+            }
+            enum settingsTypedBefore {
+                doc /* A text is typed in the tab shack of Settings and not given when the page's
+                       new socket brings the question, and the settings are then created: the
+                       CreateSettings is the only request given, and Settings shows the settings'
+                       values. */
+            }
+        }
+        in question : QuestionShown default QuestionShown::open {
+            ref :> shackUI.settingsPort.settingsQuestion;
+            ref :> shackUI.settingsPort.questionDirectory; }
+        in course : QuestionCourse default QuestionCourse::created {
+            ref :> shackUI.settingsPort.createSettings; ref :> shackUI.settingsPort.saveShack;
+            ref :> shackUI.settingsPort.settingsFailed;
+            ref :> shackUI.settingsPort.settingsRefused;
+            ref :> shackUI.shackLifePort.shackCloseAnswer; }
+        assert constraint answerNeedsQuestion {
+            question == QuestionShown::open or course == QuestionCourse::reloaded
+                or course == QuestionCourse::escPressed or course == QuestionCourse::closingAsked
+                or course == QuestionCourse::newBuildSeen }
+        objective { verify 'CL-010-40'; }
+    }
+
     requirement <'CL-073-01'> 'A request given once' {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST give each request of the operator once, take its owner's answer as its
              outcome, and never give a request again by itself.
              A value the request changes shows as changed only once its owner gives it; a refusal
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
-             answer from the shack' where its refusal would show; whether it was taken shows in
-             the values its owner gives. */
+             answer from the server' where a refusal in its answer would show; whether it was taken
+             shows in the values its owner gives. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1420,8 +2006,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST offer an editor of the operating strategies of the settings and of
-             the contests' keys over the screen, whose save selects nothing.
-             It opens from the shack's Settings (CL-227-01); the stations keep running. It lists
+             the contests' keys, whose save selects nothing.
+             It is the content of its section of the shack's Settings (CL-227-01,
+             ShackSettingsSection::strategies); the stations keep running. It lists
              the operating strategies, Default first, the built-ins and then the operator's own,
              and after them the contests of the file in use (settingsPort::contests).
              A new operating strategy is made only as a copy of another, '<name> copy'. A
@@ -1437,6 +2024,15 @@ package WsjtRustUIRequirements {
              An operating strategy shows its decisions in their order, the OperatorAlert among
              them (Off or a sound, each heard when chosen), the CQ pause and 'CQ calls without an
              answer'. A refused value shows at its control with its reason.
+             Beside the other keys an operating strategy and a contest show their highlights, one
+             line for each entry in the order of the list, a contest's with newMultiplier. Each line
+             shows its HighlightClass by its name as its row will look, on its background with the
+             text of CL-010-16, also while it is off, and lets the operator set it on or off, choose
+             its background and move it one place up or down; the first line cannot go up and the
+             last cannot go down. No text colour is offered. A line shows each change at once; the
+             settings get the highlights only with Save, the whole list in the one request with the
+             other keys. A copy of an operating strategy carries its highlights, and Factory reset
+             sets them back with the other keys.
              Save gives the settings one request and selects nothing; Delete, of the operator's
              own only, gives its request; the settings refuse to delete or rename a strategy a
              station has selected ('CL-119-09'), and the editor shows the refusal. */
@@ -1450,6 +2046,15 @@ package WsjtRustUIRequirements {
             enum copySaved; enum editSaved; enum deleted; enum selectedDeleted;
             enum operatorAlertChosen; enum builtinEdited; enum factoryReset; enum refusedValue;
             enum contestKeysEdited; enum contestKeysReset;
+            enum highlightsEdited {
+                doc /* Of an operating strategy one HighlightClass set off, one given a background
+                       that asks for white text and one moved up: its line shows each at once and no
+                       request goes; the first cannot go up, the last cannot go down; Save gives one
+                       request with the whole list. */
+            }
+            enum contestHighlightsEdited {
+                doc /* As highlightsEdited, of a contest, whose list has newMultiplier. */
+            }
         }
         in edit : EditorAction default EditorAction::copySaved {
             ref :> shackUI.settingsPort; }
@@ -1542,9 +2147,9 @@ package WsjtRustUIRequirements {
              Each free slot of receive's freeSlotStatus is a green bar,
              freeSlotMarks::barHeightPx high, in the ruler directly above the waterfall over its
              range, always; two touching slots show a gap between their bars; the bars carry no
-             text and take no input; their green stands apart from the Rx and Tx lines and the
-             ruler in every theme. Each status redraws them; none, a status without slots and the
-             rows off remove them.
+             text; their green stands apart from the Rx and Tx lines and the ruler in every theme;
+             what a click on a bar gives, 'CL-050-01' says. Each status redraws them; none, a
+             status without slots and the rows off remove them.
              Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
              overdriven' while receive gives its levelMark low or high. While receive is not ready
              the waterfall shows 'Receive not ready · <reason in words>'. */
@@ -1552,8 +2157,12 @@ package WsjtRustUIRequirements {
         require 'CL-050-01' { in :>> waterfall = waterfall; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the waterfall kept at another dial "
-                + "frequency on the band; CPlotter::setRxBand (widgets/plotter.cpp) only stores "
-                + "the band's name";
+                + "frequency on the band";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X keeps its waterfall at a change of the band (CPlotter::setRxBand, "
+                + "widgets/plotter.cpp, only stores the band's name); the waterfall begins empty "
+                + "at a change of the band or OperatingMode, the rule of 'CL-006-08'.";
         }
         @DiffersFromSource {
             what = "WSJT-X suspends its audio input while it transmits "
@@ -1640,22 +2249,41 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
         subject waterfall : WsjtRustUI::Waterfall;
-        doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset
-             from the waterfall and from the strip, by one request each, on one frequency scale.
+        doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset,
+             from the waterfall and from the strip, transmit also for the low end of a free slot,
+             from the slot's bar, and the QSO for a Tx offset in the quietest free slot, from the
+             strip alone, by one request each, on one frequency scale.
              In the waterfall a click gives receive a SetRxOffset of the frequency under the
              pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
              click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
              run over the waterfall's height without text, each at its offset as its owner gives
              it, with WSJT-X's bracket of its colour at the top over the width the signal takes by
              the OperatingMode. No act of the pointer starts a transmission.
+             A click on the bar of a free slot ('CL-006-08'), wherever on the bar, gives transmit
+             one SetTxOffset of that slot's loHz (FreeSlot) and nothing else: no SetRxOffset, no
+             MoveToFreeSlot. The slot is the one whose bar is under the pointer at the release,
+             also when a new freeSlotStatus has redrawn the bars since the press. A click on a bar
+             with any key held, Shift too, and the other button give nothing; so does a click in
+             the ruler beside the bars, the gap between two touching bars included.
+             The click on a bar, a tap too, is an act of the pointer, like the click in the
+             waterfall. A bar is no control in the sense of 'CL-010-08' and 'CL-010-16': it has no
+             Tab stop and no help; by keyboard the Tx offset is typed in the strip. While Auto is
+             off the pointer over a bar has the browser's shape for something that can be clicked
+             (the hand); while Auto is on it has not.
              The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
-             +, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the Tx offset).
+             +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
+             Tx offset).
+             A press of Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and
+             transmit nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx
+             stays. Press Free again later or set Tx by hand.'; a move taken shows only in the Tx
+             offset as transmit gives it ('CL-073-01').
              An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
              wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each change gives one
              request; the fields show the offsets only as their owners give them. A typed offset
              that is not a whole number of Hz is not given; the result line says 'Frequency must
              be a whole number of Hz'.
-             While Auto is on (autoOn) the waterfall and the strip give nothing ('CL-010-16').
+             While Auto is on (autoOn) the waterfall, the bars of the free slots and the strip give
+             nothing ('CL-010-16').
              The waterfall's width carries 0 Hz at its left edge and 3000 Hz at its right; the
              pointer, the two lines and the ruler's ticks use this one scale. An offset beyond the
              scale shows in the strip only, and its line is not drawn; a decoded message beyond
@@ -1667,8 +2295,16 @@ package WsjtRustUIRequirements {
         @DiffersFromSource {
             what = "WSJT-X's Wide Graph also sets the Tx offset by a click of the other button "
                 + "and both offsets by a Ctrl-click or a double-click of the other button "
-                + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes the "
-                + "click and the Shift-click only, the rule of 'CL-050-01'.";
+                + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes "
+                + "only the click, the Shift-click and the click on the bar of a free slot, "
+                + "which WSJT-X does not have, the rule of 'CL-050-01'.";
+        }
+        @CoderChoice {
+            what = "a click on the bar of a free slot begins with a press on a bar: a press that "
+                + "begins anywhere else (in the ruler beside the bars, in the gap between two "
+                + "bars, in the waterfall) and is released on a bar gives nothing, and so does a "
+                + "press on a bar released where no bar is, in the waterfall too; a press on one "
+                + "bar released on another is a click on the bar of the release";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -1679,10 +2315,21 @@ package WsjtRustUIRequirements {
         enum def OffsetInput {
             enum click; enum shiftClick; enum otherButtonOrKey; enum typed; enum stepped;
             enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
+            enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
+            enum freeWithNoneFree { doc /* A press of Free that the QSO answers by NoFreeSlot. */ }
+            enum slotClicked {
+                doc /* A click on a bar at its left end, and one at its right end; its runs: autoOn
+                       false, and autoOn true. */
+            }
+            enum touchingSlotsClicked { doc /* Two touching slots, the bar of each clicked. */ }
+            enum besideSlotClicked { doc /* A click in the ruler beside a bar. */ }
         }
         in input : OffsetInput default OffsetInput::click {
             ref :> waterfall.receiveWaterfallPort.setRxOffset;
-            ref :> waterfall.txOffsetPort.setTxOffset; }
+            ref :> waterfall.txOffsetPort.setTxOffset;
+            ref :> waterfall.freeSlotMovePort.moveToFreeSlot;
+            ref :> waterfall.freeSlotMovePort.noFreeSlot;
+            ref :> waterfall.receiveWaterfallPort.freeSlotStatus; }
         in autoOn : Boolean default false { ref :> waterfall.autoOn; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> waterfall.operatingMode; }

@@ -1,6 +1,7 @@
 //! The code and the text of each refusal and each failure an owner answers with ('CL-003-12').
 
 use crate::flows::AnswerItem;
+use wsjt_rust_qso::StartRefusal;
 use wsjt_rust_ranking::RankingRefusalReason;
 use wsjt_rust_settings::{SettingsFailure, SettingsRefusal, WhatRuns};
 use wsjt_rust_shacklog::ImportRefusalReason;
@@ -28,6 +29,11 @@ pub(super) fn refusal(item: &AnswerItem) -> Option<(&'static str, &'static str)>
             "notForStation",
             "This CQ is not for your station. Confirm to answer it anyway.",
         ),
+        AnswerItem::NoFreeSlot(_) => (
+            "noFreeSlot",
+            "No free slot to move to: Tx stays. Press Free again later or set Tx by hand.",
+        ),
+        AnswerItem::StartRefused(refused) => start_refused(refused.reason),
         AnswerItem::OperatingModeRefused(refused) => (
             "operatingModeRefused",
             match refused.what_runs {
@@ -119,6 +125,21 @@ fn settings_failed(reason: SettingsFailure) -> (&'static str, &'static str) {
             "invalidCountryFile",
             "The file that came is no country file, and the one in use stays. Try again later.",
         ),
+        SettingsFailure::SettingsNotCreated => (
+            "settingsNotCreated",
+            "There are no settings yet, so nothing can be saved. Create new settings, or start the \
+             server again if another directory is named.",
+        ),
+        SettingsFailure::SettingsFound => (
+            "settingsFound",
+            "The directory holds settings by now, so no new ones were written. Stop the server \
+             and start it again to use them.",
+        ),
+        SettingsFailure::DirectoryNotFound => (
+            "directoryNotFound",
+            "The directory does not exist or cannot be read, so it was not taken. Check the path, \
+             or make the directory first.",
+        ),
     }
 }
 
@@ -147,10 +168,55 @@ fn import_refused(reason: &ImportRefusalReason) -> (&'static str, &'static str) 
             "The callsign, date, time or mode of a QSO cannot be read. Nothing was imported; \
              correct the file and import it again.",
         ),
+        ImportRefusalReason::NoCallsign => (
+            "noCallsign",
+            "The server started without a callsign, and a QSO of the file names none. Nothing was \
+             imported; enter the callsign at Shack, wait for the restart and import the file \
+             again.",
+        ),
         ImportRefusalReason::WriteError => (
             "writeError",
-            "The log file could not be written and nothing was imported. Check its disk and try \
-             again.",
+            "A log file could not be read or written, so the import is not complete. Check its \
+             disk and import the file again; no QSO is added twice.",
+        ),
+    }
+}
+
+fn start_refused(reason: StartRefusal) -> (&'static str, &'static str) {
+    match reason {
+        StartRefusal::SliceNotLive => (
+            "sliceNotLive",
+            "Nothing was started: the slice is not live. Start again once it is.",
+        ),
+        StartRefusal::CallsignOrGridUnusable => (
+            "callsignOrGridUnusable",
+            "Nothing was started: the callsign or the grid locator is missing or does not fit the \
+             activity. Check both in the shack's Settings; EU VHF needs a grid locator of 6 \
+             characters and a callsign of at most 11.",
+        ),
+        StartRefusal::HoundCallsNoCq => (
+            "houndCallsNoCQ",
+            "Nothing was started: a Hound calls no CQ. Double-click the Fox to call it, or choose \
+             another activity.",
+        ),
+        StartRefusal::StationNotCallable => (
+            "stationNotCallable",
+            "Nothing was started: this message names no station that can be called. Choose another.",
+        ),
+        StartRefusal::NoQsoExchange => (
+            "noQSOExchange",
+            "Nothing was started: the QSO exchange is missing or not one of the activity. Enter it \
+             beside the activity.",
+        ),
+        StartRefusal::ContestSerialTooHigh => (
+            "contestSerialTooHigh",
+            "Nothing was started: the contest serial is higher than the messages of this activity \
+             can carry. Choose another activity.",
+        ),
+        StartRefusal::CallsignsNotSendable => (
+            "callsignsNotSendable",
+            "Nothing was started: the messages of this activity cannot carry these callsigns. \
+             Choose another station or another activity.",
         ),
     }
 }

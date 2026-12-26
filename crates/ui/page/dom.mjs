@@ -5,6 +5,8 @@
 //   say { text }            shows a text in the result line
 //   reload                  loads the BrowserPage again
 //   radio_list              gives a promise of the list of radios
+//   settings_tab { section }   asks for the values of a tab of Settings; null closes it
+//   drop_typed              drops what is typed and not given in every Settings of the page
 //   upload_log { file, progress }   uploads a log file; gives a promise of its answer
 //   save_file { name, text }   gives a file to the browser as a download
 //   play_sound { name }     plays an OperatorAlertSound
@@ -85,14 +87,51 @@ export function setText(element, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
+/** The text colour on a highlight: black or white, whichever has the higher contrast ratio of WCAG 2
+ * to it, black where both are equal ('CL-010-16').
+ * @param {string} background as "#rrggbb"
+ * @returns {string} */
+export function textOn(background) {
+  const [red, green, blue] = [1, 3, 5].map((at) => {
+    const part = Number.parseInt(background.slice(at, at + 2), 16) / 255;
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const toBlack = (luminance + 0.05) / 0.05;
+  const toWhite = 1.05 / (luminance + 0.05);
+  return toBlack >= toWhite ? "#000000" : "#ffffff";
+}
+
+/** Puts an element on a highlight, or leaves it on the ground of the theme at null or undefined. The
+ * page's policy refuses a style attribute, so the style is set by its properties. */
+export function setHighlight(element, background) {
+  setMark(element, "data-highlight", background);
+  element.style.backgroundColor = background ?? "";
+  element.style.color = background ? textOn(background) : "";
+}
+
 /** Gives a control its help, what it does and when; its title shows it on hover. */
 export function setHelp(control, help) {
   control.wsjtRustHelp = help;
   if (!control.disabled) setMark(control, "title", help);
 }
 
-/** Disables a control with the reason as its help, or enables it at null. */
+/** Disables a control with the reason as its help, or enables it at null; one that is held stays
+ * disabled. */
 export function setDisabled(control, reason) {
+  control.wsjtRustReason = reason;
+  showDisabled(control);
+}
+
+/** Holds a control disabled with the reason as its help, whatever setDisabled says meanwhile; at null
+ * what setDisabled said last counts again. */
+export function setHeld(control, reason) {
+  control.wsjtRustHeld = reason;
+  showDisabled(control);
+}
+
+function showDisabled(control) {
+  const reason = control.wsjtRustHeld ?? control.wsjtRustReason ?? null;
   control.disabled = reason !== null;
   setMark(control, "title", reason ?? control.wsjtRustHelp);
 }
@@ -167,6 +206,12 @@ export const NOT_KNOWN = "not known";
 export function setRows(place, rows) {
   const known = (place.wsjtRustRows ??= new Map());
   const next = new Map();
+  // The rows that go leave first: a row that stays is then not moved, and a field in it keeps the
+  // focus.
+  const keys = new Set(rows.map((row) => row.key));
+  for (const [key, entry] of known) {
+    if (!keys.has(key)) entry.element.remove();
+  }
   let at = place.firstChild;
   for (const row of rows) {
     const signature = JSON.stringify(row.content);
@@ -185,10 +230,135 @@ export function setRows(place, rows) {
     if (entry.element === at) at = at.nextSibling;
     else place.insertBefore(entry.element, at);
   }
-  for (const [key, entry] of known) {
-    if (!next.has(key)) entry.element.remove();
-  }
   place.wsjtRustRows = next;
+}
+
+/** Puts the members of a list into a place as setRows, each row built once and shown anew with each
+ * change, so that a text typed in it stays.
+ * @template T
+ * @param {HTMLElement} place
+ * @param {T[]} members
+ * @param {(member: T, at: number) => string} keyOf
+ * @param {(key: string) => {element: HTMLElement, show(member: T, at: number): void}} build */
+export function keepRows(place, members, keyOf, build) {
+  const known = place.wsjtRustKept ?? new Map();
+  const kept = new Map();
+  members.forEach((member, at) => {
+    const key = keyOf(member, at);
+    kept.set(key, known.get(key) ?? build(key));
+    kept.get(key).show(member, at);
+  });
+  place.wsjtRustKept = kept;
+  setRows(place, [...kept].map(([key, row]) => ({ key, content: "", build: () => row.element })));
+}
+
+/** Keeps a field of text of a setting: it shows its owner's value, and gives a text typed once, with
+ * Enter or, where Enter was not pressed on it, when the operator leaves it, as the browser's own
+ * event change comes. Left, it shows the owner's value again ('CL-227-01').
+ * @param {HTMLInputElement} input `wsjtRustTyped` says whether a text typed in it is not given yet;
+ *   `wsjtRustDrop` drops that text; `wsjtRustKeep` leaves the field and gives nothing: a text typed
+ *   stays until the operator, in the field again, presses Enter or leaves it
+ * @param {() => string} own the text of its owner's value
+ * @param {(text: string) => boolean|void} give false where the field itself refuses the text, which is
+ *   then not given
+ * @param {boolean} [isAtOnce] the field shows the owner's value after Enter too, whether the text is
+ *   given or refused; else a text given stays until the owner gives another value, and one refused
+ *   until the field is left
+ * @returns {() => void} shows the owner's value as it is now */
+export function keepField(input, own, give, isAtOnce = false) {
+  let last;
+  let isKeeping = false;
+  /** Whether the text typed was kept: the browser gives no event change for it. */
+  let isKept = false;
+  /** Whether Enter has given a text kept: what the browser tells of the same text comes after it. */
+  let isFinished = false;
+  const show = () => {
+    const text = own();
+    // A text given with Enter stays until its owner gives another value or the field is left.
+    const isGiven = input.ownerDocument.activeElement === input && input.value !== text && text === last;
+    if (input.wsjtRustTyped || isGiven) return;
+    if (input.value !== text) input.value = text;
+    last = text;
+  };
+  const drop = () => {
+    input.wsjtRustTyped = false;
+    isKept = false;
+    last = own();
+    // Also where it seems the same: a number field whose text is no number has the value "".
+    input.value = last;
+  };
+  const finish = () => {
+    const text = input.value.trim();
+    input.wsjtRustTyped = false;
+    isKept = false;
+    if (isAtOnce) drop();
+    if (give(text) === false && !isAtOnce) input.wsjtRustTyped = true;
+  };
+  input.wsjtRustTyped = false;
+  input.wsjtRustDrop = drop;
+  input.wsjtRustKeep = () => {
+    isKept = input.wsjtRustTyped;
+    isKeeping = true;
+    input.blur();
+    isKeeping = false;
+  };
+  input.addEventListener("input", () => {
+    input.wsjtRustTyped = true;
+    isFinished = false;
+  });
+  input.addEventListener("change", (event) => {
+    if (isKeeping || (event.isTrusted && isFinished)) return;
+    finish();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.repeat || !isKept) return;
+    finish();
+    isFinished = true;
+  });
+  input.addEventListener("blur", () => {
+    // The window alone loses the focus where the field keeps it.
+    if (isKeeping || (isKept && input.ownerDocument.activeElement === input)) return;
+    if (isKept) finish();
+    drop();
+  });
+  show();
+  return show;
+}
+
+/** Whether a text typed in an input inside this element has not been given yet, as its
+ * `wsjtRustTyped` says. */
+export function hasTypedText(element) {
+  return [...element.querySelectorAll("input")].some((input) => input.wsjtRustTyped === true);
+}
+
+/** Whether a change typed in an open overlay has not been given yet: a text in an input, or an edit
+ * the overlay keeps, as its `wsjtRustIsEdited` says. */
+export function hasTyped(document) {
+  return [...document.querySelectorAll("[data-overlay]")].some((overlay) => overlay.wsjtRustIsEdited?.() || hasTypedText(overlay));
+}
+
+/** Drops what is typed in the open overlays and not given: the text of each field of keepField, whose
+ * leaving then gives nothing, and what an overlay keeps beside them, by its `wsjtRustDrop`. */
+export function dropTyped(document) {
+  for (const overlay of document.querySelectorAll("[data-overlay]")) {
+    overlay.wsjtRustDrop?.();
+    for (const input of overlay.querySelectorAll("input")) input.wsjtRustDrop?.();
+  }
+}
+
+/** Counts the operator's presses, of the pointer and of a key: what follows from one press has its
+ * number, such as the text a field gives when it is left and the click that left it.
+ * @returns {() => number} */
+export function countPresses(document) {
+  if (document.wsjtRustPresses) return document.wsjtRustPresses;
+  let count = 0;
+  const next = () => {
+    count += 1;
+  };
+  document.addEventListener("pointerdown", next, true);
+  document.addEventListener("keydown", next, true);
+  document.wsjtRustPresses = () => count;
+  return document.wsjtRustPresses;
 }
 
 /** Opens an overlay over a UI and puts the focus into it.
@@ -198,7 +368,9 @@ export function setRows(place, rows) {
  * @param {string} [with_.station]
  * @param {string} [with_.title] the heading of one with a close control; none for a question
  * @param {boolean} [with_.question] it asks the operator something
- * @param {() => boolean|void} [with_.closing] called before it closes; false keeps it open
+ * @param {() => boolean} [with_.stays] whether it stays open for now, whatever asks it to close
+ * @param {() => void} [with_.closing] called as it closes, once its field has been left; isOpen is
+ *   false from the leaving on
  * @param {HTMLElement} [with_.halt] an Emergency halt of its own ('CL-037-03')
  * @param {Node[]} content
  * @returns {{element: HTMLElement, close(): void, isOpen(): boolean}} */
@@ -219,11 +391,16 @@ export function openOverlay(layer, with_, content) {
     },
     panel,
   );
+  let isClosing = false;
   const handle = {
     element: overlay,
-    isOpen: () => overlay.isConnected,
+    isOpen: () => overlay.isConnected && !isClosing,
     close() {
-      if (!overlay.isConnected || with_.closing?.() === false) return;
+      if (!handle.isOpen() || with_.stays?.()) return;
+      isClosing = true;
+      // Closing leaves the field, which gives the text typed in it ('CL-227-01').
+      if (overlay.contains(document.activeElement)) document.activeElement.blur();
+      with_.closing?.();
       overlay.remove();
       if (before?.isConnected) before.focus();
     },
@@ -251,13 +428,14 @@ export function openOverlay(layer, with_, content) {
   return handle;
 }
 
-/** Esc closes the open question, else the open overlay, and does nothing else ('CL-010-08').
+/** Esc closes the open question, else the open overlay, and does nothing else ('CL-010-08'); what is
+ * inert behind a question stays.
  * @param {Document} document
  * @returns {() => void} takes the listener away */
 export function closeByEscape(document) {
   const listener = (event) => {
     if (event.key !== "Escape") return;
-    const open = [...document.querySelectorAll("[data-overlay]")];
+    const open = [...document.querySelectorAll("[data-overlay]")].filter((overlay) => !overlay.closest("[inert]"));
     const last = open.filter((overlay) => overlay.matches("[data-question]")).pop() ?? open.pop();
     last?.wsjtRustClose?.();
   };

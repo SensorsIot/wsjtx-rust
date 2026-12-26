@@ -1,5 +1,5 @@
-//! WsjtRustQSO::TxOffsetChoice ('CL-039-09'), which Auto, the QSO's start without Auto and its busy
-//! move take.
+//! WsjtRustQSO::TxOffsetChoice ('CL-039-09'), which Auto, the QSO's start without Auto and the
+//! operator's request for a free slot ('CL-010-35') take.
 
 use wsjt_rust_receive::{free_slot_limits, free_slot_range, FreeSlotGridOffset, FreeSlotStatus};
 use wsjt_rust_settings::OperatingMode;
@@ -9,26 +9,20 @@ use crate::limits::free_slot_choice_limits;
 #[cfg(test)]
 mod tests;
 
-/// WsjtRustQSO::ChoicePurpose.
 #[allow(clippy::enum_variant_names)] // The variants carry the SysmlModel's names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChoicePurpose {
-    /// forCall.
     ForCall,
-    /// forCQ.
     ForCq,
-    /// forMove.
     ForMove,
-    /// forCallFromCQ.
     ForCallFromCq,
+    /// forFreeSlot: a move that takes no offset outside the free slots.
+    ForFreeSlot,
 }
 
-/// WsjtRustQSO::TxChoice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TxChoice {
-    /// txOffsetHz.
     pub tx_offset_hz: i64,
-    /// levelDb.
     pub level_db: Option<i32>,
 }
 
@@ -65,12 +59,21 @@ pub fn tx_offset_choice(
         });
     }
     let distance_hz = |slot: &FreeSlotGridOffset| (slot.tx_offset_hz as f64 - tx_offset_hz).abs();
+    let is_move = matches!(purpose, ChoicePurpose::ForMove | ChoicePurpose::ForFreeSlot);
+    let in_free_slot = |slot: &FreeSlotGridOffset| {
+        free_slot_status.is_some_and(|status| {
+            status.slots.iter().any(|free| {
+                free.lo_hz <= slot.tx_offset_hz && slot.tx_offset_hz + width_hz <= free.hi_hz
+            })
+        })
+    };
     let candidates = grid_offsets(free_slot_status, high_hz)
         .into_iter()
         .filter(|slot| {
             (free_slot_choice_limits::CANDIDATE_LOW_HZ..=high_hz).contains(&slot.tx_offset_hz)
                 && clear_of_other(slot.tx_offset_hz as f64)
-                && (purpose != ChoicePurpose::ForMove || distance_hz(slot) >= width_hz as f64)
+                && (!is_move || distance_hz(slot) >= width_hz as f64)
+                && (purpose != ChoicePurpose::ForFreeSlot || in_free_slot(slot))
         })
         .collect();
     let candidates = preferred(candidates, |slot| !slot.decoded);

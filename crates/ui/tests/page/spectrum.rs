@@ -92,6 +92,18 @@ pub fn slot(lo_hz: i64, hi_hz: i64) -> String {
     a(&format!("[data-slot=\"{lo_hz}-{hi_hz}\"]"))
 }
 
+/// The shape the pointer has at a place of the window, as the browser computes it for what lies
+/// there: `pointer` is the hand.
+pub fn pointer_shape(page: &mut Page, x: f64, y: f64) -> String {
+    hover(page, x, y);
+    match page.eval(&format!(
+        "getComputedStyle(document.elementFromPoint({x}, {y})).cursor"
+    )) {
+        Json::String(shape) => shape,
+        other => panic!("the pointer's shape: {}", other.text()),
+    }
+}
+
 /// Where a frequency lies in the window, by the scale of 'CL-050-01' over the canvas's box.
 pub fn x_of(page: &mut Page, hz: f64) -> f64 {
     let [left, _, right, _] = place(page, &canvas());

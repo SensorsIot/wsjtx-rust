@@ -30,6 +30,11 @@ type ExchangeEnd = Result<HamlibAnswer, ExchangeFailure>;
 
 /// The Hamlib the product links. Dropping it does not wait for a call of Hamlib that has not
 /// returned.
+///
+/// A program uses one at a time, and the next one only when the calls of the one before have returned.
+/// Hamlib 4.7.2 has one lock for all rigs of a program. A reading takes it for a moment, and one that
+/// finds it taken is answered from Hamlib's cache, whatever the cache time: beside the call of another
+/// rig it can give the value last set instead of the radio's.
 pub struct LinkedHamlib {
     exchanges: Sender<(HamlibExchange, ExchangeTimes)>,
     call: Arc<Mutex<Call>>,

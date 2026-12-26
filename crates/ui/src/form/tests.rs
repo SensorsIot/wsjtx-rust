@@ -3,6 +3,7 @@
 use super::written::snake_case;
 use super::*;
 use crate::port::RankedMessageRef;
+use wsjt_rust_qso::RepetitionCount;
 use wsjt_rust_radiocontroller::{BandOffer, ChooseBand};
 use wsjt_rust_ranking::band_picture as ranked;
 use wsjt_rust_ranking::{
@@ -207,6 +208,17 @@ fn a_band_offer_is_written_with_its_frequency_under_the_name_of_its_feature() {
 }
 
 #[test]
+fn a_repetition_count_is_an_object_and_an_absent_one_null() {
+    let count = |count| StationValue::RepetitionCount(count).json();
+    let given = RepetitionCount {
+        transmissions: 3,
+        limit: 6,
+    };
+    assert_eq!(count(Some(given)), json(r#"{"transmissions":3,"limit":6}"#));
+    assert_eq!(count(None), Json::Null);
+}
+
+#[test]
 fn each_change_of_a_save_shack_has_one_name() {
     let read = shack(
         ShackActName::SaveShack,
@@ -243,8 +255,8 @@ fn a_fault_in_a_change_names_its_place() {
             "changes[1]",
         ),
         (
-            r#"{"changes":[{"kept_tx_levels":[{"band":"20m","drive_db":-3,"colour":1}]}]}"#,
-            "changes[1].kept_tx_levels[1].colour",
+            r#"{"changes":[{"kept_audio_drives":[{"band":"20m","drive_db":-3,"colour":1}]}]}"#,
+            "changes[1].kept_audio_drives[1].colour",
         ),
     ] {
         assert_eq!(saved(text), Err(path.to_owned()), "{text}");

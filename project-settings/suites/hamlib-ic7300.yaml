@@ -1,0 +1,53 @@
+- suite: hamlib-ic7300
+  reservations: IC-7300
+  real_time: true
+  run: >-
+    python project-settings/tools/ic7300_radio.py --
+    cargo test --locked -p wsjt-rust-hamlib --test windows_input --test windows_output
+    -- --ignored --show-output --test-threads=1
+  filter: >-
+    python project-settings/tools/ic7300_radio.py --
+    python $HARNESS_PATH/core/tools/filter_run.py hamlib-ic7300 {filter}
+    @libtest cargo test --locked -p wsjt-rust-hamlib --test windows_input --test windows_output
+    -- --ignored --show-output --test-threads=1
+  # What the two test targets are built from. project-settings/model-tests/test_code_simulator_inputs.py
+  # compares the list with the code.
+  paths:
+  - project-settings/tools/ic7300_radio.py
+  - crates/hamlib/Cargo.toml
+  - crates/hamlib/build.rs
+  - crates/hamlib/src/
+  - crates/hamlib/vendor/
+  - crates/hamlib/tests/common/
+  - crates/hamlib/tests/windows_input.rs
+  - crates/hamlib/tests/windows_output.rs
+  - crates/radiocontroller/Cargo.toml
+  - crates/radiocontroller/src/
+  - crates/radiocontroller/tests/common/
+  - crates/bandpicture/Cargo.toml
+  - crates/bandpicture/src/
+  - crates/bandpicture/data/
+  - crates/qso/Cargo.toml
+  - crates/qso/src/
+  - crates/ranking/Cargo.toml
+  - crates/ranking/src/
+  - crates/receive/Cargo.toml
+  - crates/receive/src/
+  - crates/settings/Cargo.toml
+  - crates/settings/src/
+  - crates/settings/data/
+  - crates/shacklog/Cargo.toml
+  - crates/shacklog/src/
+  - crates/shacktime/Cargo.toml
+  - crates/shacktime/src/
+  - crates/transmit/Cargo.toml
+  - crates/transmit/src/
+  - docs/sysml/settings/dxcc-entity-numbers.json
+  - Cargo.toml
+  - Cargo.lock
+  # Only what this suite alone judges: the real radio is keyed for no other change.
+  select:
+  - crates/radiocontroller/src/windows_audio.rs
+  - crates/hamlib/tests/windows_input.rs
+  - crates/hamlib/tests/windows_output.rs
+  needs: "Rust (cargo) with the MSVC tools on the Windows PC with the real IC-7300: switched on, at the port `radio_runs:` of project-settings/config.yaml names with its USB Audio CODEC, CI-V at 9600 baud, and nothing else holding the port. The product's WindowsAudio on the radio's two AudioEndpoints: the tests of windows_input key nothing; those of windows_output key it at most four times a run, some 3 s each, on 20 m on a free spot and at RF POWER 0012 (5 %) at the most, with no QSO and no CQ, and set back every setting. Run by the tester with `gate.py --suite hamlib-ic7300 --device IC-7300`. INCONCLUSIVE without that device, without its port, with the radio off or with no free spot. The tests carry no TestTag: TC-002-002, TC-008-006 and TC-008-008 are proven at the CodeSeam, which says nothing about WindowsAudio."

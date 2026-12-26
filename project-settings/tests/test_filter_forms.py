@@ -18,8 +18,8 @@ MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
 WITH_FORM = {"sysml-documentation", "sysml-checkout-tests",
              "settings-tests", "settings-live", "bandpicture-simulator", "shacklog-simulator", "hamlib-simulator",
-             "shack-simulator"}
-WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "product-ontology", "model-drawing"}
+             "hamlib-ic7300", "shack-simulator", "install-simulator", "source-model-traces"}
+WITHOUT_FORM = {"sysml-equivalence", "product-knows-no-test", "product-ontology", "model-drawing"}
 REASON = "# No filter form:"
 
 
@@ -145,10 +145,10 @@ class Registry(unittest.TestCase):
         self.assertNotEqual(set_findings(self.rows, texts), [])
 
     def test_a_reason_in_another_suite_file_does_not_count(self):
-        texts = dict(self.texts)
-        texts["sysml-equivalence"] = texts["sysml-equivalence"].replace(
-            "  # No filter form: the run is a model check with no tests to select.\n", "")
-        texts["sysml-checkout-tests"] = texts["sysml-checkout-tests"] + texts["source-model-traces"]
+        texts, reason = dict(self.texts), "  # No filter form: the run is a model check with no tests to select.\n"
+        self.assertIn(reason, texts["sysml-equivalence"])
+        texts["sysml-checkout-tests"] = texts["sysml-checkout-tests"] + texts["sysml-equivalence"]
+        texts["sysml-equivalence"] = texts["sysml-equivalence"].replace(reason, "")
         self.assertNotEqual(set_findings(self.rows, texts), [])
 
     def test_each_form_runs_exactly_the_steps_of_its_run(self):
@@ -190,7 +190,7 @@ class Registry(unittest.TestCase):
         self.assertEqual(step_findings(self.wrapped(self.WRAPPER, self.WRAPPER)), [])
 
     def test_a_form_whose_tools_are_not_those_of_its_run_fails(self):
-        other = self.WRAPPER.replace(" band --", " tone --")
+        other = self.WRAPPER.replace(" band --", " runner --")
         for run_wrapper, form_wrapper in ((self.WRAPPER, ""), ("", self.WRAPPER), (self.WRAPPER, other),
                                           (self.WRAPPER, "python project-settings/tools/ic7300_simulator.py --")):
             with self.subTest(run=run_wrapper, form=form_wrapper):

@@ -5,17 +5,19 @@ use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
 use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
-use wsjt_rust_manualselector::{NotForStation, WaitingStart};
-use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult, Message, TxChoice};
+use wsjt_rust_manualselector::{HeldStartRefused, NotForStation, WaitingStart};
+use wsjt_rust_qso::{
+    FoxCheckResult, FoxVerificationResult, Message, NoFreeSlot, RepetitionCount, StartRefusal,
+    StartRefused, TxChoice,
+};
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
     MeterReadings, RadioAbility, RadioNotReady,
 };
 use wsjt_rust_ranking::{
     band_picture as ranked, ContestRankingResult, ContestTally, DXpeditionAddressee,
-    DisplayedDXCCEntity, GridDistance, Highlight, NotWorkedBeforeFlag, OperatorAlertEntry,
-    RankedList, RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind,
-    WorkedBeforeResult,
+    DisplayedDXCCEntity, GridDistance, NotWorkedBeforeFlag, OperatorAlertEntry, RankedList,
+    RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind, WorkedBeforeResult,
 };
 use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlot, FreeSlotGridOffset, FreeSlotStatus, LevelMark, ReceiveNotReady,
@@ -24,15 +26,17 @@ use wsjt_rust_receive::{
 use wsjt_rust_settings::{
     Activity, AudioDirection, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower,
     CabrilloHeader, CatPlace, Contest, Continent, CountryFileSource, CountryFileStatus,
-    DecodeDepth, DisplaySettings, Json, OperatingMode, OperatingStrategy, RadioChoice,
-    RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure,
-    SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationUIPlace,
-    ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
+    DecodeDepth, DisplaySettings, Json, LoTWStationLocation, OperatingMode, OperatingStrategy,
+    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed,
+    SettingsFailure, SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken,
+    SplitOperation, StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns,
+    WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
-    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, ImportRefusalReason,
-    ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure, LogAgainAnswer, LogFileRead,
-    LogQSO, QSOKept, UDPCondition, UDPTargetCondition,
+    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, CallsignLogCount,
+    ImportRefusalReason, ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure,
+    LogAgainAnswer, LogFileRead, LogQSO, LogWithoutStationLocation, QSOKept, UDPCondition,
+    UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{TransmissionRefusal, TransmitterRefusal};
@@ -181,6 +185,7 @@ kept!(
     Continent,
     DecodeDepth,
     DisplaySettings,
+    LoTWStationLocation,
     OperatingMode,
     OperatingStrategy,
     RadioChoice,
@@ -261,6 +266,7 @@ choice!(LevelWarning {
 choice!(RadioNotReady {
     LinkMissing,
     CannotKey,
+    AudioInputMissing,
     KeyNotConfirmed,
     ValueNotSetBack,
     LinkError,
@@ -283,9 +289,15 @@ impl OnLink for LoTWUploadFailure {
             LoTWUploadCause::TqslFailed { exit_code } => ("tqsl_failed", Some(exit_code)),
             LoTWUploadCause::TimeLimit => ("time_limit", None),
         };
-        object!(cause: cause.to_owned(), exit_code: exit_code, not_sent: self.not_sent)
+        object!(
+            callsign: self.callsign,
+            cause: cause.to_owned(),
+            exit_code: exit_code,
+            not_sent: self.not_sent,
+        )
     }
 }
+item!(LogWithoutStationLocation { callsign, not_sent });
 choice!(LogFileRead {
     RecordsRead,
     NoLogFile,
@@ -301,6 +313,11 @@ item!(LogQSO {
 choice!(SelectionEnd { ContestLeftOut });
 item!(MostWantedListDate { date });
 item!(RunDirectory { path, missing });
+choice!(SettingsQuestion {
+    None,
+    Open,
+    OtherDirectoryNamed
+});
 choice!(SavedPart {
     ShackSettings,
     OperatingStrategies,
@@ -359,7 +376,24 @@ item!(FoxVerificationResult {
     period_start_ms,
     offset_hz
 });
+item!(RepetitionCount {
+    transmissions,
+    limit
+});
 item!(WaitingStart { other_callsign });
+item!(HeldStartRefused {
+    other_callsign,
+    reason
+});
+choice!(StartRefusal {
+    SliceNotLive,
+    CallsignOrGridUnusable,
+    HoundCallsNoCq,
+    StationNotCallable,
+    NoQsoExchange,
+    ContestSerialTooHigh,
+    CallsignsNotSendable,
+});
 item!(OperatorAlertEntry {
     id,
     period_start_ms,
@@ -658,17 +692,6 @@ choice!(NotWorkedBeforeFlag {
     NotWorkedBeforeItuZone,
     NotWorkedBeforeItuZoneBand,
 });
-choice!(Highlight {
-    MyCall,
-    Tx,
-    Continent,
-    ContinentBand,
-    CqZone,
-    CqZoneBand,
-    Dxcc,
-    DxccBand,
-    Cq,
-});
 item!(DisplayedDXCCEntity {
     shown_name,
     continent,
@@ -829,7 +852,10 @@ item!(SettingsFailed { reason, detail });
 choice!(SettingsFailure {
     StorageUnavailable,
     DownloadFailed,
-    InvalidCountryFile
+    InvalidCountryFile,
+    SettingsNotCreated,
+    SettingsFound,
+    DirectoryNotFound
 });
 item!(CabrilloFile { text });
 item!(CabrilloRefused {});
@@ -840,7 +866,13 @@ item!(ImportResult {
     confirmed,
     values_corrected,
     values_left_out,
-    faults
+    faults,
+    callsign_log_counts
+});
+item!(CallsignLogCount {
+    callsign,
+    added,
+    present
 });
 impl OnLink for ImportRefused {
     fn json(&self) -> Json {
@@ -850,9 +882,14 @@ impl OnLink for ImportRefused {
             ImportRefusalReason::NotADIF => ("not_adif", None),
             ImportRefusalReason::CutOff => ("cut_off", None),
             ImportRefusalReason::QsoUnreadable(fault) => ("qso_unreadable", Some(fault)),
+            ImportRefusalReason::NoCallsign => ("no_callsign", None),
             ImportRefusalReason::WriteError => ("write_error", None),
         };
-        object!(reason: reason.to_owned(), fault: fault)
+        object!(
+            reason: reason.to_owned(),
+            fault: fault,
+            callsign_log_counts: self.callsign_log_counts,
+        )
     }
 }
 item!(ADIFault {
@@ -879,6 +916,8 @@ choice!(RankingRefusalReason {
     IgnoreListFull
 });
 item!(NotForStation {});
+item!(NoFreeSlot {});
+item!(StartRefused { reason });
 item!(OperatingModeRefused { what_runs });
 item!(StrategySelectionRefused { what_runs });
 item!(LogAgainAnswer { given });

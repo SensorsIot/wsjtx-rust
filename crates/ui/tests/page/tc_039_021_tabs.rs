@@ -1,0 +1,846 @@
+//! TC-039-021 'Every section of the shack's settings' (CL-227-01): the course of a tab, from its
+//! opening over the change that waits for its answer to its closing, and the place of a refusal
+//! (CL-010-16). The change that waits is held by the operator link's TestFake until `release`.
+
+use crate::prelude::*;
+use crate::tc_010_023_radio::{give_radio_list, ic705};
+use crate::tc_010_027_new_settings as new_settings;
+use crate::tc_039_021_shack_settings::{
+    first_dial, new_wanted, opened, refusal, save, section, setting, shack_with, wanted,
+    working_frequencies,
+};
+use crate::tc_097_020_editor as editor;
+use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
+use wsjt_rust_settings::{
+    BandLevel, BandPower, ListAudioEndpoints, ResetFrequencies, SaveShack, SettingChange,
+    SettingsFailed, SettingsFailure, SettingsRefusal, SettingsRefused, SettingsRequest,
+    SettingsTaken, UpdateCountryFile, UpdateMostWanted,
+};
+use wsjt_rust_ui::{AnswerItem, ShackAct};
+
+/// The change of the callsign the tests wait for.
+const TYPED: &str = "HB9XYZ";
+
+fn callsign_request() -> SettingsRequest {
+    SettingsRequest::SaveShack(SaveShack {
+        expected_revision: None,
+        changes: vec![SettingChange::Callsign(TYPED.into())],
+    })
+}
+
+fn taken() -> AnswerItem {
+    AnswerItem::SettingsTaken(SettingsTaken {
+        request: callsign_request(),
+    })
+}
+
+/// A refusal of the settings with this reason, naming this field.
+fn refused(reason: SettingsRefusal, field: Option<&str>) -> AnswerItem {
+    AnswerItem::SettingsRefused(SettingsRefused {
+        request: callsign_request(),
+        reason,
+        field: field.map(Into::into),
+        what_runs: None,
+    })
+}
+
+fn reason_of(answer: &AnswerItem) -> String {
+    answer.message().expect("its reason").to_owned()
+}
+
+/// The text of the ShackUI's result line.
+pub fn result(page: &mut Page) -> String {
+    page.text(&shack_at(&line("result"))).unwrap_or_default()
+}
+
+/// The callsign typed and not given yet, in the tab shack.
+fn callsign_typed() -> Page {
+    let mut page = opened("shack", shack_base());
+    page.fill(&setting("callsign"), TYPED);
+    page.assert_no_post();
+    page
+}
+
+/// The tabs asked for that wait for the answer to a change.
+fn waiting(page: &mut Page) -> Vec<String> {
+    match page.eval(&format!(
+        "__wsjtRust.all({}).map(e => e.dataset.choice)",
+        quoted(&format!(
+            "{} {}[data-waiting]",
+            drawer(),
+            control("section")
+        ))
+    )) {
+        Json::Array(tabs) => tabs
+            .into_iter()
+            .map(|t| match t {
+                Json::String(t) => t,
+                other => other.text(),
+            })
+            .collect(),
+        other => panic!("the tabs: {}", other.text()),
+    }
+}
+
+/// Whether the control shows that its value is not known, and takes no change.
+fn is_unknown(page: &mut Page, selector: &str) -> bool {
+    let disabled = page.disabled(selector) == Some(true);
+    let marked = page.attr(selector, "data-unknown").is_some();
+    assert_eq!(disabled, marked, "{selector}: disabled as it is not known");
+    marked
+}
+
+// --- The values of a tab ----------------------------------------------------------------------------
+
+// Proves: TC-039-021-N
+// Factor: course=valuesNotCome
+#[test]
+fn a_tab_takes_no_change_until_its_values_come() {
+    let mut page = open_shack(shack_base());
+    page.hold_tabs(true);
+    open_tab(&mut page, "shack");
+    assert_eq!(page.tabs_asked(), ["settings.shack"]);
+    let settings = page.eval(&format!(
+        "__wsjtRust.all({}).map(e => e.dataset.setting)",
+        quoted(&format!("{} [data-setting]", section("shack")))
+    ));
+    let Json::Array(settings) = settings else {
+        panic!("the settings of the tab");
+    };
+    assert!(settings.len() >= 9, "each value of the tab: {settings:?}");
+    for path in settings {
+        let Json::String(path) = path else {
+            panic!("a path");
+        };
+        assert!(is_unknown(&mut page, &setting(&path)), "{path}");
+    }
+    page.answer_tab();
+    assert!(!is_unknown(&mut page, &setting("callsign")));
+    assert_eq!(
+        control_value(&mut page, &setting("callsign")).as_deref(),
+        Some("HB9BLA")
+    );
+}
+
+/// A collection that is not known takes no new member, and its place says that it is not known; a
+/// value given at the opening shows meanwhile.
+// Proves: TC-039-021-N
+// Factor: section=radio, course=valuesNotCome
+#[test]
+fn a_collection_takes_no_new_member_until_it_comes() {
+    let mut page = open_shack(shack_with(vec![working_frequencies()]));
+    page.hold_tabs(true);
+    open_tab(&mut page, "radio");
+    let add = format!(
+        "{} button{}",
+        section("radio"),
+        act_choice("create_entry", "working_frequencies")
+    );
+    assert_eq!(page.disabled(&add), Some(true));
+    let text = page.shown_text(&section("radio"));
+    assert!(text.contains("not known"), "{text}");
+    assert!(!page.exists(&first_dial()));
+    assert!(
+        chosen_text(&mut page, &setting("radio")).contains("IC-7300"),
+        "the radio, given at the opening"
+    );
+    page.answer_tab();
+    assert_eq!(page.disabled(&add), Some(false));
+    assert!(page.exists(&first_dial()));
+}
+
+// Proves: TC-039-021-P
+// Factor: course=changedElsewhere
+#[test]
+fn a_change_another_page_makes_shows_in_the_open_tab() {
+    let mut page = opened("shack", shack_base());
+    page.shack(vec![ShackValue::Callsign("K1ABC".into())]);
+    page.settle();
+    assert_eq!(
+        control_value(&mut page, &setting("callsign")).as_deref(),
+        Some("K1ABC")
+    );
+    page.assert_no_post();
+}
+
+/// Of two tabs opened one after the other the answer for the first comes late: the second shows
+/// what it showed before, and takes its own.
+// Proves: TC-039-021-N
+// Factor: section=radio, course=valuesNotCome
+#[test]
+fn an_answer_for_a_tab_left_meanwhile_shows_nothing_in_the_tab_now_open() {
+    let mut page = open_shack(shack_with(vec![ShackValue::GuiClient(Some(
+        "WSJTX-1".into(),
+    ))]));
+    page.hold_tabs(true);
+    open_tab(&mut page, "radio");
+    let of_radio = page.eval(
+        "(() => { const m = __wsjtRust.records.sent.map(s => JSON.parse(s.text)) \
+         .filter(m => m.type === 'settings.radio')[0]; return m.id; })()",
+    );
+    page.click(&tab("operating"));
+    let before = page.shown_text(&section("operating"));
+    page.push(&object(vec![
+        ("v", Json::Number("1".into())),
+        ("type", string("settings.subscription")),
+        ("id", of_radio),
+        ("section", string("radio")),
+        (
+            "values",
+            object(vec![
+                ("gui_client", string("WSJTX-1")),
+                ("call_first", Json::Bool(true)),
+            ]),
+        ),
+    ]));
+    page.settle();
+    assert_eq!(page.shown_text(&section("operating")), before);
+    assert!(is_unknown(&mut page, &setting("call_first")));
+    assert_eq!(page.uncaught(), Vec::<String>::new());
+}
+
+// --- Another tab asked for while a change waits -----------------------------------------------------
+
+/// Leaving the field by the click gives the text; the tab asked for is marked and opens with the
+/// answer.
+// Proves: TC-039-021-P
+// Factor: course=openedWhenAnswered
+#[test]
+fn another_tab_opens_once_the_change_of_the_field_left_is_answered() {
+    let mut page = callsign_typed();
+    hold_with(&mut page, "save_shack", &taken());
+    page.click(&tab("radio"));
+    assert_eq!(
+        page.one_post().shack_act(),
+        save(SettingChange::Callsign(TYPED.into()))
+    );
+    assert_eq!(tab_shown(&mut page), "shack", "it stays until the answer");
+    assert_eq!(waiting(&mut page), ["radio"]);
+    assert_eq!(page.tabs_asked(), ["settings.shack"]);
+    release(&mut page);
+    assert_eq!(tab_shown(&mut page), "radio");
+    assert_eq!(waiting(&mut page), Vec::<String>::new());
+    assert_eq!(page.tabs_asked(), ["settings.shack", "settings.radio"]);
+    assert_eq!(page.posts().len(), 1);
+}
+
+/// The click on a tab after the change of this page has not been taken as said by `answer`: the tab
+/// stays with the reason at the field, which shows the settings' value again; the next click opens
+/// the other tab and gives nothing.
+#[track_caller]
+fn assert_kept(page: &mut Page, reason: &str) {
+    page.click(&tab("radio"));
+    page.one_post();
+    page.settle();
+    assert_eq!(tab_shown(page), "shack");
+    assert_eq!(waiting(page), Vec::<String>::new());
+    assert_eq!(page.shown_text(&refusal("callsign")), reason);
+    assert_eq!(result(page), "", "at the field alone");
+    assert_eq!(
+        control_value(page, &setting("callsign")).as_deref(),
+        Some("HB9BLA"),
+        "the settings' value"
+    );
+    page.click(&tab("radio"));
+    assert_eq!(tab_shown(page), "radio");
+    assert_eq!(page.posts().len(), 1, "the next click gives nothing");
+}
+
+/// Also where the refusal names no field of the tab, and where the settings fail.
+// Proves: TC-039-021-N
+// Factor: change=refused, course=keptByRefusal
+#[test]
+fn a_refused_change_keeps_the_tab_with_its_reason_at_the_field() {
+    let failed = AnswerItem::SettingsFailed(SettingsFailed {
+        request: callsign_request(),
+        reason: SettingsFailure::StorageUnavailable,
+        detail: None,
+    });
+    for answer in [
+        refused(SettingsRefusal::InvalidSettings, Some("callsign")),
+        refused(SettingsRefusal::RevisionConflict, None),
+        refused(SettingsRefusal::InvalidSettings, Some("web_bind")),
+        failed,
+    ] {
+        let mut page = callsign_typed();
+        answer_with(&mut page, "save_shack", &answer);
+        assert_kept(&mut page, &reason_of(&answer));
+    }
+}
+
+// Proves: TC-039-021-N
+// Factor: change=refused, course=keptByRefusal
+#[test]
+fn a_change_without_an_answer_keeps_the_tab_and_says_so_at_the_field() {
+    let mut page = callsign_typed();
+    page.no_answer("save_shack");
+    assert_kept(&mut page, "No answer from the server");
+}
+
+/// The refusal of a new member shows at its list, that of a member's change at the member's field.
+// Proves: TC-039-021-N
+// Factor: section=wantedAndContests, change=refused
+#[test]
+fn a_refusal_that_names_no_field_shows_where_its_change_was_made() {
+    let conflict = refused(SettingsRefusal::RevisionConflict, None);
+    let mut page = opened("wanted_and_contests", shack_with(vec![wanted()]));
+    answer_with(&mut page, "create_entry", &conflict);
+    let (field, add) = new_wanted();
+    page.fill(&field, "3Y0J");
+    page.click(&add);
+    page.one_post();
+    page.settle();
+    assert_eq!(
+        page.shown_text(&refusal("wanted_list")),
+        reason_of(&conflict)
+    );
+
+    let mut page = opened("radio", shack_with(vec![working_frequencies()]));
+    answer_with(&mut page, "update_entry", &conflict);
+    page.fill(&first_dial(), "14.075000");
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.settle();
+    assert_eq!(
+        page.shown_text(&refusal("working_frequencies[1].dial_frequency")),
+        reason_of(&conflict)
+    );
+}
+
+/// The transmitter twin takes no audio drive below its lowest and no power above 100 %, and changes
+/// nothing: the request is answered, so the tab opens, and the value before shows again.
+// Proves: TC-039-021-P
+// Factor: section=radio, levelMode=manual, course=openedWhenAnswered
+#[test]
+fn a_level_or_a_power_the_twin_does_not_take_holds_back_no_tab() {
+    let file = "radiocontroller/RadioController.sysml";
+    let too_low = model_integer(file, "AudioDrive", "levelMinDb") - 1;
+    let shack = shack_with(vec![
+        ShackValue::LevelMode(LevelMode::Manual),
+        ShackValue::AudioDrives(vec![BandLevel {
+            band: "20m".into(),
+            drive_db: -12,
+        }]),
+        ShackValue::TxPowers(vec![BandPower {
+            band: "20m".into(),
+            power_pct: 80,
+        }]),
+    ]);
+    let level = ShackAct::SetAudioDrive(SetAudioDrive {
+        band: "20m".into(),
+        drive_db: too_low,
+    });
+    let power = ShackAct::SetTxPower(SetTxPower {
+        band: "20m".into(),
+        power_pct: 101,
+    });
+    for (path, typed, given, own) in [
+        ("audio_drives.20m", too_low.to_string(), level, "-12"),
+        ("tx_powers.20m", "101".to_owned(), power, "80"),
+    ] {
+        let mut page = opened("radio", shack.clone());
+        page.fill(&setting(path), &typed);
+        page.click(&tab("display"));
+        assert_eq!(page.one_post().shack_act(), given);
+        page.settle();
+        assert_eq!(tab_shown(&mut page), "display", "{path}");
+        page.click(&tab("radio"));
+        assert_eq!(
+            control_value(&mut page, &setting(path)).as_deref(),
+            Some(own)
+        );
+    }
+}
+
+/// Enter gives the text, and the click after it gives nothing more, whether the answer has come or
+/// not.
+// Proves: TC-039-021-P
+// Factor: course=openedWhenAnswered
+#[test]
+fn enter_and_then_a_click_on_a_tab_give_one_request() {
+    let mut page = callsign_typed();
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.click(&tab("radio"));
+    assert_eq!(tab_shown(&mut page), "radio");
+    assert_eq!(page.posts().len(), 1);
+
+    let mut page = callsign_typed();
+    hold_with(&mut page, "save_shack", &taken());
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.click(&tab("radio"));
+    assert_eq!(tab_shown(&mut page), "shack", "the answer is open");
+    assert_eq!(page.posts().len(), 1);
+    release(&mut page);
+    assert_eq!(tab_shown(&mut page), "radio");
+    assert_eq!(page.posts().len(), 1);
+}
+
+/// The registration port typed as no number, in the tab radio, and what its field says then.
+fn port_typed() -> (Page, &'static str) {
+    let mut page = opened(
+        "radio",
+        shack_with(vec![ShackValue::FlexRegisterPort(Some(4994))]),
+    );
+    page.fill(&setting("flex_register_port"), "49x4");
+    (page, "Registration port must be a number")
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio, change=notANumber
+#[test]
+fn a_text_the_field_refused_at_enter_holds_back_no_tab() {
+    let (mut page, reason) = port_typed();
+    page.key(Key::Enter, 0);
+    assert_eq!(page.shown_text(&refusal("flex_register_port")), reason);
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display");
+    page.assert_no_post();
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio, change=notANumber
+#[test]
+fn a_text_the_field_refuses_at_the_click_keeps_the_tab_until_the_next_click() {
+    let (mut page, reason) = port_typed();
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "radio");
+    assert_eq!(page.shown_text(&refusal("flex_register_port")), reason);
+    assert_eq!(
+        control_value(&mut page, &setting("flex_register_port")).as_deref(),
+        Some("4994")
+    );
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display");
+    page.assert_no_post();
+}
+
+// Proves: TC-039-021-P
+// Factor: course=openedWhenAnswered
+#[test]
+fn of_two_tabs_asked_for_while_a_change_waits_the_last_opens() {
+    let mut page = callsign_typed();
+    hold_with(&mut page, "save_shack", &taken());
+    page.click(&tab("radio"));
+    page.click(&tab("files"));
+    assert_eq!(waiting(&mut page), ["files"]);
+    release(&mut page);
+    assert_eq!(tab_shown(&mut page), "files");
+    assert_eq!(page.tabs_asked(), ["settings.shack", "settings.files"]);
+}
+
+/// Every change waited for has its answer, not only the first.
+// Proves: TC-039-021-N
+// Factor: course=openedWhenAnswered
+#[test]
+fn a_tab_opens_only_when_every_change_has_its_answer() {
+    let mut page = callsign_typed();
+    hold_with(&mut page, "save_shack", &taken());
+    page.key(Key::Enter, 0);
+    page.fill(&setting("grid_locator"), "JN36");
+    page.click(&tab("radio"));
+    page.settle();
+    assert_eq!(page.posts().len(), 2);
+    assert_eq!(tab_shown(&mut page), "shack", "the first is not answered");
+    release(&mut page);
+    assert_eq!(tab_shown(&mut page), "radio");
+}
+
+/// Does one change in the page of a tab.
+pub type Change = fn(&mut Page);
+
+/// The changes other than a text: a choice, a switch, a member created and deleted, and in the
+/// editor Save and Factory reset; each with its tab, the name of its request, and how it is done.
+const CHANGES: &[(&str, &str, Change)] = &[
+    ("shack", "save_shack", |page| {
+        page.choose(&setting("shack_continent"), "na");
+    }),
+    ("shack", "save_shack", |page| {
+        page.click(&setting("retain_tx_power"));
+    }),
+    ("wanted_and_contests", "create_entry", |page| {
+        let (field, add) = new_wanted();
+        page.fill(&field, "3Y0J");
+        page.click(&add);
+    }),
+    ("wanted_and_contests", "delete_entry", |page| {
+        page.click(&format!(
+            "{} {}",
+            section("wanted_and_contests"),
+            act("delete_entry")
+        ));
+    }),
+    ("strategies", "update_entry", |page| {
+        editor::choose_entry(page, "Default");
+        page.click(&editor::editor_control("save"));
+    }),
+    ("strategies", "delete_entry", |page| {
+        editor::choose_entry(page, "Default");
+        page.click(&editor::editor_control("factory_reset"));
+        page.click(&format!(
+            "{} {}",
+            overlay("factory_reset"),
+            control("factory_reset")
+        ));
+    }),
+];
+
+// Proves: TC-039-021-P
+// Factor: course=openedWhenAnswered
+#[test]
+fn a_tab_waits_for_every_kind_of_change() {
+    for (of, name, change) in CHANGES {
+        let shack = shack_with(vec![ShackValue::RetainTxPower(false), wanted()]);
+        let mut page = opened(of, shack);
+        hold_with(&mut page, name, &taken());
+        change(&mut page);
+        assert_eq!(page.one_post().name, *name);
+        page.click(&tab("display"));
+        assert_eq!(tab_shown(&mut page), *of, "{name} of {of} waits");
+        release(&mut page);
+        assert_eq!(tab_shown(&mut page), "display", "{name} of {of}");
+        assert_eq!(page.posts().len(), 1);
+    }
+}
+
+/// An Update, the Reset of the working frequencies and a Refresh still running hold back no tab.
+// Proves: TC-039-021-P
+// Factor: section=wantedAndContests, course=openedWhenAnswered
+#[test]
+fn a_tab_waits_for_no_update_reset_or_refresh() {
+    for (of, name, given) in [
+        (
+            "wanted_and_contests",
+            "update_most_wanted",
+            ShackAct::UpdateMostWanted(UpdateMostWanted),
+        ),
+        (
+            "files",
+            "update_country_file",
+            ShackAct::UpdateCountryFile(UpdateCountryFile),
+        ),
+        (
+            "radio",
+            "reset_frequencies",
+            ShackAct::ResetFrequencies(ResetFrequencies {
+                expected_revision: None,
+            }),
+        ),
+        (
+            "radio",
+            "list_audio_endpoints",
+            ShackAct::ListAudioEndpoints(ListAudioEndpoints),
+        ),
+    ] {
+        let mut page = opened(of, shack_with(vec![working_frequencies()]));
+        hold_with(&mut page, name, &taken());
+        page.click(&format!("{} {}", section(of), act(name)));
+        assert_eq!(page.one_post().shack_act(), given);
+        page.click(&tab("display"));
+        assert_eq!(tab_shown(&mut page), "display", "{name}");
+    }
+}
+
+/// A contest file chosen holds back no tab either.
+// Proves: TC-039-021-P
+// Factor: section=wantedAndContests, course=openedWhenAnswered
+#[test]
+fn a_tab_waits_for_no_file_chosen() {
+    let mut page = opened("wanted_and_contests", shack_base());
+    hold_with(&mut page, "replace_contest_file", &taken());
+    page.eval(&format!(
+        "(() => {{ const input = __wsjtRust.one({}); const data = new DataTransfer(); \
+         data.items.add(new File(['{{\"contests\":[]}}'], 'contests.json')); \
+         input.files = data.files; \
+         input.dispatchEvent(new Event('change', {{ bubbles: true }})); }})()",
+        quoted(&format!(
+            "{} input[type=\"file\"]",
+            section("wanted_and_contests")
+        ))
+    ));
+    assert_eq!(page.one_post().name, "replace_contest_file");
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display");
+}
+
+/// A new member is created with its Add alone.
+// Proves: TC-039-021-N
+// Factor: section=wantedAndContests, change=createMember
+#[test]
+fn a_text_for_a_new_member_is_not_given_when_the_field_is_left() {
+    let mut page = opened("wanted_and_contests", shack_with(vec![wanted()]));
+    let (field, _) = new_wanted();
+    page.fill(&field, "3Y0J");
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display");
+    page.assert_no_post();
+}
+
+/// The change of the GUIClient given with Enter in the tab radio and not answered yet, held with this
+/// answer, while the question for new settings came and was answered on this page (CL-010-40): the
+/// ShackUI itself asks for the tab shack.
+#[track_caller]
+fn shack_asked_for_by_the_shack_ui(answer: &AnswerItem) -> Page {
+    let mut page = opened("radio", shack_with(vec![ShackValue::GuiClient(None)]));
+    hold_with(&mut page, "save_shack", answer);
+    page.fill(&setting("gui_client"), "WSJTX-1");
+    page.key(Key::Enter, 0);
+    assert_eq!(
+        page.one_post().shack_act(),
+        save(SettingChange::GuiClient(Some("WSJTX-1".into())))
+    );
+    new_settings::ask_on_the_open_socket(&mut page);
+    new_settings::create(&mut page);
+    assert!(!page.exists(&new_settings::question()), "answered");
+    assert_eq!(tab_shown(&mut page), "radio", "the change waits");
+    page
+}
+
+// Proves: TC-039-021-P
+// Factor: section=radio, course=openedWhenAnswered
+#[test]
+fn a_tab_the_shack_ui_asks_for_itself_opens_once_the_change_is_taken() {
+    let mut page = shack_asked_for_by_the_shack_ui(&taken());
+    release(&mut page);
+    assert_eq!(tab_shown(&mut page), "shack");
+    assert_eq!(
+        page.tabs_asked(),
+        ["settings.shack", "settings.radio", "settings.shack"],
+        "opened at shack, then radio, then shack again"
+    );
+    assert_eq!(page.posts().len(), 2, "the change and the CreateSettings");
+}
+
+/// After a refusal, a failure and no answer alike the next click opens the other tab.
+// Proves: TC-039-021-N
+// Factor: section=radio, change=refused, course=keptByRefusal
+#[test]
+fn a_change_not_taken_keeps_the_tab_where_the_shack_ui_asks_for_another() {
+    let refused = refused(SettingsRefusal::InvalidSettings, Some("gui_client"));
+    let failed = AnswerItem::SettingsFailed(SettingsFailed {
+        request: callsign_request(),
+        reason: SettingsFailure::StorageUnavailable,
+        detail: None,
+    });
+    let no_answer = "No answer from the server".to_owned();
+    for (answer, reason) in [
+        (Some(&refused), reason_of(&refused)),
+        (Some(&failed), reason_of(&failed)),
+        (None, no_answer),
+    ] {
+        let mut page = shack_asked_for_by_the_shack_ui(answer.unwrap_or(&taken()));
+        match answer {
+            Some(_) => release(&mut page),
+            None => {
+                page.eval("__wsjtRust.failHeld()");
+                page.settle();
+            }
+        }
+        assert_eq!(tab_shown(&mut page), "radio", "{reason}");
+        assert_eq!(page.shown_text(&refusal("gui_client")), reason);
+        page.click(&tab("shack"));
+        assert_eq!(tab_shown(&mut page), "shack", "{reason}");
+        assert_eq!(page.posts().len(), 2, "{reason}");
+    }
+}
+
+// --- The closing --------------------------------------------------------------------------------
+
+/// The three ways to close Settings: its close control, a click outside and Esc.
+const CLOSINGS: [(&str, Change); 3] = [
+    ("the close control", |page| {
+        page.click(&format!("{} {}", drawer(), control("close")));
+    }),
+    ("a click outside", |page| page.click_outside(&drawer())),
+    ("Esc", |page| page.key(Key::Escape, 0)),
+];
+
+// Proves: TC-039-021-P
+// Factor: course=closed
+#[test]
+fn closing_settings_closes_its_tab_at_the_socket() {
+    for (way, close) in CLOSINGS {
+        let mut page = opened("shack", shack_base());
+        close(&mut page);
+        assert!(!page.exists(&drawer()), "{way} closes");
+        assert_eq!(
+            page.tabs_asked(),
+            ["settings.shack", "settings.off"],
+            "{way}"
+        );
+        page.assert_no_post();
+    }
+}
+
+/// Closing leaves the field, so the text typed is given, once.
+// Proves: TC-039-021-P
+// Factor: course=closed
+#[test]
+fn a_text_typed_is_given_once_when_settings_closes() {
+    for (way, close) in CLOSINGS {
+        let mut page = callsign_typed();
+        close(&mut page);
+        assert!(!page.exists(&drawer()), "{way} closes");
+        assert_eq!(
+            page.one_post().shack_act(),
+            save(SettingChange::Callsign(TYPED.into())),
+            "{way}"
+        );
+    }
+}
+
+// --- The place of a refusal whose field is not shown ------------------------------------------------
+
+// Proves: TC-039-021-N
+// Factor: change=refused, course=closed
+#[test]
+fn a_change_refused_after_settings_is_closed_shows_in_the_result_line() {
+    let mut page = callsign_typed();
+    let answer = refused(SettingsRefusal::InvalidSettings, Some("callsign"));
+    hold_with(&mut page, "save_shack", &answer);
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.click(&format!("{} {}", drawer(), control("close")));
+    assert_eq!(result(&mut page), "");
+    release(&mut page);
+    assert_eq!(result(&mut page), reason_of(&answer));
+}
+
+/// The field refuses the text itself with the very act that closes its place.
+// Proves: TC-039-021-N
+// Factor: section=radio, change=notANumber, course=closed
+#[test]
+fn a_text_the_field_refuses_when_settings_closes_shows_in_the_result_line() {
+    for (way, close) in CLOSINGS {
+        let (mut page, reason) = port_typed();
+        close(&mut page);
+        assert!(!page.exists(&drawer()), "{way} closes");
+        assert_eq!(result(&mut page), reason, "{way}");
+        page.assert_no_post();
+    }
+}
+
+// Proves: TC-039-021-N
+// Factor: section=wantedAndContests, change=refused
+#[test]
+fn an_update_refused_while_another_tab_is_open_shows_in_the_result_line() {
+    let mut page = opened("wanted_and_contests", shack_base());
+    let failed = AnswerItem::SettingsFailed(SettingsFailed {
+        request: SettingsRequest::UpdateMostWanted(UpdateMostWanted),
+        reason: SettingsFailure::DownloadFailed,
+        detail: None,
+    });
+    hold_with(&mut page, "update_most_wanted", &failed);
+    page.click(&format!(
+        "{} {}",
+        section("wanted_and_contests"),
+        act("update_most_wanted")
+    ));
+    page.one_post();
+    page.click(&tab("display"));
+    release(&mut page);
+    assert_eq!(result(&mut page), reason_of(&failed));
+    let text = page.shown_text(&section("display"));
+    assert!(!text.contains(&reason_of(&failed)), "{text}");
+}
+
+// --- The list of radios -----------------------------------------------------------------------------
+
+/// How often the page asked for the list of radios.
+fn lists_asked(page: &mut Page) -> usize {
+    let gets =
+        page.eval("__wsjtRust.records.gets.filter(path => path === '/shack/radio_list').length");
+    number(&gets) as usize
+}
+
+// Proves: TC-039-021-P
+// Factor: section=radio
+#[test]
+fn the_list_of_radios_is_asked_at_each_opening_of_the_tab_radio_alone() {
+    let mut page = opened("shack", shack_base());
+    for (name, _) in tabs().iter().filter(|(name, _)| name != "radio") {
+        page.click(&tab(name));
+    }
+    assert_eq!(lists_asked(&mut page), 0, "at no other tab");
+    page.click(&tab("radio"));
+    assert_eq!(lists_asked(&mut page), 1);
+    page.click(&tab("display"));
+    page.click(&tab("radio"));
+    assert_eq!(lists_asked(&mut page), 2);
+
+    page.eval("__wsjtRust.lose()");
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    page.give_opening(&Opening::new(shack_base(), station_base(A)));
+    assert_eq!(lists_asked(&mut page), 3, "again on a new socket");
+    assert_eq!(
+        page.tabs_asked().last().map(String::as_str),
+        Some("settings.radio")
+    );
+}
+
+/// The tab radio whose list of radios is answered as `answer` says.
+fn radio_list_answered(answer: &str) -> Page {
+    let mut page = open_shack(shack_with(vec![ShackValue::GuiClient(None)]));
+    give_radio_list(&mut page, &[ic705(), ic7300()]);
+    page.eval(&format!("__wsjtRust.answer('radio_list', {answer})"));
+    open_tab(&mut page, "radio");
+    page
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio
+#[test]
+fn until_the_list_of_radios_comes_the_choice_of_the_radio_alone_takes_no_change() {
+    let mut page =
+        radio_list_answered("{hold: true, then: {status: 200, body: __wsjtRust.radioList}}");
+    let radio = setting("radio");
+    assert_eq!(page.disabled(&radio), Some(true));
+    assert!(chosen_text(&mut page, &radio).contains("IC-7300"));
+    assert_eq!(page.disabled(&setting("gui_client")), Some(false));
+    release(&mut page);
+    assert_eq!(page.disabled(&radio), Some(false));
+    assert!(chosen_text(&mut page, &radio).contains("IC-7300"));
+    let offered = option_texts(&mut page, &radio);
+    assert!(offered.iter().any(|o| o.contains("IC-705")), "{offered:?}");
+}
+
+/// Away from its field, the text names the tab it is about, by the name the tab itself shows.
+// Proves: TC-039-021-N
+// Factor: section=radio
+#[test]
+fn a_list_of_radios_that_fails_while_another_tab_is_open_names_its_tab_in_the_result_line() {
+    let mut page = radio_list_answered("{hold: true}");
+    let name = page.shown_text(&tab("radio"));
+    page.click(&tab("display"));
+    assert_eq!(result(&mut page), "", "the answer is open");
+    page.eval("__wsjtRust.failHeld()");
+    page.settle();
+    assert_eq!(tab_shown(&mut page), "display");
+    let text = result(&mut page);
+    assert!(
+        text.split(|c: char| !c.is_alphanumeric())
+            .any(|word| word == name),
+        "{name} in {text:?}"
+    );
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio
+#[test]
+fn where_the_list_of_radios_cannot_be_read_the_field_says_so() {
+    for answer in [
+        "{fail: true}",
+        "{status: 503, body: {v: 1, code: 'storageUnavailable', message: 'x'}}",
+    ] {
+        let mut page = radio_list_answered(answer);
+        page.settle();
+        assert!(
+            !page.shown_text(&refusal("radio")).is_empty(),
+            "{answer}: the field says so"
+        );
+        assert_eq!(page.disabled(&setting("radio")), Some(true));
+        assert!(chosen_text(&mut page, &setting("radio")).contains("IC-7300"));
+    }
+}

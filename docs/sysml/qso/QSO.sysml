@@ -39,6 +39,7 @@ package WsjtRustQSO {
         port foxVerificationPort : FoxVerificationPort;
         port qsoReceivePort : ~QSOReceivePort;
         port haltQSOPort : ~HaltQSOPort;
+        port freeSlotMovePort : ~FreeSlotMovePort;
         port shackTimePort : ~ShackTimePort;
 
         attribute operatingMode : OperatingMode;
@@ -66,10 +67,22 @@ package WsjtRustQSO {
         attribute qsoExchangeRcvd : QSOExchange[0..1];
         attribute messageToSend : String[0..1];
         bind haltQSOPort.messageToSend = messageToSend;
+        bind haltQSOPort.otherCallsign = aPrioriContext.otherCallsign;
+        bind haltQSOPort.busyWith = busyWith;
+        bind haltQSOPort.repetitionCount = repetitionCount;
+        bind haltQSOPort.repetitionLimitReached = repetitionLimitReached;
+        bind haltQSOPort.houndLimitReached = houndLimitReached;
         bind messageToSendPort.messageToSend = messageToSend;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
+        attribute repetitionCount : RepetitionCount[0..1] {
+            doc /* How often the message to send has been transmitted and may be ('CL-039-06'). The
+                   QSO owns it. */
+        }
         attribute repetitionLimitReached : Boolean {
             doc /* The repetition limit has halted the sending ('CL-039-06'). The QSO owns it. */
+        }
+        attribute houndLimitReached : Boolean {
+            doc /* A Hound's limit has halted the sending ('CL-111-10'). The QSO owns it. */
         }
         attribute tx4Sent : Boolean {
             doc /* A Tx4 of the QSO has gone on the air: its TransmissionStarted came
@@ -353,9 +366,9 @@ package WsjtRustQSO {
             transition rogersInReplying first active.replying accept RogersReceived
                 via decodedMessagePort
                 if activityInForce != Activity::hound then active.signoff;
-            transition foxRogersInReplying first active.replying accept RogersReceived
-                via decodedMessagePort
-                if activityInForce == Activity::hound
+            transition foxRogersInReplying first active.replying
+                accept received : RogersReceived via decodedMessagePort
+                if activityInForce == Activity::hound and CarriesRR73(received)
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition signoffInReplying first active.replying
                 accept received : SignoffReceived via decodedMessagePort
@@ -381,9 +394,9 @@ package WsjtRustQSO {
             transition rogersReceived first active.rogerSignalReport accept RogersReceived
                 via decodedMessagePort
                 if activityInForce != Activity::hound then active.signoff;
-            transition foxRogersReceived first active.rogerSignalReport accept RogersReceived
-                via decodedMessagePort
-                if activityInForce == Activity::hound
+            transition foxRogersReceived first active.rogerSignalReport
+                accept received : RogersReceived via decodedMessagePort
+                if activityInForce == Activity::hound and CarriesRR73(received)
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition signoffInRogerSignalReport first active.rogerSignalReport
                 accept SignoffReceived via decodedMessagePort
@@ -429,8 +442,8 @@ package WsjtRustQSO {
     port def StartPort {
         doc /* Written from the selector's side: the start and Auto's HaltQSO go out; whether the
                QSO is active and whether it is started, its other station, its message to send, whom
-               he is busy with, his QSO exchange and the QSO's end come back. The QSO uses the
-               conjugate. */
+               he is busy with, his QSO exchange, the refusal of a start and the QSO's end come
+               back. The QSO uses the conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
@@ -442,6 +455,9 @@ package WsjtRustQSO {
         in attribute messageToSend : String[0..1];
         in attribute busyWith : String[0..1];
         in attribute qsoExchangeRcvd : QSOExchange[0..1];
+        in item startRefused : StartRefused {
+            doc /* The start just given began nothing. */
+        }
         in item qsoEnded : QSOEnded {
             doc /* The QSO ended. */
         }
@@ -454,6 +470,25 @@ package WsjtRustQSO {
 
     item def StartCQ {
         doc /* Start: call CQ. */
+    }
+
+    item def StartRefused {
+        doc /* The answer to a start that began nothing: the QSO's to a StartCQ or a CallStation
+               ('CL-111-02'), the manual selector's to a StartCQ or a StationChosen
+               ('CL-010-29'). */
+        attribute reason : StartRefusal;
+    }
+
+    enum def StartRefusal {
+        doc /* Why a StartCQ or a CallStation began nothing; 'CL-111-02' says when each applies.
+               */
+        enum sliceNotLive;
+        enum callsignOrGridUnusable;
+        enum houndCallsNoCQ;
+        enum stationNotCallable;
+        enum noQSOExchange;
+        enum contestSerialTooHigh;
+        enum callsignsNotSendable;
     }
 
     item def QSOEnded {
@@ -518,15 +553,25 @@ package WsjtRustQSO {
         return : Boolean;
     }
 
+    calc def CarriesRR73 {
+        doc /* Whether the message, standard or a multi-message, carries RR73 to the station's
+               callsign; an RRR is none ('CL-024-04'). */
+        in received : Message;
+        return : Boolean;
+    }
+
     calc def TxOffsetChoice {
         doc /* The Tx offset the choice takes from the free slots, by Auto's 'CL-039-09', for a
-               call, a CQ, a move or a call from a CQ; none for a move with no candidate left.
-               Auto and the QSO ('CL-010-11') take it. */
+               call, a CQ, a move, a call from a CQ or the operator's free slot ('CL-010-35'); none
+               for a move with no candidate left, and none for the free slot with no free one left.
+               Auto and the QSO ('CL-010-11', 'CL-010-35') take it. */
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
         in otherSignalsHz : Integer[0..*] {
-            doc /* The signals of the other station ('CL-039-09'); none: no clearance kept. */
+            doc /* The signals of the other station: for Auto those 'CL-039-09' names, for the
+                   QSO's start with a station those of 'CL-010-11', for the operator's free slot
+                   those of 'CL-010-35'; none: no clearance kept. */
         }
         in purpose : ChoicePurpose;
         in limits : FreeSlotChoiceLimits;
@@ -539,6 +584,10 @@ package WsjtRustQSO {
         enum forCQ;
         enum forMove;
         enum forCallFromCQ;
+        enum forFreeSlot {
+            doc /* The move to the quietest free slot the operator asks for ('CL-010-35'). */
+            @BuildStatus { build = BuildProgress::built; }
+        }
     }
 
     attribute def TxChoice {
@@ -629,13 +678,50 @@ package WsjtRustQSO {
     }
 
     port def HaltQSOPort {
-        doc /* Written from the controls' side: the halt goes out, the message to send comes in. The
-               QSO uses the conjugate. */
+        doc /* Written from the controls' side: the halt goes out; the message to send, how often it
+               has been transmitted and may be, whether the repetition limit or a Hound's limit has
+               halted the sending, the other station and whom he is busy with come in. The QSO uses
+               the conjugate. */
         out item haltQSO : HaltQSO;
         in attribute messageToSend : String[0..1];
+        in attribute otherCallsign : String[0..1];
+        in attribute busyWith : String[0..1];
+        in attribute repetitionCount : RepetitionCount[0..1];
+        in attribute repetitionLimitReached : Boolean;
+        in attribute houndLimitReached : Boolean;
     }
 
     item def HaltQSO;
+
+    port def FreeSlotMovePort {
+        doc /* Written from the waterfall's side: the operator's request for the quietest free slot
+               goes out, and NoFreeSlot comes back. The QSO uses the conjugate and takes each
+               request to its end before the next; without a NoFreeSlot it has asked transmit, or
+               Auto is on ('CL-010-35'). A NoFreeSlot names, by its ref item, the request it
+               refuses. */
+        @BuildStatus { build = BuildProgress::built; }
+        out item moveToFreeSlot : MoveToFreeSlot;
+        in item noFreeSlot : NoFreeSlot;
+    }
+
+    item def MoveToFreeSlot {
+        doc /* The operator's request to the QSO to move the Tx offset to the quietest free slot
+               ('CL-010-35'). */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    item def NoFreeSlot {
+        doc /* A MoveToFreeSlot refused: there is no free slot to move to, and nothing moved. */
+        @BuildStatus { build = BuildProgress::built; }
+        ref item moveToFreeSlot : MoveToFreeSlot;
+    }
+
+    attribute def RepetitionCount {
+        doc /* The transmissions of one message that have started, and the most the repetition limit
+               allows ('CL-039-06'). */
+        attribute transmissions : Integer;
+        attribute limit : Integer;
+    }
 
     attribute def QSOExchange {
         attribute exchangeKind : QSOExchangeKind;

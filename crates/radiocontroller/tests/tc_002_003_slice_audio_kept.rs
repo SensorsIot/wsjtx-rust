@@ -96,11 +96,12 @@ fn a_flex_radio_gives_the_audio_of_its_session_and_opens_no_input() {
 // Proves: TC-002-003-P
 #[test]
 fn with_no_input_named_there_is_no_audio_and_no_fault() {
-    let mut w = World::linked(Setup::cat().with(|s| s.input_audio_endpoint = None));
+    let mut w = World::new(Setup::cat().with(|s| s.input_audio_endpoint = None));
+    w.in_service();
     w.run_ms(20_000);
     is(&w, NoAudioEndpoint);
     assert_eq!(w.input.openings(), NONE);
-    assert_eq!(w.not_ready(), []);
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
     assert_eq!(w.halt_causes(0), []);
 }
 
@@ -208,10 +209,11 @@ fn a_missing_input_is_opened_again_after_longer_and_longer_waits() {
         wait = (2 * wait).min(reopen_wait::MAX_RETRY_MS);
     }
     assert_eq!(w.halt_causes(0), []);
-    assert_eq!(w.not_ready(), [], "it halts nothing");
+    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
     w.input.opens(IN, Opens::With(FLOAT_STEREO));
     w.run_ms(reopen_wait::MAX_RETRY_MS + 100);
     audio_comes(&mut w);
+    assert_eq!(w.not_ready(), []);
 }
 
 // Factor: fault=missing
@@ -295,5 +297,7 @@ fn no_input_named_goes_before_the_refusal_of_one() {
     w.name_input(None);
     is(&w, NoAudioEndpoint);
     w.run_ms(1000);
-    assert_eq!(w.not_ready(), [], "the fault of that audio has ended");
+    let reasons = w.not_ready();
+    let input_alone = [RadioNotReady::AudioInputMissing];
+    assert_eq!(reasons, input_alone, "the fault of that audio has ended");
 }

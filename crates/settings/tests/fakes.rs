@@ -8,7 +8,8 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::rc::Rc;
 
-use common::json::Json;
+use common::files::BlockedAside;
+use common::json::{beside, record_text, Changed, Json};
 use common::*;
 use wsjt_rust_settings::*;
 
@@ -18,7 +19,7 @@ fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
     s.put_read(None, KeptPartKind::ShackSettings, KeptRead::Unreadable);
     assert_eq!(s.get(None, KeptPartKind::WantedList), KeptRead::Absent);
     let part = KeptPart::WantedList {
-        entries: vec![],
+        wanted_list: vec![],
         wanted_list_revision: 2,
     };
     s.apply(&KeepStep::Parts {
@@ -61,6 +62,80 @@ fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
 }
 
 #[test]
+fn storage_applies_new_settings_and_a_directory_name_alone() {
+    let mut s = StorageState::default();
+    let kept = Box::new(kept_from(&Bench::new().values()));
+    s.apply(&KeepStep::NewSettings {
+        directory: Some("D:/s".into()),
+        shack_settings: kept.clone(),
+    });
+    assert_eq!(
+        s.get(Some("D:/s"), KeptPartKind::ShackSettings),
+        KeptRead::Read(KeptPart::ShackSettings(kept))
+    );
+    assert_eq!(s.named_directory, None);
+    s.apply(&KeepStep::DirectoryName {
+        directory: Some("D:/other".into()),
+    });
+    assert_eq!(s.named_directory.as_deref(), Some("D:/other"));
+    assert_eq!(
+        s.get(Some("D:/other"), KeptPartKind::ShackSettings),
+        KeptRead::Absent,
+        "nothing is written there"
+    );
+}
+
+#[test]
+fn a_bench_asks_for_settings_only_where_its_directory_holds_none() {
+    let asked = Bench::asking().values();
+    assert_eq!(asked.settings_question, SettingsQuestion::Open);
+    assert_eq!(
+        asked.question_directory.as_deref(),
+        Some(FAKE_DATA_DIRECTORY)
+    );
+    // The other starts with the same values, and keeps a change.
+    let mut bench = Bench::new();
+    let mut first = asked.clone();
+    first.settings_question = SettingsQuestion::None;
+    first.question_directory = None;
+    assert_eq!(bench.values(), first);
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
+}
+
+#[test]
+fn a_change_ended_in_the_middle_leaves_the_file_before_it_and_the_text_of_its_record() {
+    let folder = TestFolder::new();
+    let file = folder.path().join("part.json");
+    fs::write(&file, "before").unwrap();
+    let change = Changed::replaced(&file).writing("after");
+    change.done();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "after");
+    let before = beside(&file, "before-1");
+    assert_eq!(fs::read_to_string(before).unwrap(), "before");
+    let record = record_text(std::slice::from_ref(&change));
+    assert!(record.contains("\"written\":\"after\""), "{record}");
+    let silent = record_text(&[Changed::replaced(&file)]);
+    assert!(!silent.contains("written"), "{silent}");
+}
+
+#[test]
+fn a_blocked_aside_name_looks_free_and_takes_no_file_until_it_is_freed() {
+    let folder = TestFolder::new();
+    let file = folder.join("part.json");
+    fs::write(&file, "x").unwrap();
+    let blocked = BlockedAside::of(&file);
+    let aside = beside(&file, "aside-1");
+    assert!(!aside.try_exists().unwrap(), "it looks free");
+    for _ in 0..2 {
+        assert!(fs::rename(&file, &aside).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "x");
+    }
+    blocked.free();
+    fs::rename(&file, &aside).unwrap();
+    assert_eq!(fs::read_to_string(&aside).unwrap(), "x");
+}
+
+#[test]
 fn storage_takes_away_a_removed_part_of_its_directory_and_keeps_none_aside() {
     let mut s = StorageState::default();
     let part = KeptPart::CountryFile("x".into());
@@ -89,11 +164,16 @@ fn fake_storage_holds_settings_only_where_a_part_stands_and_records_keepings() {
     let state = Rc::new(RefCell::new(StorageState::default()));
     let mut fake = FakeStorage(state.clone());
     assert!(!fake.holds_settings(None));
+    let names = KeptPart::AudioLastNames(vec![]);
+    state.borrow_mut().put(Some("D:/s"), names);
+    assert!(!fake.holds_settings(Some("D:/s")), "no settings");
     state
         .borrow_mut()
         .put(Some("D:/s"), KeptPart::CountryFile("x".into()));
     assert!(fake.holds_settings(Some("D:/s")));
     assert!(!fake.holds_settings(None));
+    assert_eq!(fake.absolute_path(Some("D:/s")), "D:/s");
+    assert_eq!(fake.absolute_path(None), FAKE_DATA_DIRECTORY);
     assert_eq!(fake.named_directory(), NamedDirectory::NoneNamed);
     state.borrow_mut().named_directory = Some("D:/s".into());
     let named = NamedDirectory::Named {
@@ -131,13 +211,14 @@ fn test_folders_are_apart_and_removed_also_when_the_test_fails() {
 }
 
 #[test]
-fn settings_files_are_those_of_their_names_and_those_kept_aside() {
+fn settings_files_are_those_of_their_names_those_kept_aside_and_the_copies() {
     let folder = TestFolder::new();
     let ours = [
         "country_file.aside-2.txt",
         "country_file.txt",
         "settings_directory.json",
         "shack_settings.aside-1.json",
+        "shack_settings.form-1-1.json",
     ];
     for name in ours
         .iter()
@@ -151,6 +232,24 @@ fn settings_files_are_those_of_their_names_and_those_kept_aside() {
         assert_eq!(file, &(name.to_string(), name.as_bytes().to_vec()));
     }
     assert!(settings_files(&folder.join("none")).is_empty());
+    let copies = files::copies_in(folder.path());
+    assert_eq!(copies, [found[4].clone()]);
+}
+
+#[test]
+fn record_names_each_file_and_leaves_out_what_a_change_lacks() {
+    use common::json::{record_text, Changed};
+    let file = std::path::Path::new("D:\\s\\wanted_list.json");
+    let taken_away = Changed {
+        after: None,
+        ..Changed::replaced(file)
+    };
+    let text = record_text(&[Changed::added(file), taken_away]);
+    let expected = r#"{"changes":[
+        {"file":"D:\\s\\wanted_list.json","aside":false,"after":"D:\\s\\wanted_list.after-1.json"},
+        {"file":"D:\\s\\wanted_list.json","before":"D:\\s\\wanted_list.before-1.json","aside":false}
+        ]}"#;
+    assert_eq!(Json::read(&text), Json::read(expected));
 }
 
 #[test]

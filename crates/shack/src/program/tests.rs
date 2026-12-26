@@ -12,11 +12,12 @@ use super::shared::{
     letter_named, take_waiting, Clock, EndsAllAtPanic, Queues, Seen, Shared, StationPlace, Told,
     PAUSE,
 };
-use super::{product, program_directory, NeverHolds, ProgramSeams, ShackProgram};
+use super::{data_directory, product, program_directory, NeverHolds, ProgramSeams, ShackProgram};
 use crate::operating_system::OperatingSystemPassedTime;
+use crate::operator_link::AppWindowSeam;
 use crate::shack::{
-    OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ReadErrorSeam, ShackLife,
-    ShackStartRefusal, STATION_LETTERS,
+    OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackStartRefusal,
+    StartErrorSeam, STATION_LETTERS,
 };
 use crate::station::letter_name;
 use crate::threads::{Published, ShackEvent, StationEvent, TransmitValues};
@@ -58,12 +59,34 @@ pub(super) fn place() -> (StationPlace, Receiver<StationEvent>) {
     (StationPlace::new(to_station, transmit), events)
 }
 
-/// Another shack has the PC.
+const ORIGIN: &str = "http://127.0.0.1:1";
+
+/// Another shack has the PC and listens.
 struct Taken;
 
 impl OtherShackSeam for Taken {
     fn claim(&mut self) -> bool {
         false
+    }
+
+    fn origin(&self) -> Option<String> {
+        Some(ORIGIN.to_owned())
+    }
+
+    fn give_origin(&mut self, _origin: Option<&str>) {
+        unreachable!("a second start does not listen");
+    }
+}
+
+/// The browser, which opens the page or not.
+struct Browser {
+    opens: bool,
+}
+
+impl AppWindowSeam for Browser {
+    fn open(&mut self, origin: &str) -> bool {
+        assert_eq!(origin, ORIGIN);
+        self.opens
     }
 }
 
@@ -80,36 +103,57 @@ impl PcSessionSeam for Session {
     }
 }
 
-struct NoReadError;
+struct Texts(Arc<Mutex<Vec<String>>>);
 
-impl ReadErrorSeam for NoReadError {
-    fn log_file_read_error(&mut self, _log_file: &std::path::Path) {
-        unreachable!("the shack log is not read");
+impl StartErrorSeam for Texts {
+    fn tell(&mut self, text: &str) {
+        self.0.lock().unwrap().push(text.to_owned());
     }
 }
 
 #[test]
-fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
+fn a_second_start_opens_the_page_and_starts_nothing_else() {
+    second_start(true, ExitCode::SUCCESS, &[]);
+}
+
+#[test]
+fn a_second_start_whose_page_does_not_open_ends_with_an_error() {
+    let text = format!("Page not opened \u{b7} {ORIGIN}");
+    second_start(false, ExitCode::FAILURE, &[text]);
+}
+
+#[track_caller]
+fn second_start(page_opens: bool, exit_code: ExitCode, texts: &[String]) {
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let teller = Arc::clone(&told);
     let released = Arc::new(Mutex::new(0));
     let session = Arc::clone(&released);
+    // Never the one of the PC's user, also where the shack should come to make it ready.
+    let data = std::env::temp_dir().join(format!(
+        "wsjt-rust-shack-beside-{}-{page_opens}",
+        std::process::id()
+    ));
     let program = ShackProgram::start(ProgramSeams {
-        other_shack: Box::new(|| Box::new(Taken)),
-        pc_session: Box::new(|| Box::new(Session(session))),
-        read_error: Box::new(|| Box::new(NoReadError)),
-        app_window: Box::new(|| unreachable!()),
-        settings_timer: Box::new(|_| unreachable!()),
-        settings_storage: Box::new(|_| unreachable!()),
-        pc_audio: Box::new(|_| unreachable!()),
-        most_wanted_list: Box::new(|_| unreachable!()),
-        country_file: Box::new(|_| unreachable!()),
-        hamlib: Box::new(|| unreachable!()),
-        serial_ports: Box::new(|| unreachable!()),
-        flex_session: Box::new(|| unreachable!()),
-        audio_input: Box::new(|| unreachable!()),
-        audio_output: Box::new(|| unreachable!()),
+        other_shack: Arc::new(|| Box::new(Taken)),
+        pc_session: Arc::new(move || Box::new(Session(Arc::clone(&session)))),
+        start_error: Arc::new(move || Box::new(Texts(Arc::clone(&teller)))),
+        data_directory: data.clone(),
+        program_directory: data.clone(),
+        file_move: Arc::new(|| unreachable!()),
+        app_window: Arc::new(move || Box::new(Browser { opens: page_opens })),
+        settings_timer: Arc::new(|_| unreachable!()),
+        settings_storage: Arc::new(|_| unreachable!()),
+        pc_audio: Arc::new(|_| unreachable!()),
+        most_wanted_list: Arc::new(|_| unreachable!()),
+        country_file: Arc::new(|_| unreachable!()),
+        hamlib: Arc::new(|| unreachable!()),
+        serial_ports: Arc::new(|| unreachable!()),
+        flex_session: Arc::new(|| unreachable!()),
+        audio_input: Arc::new(|| unreachable!()),
+        audio_output: Arc::new(|| unreachable!()),
         fox_verification: Arc::new(|| unreachable!()),
-        udp: Box::new(|| unreachable!()),
-        tqsl: Box::new(|| unreachable!()),
+        udp: Arc::new(|| unreachable!()),
+        tqsl: Arc::new(|| unreachable!()),
         standard_output: Box::new(std::io::sink()),
         standard_error: Box::new(std::io::sink()),
         ..product()
@@ -117,14 +161,16 @@ fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
     let uis = program.uis();
     let (to_test, changes) = channel();
     uis.follow(to_test);
-    let shared = Arc::clone(&program.shared);
-    assert_eq!(program.wait(), ExitCode::FAILURE);
+    let shared = program.shared();
+    assert_eq!(program.wait(), exit_code);
+    assert_eq!(*told.lock().unwrap(), texts);
     assert_eq!(
         *shared.life.read(),
         (ShackLife::Ended, Some(ShackStartRefusal::OtherShack))
     );
     assert!(!shared.failed());
     assert_eq!(*shared.origin.read(), None);
+    assert!(!data.exists(), "the dataDirectory comes after the claim");
     assert_eq!(*released.lock().unwrap(), 1);
     assert!(uis.radio_list().is_empty());
     drop(changes);
@@ -134,6 +180,17 @@ fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
 fn the_program_directory_is_that_of_the_running_file() {
     let program = std::env::current_exe().unwrap();
     assert_eq!(Some(program_directory().as_path()), program.parent());
+}
+
+#[test]
+fn the_data_directory_is_a_folder_of_the_users_local_application_data() {
+    let data = data_directory();
+    assert!(
+        data.is_absolute() && data.ends_with("wsjt-rust"),
+        "{data:?}"
+    );
+    assert!(data.parent().unwrap().is_dir());
+    assert_eq!(product().data_directory, data);
 }
 
 /// The environment names the TLS files ('CL-003-07'); what the listener does with them, the tests

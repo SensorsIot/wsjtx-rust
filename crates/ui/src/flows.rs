@@ -8,8 +8,8 @@
 //!
 //! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
-//! the six values no UI shows (shackId, keptTxLevels, keptTuneLevels, keptTxPowers,
-//! keptCommonTxLevel and stationRecords); NewSource, which the count `source` stands for
+//! the six values no UI shows (shackId, keptAudioDrives, keptTuneLevels, keptTxPowers,
+//! keptCommonAudioDrive and stationRecords); NewSource, which the count `source` stands for
 //! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
 //! StationUI gives it ('CL-005-07').
 
@@ -23,11 +23,14 @@ use crate::port::{
 };
 use wsjt_rust_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
-use wsjt_rust_manualselector::{NotForStation, WaitingStart};
-use wsjt_rust_qso::{FoxVerificationResult, HaltQSO, Message, SetTxOffset, StartCQ, TxChoice};
+use wsjt_rust_manualselector::{HeldStartRefused, NotForStation, WaitingStart};
+use wsjt_rust_qso::{
+    FoxVerificationResult, HaltQSO, Message, MoveToFreeSlot, NoFreeSlot, RepetitionCount,
+    SetTxOffset, StartCQ, StartRefused, TxChoice,
+};
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
-    LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel, SetTxPower,
+    LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetAudioDrive, SetTxPower,
     SliceLostAnswer,
 };
 use wsjt_rust_ranking::{
@@ -39,17 +42,18 @@ use wsjt_rust_receive::{
 };
 use wsjt_rust_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
-    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry,
-    DisplaySettings, ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice,
-    RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart,
-    SelectContest, SelectionEnd, SettingsFailed, SettingsRefused, SettingsTaken, SplitOperation,
-    StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
+    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth,
+    DeleteEntry, DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode,
+    OperatingStrategy, RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies,
+    RunDirectory, SaveShack, SavedPart, SelectContest, SelectionEnd, SettingsFailed,
+    SettingsQuestion, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
+    StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
     UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
     ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
-    QSOKept, UDPTargetCondition,
+    LogWithoutStationLocation, QSOKept, UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
@@ -120,13 +124,14 @@ flows! {
     ShackActName {
         emergency_halt_request => EmergencyHaltRequest(EmergencyHaltRequest),
         shack_close_answer => ShackCloseAnswer(ShackCloseAnswer),
-        set_tx_level => SetTxLevel(SetTxLevel),
+        set_audio_drive => SetAudioDrive(SetAudioDrive),
         set_tx_power => SetTxPower(SetTxPower),
         slice_lost_answer => SliceLostAnswer(SliceLostAnswer),
         export_cabrillo => ExportCabrillo(ExportCabrillo),
         export_log => ExportLog(ExportLog),
         log_import => LogImport(LogImport),
         list_audio_endpoints => ListAudioEndpoints(ListAudioEndpoints),
+        create_settings => CreateSettings(CreateSettings),
         save_shack => SaveShack(SaveShack),
         create_entry => CreateEntry(Box<CreateEntry>),
         update_entry => UpdateEntry(Box<UpdateEntry>),
@@ -151,6 +156,7 @@ flows! {
         dx_call_given => DxCallGiven(DXCallGiven),
         set_rx_offset => SetRxOffset(SetRxOffset),
         set_tx_offset => SetTxOffset(SetTxOffset),
+        move_to_free_slot => MoveToFreeSlot(MoveToFreeSlot),
         halt_qso => HaltQso(HaltQSO),
         set_operating_mode => SetOperatingMode(SetOperatingMode),
         set_operating_strategy => SetOperatingStrategy(SetOperatingStrategy),
@@ -177,7 +183,7 @@ flows! {
     /// The names of ShackValue.
     ShackValueName {
         shack_closing => ShackClosing(bool),
-        tx_levels => TxLevels(Vec<BandLevel>),
+        audio_drives => AudioDrives(Vec<BandLevel>),
         tone_level => ToneLevel(Option<i64>),
         tune_levels => TuneLevels(Vec<BandLevel>),
         tx_powers => TxPowers(Vec<BandPower>),
@@ -196,8 +202,10 @@ flows! {
         slices_lost => SlicesLost(Vec<StationLetter>),
         current_time_ms => CurrentTimeMs(CurrentTimeMs),
         time_condition => TimeCondition(ShackTimeCondition),
-        lotw_upload_failure => LotwUploadFailure(Option<LoTWUploadFailure>),
+        lotw_upload_failures => LotwUploadFailures(Vec<LoTWUploadFailure>),
+        logs_without_station_location => LogsWithoutStationLocation(Vec<LogWithoutStationLocation>),
         log_file_read => LogFileRead(Option<LogFileRead>),
+        unreadable_callsign_logs => UnreadableCallsignLogs(Vec<String>),
         not_logged_qs_os => NotLoggedQsos(Vec<LogQSO>),
         callsign => Callsign(String),
         grid_locator => GridLocator(String),
@@ -233,6 +241,8 @@ flows! {
         station_ui_shown => StationUIShown(Option<String>),
         settings_directory => SettingsDirectory(Option<String>),
         run_directory => RunDirectory(RunDirectory),
+        settings_question => SettingsQuestion(SettingsQuestion),
+        question_directory => QuestionDirectory(Option<String>),
         display_settings => DisplaySettings(DisplaySettings),
         psk_spots_read => PskSpotsRead(bool),
         psk_spots_used => PskSpotsUsed(bool),
@@ -255,7 +265,7 @@ flows! {
         flex_register_port => FlexRegisterPort(Option<i64>),
         udp_targets => UdpTargets(Vec<UDPTarget>),
         tqsl_path => TqslPath(Option<String>),
-        lotw_station_location => LotwStationLocation(Option<String>),
+        lotw_station_locations => LotwStationLocations(Vec<LoTWStationLocation>),
         web_bind => WebBind(String),
         web_origin => WebOrigin(Option<String>),
     }
@@ -283,7 +293,13 @@ flows! {
         hound_verified => HoundVerified(bool),
         fox_verification_result => FoxVerificationResult(Vec<FoxVerificationResult>),
         message_to_send => MessageToSend(Option<String>),
+        other_callsign => OtherCallsign(Option<String>),
+        busy_with => BusyWith(Option<String>),
+        repetition_count => RepetitionCount(Option<RepetitionCount>),
+        repetition_limit_reached => RepetitionLimitReached(bool),
+        hound_limit_reached => HoundLimitReached(bool),
         waiting_start => WaitingStart(Option<WaitingStart>),
+        held_start_refused => HeldStartRefused(Option<HeldStartRefused>),
         selected_strategy => SelectedStrategy(Box<OperatingStrategy>),
         special_activity => SpecialActivity(Activity),
         qso_exchange => QsoExchange(Option<String>),
@@ -293,7 +309,7 @@ flows! {
         own_continent => OwnContinent(Option<Continent>),
         operator_alert_history => OperatorAlertHistory(Vec<OperatorAlertEntry>),
         heard_by => HeardBy(Vec<String>),
-        heard_by_count => HeardByCount(usize),
+        heard_by_count => HeardByCount(Option<usize>),
         other_station_hearing => OtherStationHearing(Option<OtherStationHearing>),
         feed_condition => FeedCondition(FeedCondition),
         reception_report_lost => ReceptionReportLost(bool),
@@ -355,6 +371,8 @@ flows! {
         import_refused => ImportRefused(ImportRefused),
         ranking_refused => RankingRefused(RankingRefused),
         not_for_station => NotForStation(Box<NotForStation>),
+        no_free_slot => NoFreeSlot(NoFreeSlot),
+        start_refused => StartRefused(StartRefused),
         operating_mode_refused => OperatingModeRefused(OperatingModeRefused),
         strategy_selection_refused => StrategySelectionRefused(StrategySelectionRefused),
         log_again_answer => LogAgainAnswer(LogAgainAnswer),
@@ -368,6 +386,7 @@ impl ShackActName {
             Self::ReplaceContestFile => BodyLimit::Upload,
             Self::LogImport
             | Self::ListAudioEndpoints
+            | Self::CreateSettings
             | Self::SaveShack
             | Self::CreateEntry
             | Self::UpdateEntry

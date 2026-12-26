@@ -9,7 +9,7 @@ use wsjt_rust_transmit::{AudioEnded, AudioStarted, Tone, TransmitterUse, Wavefor
 use crate::audio::{encode, AudioOutputState, AudioOutputStream, NativeFormat};
 use crate::core::{Core, Fault, LinkPart};
 use crate::levels::Levels;
-use crate::limits::{level_finding, level_monitor, output_limits, reopen_wait, tx_level};
+use crate::limits::{audio_drive, level_finding, level_monitor, output_limits, reopen_wait};
 use crate::transmitter::{MeterReading, ReadingOf};
 
 /// How far the frames of a waveform are written ahead, and those of a tone, whose level follows a
@@ -75,7 +75,7 @@ enum Audio {
 
 /// The scale of the audio at a level.
 fn scale(drive_db: i64) -> f64 {
-    tx_level::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)
+    audio_drive::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)
 }
 
 fn frames_of(ms: i64) -> u64 {
@@ -106,7 +106,7 @@ impl Playing {
                 Some((f64::from(*sample) * *scale).clamp(-1.0, 1.0) as f32)
             }
             Audio::Tone { step, phase, .. } => {
-                let level = scale(levels.tone_db().unwrap_or(tx_level::LEVEL_MIN_DB));
+                let level = scale(levels.tone_level().unwrap_or(audio_drive::LEVEL_MIN_DB));
                 let sample = phase.sin() * level;
                 *phase = (*phase + *step) % TAU;
                 Some(sample as f32)

@@ -235,20 +235,92 @@ fn store_fake_answers_as_told_and_leaves_the_file_alone_then() {
         control: b.store.clone(),
         inner: b.log_folder(),
     };
-    store.create(b"one").unwrap();
+    let own = &of_callsign(SHACK_CALL);
+    store.create(own, b"one").unwrap();
     b.store.answers(StoreAnswer::Locked);
-    assert!(matches!(store.read(), Err(StoreError::Locked)));
-    assert!(matches!(store.create(b"two"), Err(StoreError::Locked)));
-    assert!(matches!(store.replace(b"two"), Err(StoreError::Locked)));
+    assert!(matches!(store.read(own), Err(StoreError::Locked)));
+    assert!(matches!(store.create(own, b"two"), Err(StoreError::Locked)));
+    assert!(matches!(
+        store.replace(own, b"two"),
+        Err(StoreError::Locked)
+    ));
     b.store.answers(StoreAnswer::Failed);
-    assert!(matches!(store.read(), Err(StoreError::Failed(_))));
-    assert!(matches!(store.create(b"two"), Err(StoreError::Failed(_))));
-    assert!(matches!(store.replace(b"two"), Err(StoreError::Failed(_))));
+    assert!(matches!(store.read(own), Err(StoreError::Failed(_))));
+    assert!(matches!(
+        store.create(own, b"two"),
+        Err(StoreError::Failed(_))
+    ));
+    assert!(matches!(
+        store.replace(own, b"two"),
+        Err(StoreError::Failed(_))
+    ));
+    for answer in [StoreAnswer::Failed, StoreAnswer::CopyNotKept] {
+        b.store.answers(answer);
+        let with_copy = store.replace_with_copy(own, b"two", 1);
+        assert!(matches!(with_copy, Err(StoreError::Failed(_))));
+    }
     assert_eq!(std::fs::read(b.log_file()).unwrap(), b"one");
+    assert_eq!(b.folder.files().len(), 1);
+    store.replace(own, b"two").unwrap();
+    assert_eq!(store.read(own).unwrap().as_deref(), Some(b"two".as_slice()));
     b.store.answers(StoreAnswer::Product);
-    store.replace(b"two").unwrap();
-    assert_eq!(store.read().unwrap().as_deref(), Some(b"two".as_slice()));
-    assert_eq!((b.store.calls(), b.store.writes()), (9, 6));
+    store.replace_with_copy(own, b"three", 1).unwrap();
+    assert_eq!(std::fs::read(b.log_file()).unwrap(), b"three");
+    assert_eq!(b.folder.files().len(), 2);
+    assert_eq!((b.store.calls(), b.store.writes()), (12, 9));
+    assert_eq!(b.store.calls_at(own), 12);
+    assert_eq!(b.store.calls_at(&ShackLogFile::WithoutCallsign), 0);
+}
+
+#[test]
+fn store_fake_answers_for_one_file_and_for_its_writes_alone() {
+    let b = Bench::unstarted();
+    let mut store = Store {
+        control: b.store.clone(),
+        inner: b.log_folder(),
+    };
+    let (own, other) = (&of_callsign(SHACK_CALL), &of_callsign("DL1XYZ"));
+    let without = &ShackLogFile::WithoutCallsign;
+    for file in [own, other, without] {
+        store.create(file, b"one").unwrap();
+    }
+    b.store.answers_at(other, StoreAnswer::NotWritten);
+    assert_eq!(
+        store.read(other).unwrap().as_deref(),
+        Some(b"one".as_slice())
+    );
+    assert!(matches!(
+        store.replace(other, b"two"),
+        Err(StoreError::Failed(_))
+    ));
+    store
+        .replace(own, b"two")
+        .expect("only the other file fails");
+    b.store.answers_at(without, StoreAnswer::NotWritten);
+    assert!(matches!(store.keep_aside(None), Err(StoreError::Failed(_))));
+    assert_eq!(std::fs::read(b.file_without_callsign()).unwrap(), b"one");
+    b.store.answers_at(without, StoreAnswer::Product);
+    store.keep_aside(None).unwrap();
+    assert!(!b.file_without_callsign().exists());
+    assert_eq!(b.folder.files().len(), 3, "kept aside, not deleted");
+}
+
+#[test]
+fn log_files_of_the_tests_are_written_as_the_forms_have_them() {
+    let header = kept_selection("A", "BB", T0) + &kept_serial(42) + &kept_failure(6);
+    assert_eq!(
+        kept_text(Some(2), &header, &[]),
+        "wsjt-rust shack log\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n\
+         <app_wsjtrust_form_number:1>2\n\
+         <app_wsjtrust_selection_contest_id:1>A \
+         <app_wsjtrust_selection_logged_contest_id:2>BB \
+         <app_wsjtrust_selection_selected_at:20>2026-12-14T12:00:00Z\n\
+         <app_wsjtrust_next_contest_serial:2>42\n\
+         <app_wsjtrust_lotw_failure_cause:10>tqslFailed \
+         <app_wsjtrust_lotw_failure_exit_code:1>1 \
+         <app_wsjtrust_lotw_failure_not_sent:1>6\n<eoh>\n"
+    );
+    assert!(!kept_text(None, "", &[]).contains("form_number"));
 }
 
 #[test]
@@ -279,6 +351,15 @@ fn tqsl_fake_ends_after_its_time_or_when_ended() {
 
     tqsl.state.borrow_mut().end = TqslEnd::NotFound;
     assert!(tqsl.start(&command).is_err());
+
+    let next = TqslEnd::Exit {
+        after_ms: 0,
+        code: 1,
+    };
+    tqsl.state.borrow_mut().next_ends.push_back(next);
+    let process = tqsl.start(&command);
+    assert_eq!(process.expect("the next run").exit_code(), Some(1));
+    assert!(tqsl.start(&command).is_err(), "then as before");
 }
 
 #[test]

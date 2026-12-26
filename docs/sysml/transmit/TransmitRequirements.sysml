@@ -14,8 +14,9 @@ package WsjtRustTransmitRequirements {
              time (txBeginPort.currentTimeMs). The part of the current period gone by, in whole
              percent rounded down, is periodGonePct, which the controls show ('CL-010-14').
              The next own period is the earliest own period whose start window is open, and not
-             the period in which the last transmission started. A message to send waits for it,
-             however far ahead it is.
+             the period in which the last transmission started, nor one in which a transmission
+             was refused (CL-009-03) or its approval came too late. A message to send waits for
+             it, however far ahead it is.
              Transmit asks for the transmitter at the period start, or at once for a transmission
              that becomes due later while the window is open (CL-009-03). The audio is due at the
              audio delay after the period start (startWindow::ft8AudioDelayMs in FT8,
@@ -374,8 +375,9 @@ package WsjtRustTransmitRequirements {
              its limit counts from there: a check that passes always gives the tone.
              The tune ends: at a SetTune that switches off, which is always taken, also during
              the check; when the transmitter twin refuses the transmitter or takes its approval
-             back (TransmitterRefused: the Tune check failed, the radio link is missing, an SWR
-             fault, the end of a level finding); at a halt (CL-009-16), also while it still waits
+             back (TransmitterRefused: the Tune check failed, the control link or the audio of the
+             transmitter is missing ('CL-008-04'), an SWR fault, the end of a level finding); at a
+             halt (CL-009-16), also while it still waits
              for transmitAllowed; and at its limit. At each end transmit halts the tone
              (HaltAudio) and gives the transmitter back, the life is idle and tuneOn is false.
              A tone switches off by itself at its limit, when tuneTone::limitSeconds have passed

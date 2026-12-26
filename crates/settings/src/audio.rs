@@ -5,7 +5,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReadId(pub u64);
 
-/// WsjtRustSettings::ReadAudioEndpoints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ReadAudioEndpoints {
     /// The read's identity.
@@ -13,96 +12,62 @@ pub struct ReadAudioEndpoints {
 }
 
 impl ReadAudioEndpoints {
-    /// answerMaxSeconds.
     pub const ANSWER_MAX_SECONDS: i64 = 5;
 }
 
-/// WsjtRustSettings::AudioEndpointsReading.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AudioEndpointsReading {
-    /// read.
     pub read: ReadId,
-    /// endpoints.
     pub endpoints: Vec<ReadAudioEndpoint>,
-    /// failed.
     pub failed: bool,
 }
 
-/// WsjtRustSettings::ReadAudioEndpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ReadAudioEndpoint {
-    /// id.
     pub id: String,
-    /// friendlyName.
     pub friendly_name: String,
-    /// direction.
     pub direction: AudioDirection,
-    /// containerId.
     pub container_id: Option<String>,
-    /// usbParent.
     pub usb_parent: Option<String>,
 }
 
-/// WsjtRustSettings::AudioDirection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AudioDirection {
-    /// input.
     Input,
-    /// output.
     Output,
 }
 
-/// WsjtRustSettings::AudioEndpointEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AudioEndpointEntry {
-    /// id.
     pub id: String,
-    /// name.
     pub name: Option<String>,
-    /// label.
     pub label: String,
-    /// direction.
     pub direction: AudioDirection,
-    /// present.
     pub present: bool,
-    /// radioModel.
     pub radio_model: Option<String>,
 }
 
-/// WsjtRustSettings::NamedAudioEndpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NamedAudioEndpoint {
-    /// direction.
     pub direction: AudioDirection,
-    /// id.
     pub id: String,
-    /// name.
     pub name: String,
 }
 
-/// WsjtRustSettings::AudioEndpointFailure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AudioEndpointFailure {
-    /// audioEndpointLimit.
     AudioEndpointLimit,
-    /// audioUnavailable.
     AudioUnavailable,
 }
 
-/// WsjtRustSettings::RadioPlace.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RadioPlace {
-    /// container.
     pub container: Option<String>,
-    /// usbParent.
     pub usb_parent: Option<String>,
-    /// model.
     pub model: Option<String>,
 }
 
-/// WsjtRustSettings::AudioEndpointNaming.
 pub mod audio_endpoint_naming {
-    /// maxTextBytes.
     pub const MAX_TEXT_BYTES: usize = 256;
 }
 

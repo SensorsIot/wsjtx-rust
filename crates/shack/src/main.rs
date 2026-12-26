@@ -2,6 +2,8 @@
 //! CodeSeams.
 
 #![forbid(unsafe_code)]
+// No console window ('CL-005-23').
+#![windows_subsystem = "windows"]
 
 use std::process::ExitCode;
 

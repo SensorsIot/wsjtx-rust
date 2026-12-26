@@ -9,7 +9,7 @@ use crate::common::program::log_file;
 use crate::simulators::qso_on_the_simulators;
 
 /// The records of an ADIF text after its header: the fields of each, the names in lower case.
-fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
+pub fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
     let body = match text.to_ascii_lowercase().find("<eoh>") {
         Some(at) => &text[at + "<eoh>".len()..],
         None => text,
@@ -38,7 +38,7 @@ fn adif_records(text: &str) -> Vec<Vec<(String, String)>> {
     records
 }
 
-fn field<'a>(record: &'a [(String, String)], name: &str) -> Option<&'a str> {
+pub fn field<'a>(record: &'a [(String, String)], name: &str) -> Option<&'a str> {
     record
         .iter()
         .find(|(n, _)| n == name)
@@ -47,7 +47,7 @@ fn field<'a>(record: &'a [(String, String)], name: &str) -> Option<&'a str> {
 
 /// The ADIF mode of a record ('CL-010-04'): its submode in capitals when its mode is MFSK and it
 /// has a submode, else its mode in capitals.
-fn adif_mode(record: &[(String, String)]) -> Option<String> {
+pub fn adif_mode(record: &[(String, String)]) -> Option<String> {
     let mode = field(record, "mode")?;
     match field(record, "submode") {
         Some(submode) if mode.eq_ignore_ascii_case("MFSK") => Some(submode.to_ascii_uppercase()),
@@ -77,12 +77,8 @@ fn the_adif_reading_of_the_test_finds_each_record_and_its_mode() {
 #[ignore = "needs the IC-7300 simulator and the FT-8 Band Simulator in FT4; runs in the suite shack-simulator"]
 fn an_ft4_qso_started_on_the_simulators_is_carried_on_and_in_the_shack_log() {
     let run = qso_on_the_simulators(Some(OperatingMode::Ft4));
-    let text = std::fs::read_to_string(log_file(&run.program_directory)).unwrap_or_else(|e| {
-        panic!(
-            "the shack log's file after {}: {e}; {}",
-            run.call, run.prepare
-        )
-    });
+    let text = std::fs::read_to_string(log_file(&run.data_directory))
+        .unwrap_or_else(|e| panic!("the shack log's file after {}: {e}", run.call));
     let records = adif_records(&text);
     let logged: Vec<_> = records
         .iter()

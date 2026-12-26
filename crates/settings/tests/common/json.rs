@@ -1,8 +1,13 @@
 //! A JSON reader and writer of the tests' own, so that the form of the settings' files is
-//! judged independently of the product's.
+//! judged independently of the product's; and with it the record of an unfinished change of the
+//! settings, written by the tests as the product's own FileStorage writes it
+//! (crates/settings/src/files.rs, Change): one JSON object whose list `changes` names each file,
+//! where what it held before stands, and where its new text waits.
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::iter::Peekable;
+use std::path::{Path, PathBuf};
 use std::str::Chars;
 
 /// A JSON value. A number is its text, so that 3, 3.0 and 3e0 are three values; the members of
@@ -182,4 +187,108 @@ fn text(chars: &mut Input) -> Option<String> {
         };
         units.extend_from_slice(c.encode_utf16(&mut [0; 2]));
     }
+}
+
+/// The record of a change that ended in its middle.
+pub const OPEN_RECORD: &str = "settings_step.open.json";
+/// The record of the files of unfinished changes that could not be put back yet.
+pub const LEFT_RECORD: &str = "settings_step.left.json";
+/// The name the open record gets as the last act of a change: a directory of this name fails each
+/// change there after its files are written.
+pub const ENDED_RECORD: &str = "settings_step.ended.json";
+
+/// The change of one file.
+#[derive(Debug, Clone, Default)]
+pub struct Changed {
+    pub file: PathBuf,
+    /// Where what it held before stands; none: it was not there.
+    pub before: Option<PathBuf>,
+    /// `before` is the name of a part kept aside or of a copy.
+    pub aside: bool,
+    /// Where its new text waited; none: the file is taken away.
+    pub after: Option<PathBuf>,
+    /// The text the change writes; none beside an `after`: the record does not say it, as that of
+    /// an earlier version.
+    pub written: Option<String>,
+}
+
+impl Changed {
+    /// The change of a file that was there, by the names the product gives.
+    pub fn replaced(file: &Path) -> Self {
+        Changed {
+            before: Some(beside(file, "before-1")),
+            ..Changed::added(file)
+        }
+    }
+
+    /// The change that writes a file that was not there.
+    pub fn added(file: &Path) -> Self {
+        Changed {
+            file: file.into(),
+            before: None,
+            aside: false,
+            after: Some(beside(file, "after-1")),
+            written: None,
+        }
+    }
+
+    /// The same change, whose record says that it writes this text.
+    pub fn writing(self, text: &str) -> Self {
+        Changed {
+            written: Some(text.into()),
+            ..self
+        }
+    }
+
+    /// Does what the run did before it ended in the middle: the file away, and the text the
+    /// record says in its place.
+    pub fn done(&self) {
+        self.done_with(self.written.as_ref().expect("the text the record says"));
+    }
+
+    /// The same with this text.
+    pub fn done_with(&self, text: &str) {
+        self.moved_away();
+        fs::write(&self.file, text).expect("the new text in its place");
+    }
+
+    /// Does the first half alone: the file away, nothing in its place.
+    pub fn moved_away(&self) {
+        if let Some(before) = &self.before {
+            fs::rename(&self.file, before).expect("the file moved away");
+        }
+    }
+}
+
+/// The name of a file with this word before its ending.
+pub fn beside(file: &Path, word: &str) -> PathBuf {
+    let name = file.file_name().and_then(|n| n.to_str()).expect("a name");
+    let (stem, ending) = name.rsplit_once('.').expect("an ending");
+    file.with_file_name(format!("{stem}.{word}.{ending}"))
+}
+
+/// The text of the record of these changes.
+pub fn record_text(changes: &[Changed]) -> String {
+    let path = |path: &Path| quoted(path.to_str().expect("a path in Unicode"));
+    let one = |change: &Changed| {
+        let mut members = vec![format!("\"file\":{}", path(&change.file))];
+        if let Some(before) = &change.before {
+            members.push(format!("\"before\":{}", path(before)));
+        }
+        members.push(format!("\"aside\":{}", change.aside));
+        if let Some(after) = &change.after {
+            members.push(format!("\"after\":{}", path(after)));
+        }
+        if let Some(written) = &change.written {
+            members.push(format!("\"written\":{}", quoted(written)));
+        }
+        format!("{{{}}}", members.join(","))
+    };
+    let changes: Vec<String> = changes.iter().map(one).collect();
+    format!("{{\"changes\":[{}]}}", changes.join(","))
+}
+
+/// Writes the open record of these changes in this directory.
+pub fn write_record(directory: &Path, changes: &[Changed]) {
+    fs::write(directory.join(OPEN_RECORD), record_text(changes)).expect("the record written");
 }

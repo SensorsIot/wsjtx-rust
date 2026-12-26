@@ -10,10 +10,11 @@ use wsjt_rust_ranking::band_picture::{
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::PeriodDecoded;
 use wsjt_rust_ranking::settings::Continent as RankingContinent;
-use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, Highlight, RankedList, RankedMessage};
+use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, Continent, DisplaySettings,
-    OperatingMode, RadioChoice, RadioKind, RunDirectory, StationLetter, Theme, WaterfallRows,
+    OperatingMode, RadioChoice, RadioKind, RunDirectory, SettingsQuestion, StationLetter, Theme,
+    WaterfallRows,
 };
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
@@ -21,6 +22,11 @@ use wsjt_rust_ui::{ShackValue, SourcedItem, StationItem, StationValue, TransmitC
 
 /// The start of the base period: 12:00:00 UTC, an even FT8 period.
 pub const T0: i64 = 1_797_768_000_000;
+
+/// The two highlights of TC-007-006's rowGround: one with black text, which the fixtures give, and
+/// one with white text.
+pub const BLACK_ON: &str = "#ff6666";
+pub const WHITE_ON: &str = "#0000ff";
 
 /// The UTC of a moment, HH:MM:SS.
 pub fn utc(ms: i64) -> String {
@@ -85,8 +91,11 @@ pub fn shack_base() -> Vec<ShackValue> {
         ShackValue::SlicesLost(Vec::new()),
         ShackValue::CurrentTimeMs(CurrentTimeMs(T0 + 3_000)),
         ShackValue::TimeCondition(ShackTimeCondition::Synchronized),
-        ShackValue::LotwUploadFailure(None),
+        ShackValue::LotwUploadFailures(Vec::new()),
+        ShackValue::LogsWithoutStationLocation(Vec::new()),
+        ShackValue::LotwStationLocations(Vec::new()),
         ShackValue::LogFileRead(Some(LogFileRead::RecordsRead)),
+        ShackValue::UnreadableCallsignLogs(Vec::new()),
         ShackValue::NotLoggedQsos(Vec::new()),
         ShackValue::Callsign("HB9BLA".into()),
         ShackValue::GridLocator("JN47".into()),
@@ -99,6 +108,8 @@ pub fn shack_base() -> Vec<ShackValue> {
         ShackValue::SliceCount(1),
         ShackValue::StationUIPlaces(Vec::new()),
         ShackValue::StationUIShown(None),
+        ShackValue::SettingsQuestion(SettingsQuestion::None),
+        ShackValue::QuestionDirectory(None),
         ShackValue::RunDirectory(RunDirectory {
             path: None,
             missing: false,
@@ -178,7 +189,13 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         StationValue::HoundVerified(false),
         StationValue::FoxVerificationResult(Vec::new()),
         StationValue::MessageToSend(None),
+        StationValue::OtherCallsign(None),
+        StationValue::BusyWith(None),
+        StationValue::RepetitionCount(None),
+        StationValue::RepetitionLimitReached(false),
+        StationValue::HoundLimitReached(false),
         StationValue::WaitingStart(None),
+        StationValue::HeldStartRefused(None),
         StationValue::SelectedStrategy(Box::new(builtin_operating_strategies().remove(0))),
         StationValue::SpecialActivity(Activity::None),
         StationValue::QsoExchange(None),
@@ -188,7 +205,7 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         StationValue::OwnContinent(Some(Continent::Eu)),
         StationValue::OperatorAlertHistory(Vec::new()),
         StationValue::HeardBy(Vec::new()),
-        StationValue::HeardByCount(0),
+        StationValue::HeardByCount(Some(0)),
         StationValue::OtherStationHearing(None),
         StationValue::FeedCondition(FeedCondition::Connected),
         StationValue::ReceptionReportLost(false),
@@ -405,7 +422,7 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
         }),
         flags: Vec::new(),
         callsign_standing: None,
-        highlight: Some(Highlight::Cq),
+        highlight: Some(BLACK_ON.into()),
     }
 }
 

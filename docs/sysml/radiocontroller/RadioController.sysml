@@ -110,15 +110,15 @@ package WsjtRustRadioController {
         }
         attribute abilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the cat connection reports it for the
-                   radio found. The radio controller owns it. */
+                   radio that answered last ('CL-044-15'). The radio controller owns it. */
         }
         attribute dialRange : FrequencyRange[0..1] {
-            doc /* The dial frequencies the radio can be set to; absent until a radio found names
-                   receive ranges ('CL-044-15'). The radio controller owns it. */
+            doc /* The dial frequencies the radio that answered last can be set to; absent until
+                   one has named receive ranges ('CL-044-15'). The radio controller owns it. */
         }
         attribute txRanges : FrequencyRange[0..*] {
-            doc /* The ranges the radio may transmit in, where it names them. The radio controller
-                   owns it. */
+            doc /* The ranges the radio that answered last may transmit in, where it names them
+                   ('CL-044-15'). The radio controller owns it. */
         }
         attribute linkTimes : LinkTimes;
         attribute radioModeLimits : RadioModeLimits;
@@ -132,10 +132,10 @@ package WsjtRustRadioController {
         bind sliceTwins.inputAudioEndpoint = settingsPort.inputAudioEndpoint;
         bind transmitterTwin.outputAudioEndpoint = settingsPort.outputAudioEndpoint;
         bind transmitterTwin.rememberTuneLevel = settingsPort.rememberTuneLevel;
-        bind transmitterTwin.keptTxLevels = settingsPort.keptTxLevels;
+        bind transmitterTwin.keptAudioDrives = settingsPort.keptAudioDrives;
         bind transmitterTwin.keptTuneLevels = settingsPort.keptTuneLevels;
         bind transmitterTwin.keptTxPowers = settingsPort.keptTxPowers;
-        bind transmitterTwin.keptCommonTxLevel = settingsPort.keptCommonTxLevel;
+        bind transmitterTwin.keptCommonAudioDrive = settingsPort.keptCommonAudioDrive;
 
         exhibit state life {
             entry; then idle;
@@ -155,7 +155,8 @@ package WsjtRustRadioController {
             }
             state closing {
                 doc /* At a change of the radio settings and at the shack's end: the transmitter is
-                       released, the shack's slices are closed, then the radio link. After a change
+                       released, the shack's slices are closed while the radio link is there, then
+                       the link. After a change
                        the search and an attempt follow, at the shack's end nothing. */
             }
         }
@@ -176,9 +177,9 @@ package WsjtRustRadioController {
                    */
         }
         attribute sliceLive : Boolean {
-            doc /* A slice of the shack with the slice twin's letter is attached and the radio has
-                   it; false from when a radio link that does not close counts as missing until a
-                   new link is there ('CL-008-04'). */
+            doc /* A slice of the shack with the slice twin's letter is attached, and the radio has
+                   it and has been given the values kept for it. 'CL-008-04' says when it becomes
+                   true and false. */
         }
         bind sliceAudioPort.sliceLive = sliceLive;
         attribute split : SplitOperation;
@@ -283,15 +284,15 @@ package WsjtRustRadioController {
         port transmitterStatusPort : TransmitterStatusPort;
         port audioFramePort : AudioFramePort;
 
-        attribute txLevels : BandLevel[0..*] {
+        attribute audioDrives : BandLevel[0..*] {
             doc /* The audio drive of each band, at most one entry for a band; a band takes
-                   commonTxLevel as its entry when the station's band becomes it, and at the
+                   commonAudioDrive as its entry when the station's band becomes it, and at the
                    shack's start the kept ones count. The transmitter twin owns it: the shack has
                    one transmitter (CL-044-12). */
         }
-        attribute commonTxLevel : Integer {
+        attribute commonAudioDrive : Integer {
             doc /* The last level the transmitter twin set for a station outside a Tune tone; a band
-                   without an entry of txLevels starts from it, and it counts while the station's
+                   without an entry of audioDrives starts from it, and it counts while the station's
                    band is unknown. The transmitter twin owns it (CL-044-12). */
         }
         attribute toneLevel : Integer[0..1] {
@@ -310,11 +311,11 @@ package WsjtRustRadioController {
                    ones. */
         }
         attribute rememberTuneLevel : Boolean;
-        attribute keptTxLevels : BandLevel[0..*];
+        attribute keptAudioDrives : BandLevel[0..*];
         attribute keptTuneLevels : BandLevel[0..*];
         attribute keptTxPowers : BandPower[0..*];
-        attribute keptCommonTxLevel : Integer {
-            doc /* The commonTxLevel as the settings keep it from one run to the next. */
+        attribute keptCommonAudioDrive : Integer {
+            doc /* The commonAudioDrive as the settings keep it from one run to the next. */
         }
         attribute levelMode : LevelMode;
         attribute alcKnown : ALCKnown {
@@ -361,7 +362,7 @@ package WsjtRustRadioController {
                    absent while none is named. */
         }
         attribute keyingLimits : KeyingLimits;
-        bind transmitterStatusPort.txLevels = txLevels;
+        bind transmitterStatusPort.audioDrives = audioDrives;
         bind transmitterStatusPort.toneLevel = toneLevel;
         bind transmitterStatusPort.tuneLevels = tuneLevels;
         bind transmitterStatusPort.txPowers = txPowers;
@@ -373,7 +374,7 @@ package WsjtRustRadioController {
         bind transmitterStatusPort.radioNotReady = radioNotReady;
         bind transmitterStatusPort.retryAfterMs = retryAfterMs;
 
-        attribute txLevel : TxLevel;
+        attribute audioDrive : AudioDrive;
         attribute levelFinding : LevelFinding;
         attribute levelMonitor : LevelMonitor;
         attribute splitRule : SplitRule;
@@ -543,7 +544,7 @@ package WsjtRustRadioController {
                why the radio cannot transmit and the wait to the next attempt at the radio link go
                out; requests for another level or power come in. The ShackUI uses the conjugate.
                */
-        out attribute txLevels : BandLevel[0..*];
+        out attribute audioDrives : BandLevel[0..*];
         out attribute toneLevel : Integer[0..1];
         out attribute tuneLevels : BandLevel[0..*];
         out attribute txPowers : BandPower[0..*];
@@ -554,7 +555,7 @@ package WsjtRustRadioController {
         out attribute warnings : LevelWarning[0..*];
         out attribute radioNotReady : RadioNotReady[0..*];
         out attribute retryAfterMs : Integer[0..1];
-        in item setTxLevel : SetTxLevel {
+        in item setAudioDrive : SetAudioDrive {
             doc /* A request for another level of a band. */
         }
         in item setTxPower : SetTxPower {
@@ -562,7 +563,7 @@ package WsjtRustRadioController {
         }
     }
 
-    item def SetTxLevel {
+    item def SetAudioDrive {
         doc /* The operator's request to the transmitter twin for another audio drive of a band,
                taken while the level is manual; while rememberTuneLevel is on and a Tune tone plays
                on that band, for another level of the tone. */
@@ -646,7 +647,7 @@ package WsjtRustRadioController {
         attribute swrTimesTen : Integer[0..1];
     }
 
-    attribute def TxLevel {
+    attribute def AudioDrive {
         doc /* The range, the step and the scale of the audio drive, and the times of a reading of
                the meters. */
         attribute levelMinDb : Integer = -40;
@@ -778,11 +779,15 @@ package WsjtRustRadioController {
     enum def RadioNotReady {
         doc /* Why the radio cannot transmit. */
         enum linkMissing {
-            doc /* The radio link is missing or not yet there, or its first reading or release
-                   is not done. */
+            doc /* The radio link, but for an input AudioEndpoint (audioInputMissing), is missing or
+                   not yet there, or its first reading or release is not done. */
         }
         enum cannotKey {
             doc /* The radio link is there, and the radio cannot be keyed over it. */
+        }
+        enum audioInputMissing {
+            doc /* The radio link is there, on a radio through CAT, and its input AudioEndpoint is
+                   not open, so the station hears nothing; no fault ('CL-009-09'). */
         }
         enum keyNotConfirmed {
             doc /* A key or a release was not confirmed. */
@@ -1050,7 +1055,8 @@ package WsjtRustRadioController {
 
     attribute def OutputLimits {
         doc /* The rate of the output AudioEndpoint, its time limits and the silence written ahead
-               of it. */
+               of it; openMaxMs also bounds a Tune check's wait for the input AudioEndpoint
+               ('CL-009-11'). */
         attribute sampleRateHz : Integer = 48000;
         attribute openMaxMs : Integer = 1000;
         attribute stallMs : Integer = 500;

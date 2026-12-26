@@ -245,12 +245,13 @@ fn reader_gives_the_hand_made_report_and_refuses_anything_else() {
 }
 
 /// The front in front of the PSK Reporter simulator; see `pskr_simulator.rs` for how it is
-/// started and what the tester publishes. No spot published within the tester's time: the run
-/// is INCONCLUSIVE; one published that the front does not carry, unchanged: it fails.
+/// started and what it publishes. No spot published within TESTER_HANGS: the run is
+/// INCONCLUSIVE; one published that the front does not carry, unchanged: it fails.
 #[test]
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     let simulator: SocketAddr = "127.0.0.1:1883".parse().expect("an address");
+    ask_simulator("pskr_start");
     let filter = "pskr/filter/v2/+/+/HB9BLA/+/#";
     let witness = Witness::subscribe(simulator, "wsjt-rust-front-witness", filter);
     let front = tls_front_of(simulator);
@@ -261,7 +262,7 @@ fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     assert_eq!(client.next(), Some((0x90, vec![0, 7, 0])));
     client.send(&[0xC0, 0]);
     assert_eq!(client.next(), Some((0xD0, vec![])));
-    println!("now pskr_spot");
+    ask_simulator("pskr_spot");
     let begun = Instant::now();
     let mut published: Option<Instant> = None;
     let mut pinged = Instant::now();
@@ -291,6 +292,7 @@ fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
             None => {}
         }
     };
+    ask_simulator("spot seen");
     println!("{}", String::from_utf8_lossy(&carried.1));
     wait("the witness's spot", || !witness.published().is_empty());
     assert!(
@@ -366,15 +368,51 @@ fn witness_keeps_what_the_broker_publishes_and_sees_its_end() {
     wait("the end of the session", || witness.ended());
 }
 
+/// A simulator that is still starting ends the first connection; the witness tries again.
+#[test]
+fn witness_gets_its_session_from_a_broker_that_ends_the_first_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address");
+    let broker = thread::spawn(move || {
+        drop(listener.accept().expect("the first connection"));
+        let (mut stream, _) = listener.accept().expect("the second connection");
+        stream.set_read_timeout(Some(HANGS)).expect("a timeout");
+        let mut unread = Vec::new();
+        for answer in [&[0x20, 2, 0, 0][..], &[0x90, 3, 0, 1, 0]] {
+            while next_packet(&mut unread).is_none() {
+                let mut buffer = [0u8; 256];
+                let n = stream.read(&mut buffer).expect("its packets");
+                assert!(n > 0, "the witness ended");
+                unread.extend_from_slice(&buffer[..n]);
+            }
+            stream.write_all(answer).expect("answered");
+        }
+        stream.write_all(&publish(b"{}")).expect("published");
+        stream
+    });
+    let witness = Witness::subscribe(address, "me", "a/#");
+    let stream = broker.join().expect("the broker");
+    wait("the PUBLISH", || witness.published().len() == 1);
+    assert!(!witness.ended());
+    drop(stream);
+    wait("the end of the session", || witness.ended());
+}
+
 #[test]
 fn collector_keeps_every_datagram_in_order() {
     let collector = Collector::start();
     let socket = UdpSocket::bind("127.0.0.1:0").expect("a free port");
-    for n in 0..100u8 {
-        let sent = socket.send_to(&[n; 900], collector.address);
-        assert_eq!(sent.expect("sent"), 900);
+    // Each burst of 45 kB fits the socket's buffer of 64 KiB, also while the collector gets no CPU.
+    for burst in [0..50u8, 50..100] {
+        let sent_by_then = usize::from(burst.end);
+        for n in burst {
+            let sent = socket.send_to(&[n; 900], collector.address);
+            assert_eq!(sent.expect("sent"), 900);
+        }
+        wait("the datagrams", || {
+            collector.datagrams().len() == sent_by_then
+        });
     }
-    wait("the datagrams", || collector.datagrams().len() == 100);
     let firsts: Vec<u8> = collector.datagrams().iter().map(|d| d[0]).collect();
     assert_eq!(firsts, (0..100).collect::<Vec<u8>>());
     let origin = socket.local_addr().expect("its address");

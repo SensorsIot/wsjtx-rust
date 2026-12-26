@@ -8,9 +8,10 @@ use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use common::files::*;
-use common::json::{quoted, Json};
+use common::json::{beside, quoted, Json, OPEN_RECORD};
 use common::*;
 use wsjt_rust_settings::*;
 
@@ -23,10 +24,11 @@ fn own_contests() -> Vec<Contest> {
 
 // ---------------------------------------------------------------------------------------------
 // TC-022-003 'One run of the shack for its settings' ('CL-005-01'). The files' form and what a
-// start takes from them: settings_files_form.rs. A run with a missing directory:
-// settings_missing_directory.rs.
+// start takes from them, and files of another form: settings_files_form. A run with a missing
+// directory: settings_missing_directory.rs. A change that ended in the middle:
+// settings_unfinished_change.rs.
 
-// Factor: kept=false, the program's directory not there yet
+// Factor: kept=false, the dataDirectory not there yet
 // Proves: TC-022-003-P
 #[test]
 fn shack_id_is_drawn_at_the_first_start_and_stays_once_kept() {
@@ -45,31 +47,33 @@ fn shack_id_is_drawn_at_the_first_start_and_stays_once_kept() {
     let other = start(&folder.join("other")).values();
     assert_ne!(other.shack_id, first.shack_id, "each shack draws its own");
 
+    assert_taken(&create_settings(&mut bench));
     assert_taken(&bench.save(vec![callsign("HB9BLA")]));
     let next = bench.next_start().values();
     assert_eq!(next.shack_id, first.shack_id);
     assert_eq!(next.callsign, "HB9BLA");
 }
 
-// Factor: kept=false, every part but shackSettings kept, then the first keeping of shackSettings
+// Factor: kept=false, the file of every part but shackSettings there, then the first keeping of
+// shackSettings
 // Proves: TC-022-003-E
 #[test]
 fn shack_id_is_drawn_at_each_start_until_shack_settings_is_first_kept() {
     for by_new_directory in [false, true] {
         let folder = TestFolder::new();
         let program = folder.join("program");
-        let mut bench = start(&program);
+        let mut bench = start_new(&program);
         let first = bench.values().shack_id;
         for (part, file) in PARTS {
-            if part != SavedPart::ShackSettings {
-                assert_taken(&change(&mut bench, part, 1));
-                assert!(program.join(file).is_file(), "{file}");
-            }
+            assert_taken(&change(&mut bench, part, 1));
+            assert!(program.join(file).is_file(), "{file}");
         }
         assert_eq!(bench.values().shack_id, first, "one id for the run");
+        fs::remove_file(program.join(SHACK_SETTINGS)).unwrap();
 
         let bench = bench.next_start();
         let second = bench.values();
+        assert_eq!(second.settings_question, SettingsQuestion::None);
         assert_eq!(second.wanted_list[0].pattern, "K1ABC", "the others kept");
         assert_ne!(second.shack_id, first, "drawn with the other parts kept");
         let mut bench = bench.next_start();
@@ -156,7 +160,7 @@ fn part_kept_aside_takes_the_first_free_number_and_no_others_place() {
 fn part_another_program_holds_cannot_be_used_nor_kept_aside_and_stays() {
     let folder = TestFolder::new();
     let path = folder.join(SHACK_SETTINGS);
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     assert_taken(&bench.save(vec![callsign("HB9BLA")]));
     let files = settings_files(folder.path());
 
@@ -177,8 +181,11 @@ fn part_another_program_holds_cannot_be_used_nor_kept_aside_and_stays() {
 fn part_alone_in_its_directory_whose_file_cannot_be_read_is_named() {
     for (part, file) in PARTS {
         let folder = TestFolder::new();
-        let mut bench = start(folder.path());
+        let mut bench = start_new(folder.path());
         assert_taken(&change(&mut bench, part, 1));
+        if part != SavedPart::ShackSettings {
+            fs::remove_file(folder.join(SHACK_SETTINGS)).unwrap();
+        }
         let names: Vec<String> = settings_files(folder.path())
             .into_iter()
             .map(|(name, _)| name)
@@ -192,10 +199,10 @@ fn part_alone_in_its_directory_whose_file_cannot_be_read_is_named() {
     }
 }
 
-// Factor: unusablePart=wantedList, the program's directory cannot be read
+// Factor: unusablePart=wantedList, the dataDirectory cannot be read
 // Proves: TC-022-003-E
 #[test]
-fn each_part_counts_by_itself_in_a_programs_directory_that_cannot_be_read() {
+fn each_part_counts_by_itself_in_a_data_directory_that_cannot_be_read() {
     let folder = TestFolder::new();
     let bench = run_that_keeps_every_part(folder.path());
     let mut expected = bench.values();
@@ -227,6 +234,7 @@ fn last_known_names_are_taken_from_a_directory_without_any_part() {
     let read = bench.last_read();
     bench.reading(read, vec![], true);
     assert_eq!(bench.values().unusable_saved, vec![]);
+    assert_taken(&create_settings(&mut bench));
     assert_taken(&bench.save(vec![SettingChange::InputAudioEndpoint(Some("in-1".into()))]));
     assert_taken(&bench.list(vec![]));
     assert_eq!(audio_labels(bench.values()), ["Mic A · not present"]);
@@ -255,7 +263,7 @@ fn small_file_that_cannot_be_used_is_named_and_its_next_change_takes_its_place()
             let folder = TestFolder::new();
             let (program, new) = (folder.join("program"), folder.join("new"));
             let path = program.join(SMALL_FILE);
-            let mut bench = start(&program);
+            let mut bench = start_new(&program);
             assert_taken(&bench.save(vec![callsign("HB9BLA")]));
             let mut expected = bench.values();
             fs::write(&path, small).unwrap();
@@ -264,7 +272,7 @@ fn small_file_that_cannot_be_used_is_named_and_its_next_change_takes_its_place()
             let mut bench = bench.next_start();
             drop(held);
             expected.unusable_saved = vec![SavedPart::SettingsDirectory];
-            assert_eq!(bench.values(), expected, "{small}: the program's directory");
+            assert_eq!(bench.values(), expected, "{small}: the dataDirectory");
 
             // The change of another part leaves it as it is.
             assert_taken(&bench.save(vec![callsign("DL1ABC")]));
@@ -309,11 +317,11 @@ fn small_file_with_another_member_names_its_directory_and_loses_the_member_when_
         folder.join("named"),
         folder.join("new"),
     );
-    assert_taken(&start(&named).save(vec![callsign("HB9BLA")]));
+    assert_taken(&start_new(&named).save(vec![callsign("HB9BLA")]));
     fs::create_dir(&program).unwrap();
     let only_member = |directory: &Path| {
         let directory = quoted(&text_of(directory));
-        format!("{{\"settings_directory\":{directory}}}")
+        in_present_form(&format!("{{\"settings_directory\":{directory}}}"))
     };
     let small = only_member(&named).replacen('{', "{\"other\":{\"callsign\":[1]},", 1);
     fs::write(program.join(SMALL_FILE), small).unwrap();
@@ -344,11 +352,10 @@ fn next_start_takes_every_part_from_the_new_directory_and_a_return_those_of_the_
     let new = folder.join("shack").join("settings");
     let mut bench = run_that_keeps_every_part(&program);
     assert_taken(&bench.save(vec![to_directory(&new)]));
-    let mut small = read_json(&program.join(SMALL_FILE));
-    assert_eq!(small.members().len(), 1);
+    let small = format!("{{\"settings_directory\":{}}}", quoted(&text_of(&new)));
     assert_eq!(
-        small.at(&["settings_directory"]),
-        &Json::text(&text_of(&new))
+        read_json(&program.join(SMALL_FILE)),
+        Json::read(&in_present_form(&small))
     );
     let moved = bench.values();
 
@@ -363,7 +370,7 @@ fn next_start_takes_every_part_from_the_new_directory_and_a_return_those_of_the_
     moved.run_directory = run_in(Some(text_of(&new)), false);
     assert_eq!(bench.values(), moved, "as they were at the change");
 
-    // Back to absent: the small file is taken away, and the program's directory holds settings.
+    // Back to absent: the small file is taken away, and the dataDirectory holds settings.
     let before = files_but_the_small_one(&program);
     assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(None)]));
     assert_eq!(bench.values().settings_directory, None);
@@ -381,7 +388,7 @@ fn next_start_takes_every_part_from_the_new_directory_and_a_return_those_of_the_
 fn directory_and_another_value_stand_in_both_directories() {
     let folder = TestFolder::new();
     let (program, new) = (folder.join("program"), folder.join("new"));
-    let mut bench = start(&program);
+    let mut bench = start_new(&program);
     assert_taken(&bench.save(vec![callsign("HB9BLA")]));
     assert_taken(&bench.save(vec![to_directory(&new), callsign("DL1ABC")]));
     assert_eq!(kept_callsign(&program), Json::text("DL1ABC"));
@@ -401,7 +408,7 @@ fn directory_and_another_value_stand_in_both_directories() {
 fn last_known_names_go_along_to_the_new_directory_for_the_next_start() {
     let folder = TestFolder::new();
     let (program, new) = (folder.join("program"), folder.join("new"));
-    let mut bench = start(&program);
+    let mut bench = start_new(&program);
     name_input_seen_as(&mut bench, "Mic A");
     assert_taken(&bench.save(vec![to_directory(&new)]));
     // Until the next start a renewed name, too, is kept where the settings are kept.
@@ -423,7 +430,7 @@ fn last_known_names_take_the_place_of_those_in_a_directory_without_settings() {
     fs::create_dir(&new).unwrap();
     let theirs = r#"{"audio_last_names":[{"direction":"input","id":"in-1","name":"Old Mic"}]}"#;
     fs::write(new.join(AUDIO_LAST_NAMES), theirs).unwrap();
-    let mut bench = start(&folder.join("program"));
+    let mut bench = start_new(&folder.join("program"));
     name_input_seen_as(&mut bench, "Mic A");
     assert_taken(&bench.save(vec![to_directory(&new)]));
     let next = bench.next_start().values();
@@ -439,7 +446,7 @@ fn nothing_is_written_where_settings_stand_and_the_next_start_takes_those() {
         let (program, theirs) = (folder.join("program"), folder.join("theirs"));
         let their_values = run_that_keeps_every_part(&theirs).values();
         let files = settings_files(&theirs);
-        let mut bench = start(&program);
+        let mut bench = start_new(&program);
         assert_taken(&bench.save(vec![callsign("DL1ABC")]));
         // The last known name of mine is not written there either.
         name_input_seen_as(&mut bench, "Mic A");
@@ -477,6 +484,7 @@ fn directory_holds_settings_by_the_file_of_one_saved_part_only() {
         (AUDIO_LAST_NAMES, false),
         (SMALL_FILE, false),
         ("shack_settings.aside-1.json", false),
+        ("shack_settings.form-1-1.json", false),
         ("notes.json", false),
     ];
     for (file, holds) in rows {
@@ -484,7 +492,7 @@ fn directory_holds_settings_by_the_file_of_one_saved_part_only() {
         let new = folder.join("new");
         fs::create_dir(&new).unwrap();
         fs::write(new.join(file), "damaged").unwrap();
-        let mut bench = start(&folder.join("program"));
+        let mut bench = start_new(&folder.join("program"));
         assert_taken(&bench.save(vec![callsign("HB9BLA")]));
         assert_taken(&bench.save(vec![to_directory(&new)]));
         assert_eq!(new.join(SHACK_SETTINGS).exists(), !holds, "{file}");
@@ -509,7 +517,7 @@ fn directory_that_cannot_be_created_fails_the_change_and_nothing_changes() {
     let folder = TestFolder::new();
     let program = folder.join("program");
     fs::write(folder.join("file"), "a file, no directory").unwrap();
-    let mut bench = start(&program);
+    let mut bench = start_new(&program);
     assert_taken(&bench.save(vec![callsign("HB9BLA")]));
     let (before, files) = (bench.values(), settings_files(&program));
     let below_a_file = folder.join("file").join("new");
@@ -531,21 +539,6 @@ enum Stands {
     File,
     /// A directory that can be read, and in which nothing can be created.
     ReadOnly,
-}
-
-/// Nobody creates anything in the directory from now on; reading and removing it stay allowed.
-fn deny_writing(directory: &Path) {
-    // S-1-1-0 is everyone; WD and AD are the rights to add a file and a directory.
-    let done = Command::new("icacls")
-        .arg(directory)
-        .args(["/deny", "*S-1-1-0:(WD,AD)"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .unwrap();
-    assert!(done.success());
-    assert!(fs::read_dir(directory).is_ok());
-    assert!(fs::write(directory.join("probe"), "x").is_err());
 }
 
 // Factor: changedValue=directoryAndShackValue, an error of the PC at the new directory; with
@@ -571,7 +564,7 @@ fn error_of_the_pc_at_the_new_directory_fails_the_change_and_every_file_stays() 
             fs::create_dir(&new).unwrap();
         }
         let there = settings_files(&new);
-        let mut bench = start(&program);
+        let mut bench = start_new(&program);
         assert_taken(&bench.save(vec![callsign("HB9BLA")]));
         let (before, files) = (bench.values(), settings_files(&program));
 
@@ -604,7 +597,7 @@ fn error_of_the_pc_at_the_new_directory_fails_the_change_and_every_file_stays() 
 fn directory_is_not_changed_where_the_other_value_cannot_be_kept() {
     let folder = TestFolder::new();
     let (program, new) = (folder.join("program"), folder.join("new"));
-    let mut bench = start(&program);
+    let mut bench = start_new(&program);
     assert_taken(&bench.save(vec![callsign("HB9BLA")]));
     let (before, files) = (bench.values(), settings_files(&program));
     let held = hold(&program.join(SHACK_SETTINGS));
@@ -618,14 +611,15 @@ fn directory_is_not_changed_where_the_other_value_cannot_be_kept() {
 
 // Proves: TC-022-001-N
 #[test]
-fn change_fails_where_the_programs_directory_cannot_be_written() {
+fn change_fails_where_the_data_directory_cannot_be_written() {
     let folder = TestFolder::new();
-    fs::write(folder.join("file"), "a file, no directory").unwrap();
-    let mut bench = start(&folder.join("file").join("program"));
-    let before = bench.values();
-    assert_eq!(before.unusable_saved, vec![], "never kept");
+    let program = folder.join("program");
+    let mut bench = start_new(&program);
+    let (before, files) = (bench.values(), settings_files(&program));
+    deny_writing(&program);
     assert_not_kept(&bench.save(vec![callsign("HB9BLA")]));
     assert_eq!(bench.values(), before);
+    assert_eq!(settings_files(&program), files);
 }
 
 /// Names the folder to the process whose run the next test ends during a change.
@@ -641,7 +635,7 @@ fn numbered_change(folder: &Path, n: u32) -> (String, String) {
 /// A run that makes one change after the other and says each that is answered, until its process
 /// is stopped.
 fn change_until_stopped(folder: &Path) {
-    let mut bench = start(&folder.join("program"));
+    let mut bench = start_new(&folder.join("program"));
     for n in 1..10_000 {
         let (directory, of) = numbered_change(folder, n);
         let changes = vec![
@@ -651,6 +645,21 @@ fn change_until_stopped(folder: &Path) {
         assert_taken(&bench.save(changes));
         println!("kept {n}.");
     }
+}
+
+/// Waits until a change has moved the file of shackSettings away and its record is still open, and
+/// says whether one did. It looks without a pause, so that the kill still meets the change.
+fn change_begins(program: &Path) -> bool {
+    const HANGS: Duration = Duration::from_secs(60);
+    let moved_away = beside(&program.join(SHACK_SETTINGS), "before-1");
+    let record = program.join(OPEN_RECORD);
+    let begun = Instant::now();
+    while begun.elapsed() < HANGS {
+        if moved_away.exists() && record.exists() {
+            return true;
+        }
+    }
+    false
 }
 
 // Factor: changedValue=directoryAndShackValue, the run ends during the change
@@ -664,6 +673,8 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
         "run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_leaves_them";
     for stopped_after in [1, 2, 3, 5, 8, 13, 21, 34] {
         let folder = TestFolder::new();
+        let program = folder.join("program");
+        let mut is_met = false;
         let mut run = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", name, "--nocapture"])
             .env(STOPPED_RUN, folder.path())
@@ -679,14 +690,16 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
             };
             answered = n.strip_suffix('.').unwrap().parse().unwrap();
             if answered == stopped_after {
+                is_met = change_begins(&program);
                 run.kill().unwrap();
             }
         }
         run.wait().unwrap();
         assert!(answered >= stopped_after, "stopped, not ended by itself");
+        assert!(is_met, "no change begun after {stopped_after}");
 
-        let program = folder.join("program");
-        let v = start(&program).values();
+        let mut bench = start(&program);
+        let v = bench.values();
         assert_eq!(v.unusable_saved, vec![]);
         let as_left_by = |n: u32| {
             let (directory, of) = numbered_change(folder.path(), n);
@@ -697,7 +710,9 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
             found == as_left_by(answered) || found == as_left_by(answered + 1),
             "answered {answered}: {found:?}"
         );
-        // The same change stands where the settings were kept in that run.
+        // The same change stands where the settings were kept in that run, once the next keeping
+        // has put an unfinished one back.
+        assert_taken(&bench.create_wanted("K1ABC"));
         assert_eq!(kept_callsign(&program), Json::text(&found.1));
     }
 }
@@ -711,12 +726,14 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
 #[test]
 fn return_to_the_shipped_contests_takes_the_kept_file_away_for_the_next_start_too() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     assert_taken(&bench.replace_contests(own_contests()));
     let mut bench = bench.next_start();
     assert_eq!(bench.values().contests, own_contests());
     assert_taken(&bench.use_shipped());
-    assert_eq!(settings_files(folder.path()), vec![], "none, none aside");
+    let files = settings_files(folder.path());
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, [SHACK_SETTINGS], "none, none aside");
     let next = bench.next_start().values();
     assert_eq!(next.contests, contest_table());
 }
@@ -742,7 +759,7 @@ fn return_keeps_a_damaged_file_aside_with_its_bytes_and_nothing_in_its_place() {
 #[test]
 fn return_fails_while_another_program_holds_the_file_and_his_stays_in_use() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     assert_taken(&bench.replace_contests(own_contests()));
     let held = hold(&folder.join(CONTEST_FILE));
     assert_not_kept(&bench.use_shipped());
@@ -759,7 +776,7 @@ fn return_fails_while_another_program_holds_the_file_and_his_stays_in_use() {
 #[test]
 fn operators_file_equal_to_the_shipped_one_is_kept_and_the_shipped_one_never() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     assert_taken(&bench.save(vec![callsign("HB9BLA")]));
     let file = folder.join(CONTEST_FILE);
     assert!(!file.exists(), "the shipped file is never kept");
@@ -778,7 +795,7 @@ fn operators_file_equal_to_the_shipped_one_is_kept_and_the_shipped_one_never() {
 #[test]
 fn keys_of_a_contest_his_file_leaves_out_outlast_starts_and_are_its_own_again() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     let contest = contest_table()[1].clone();
     let keys = changed_keys(&contest);
     assert_taken(&bench.update_contest_keys(&contest.id, keys.clone()));
@@ -801,7 +818,7 @@ fn keys_of_a_contest_his_file_leaves_out_outlast_starts_and_are_its_own_again() 
 #[test]
 fn changed_builtin_and_its_reset_each_outlast_a_start() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     let name = builtin_name(0);
     let mine = changed(builtin(&name));
     assert_taken(&bench.update_strategy(&name, mine.clone()));
@@ -821,7 +838,7 @@ fn changed_builtin_and_its_reset_each_outlast_a_start() {
 #[test]
 fn changed_contest_keys_and_their_reset_each_outlast_a_start() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     let contest = contest_table()[2].clone();
     let keys = changed_keys(&contest);
     assert_taken(&bench.update_contest_keys(&contest.id, keys.clone()));
@@ -840,7 +857,7 @@ fn changed_contest_keys_and_their_reset_each_outlast_a_start() {
 #[test]
 fn collections_emptied_or_reset_stay_so_at_the_next_start() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     let defaults = bench.values().working_frequencies;
     assert_taken(&bench.create_strategy(own_strategy("Mine")));
     assert_taken(&bench.create_wanted("K1ABC"));
@@ -879,7 +896,7 @@ fn collections_emptied_or_reset_stay_so_at_the_next_start() {
 #[test]
 fn last_known_name_is_kept_in_a_file_of_its_own_and_shown_at_the_next_start() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     assert_taken(&bench.save(vec![SettingChange::InputAudioEndpoint(Some("in-1".into()))]));
     let shack = fs::read(folder.join(SHACK_SETTINGS)).unwrap();
     assert_taken(&bench.list(vec![input("in-1", "Mic A")]));
@@ -897,7 +914,7 @@ fn last_known_name_is_kept_in_a_file_of_its_own_and_shown_at_the_next_start() {
 #[test]
 fn damaged_names_count_as_none_unnamed_and_the_next_renewal_keeps_them_again() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     assert_taken(&bench.save(vec![SettingChange::InputAudioEndpoint(Some("in-1".into()))]));
     fs::write(folder.join(AUDIO_LAST_NAMES), "damaged").unwrap();
     let mut bench = bench.next_start();
@@ -916,7 +933,7 @@ fn damaged_names_count_as_none_unnamed_and_the_next_renewal_keeps_them_again() {
 fn file_fetched_is_kept_byte_for_byte_and_outlasts_a_fetch_that_fails_or_cannot_be_kept() {
     let folder = TestFolder::new();
     let file = folder.join(COUNTRY_FILE);
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     assert_taken(&bench.fetch_country_file(Some(200), Some(CTY_TEXT.as_bytes())));
     assert_eq!(fs::read(&file).unwrap(), CTY_TEXT.as_bytes());
     let mut bench = bench.next_start();
@@ -934,11 +951,7 @@ fn file_fetched_is_kept_byte_for_byte_and_outlasts_a_fetch_that_fails_or_cannot_
     assert_not_kept(&bench.fetch_country_file(Some(200), Some(newer.as_bytes())));
     drop(held);
     assert_eq!(bench.values(), kept);
-    let next = bench.next_start().values();
-    let mut expected = kept;
-    // Drawn anew, since shackSettings was never kept.
-    expected.shack_id = next.shack_id.clone();
-    assert_eq!(next, expected);
+    assert_eq!(bench.next_start().values(), kept);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -948,12 +961,12 @@ fn file_fetched_is_kept_byte_for_byte_and_outlasts_a_fetch_that_fails_or_cannot_
 #[test]
 fn list_taken_is_kept_with_its_date_and_each_number_as_text() {
     let folder = TestFolder::new();
-    let mut bench = start(folder.path());
+    let mut bench = start_new(folder.path());
     let reply = br#"{"2":518,"1":"246"}"#;
     assert_taken(&bench.fetch_most_wanted(Some(200), Some(reply)));
     let rows = r#"[{"most_wanted_rank":"1","adif_number":"246"},
         {"most_wanted_rank":"2","adif_number":"518"}]"#;
-    let expected = format!(r#"{{"date":"{T0_DATE}","rows":{rows}}}"#);
+    let expected = in_present_form(&format!(r#"{{"date":"{T0_DATE}","rows":{rows}}}"#));
     assert_eq!(
         read_json(&folder.join(MOST_WANTED_LIST)),
         Json::read(&expected)

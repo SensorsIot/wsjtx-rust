@@ -54,7 +54,7 @@ fn start_takes_every_part_kept_at_the_end_of_the_last_run() {
 // Proves: TC-022-003-P
 #[test]
 fn first_start_gives_every_part_as_its_definition_gives_it() {
-    let bench = Bench::new();
+    let bench = Bench::asking();
     let v = bench.values();
     assert_eq!(
         (v.callsign.as_str(), v.grid_locator.as_str()),
@@ -85,7 +85,10 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
     assert_eq!(v.super_fox_tolerance, ShackSettings::SUPER_FOX_TOLERANCE);
     assert_eq!(v.split, ShackSettings::SPLIT);
     assert_eq!(v.remember_tune_level, ShackSettings::REMEMBER_TUNE_LEVEL);
-    assert_eq!(v.kept_common_tx_level, ShackSettings::KEPT_COMMON_TX_LEVEL);
+    assert_eq!(
+        v.kept_common_audio_drive,
+        ShackSettings::KEPT_COMMON_AUDIO_DRIVE
+    );
     assert_eq!(v.web_bind, ShackSettings::WEB_BIND);
     assert_eq!(
         v.most_wanted_attribution,
@@ -142,7 +145,6 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
         &v.flex_radio_address,
         &v.flex_discovery_address,
         &v.tqsl_path,
-        &v.lotw_station_location,
         &v.web_origin,
         &v.contest_selected_at,
     ];
@@ -152,8 +154,11 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
     assert!(
         v.station_records.is_empty() && v.station_ui_places.is_empty() && v.cq_words.is_empty()
     );
+    assert_eq!(v.lotw_station_locations, []);
     assert!(
-        v.kept_tx_levels.is_empty() && v.kept_tune_levels.is_empty() && v.kept_tx_powers.is_empty()
+        v.kept_audio_drives.is_empty()
+            && v.kept_tune_levels.is_empty()
+            && v.kept_tx_powers.is_empty()
     );
     assert!(
         v.shack_id.len() == 7
@@ -246,7 +251,7 @@ fn wsjtx_default_frequencies() -> Vec<WorkingFrequency> {
 // Proves: TC-022-003-P
 #[test]
 fn first_start_gives_wsjtx_default_working_frequencies() {
-    let mut got = Bench::new().values().working_frequencies;
+    let mut got = Bench::asking().values().working_frequencies;
     got.sort_by_key(|f| (f.dial_frequency_hz, f.operating_mode == OperatingMode::Ft4));
     assert_eq!(got, wsjtx_default_frequencies());
 }
@@ -255,8 +260,10 @@ fn first_start_gives_wsjtx_default_working_frequencies() {
 // Proves: TC-022-003-E
 #[test]
 fn shack_id_drawn_at_the_first_start_is_kept_from_run_to_run() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::asking();
     let id = bench.values().shack_id;
+    assert_taken(&files::create_settings(&mut bench));
+    assert_eq!(bench.restart().values().shack_id, id, "kept with the new");
     assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
     assert_eq!(bench.restart().values().shack_id, id);
 }
@@ -384,6 +391,7 @@ fn part_that_cannot_be_read_counts_as_never_kept_and_is_named() {
                 shipped[0].ranking_keys = keys.ranking_keys;
                 shipped[0].auto_keys = keys.auto_keys;
                 shipped[0].operator_alert_sound = keys.operator_alert_sound;
+                shipped[0].highlights = keys.highlights;
                 assert_eq!(v.contests, shipped);
             }
             SavedPart::CountryFile => {
@@ -582,7 +590,7 @@ fn named_directory_without_settings_counts_as_never_kept() {
 // Proves: TC-022-003-P
 #[test]
 fn kept_station_record_is_taken_with_the_shack_settings() {
-    let mut bench = Bench::new();
+    let mut bench = Bench::start(Setup::default(), storage_with_shack(|_| ()));
     let mut r = record("C");
     r.tx_power = Some("50 W".into());
     assert_taken(&bench.ask(

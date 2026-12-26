@@ -1,0 +1,902 @@
+//! TC-022-014 'Kept settings of another version read and changed', verifying CL-005-21.
+//!
+//! crates/settings/tests/forms/ holds one set of files for each form number, never changed: form-1
+//! as the program wrote them before the form numbers (commit 15ba0585d), form-2 with the one
+//! station location of the shack, form-3 with the list of station locations and the former names of
+//! the kept audio drives, form-4 without the highlights, form-5 as it writes them now. All hold
+//! the values of `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold
+//! the station location of the callsign they keep.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::mpsc::channel;
+
+use super::common::files::{
+    change, copies_in, hold, hold_against_renaming, text_of, to_directory, FORM_NUMBER,
+    FORM_NUMBER_MEMBER, SMALL_FILE,
+};
+use super::common::json::{beside, write_record, Changed};
+use super::*;
+
+/// The directory the small file of each set names; a test puts its own in its place.
+const NAMED_IN_THE_SETS: &str = "D:\\Shack\\settings";
+
+/// Every file of a set: the JSON ones, the small file among them, then that of countryFile.
+const JSON_FILES: [&str; 7] = [
+    SHACK_SETTINGS,
+    OPERATING_STRATEGIES,
+    WANTED_LIST,
+    MOST_WANTED_LIST,
+    CONTEST_FILE,
+    AUDIO_LAST_NAMES,
+    SMALL_FILE,
+];
+
+/// The forms before the present one.
+const EARLIER_FORMS: [i64; 4] = [1, 2, 3, 4];
+
+/// The forms that hold one station location, that of the callsign they keep.
+const FORMS_OF_ONE_LOCATION: [i64; 2] = [1, 2];
+
+/// The first form whose files hold highlights (SettingsFiles).
+const FIRST_FORM_WITH_HIGHLIGHTS: i64 = 5;
+
+/// Whose highlights the settings have after reading the set of this form.
+fn highlights_of(form: i64) -> Highlights {
+    match form < FIRST_FORM_WITH_HIGHLIGHTS {
+        true => Highlights::Shipped,
+        false => Highlights::Held,
+    }
+}
+
+/// A file of the set of this form, as it stands in forms/.
+fn frozen(form: i64, file: &str) -> String {
+    let path = format!(
+        "{}/tests/forms/form-{form}/{file}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// A dataDirectory with the small file of a set, and the settingsDirectory it names with the
+/// others.
+struct Set {
+    form: i64,
+    folder: TestFolder,
+    data: PathBuf,
+    settings: PathBuf,
+}
+
+impl Set {
+    /// The place of a set of this form, without its files.
+    fn empty(form: i64) -> Self {
+        let folder = TestFolder::new();
+        let (data, settings) = (folder.join("data"), folder.join("settings"));
+        Set {
+            form,
+            folder,
+            data,
+            settings,
+        }
+    }
+
+    fn of_form(form: i64) -> Self {
+        let set = Set::empty(form);
+        fs::create_dir(&set.data).unwrap();
+        fs::create_dir(&set.settings).unwrap();
+        for file in JSON_FILES.into_iter().chain([COUNTRY_FILE]) {
+            set.put(form, file);
+        }
+        set
+    }
+
+    /// Writes this file as the set of this form has it.
+    fn put(&self, form: i64, file: &str) {
+        let text = frozen(form, file);
+        let text = text.replace(
+            &quoted(NAMED_IN_THE_SETS),
+            &quoted(&text_of(&self.settings)),
+        );
+        fs::write(self.path(file), text).unwrap();
+    }
+
+    /// The directory a file of the set stands in.
+    fn directory_of(&self, file: &str) -> &Path {
+        match file {
+            SMALL_FILE => &self.data,
+            _ => &self.settings,
+        }
+    }
+
+    fn path(&self, file: &str) -> PathBuf {
+        self.directory_of(file).join(file)
+    }
+
+    fn text(&self, file: &str) -> String {
+        fs::read_to_string(self.path(file)).unwrap()
+    }
+
+    /// Every file of the settings in both directories.
+    fn files(&self) -> [Files; 2] {
+        [settings_files(&self.data), settings_files(&self.settings)]
+    }
+
+    fn copies(&self) -> [Files; 2] {
+        [copies_in(&self.data), copies_in(&self.settings)]
+    }
+
+    fn start(&self) -> Bench {
+        start(&self.data)
+    }
+
+    /// The change n of the part this file holds.
+    fn change(&self, bench: &mut Bench, file: &str, n: i64) -> SettingsAnswer {
+        let part = match file {
+            SMALL_FILE => {
+                // It is there: a small file that cannot be used leaves the dataDirectory without
+                // settings, and then a directory that is not there fails the change ('CL-005-24').
+                let other = self.folder.join(&format!("other-{n}"));
+                fs::create_dir_all(&other).unwrap();
+                return bench.save(vec![to_directory(&other)]);
+            }
+            AUDIO_LAST_NAMES => return bench.list(vec![output("out-1", &format!("Boxen {n}"))]),
+            SHACK_SETTINGS => SavedPart::ShackSettings,
+            OPERATING_STRATEGIES => SavedPart::OperatingStrategies,
+            WANTED_LIST => SavedPart::WantedList,
+            MOST_WANTED_LIST => SavedPart::MostWantedList,
+            CONTEST_FILE => SavedPart::ContestFile,
+            other => panic!("no JSON file of the settings: {other}"),
+        };
+        change(bench, part, n)
+    }
+
+    /// Whether this start could use the file, as the values of settingsPort say.
+    fn is_used(&self, bench: &Bench, file: &str) -> bool {
+        let v = bench.values();
+        let part = match file {
+            SMALL_FILE => SavedPart::SettingsDirectory,
+            AUDIO_LAST_NAMES => {
+                let labels: Vec<String> = v.audio_endpoints.into_iter().map(|e| e.label).collect();
+                let unknown = ["Unknown device · not present"; 2];
+                assert!(labels == LABELS || labels == unknown, "{labels:?}");
+                return labels == LABELS;
+            }
+            SHACK_SETTINGS => SavedPart::ShackSettings,
+            OPERATING_STRATEGIES => SavedPart::OperatingStrategies,
+            WANTED_LIST => SavedPart::WantedList,
+            MOST_WANTED_LIST => SavedPart::MostWantedList,
+            CONTEST_FILE => SavedPart::ContestFile,
+            other => panic!("no JSON file of the settings: {other}"),
+        };
+        assert!(v.unusable_saved.is_empty() || v.unusable_saved == [part]);
+        v.unusable_saved.is_empty()
+    }
+
+    /// Every value of the set is taken, whatever its form, and what its form lacks as shipped.
+    #[track_caller]
+    fn assert_taken_whole(&self, bench: &Bench) {
+        let v = bench.values();
+        assert_eq!(v.settings_directory, Some(text_of(&self.settings)));
+        assert_files_taken(&v, 0, highlights_of(self.form));
+    }
+
+    /// The name of the n-th copy of a file of the set.
+    fn copy_name(&self, file: &str, n: u32) -> String {
+        let (stem, ending) = file.split_once('.').unwrap();
+        format!("{stem}.form-{}-{n}.{ending}", self.form)
+    }
+}
+
+/// The operator's file is replaced only while no contest is selected.
+fn select_none_for(bench: &mut Bench, file: &str) {
+    if file == CONTEST_FILE {
+        assert_taken(&bench.select_contest(None));
+    }
+}
+
+// Proves: TC-022-014-P
+#[test]
+fn files_of_the_present_form_are_taken_with_each_value_they_hold() {
+    let set = Set::of_form(FORM_NUMBER);
+    let files = set.files();
+    set.assert_taken_whole(&set.start());
+    assert_eq!(set.files(), files, "reading writes nothing");
+}
+
+// Factor: keptForm=earlier
+// Proves: TC-022-014-P
+#[test]
+fn files_of_each_earlier_form_are_taken_with_each_value_they_hold_and_stay_as_they_are() {
+    for form in EARLIER_FORMS {
+        println!("form {form}");
+        let set = Set::of_form(form);
+        let files = set.files();
+        // The one station location of forms 1 and 2 is that of the callsign they keep.
+        set.assert_taken_whole(&set.start());
+        assert_eq!(set.files(), files, "form {form}: reading writes nothing");
+    }
+}
+
+/// A set of this form whose file of shackSettings has these members too, or in place of its own;
+/// the station locations a start over it gives.
+#[track_caller]
+fn station_locations_of(form: i64, members: &[(&str, &str)]) -> Vec<(String, String)> {
+    let set = with_members(form, |all| {
+        for (member, text) in members {
+            all.insert(member.to_string(), Json::text(text));
+        }
+    });
+    let v = set.start().values();
+    assert_eq!(v.unusable_saved, vec![], "form {form}, {members:?}");
+    let locations = v.lotw_station_locations.into_iter();
+    locations.map(|l| (l.callsign, l.name)).collect()
+}
+
+// Factor: keptForm=earlier, the kept callsign or the station location empty
+// Proves: TC-022-014-E
+#[test]
+fn earlier_station_location_is_that_of_the_kept_callsign_and_passed_over_while_either_is_empty() {
+    let old = "lotw_station_location";
+    for form in FORMS_OF_ONE_LOCATION {
+        let of = |members: &[(&str, &str)]| station_locations_of(form, members);
+        let club = ("Q9CLUB/P".to_string(), "Club".to_string());
+        assert_eq!(of(&[("callsign", "Q9CLUB/P"), (old, "Club")]), [club]);
+        assert_eq!(of(&[("callsign", "")]), [], "form {form}: no callsign");
+        assert_eq!(of(&[(old, "")]), [], "form {form}: an empty location");
+    }
+}
+
+// Factor: keptForm=newer
+// Proves: TC-022-014-N
+#[test]
+fn files_of_a_newer_form_cannot_be_used_and_are_left_as_they_are() {
+    let set = Set::of_form(FORM_NUMBER);
+    let present = format!("\"{FORM_NUMBER_MEMBER}\":{FORM_NUMBER}");
+    let newer = format!("\"{FORM_NUMBER_MEMBER}\":{}", FORM_NUMBER + 1);
+    for file in JSON_FILES {
+        if file != SMALL_FILE {
+            let text = set.text(file);
+            assert!(text.contains(&present), "{file}: {text:.80}");
+            fs::write(set.path(file), text.replacen(&present, &newer, 1)).unwrap();
+        }
+    }
+    let files = set.files();
+    let v = set.start().values();
+    let every_part_but_the_country_file = [
+        SavedPart::ShackSettings,
+        SavedPart::OperatingStrategies,
+        SavedPart::WantedList,
+        SavedPart::MostWantedList,
+        SavedPart::ContestFile,
+    ];
+    assert_eq!(v.unusable_saved, every_part_but_the_country_file);
+    assert_eq!(v.settings_directory, Some(text_of(&set.settings)));
+    assert_eq!(v.callsign, ShackSettings::CALLSIGN);
+    assert_eq!(v.operating_strategies, builtin_operating_strategies());
+    assert_eq!(v.contests, contest_table());
+    assert!(v.wanted_list.is_empty() && v.most_wanted_list_in_use.is_none());
+    assert_eq!(v.country_file_status.source, CountryFileSource::Fetched);
+    assert_eq!(set.files(), files, "left as they are");
+}
+
+// Factor: keptForm=earlier, changeAfter=firstChange
+// Proves: TC-022-014-E
+#[test]
+fn first_change_of_each_file_leaves_its_copy_beside_it_and_writes_the_present_form() {
+    for form in EARLIER_FORMS {
+        println!("form {form}");
+        let set = Set::of_form(form);
+        let originals = set.files();
+        // Each file then holds the members of the present form and no other, with the change and
+        // the other values.
+        change_every_part(set.start(), &set.settings, 0, highlights_of(form));
+        let copies_of = |files: &Files| {
+            let json = files.iter().filter(|(file, _)| file != COUNTRY_FILE);
+            let mut copies: Files = json
+                .map(|(file, bytes)| (set.copy_name(file, 1), bytes.clone()))
+                .collect();
+            copies.sort();
+            copies
+        };
+        assert_eq!(set.copies(), [vec![], copies_of(&originals[1])]);
+
+        let other = set.folder.join("other");
+        assert_taken(&set.start().save(vec![to_directory(&other)]));
+        let small = format!("{{\"settings_directory\":{}}}", quoted(&text_of(&other)));
+        let small = Json::read(&in_present_form(&small));
+        assert_eq!(read_json(&set.data, SMALL_FILE), small);
+        assert_eq!(set.copies(), originals.each_ref().map(copies_of));
+    }
+}
+
+// Factor: keptForm=earlier, changeAfter=secondChange
+// Proves: TC-022-014-E
+#[test]
+fn second_change_of_each_file_makes_no_further_copy_in_the_run_and_after_it() {
+    for file in JSON_FILES {
+        let set = Set::of_form(1);
+        let original = fs::read(set.path(file)).unwrap();
+        let mut bench = set.start();
+        select_none_for(&mut bench, file);
+        assert_taken(&set.change(&mut bench, file, 4));
+        let copies = set.copies();
+        let copy = fs::read(set.directory_of(file).join(set.copy_name(file, 1))).unwrap();
+        assert_eq!(copy, original, "{file}");
+
+        let changed = set.text(file);
+        assert_taken(&set.change(&mut bench, file, 5));
+        assert_eq!(set.copies(), copies, "{file}: the second change");
+        assert_ne!(set.text(file), changed, "{file}");
+        assert_taken(&set.change(&mut set.start(), file, 6));
+        assert_eq!(set.copies(), copies, "{file}: after the next start");
+    }
+}
+
+// Factor: keptForm=earlier, changeAfter=copyNotKept
+// Proves: TC-022-014-N
+#[test]
+fn change_whose_copy_cannot_be_kept_fails_and_leaves_the_file_and_no_copy() {
+    for file in JSON_FILES {
+        let set = Set::of_form(1);
+        let mut bench = set.start();
+        select_none_for(&mut bench, file);
+        let (files, before) = (set.files(), bench.values());
+        // The file can be read and not be given the copy's name.
+        let held = hold_against_renaming(&set.path(file));
+        let answer = set.change(&mut bench, file, 4);
+        if file == AUDIO_LAST_NAMES {
+            // The list is answered as ever; its names are not kept.
+            assert_taken(&answer);
+        } else {
+            let reason = failed(&answer).reason;
+            assert_eq!(reason, SettingsFailure::StorageUnavailable, "{file}");
+            assert_eq!(bench.values(), before, "{file}");
+        }
+        assert_eq!(set.files(), files, "{file}");
+        drop(held);
+
+        assert_taken(&set.change(&mut bench, file, 5));
+        let copy = set.directory_of(file).join(set.copy_name(file, 1));
+        assert!(copy.is_file(), "{file}: the next change keeps it");
+    }
+}
+
+/// This start cannot use the file; its next change succeeds and leaves no copy: a part's file is
+/// kept aside, that of audioLastNames and the small file are not.
+#[track_caller]
+fn assert_changed_without_a_copy(set: &Set, bench: &mut Bench, file: &str, row: &str) {
+    assert!(!set.is_used(bench, file), "{file}, {row}: used");
+    let bytes = fs::read(set.path(file)).unwrap();
+    select_none_for(bench, file);
+    assert_taken(&set.change(bench, file, 4));
+    let (stem, _) = file.split_once('.').unwrap();
+    let beside: Files = settings_files(set.directory_of(file))
+        .into_iter()
+        .filter(|(name, _)| name != file && name.starts_with(&format!("{stem}.")))
+        .collect();
+    let expected = match file {
+        AUDIO_LAST_NAMES | SMALL_FILE => vec![],
+        _ => vec![(format!("{stem}.aside-1.json"), bytes.clone())],
+    };
+    assert_eq!(beside, expected, "{file}, {row}");
+    assert_ne!(fs::read(set.path(file)).unwrap(), bytes, "{file}, {row}");
+}
+
+/// The member without which each file is not of its form.
+const NEEDED: [(&str, &str); 7] = [
+    (SHACK_SETTINGS, "shack_id"),
+    (OPERATING_STRATEGIES, "operating_strategies"),
+    (WANTED_LIST, "wanted_list"),
+    (MOST_WANTED_LIST, "rows"),
+    (CONTEST_FILE, "contests"),
+    (AUDIO_LAST_NAMES, "audio_last_names"),
+    (SMALL_FILE, "settings_directory"),
+];
+
+// Factor: keptForm=earlier, conversion=notConverted
+// Proves: TC-022-014-N
+#[test]
+fn earlier_file_that_cannot_be_converted_cannot_be_used_and_its_next_change_leaves_no_copy() {
+    for form in EARLIER_FORMS {
+        for (file, member) in NEEDED {
+            let set = Set::of_form(form);
+            let mut json = Json::read(&set.text(file));
+            json.members().remove(member).expect("a member");
+            fs::write(set.path(file), json.write()).unwrap();
+            let mut bench = set.start();
+            assert_eq!(set.text(file), json.write(), "{file}: left as it is");
+            let row = format!("form {form} without {member}");
+            assert_changed_without_a_copy(&set, &mut bench, file, &row);
+        }
+    }
+    for form in FORMS_OF_ONE_LOCATION {
+        // The location of the shack is one text: a list is a value of another kind.
+        let set = with_members(form, |members| {
+            let before = members.insert("lotw_station_location".into(), Json::Array(vec![]));
+            assert!(before.is_some(), "form {form}");
+        });
+        let row = format!("form {form}, a list");
+        assert_changed_without_a_copy(&set, &mut set.start(), SHACK_SETTINGS, &row);
+    }
+}
+
+// Factor: keptForm=earlier, another program holds the file at the start but not at its change
+// Proves: TC-022-014-E
+#[test]
+fn file_of_form_1_that_could_not_be_read_at_the_start_gets_no_copy_once_it_can() {
+    for file in JSON_FILES {
+        let set = Set::of_form(1);
+        let held = hold(&set.path(file));
+        let mut bench = set.start();
+        drop(held);
+        assert_changed_without_a_copy(&set, &mut bench, file, "held at the start");
+    }
+}
+
+/// Gives a file of a set this form number.
+fn number(set: &Set, file: &str, number: &str) {
+    let mut json = Json::read(&set.text(file));
+    let member = FORM_NUMBER_MEMBER.to_string();
+    json.members().insert(member, Json::Null);
+    // The number as it is written here, also one that is none.
+    let text = json.write().replacen(
+        &format!("\"{FORM_NUMBER_MEMBER}\":null"),
+        &format!("\"{FORM_NUMBER_MEMBER}\":{number}"),
+        1,
+    );
+    assert!(text.contains(&format!(":{number}")));
+    fs::write(set.path(file), text).unwrap();
+}
+
+// Factor: keptForm=newer, or a form number that is no Integer from 1 on
+// Proves: TC-022-014-N
+#[test]
+fn form_number_above_the_present_or_no_integer_from_1_makes_each_file_unusable() {
+    let above = (FORM_NUMBER + 1).to_string();
+    // The present number, written as no Integer.
+    let present = [
+        format!("{FORM_NUMBER}.0"),
+        format!("{FORM_NUMBER}e0"),
+        format!("\"{FORM_NUMBER}\""),
+    ];
+    let none = ["0", "-1", "null", "true"];
+    let numbers = present.iter().chain([&above]).map(String::as_str);
+    let numbers: Vec<&str> = none.into_iter().chain(numbers).collect();
+    for file in JSON_FILES {
+        for form in numbers.iter().copied() {
+            let set = Set::of_form(FORM_NUMBER);
+            number(&set, file, form);
+            assert_changed_without_a_copy(&set, &mut set.start(), file, form);
+        }
+    }
+}
+
+// Factor: keptForm=earlier by the lowest and the highest number, and present by the next
+// Proves: TC-022-014-E
+#[test]
+fn form_numbers_from_1_are_of_an_earlier_form_and_the_present_one_leaves_no_copy() {
+    for file in JSON_FILES {
+        for (form, copies) in [(1, 1), (FORM_NUMBER - 1, 1), (FORM_NUMBER, 0)] {
+            let set = Set::of_form(form);
+            number(&set, file, &form.to_string());
+            let mut bench = set.start();
+            set.assert_taken_whole(&bench);
+            select_none_for(&mut bench, file);
+            assert_taken(&set.change(&mut bench, file, 4));
+            // Some of these change shackSettings too, whose file then has a copy of its own.
+            let (stem, _) = file.split_once('.').unwrap();
+            let names = set.copies().concat().into_iter().map(|(name, _)| name);
+            let found: Vec<String> = names
+                .filter(|name| name.starts_with(&format!("{stem}.")))
+                .collect();
+            let expected: Vec<String> = (1..=copies).map(|n| set.copy_name(file, n)).collect();
+            assert_eq!(found, expected, "{file} of form {form}");
+        }
+    }
+}
+
+// Factor: keptForm=earlier, changeAfter=firstChange, the change takes the file away
+// Proves: TC-022-014-E
+#[test]
+fn taking_a_file_of_form_1_away_leaves_its_copy() {
+    let set = Set::of_form(1);
+    let contests = fs::read(set.path(CONTEST_FILE)).unwrap();
+    let small = fs::read(set.path(SMALL_FILE)).unwrap();
+    let mut bench = set.start();
+    assert_taken(&bench.use_shipped());
+    assert!(!set.path(CONTEST_FILE).exists());
+    let copy = fs::read(set.settings.join(set.copy_name(CONTEST_FILE, 1))).unwrap();
+    assert_eq!(copy, contests);
+
+    assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(None)]));
+    assert!(!set.path(SMALL_FILE).exists());
+    let copy = fs::read(set.data.join(set.copy_name(SMALL_FILE, 1))).unwrap();
+    assert_eq!(copy, small);
+}
+
+// Factor: keptForm=earlier, changeAfter=firstChange, other copies there
+// Proves: TC-022-014-E
+#[test]
+fn copy_takes_the_first_free_number_and_no_others_place() {
+    for (taken, free) in [(vec![1], 2), (vec![2], 1), (vec![1, 2, 4], 3)] {
+        let set = Set::of_form(1);
+        let original = set.text(WANTED_LIST);
+        let copy = |n: u32| set.settings.join(set.copy_name(WANTED_LIST, n));
+        for n in &taken {
+            fs::write(copy(*n), format!("the {n}. one")).unwrap();
+        }
+        assert_taken(&set.change(&mut set.start(), WANTED_LIST, 4));
+        assert_eq!(fs::read_to_string(copy(free)).unwrap(), original);
+        for n in taken {
+            let text = fs::read_to_string(copy(n)).unwrap();
+            assert_eq!(text, format!("the {n}. one"));
+        }
+    }
+}
+
+// Factor: keptForm=earlier, the file of audioLastNames in a new settingsDirectory without settings
+// Proves: TC-022-014-E
+#[test]
+fn last_known_names_of_form_1_in_a_new_directory_get_no_copy() {
+    let set = Set::of_form(FORM_NUMBER);
+    let new = set.folder.join("new");
+    fs::create_dir(&new).unwrap();
+    let theirs = LAST_NAMES.replace("Lautsprecher", "Kopfhörer");
+    fs::write(new.join(AUDIO_LAST_NAMES), theirs).unwrap();
+    assert_taken(&set.start().save(vec![to_directory(&new)]));
+    assert_eq!(copies_in(&new), vec![]);
+    let names = Json::read(&in_present_form(LAST_NAMES));
+    assert_eq!(
+        read_json(&new, AUDIO_LAST_NAMES),
+        names,
+        "their place taken"
+    );
+}
+
+// Factor: keptForm=earlier, changeAfter=copyNotKept, the change fails at a later file
+// Proves: TC-022-014-N
+#[test]
+fn change_that_fails_after_a_copy_was_made_leaves_none() {
+    let set = Set::of_form(1);
+    let mut bench = set.start();
+    let (files, before) = (set.files(), bench.values());
+    let held = hold_against_renaming(&set.path(SMALL_FILE));
+    let new = set.folder.join("new");
+    let changes = vec![to_directory(&new), SettingChange::HoldTx(false)];
+    let answer = bench.save(changes.clone());
+    assert_eq!(failed(&answer).reason, SettingsFailure::StorageUnavailable);
+    assert_eq!(bench.values(), before);
+    assert_eq!(set.files(), files, "no copy, every file as it was");
+    drop(held);
+    assert_taken(&bench.save(changes));
+    let found: Vec<String> = set.copies().concat().into_iter().map(|(n, _)| n).collect();
+    let expected = [SMALL_FILE, SHACK_SETTINGS].map(|file| set.copy_name(file, 1));
+    assert_eq!(found, expected, "the next change still owes them");
+}
+
+// Factor: keptForm=earlier, the first change unfinished
+// Proves: TC-022-014-E
+#[test]
+fn copy_of_an_unfinished_change_goes_when_its_files_are_put_back() {
+    let set = Set::of_form(1);
+    let list = set.path(WANTED_LIST);
+    let original = set.text(WANTED_LIST);
+    let unfinished = Changed {
+        before: Some(set.settings.join(set.copy_name(WANTED_LIST, 1))),
+        aside: true,
+        ..Changed::added(&list)
+    };
+    write_record(&set.data, std::slice::from_ref(&unfinished));
+    let after = in_present_form(r#"{"wanted_list":[],"wanted_list_revision":5}"#);
+    unfinished.done_with(&after);
+    assert_eq!(unfinished.after, Some(beside(&list, "after-1")));
+
+    let mut bench = set.start();
+    set.assert_taken_whole(&bench);
+    assert_taken(&set.change(&mut bench, SHACK_SETTINGS, 4));
+    assert_eq!(set.text(WANTED_LIST), original, "put back");
+    let names = |set: &Set| -> Vec<String> {
+        let copies = set.copies().concat();
+        copies.into_iter().map(|(name, _)| name).collect()
+    };
+    assert_eq!(names(&set), [set.copy_name(SHACK_SETTINGS, 1)]);
+
+    assert_taken(&set.change(&mut bench, WANTED_LIST, 4));
+    let both = [SHACK_SETTINGS, WANTED_LIST].map(|file| set.copy_name(file, 1));
+    assert_eq!(names(&set), both, "its own first change makes it");
+    let copy = fs::read_to_string(set.settings.join(&both[1])).unwrap();
+    assert_eq!(copy, original);
+}
+
+/// A setting that earlier forms name otherwise than the present one.
+struct Renamed {
+    former: &'static str,
+    present: &'static str,
+    /// The last form with the former name.
+    former_to: i64,
+    /// A value within the rule of each name, neither that of the sets nor that of the first start.
+    others: Vec<String>,
+    /// Values that neither name can have: out of its range or of another kind.
+    faulty: Vec<String>,
+    /// Gives the setting the value it has when it was never kept.
+    never_kept: fn(&mut KeptShackSettings),
+}
+
+impl Renamed {
+    /// Its name in this form, and the one of the other forms.
+    fn names(&self, form: i64) -> [&'static str; 2] {
+        if form <= self.former_to {
+            [self.former, self.present]
+        } else {
+            [self.present, self.former]
+        }
+    }
+
+    /// The other values and each faulty one.
+    fn any_value(&self) -> impl Iterator<Item = &String> {
+        self.others.iter().chain(&self.faulty)
+    }
+}
+
+/// The two kept audio drives and the station location.
+fn renamed_settings() -> [Renamed; 3] {
+    let (lowest, above) = (audio_drive::LEVEL_MIN_DB, audio_drive::LEVEL_MAX_DB + 1);
+    let list = |drive_db: &str| format!(r#"[{{"band":"40m","drive_db":{drive_db}}}]"#);
+    [
+        Renamed {
+            former: "kept_tx_levels",
+            present: "kept_audio_drives",
+            former_to: 3,
+            others: vec![list(&lowest.to_string())],
+            faulty: vec![list(&above.to_string()), list("\"-3\""), "null".into()],
+            never_kept: |shack| shack.kept_audio_drives = Vec::new(),
+        },
+        Renamed {
+            former: "kept_common_tx_level",
+            present: "kept_common_audio_drive",
+            former_to: 3,
+            others: vec![lowest.to_string()],
+            faulty: vec![above.to_string(), "\"-12\"".into(), "null".into()],
+            never_kept: |shack| {
+                shack.kept_common_audio_drive = ShackSettings::KEPT_COMMON_AUDIO_DRIVE
+            },
+        },
+        Renamed {
+            former: "lotw_station_location",
+            present: "lotw_station_locations",
+            former_to: 2,
+            others: vec![
+                quoted("Club"),
+                r#"[{"callsign":"Q9CLUB/P","name":"Club"}]"#.into(),
+            ],
+            faulty: vec!["7".into(), "null".into()],
+            never_kept: |shack| shack.lotw_station_locations = Vec::new(),
+        },
+    ]
+}
+
+/// A set of this form whose file of shackSettings has its members so changed.
+fn with_members(form: i64, change: impl FnOnce(&mut BTreeMap<String, Json>)) -> Set {
+    let set = Set::of_form(form);
+    let mut json = Json::read(&set.text(SHACK_SETTINGS));
+    change(json.members());
+    fs::write(set.path(SHACK_SETTINGS), json.write()).unwrap();
+    set
+}
+
+/// The next change of shackSettings writes the renamed settings in use, and no former name.
+#[track_caller]
+fn assert_written_under_the_present_names(set: &Set, bench: &mut Bench, row: &str) {
+    assert_taken(&set.change(bench, SHACK_SETTINGS, 4));
+    let mut written = read_json(&set.settings, SHACK_SETTINGS);
+    for setting in renamed_settings() {
+        let members = written.members();
+        assert!(members.contains_key(setting.present), "{row}");
+        assert!(!members.contains_key(setting.former), "{row}");
+    }
+    let (next, now) = (set.start().values(), bench.values());
+    assert_eq!(kept_from(&next), kept_from(&now), "{row}: the next start");
+}
+
+/// In a file of this form the name of the other forms counts for nothing beside its own.
+#[track_caller]
+fn assert_passed_over_beside_its_own(form: i64) {
+    for setting in renamed_settings() {
+        let [_, strange] = setting.names(form);
+        for value in setting.any_value() {
+            let row = format!("form {form}, {strange}: {value}");
+            println!("{row}");
+            let set = with_members(form, |members| {
+                let before = members.insert(strange.into(), Json::read(value));
+                assert_eq!(before, None, "{row}");
+            });
+            let mut bench = set.start();
+            set.assert_taken_whole(&bench);
+            assert_written_under_the_present_names(&set, &mut bench, &row);
+        }
+    }
+}
+
+/// In a file of this form the setting without its own name counts as never kept, by itself,
+/// whether the file has the name of the other forms or neither.
+#[track_caller]
+fn assert_never_kept_without_its_own(form: i64) {
+    for setting in renamed_settings() {
+        let [own, strange] = setting.names(form);
+        let mut expected = highlights_of(form).shack_settings(0);
+        // contestKeys is no value of settingsPort.
+        expected.contest_keys = Vec::new();
+        (setting.never_kept)(&mut expected);
+        for value in [None].into_iter().chain(setting.any_value().map(Some)) {
+            let row = format!("form {form} without {own}, {strange}: {value:?}");
+            println!("{row}");
+            let set = with_members(form, |members| {
+                members.remove(own).expect("its own name");
+                if let Some(value) = value {
+                    members.insert(strange.into(), Json::read(value));
+                }
+            });
+            let mut bench = set.start();
+            let v = bench.values();
+            assert_eq!(v.unusable_saved, vec![], "{row}");
+            assert_eq!(kept_from(&v), expected, "{row}");
+            assert_written_under_the_present_names(&set, &mut bench, &row);
+        }
+    }
+}
+
+// Factor: keptForm=present, a former name of a setting beside the present one
+// Proves: TC-022-014-E
+#[test]
+fn former_name_beside_the_present_one_in_the_present_form_is_passed_over_whatever_its_value() {
+    assert_passed_over_beside_its_own(FORM_NUMBER);
+}
+
+// Factor: keptForm=present, a former name of a setting without the present one
+// Proves: TC-022-014-E
+#[test]
+fn setting_under_its_former_name_alone_in_the_present_form_counts_as_never_kept() {
+    assert_never_kept_without_its_own(FORM_NUMBER);
+}
+
+// Factor: keptForm=earlier, a name of a setting from another form beside its own
+// Proves: TC-022-014-E
+#[test]
+fn name_of_another_form_beside_its_own_in_an_earlier_form_is_passed_over_whatever_its_value() {
+    for form in EARLIER_FORMS {
+        assert_passed_over_beside_its_own(form);
+    }
+}
+
+// Factor: keptForm=earlier, a file without the name its form gives a setting
+// Proves: TC-022-014-E
+#[test]
+fn setting_without_the_name_of_its_earlier_form_alone_counts_as_never_kept() {
+    for form in EARLIER_FORMS {
+        assert_never_kept_without_its_own(form);
+    }
+}
+
+// Factor: keptForm=earlier, conversion=notConverted, by a renamed setting; the present form
+// answers the same
+// Proves: TC-022-014-N
+#[test]
+fn faulty_setting_under_the_name_of_its_form_makes_the_shack_settings_unusable() {
+    for form in EARLIER_FORMS.into_iter().chain([FORM_NUMBER]) {
+        for setting in renamed_settings() {
+            let [own, _] = setting.names(form);
+            for value in &setting.faulty {
+                let row = format!("form {form}, {own}: {value}");
+                let set = with_members(form, |members| {
+                    let before = members.insert(own.into(), Json::read(value));
+                    assert!(before.is_some(), "{row}");
+                });
+                let mut bench = set.start();
+                let v = bench.values();
+                assert_eq!(v.unusable_saved, [SavedPart::ShackSettings], "{row}");
+                assert_eq!(v.callsign, ShackSettings::CALLSIGN, "{row}");
+                assert_changed_without_a_copy(&set, &mut bench, SHACK_SETTINGS, &row);
+            }
+        }
+    }
+}
+
+/// Values of a member highlights: a list within the rule of an operating strategy and one within
+/// that of a contest, neither the shipped one, then an empty list and values of another kind.
+fn any_highlights() -> [String; 5] {
+    [
+        highlights(&HIGHLIGHT_CLASSES[..15], 3).0,
+        highlights(&HIGHLIGHT_CLASSES, 3).0,
+        "[]".into(),
+        "7".into(),
+        "null".into(),
+    ]
+}
+
+// Factor: keptForm=earlier, changeAfter=firstChange, a member highlights, which no earlier form
+// names, in every object of every file: each operating strategy, each contest, each
+// selectedStrategy and the keys of contestKeys among them
+// Proves: TC-022-014-E
+#[test]
+fn highlights_in_an_earlier_form_are_passed_over_whatever_their_value_and_gone_when_next_written() {
+    for form in EARLIER_FORMS {
+        for value in any_highlights() {
+            println!("form {form}, highlights: {value}");
+            let added = Json::Object([("highlights".to_string(), Json::read(&value))].into());
+            let set = Set::of_form(form);
+            for file in JSON_FILES {
+                let mut json = Json::read(&set.text(file));
+                add_to_every_object(&mut json, &added);
+                fs::write(set.path(file), json.write()).unwrap();
+            }
+            let files = set.files();
+            let bench = set.start();
+            set.assert_taken_whole(&bench);
+            assert_eq!(set.files(), files, "reading writes nothing");
+            // Each file then holds the shipped ones of each object's kind, contestKeys too, which
+            // are no value of settingsPort, and no other member highlights.
+            change_every_part(bench, &set.settings, 0, highlights_of(form));
+        }
+    }
+}
+
+/// The country file of the sets, with the line ends git's whitespace check takes.
+fn country_text() -> String {
+    CTY_TEXT.replace("HB9BLA", "Q1ABC").replace("\r\n", "\n")
+}
+
+/// Keeps the values of the sets by the product's own FileStorage, in the place of a run's files.
+fn keep_the_values(set: &Set) {
+    let named = |direction, id: &str, name: &str| NamedAudioEndpoint {
+        direction,
+        id: id.into(),
+        name: name.into(),
+    };
+    let parts = vec![
+        KeptPart::ShackSettings(Box::new(shack_settings(0).1)),
+        KeptPart::OperatingStrategies {
+            strategies: strategies().1,
+            strategies_revision: 6,
+        },
+        KeptPart::WantedList {
+            wanted_list: wanted_entries(),
+            wanted_list_revision: 4,
+        },
+        KeptPart::MostWantedList(most_wanted_list()),
+        KeptPart::ContestFile(contests().1),
+        KeptPart::CountryFile(country_text()),
+        KeptPart::AudioLastNames(vec![
+            named(AudioDirection::Input, "in-1", "Mic \"A\""),
+            named(AudioDirection::Output, "out-1", "Lautsprecher für CW"),
+        ]),
+    ];
+    let (ends, ended) = channel();
+    let mut storage = FileStorage::new(set.data.clone(), ends);
+    let step = KeepStep::SettingsDirectory {
+        directory: Some(text_of(&set.settings)),
+        parts,
+        current_directory: None,
+        set_aside: vec![],
+        current_parts: vec![],
+    };
+    storage.keep(KeepingId(1), step);
+    // A protection against hanging.
+    let end = ended.recv_timeout(std::time::Duration::from_secs(60));
+    assert_eq!(end, Ok((KeepingId(1), KeepOutcome::Kept)));
+}
+
+// Factor: keptForm=present, the newest set of forms/ written again
+// Proves: TC-022-014-E
+#[test]
+fn newest_set_written_again_is_the_same_byte_for_byte() {
+    let set = Set::empty(FORM_NUMBER);
+    keep_the_values(&set);
+    for file in JSON_FILES.into_iter().chain([COUNTRY_FILE]) {
+        let written = set.text(file);
+        let written = written.replace(&quoted(&text_of(&set.settings)), &quoted(NAMED_IN_THE_SETS));
+        assert!(
+            written == frozen(FORM_NUMBER, file),
+            "{file} has another form: it needs a new form number and a new set in forms/"
+        );
+    }
+}

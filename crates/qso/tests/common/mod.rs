@@ -38,6 +38,7 @@ use real::RealSettings;
 pub use messages::*;
 pub use wsjt_rust_qso::Activity;
 pub use wsjt_rust_qso::PeriodParity::{Even, Odd};
+pub use wsjt_rust_qso::StartRefusal;
 pub use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
 
 /// The start of an even period in FT8 and in FT4, and of a minute, in ms since the Unix epoch.
@@ -348,6 +349,8 @@ pub struct Bench {
     context_told: Rc<Cell<bool>>,
     pub log: Rc<RefCell<ShackLog>>,
     pub said: Rc<below::Said>,
+    /// The reason of each StartRefused given since the last `refused`.
+    refused: Vec<StartRefusal>,
     /// The latest messageToSend and otherCallsign transmit was given.
     given: (Option<String>, Option<String>),
     clock: SharedMs,
@@ -469,6 +472,7 @@ impl Bench {
             context_told: around.context_told,
             log: around.log,
             said,
+            refused: Vec::new(),
             given: (None, None),
             clock,
             passed,
@@ -541,6 +545,53 @@ impl Bench {
         }
         let now = (self.text(), self.qso.a_priori_context().other_callsign);
         assert_eq!(self.given, now, "transmit has the QSO's message to send");
+        self.assert_count_given();
+    }
+
+    /// What holds at every moment ('CL-039-06'): the count is there exactly while a message is to
+    /// be sent and Auto is off, with the limit as the setting stands. The repetition limit, and a
+    /// limit of the Hound ('CL-111-10'), is reached only in an active QSO without a message to
+    /// send, and never both.
+    #[track_caller]
+    fn assert_count_given(&self) {
+        let counts = self.text().is_some() && !self.values.borrow().auto_on;
+        let limit = self.count().map(|(_, limit)| limit);
+        assert_eq!(limit, counts.then(|| self.repetition_limit()), "the count");
+        let reached = (self.limit_reached(), self.hound_limit_reached());
+        assert_ne!(reached, (true, true), "one limit is the cause");
+        if reached != (false, false) {
+            assert!(self.active(), "the limit reached in an active QSO");
+            assert_eq!(self.text(), None, "the limit reached halts the sending");
+        }
+    }
+
+    /// One start and its `run`, with the StartRefused that answers it. What holds at every start
+    /// ('CL-111-02'): one refused leaves the QSO, or the CQ it calls, as it is, and none is refused
+    /// during a QSO with a station; after one not refused a QSO or a CQ is active.
+    #[track_caller]
+    pub fn start(
+        &mut self,
+        start: impl FnOnce(&mut QSO) -> Option<StartRefused>,
+    ) -> Option<StartRefused> {
+        let before = (self.qso.a_priori_context(), self.text());
+        let mut answer = None;
+        self.only(|q| answer = start(q));
+        match &answer {
+            Some(StartRefused { reason }) => {
+                assert_eq!(before.0.other_callsign, None, "{reason:?} during a QSO");
+                let after = (self.qso.a_priori_context(), self.text());
+                assert_eq!(after, before, "{reason:?} begins nothing");
+                self.refused.push(*reason);
+            }
+            None => assert!(self.active(), "a start that begins nothing has its reason"),
+        }
+        self.run();
+        answer
+    }
+
+    /// The reason of each StartRefused given since the last time.
+    pub fn refused(&mut self) -> Vec<StartRefusal> {
+        std::mem::take(&mut self.refused)
     }
 
     /// A station's QSO of the shack has sent this contest serial.
@@ -549,12 +600,20 @@ impl Bench {
         log.contest_serial_sent(ContestSerialSent { serial });
     }
 
+    #[track_caller]
     pub fn start_cq(&mut self) {
-        self.tell(|q| q.start_cq(StartCQ));
+        self.start(|q| q.start_cq(StartCQ));
     }
 
     pub fn halt(&mut self) {
         self.tell(|q| q.halt_qso(HaltQSO));
+    }
+
+    /// The operator presses Free; the QSO's answer.
+    pub fn press_free(&mut self) -> Result<(), NoFreeSlot> {
+        let mut answer = None;
+        self.tell(|q| answer = Some(q.move_to_free_slot(MoveToFreeSlot)));
+        answer.expect("the QSO's answer")
     }
 
     /// A CallStation with this message, which the station decoded in the next even period.
@@ -569,7 +628,7 @@ impl Bench {
         self.to((period + self.period_ms()).max(self.now()));
         self.end_period(period);
         let received_message = self.of_period(message, period);
-        self.tell(|q| q.call_station(CallStation { received_message }));
+        self.start(|q| q.call_station(CallStation { received_message }));
     }
 
     /// The station decodes this message in the next period of the parity opposite its own.
@@ -787,6 +846,22 @@ impl Bench {
         self.settings.values(|v| v.repetition_limit)
     }
 
+    /// repetitionCount as the QSO gives it the controls: transmissions and limit.
+    pub fn count(&self) -> Option<(u32, i64)> {
+        let count = self.qso.repetition_count()?;
+        Some((count.transmissions, count.limit))
+    }
+
+    /// repetitionLimitReached as the QSO gives it the controls.
+    pub fn limit_reached(&self) -> bool {
+        self.qso.repetition_limit_reached()
+    }
+
+    /// houndLimitReached as the QSO gives it the controls.
+    pub fn hound_limit_reached(&self) -> bool {
+        self.qso.hound_limit_reached()
+    }
+
     /// Nothing is active, nothing is to be sent, and no other station is kept.
     #[track_caller]
     pub fn assert_not_started(&self) {
@@ -838,6 +913,47 @@ pub fn uncounted_slots() -> rx::FreeSlotStatus {
         offset.level_db = None;
     }
     free
+}
+
+/// The free slot status of a build in this mode, judged by the rule of 'CL-065-01' from the level
+/// of each grid offset and the frequencies of the decoded stations: an offset is free with a level
+/// of at most highestFreeLevelDb and its signal on no station's, and the slots are the union of the
+/// free signals, overlapping ones joined and touching ones apart.
+pub fn judged_slots(
+    mode: OperatingMode,
+    level_db: impl Fn(i64) -> i32,
+    stations_hz: &[i64],
+) -> rx::FreeSlotStatus {
+    use rx::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ, HIGHEST_FREE_LEVEL_DB, STEP_HZ};
+    use rx::free_slot_range::{FT4_HIGH_HZ, FT4_LOW_HZ, FT8_HIGH_HZ, FT8_LOW_HZ};
+    let (low, high, width) = match mode {
+        Ft8 => (FT8_LOW_HZ, FT8_HIGH_HZ, FT8_SIGNAL_HZ),
+        Ft4 => (FT4_LOW_HZ, FT4_HIGH_HZ, FT4_SIGNAL_HZ),
+    };
+    let mut status = rx::FreeSlotStatus {
+        slots: Vec::new(),
+        grid_offsets: Vec::new(),
+    };
+    for hz in (low..=high).step_by(STEP_HZ as usize) {
+        let decoded = stations_hz.iter().any(|at| (at - hz).abs() < width);
+        let level = level_db(hz);
+        status.grid_offsets.push(rx::FreeSlotGridOffset {
+            tx_offset_hz: hz,
+            level_db: Some(level),
+            decoded,
+        });
+        if decoded || level > HIGHEST_FREE_LEVEL_DB {
+            continue;
+        }
+        match status.slots.last_mut() {
+            Some(slot) if hz < slot.hi_hz => slot.hi_hz = hz + width,
+            _ => status.slots.push(rx::FreeSlot {
+                lo_hz: hz,
+                hi_hz: hz + width,
+            }),
+        }
+    }
+    status
 }
 
 /// The level of every offset of `free_slots` that the test does not name.

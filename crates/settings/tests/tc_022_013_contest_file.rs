@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use wsjt_rust_settings::*;
 
-/// The ContestFile the program's directory holds.
+/// The ContestFile the dataDirectory holds.
 fn kept_file(bench: &Bench) -> KeptRead {
     bench.storage.borrow().get(None, KeptPartKind::ContestFile)
 }
@@ -357,6 +357,23 @@ fn list_a_contest_must_leave_empty_is_refused_by_the_lists_path() {
     for (contests, field) in rows {
         assert_eq!(refusal(&bench.replace_contests(contests)), invalid(field));
     }
+    assert_eq!(bench.values().contests, contest_table());
+}
+
+// Factor: contestHighlights=classLacking
+// Proves: TC-022-013-N
+#[test]
+fn contest_whose_highlights_lack_new_multiplier_is_refused_by_the_lists_path() {
+    let mut bench = Bench::new();
+    let mut contests = file();
+    contests[1]
+        .highlights
+        .retain(|e| e.highlight_class != HighlightClass::NewMultiplier);
+    assert_eq!(contests[1].highlights.len(), 15);
+    assert_eq!(
+        refusal(&bench.replace_contests(contests)),
+        invalid("contests[2].highlights")
+    );
     assert_eq!(bench.values().contests, contest_table());
 }
 

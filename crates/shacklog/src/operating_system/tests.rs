@@ -23,12 +23,22 @@ impl Drop for Folder {
     }
 }
 
+fn log() -> ShackLogFile {
+    ShackLogFile::OfCallsign("W1AW".into())
+}
+
+/// Where the new content of `log` stands until it takes its place.
+fn new_file(folder: &Folder) -> PathBuf {
+    folder.0.join("wsjt-rust-shacklog-W1AW.adi.new")
+}
+
 #[test]
 fn a_log_file_that_cannot_be_replaced_is_an_error() {
     let folder = Folder::new("unwritable");
     let mut store = LogFolder::new(folder.0.clone());
-    fs::create_dir(store.log_file()).unwrap();
-    assert!(matches!(store.replace(b"one"), Err(StoreError::Failed(_))));
+    fs::create_dir(store.path(&log())).unwrap();
+    let refused = store.replace(&log(), b"one");
+    assert!(matches!(refused, Err(StoreError::Failed(_))));
     assert_eq!(folder.files(), 1);
 }
 
@@ -43,19 +53,118 @@ fn a_new_file_another_program_holds_is_locked() {
             .write(true)
             .create_new(true)
             .share_mode(0)
-            .open(folder.0.join(LogFolder::NEW_FILE))
+            .open(new_file(&folder))
             .unwrap()
     };
     let held = hold();
-    assert!(matches!(store.create(b"one"), Err(StoreError::Locked)));
-    assert!(!store.log_file().exists());
+    let refused = store.create(&log(), b"one");
+    assert!(matches!(refused, Err(StoreError::Locked)));
+    assert!(!store.path(&log()).exists());
     drop(held);
-    store.create(b"one").unwrap();
+    store.create(&log(), b"one").unwrap();
     let held = hold();
-    assert!(matches!(store.replace(b"two"), Err(StoreError::Locked)));
-    assert_eq!(store.read().unwrap().as_deref(), Some(&b"one"[..]));
+    let refused = store.replace(&log(), b"two");
+    assert!(matches!(refused, Err(StoreError::Locked)));
+    assert_eq!(store.read(&log()).unwrap().as_deref(), Some(&b"one"[..]));
     drop(held);
-    store.replace(b"two").unwrap();
+    store.replace(&log(), b"two").unwrap();
+}
+
+#[test]
+fn a_copy_takes_the_next_free_name_and_none_is_kept_without_a_log_file() {
+    let folder = Folder::new("copy");
+    let mut store = LogFolder::new(folder.0.clone());
+    store.replace_with_copy(&log(), b"one", 1).unwrap();
+    assert_eq!(folder.files(), 1);
+    let copy = |n| {
+        folder
+            .0
+            .join(format!("wsjt-rust-shacklog-W1AW.form-1-{n}.adi"))
+    };
+    fs::write(copy(1), "earlier").unwrap();
+    store.replace_with_copy(&log(), b"two", 1).unwrap();
+    assert_eq!(fs::read(copy(1)).unwrap(), b"earlier");
+    assert_eq!(fs::read(copy(2)).unwrap(), b"one");
+    assert_eq!(store.read(&log()).unwrap().as_deref(), Some(&b"two"[..]));
+    assert_eq!(folder.files(), 3);
+}
+
+#[test]
+fn a_write_that_fails_leaves_no_copy() {
+    let folder = Folder::new("no-copy");
+    let mut store = LogFolder::new(folder.0.clone());
+    store.create(&log(), b"one").unwrap();
+    // A folder in the place of the new content.
+    fs::create_dir(new_file(&folder)).unwrap();
+    assert!(store.replace_with_copy(&log(), b"two", 1).is_err());
+    assert_eq!(store.read(&log()).unwrap().as_deref(), Some(&b"one"[..]));
+    assert_eq!(folder.files(), 2);
+}
+
+#[test]
+fn the_file_kept_aside_leaves_its_place_to_the_records_that_wait() {
+    let folder = Folder::new("aside");
+    let mut store = LogFolder::new(folder.0.clone());
+    let file = ShackLogFile::WithoutCallsign;
+    let aside = |n| folder.0.join(format!("wsjt-rust-shacklog.aside-{n}.adi"));
+    fs::write(store.path(&file), "whole").unwrap();
+    store.keep_aside(Some(b"waiting")).unwrap();
+    assert_eq!(fs::read(aside(1)).unwrap(), b"whole");
+    assert_eq!(store.read(&file).unwrap().as_deref(), Some(&b"waiting"[..]));
+    store.keep_aside(None).unwrap();
+    assert_eq!(fs::read(aside(1)).unwrap(), b"whole");
+    assert_eq!(fs::read(aside(2)).unwrap(), b"waiting");
+    assert_eq!(folder.files(), 2);
+}
+
+#[test]
+fn the_callsigns_are_those_of_the_callsign_logs_alone() {
+    let folder = Folder::new("callsigns");
+    let mut store = LogFolder::new(folder.0.clone());
+    let portable = ShackLogFile::OfCallsign("EA8/W1AW".into());
+    store.create(&portable, b"one").unwrap();
+    assert!(folder.0.join("wsjt-rust-shacklog-EA8_W1AW.adi").exists());
+    for name in [
+        "wsjt-rust-shacklog.adi",
+        "wsjt-rust-shacklog.aside-1.adi",
+        "wsjt-rust-shacklog-K1ABC.form-2-1.adi",
+        "wsjt-rust-shacklog-K1ABC.adi.new",
+        "wsjt-rust-shacklog-.adi",
+        "wsjt-rust-shacklog-K1 ABC.adi",
+        "wsjt-rust-settings.json",
+    ] {
+        fs::write(folder.0.join(name), "one").unwrap();
+    }
+    assert_eq!(store.callsigns().unwrap(), ["EA8/W1AW"]);
+    let mut nowhere = LogFolder::new(folder.0.join("nowhere"));
+    assert!(nowhere.callsigns().unwrap().is_empty());
+}
+
+#[test]
+fn the_log_files_and_what_is_kept_beside_them_are_known_by_name() {
+    for name in [
+        "wsjt-rust-shacklog.adi",
+        "WSJT-Rust-ShackLog.ADI",
+        "wsjt-rust-shacklog.form-1-12.adi",
+        "wsjt-rust-shacklog.aside-2.adi",
+        "wsjt-rust-shacklog-EA8_W1AW.adi",
+        "wsjt-rust-shacklog-ea8_w1aw.form-3-1.adi",
+    ] {
+        assert!(is_log_file(name), "{name}");
+    }
+    for name in [
+        "wsjt-rust-shacklog.adi.new",
+        "wsjt-rust-shacklog.aside-.adi",
+        "wsjt-rust-shacklog-W1AW.aside-1.adi",
+        "wsjt-rust-shacklog-.adi",
+        "wsjt-rust-shacklogger.adi",
+        "wsjt-rust-shacklog.form-1.adi",
+        "wsjt-rust-shacklog.form--1.adi",
+        "wsjt-rust-shacklog.form-1-1-1.adi",
+        "wsjt-rust-shacklog.adi.bak",
+    ] {
+        assert!(!is_log_file(name), "{name}");
+    }
 }
 
 #[cfg(windows)]

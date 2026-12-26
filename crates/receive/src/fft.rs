@@ -17,7 +17,6 @@ pub struct Complex {
 }
 
 impl Complex {
-    /// Zero.
     pub const ZERO: Self = Self { re: 0.0, im: 0.0 };
 
     /// A complex number of its parts.

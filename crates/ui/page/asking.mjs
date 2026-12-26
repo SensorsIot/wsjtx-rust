@@ -5,20 +5,39 @@ import { ask, button, make, openOverlay, setMark, setRows, setText } from "./dom
 import { ERROR_ENTRIES, words } from "./words.mjs";
 
 /** What shows where a refusal would, when the link fails before the answer comes ('CL-073-01'). */
-export const NO_ANSWER = "No answer from the shack";
+export const NO_ANSWER = "No answer from the server";
 
 /** Builds the result line and the way every request of a UI takes ('CL-010-16', 'CL-073-01').
  * @param {Document} document
  * @param {(name: string, features: object) => Promise<object>} act
- * @returns {{line: HTMLElement, say(text: string): void,
+ * @returns {{line: HTMLElement, say(text: string): void, follow(textNow: () => string): void,
+ *   showFollowed(): void, endFollowed(): void,
  *   give(name: string, features: object, refused?: (text: string, answer: object) => void):
- *   Promise<object>}} give never rejects; `refused` shows a refusal elsewhere than in the line */
+ *   Promise<object>}} give never rejects; `refused` shows a refusal elsewhere than in the line.
+ *   After follow the line shows what textNow gives, anew at each showFollowed, until the next
+ *   request or say; endFollowed empties it of that and leaves any other text */
 export function buildAsking(document, act) {
   const line = make(document, "output", { class: "result", "data-text": "result" });
-  const say = (text) => setText(line, text);
+  /** Gives the text of a value the line follows; null while it follows none. */
+  let followed = null;
+  const say = (text) => {
+    followed = null;
+    setText(line, text);
+  };
+  const showFollowed = () => {
+    if (followed) setText(line, followed());
+  };
   return {
     line,
     say,
+    follow(textNow) {
+      followed = textNow;
+      showFollowed();
+    },
+    showFollowed,
+    endFollowed() {
+      if (followed) say("");
+    },
     async give(name, features, refused = say) {
       say("");
       let answer;
@@ -32,6 +51,44 @@ export function buildAsking(document, act) {
       const text = runs && !answer.taken ? `${answer.message} · ${words("what_runs", runs)}` : answer.message;
       if (!answer.taken) refused(text, answer);
       return answer;
+    },
+  };
+}
+
+/** Shows the refusals of one place, a tab of Settings or another overlay, at the fields and lists of
+ * it marked data-refusal, while it is open; every other, and one of the very press that closes it,
+ * in the result line ('CL-010-16').
+ * @param {(text: string) => void} say
+ * @param {() => number} presses of countPresses
+ * @param {HTMLElement} element
+ * @param {() => boolean} isOpen */
+export function buildRefusals(say, presses, element, isOpen) {
+  let last = null;
+  const placeOf = (path) => {
+    const wanted = path.replace(/["\\]/g, "\\$&");
+    return element.querySelector(`[data-refusal="${wanted}"]`);
+  };
+  return {
+    /** Another request is given there, or it closes. */
+    clear() {
+      last = null;
+      for (const at of element.querySelectorAll("[data-refusal]")) setText(at, "");
+    },
+    /** Shows a refusal at the first of these paths that has a place.
+     * @param {string} text
+     * @param {number|null} press that of the request; null where the operator gave none
+     * @param {...(string|undefined)} paths */
+    refuse(text, press, ...paths) {
+      last = { text, press };
+      const at = isOpen() ? paths.filter(Boolean).map(placeOf).find(Boolean) : undefined;
+      if (at) setText(at, text);
+      else say(text);
+    },
+    /** Whether the last refusal came of the operator's last press. */
+    isOfPress: () => last !== null && last.press === presses(),
+    /** It closes: what the closing press itself brought is said elsewhere. */
+    leave() {
+      if (last !== null && last.press === presses()) say(last.text);
     },
   };
 }

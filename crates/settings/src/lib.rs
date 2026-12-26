@@ -37,7 +37,10 @@ pub use country::{
     CountryFileEntry, CountryFileQuery, CountryFileQueryId, CountryFileSource, CountryFileStatus,
     DXCCEntity,
 };
-pub use files::FileStorage;
+pub use files::{
+    is_settings_file, settings_to_take_over, ContentToTakeOver, FileFailure, FileStorage,
+    FileToTakeOver,
+};
 pub use http::{HttpCountryFile, HttpMostWantedList};
 pub use json::Json;
 pub use kept_form::{FaultyField, FromJson, ToJson};
@@ -45,17 +48,17 @@ pub use most_wanted::{
     MostWantedDownload, MostWantedList, MostWantedQuery, MostWantedQueryId, MostWantedRow,
 };
 pub use neighbours::{
-    display_levels, log_limits, protocol_values, tx_level, Activity, BandLevel, BandPower,
+    audio_drive, display_levels, log_limits, protocol_values, Activity, BandLevel, BandPower,
     HamlibRig, SplitOperation,
 };
 pub use operating_system::{OperatingSystemPcAudio, OperatingSystemRandom, OperatingSystemTimer};
 pub use part::{SettingsSeams, ShackSettings};
 pub use port::{
-    CreateEntry, DeleteEntry, DisplaySettingChange, ListAudioEndpoints, ReplaceContestFile,
-    ResetFrequencies, SaveShack, SelectContest, SelectionEnd, SettingChange, SettingsAnswer,
-    SettingsCollection, SettingsConnection, SettingsFailed, SettingsFailure, SettingsRefusal,
-    SettingsRefused, SettingsRequest, SettingsTaken, SettingsValues, UpdateCountryFile,
-    UpdateEntry, UpdateMostWanted, UseShippedContests, WantedWorked, WhatRuns,
+    CreateEntry, CreateSettings, DeleteEntry, DisplaySettingChange, ListAudioEndpoints,
+    ReplaceContestFile, ResetFrequencies, SaveShack, SelectContest, SelectionEnd, SettingChange,
+    SettingsAnswer, SettingsCollection, SettingsConnection, SettingsFailed, SettingsFailure,
+    SettingsRefusal, SettingsRefused, SettingsRequest, SettingsTaken, SettingsValues,
+    UpdateCountryFile, UpdateEntry, UpdateMostWanted, UseShippedContests, WantedWorked, WhatRuns,
 };
 pub use seams::{
     CountryFileSeam, MostWantedListSeam, PcAudioSeam, RandomSeam, SettingsPortSeam, ShackAttribute,
@@ -67,13 +70,14 @@ pub use storage::{
 };
 pub use strategy::{
     builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,
-    DXCCEntityEntryKind, DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands,
-    OperatorAlertSound, QSOValueCriterion, RankingKeys, RegionKind, USStateFilter, WindowKind,
-    WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
+    DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
+    OperatingStrategy, OperatingStrategyBands, OperatorAlertSound, QSOValueCriterion, RankingKeys,
+    RegionKind, USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    WorkedSince,
 };
 pub use values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice,
-    RadioKind, RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord,
-    StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
-    SERIAL_RATES,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    OperatingMode, RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart,
+    SettingsQuestion, StationLetter, StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget,
+    WantedEntry, WaterfallRows, WorkingFrequency, SERIAL_RATES,
 };

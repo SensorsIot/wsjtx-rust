@@ -68,7 +68,6 @@ pub struct BandPictureSeams {
 pub struct BandPicture {
     seams: BandPictureSeams,
     told: Told,
-    /// BandPicture::decodedMessages.
     decoded_messages: Vec<DecodedMessage>,
     spots: KeptSpots,
     /// What the pskSpots connection was given last; none before the first `run`.
@@ -135,7 +134,6 @@ impl BandPicture {
         self.reports.deliver();
     }
 
-    /// BandPicture::decodingPort.decodedMessage.
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         let now = self.advance();
         let operating_mode = self.seams.station.operating_mode();
@@ -167,14 +165,12 @@ impl BandPicture {
         self.decoded_messages.push(decoded_message);
     }
 
-    /// BandPicture::decodingPort.periodDecoded.
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
         // The QSO first: ranking's RankedList is read with what the QSO made of the period.
         self.seams.qso.period_decoded(period_decoded);
         self.seams.ranking.period_decoded(period_decoded);
     }
 
-    /// BandPicture::decodingPort.newSource.
     pub fn new_source(&mut self, new_source: NewSource) {
         self.decoded_messages.clear();
         self.seams.ranking.new_source(new_source);
@@ -265,17 +261,14 @@ impl BandPicture {
         self.tell_feed(now);
     }
 
-    /// BandPicture::decodedMessages.
     pub fn decoded_messages(&self) -> &[DecodedMessage] {
         &self.decoded_messages
     }
 
-    /// BandPicture::bandPicturePort.receiveReady.
     pub fn receive_ready(&self) -> bool {
         self.seams.receive.receive_ready()
     }
 
-    /// BandPicture::pskSpotsInUse.
     pub fn psk_spots_in_use(&self) -> bool {
         self.told.psk_spots_read && self.told.psk_spots_used
     }
@@ -291,9 +284,9 @@ impl BandPicture {
             .collect()
     }
 
-    /// BandPicture::heardByCount at the shack time of this read.
-    pub fn heard_by_count(&self) -> usize {
-        self.heard_by().len()
+    /// BandPicture::heardByCount at the shack time of this read; none while it is unknown.
+    pub fn heard_by_count(&self) -> Option<usize> {
+        self.psk_spots_in_use().then(|| self.heard_by().len())
     }
 
     /// BandPicture::sendingPSKSpots at the shack time of this read, in no order.
@@ -341,17 +334,14 @@ impl BandPicture {
         })
     }
 
-    /// BandPicture::feedCondition.
     pub fn feed_condition(&self) -> FeedCondition {
         self.seams.psk_spots.feed_condition()
     }
 
-    /// BandPicture::receptionReportLost.
     pub fn reception_report_lost(&self) -> bool {
-        self.reports.lost()
+        self.reports.reception_report_lost()
     }
 
-    /// BandPicture::stationReportsPort.stationStatus.
     pub fn station_status(&self) -> StationStatus {
         let station = &self.seams.station;
         StationStatus {

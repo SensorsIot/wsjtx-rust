@@ -1,10 +1,14 @@
 //! TC-003-001: every flow of the UIs carried, and every refusal of a request ('CL-003-08',
 //! 'CL-003-12').
 
+use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, StartRefusal, StartRefused};
+use wsjt_rust_radiocontroller::SetAudioDrive;
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
-    CreateEntry, DeleteEntry, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
-    SettingsRequest, SettingsTaken, WantedEntry, WhatRuns,
+    self as settings, builtin_operating_strategies, contest_table, BandLevel, CatPlace, Contest,
+    ContestKeys, CreateEntry, DeleteEntry, OperatingStrategy, OperatorAlertSound,
+    ReplaceContestFile, SelectContest, SettingsCollection, SettingsRefusal, SettingsRefused,
+    SettingsRequest, SettingsTaken, ToJson, UpdateEntry, WantedEntry, WhatRuns,
 };
 use wsjt_rust_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
 use wsjt_rust_shack::socket_protocol::EVENT_DELAY_MS;
@@ -18,6 +22,7 @@ use wsjt_rust_ui::{
 use crate::common::json::Json;
 use crate::common::link::{assert_answer_headers, assert_refused, TestLink};
 use crate::common::uis::{ranked_list, ranked_message};
+use crate::common::values::{opening_values, own_strategy, tab_values};
 use crate::common::web::{Answer, Request};
 use crate::common::T0;
 
@@ -62,6 +67,23 @@ fn an_act_of_the_shack_ui_goes_to_its_owner() {
     assert_eq!(
         link.uis.request(),
         UiAct::Shack(ShackAct::EmergencyHaltRequest(EmergencyHaltRequest))
+    );
+}
+
+// Proves: TC-003-001-P
+// Factor: uiKind=shackUI
+#[test]
+fn an_audio_drive_set_goes_to_its_owner_by_its_name() {
+    let link = TestLink::start();
+    let body = r#"{"v":1,"band":"20m","drive_db":-12}"#;
+    assert_v_alone(&link.post("/shack/set_audio_drive", body));
+    let set = SetAudioDrive {
+        band: "20m".into(),
+        drive_db: -12,
+    };
+    assert_eq!(
+        link.uis.request(),
+        UiAct::Shack(ShackAct::SetAudioDrive(set))
     );
 }
 
@@ -225,6 +247,181 @@ fn a_refused_entry_of_the_wanted_list_carries_its_code_to_the_station_ui() {
     }
 }
 
+/// The value as the link writes it, without its member `highlights`.
+#[track_caller]
+fn without_highlights(value: &impl ToJson) -> String {
+    let settings::Json::Object(mut members) = value.to_json() else {
+        panic!("an object");
+    };
+    let before = members.len();
+    members.retain(|(name, _)| name != "highlights");
+    assert_eq!(members.len(), before - 1, "it had its highlights");
+    settings::Json::Object(members).text()
+}
+
+/// A page of before the highlights and a ContestFile written then give none: each request reaches
+/// the settings with those its kind ships with, and with all its other values, which here are not
+/// the shipped ones.
+// Proves: TC-003-001-P
+// Factor: feature=setting
+// Factor: uiKind=shackUI
+// Factor: highlightsInRequest=lacking
+#[test]
+fn a_request_without_highlights_goes_to_the_settings_with_the_shipped_ones() {
+    let mut strategy = settings::builtin_operating_strategies().remove(0);
+    strategy.name = "My DX".into();
+    strategy.ranking_keys.minimum_snr_db = Some(-7);
+    strategy.auto_keys.cq_calls += 1;
+    let mut contests = settings::contest_table();
+    contests.truncate(2);
+    for contest in &mut contests {
+        contest.notes = vec!["the operator's own".into()];
+        contest.auto_keys.cq_calls += 1;
+    }
+    let keys = ContestKeys {
+        ranking_keys: contests[0].ranking_keys.clone(),
+        auto_keys: contests[0].auto_keys,
+        operator_alert_sound: Some(OperatorAlertSound::Bell),
+        highlights: contests[0].highlights.clone(),
+    };
+    let update = |collection, key: &str| UpdateEntry {
+        collection,
+        expected_revision: Some(7),
+        key: key.into(),
+        operating_strategy: None,
+        frequency: None,
+        station_record: None,
+        contest_keys: None,
+    };
+    let given_contests: Vec<String> = contests.iter().map(without_highlights).collect();
+    let requests = [
+        (
+            "replace_contest_file",
+            format!(r#"{{"v":1,"contests":[{}]}}"#, given_contests.join(",")),
+            ShackAct::ReplaceContestFile(ReplaceContestFile {
+                contests: contests.clone(),
+            }),
+        ),
+        (
+            "create_entry",
+            format!(
+                r#"{{"v":1,"collection":"operating_strategies","expected_revision":7,"operating_strategy":{}}}"#,
+                without_highlights(&strategy)
+            ),
+            ShackAct::CreateEntry(Box::new(CreateEntry {
+                collection: SettingsCollection::OperatingStrategies,
+                expected_revision: Some(7),
+                operating_strategy: Some(strategy.clone()),
+                wanted: None,
+                frequency: None,
+            })),
+        ),
+        (
+            "update_entry",
+            format!(
+                r#"{{"v":1,"collection":"operating_strategies","expected_revision":7,"key":"My DX","operating_strategy":{}}}"#,
+                without_highlights(&strategy)
+            ),
+            ShackAct::UpdateEntry(Box::new(UpdateEntry {
+                operating_strategy: Some(strategy),
+                ..update(SettingsCollection::OperatingStrategies, "My DX")
+            })),
+        ),
+        (
+            "update_entry",
+            format!(
+                r#"{{"v":1,"collection":"contest_keys","expected_revision":7,"key":"ARRL-FD","contest_keys":{}}}"#,
+                without_highlights(&keys)
+            ),
+            ShackAct::UpdateEntry(Box::new(UpdateEntry {
+                contest_keys: Some(keys),
+                ..update(SettingsCollection::ContestKeys, "ARRL-FD")
+            })),
+        ),
+    ];
+    for (name, body, act) in requests {
+        let link = TestLink::start();
+        assert_v_alone(&link.post(&format!("/shack/{name}"), &body));
+        assert_eq!(link.uis.request(), UiAct::Shack(act), "{name}");
+    }
+}
+
+/// Its code is its reason, each with a message of its own.
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_start_refused_carries_its_reason_as_code_and_a_message_of_its_own() {
+    let link = TestLink::start();
+    let rows = [
+        (StartRefusal::SliceNotLive, "sliceNotLive"),
+        (
+            StartRefusal::CallsignOrGridUnusable,
+            "callsignOrGridUnusable",
+        ),
+        (StartRefusal::HoundCallsNoCq, "houndCallsNoCQ"),
+        (StartRefusal::StationNotCallable, "stationNotCallable"),
+        (StartRefusal::NoQsoExchange, "noQSOExchange"),
+        (StartRefusal::ContestSerialTooHigh, "contestSerialTooHigh"),
+        (StartRefusal::CallsignsNotSendable, "callsignsNotSendable"),
+    ];
+    let mut messages = Vec::new();
+    for (reason, code) in rows {
+        let refused = AnswerItem::StartRefused(StartRefused { reason });
+        link.uis.answer_next(ActAnswer::Item(Box::new(refused)));
+        let answer = link.post("/stations/A/start_cq", r#"{"v":1}"#);
+        assert_refused(&answer, 409, code, None);
+        messages.push(message_of(&answer));
+    }
+    messages.sort();
+    messages.dedup();
+    assert_eq!(messages.len(), rows.len(), "{messages:?}");
+}
+
+/// The message of a refusal.
+fn message_of(answer: &Answer) -> String {
+    match answer.json().at(&["message"]).clone() {
+        Json::Text(message) => message,
+        other => panic!("a message: {other:?}"),
+    }
+}
+
+/// The program the page is linked to is the server: no refusal of the link itself calls it the
+/// shack or the program, and the one of its address, which cannot do without it, names the server.
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_refusal_of_the_link_itself_calls_the_program_the_server() {
+    let link = TestLink::start();
+    let act = |body: &str| link.post_of("/stations/A/set_auto", body);
+    let taken = r#"{"v":1,"on":true}"#;
+    let rows = [
+        (
+            act(taken).instead("Origin", "http://other.example"),
+            "forbiddenOrigin",
+        ),
+        (
+            act(taken).instead("Content-Type", "text/plain"),
+            "unsupportedMediaType",
+        ),
+        (act(&padded(CONTROL_BYTES + 1)), "requestTooLarge"),
+        (act("not json"), "invalidRequest"),
+        (act(r#"{"v":2,"on":true}"#), "unsupportedVersion"),
+        (link.post_of("/stations/C/set_auto", taken), "notFound"),
+    ];
+    for (request, code) in rows {
+        let answer = link.ask(&request);
+        assert_eq!(answer.json().at(&["code"]).clone(), Json::text(code));
+        let message = message_of(&answer);
+        let lower = message.to_lowercase();
+        assert!(!lower.contains("shack"), "{code}: {message}");
+        assert!(!lower.contains("program"), "{code}: {message}");
+        assert!(
+            code != "forbiddenOrigin" || lower.contains("server"),
+            "{code}: {message}"
+        );
+    }
+}
+
 /// An item without a code or a reason has its name as its code, with a small first letter.
 // Proves: TC-003-001-P
 // Factor: refused=true
@@ -244,6 +441,41 @@ fn a_refusal_without_a_code_has_its_items_name_as_code() {
     assert_refused(&answer, 409, "operatingModeRefused", None);
     let what_runs = answer.json().at(&["what_runs"]).clone();
     assert_eq!(what_runs, Json::text("transmission"));
+}
+
+/// The press of Free: a body of v alone, taken without an item, or refused by a NoFreeSlot.
+// Proves: TC-003-001-P
+// Factor: refused=true
+#[test]
+fn a_move_to_free_slot_goes_to_its_owner_and_its_refusal_back() {
+    let link = TestLink::start();
+    let act = || StationAct::MoveToFreeSlot(MoveToFreeSlot);
+    assert_v_alone(&link.post("/stations/A/move_to_free_slot", r#"{"v":1}"#));
+    assert_eq!(link.uis.request(), UiAct::Station(A, act()));
+
+    let link = TestLink::start();
+    link.uis
+        .answer_next(ActAnswer::Item(Box::new(AnswerItem::NoFreeSlot(
+            NoFreeSlot {
+                move_to_free_slot: MoveToFreeSlot,
+            },
+        ))));
+    let answer = link.post("/stations/B/move_to_free_slot", r#"{"v":1}"#);
+    assert_refused(&answer, 409, "noFreeSlot", None);
+    let mut json = answer.json();
+    assert!(!json.members().contains_key("move_to_free_slot"));
+    assert_eq!(link.uis.request(), UiAct::Station(B, act()));
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_move_to_free_slot_with_a_feature_is_refused_and_reaches_no_owner() {
+    let link = TestLink::start();
+    let body = r#"{"v":1,"frequency":1500}"#;
+    let answer = link.post("/stations/A/move_to_free_slot", body);
+    assert_refused(&answer, 400, "invalidRequest", Some("frequency"));
+    link.uis.assert_no_request();
 }
 
 // Proves: TC-003-001-P
@@ -290,12 +522,37 @@ fn a_head_has_the_fields_of_its_get_and_no_body() {
     assert_eq!(head.one("Content-Type"), get.one("Content-Type"));
 }
 
+/// Every value of the ShackUI given anew: those of the opening and those of each tab.
+fn give_every_shack_value(link: &TestLink) {
+    let of_tabs = tab_values().into_iter().flat_map(|(_, values)| values);
+    let of_tabs = of_tabs.map(|(_, value, _)| value);
+    let at_opening = opening_values().into_iter().map(|(_, value)| value);
+    let values: Vec<ShackValue> = at_opening.chain(of_tabs).collect();
+    link.uis.shack_values(values);
+}
+
+/// The names in the messages with values of the ShackUI, in the order of the letters.
+fn shack_names(messages: &mut [Json]) -> Vec<String> {
+    let mut names = Vec::new();
+    for message in messages {
+        let of_the_shack = *message.at(&["type"]) == Json::text("values")
+            && !message.members().contains_key("station");
+        if of_the_shack {
+            names.extend(message.at(&["values"]).members().keys().cloned());
+        }
+    }
+    names.sort();
+    names
+}
+
+/// Every value of the ShackUI but those of a tab, each once, and the names of the strategies and
+/// of the contests; the values of each station; and the events of the opening in their order.
 // Proves: TC-003-001-P
-// Factor: pushed=atOpening
+// Factor: uiKind=shackUI, pushed=atOpening
 #[test]
-fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
+fn at_its_opening_a_socket_is_given_every_value_but_a_tabs_and_the_events_in_order() {
     let link = TestLink::start();
-    link.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
+    give_every_shack_value(&link);
     link.uis.value(A, StationValue::AutoOn(true));
     link.uis.value(B, StationValue::Band(Some("40m".into())));
     link.uis.new_source(A);
@@ -312,6 +569,13 @@ fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
         .collect();
     assert_eq!(kinds[0], Json::text("station.status"));
     assert_eq!(kinds.last(), Some(&Json::text("values.whole")));
+    let mut expected: Vec<String> = opening_values()
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .chain(["strategy_names", "contest_names"].map(String::from))
+        .collect();
+    expected.sort();
+    assert_eq!(shack_names(&mut messages), expected);
     let mut found = |station: Option<&str>, name: &str| -> Json {
         for message in messages.iter_mut() {
             if *message.at(&["type"]) != Json::text("values") {
@@ -327,7 +591,13 @@ fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
         }
         panic!("no value {name} of {station:?}");
     };
-    assert_eq!(found(None, "callsign"), Json::text("K1ABC"));
+    assert_eq!(found(None, "revision"), number(7));
+    let strategies = builtin_operating_strategies();
+    assert_eq!(found(None, "strategy_names"), strategy_names(&strategies));
+    assert_eq!(
+        found(None, "contest_names"),
+        contest_names(&contest_table())
+    );
     assert_eq!(found(Some("A"), "auto_on"), Json::Bool(true));
     assert_eq!(found(Some("B"), "band"), Json::text("40m"));
     // The two periods of A, in the order they came, each of the first source.
@@ -347,6 +617,96 @@ fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
         .map(|l| l.at(&["period_decoded", "period_start_ms"]).clone())
         .collect();
     assert_eq!(starts, [number(T0), number(T0 + 15_000)]);
+}
+
+/// strategy_names of these strategies: the name of each, in their order.
+fn strategy_names(strategies: &[OperatingStrategy]) -> Json {
+    Json::Array(strategies.iter().map(|s| Json::text(&s.name)).collect())
+}
+
+/// contest_names of these contests: the id and the name of each, in their order.
+fn contest_names(contests: &[Contest]) -> Json {
+    let named = contests.iter().map(|c| {
+        let members = [("id", &c.id), ("name", &c.name)];
+        Json::Object(members.map(|(n, text)| (n.into(), Json::text(text))).into())
+    });
+    Json::Array(named.collect())
+}
+
+/// Each tab of Settings opened in turn: its values come whole in one answer, and no other tab's.
+// Proves: TC-003-001-P
+// Factor: uiKind=shackUI, settingsTab=opened
+#[test]
+fn each_tab_opened_is_given_its_own_values_whole() {
+    let link = TestLink::start();
+    give_every_shack_value(&link);
+    let (socket, _) = link.opened();
+    for (id, (section, values)) in tab_values().into_iter().enumerate() {
+        let mut answer = link.open_tab(&socket, section, id as u64);
+        let given = answer.at(&["values"]).members();
+        let mut expected: Vec<&str> = values.iter().map(|(name, ..)| *name).collect();
+        expected.sort();
+        assert_eq!(given.keys().collect::<Vec<_>>(), expected, "{section}");
+        for (name, _, json) in values.iter().filter(|(.., json)| !json.is_empty()) {
+            assert_eq!(given[*name], Json::read(json), "{section}: {name}");
+        }
+    }
+    // The three lists too long to write down, by what tells one of their members.
+    let mut radio = link.open_tab(&socket, "radio", 20);
+    let Json::Array(frequencies) = radio.at(&["values", "working_frequencies"]) else {
+        panic!("a list: {radio:?}");
+    };
+    assert_eq!(frequencies.len(), 1);
+    assert_eq!(frequencies[0].at(&["band"]).clone(), Json::text("20m"));
+    let mut strategies = link.open_tab(&socket, "strategies", 21);
+    let mut names_of = |name: &str| -> Vec<Json> {
+        let Json::Array(list) = strategies.at(&["values", name]) else {
+            panic!("a list");
+        };
+        list.iter_mut().map(|m| m.at(&["name"]).clone()).collect()
+    };
+    let own: Vec<Json> = builtin_operating_strategies()
+        .iter()
+        .map(|s| Json::text(&s.name))
+        .collect();
+    assert_eq!(names_of("operating_strategies"), own);
+    let own: Vec<Json> = contest_table()
+        .iter()
+        .map(|c| Json::text(&c.name))
+        .collect();
+    assert_eq!(names_of("contests"), own);
+    link.uis.assert_no_request();
+}
+
+/// A strategy or a contest with another name: the changed names reach a page with no tab open, and
+/// the list of the strategies itself does not.
+// Proves: TC-003-001-P
+// Factor: uiKind=shackUI
+#[test]
+fn changed_names_of_strategies_and_contests_reach_a_page_with_settings_closed() {
+    let link = TestLink::start();
+    give_every_shack_value(&link);
+    let (socket, _) = link.opened();
+    let mut strategies = builtin_operating_strategies();
+    strategies.push(own_strategy("Mine"));
+    link.uis.shack_values(vec![
+        ShackValue::OperatingStrategies(strategies.clone()),
+        ShackValue::StrategiesRevision(13),
+    ]);
+    link.pass(EVENT_DELAY_MS);
+    let mut change = socket.message_of("values");
+    assert!(!change.members().contains_key("station"), "{change:?}");
+    let values = change.at(&["values"]).members();
+    assert_eq!(values.len(), 1, "the names alone");
+    assert_eq!(values["strategy_names"], strategy_names(&strategies));
+
+    let contests = contest_table().split_off(1);
+    link.uis.shack_value(ShackValue::Contests(contests.clone()));
+    link.pass(EVENT_DELAY_MS);
+    let mut change = socket.message_of("values");
+    let values = change.at(&["values"]).members();
+    assert_eq!(values.len(), 1, "the names alone");
+    assert_eq!(values["contest_names"], contest_names(&contests));
 }
 
 // Proves: TC-003-001-P
@@ -384,6 +744,73 @@ fn a_change_of_a_value_of_the_shack_ui_goes_without_a_station() {
     assert_eq!(
         message.at(&["values"]).clone(),
         Json::read(r#"{"shack_closing":true}"#)
+    );
+}
+
+/// The place of the radio over CAT is among the settings a page is given at its opening, and each
+/// change of it follows: another place, one without a container, and none.
+// Proves: TC-003-001-P
+// Factor: pushed=atOpening, uiKind=shackUI
+#[test]
+fn the_cat_place_is_given_to_a_page_with_the_settings() {
+    let link = TestLink::start();
+    let place = |container: Option<&str>, usb_parent: Option<&str>, port: &str| CatPlace {
+        container: container.map(str::to_owned),
+        usb_parent: usb_parent.map(str::to_owned),
+        serial_port: port.into(),
+        serial_rate: 115_200,
+    };
+    let kept = place(Some("{test-container}"), Some("{test-parent}"), "COM4");
+    link.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
+    link.uis.shack_value(ShackValue::CatPlace(Some(kept)));
+
+    let (socket, mut messages) = link.opened();
+    let mut given = Vec::new();
+    for message in messages.iter_mut() {
+        let values = *message.at(&["type"]) == Json::text("values");
+        if values && !message.members().contains_key("station") {
+            let mut values = message.at(&["values"]).clone();
+            given.extend(values.members().get("cat_place").cloned());
+        }
+    }
+    let expected = r#"{"container":"{test-container}","usb_parent":"{test-parent}","serial_port":"COM4","serial_rate":115200}"#;
+    assert_eq!(given, [Json::read(expected)], "once, at the opening");
+
+    let changes = [
+        (
+            Some(place(None, None, "COM5")),
+            r#"{"cat_place":{"serial_port":"COM5","serial_rate":115200}}"#,
+        ),
+        (None, r#"{"cat_place":null}"#),
+    ];
+    for (place, expected) in changes {
+        link.uis.shack_value(ShackValue::CatPlace(place));
+        link.pass(EVENT_DELAY_MS);
+        let mut message = socket.message_of("values");
+        assert!(!message.members().contains_key("station"), "{message:?}");
+        assert_eq!(message.at(&["values"]).clone(), Json::read(expected));
+    }
+}
+
+/// The audio drives are given with the tab radio: their change goes to the page that has it open.
+// Proves: TC-003-001-P
+// Factor: pushed=valueChange
+// Factor: uiKind=shackUI, settingsTab=opened
+#[test]
+fn a_change_of_the_audio_drives_goes_under_their_name_to_the_open_tab_radio() {
+    let link = TestLink::start();
+    let (socket, _) = link.opened();
+    link.open_tab(&socket, "radio", 1);
+    let level = BandLevel {
+        band: "20m".into(),
+        drive_db: -12,
+    };
+    link.uis.shack_value(ShackValue::AudioDrives(vec![level]));
+    link.pass(EVENT_DELAY_MS);
+    let mut message = socket.message_of("values");
+    assert_eq!(
+        message.at(&["values"]).clone(),
+        Json::read(r#"{"audio_drives":[{"band":"20m","drive_db":-12}]}"#)
     );
 }
 
@@ -430,6 +857,19 @@ fn a_route_not_matched_exactly_is_not_found() {
         let answer = link.post(target, r#"{"v":1,"on":true}"#);
         assert_refused(&answer, 404, "notFound", None);
     }
+    link.uis.assert_no_request();
+}
+
+/// The former name of set_audio_drive, with a body its owner would take.
+// Proves: TC-003-001-N
+// Factor: uiKind=shackUI
+// Factor: refused=true
+#[test]
+fn the_former_name_of_an_act_is_not_found() {
+    let link = TestLink::start();
+    let body = r#"{"v":1,"band":"20m","drive_db":-12}"#;
+    let answer = link.post("/shack/set_tx_level", body);
+    assert_refused(&answer, 404, "notFound", None);
     link.uis.assert_no_request();
 }
 

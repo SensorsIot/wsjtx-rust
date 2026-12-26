@@ -9,7 +9,7 @@ use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
 use common::files::*;
-use common::json::{quoted, Json};
+use common::json::{quoted, write_record, Changed, Json, OPEN_RECORD};
 use common::*;
 use wsjt_rust_settings::*;
 
@@ -25,7 +25,7 @@ enum Missing {
 const EACH_WAY: [Missing; 3] = [Missing::Gone, Missing::FileInItsPlace, Missing::Held];
 const FILE_IN_ITS_PLACE: &str = "a file, no directory";
 
-/// The program's directory with settings of its own, and the named one, missing until it is back.
+/// The dataDirectory `program` with settings of its own, and the named one, missing until it is back.
 struct Directories {
     missing: Missing,
     is_back: bool,
@@ -54,7 +54,7 @@ fn run_with_missing(missing: Missing) -> (Directories, Bench) {
     there.run_directory = run_in(Some(text_of(&named)), false);
     let files = settings_files(&named);
 
-    let mut bench = start(&program);
+    let mut bench = start_new(&program);
     assert_taken(&bench.save(vec![callsign("DL1ABC")]));
     assert_taken(&bench.save(vec![to_directory(&named)]));
 
@@ -136,7 +136,8 @@ impl Directories {
 
 fn small_file_naming(directory: &str) -> Json {
     let directory = quoted(directory);
-    Json::read(&format!("{{\"settings_directory\":{directory}}}"))
+    let small = format!("{{\"settings_directory\":{directory}}}");
+    Json::read(&in_present_form(&small))
 }
 
 fn named_by(text: &str) -> Vec<SettingChange> {
@@ -203,7 +204,10 @@ fn named_directory_that_is_missing_counts_as_never_kept_and_is_named_until_it_is
         expected.settings_directory = Some(text_of(&directories.named));
         expected.unusable_saved = vec![SavedPart::SettingsDirectory];
         expected.run_directory = run_in(Some(text_of(&directories.named)), true);
-        assert_eq!(v, expected, "{missing:?}: not the program's directory");
+        // Nobody can tell that it holds none, so nothing is asked ('CL-005-24').
+        expected.settings_question = SettingsQuestion::None;
+        expected.question_directory = None;
+        assert_eq!(v, expected, "{missing:?}: not the dataDirectory");
 
         // A run without a change leaves what the directory holds.
         directories.back();
@@ -230,6 +234,16 @@ fn save_shack_fails_while_missing_and_once_back_also_with_the_value_held() {
             bench.save_view(vec![SettingChange::StationUIShown(Some("B".into()))])
         }),
     ]);
+}
+
+// Factor: directoryHolds=missing, answer=noneGiven, a CreateSettings all the same
+// Proves: TC-022-015-N
+#[test]
+fn new_settings_are_not_created_in_a_run_whose_directory_is_missing() {
+    assert_each_fails(&[("CreateSettings", |bench, _| {
+        assert_eq!(bench.values().settings_question, SettingsQuestion::None);
+        create_settings(bench)
+    })]);
 }
 
 // Factor: directoryNamed=namedAndMissing, changedAfter=otherWhileMissing, the change refused
@@ -462,6 +476,7 @@ fn missing_directory_back_and_empty_gets_no_settings_when_named_again() {
         }
         let next = bench.next_start().values();
         assert_eq!(next.unusable_saved, vec![], "{missing:?}: it is there");
+        assert_eq!(next.settings_question, SettingsQuestion::Open);
         assert_eq!(next.revision, ShackSettings::REVISION, "none kept");
         assert_eq!(next.callsign, ShackSettings::CALLSIGN);
     }
@@ -487,15 +502,71 @@ fn missing_directory_named_again_fails_where_the_small_file_cannot_be_written() 
     directories.back();
 }
 
-// Factor: directoryNamed=namedAndMissing by the program's directory,
+// Factor: directoryNamed=namedAndMissing, changedAfter=sameDirectoryWhileMissing, the small file of
+// form 1 cannot be given the name of its copy
+// Proves: TC-022-003-N
+#[test]
+fn missing_directory_named_again_fails_where_the_copy_of_the_small_file_cannot_be_kept() {
+    let (mut directories, bench) = run_with_missing(Missing::Gone);
+    let small = directories.small_file();
+    let named = text_of(&directories.named);
+    let of_form_1 = format!("{{\"settings_directory\":{}}}", quoted(&named));
+    fs::write(&small, &of_form_1).unwrap();
+    let mut bench = bench.next_start();
+    let before = bench.values();
+    let another_text = spellings(&directories.named)[1].clone();
+    let held = hold_against_renaming(&small);
+    assert_not_kept(&bench.save(named_by(&another_text)));
+    drop(held);
+    assert_eq!(bench.values(), before);
+    assert_eq!(fs::read_to_string(&small).unwrap(), of_form_1);
+    assert_eq!(copies_in(&directories.program), vec![]);
+
+    assert_taken(&bench.save(named_by(&another_text)));
+    directories.assert_named(&another_text);
+    let copy = (
+        "settings_directory.form-1-1.json".into(),
+        of_form_1.into_bytes(),
+    );
+    assert_eq!(copies_in(&directories.program), vec![copy]);
+    directories.program_files = files_but_the_small_one(&directories.program);
+    directories.back();
+}
+
+// Factor: directoryNamed=namedAndMissing, changedAfter=sameDirectoryWhileMissing, the record of an
+// unfinished change cannot be read
+// Proves: TC-022-003-N
+#[test]
+fn missing_directory_named_again_fails_while_the_record_cannot_be_read() {
+    let (mut directories, bench) = run_with_missing(Missing::Gone);
+    let named = text_of(&directories.named);
+    // A change in the missing directory that ended before it touched a file.
+    let unfinished = Changed::added(&directories.named.join(CONTEST_FILE));
+    write_record(&directories.program, &[unfinished]);
+    let held = hold(&directories.program.join(OPEN_RECORD));
+    let mut bench = bench.next_start();
+    let before = bench.values();
+    assert_eq!(before.unusable_saved, vec![SavedPart::SettingsDirectory]);
+    let another_text = spellings(&directories.named)[1].clone();
+    assert_not_kept(&bench.save(named_by(&another_text)));
+    assert_eq!(bench.values(), before);
+    directories.assert_named(&named);
+    directories.assert_untouched("the record held");
+    drop(held);
+    assert_taken(&bench.save(named_by(&another_text)));
+    directories.assert_named(&another_text);
+    directories.back();
+}
+
+// Factor: directoryNamed=namedAndMissing by the dataDirectory,
 // changedAfter=sameDirectoryWhileMissing by a change to absent
 // Proves: TC-022-003-E
 #[test]
-fn change_to_absent_names_the_missing_programs_directory_and_takes_the_small_file_away() {
+fn change_to_absent_names_the_missing_data_directory_and_takes_the_small_file_away() {
     let folder = TestFolder::new();
     let program = folder.join("program");
     let small = program.join(SMALL_FILE);
-    let mut bench = start(&program);
+    let mut bench = start_new(&program);
     assert_taken(&bench.save(vec![callsign("DL1ABC")]));
     let kept = bench.values();
     fs::write(&small, small_file_naming(&text_of(&program)).write()).unwrap();
@@ -579,7 +650,7 @@ fn another_directory_with_settings_stays_as_it_is_and_the_next_start_takes_those
             directories.back();
         }
         let other = directories.folder.join("other");
-        let mut theirs = start(&other);
+        let mut theirs = start_new(&other);
         for of in ["HB9BLA", "DL3ABC", "DL4ABC"] {
             assert_taken(&theirs.save(vec![callsign(of)]));
         }
@@ -630,13 +701,13 @@ fn directory_inside_the_missing_one_is_another_one() {
 // absent
 // Proves: TC-022-003-E
 #[test]
-fn change_to_absent_names_the_programs_directory_with_and_without_settings() {
+fn change_to_absent_names_the_data_directory_with_and_without_settings() {
     for holds_settings in [true, false] {
         let folder = TestFolder::new();
         let (program, gone) = (folder.join("program"), folder.join("gone"));
         let mut kept = None;
         if holds_settings {
-            let mut bench = start(&program);
+            let mut bench = start_new(&program);
             assert_taken(&bench.save(vec![callsign("DL1ABC")]));
             kept = Some(bench.values());
         } else {

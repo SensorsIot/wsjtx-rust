@@ -158,19 +158,32 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         doc /* When the program starts, the shack MUST start its parts and its stations, as many
              as the radio offers slices, at most six, each named by its letter, A to F, unless
-             another shack runs on the PC, the shack log cannot read its file or the operator link
-             cannot listen; and when the operator confirms the closing it MUST shut every station
-             down, halt the transmitter, and end only after the radio controller has closed the
-             radio link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the
-             shack log has carried out all that was handed to them, and the shack log's upload to
-             LoTW has ended (life).
-             One shack runs on a PC: a start while another shack runs on it ends at once
-             (startRefusal otherShack). The start waits until the shack log has read its file
-             (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
+             another shack holds the PC, the dataDirectory is not ready, the shack log cannot
+             read its files or the operator link cannot listen; and when the operator confirms the
+             closing it MUST shut every station down, halt the transmitter, and end only after the
+             radio controller has closed the radio link, or shackEndLimits::closeWaitMs has passed,
+             the settings have kept and the shack log has carried out all that was handed to them,
+             and the shack log's upload to LoTW has ended (life); and when the shack's callsign has
+             changed it MUST end in the same way by itself and start again.
+             One shack runs on a PC, whichever of its users starts it: a start while another shack
+             holds the PC starts nothing. It ends for that shack (startRefusal otherShack), or goes
+             on as an ordinary start once that one has gone ('CL-005-22').
+             Once the start holds the PC, the shack makes the dataDirectory ready ('CL-005-19',
+             'CL-005-20'); where it cannot, the start ends (dataDirectoryNotReady), and before it
+             ends the program tells the operator, on the PC it runs on:
+             'Data folder not ready · <path>', the path of the directory or file that caused it. The
+             listener and the shack log come after it, so of these refusals the first that applies
+             decides.
+             The start waits until the shack log has read its files (logFileRead of the shack log,
+             'CL-010-23'). A readError ends the start
              (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
-             on the PC it runs on, before it ends: 'Log file read error · <path of the log file>'.
+             on the PC it runs on, before it ends: 'Log file read error · <path of the log file>',
+             the path that unusableLogFile of the shack log gives.
+             The program does not wait for the operator to close a text it tells him on the PC.
              An operator link that cannot listen ends the start (listenerRefused, 'CL-003-07').
-             Another shack and a refused listener end the start at once, without waiting for the
+             A start ended by dataDirectoryNotReady, shackLogUnusable or listenerRefused ends the
+             program with an error.
+             A start that ends for another shack or a refused listener does not wait for the
              read. A start so ended starts no station and keys nothing. The shack gives whether it
              is in service (shackInService). A write error of the shack log ends nothing.
              The stations are as many as the radio offers slices (slicesOffered,
@@ -186,26 +199,34 @@ package WsjtRustShackRequirements {
              progress is halted and not logged; it keeps everything else for the shack's run: its
              band, its OperatingMode, its operating strategy, Auto's switch and its
              StationUI. When the slice of its letter is attached again, it is active again.
-             From the start on the radio controller finds the radio, opens the slices up to the
-             slice count, attaches each to the station of its letter and keeps the radio link by
-             itself ('CL-008-04'). At a change of the radio settings ('CL-005-02') every station is
-             as one whose slice is gone until the radio controller has connected anew and attached
-             its slice. While no radio is named and the radio controller finds none (noRadio), the
+             A start that nothing refuses brings the shack into service only while the settings ask
+             nothing (settingsQuestion none, 'CL-005-24'). Until then (awaitingSettings of life) no
+             radio is searched, no radio link is made, nothing is set at a radio and nothing
+             transmits, a Tune among it, while the operator link serves its pages. After another
+             directory is named for the next start the shack waits until it is closed.
+             From when it is in service on the radio controller finds the radio, opens the slices
+             up to the slice count, attaches each to the station of its letter and keeps the radio
+             link by itself ('CL-008-04').
+             At a change of the radio settings ('CL-005-02') while the radio link is there every
+             station is as one whose slice is gone until the radio controller has connected anew
+             and attached its slice; with the link already missing the station stays as it is
+             ('CL-008-04').
+             While no radio is named and the radio controller finds none (noRadio), the
              stations stay in startup and the ShackUI asks the operator to choose the radio
              ('CL-010-32').
              Nothing the shack does keys the radio: not its start, a radio link that comes back
              or a slice attached again. A station transmits only by a QSO start or a Tune (life of
              OwnStation).
-             In service, the shack ends itself only at a confirmed closing: the operator's, or the
-             end of the PC's session. An end of the process from outside, its console closed or
-             interrupted (Ctrl+C) or the process ended by force, is not covered: this rule
+             In awaitingSettings and in service, the shack ends itself only at a confirmed closing:
+             the operator's, or the end of the PC's session; and in service also, to start again, at
+             a change of its callsign. An end of the process by force is not covered: this rule
              promises nothing for it. Closing a BrowserPage, its tab, its window or the whole
-             browser, also the last one open, never ends the shack: it stays in service, and its
-             stations go on with what they do, a QSO, a transmission and Auto included. The shack
-             follows the end of the PC's session by a window the program never shows. A close
-             request of the PC to that window changes nothing, in every state of life: the shack
-             goes on as it was, asks nothing, and still follows the end of the PC's session after
-             it, which closes it as ever. No other window of the program is meant.
+             browser, also the last one open, never ends the shack: it stays in the state it is in,
+             and in service its stations go on with what they do, a QSO, a transmission and Auto
+             included. The shack follows the end of the PC's session by a window the program never
+             shows. A close request of the PC to that window changes nothing, in every state of
+             life: the shack goes on as it was, asks nothing, and still follows the end of the PC's
+             session after it, which closes it as ever. No other window of the program is meant.
              The ShackUI asks the operator to confirm the closing ('CL-010-31'); the shack takes
              only a confirmed one (ShackCloseAnswer). The shack then closes: it gives every
              station ShutDownStation, so that every transmission and Tune ends at once and every
@@ -215,10 +236,11 @@ package WsjtRustShackRequirements {
              in shutdown does the shack give the shack log its ShackEnds and read whether the
              settings have kept all that was handed to them (saving): a CompletedQSO or a
              StationRecord a station hands over last is logged and kept before the upload to LoTW
-             begins and before the shack ends. The shack
-             gives that it closes (shackClosing) from the confirmed closing on. While the shack
-             closes, another confirmed closing changes nothing, and an emergency halt, asked or
-             caused, halts nothing more: the transmitter is halted already (life).
+             begins and before the shack ends. The shack gives that it closes (shackClosing) from
+             the moment it begins to close, at a confirmed closing and at a change of its callsign
+             alike. While the shack closes, a confirmed closing changes nothing but that no new
+             start follows, and an emergency halt, asked or caused, halts nothing more: the
+             transmitter is halted already (life).
              The shack waits for the radio link closed (linkClosed), at most
              shackEndLimits::closeWaitMs from its order, of the time that has passed, and not at
              all where linkClosed is true already; and it waits, each with no bound of its own,
@@ -227,7 +249,17 @@ package WsjtRustShackRequirements {
              shack log has been carried out ('CL-010-33').
              Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
-             confirmed closing (life), asks no question and waits the same. */
+             confirmed closing (life), asks no question and waits the same.
+             The callsign has changed when the settings have kept another one than the shack
+             started with (callsignAtStart), entered for the first time, altered or emptied,
+             whoever asked for it; one kept with the value it has changes nothing. The shack in
+             service then closes as at a confirmed closing, without a question, and starts again
+             (startsAgain): the same end and a start like any other, with the steps of 'CL-005-19'
+             and 'CL-005-20' too, now with the callsign the settings hold; for one that changed
+             before the shack was in service, as soon as it is. A confirmed closing while the shack
+             closes for it, the end of the PC's session among them, takes the new start away. The
+             run before it refuses the new start nothing: it counts neither as another shack nor
+             as another program on webBind ('CL-003-07'). */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: MainWindow::closeEvent takes the rig "
                 + "offline and writes the settings before the program ends";
@@ -238,8 +270,20 @@ package WsjtRustShackRequirements {
                 + "letter is attached ('CL-005-09').";
         }
         @LeftOpen {
-            what = "by which means the PC shows the log file read error, as long as the operator "
-                + "sees it without opening a file";
+            what = "by which means, one for all of them, the PC shows every text the program tells "
+                + "the operator on the PC: the log file read error, the data folder not ready and "
+                + "those of 'CL-003-07', 'CL-005-22' and 'CL-103-01', as long as the operator sees "
+                + "it without opening a file";
+        }
+        @CoderChoice {
+            what = "the path told for a file 'CL-005-20' takes over: that of its place in the "
+                + "dataDirectory where it cannot be written there, as on a full disk, and that of "
+                + "the file in the program's directory where it cannot be read there";
+        }
+        @LeftOpen {
+            what = "whether the new start after a change of the callsign is a new process, as long "
+                + "as every part starts as at any start of the program and the shack holds the PC "
+                + "without a gap ('CL-005-22')";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -247,12 +291,16 @@ package WsjtRustShackRequirements {
     verification <'TC-005-004'> 'The start and the end of the shack' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
-        enum def ShackStart { enum alone; enum otherShack; enum shackLogUnusable; }
+        enum def ShackStart {
+            enum alone;
+            enum otherShack { doc /* The other shack holds the PC until the start has ended. */ }
+            enum dataDirectoryNotReady; enum shackLogUnusable;
+        }
         enum def RadioAt {
             enum found; enum noRadio;
             enum otherAddress {
-                doc /* The FlexRadio's own address changes: every station is in startup, then active
-                       again. */
+                doc /* The FlexRadio's own address changes while the radio link is there: every
+                       station is in startup, then active again. */
             }
             enum otherRadio {
                 doc /* The operator names a radio that offers four slices, then one that offers one:
@@ -287,6 +335,30 @@ package WsjtRustShackRequirements {
             }
         }
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
+        enum def SettingsAsked {
+            doc /* Whether the settings ask at the start, and what comes while they do. */
+            enum notAsked;
+            enum created {
+                doc /* Before the CreateSettings no radio is searched, no radio link is made and
+                       nothing goes to the radio; after it the shack is in service. */
+            }
+            enum closedWhileAsked {
+                doc /* The operator's confirmed closing: the shack ends without having been in
+                       service; its run: linkAtEnd missing. */
+            }
+            enum pcEndsWhileAsked {
+                doc /* The end of the PC's session: as closedWhileAsked; its run: closeAnswer pcEnds
+                       linkAtEnd missing. */
+            }
+            enum haltWhileAsked {
+                doc /* An Emergency halt: every station is given its halt and the question stays;
+                       after the CreateSettings the shack is in service. */
+            }
+            enum otherDirectoryNamed {
+                doc /* No radio is searched and the shack does not come into service; the confirmed
+                       closing ends it; its run: linkAtEnd missing. */
+            }
+        }
         in shackStart : ShackStart default ShackStart::alone {
             ref :> shack.startRefusal; ref :> shack.shackLog.logFileRead; }
         in radioAt : RadioAt default RadioAt::found {
@@ -309,25 +381,306 @@ package WsjtRustShackRequirements {
             doc /* A station hands over a CompletedQSO and a changed StationRecord as it shuts down.
                    */
             ref :> shack.shackLog.completedQSOPort.completedQSO; ref :> shack.stations.record; }
+        enum def CallsignKept {
+            doc /* The callsign the settings keep while the shack is in service. */
+            enum unchanged;
+            enum changed {
+                doc /* The shack ends as at a confirmed closing and starts again, with Auto off at
+                       every station and nothing keyed. */
+            }
+            enum changedThenClosed {
+                doc /* The closing is confirmed while the shack closes for the changed callsign: no
+                       new start follows. */
+            }
+            enum enteredAfterCreated {
+                doc /* The operator enters the callsign for the first time after the CreateSettings
+                       of this run. The CreateSettings alone starts nothing again; the callsign
+                       does, and the new run asks nothing and is in service with it; its run:
+                       settingsAsked created. */
+            }
+        }
+        in callsignKept : CallsignKept default CallsignKept::unchanged {
+            ref :> shack.settings.settingsPort.saveShack; ref :> shack.settings.callsign;
+            ref :> shack.shackLifePort.shackCloseAnswer; ref :> shack.startsAgain; }
+        in settingsAsked : SettingsAsked default SettingsAsked::notAsked {
+            ref :> shack.settings.settingsQuestion; ref :> shack.life;
+            ref :> shack.shackInService; ref :> shack.haltRequestPort.emergencyHaltRequest; }
+        assert constraint askedAfterAStartNotRefused {
+            settingsAsked == SettingsAsked::notAsked or shackStart == ShackStart::alone }
+        assert constraint closedByWhomWhileAsked {
+            (settingsAsked != SettingsAsked::closedWhileAsked
+                or closeAnswer == CloseAnswer::confirmed)
+                and (settingsAsked != SettingsAsked::pcEndsWhileAsked
+                    or closeAnswer == CloseAnswer::pcEnds) }
+        assert constraint neverInService {
+            (settingsAsked != SettingsAsked::closedWhileAsked
+                and settingsAsked != SettingsAsked::pcEndsWhileAsked
+                and settingsAsked != SettingsAsked::otherDirectoryNamed)
+                or (sliceEvent == SliceEvent::noEvent
+                    and closedUnconfirmed == ClosedUnconfirmed::nothing
+                    and linkAtEnd == LinkAtEnd::missing and not lotwUploading
+                    and not handedOverLast and callsignKept == CallsignKept::unchanged) }
+        assert constraint enteredOnlyAfterCreated {
+            callsignKept != CallsignKept::enteredAfterCreated
+                or settingsAsked == SettingsAsked::created }
         objective { verify 'CL-005-09'; }
     }
 
-    requirement <'CL-005-19'> 'The program\'s directory' {
+    requirement <'CL-005-19'> 'Where the program\'s files stand' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the program starts, the shack MUST take as the program's directory the one in
-             which the file of the running program stands, whatever the working directory of the
-             process, and give it to all that uses it: the settings ('CL-005-01'), the link
-             byte log ('CL-003-05') and the listener for the relative paths of its TLS files
-             ('CL-003-07').
-             They take nothing from another working directory and write nothing there, unless
-             settingsDirectory or an absolute path of a TLS file names it. */
+        doc /* When the program starts, the shack MUST take as the place of its files the
+             dataDirectory, whatever the version, the directory of the program's file and the
+             working directory of the process, and give it to all that uses it: the settings
+             ('CL-005-01'), the shack log ('CL-010-23') by the settings' runDirectory, so that a
+             settingsDirectory the operator names counts for it too, the link byte log
+             ('CL-003-05') and the listener for the relative paths of its TLS files ('CL-003-07').
+             The dataDirectory is the folder wsjt-rust in the folder Windows names as the local
+             application data of the user who runs the program; the link byte log stands in its
+             folder Logs. The shack asks Windows for the folder of the local application data and
+             builds no path from a drive or a user name.
+             Once the start holds the PC ('CL-005-22'), and before the settings and the shack log
+             read anything, the shack creates the dataDirectory and its folder Logs where they do
+             not exist. A dataDirectory that cannot be created ends the start ('CL-005-09');
+             without its folder Logs only lines of the link byte log are lost ('CL-003-05').
+             The program writes, changes and removes nothing in the program's directory, the one in
+             which the file of the running program stands, nor in the working directory, and
+             takes nothing from them but what 'CL-005-20' takes over; excepted are the dataDirectory
+             itself, from which nothing is taken over where the program's file stands in it, and a
+             directory the operator names, as the settingsDirectory or by the absolute path of a TLS
+             file. The files by which a change is made in one step stand beside the file they
+             replace, the record of a change of the settings in the dataDirectory, also when the
+             settings stand elsewhere. The claim that one shack runs on the PC, and the origin by
+             which a second start reaches the shack that holds the PC ('CL-005-22'), stand outside
+             the dataDirectory, since they are for all users of the PC. */
+        @FollowsSource {
+            reference = "Windows Known Folders: FOLDERID_LocalAppData";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-005-014'> 'The program started from another working directory' {
+    verification <'TC-005-014'> 'The files of a run in the dataDirectory' {
         subject shack : WsjtRustShack::Shack;
+        doc /* The program's file stands in one folder, the dataDirectory is another, and the
+               program starts from a third as its working directory, with a relative path of its TLS
+               files and no settingsDirectory named. */
         @CaseLevel { level = 3; }
         objective { verify 'CL-005-19'; }
+    }
+
+    requirement <'CL-005-22'> 'A start while the shack runs' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* When the program is started while another shack holds the PC, the shack started
+             second MUST open the page of that shack for the operator, or tell him on the PC it
+             runs on why not, and then end, or, once the PC is free, go on as an ordinary start
+             ('CL-005-09').
+             One shack at a time holds the PC, from its start until its process has ended, so also
+             for a while after its life is ended. A shack that starts again after a change of its
+             callsign ('CL-005-09') holds the PC without a gap over every new start; between two
+             runs it is a shack that does not listen yet. A start while another shack holds the PC,
+             whichever Windows user started that one, is a second start, only until it goes on,
+             and does not disturb the shack that holds the PC. From the moment it goes on it holds
+             the PC and is an ordinary start in everything: 'CL-005-09', 'CL-003-07' and
+             'CL-103-01' say what it does and how it ends, and no rule here on a second start
+             applies to it.
+             Where the shack that holds the PC listens ('CL-003-07'), in startup, in
+             awaitingSettings, in service or closing, the second start opens a BrowserPage as
+             'CL-103-01' opens one at a shack's start, at the origin that shack listens under now,
+             and ends without an error. It does so for every Windows user and also when another
+             BrowserPage is open, so several pages may open, one from each start. While that shack
+             closes, the page shows the closing ('CL-010-31').
+             The origin is never one taken from the settings, since a webBind changed since counts
+             only from that shack's next start, and never one an earlier run left. One an earlier
+             run left, whichever Windows user left it, never keeps the shack that holds the PC
+             from giving its own.
+             While the second start has no such origin, because that shack does not listen yet,
+             has stopped listening or gives none, it waits. Once it has the origin, it opens the
+             page as above. Once the PC is free, one of the second starts that wait goes on; each
+             other one is still a second start, now for the shack that went on.
+             Where a second start has neither the origin nor the PC 10 s after its own start, of
+             the time that has passed, whichever shack holds the PC by then, the program tells the
+             operator, on the PC it runs on:
+             'Page not opened · the shack that runs gives no address', and ends with an error.
+             Where the page of the shack that holds the PC cannot be opened, the second start
+             tells him the text of 'CL-103-01', with the origin of that shack, and ends with an
+             error. A second start ends in no other way, or goes on.
+             A second start starts no station, keys nothing, does not listen, neither reads nor
+             changes a file of the settings or of the shack log, and makes no dataDirectory ready:
+             it creates, takes over and removes nothing there ('CL-005-19', 'CL-005-20'). */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-005-016'> 'A start while the shack runs' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def ShackThatRuns {
+            enum inService;
+            enum closing { doc /* It closes and has not ended. */ }
+            enum notListeningYet {
+                doc /* It listens while the second start waits; the second start opens the page. */
+            }
+            enum startsAgain {
+                doc /* Its run has ended for a changed callsign and the new one does not listen yet;
+                       it listens while the second start waits, and the second start opens the page
+                       of the new run. */
+            }
+            enum endsBeforeListening {
+                doc /* Its start is refused and its process ends while the second start waits; the
+                       second start goes on as an ordinary start. */
+            }
+            enum hasEnded {
+                doc /* Its life is ended and it has stopped listening; its process ends while the
+                       second start waits; the second start goes on as an ordinary start. */
+            }
+            enum givesNoAddress {
+                doc /* It runs on, and the time 'CL-005-22' gives it passes without its origin. */
+            }
+        }
+        ref part otherShack : WsjtRustShack::Shack {
+            doc /* The shack that holds the PC at the second start; the subject is the shack started
+                   second. */
+        }
+        in shackThatRuns : ShackThatRuns default ShackThatRuns::inService {
+            doc /* Where the shack that holds the PC stands at the second start. */
+            ref :> otherShack.startRefusal; ref :> otherShack.life; }
+        in pageOpens : Boolean default true {
+            doc /* Edge or the default browser can be started on the PC, for the page of the shack
+                   that holds it. */
+            ref :> otherShack.shackUI.uiPort; }
+        objective { verify 'CL-005-22'; }
+    }
+
+    requirement <'CL-005-23'> 'No console window' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* While the program runs, from its start to its end, the shack MUST show no console
+             window, neither one of its own nor one of any program it starts. This holds for every
+             program it starts, among them those for the download of a list, for the read of the
+             AudioEndpoints and of the serial ports and for the look for Edge, the PowerShell that
+             may show a text on the PC, and TQSL.
+             So there is no console window whose closing, and no Ctrl+C, that ends the shack.
+             What the program writes to the standard output and to the standard error
+             ('CL-003-07') still reaches whoever started it with these redirected; without a
+             reader the lines are lost, and nothing else changes. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: WIN32_EXECUTABLE ON for the target "
+                + "wsjtx in CMakeLists.txt, a program without a console window";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-005-017'> 'No console window' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 4; }
+        objective { verify 'CL-005-23'; }
+    }
+
+    requirement <'CL-005-20'> 'The files of an earlier version taken over' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* When the program starts and the dataDirectory holds nothing that counts in step 2
+             below, the shack MUST take over the files an earlier version kept in the program's
+             directory, all of them or none, so that the shack works on with every setting and
+             every QSO.
+             The files are the small file, that of each SavedPart and of audioLastNames, every part
+             kept aside and every copy of an earlier form (SettingsFiles); of the shack log the file
+             of every callsign log, the file without a callsign, every one kept aside and every
+             copy of an earlier form (LogFile); and the two files of the link byte log
+             (LinkTrafficLog), these into the folder Logs ('CL-005-19'). Each goes byte for byte,
+             whether or not it can be used. A TLS file is not taken over.
+             Once the dataDirectory is there ('CL-005-19'), and before the settings and the shack
+             log read anything, the shack takes these steps in this order, and waits in none for a
+             file another program holds:
+             1. A taking over is unfinished when the program ended in the middle of it or could not
+             remove the files of one that failed. It counts as not made: the shack removes the
+             files it had put into the dataDirectory, and no other.
+             2. Where the dataDirectory holds one of these files, usable or not, or a record of an
+             unfinished change ('CL-005-02'), whether it can be read and is of its form or not,
+             nothing is taken over; the folder Logs and what stands in it do not count.
+             3. Else the shack takes over the files the program's directory holds, if any. It
+             overwrites nothing in the dataDirectory and changes nothing in the program's directory,
+             which it looks at in this step only. A file of the link byte log that stands in the
+             folder Logs already or cannot be taken over is left out, which is no failure. Where
+             the program's directory holds the record of an unfinished change, its files there are
+             taken over as they were before that change; for its files in a settingsDirectory
+             elsewhere, or in the program's directory where the small file, as it was before that
+             change, names it, the shack takes over what the record says of them, so that
+             'CL-005-02' holds for them at this and every later start. But what the record says of
+             files in the dataDirectory is not taken over, since the files taken over stand there.
+             The dataDirectory is not ready and the start ends (dataDirectoryNotReady, 'CL-005-09')
+             where the shack cannot read the dataDirectory, cannot tell whether a taking over is
+             unfinished, cannot remove a file in step 1, or fails to take over in step 3: there
+             every other file it cannot take over, a record of an unfinished change that cannot be
+             read, and a program's directory that cannot be read are a failure, after which the
+             shack removes the files it had put into the dataDirectory. A file or directory outside
+             these two is never a cause, held or missing: the shack does not look at it here. The
+             next start takes the steps anew; a shack that started empty instead would fill the
+             dataDirectory and leave the QSOs behind for good. */
+        @CoderChoice {
+            what = "each file taken over stands in the folder taking_over of the dataDirectory "
+                + "until it is put into its place; the folder goes when the taking over is done or "
+                + "undone, but a file in it with a name no taking over uses stays, and the folder "
+                + "with it";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def ProgramDirectoryHolds {
+            enum nothingKept;
+            enum everyFile {
+                doc /* The small file names the dataDirectory, so that the files taken over are
+                       those in use. Of the shack log there are a file without a callsign, the file
+                       of a callsign log, a file kept aside and a copy of a file of an earlier form;
+                       after a start that takes them over the records of the file without a callsign
+                       are in the logs of their callsigns. */
+            }
+            enum unfinishedChangeThere {
+                doc /* The files of an earlier version that ended in the middle of a change of the
+                       settings, with the settings in the program's directory, which no small file
+                       names: the settings are those before the change. */
+            }
+            enum unfinishedChangeElsewhere {
+                doc /* As unfinishedChangeThere, but with the settings in a settingsDirectory
+                       elsewhere, which the small file in the program's directory names: the
+                       settings there are those before the change, at this start and at the next
+                       one. */
+            }
+        }
+        enum def DataDirectoryHolds {
+            enum nothingKept;
+            enum fileOfItsOwn {
+                doc /* Nothing is taken over and nothing overwritten; its run: programDirectory
+                       everyFile. */
+            }
+            enum cannotBeRead {
+                doc /* The start ends with its text on the PC and no station started. */
+            }
+        }
+        enum def TakingOver {
+            enum succeeds;
+            enum fails {
+                doc /* The start ends with its text on the PC, no station started and none of the
+                       files in the dataDirectory, and the next start takes them over; its run:
+                       programDirectory everyFile. */
+            }
+            enum programEndsInMiddle {
+                doc /* The next start removes the files put there, leaves every other file in the
+                       dataDirectory, none of them one 'CL-005-20' names, and takes over again; its
+                       run: programDirectory everyFile. */
+            }
+        }
+        in programDirectory : ProgramDirectoryHolds default ProgramDirectoryHolds::nothingKept {
+            ref :> shack.settings.settingsPort; ref :> shack.shackLog.records;
+            ref :> shack.shackLog.callsignLogs; }
+        in dataDirectory : DataDirectoryHolds default DataDirectoryHolds::nothingKept {
+            ref :> shack.settings.settingsPort; ref :> shack.shackLog.records;
+            ref :> shack.startRefusal; }
+        in takingOver : TakingOver default TakingOver::succeeds { ref :> shack.startRefusal; }
+        assert constraint failureNeedsFiles {
+            takingOver == TakingOver::succeeds
+                or (programDirectory != ProgramDirectoryHolds::nothingKept
+                    and dataDirectory == DataDirectoryHolds::nothingKept) }
+        objective { verify 'CL-005-20'; }
     }
 
     requirement <'CL-045-04'> 'The state kept and taken up' {
@@ -337,9 +690,9 @@ package WsjtRustShackRequirements {
              that would transmit by itself.
              At every change, not only at the end, the owner of a kept value gives it to the
              settings, which keep it whole and durably before they answer ('CL-005-02',
-             'CL-039-01'). A change the
-             settings fail ('CL-005-02', 'CL-005-01') is not kept, and the state kept is the one
-             before it. Each kept value is given as 'CL-005-07' names its sender: a station's
+             'CL-039-01'). A change the settings fail ('CL-005-02', 'CL-005-01', 'CL-005-24') is
+             not kept, and the state kept is the one before it.
+             Each kept value is given as 'CL-005-07' names its sender: a station's
              StationRecord, the slice count the radio controller lowers and the levels and output
              powers of the transmitter twin are a part's own request, which passes 'CL-119-09';
              stationUIShown and stationUIPlaces come as the operator's view change, which the
@@ -393,8 +746,10 @@ package WsjtRustShackRequirements {
              and a contest selected, for the contest file. A refused change takes nothing half-way
              and changes nothing, so that a transmission on the air runs on, and its refusal names
              what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
-             offset is told by no item, since the StationUI gives no such request while Auto is on
-             ('CL-010-16').
+             offset or for a free slot is told by no item: the StationUI gives no such request
+             while Auto is on ('CL-010-16'), and one an agent gives then ('CL-012-02') is ignored.
+             It changes nothing, its answer is v alone ('CL-003-08'), and the offset among the
+             values shows it.
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
              What uses a value is decided value by value:
@@ -403,8 +758,9 @@ package WsjtRustShackRequirements {
              SetOperatingStrategy ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
              SetLogFields; transmit a Tune that switches on and a level finding ('CL-111-06'),
              and the waterfall's request for a Tx offset; receive the waterfall's request for an
-             Rx offset; ranking a change of its ignore list and the clearing of its alerts
-             ('CL-042-02', 'CL-042-04'); the station's slice twin a ChooseBand ('CL-008-11').
+             Rx offset; the QSO the waterfall's request for a free slot ('CL-010-35'); ranking a
+             change of its ignore list and the clearing of its alerts ('CL-042-02', 'CL-042-04');
+             the station's slice twin a ChooseBand ('CL-008-11').
              The manual selector is not there while Auto is on (autoOrManual), so a double-click
              and CQ start nothing.
              A station's band and its OperatingMode are refused only by that station's Auto, QSO
@@ -415,13 +771,16 @@ package WsjtRustShackRequirements {
              goes out on the band chosen.
              A value the stations share is refused while it is used at any station. What uses
              each such value: Auto uses the contest selected for the shack, so no contest is
-             selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
+             selected or ended while Auto is on at any station ('CL-063-10'), but for the selection
+             a UseShippedContests ends when the shipped file lacks that contest; a station uses its
              operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
-             selection, 'CL-039-01'); a selected contest uses the contest file, which is not
-             replaced while one is selected ('CL-005-18'); the radio settings ('CL-005-02') are
+             selection, 'CL-039-01'); a selected contest uses the contest file, so a
+             ReplaceContestFile is refused while one is selected ('CL-005-18');
+             the radio settings ('CL-005-02') are
              refused while at any station Auto is on, a QSO is active, a transmission is on the air
              or a Tune, a level finding among them, runs, since each of them ends when the radio
-             controller connects anew ('CL-008-04'); the callsign is refused while any station has
+             controller closes a radio link that is there and connects anew ('CL-008-04');
+             the callsign is refused while any station has
              Auto on or a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
              The settings directory is never refused: a change of it takes effect at the next
@@ -430,9 +789,11 @@ package WsjtRustShackRequirements {
              the closing of the program, every read and every export; the fetch of
              the country file and of the most-wanted list, a change of the wanted list, and an
              edit of the values of an operating strategy, a selected one among them, or of a
-             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
-             the next period uses them; a change of the working frequencies, which moves no dial
-             ('CL-008-11'); and a part's own request, which is
+             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, the
+             next period uses them, and an edit of the highlights shows at once ('CL-055-02'); a
+             change of the working frequencies, which moves no dial ('CL-008-11'); a
+             UseShippedContests, also while Auto is on and while a contest is selected
+             ('CL-005-18'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {
@@ -512,7 +873,7 @@ package WsjtRustShackRequirements {
                 + "crates/shack/src/operator_link/accept.rs; "
                 + "crates/shack/src/operator_link/http.rs; "
                 + "crates/shack/src/operator_link/wire.rs; crates/shack/src/program.rs; "
-                + "crates/shack/src/program/shack.rs";
+                + "crates/shack/src/program/shack.rs; crates/shack/src/shack.rs";
         }
         doc /* From the shack's start, the operator link MUST listen on webBind, with TLS where
              the environment names both its files, under the shack's origin, take a request until
@@ -520,9 +881,9 @@ package WsjtRustShackRequirements {
              connection then.
              TLS is used only when WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY both name files; an
              empty variable names a file that cannot be read; a relative path counts from the
-             program's directory. A listener beyond loopback (127.0.0.0/8, ::1) needs TLS and
-             webOrigin. No credential is asked: whoever reaches the listener is taken by the
-             rules of the operator link.
+             dataDirectory ('CL-005-19'), in every run. A listener beyond loopback (127.0.0.0/8,
+             ::1) needs TLS and webOrigin. No credential is asked: whoever reaches the listener is
+             taken by the rules of the operator link.
              The origin is webOrigin, whose scheme is the listener's, else the listener's scheme,
              address and port.
              The checks, in this order; the first that applies refuses the listener, and the
@@ -533,7 +894,12 @@ package WsjtRustShackRequirements {
              port another program listens on (endpointInUse), or a listener that cannot be opened
              otherwise (resourceUnavailable). Every two neighbouring checks can both
              apply, and the first decides. A refused listener ends the shack's start
-             (listenerRefused), and the code of its check is written to the standard error.
+             (listenerRefused). Before it ends, the code of its check is written to the standard
+             error, and the program tells the operator, on the PC it runs on:
+             'Page not served · <cause> · <webBind>'. The cause for endpointInUse is
+             'another program uses the address', for resourceUnavailable
+             'the address or a TLS file cannot be used', for invalidRuntimeConfiguration
+             'address, origin and TLS files do not fit together'.
              It speaks HTTP/1.1, over TLS too; TLS is 1.3 or 1.2. Listening, it writes to the
              standard output 'wsjt-rust address ' with its scheme, :// and its address and port,
              then 'wsjt-rust listening ' with the origin. Every answer carries AnswerHeaders.
@@ -575,17 +941,19 @@ package WsjtRustShackRequirements {
             module = "crates/shack/src/operator_link.rs; "
                 + "crates/shack/src/operator_link/connection.rs; "
                 + "crates/shack/src/operator_link/requests.rs; "
-                + "crates/shack/src/operator_link/answers.rs; crates/shack/src/program/uis.rs; "
+                + "crates/shack/src/operator_link/answers.rs; "
+                + "crates/shack/src/socket/section.rs; crates/shack/src/program/uis.rs; "
                 + "crates/ui/src/flows.rs; crates/ui/src/form.rs; crates/ui/src/form/read.rs; "
                 + "crates/ui/src/form/written.rs; crates/ui/src/port.rs; crates/ui/page/link.mjs";
         }
         doc /* Until the shack has ended, the operator link MUST carry every flow between the
-             ShackUI and each StationUI and the BrowserPages: push every change of a value and
-             every event to each BrowserPage over its socket as it comes ('CL-003-02'), take the
-             operator's acts as requests, and refuse a request not of its form. The BrowserPage
-             polls nothing; its requests are only the operator's acts and, when the ShackUI opens
-             Settings at radio, the GET of /shack/radio_list, which is answered by v and
-             radio_list.
+             ShackUI and each StationUI and the BrowserPages: push each value a BrowserPage is
+             given, each change of it and every event to it over its socket as they come
+             ('CL-003-02'), take the operator's acts as requests, and refuse a request not of its
+             form. The BrowserPage polls nothing; its requests are only the operator's acts and the
+             GET of /shack/radio_list, answered by v and radio_list, which goes each time the tab
+             radio of Settings is opened (CL-227-01) and again on a new socket while it is the open
+             tab.
              It checks each request in this order; the first check that fails answers with the
              refusal's code and the status of StatusRule, and the order counts: 1. the route,
              matched exactly (notFound; a method the route has not: 405 with Allow, no body);
@@ -618,11 +986,15 @@ package WsjtRustShackRequirements {
              socket's opening, in their order; it is empty while there is none. The settings are
              values of the ShackUI alone, and a StationUI shows them from there. These values are
              the exception to what is said of values here: countryFileInUse is not carried, and
-             countryFileStatus tells of it; shackId, keptTxLevels, keptTuneLevels,
-             keptTxPowers, keptCommonTxLevel and stationRecords are not carried,
+             countryFileStatus tells of it; shackId, keptAudioDrives, keptTuneLevels,
+             keptTxPowers, keptCommonAudioDrive and stationRecords are not carried,
              since no UI shows them;
+             catPlace is carried though no UI shows it, given at the opening and with no tab;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
-             named above. These are no acts: WantedWorked, which is ranking's; at the ShackUI
+             named above. Two values more are made by the operator link from the settings' and
+             named here: strategyNames, the name of each of operatingStrategies, and contestNames,
+             the id and the name of each of contests, both in the settings' order.
+             These are no acts: WantedWorked, which is ranking's; at the ShackUI
              SelectContest; and at a StationUI every request to the settings but SaveShack,
              SelectContest, CreateEntry and DeleteEntry ('CL-005-07').
              An act is a POST to /shack/<name> for the ShackUI and to /stations/<letter>/<name>
@@ -634,23 +1006,28 @@ package WsjtRustShackRequirements {
              what became of it shows in the values he gives (bandRefusal, refusal). By v alone are
              answered too a StationChosen and a StartCQ while Auto is on; they change nothing,
              since the manual selector is not there ('CL-119-09').
-             A refusal or a failure carries its code, the field where it has one, and its message
-             (CL-003-12). One whose item has neither a code nor a reason has as its code the
-             item's name with a small first letter (operatingModeRefused), and carries the item's
-             features as an answer does.
-             At the opening of its socket a BrowserPage is given every value whole, and so these
-             events, in this order: for each station the periods Band Activity shows (CL-057-03)
-             and the one whose RankedList has not come yet, of each its RankedMessages as ranking
-             last gave them and after them its RankedList; and for each station the latest rows of
-             Rx Frequency, decoded messages and own transmissions, at most
-             RxFrequencyRows::atOpening, oldest first, each decoded message with its
-             RankedMessage. Each of these events is given once and stands once in the value of
-             its name: a RankedMessage that has gone with its period does not go again with its
-             row of Rx Frequency; source and messageNumber join the two. From then on the
-             BrowserPage is given each change of a value and each event as it comes, an event by
-             itself and never its list again, at the pace of SocketProtocol. Of the events the
-             UIs were given the operator link holds those a BrowserPage is given at its socket's
-             opening, and nothing beyond them; they are gone when the program ends.
+             A refusal or a failure carries its code, that of a StartRefused its reason, the field
+             where it has one, and its message (CL-003-12). One whose item has neither a code nor
+             a reason has as its code the item's name with a small first letter
+             (operatingModeRefused), and carries the item's features as an answer does.
+             At the opening of its socket a BrowserPage is given every value whole but those the
+             ShackUI shows in a tab of Settings alone, which ShackSettingsSection names with their
+             tab. These it is given whole each time it opens their tab, and from then on each
+             change of them while that tab is open; it has at most one tab open, and is given no
+             change of a value of another. A change of a value of a tab goes with the revision that
+             counts it, where one counts it.
+             At the opening it is given these events too, in this order: for each station the
+             periods Band Activity shows (CL-057-03) and the one whose RankedList has not come yet,
+             of each its RankedMessages as ranking last gave them and after them its RankedList;
+             and for each station the latest rows of Rx Frequency, decoded messages and own
+             transmissions, at most RxFrequencyRows::atOpening, oldest first, each decoded message
+             with its RankedMessage. Each of these events is given once and stands once in the
+             value of its name: a RankedMessage that has gone with its period does not go again
+             with its row of Rx Frequency; source and messageNumber join the two. From then on the
+             BrowserPage is given each change of a value given at the opening and each event as it
+             comes, an event by itself and never its list again, at the pace of SocketProtocol. Of
+             the events the UIs were given the operator link holds those a BrowserPage is given at
+             its socket's opening, and nothing beyond them; they are gone when the program ends.
              The message numbers begin anew with each NewSource of a station's receive, which is
              not carried itself: the link counts the station's sources, 1 the first since the
              shack's start, and gives this count as source with each decoded message,
@@ -693,13 +1070,37 @@ package WsjtRustShackRequirements {
             enum radioList { doc /* The list given on request; its run: uiKind shackUI */ }
         }
         enum def Pushed {
-            enum atOpening; enum valueChange; enum eventGiven;
+            enum atOpening {
+                doc /* Every value but those of a tab, strategyNames and contestNames among them,
+                       and the events of the opening; its run: uiKind shackUI. */
+            }
+            enum valueChange; enum eventGiven;
+        }
+        enum def SettingsTab {
+            enum 'none';
+            enum opened {
+                doc /* Each tab opened in turn: its values come whole, and no other tab's; its run:
+                       uiKind shackUI. */
+            }
         }
         enum def UIKind { enum shackUI; enum stationUI; }
         in feature : LinkFeature default LinkFeature::request { ref :> link.ui; }
         in pushed : Pushed default Pushed::valueChange { ref :> link.socketProtocol; }
+        in settingsTab : SettingsTab default SettingsTab::'none' {
+            ref :> link.ui; ref :> link.socketProtocol; }
         in uiKind : UIKind default UIKind::stationUI { ref :> link.ui; }
         in refused : Boolean default false { ref :> link.statusRule; }
+        enum def HighlightsInRequest {
+            enum given;
+            enum lacking {
+                doc /* A ReplaceContestFile whose contests, and a CreateEntry and an UpdateEntry
+                       whose operating strategy, lack the member highlights: each goes to the
+                       settings with the highlights SettingsFiles gives its kind and all its other
+                       values; its run: uiKind shackUI. */
+            }
+        }
+        in highlightsInRequest : HighlightsInRequest default HighlightsInRequest::given {
+            ref :> link.ui; }
         objective { verify 'CL-003-08'; verify 'CL-003-12'; }
     }
 
@@ -786,26 +1187,31 @@ package WsjtRustShackRequirements {
         @ImplementedIn {
             module = "crates/shack/src/operator_link/page_socket.rs; "
                 + "crates/shack/src/operator_link/page_feed.rs; "
-                + "crates/shack/src/operator_link/websocket.rs; crates/shack/src/socket.rs; "
-                + "crates/shack/src/program/uis.rs";
+                + "crates/shack/src/operator_link/websocket.rs; "
+                + "crates/shack/src/operator_link/wire.rs; crates/shack/src/socket.rs; "
+                + "crates/shack/src/socket/section.rs; crates/shack/src/program/uis.rs";
         }
         doc /* Until the shack has ended, the operator link MUST hold one socket for each
-             BrowserPage that opens one, push on it every change of a value and every event
-             ('CL-003-08') as it comes, at the pace of SocketProtocol and the rows of a station only
-             at the detail the BrowserPage has asked for that station, and close a socket that is
-             silent or does not take its output, without delaying another.
+             BrowserPage that opens one, push on it the values, their changes and the events
+             'CL-003-08' gives that BrowserPage as they come, at the pace of SocketProtocol and the
+             rows of a station only at the detail the BrowserPage has asked for that station, and
+             close a socket that is silent or takes nothing of its output, without delaying
+             another.
              An opening is checked in this order, each answered without a body, and the first
              decides: the Origin (403), the subprotocol wsjt-rust.v1 (400), one socket beyond
              socketsMax (503). A text message is checked in this order, the first that fails
              answered as a refusal and the socket left open: not JSON (invalidJSON); not an
-             object of exactly v, type, id and station, id an integer from 0 to maxCount, type and
-             station strings (invalidRequest); v other than 1 (unsupportedVersion); a type the
-             socket does not take (unknownCommand); a station that is the letter of no station of
-             the shack (notFound). The first two cannot both apply; every other two neighbouring
-             checks can both apply, and the first decides.
-             A socket that does not take a message within outputMs is closed; one closed for
-             its silence or its output ends without a close message. No socket ends for its age.
-             A slow socket delays no other. */
+             object of exactly v, type, id and station, or, where type begins with "settings.", of
+             exactly v, type and id, id an integer from 0 to maxCount, type and station strings
+             (invalidRequest); v other than 1 (unsupportedVersion); a type the socket does not
+             take, an unknown section after "settings." among them (unknownCommand); but for
+             settings, a station that is the letter of no station of the shack (notFound). The
+             first two cannot both apply; every other two neighbouring checks can both apply, and
+             the first decides.
+             A socket that takes nothing of its output for outputMs is closed; one that takes some
+             of it within that time is not closed for its output, however long the message. One
+             closed for its silence or its output ends without a close message. No socket ends for
+             its age. A slow socket delays no other. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -820,10 +1226,38 @@ package WsjtRustShackRequirements {
             }
             enum fast; enum transmittingChange;
         }
+        enum def TabAtSocket {
+            enum 'none';
+            enum changeInOpenTab {
+                doc /* The tab opened is answered with its id, its section and its values whole;
+                       then a change of one of them goes, with the revision that counts it. */
+            }
+            enum replacedByOther {
+                doc /* A second tab opened in place of the first, which is shack, whose changes
+                       revision counts: a change of the first goes not at all, its revision alone,
+                       and one of the second goes. */
+            }
+            enum closed {
+                doc /* The tab closed is answered with its id and the section off; then a change of
+                       its values goes not at all. */
+            }
+            enum unknownSection { doc /* Refused as unknownCommand, and the socket stays. */ }
+        }
+        enum def SlowSocket {
+            enum 'none';
+            enum takesSome {
+                doc /* The message with the values of a tab takes longer than silentMs, and some of
+                       it is taken within each outputMs: it comes whole, and the socket stays; its
+                       run: settingsTab changeInOpenTab. */
+            }
+            enum takesNothing { doc /* The socket is closed after outputMs. */ }
+        }
         in spectrumDetail : SpectrumDetail default SpectrumDetail::detail {
             ref :> link.socketProtocol; }
         in change : ValueChange default ValueChange::ordinary { ref :> link.ui; }
-        in slowSocket : Boolean default false { ref :> link.socketProtocol.outputMs; }
+        in settingsTab : TabAtSocket default TabAtSocket::'none' { ref :> link.socketProtocol; }
+        in slowSocket : SlowSocket default SlowSocket::'none' {
+            ref :> link.socketProtocol.outputMs; }
         in transmitRow : Boolean default false { ref :> link.ui; }
         in stationNotAsked : Boolean default false {
             doc /* The rows are of a station whose rows the socket did not ask for. */
@@ -839,8 +1273,8 @@ package WsjtRustShackRequirements {
         doc /* Until the shack has ended, the operator link MUST write to the link byte log
              (LinkTrafficLog) one line for each message it pushes, as the message goes out: its
              time on the shack time, its BrowserPage and its bytes; written to fileName in the
-             program's directory; at rotateBytes the file moves to link-traffic.1.log in the place
-             of the older one.
+             dataDirectory's folder for it ('CL-005-19'); at rotateBytes the file moves to
+             link-traffic.1.log in the place of the older one.
              Nothing of it goes on a socket or into an answer; writing it never makes a message
              wait; a line that cannot be written is lost and nothing else changes. */
         @BuildStatus { build = BuildProgress::built; }
@@ -933,20 +1367,37 @@ package WsjtRustShackRequirements {
                 + "crates/shack/src/operator_link/page_feed.rs";
         }
         doc /* While a BrowserPage is open, the operator link MUST keep its one socket to the shack
-             ('CL-003-02'), show every value and every event as stale while the socket is lost,
-             open a new one by itself, and show none of an earlier socket once the new one has
-             given its own.
-             The BrowserPage opens its socket as SocketProtocol says and is connected from the
-             station.status the shack sends at the opening on; it then asks again the detail of
-             each StationUI it shows ('CL-006-08').
+             ('CL-003-02'), show every value and every event as stale from a loss of the socket
+             until the whole opening of a new one has come, open the new one by itself, and then
+             show none of an earlier socket but the values given with the open tab of Settings
+             (ShackSettingsSection), stale until the answer with that tab's new ones has come.
+             The BrowserPage opens its socket as SocketProtocol says and is connected once the
+             whole opening has come ('CL-003-08'), not at its station.status; it then asks again
+             the detail of each StationUI it shows ('CL-006-08') and the values of the open tab of
+             Settings (CL-227-01).
+             The socket is lost when it closes, or when, from its station.status on, the
+             BrowserPage has got no message on it for SocketProtocol::silentMs since the last one;
+             every message counts, whatever its type, the heartbeat too, but only once it has come
+             whole: one that takes longer than silentMs to arrive is silence like any other, also
+             among the values given at the opening and as the answer with the values of a tab of
+             Settings. An attempt at a socket, also the first at the load, that has not given its
+             station.status within silentMs of its beginning is given up; no other message
+             lengthens this time. The BrowserPage closes a socket lost by silence and an attempt
+             given up, nothing that still comes on it is shown or changes anything, and all goes
+             on as after a close. The BrowserPage's timers measure these times: where the browser
+             holds them back (a hidden page, a device asleep), the loss is noticed when they run
+             again.
              From a loss of the socket until it is connected again, every UI the BrowserPage
              shows keeps its last values and events, each marked stale, and every list of problems
              shows the entry linkLost alone (CL-037-02); the BrowserPage opens a new socket by
-             itself, one attempt at a time, as long as it is open.
-             At each opening the shack gives every value whole ('CL-003-08'): the BrowserPage
-             drops every value and every event it shows, stale or not, and shows those of the new
-             socket, so that after a new start of the program it equals a freshly loaded one,
-             without a reload.
+             itself, one attempt at a time, as long as it is open. Of a socket lost before its
+             opening is whole the UIs show nothing, and nothing they show changes.
+             Once connected, the BrowserPage drops every value and every event it has, those of a
+             tab opened before and left among them, but for those given with the open tab, and
+             shows those of the new socket, all at once, so that after a new start of the program
+             it equals a freshly loaded one, but for what CL-227-01 keeps, without a reload. A
+             value given at the opening is then a new one and not stale, also where the open tab
+             shows it.
              The operator's acts go as requests, not on the socket, and their answers come
              whatever the socket does ('CL-073-01'). */
         @LeftOpen {
@@ -960,9 +1411,38 @@ package WsjtRustShackRequirements {
         subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 3; }
         enum def ReturnAt { enum firstAttempt; enum afterThree; }
+        enum def SocketLoss {
+            enum closed { doc /* The connection is cut. */ }
+            enum silent {
+                doc /* Every byte is held back in both directions, and nothing closes. */
+            }
+            enum silentAtOpening {
+                doc /* The connection is cut, and the attempt that follows is taken by the network
+                       but gives no station.status: the BrowserPage gives it up after silentMs.
+                       The attempts of the factor back count from the next one. */
+            }
+        }
         in back : ReturnAt default ReturnAt::firstAttempt { ref :> link.socketProtocol; }
         in newStart : Boolean default false { ref :> link.ui; ref :> link.socketProtocol; }
         in detailAsked : Boolean default false { ref :> link.socketProtocol; }
+        in openingSlow : Boolean default false {
+            doc /* A new socket is lost before its opening is whole, and the opening of the next
+                   comes slowly, each message within silentMs of the one before: that socket is
+                   kept, and the old values stay, stale, with linkLost, until its opening is whole;
+                   then the new ones show all at once. */
+            ref :> link.socketProtocol; ref :> link.ui; }
+        in settingsOpen : Boolean default false {
+            doc /* A tab of Settings is open over the loss and asked for again once the opening is
+                   whole. The values given at the opening that it shows are then the new ones, not
+                   stale; those given with it stay stale until its answer comes. Another tab,
+                   opened before the loss and left, shows the values given with it as not known
+                   when it is opened on the new socket, until they come. */
+            ref :> link.socketProtocol; ref :> link.ui; }
+        in loss : SocketLoss default SocketLoss::closed { ref :> link.socketProtocol.silentMs; }
+        in quietShack : Boolean default false {
+            doc /* Before the loss nothing changes in the shack for longer than silentMs, so that
+                   only what the shack sends by itself comes: the socket is not lost by that. */
+            ref :> link.socketProtocol.heartbeatMs; }
         objective { verify 'CL-003-04'; }
     }
 
@@ -972,15 +1452,17 @@ package WsjtRustShackRequirements {
             module = "crates/ui/page/page.mjs; crates/shack/src/operator_link/page_files.rs; "
                 + "crates/shack/src/socket.rs";
         }
-        doc /* When the station.status of a socket's opening names a build other than the
-             BrowserPage's own (ClientBuild, 'CL-003-16'), the operator link MUST have the
-             BrowserPage load itself again, once for each build in its window, and never while
-             the operator is in the middle of an act.
-             It waits while a station it shows has its QSO active, is on the air or has its Tune
-             on, while a confirmation is open, and while a typed change of the settings has not
-             been given ('CL-227-01'); every list of problems then shows the entry shackUpdated,
-             whose click loads the BrowserPage again. A station.status of a build it has loaded
-             itself for already shows the entry and loads nothing by itself.
+        doc /* When the whole opening of a socket has come ('CL-003-04') and its station.status
+             names a build other than the BrowserPage's own (ClientBuild, 'CL-003-16'), the
+             operator link MUST have the BrowserPage load itself again, once for each build in its
+             window, and never while the operator is in the middle of an act.
+             It waits while, by the values of that opening and their changes since, a station it
+             shows has its QSO active, is on the air or has its Tune on, while a confirmation is
+             open, and while a typed change of the settings has not been given ('CL-227-01'); every
+             list of problems then shows the entry shackUpdated, whose click loads the BrowserPage
+             again. An opening that names a build it has loaded itself for already shows the entry
+             and loads nothing by itself. Nothing loads by itself while the socket is lost; the
+             whole opening of the next one decides again.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
         @BuildStatus { build = BuildProgress::built; }
@@ -998,9 +1480,26 @@ package WsjtRustShackRequirements {
             enum confirmationOpen { doc /* its run: build other */ }
             enum settingsTyped { doc /* its run: build other */ }
         }
+        enum def ChangeOverLoss {
+            enum 'none';
+            enum qsoBegan {
+                doc /* A QSO began meanwhile: nothing loads, neither at the station.status nor once
+                       the opening is whole, and shackUpdated shows from then on; its run: build
+                       other. */
+            }
+            enum qsoEnded {
+                doc /* A QSO ended meanwhile: nothing loads at the station.status, and the
+                       BrowserPage loads itself again once the opening is whole; its run: build
+                       other. */
+            }
+        }
         in build : BuildSeen default BuildSeen::own {
             ref :> link.clientBuild; ref :> link.socketProtocol; }
         in hold : ActInWork default ActInWork::noAct { ref :> link.ui; }
+        in changeOverLoss : ChangeOverLoss default ChangeOverLoss::'none' {
+            doc /* The build is seen on a new socket after a loss, whose opening comes slowly and
+                   whose values differ from the old ones. */
+            ref :> link.socketProtocol; ref :> link.ui; }
         objective { verify 'CL-051-02'; }
     }
 
@@ -1012,15 +1511,20 @@ package WsjtRustShackRequirements {
              On the shack's PC the shack opens that window at its start, once the listener
              listens ('CL-003-07'), with Microsoft Edge as an app of the shack's origin
              (msedge --app=<origin>); where Edge cannot be started it opens the origin in the
-             default browser. On another PC, an Android phone or an iPhone the BrowserPage is
-             installed as an app from the shack's address, by the manifest the operator link
-             serves ('CL-003-16'), with nothing else to install; the device trusts the root of
-             the shack's certificate chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
+             default browser. Where neither can be started, the program tells the operator, on the
+             PC it runs on: 'Page not opened · <origin>', and the shack goes on. The new start
+             after a change of the callsign ('CL-005-09') opens no window: the BrowserPages open
+             their socket again ('CL-003-04').
+             On another PC, an Android phone or an iPhone the BrowserPage is installed as an app
+             from the shack's address, by the manifest the operator link serves ('CL-003-16'),
+             with nothing else to install; the device trusts the root of the shack's certificate
+             chain (WSJT_RUST_TLS_CERT, 'CL-003-07') once.
              On a PC each window opens at the size and place it had when it was last closed, a
              detached StationUI's where stationUIPlaces keeps it. The BrowserPage offers no
              full-screen control: it fills its app window. */
         @ImplementedIn {
             module = "crates/shack/src/operating_system.rs; crates/shack/src/program/shack.rs; "
+                + "crates/shack/src/shack.rs; "
                 + "crates/ui/page/manifest.webmanifest; crates/ui/page/icon_192.png; "
                 + "crates/ui/page/icon_512.png";
         }
@@ -1031,7 +1535,14 @@ package WsjtRustShackRequirements {
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
         subject link : WsjtRustShack::OperatorLink;
         @CaseLevel { level = 4; }
-        enum def WindowDevice { enum shacksPC; enum shacksPCWithoutEdge; enum otherPC; enum phone; }
+        enum def WindowDevice {
+            enum shacksPC; enum shacksPCWithoutEdge;
+            enum shacksPCWithoutBrowser {
+                doc /* Neither Edge nor the default browser can be started: the operator is told
+                       the origin, and the shack goes on. */
+            }
+            enum otherPC; enum phone;
+        }
         in device : WindowDevice default WindowDevice::shacksPC {
             ref :> link.ui; ref :> link; }
         in detached : Boolean default false { ref :> link.ui; }
@@ -1191,8 +1702,9 @@ package WsjtRustShackRequirements {
              refuses or fails it as the operator's; an agent can do nothing more. The shack does
              not check that only one of the two works it (operatorOrAgent): it takes each request
              as it comes, an Emergency halt of the operator among them. What the agent reads is
-             every value a BrowserPage is given at its socket's opening, that of an event's name
-             among them, and radioList ('CL-003-08').
+             every value a BrowserPage is given, at its socket's opening or with a tab of Settings,
+             each whole and whether or not a tab is open anywhere, that of an event's name among
+             them, and radioList ('CL-003-08').
              The tools: readTool reads one value, named by viewArgument, with stationArgument, a
              station's letter, for a value of a station; shackTool gives the request of an act in
              the ShackUI, and stationTool that of an act in the StationUI of the station

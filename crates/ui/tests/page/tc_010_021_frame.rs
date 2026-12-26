@@ -3,6 +3,7 @@
 //! whose size stands for the window's; an act in it is a press of its element.
 
 use crate::prelude::*;
+use wsjt_rust_radiocontroller::BandRefusal;
 use wsjt_rust_settings::{SettingChange, StationUIPlace};
 use wsjt_rust_ui::ShackAct;
 
@@ -155,7 +156,7 @@ fn windows(page: &mut Page) -> Vec<Json> {
 }
 
 /// A script that finds an element inside A's window.
-fn in_window(selector: &str) -> String {
+pub fn in_window(selector: &str) -> String {
     format!(
         "document.querySelector('[data-test-window=\"A\"]').contentDocument.querySelector({})",
         quoted(selector)
@@ -188,8 +189,118 @@ fn detach_shows_the_station_ui_in_its_own_window_and_saves_its_place() {
     assert!(page.exists(&tab("A")), "the tab stays");
 }
 
+// Proves: TC-010-021-N
+// Factor: place=detached; the browser refuses the window, from the requirement
+#[test]
+fn a_window_the_browser_refuses_asks_to_allow_the_pop_ups_of_the_server() {
+    let mut page = open_base();
+    refuse_windows(&mut page, true);
+    page.click(&shack_at(&tab_control("detach", "A")));
+    assert!(page.visible(&result_a()), "the result line shows");
+    let asks = page.shown_text(&result_a());
+    assert!(asks.contains(POP_UPS), "{asks}");
+    assert!(asks.contains("server"), "{asks}");
+    assert!(!asks.contains("shack") && !asks.contains("program"));
+}
+
+/// What the text that asks the operator to allow the pop-ups speaks of.
+const POP_UPS: &str = "pop-ups";
+
+/// The browser refuses each window from now on, or opens it.
+fn refuse_windows(page: &mut Page, refuse: bool) {
+    page.eval(&format!("__wsjtRust.refuseWindows = {refuse}"));
+}
+
+/// The result line of a station's StationUI on the page, empty where it shows nothing.
+fn result_of(page: &mut Page, station: StationLetter) -> String {
+    page.text(&at(station, &line("result"))).unwrap_or_default()
+}
+
+/// How many lines of the text the page shows speak of the pop-ups.
+fn lines_about_pop_ups(page: &mut Page) -> usize {
+    match page.eval("document.body.innerText") {
+        Json::String(shown) => shown.lines().filter(|l| l.contains(POP_UPS)).count(),
+        other => panic!("the page's text: {}", other.text()),
+    }
+}
+
+/// The text shows in the line of the StationUI whose window is refused and nowhere else; a request
+/// in the other StationUI leaves it, one in its own ends it.
+// Proves: TC-010-021-N
+// Factor: place=detached; the browser refuses the window, two StationUIs, from the requirement
+#[test]
+fn the_text_on_refused_pop_ups_stands_in_the_line_of_its_station_ui_until_its_next_request() {
+    const B: StationLetter = StationLetter::B;
+    for (own, other) in [(A, B), (B, A)] {
+        let name = letter(own);
+        let mut page = Page::open(shack_of(&[A, B], shack_base()));
+        page.click(&tab(name));
+        refuse_windows(&mut page, true);
+        page.click(&shack_at(&tab_control("detach", name)));
+        let asks = result_of(&mut page, own);
+        assert!(asks.contains(POP_UPS), "{name}: {asks}");
+        assert_eq!(result_of(&mut page, other), "", "{name}: the other's line");
+        assert_eq!(lines_about_pop_ups(&mut page), 1, "{name}: nowhere else");
+        page.choose(&at(other, &act("choose_band")), "40m");
+        assert_eq!(result_of(&mut page, own), asks, "{name}: not its request");
+        page.choose(&at(own, &act("choose_band")), "40m");
+        assert_eq!(result_of(&mut page, own), "", "{name}: its next request");
+        assert_eq!(lines_about_pop_ups(&mut page), 0, "{name}");
+    }
+}
+
+// Proves: TC-010-021-N
+// Factor: place=detached; the browser refuses the window while a bandRefusal shows, from the requirement
+#[test]
+fn the_text_on_refused_pop_ups_replaces_a_band_refusal_and_its_changes_until_the_next_request() {
+    let mut page = open_base();
+    let words = in_words(&mut page, "band_refusal", "qso_active");
+    page.choose(&a(&act("choose_band")), "40m");
+    let refused = |refusal| vec![StationValue::BandRefusal(Some(refusal))];
+    page.station(A, refused(BandRefusal::QsoActive));
+    page.settle();
+    assert_eq!(result_of(&mut page, A), words, "the refusal shows first");
+    refuse_windows(&mut page, true);
+    page.click(&shack_at(&tab_control("detach", "A")));
+    let asks = result_of(&mut page, A);
+    assert!(asks.contains(POP_UPS), "{asks}");
+    assert!(!asks.contains(&words), "in place of the refusal: {asks}");
+    page.station(A, refused(BandRefusal::OutsideRadio));
+    page.settle();
+    assert_eq!(
+        result_of(&mut page, A),
+        asks,
+        "a change of bandRefusal is no request"
+    );
+    page.click(&a(&act("start_cq")));
+    assert_eq!(result_of(&mut page, A), "", "gone at the next request");
+}
+
+// Proves: TC-010-021-N
+// Factor: place=keptPlace; the browser refuses the window, then opens it, from the requirement
+#[test]
+fn the_text_on_refused_pop_ups_ends_when_the_window_opens() {
+    let mut page = kept_detached();
+    let open_window = shack_at(&tab_control("open_window", "A"));
+    refuse_windows(&mut page, true);
+    page.click(&open_window);
+    let asks = result_of(&mut page, A);
+    assert!(asks.contains(POP_UPS), "{asks}");
+    refuse_windows(&mut page, false);
+    page.click(&open_window);
+    page.settle();
+    assert_eq!(
+        page.eval(&format!("!!{}", in_window(&station_ui("A")))),
+        Json::Bool(true),
+        "its window opened"
+    );
+    let line = page.eval(&format!("{}.textContent.trim()", in_window(&result_a())));
+    assert_eq!(line, string(""), "its line in the window");
+    assert_eq!(lines_about_pop_ups(&mut page), 0, "nor on the page");
+}
+
 /// The page after the detach, its SaveShack given and taken.
-fn detached_and_kept() -> Page {
+pub fn detached_and_kept() -> Page {
     let mut page = detached();
     page.one_post();
     page.shack(vec![ShackValue::StationUIPlaces(vec![place_a(

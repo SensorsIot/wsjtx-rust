@@ -31,11 +31,17 @@ package WsjtRustNeeds {
              slice changes nothing in another station.
              The stations start by themselves at the program's start, and the radio is connected,
              and connected anew after a change of the radio settings, without an act of the
-             operator ('CL-008-04'). The shack ends when the operator confirms its closing in the
-             ShackUI; every station is then shut down.
-             A second start of the program on the same PC ends at once (otherShack); the shack
-             that runs goes on. */
+             operator ('CL-008-04'), but for his answer at a start without settings
+             ('CL-005-24'). The shack ends when the operator confirms its closing in the ShackUI; at
+             a change of its callsign it ends by itself and starts again ('FR-039', 'CL-005-09'). In
+             both every station is shut down. No console window offers another end ('CL-005-23').
+             When the program is started a second time on the same PC, the program started second
+             opens the page of the first shack, or tells the operator why not, and ends
+             (otherShack); the first shack goes on. Where the first shack has gone before that,
+             the program started second goes on as an ordinary start ('CL-005-22'). */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-22' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-23' { in :>> shack = shack; }
         require WsjtRustRadioControllerRequirements::'CL-009-17' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @DiffersFromSource {
@@ -45,7 +51,7 @@ package WsjtRustNeeds {
                 + "letter, sharing one set of settings, one shack log and one transmitter "
                 + "('FR-022').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-003'> 'Up to six stations side by side' {
@@ -55,8 +61,9 @@ package WsjtRustNeeds {
         enum def StationEvent {
             enum none; enum sliceGone; enum attachedAgain; enum shackClosed;
             enum radioSettingsChanged {
-                doc /* The radio settings change while nothing runs: every slice is gone, the radio
-                       is found and connected, and the stations are active again. */
+                doc /* The radio settings change while nothing runs and the radio link is there:
+                       every slice is gone, the radio is found and connected, and the stations are
+                       active again. */
             }
         }
         in slices : RadioSlices default RadioSlices::twoSlices {
@@ -147,7 +154,7 @@ package WsjtRustNeeds {
     requirement <'FR-030'> 'The radio connected' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
-             or a FlexRadio's own API, while the shack runs: keep every slice at the
+             or a FlexRadio's own API, while the shack is in service: keep every slice at the
              dial frequency and RadioMode its slice twin keeps and the transmitter as the
              transmitter twin keeps it, and set back whatever differs, whoever changed it, the
              dial too ('CL-044-10', 'CL-008-11'); make the radio link
@@ -180,7 +187,7 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
         require WsjtRustSettingsRequirements::'CL-044-07' {
             in :>> settings = environment.shack.settings; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-005'> 'The radio connected, lost and connected again' {
@@ -210,8 +217,8 @@ package WsjtRustNeeds {
              haltRequest, shackLife); each station is worked in its StationUI, which the ShackUI
              places as a tab or as its own window, and from which the emergency halt is reached
              too (stationHaltRequest). The UIs reach the operator over the operator link, carried
-             by HTTP to each BrowserPage, which is given every change at once and polls nothing
-             ('CL-003-08'), and the agent over the agent link ('CL-012-01'). */
+             by HTTP to each BrowserPage, which is given every change of what it shows at once and
+             polls nothing ('CL-003-08'), and the agent over the agent link ('CL-012-01'). */
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
@@ -236,13 +243,15 @@ package WsjtRustNeeds {
             in :>> rxFrequency = environment.shack.stations.ui.rxFrequency; }
         require WsjtRustUIRequirements::'CL-006-08' {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
+        require WsjtRustQSORequirements::'CL-010-35' {
+            in :>> qso = environment.shack.stations.qso; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }
         require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {
@@ -403,8 +412,12 @@ package WsjtRustNeeds {
              a change of the radio settings ('CL-005-02') the radio controller connects anew by
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
              choice of a band, change of the OperatingMode or change of the radio settings
-             ('CL-008-11'). A change of the settings directory takes effect at the next start of
-             the program.
+             ('CL-008-11', 'CL-005-15'). A change of the settings directory takes effect at the
+             next start of the program. A change of the shack's callsign starts the shack again, and
+             it works from the new start on with the callsign the settings then hold ('FR-039'). At
+             a start without settings the operator says first whether new ones are written or which
+             directory holds his, and until then no setting is kept, the settingsDirectory excepted
+             ('CL-005-24', 'CL-010-40').
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): the settings with the contest selected, and
              a station with the band, OperatingMode, operating strategy, special activity and
@@ -425,14 +438,18 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-119-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-19' { in :>> shack = shack; }
+        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         require WsjtRustSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-005-21' { in :>> settings = shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-005-24' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-063-10' { in :>> settings = shack.settings; }
         require WsjtRustUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
         require WsjtRustUIRequirements::'CL-227-02' { in :>> controls = shack.stations.ui.controls; }
         require WsjtRustUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
+        require WsjtRustUIRequirements::'CL-010-40' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {
@@ -449,6 +466,17 @@ package WsjtRustNeeds {
                        every station. */
             }
             enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
+            enum highlightsEdited {
+                doc /* The highlights of an operating strategy edited in the ShackUI: at the
+                       station that has it selected the rows of the latest period get the new
+                       highlight in Band Activity and Rx Frequency. */
+            }
+            enum createdAtStart {
+                doc /* The program starts with an empty directory: the page shows the question, and
+                       nothing has reached the radio. After the CreateSettings the file is there,
+                       the shack is in service and the radio is searched; the next start asks
+                       nothing. */
+            }
         }
         in change : Change default Change::bandOrOperatingMode {
             ref :> shack.stations.operatingModePort.setOperatingMode;
@@ -460,9 +488,14 @@ package WsjtRustNeeds {
             ref :> shack.settings.settingsPort.createEntry; ref :> shack.settings.wantedList;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.radio; }
+            ref :> shack.settings.radio; ref :> shack.settings.settingsPort.updateEntry;
+            ref :> shack.stations.ranking.rankingPort.rankedMessage;
+            ref :> shack.settings.settingsPort.createSettings;
+            ref :> shack.settings.settingsQuestion; ref :> shack.shackInService; }
         in refused : Boolean default false {
             ref :> shack.stations.autoOn; }
+        assert constraint nothingRunsAtACreatedStart {
+            change != Change::createdAtStart or not refused }
         objective { verify 'FR-033'; }
     }
 
@@ -479,14 +512,11 @@ package WsjtRustNeeds {
              field of the file that ShackLogRecord names, checked against the QSOs the shack log
              holds, so that the ranking of every station counts them as WorkedBefore, and tell him
              which values it corrected or left out; a file of which it cannot take every QSO it
-             refuses whole.
+             refuses whole, but for the callsign logs written before a write error ('CL-010-18').
              The shack log merges no other log: a foreign log comes in only by this log import
              ('CL-010-18'). The file reaches the shack in parts over the operator link or the
-             agent link ('CL-003-13', 'CL-012-02').
-             While the shack takes a log of undisturbedRecords records, every station receives as
-             without it: no period is left undecoded, or decoded too late ('CL-007-14'), because
-             of it. */
-        attribute undisturbedRecords : Integer = 50000;
+             agent link ('CL-003-13', 'CL-012-02'). Each QSO goes into the log of the callsign it
+             names, so it counts as WorkedBefore while that callsign is the shack's ('FR-039'). */
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -494,28 +524,22 @@ package WsjtRustNeeds {
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
-        enum def LogSize {
-            enum fewRecords;
-            enum undisturbedRecords {
-                doc /* 'FR-034'::undisturbedRecords records are taken while a station receives. */
-            }
-        }
         in qsoHeldAlready : Boolean default false {
             ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.records; }
-        in logSize : LogSize default LogSize::fewRecords {
-            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.stations.receive; }
         objective { verify 'FR-034'; }
     }
 
     requirement <'FR-035'> 'The shack log given out' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator asks in the ShackUI (logFiles), the shack MUST
-             give him the shack log as an ADIF file of every record ('CL-010-23'), or the QSOs of
-             a contest since its latest selection as a CabrilloFile ('CL-010-21'). Either reads
-             only the shack log's records and kept selections and the settings, and changes
-             nothing. */
+             give him the log of the shack's callsign as an ADIF file of every record
+             ('CL-010-23'), or the QSOs of a contest since its latest selection in that log as a
+             CabrilloFile ('CL-010-21'). Either reads only that log's records and kept selections
+             and the settings, and changes nothing. */
         require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-39' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -579,7 +603,9 @@ package WsjtRustNeeds {
              At the shack's end the shack log uploads every record not yet sent and marks the
              records of an upload sent only when TQSL took the whole upload; a record an upload
              leaves not yet sent goes with the next end of the shack, and the ShackUI shows why the
-             upload failed ('CL-010-33'). */
+             upload failed ('CL-010-33'). The log of each callsign goes by itself, signed for that
+             callsign; while the operator has named no station location for it, its QSOs wait, and
+             the ShackUI shows them. */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
@@ -595,11 +621,16 @@ package WsjtRustNeeds {
                        record added, with 0. */
             }
             enum noStationLocation;
+            enum twoLogs {
+                doc /* QSOs logged under two callsigns, each with its station location: TQSL takes
+                       two uploads, each of the QSOs of one callsign and signed for it. */
+            }
         }
         in uploadEnd : UploadEnd default UploadEnd::taken {
             ref :> environment.lotwUpload;
-            ref :> environment.shack.shackLog.settingsPort.lotwStationLocation;
-            ref :> environment.shack.shackLog.lotwUploadFailure; }
+            ref :> environment.shack.shackLog.settingsPort.lotwStationLocations;
+            ref :> environment.shack.shackLog.callsignLogs;
+            ref :> environment.shack.shackLog.lotwUploadFailures; }
         in leftFromBefore : Boolean default false { ref :> environment.shack.shackLog.records; }
         objective { verify 'FR-037'; }
     }
@@ -628,5 +659,48 @@ package WsjtRustNeeds {
         in stations : StationsRunning default StationsRunning::oneStation {
             ref :> environment.shack.stations.bandPicture; }
         objective { verify 'FR-038'; }
+    }
+
+    requirement <'FR-039'> 'The shack\'s callsign changed' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* When the operator changes the shack's callsign, the shack MUST start again and work
+             with the log of that callsign alone, so that a station worked under one callsign only
+             is WorkedBefore under that one alone, and lose no QSO of any callsign.
+             The settings hold the callsign ('CL-005-07'); once they have kept another one the
+             shack ends in its order and starts again ('CL-005-09'). Where the operator has named
+             another settings directory in that run, the new start takes the settings of that
+             directory, its callsign among them ('CL-005-02'). The shack log keeps a log for each
+             callsign and gives that of the one it starts with ('CL-010-37'), and ranking judges by
+             its records ('CL-010-13'). A log file that serves every callsign is taken apart into
+             those logs at the shack's start ('CL-010-38'). */
+        require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
+        require WsjtRustShackLogRequirements::'CL-010-37' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-38' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustRankingRequirements::'CL-010-13' {
+            in :>> ranking = shack.stations.ranking;
+        }
+        require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-000-015'> 'A station worked under one callsign of the shack' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def CallsignNow {
+            doc /* The shack's callsign when the station worked under the first is decoded again. */
+            enum changed {
+                doc /* A callsign without a log file: after the restart its file is there, the
+                       station is not WorkedBefore, and nothing transmits. */
+            }
+            enum changedBack {
+                doc /* The first callsign again: after the second restart the station is
+                       WorkedBefore. */
+            }
+        }
+        in callsignNow : CallsignNow default CallsignNow::changed {
+            ref :> shack.settings.settingsPort.saveShack; ref :> shack.shackLog.callsignLogs;
+            ref :> shack.life; ref :> shack.stations.transmit.onAir;
+            ref :> shack.stations.ranking.workedBeforePort.records; }
+        objective { verify 'FR-039'; }
     }
 }

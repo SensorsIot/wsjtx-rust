@@ -147,8 +147,8 @@ impl CountryFileSeam for FakeCountryFiles {
     }
 }
 
-/// The files of the settings: the small file in the program's directory and the parts each
-/// directory holds (None: the program's directory). A keeping is applied when it ends Kept;
+/// The files of the settings: the small file in the dataDirectory and the parts each
+/// directory holds (None: the dataDirectory). A keeping is applied when it ends Kept;
 /// until then a read finds the parts as they were.
 #[derive(Default)]
 pub struct StorageState {
@@ -165,6 +165,20 @@ pub struct StorageState {
 }
 
 impl StorageState {
+    /// Files whose dataDirectory holds settings, so that a start asks nothing ('CL-005-24') and
+    /// its changes are kept, and whose values are those of a first start: the file of
+    /// operatingStrategies alone, as a change of settingsDirectory writes it where the operator has
+    /// no strategy of his own.
+    pub fn with_first_values() -> Rc<RefCell<Self>> {
+        let mut state = StorageState::default();
+        let strategies = KeptPart::OperatingStrategies {
+            strategies: Vec::new(),
+            strategies_revision: ShackSettings::STRATEGIES_REVISION,
+        };
+        state.put(None, strategies);
+        Rc::new(RefCell::new(state))
+    }
+
     pub fn put(&mut self, directory: Option<&str>, part: KeptPart) {
         let kind = kind_of(&part);
         self.parts
@@ -228,6 +242,14 @@ impl StorageState {
                     self.put(directory.as_deref(), part.clone());
                 }
             }
+            KeepStep::NewSettings {
+                directory,
+                shack_settings,
+            } => {
+                let part = KeptPart::ShackSettings(shack_settings.clone());
+                self.put(directory.as_deref(), part);
+            }
+            KeepStep::DirectoryName { directory } => self.named_directory = directory.clone(),
         }
     }
 }
@@ -246,6 +268,9 @@ pub fn kind_of(part: &KeptPart) -> KeptPartKind {
 
 pub struct FakeStorage(pub Rc<RefCell<StorageState>>);
 
+/// The path of the dataDirectory of a FakeStorage.
+pub const FAKE_DATA_DIRECTORY: &str = "C:\\test\\wsjt-rust";
+
 impl StorageSeam for FakeStorage {
     /// A small file that can be used, or none, and a directory that is there: the tests over
     /// real files show the others.
@@ -258,13 +283,16 @@ impl StorageSeam for FakeStorage {
             },
         }
     }
+    /// AudioLastNames are no settings (SettingsFiles).
     fn holds_settings(&self, directory: Option<&str>) -> bool {
         let state = self.0.borrow();
         let dir = directory.map(String::from);
-        state
-            .parts
-            .iter()
-            .any(|((d, _), read)| *d == dir && *read != KeptRead::Absent)
+        state.parts.iter().any(|((d, kind), read)| {
+            *d == dir && *kind != KeptPartKind::AudioLastNames && *read != KeptRead::Absent
+        })
+    }
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        directory.unwrap_or(FAKE_DATA_DIRECTORY).to_string()
     }
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
         self.0.borrow().get(directory, part)
@@ -333,7 +361,7 @@ pub struct Bench {
     pub storage: Rc<RefCell<StorageState>>,
     pub timers: Rc<RefCell<Vec<(TimerId, i64)>>>,
     pub random: Rc<RefCell<Vec<u32>>>,
-    /// Over real files: the program's directory and the ends of the product's own keepings.
+    /// Over real files: the dataDirectory and the ends of the product's own keepings.
     files: Option<(PathBuf, Receiver<(KeepingId, KeepOutcome)>)>,
 }
 
@@ -341,16 +369,19 @@ pub struct Bench {
 const KEEPING_HANGS: Duration = Duration::from_secs(60);
 
 impl Bench {
-    /// The first start of the shack: nothing kept.
+    /// A start of the shack with the values of a first start, whose changes are kept
+    /// ('StorageState::with_first_values').
     pub fn new() -> Self {
-        Self::start(
-            Setup::default(),
-            Rc::new(RefCell::new(StorageState::default())),
-        )
+        Self::with(Setup::default())
+    }
+
+    /// The first start of the shack: nothing kept, and the settings ask ('CL-005-24').
+    pub fn asking() -> Self {
+        Self::start(Setup::default(), Rc::default())
     }
 
     pub fn with(setup: Setup) -> Self {
-        Self::start(setup, Rc::new(RefCell::new(StorageState::default())))
+        Self::start(setup, StorageState::with_first_values())
     }
 
     /// A start of the shack over these files.
@@ -368,11 +399,11 @@ impl Bench {
         Self::start_seams(setup, storage, fill, None)
     }
 
-    /// A start of the shack over the real files of this program's directory, kept by the
+    /// A start of the shack over the real files of this dataDirectory, kept by the
     /// product's own FileStorage, with the PC's random source.
-    pub fn start_on_files(setup: Setup, program_directory: &Path) -> Self {
+    pub fn start_on_files(setup: Setup, data_directory: &Path) -> Self {
         let (ends, ended) = channel();
-        let directory = program_directory.to_path_buf();
+        let directory = data_directory.to_path_buf();
         let storage = FileStorage::new(directory.clone(), ends);
         Self::start_seams(
             setup,
@@ -958,7 +989,16 @@ pub fn builtin_name(i: usize) -> String {
 pub fn changed(mut s: OperatingStrategy) -> OperatingStrategy {
     s.ranking_keys.minimum_snr_db = Some(builtin_operating_strategies::MINIMUM_SNR_DB + 3);
     s.operator_alert_sound = Some(OperatorAlertSound::Chime);
+    s.highlights = changed_highlights(s.highlights);
     s
+}
+
+/// These highlights with the last entry first, off and of another background, within their rule.
+pub fn changed_highlights(mut highlights: Vec<HighlightEntry>) -> Vec<HighlightEntry> {
+    highlights.rotate_right(1);
+    highlights[0].on = !highlights[0].on;
+    highlights[0].background = "#0a1b2c".into();
+    highlights
 }
 
 /// A contest of the operator's file: the first shipped contest under another id and name.
@@ -989,6 +1029,7 @@ pub fn changed_keys(c: &Contest) -> ContestKeys {
         ranking_keys: c.ranking_keys.clone(),
         auto_keys: c.auto_keys,
         operator_alert_sound: Some(OperatorAlertSound::Bell),
+        highlights: changed_highlights(c.highlights.clone()),
     };
     keys.auto_keys.cq_calls = if c.auto_keys.cq_calls == 3 { 4 } else { 3 };
     keys
@@ -999,6 +1040,7 @@ pub fn keys_of(c: &Contest) -> ContestKeys {
         ranking_keys: c.ranking_keys.clone(),
         auto_keys: c.auto_keys,
         operator_alert_sound: c.operator_alert_sound,
+        highlights: c.highlights.clone(),
     }
 }
 
@@ -1245,6 +1287,78 @@ pub fn shipped_skip_worked() -> bool {
         .unwrap_or_else(|_| panic!("skipWorked: {value}"))
 }
 
+/// A HighlightClass by the name Settings.sysml gives it.
+pub fn highlight_class_named(name: &str) -> HighlightClass {
+    use HighlightClass as H;
+    let all = [
+        ("toOwnCallsign", H::ToOwnCallsign),
+        ("namesOwnCallsign", H::NamesOwnCallsign),
+        ("notWorkedBeforeContinent", H::NotWorkedBeforeContinent),
+        (
+            "notWorkedBeforeContinentBand",
+            H::NotWorkedBeforeContinentBand,
+        ),
+        ("notWorkedBeforeCQZone", H::NotWorkedBeforeCQZone),
+        ("notWorkedBeforeCQZoneBand", H::NotWorkedBeforeCQZoneBand),
+        ("notWorkedBeforeItuZone", H::NotWorkedBeforeItuZone),
+        ("notWorkedBeforeItuZoneBand", H::NotWorkedBeforeItuZoneBand),
+        ("notWorkedBeforeDXCCEntity", H::NotWorkedBeforeDXCCEntity),
+        (
+            "notWorkedBeforeDXCCEntityBand",
+            H::NotWorkedBeforeDXCCEntityBand,
+        ),
+        ("notWorkedBeforeGrid", H::NotWorkedBeforeGrid),
+        ("notWorkedBeforeGridBand", H::NotWorkedBeforeGridBand),
+        ("notWorkedBeforeCallsign", H::NotWorkedBeforeCallsign),
+        (
+            "notWorkedBeforeCallsignBand",
+            H::NotWorkedBeforeCallsignBand,
+        ),
+        ("cq", H::Cq),
+        ("newMultiplier", H::NewMultiplier),
+    ];
+    all.into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, c)| c)
+        .unwrap_or_else(|| panic!("no HighlightClass {name}"))
+}
+
+/// The highlights Settings.sysml ships in BuiltinOperatingStrategies::base.
+pub fn shipped_strategy_highlights() -> Vec<HighlightEntry> {
+    let highlights = model_highlights(BUILTIN_BASE, ":>> highlights = (");
+    assert_eq!(highlights.len(), 15, "one for each class of a strategy");
+    highlights
+}
+
+/// ContestTable::contestHighlights of Settings.sysml.
+pub fn shipped_contest_highlights() -> Vec<HighlightEntry> {
+    let highlights = model_highlights("attribute contestHighlights : HighlightEntry", "= (");
+    assert_eq!(highlights.len(), 16, "one for each class of a contest");
+    highlights
+}
+
+/// The HighlightEntries of the first list that begins with `list` after `owner`.
+fn model_highlights(owner: &str, list: &str) -> Vec<HighlightEntry> {
+    let text = model_file("Settings.sysml");
+    let (_, rest) = text.split_once(owner).expect(owner);
+    let (_, rest) = rest.split_once(list).expect(list);
+    let (entries, _) = rest.split_once(';').expect("the end of the list");
+    let entries = entries.split("new HighlightEntry(").skip(1);
+    entries
+        .map(|entry| {
+            let value = |name: &str| {
+                let (_, value) = entry.split_once(name).expect(name);
+                value.split([',', ')']).next().expect(name).trim()
+            };
+            HighlightEntry {
+                highlight_class: highlight_class_named(value("highlightClass = HighlightClass::")),
+                on: value("on = ").parse().expect("true or false"),
+                background: value("background = ").trim_matches('"').into(),
+            }
+        })
+        .collect()
+}
+
 /// The FlexRadio models of ShackSettings::radioList with the slices each offers, in the order
 /// the SysmlModel lists them.
 pub fn flex_models() -> Vec<(String, i64)> {
@@ -1399,10 +1513,10 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         super_fox_tolerance: v.super_fox_tolerance,
         split: v.split,
         remember_tune_level: v.remember_tune_level,
-        kept_tx_levels: v.kept_tx_levels.clone(),
+        kept_audio_drives: v.kept_audio_drives.clone(),
         kept_tune_levels: v.kept_tune_levels.clone(),
         kept_tx_powers: v.kept_tx_powers.clone(),
-        kept_common_tx_level: v.kept_common_tx_level,
+        kept_common_audio_drive: v.kept_common_audio_drive,
         input_audio_endpoint: v.input_audio_endpoint.clone(),
         output_audio_endpoint: v.output_audio_endpoint.clone(),
         cat_place: v.cat_place.clone(),
@@ -1411,7 +1525,7 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         flex_register_port: v.flex_register_port,
         udp_targets: v.udp_targets.clone(),
         tqsl_path: v.tqsl_path.clone(),
-        lotw_station_location: v.lotw_station_location.clone(),
+        lotw_station_locations: v.lotw_station_locations.clone(),
         web_bind: v.web_bind.clone(),
         web_origin: v.web_origin.clone(),
     }
@@ -1495,8 +1609,9 @@ impl Drop for TestFolder {
 /// Files by name with their bytes.
 pub type Files = Vec<(String, Vec<u8>)>;
 
-/// The settings' files a directory holds, by name with their bytes: those SettingsFiles names
-/// and the parts kept aside; another file there is none of them. Empty without the directory.
+/// The settings' files a directory holds, by name with their bytes: those SettingsFiles names,
+/// the parts kept aside and the copies of files of an earlier form; another file there is none of
+/// them. Empty without the directory.
 pub fn settings_files(directory: &Path) -> Files {
     let stems = [
         "shack_settings",
@@ -1521,10 +1636,10 @@ pub fn settings_files(directory: &Path) -> Files {
             } else {
                 "json"
             };
-            let aside = rest
-                .strip_prefix("aside-")
-                .and_then(|rest| rest.strip_suffix(ending));
-            let ours = stems.contains(&stem) && (rest == ending || aside.is_some());
+            let aside_or_copy = ["aside-", "form-"]
+                .iter()
+                .any(|word| rest.starts_with(word) && rest.ends_with(ending));
+            let ours = stems.contains(&stem) && (rest == ending || aside_or_copy);
             ours.then(|| (name.clone(), fs::read(entry.path()).expect("its bytes")))
         })
         .collect();

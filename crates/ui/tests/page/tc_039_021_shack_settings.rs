@@ -2,48 +2,56 @@
 //! operator link reads it (wsjt_rust_ui::ShackAct::read) and compared with the request the
 //! requirement names.
 
+mod over_new_start;
+
 use crate::prelude::*;
-use wsjt_rust_radiocontroller::LevelMode;
+use crate::tc_039_021_tabs::{result, Change};
+use crate::tc_097_020_editor as editor;
+use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
 use wsjt_rust_settings::{
-    DisplaySettingChange, OperatingMode, SaveShack, SettingChange, SettingsCollection,
-    SettingsRefusal, SettingsRefused, SettingsRequest, Theme, WantedEntry, WhatRuns,
-    WorkingFrequency,
+    BandLevel, BandPower, DisplaySettingChange, LoTWStationLocation, OperatingMode, SaveShack,
+    SettingChange, SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, Theme,
+    UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
-    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, ExportCabrillo, ExportLog, ImportRefusalReason,
-    ImportRefused, ImportResult, LogImport,
+    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CallsignLogCount, ExportCabrillo, ExportLog,
+    ImportRefusalReason, ImportRefused, ImportResult, LogImport, LogWithoutStationLocation,
 };
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
-/// The ShackUI's drawer.
-fn drawer() -> String {
-    shack_at(&overlay("settings"))
-}
-
 /// A section of the drawer.
-fn section(name: &str) -> String {
+pub fn section(name: &str) -> String {
     format!("{} [data-section=\"{name}\"]", drawer())
 }
 
 /// A setting in the drawer, by its path.
-fn setting(path: &str) -> String {
+pub fn setting(path: &str) -> String {
     format!("{} [data-setting=\"{path}\"]", drawer())
 }
 
-/// The page of a shack with these values, its drawer open.
-fn opened(shack: Vec<ShackValue>) -> Page {
-    let mut page = open_shack(shack);
-    page.click(&shack_at(&control("settings")));
+/// Where the drawer shows the refusal of the field or the list of this path.
+pub fn refusal(path: &str) -> String {
+    format!("{} [data-refusal=\"{path}\"]", drawer())
+}
+
+/// The page of a shack with these values, its drawer open at the tab of this section.
+pub fn opened(section: &str, shack: Vec<ShackValue>) -> Page {
+    at_tab(open_shack(shack), section)
+}
+
+/// This page with its drawer open at the tab of this section.
+fn at_tab(mut page: Page, section: &str) -> Page {
+    open_tab(&mut page, section);
     page
 }
 
 /// The shack's values with these given anew.
-fn shack_with(values: Vec<ShackValue>) -> Vec<ShackValue> {
+pub fn shack_with(values: Vec<ShackValue>) -> Vec<ShackValue> {
     values.into_iter().fold(shack_base(), with_shack)
 }
 
 /// The SaveShack of one change, as the operator gives it: without a revision.
-fn save(change: SettingChange) -> ShackAct {
+pub fn save(change: SettingChange) -> ShackAct {
     ShackAct::SaveShack(SaveShack {
         expected_revision: None,
         changes: vec![change],
@@ -53,7 +61,7 @@ fn save(change: SettingChange) -> ShackAct {
 /// Whether the browser would ask before the window closes or reloads now: the page prevents the
 /// default of a BeforeUnloadEvent or gives it a returnValue. The event is a real BeforeUnloadEvent,
 /// whose returnValue starts empty; that of a plain Event starts true.
-fn asks_before_leaving(page: &mut Page) -> bool {
+pub fn asks_before_leaving(page: &mut Page) -> bool {
     page.eval(
         "(() => { const e = document.createEvent('BeforeUnloadEvent'); \
          e.initEvent('beforeunload', false, true); window.dispatchEvent(e); \
@@ -61,32 +69,42 @@ fn asks_before_leaving(page: &mut Page) -> bool {
     ) == Json::Bool(true)
 }
 
-/// The base run: the drawer over the screen with its eight sections in order, Emergency halt still
-/// on screen; the shack's callsign as the settings give it; a change gives one SaveShack of that
-/// value alone and shows once the settings give it; with nothing typed and not given no question
-/// before leaving; the close control closes the drawer.
+/// The tabs stand in the order of ShackSettingsSection, one shows at a time, each is asked for when
+/// it opens, and a change of the tab gives no owner a request.
+// Proves: TC-039-021-P
+#[test]
+fn the_eight_tabs_stand_in_their_order_and_one_shows_at_a_time() {
+    let mut page = opened("shack", shack_base());
+    let shown = page.eval(&format!(
+        "__wsjtRust.all({}).filter(e => e.getAttribute('role') === 'tab') \
+         .map(e => e.dataset.choice)",
+        quoted(&format!("{} {}", drawer(), control("section")))
+    ));
+    let names: Vec<&str> = tabs().iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names.len(), 8);
+    assert_eq!(
+        shown,
+        Json::Array(names.iter().map(|n| string(n)).collect())
+    );
+    assert_eq!(tab_shown(&mut page), "shack", "Settings opens at shack");
+    for name in &names[1..] {
+        page.click(&tab(name));
+        assert_eq!(tab_shown(&mut page), *name);
+        assert!(page.visible(&section(name)));
+    }
+    let asked: Vec<String> = names.iter().map(|n| format!("settings.{n}")).collect();
+    assert_eq!(page.tabs_asked(), asked);
+    page.assert_no_post();
+}
+
+/// The base run: the drawer over the screen, Emergency halt still on screen; the shack's callsign
+/// as the settings give it; a change gives one SaveShack of that value alone and shows once the
+/// settings give it; with nothing typed and not given no question before leaving; the close control
+/// closes the drawer.
 // Proves: TC-039-021-P
 #[test]
 fn a_change_in_the_shack_section_gives_one_save_shack_of_that_value() {
-    let mut page = opened(shack_base());
-    let sections = page.eval(&format!(
-        "__wsjtRust.all({}).map(e => e.getAttribute('data-section'))",
-        quoted(&format!("{} [data-section]", drawer()))
-    ));
-    let names = [
-        "shack",
-        "radio",
-        "operating",
-        "wanted_and_contests",
-        "files",
-        "psk_reporter",
-        "strategies",
-        "display",
-    ];
-    assert_eq!(
-        sections,
-        Json::Array(names.iter().map(|n| string(n)).collect())
-    );
+    let mut page = opened("shack", shack_base());
     assert!(
         page.visible(&shack_at(&act("emergency_halt_request"))),
         "Emergency halt stays on screen"
@@ -118,8 +136,33 @@ fn a_change_in_the_shack_section_gives_one_save_shack_of_that_value() {
     assert_eq!(page.posts().len(), 1);
 }
 
+/// The hint stands once in the drawer, after the callsign's field and before the next setting.
+// Proves: TC-039-021-P
+// Factor: section=shack
+#[test]
+fn at_the_callsign_a_hint_says_that_a_change_restarts_the_server() {
+    let mut page = opened("shack", shack_base());
+    let places = page.eval(&format!(
+        "(() => {{ const hint = 'A change restarts the server'; \
+         const at = __wsjtRust.all({}).filter(e => e.textContent.includes(hint) \
+         && ![...e.children].some(c => c.textContent.includes(hint))); \
+         const after = (a, b) => \
+         Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); \
+         return at.map(e => [e.getClientRects().length > 0, \
+         after(__wsjtRust.one({}), e), after(e, __wsjtRust.one({}))]); }})()",
+        quoted(&format!("{} *", drawer())),
+        quoted(&setting("callsign")),
+        quoted(&setting("grid_locator")),
+    ));
+    assert_eq!(
+        places.text(),
+        "[[true,true,true]]",
+        "one: shown, after the callsign, before the grid locator"
+    );
+}
+
 /// The working frequencies the radio section shows.
-fn working_frequencies() -> ShackValue {
+pub fn working_frequencies() -> ShackValue {
     ShackValue::WorkingFrequencies(vec![WorkingFrequency {
         operating_mode: OperatingMode::Ft8,
         band: "20m".into(),
@@ -131,10 +174,10 @@ fn working_frequencies() -> ShackValue {
 // Factor: section=radio
 #[test]
 fn the_radio_section_shows_the_radio_and_changes_the_gui_client() {
-    let mut page = opened(shack_with(vec![
-        ShackValue::GuiClient(None),
-        working_frequencies(),
-    ]));
+    let mut page = opened(
+        "radio",
+        shack_with(vec![ShackValue::GuiClient(None), working_frequencies()]),
+    );
     let text = page.shown_text(&section("radio"));
     assert!(text.contains("IC-7300"), "the radio: {text}");
     page.fill(&setting("gui_client"), "WSJTX-1");
@@ -145,13 +188,16 @@ fn the_radio_section_shows_the_radio_and_changes_the_gui_client() {
     );
 }
 
-/// The radio section holds one memory of the levels, that of the Tune levels: no control of a Tx
-/// level memory; a click on it gives one SaveShack of rememberTuneLevel.
+/// The radio section holds one memory of the levels, that of the Tune levels: no control of an
+/// audio drive memory; a click on it gives one SaveShack of rememberTuneLevel.
 // Proves: TC-039-021-P
 // Factor: section=radio
 #[test]
 fn the_radio_section_has_the_tune_level_memory_alone() {
-    let mut page = opened(shack_with(vec![ShackValue::RememberTuneLevel(false)]));
+    let mut page = opened(
+        "radio",
+        shack_with(vec![ShackValue::RememberTuneLevel(false)]),
+    );
     let memories = page.eval(&format!(
         "__wsjtRust.all({}).map(e => e.getAttribute('data-setting'))",
         quoted(&format!("{} [data-setting^=\"remember_\"]", drawer()))
@@ -170,7 +216,7 @@ fn the_radio_section_has_the_tune_level_memory_alone() {
 }
 
 /// The dial field of the first working frequency, by its path.
-fn first_dial() -> String {
+pub fn first_dial() -> String {
     setting("working_frequencies[1].dial_frequency")
 }
 
@@ -191,7 +237,7 @@ fn updated_dial_hz(page: &mut Page) -> Option<i64> {
 // Factor: section=radio, change=updateMember
 #[test]
 fn a_working_frequency_typed_in_mhz_gives_its_own_update_entry_in_hz() {
-    let mut page = opened(shack_with(vec![working_frequencies()]));
+    let mut page = opened("radio", shack_with(vec![working_frequencies()]));
     assert_eq!(
         control_value(&mut page, &first_dial()).as_deref(),
         Some("14.074000"),
@@ -208,7 +254,7 @@ fn a_working_frequency_typed_in_mhz_gives_its_own_update_entry_in_hz() {
 #[test]
 fn a_working_frequency_is_given_rounded_to_the_nearest_hz() {
     for (typed, hz) in [("14.0750004", 14_075_000), ("14.0750006", 14_075_001)] {
-        let mut page = opened(shack_with(vec![working_frequencies()]));
+        let mut page = opened("radio", shack_with(vec![working_frequencies()]));
         page.fill(&first_dial(), typed);
         page.key(Key::Enter, 0);
         assert_eq!(updated_dial_hz(&mut page), Some(hz), "{typed} MHz");
@@ -220,17 +266,165 @@ fn a_working_frequency_is_given_rounded_to_the_nearest_hz() {
 // Factor: section=radio, change=notAFrequency
 #[test]
 fn a_working_frequency_that_is_no_number_is_not_given_and_the_field_says_why() {
-    let mut page = opened(shack_with(vec![working_frequencies()]));
+    let mut page = opened("radio", shack_with(vec![working_frequencies()]));
     page.fill(&first_dial(), "14.07x");
     page.key(Key::Enter, 0);
     page.assert_no_post();
-    let reason = format!(
-        "{} [data-refusal=\"working_frequencies[1].dial_frequency\"]",
-        drawer()
-    );
     assert_eq!(
-        page.shown_text(&reason),
+        page.shown_text(&refusal("working_frequencies[1].dial_frequency")),
         "Frequency must be a number in MHz"
+    );
+}
+
+/// The label of a field, as the page shows it.
+fn label_of(page: &mut Page, field: &str) -> String {
+    match page.eval(&format!(
+        "__wsjtRust.one({}).closest('label').innerText.trim()",
+        quoted(field)
+    )) {
+        Json::String(label) => label,
+        other => panic!("the label of {field}: {}", other.text()),
+    }
+}
+
+/// The page of the radio section with a registration port and an audio drive of 20 m given, the
+/// levels set by hand.
+fn with_numbers() -> Page {
+    opened(
+        "radio",
+        shack_with(vec![
+            ShackValue::FlexRegisterPort(Some(4994)),
+            ShackValue::LevelMode(LevelMode::Manual),
+            ShackValue::AudioDrives(vec![BandLevel {
+                band: "20m".into(),
+                drive_db: -12,
+            }]),
+        ]),
+    )
+}
+
+/// The registration port can be absent, the audio drive of a band cannot. The field of a drive takes
+/// only the characters a number can have.
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
+    for (path, typed, own, what) in [
+        ("flex_register_port", "49x4", "4994", "a number"),
+        ("audio_drives.20m", "-1e", "-12", "a whole number"),
+        ("audio_drives.20m", "", "-12", "a whole number"),
+    ] {
+        let mut page = with_numbers();
+        let field = setting(path);
+        let label = label_of(&mut page, &field);
+        page.fill(&field, typed);
+        page.key(Key::Tab, 0);
+        page.assert_no_post();
+        assert_eq!(
+            page.shown_text(&refusal(path)),
+            format!("{label} must be {what}"),
+            "{path}: {typed}"
+        );
+        assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
+    }
+}
+
+/// The repetition limit and F Tol cannot be absent.
+// Proves: TC-039-021-N
+// Factor: section=operating, change=notANumber
+#[test]
+fn an_emptied_number_that_cannot_be_absent_is_not_given_and_the_field_says_so() {
+    let shack = shack_with(vec![
+        ShackValue::RepetitionLimit(6),
+        ShackValue::SuperFoxTolerance(50),
+    ]);
+    for (path, own) in [("repetition_limit", "6"), ("super_fox_tolerance", "50")] {
+        for key in [Key::Enter, Key::Tab] {
+            let mut page = opened("operating", shack.clone());
+            let field = setting(path);
+            let reason = format!("{} must be a number", label_of(&mut page, &field));
+            assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
+            page.fill(&field, "");
+            page.key(key, 0);
+            page.assert_no_post();
+            assert_eq!(page.shown_text(&refusal(path)), reason, "{path}, {key:?}");
+        }
+    }
+}
+
+/// One external log, with a port and a TTL.
+fn external_log() -> ShackValue {
+    ShackValue::UdpTargets(vec![UDPTarget {
+        address: "127.0.0.1".into(),
+        port: 2237,
+        enabled: true,
+        messages: Vec::new(),
+        multicast_ttl: 1,
+        multicast_interface: None,
+    }])
+}
+
+/// Every field with a check of its own but those of a drive and an output power, which show the value
+/// in use at once.
+// Proves: TC-039-021-N
+// Factor: change=notANumber; each field that checks its text itself, from the requirement
+#[test]
+fn a_text_refused_at_enter_stays_with_its_reason_until_the_field_is_left() {
+    let shack = shack_with(vec![
+        ShackValue::FlexRegisterPort(Some(4994)),
+        working_frequencies(),
+        ShackValue::RepetitionLimit(6),
+        ShackValue::SuperFoxTolerance(50),
+        external_log(),
+    ]);
+    for (of, path, typed, own) in [
+        ("radio", "flex_register_port", "49x4", "4994"),
+        (
+            "radio",
+            "working_frequencies[1].dial_frequency",
+            "14.07x",
+            "14.074000",
+        ),
+        ("operating", "repetition_limit", "6x", "6"),
+        ("operating", "super_fox_tolerance", "5x", "50"),
+        ("files", "udp_targets[1].port", "22x", "2237"),
+        ("files", "udp_targets[1].multicast_ttl", "", "1"),
+    ] {
+        let mut page = opened(of, shack.clone());
+        let field = setting(path);
+        assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
+        type_in(&mut page, &field, typed);
+        assert!(has_focus(&mut page, &field), "{path}: Enter leaves it not");
+        assert_eq!(
+            control_value(&mut page, &field).as_deref(),
+            Some(typed),
+            "{path}: the text typed stays"
+        );
+        let reason = page.shown_text(&refusal(path));
+        assert!(reason.contains("must be a number"), "{path}: {reason}");
+        page.key(Key::Tab, 0);
+        assert!(!has_focus(&mut page, &field), "{path}: left");
+        assert_eq!(
+            control_value(&mut page, &field).as_deref(),
+            Some(own),
+            "{path}: its owner's value"
+        );
+        assert_eq!(page.shown_text(&refusal(path)), reason, "{path}: left");
+        page.assert_no_post();
+    }
+}
+
+/// An empty text where the value can be absent is the change to none.
+// Proves: TC-039-021-P
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn an_empty_number_that_can_be_absent_gives_the_change_to_none() {
+    let mut page = with_numbers();
+    page.fill(&setting("flex_register_port"), "");
+    page.key(Key::Enter, 0);
+    assert_eq!(
+        page.one_post().shack_act(),
+        save(SettingChange::FlexRegisterPort(None))
     );
 }
 
@@ -238,17 +432,333 @@ fn a_working_frequency_that_is_no_number_is_not_given_and_the_field_says_why() {
 // Factor: section=radio, levelMode=manual
 #[test]
 fn the_level_mode_shows_as_the_transmitter_twin_gives_it() {
-    let mut page = opened(shack_with(vec![ShackValue::LevelMode(LevelMode::Manual)]));
+    let mut page = opened(
+        "radio",
+        shack_with(vec![ShackValue::LevelMode(LevelMode::Manual)]),
+    );
     let manual = in_words(&mut page, "level_mode", "manual");
     let text = page.shown_text(&section("radio"));
     assert!(text.contains(&manual), "{manual} in {text}");
+}
+
+/// The level and the output power of 20 m in use.
+const DRIVE_DB: i64 = -18;
+const POWER_PCT: i64 = 50;
+
+fn audio_drives(drive_db: i64) -> ShackValue {
+    let band = "20m".into();
+    ShackValue::AudioDrives(vec![BandLevel { band, drive_db }])
+}
+
+fn tx_powers(power_pct: i64) -> ShackValue {
+    let band = "20m".into();
+    ShackValue::TxPowers(vec![BandPower { band, power_pct }])
+}
+
+/// The tab radio with 20 m in use, in this LevelMode.
+fn levels_opened(level_mode: LevelMode) -> Page {
+    opened(
+        "radio",
+        shack_with(vec![
+            ShackValue::LevelMode(level_mode),
+            audio_drives(DRIVE_DB),
+            tx_powers(POWER_PCT),
+        ]),
+    )
+}
+
+fn drive_field() -> String {
+    setting("audio_drives.20m")
+}
+
+fn power_field() -> String {
+    setting("tx_powers.20m")
+}
+
+/// The text the operator typed into the field and gave with Enter.
+fn type_in(page: &mut Page, field: &str, text: &str) {
+    page.fill(field, text);
+    page.key(Key::Enter, 0);
+}
+
+/// Whether the field has the focus.
+fn has_focus(page: &mut Page, field: &str) -> bool {
+    page.eval(&format!(
+        "document.activeElement === __wsjtRust.one({})",
+        quoted(field)
+    )) == Json::Bool(true)
+}
+
+/// The field shows nothing: it holds no value, and no text that is no number either, whose value
+/// reads as empty too.
+#[track_caller]
+fn assert_field_empty(page: &mut Page, field: &str) {
+    let is_empty = page.eval(&format!(
+        "(e => e.value === '' && !e.validity.badInput)(__wsjtRust.one({}))",
+        quoted(field)
+    ));
+    assert_eq!(is_empty, Json::Bool(true), "{field} is empty");
+}
+
+/// The field shows this number.
+#[track_caller]
+fn assert_field(page: &mut Page, field: &str, number: i64) {
+    let shown = control_value(page, field);
+    assert_eq!(shown, Some(number.to_string()), "{field}");
+}
+
+fn set_audio_drive(drive_db: i64) -> ShackAct {
+    let band = "20m".into();
+    ShackAct::SetAudioDrive(SetAudioDrive { band, drive_db })
+}
+
+fn set_tx_power(power_pct: i64) -> ShackAct {
+    let band = "20m".into();
+    ShackAct::SetTxPower(SetTxPower { band, power_pct })
+}
+
+// Proves: TC-039-021-P
+// Factor: section=radio, levelMode=manual
+#[test]
+fn an_audio_drive_typed_is_given_and_shows_once_the_transmitter_twin_gives_it() {
+    let mut page = levels_opened(LevelMode::Manual);
+    assert_eq!(page.disabled(&drive_field()), Some(false));
+    type_in(&mut page, &drive_field(), "-12");
+    assert_eq!(page.one_post().shack_act(), set_audio_drive(-12));
+    assert_field(&mut page, &drive_field(), DRIVE_DB);
+    page.shack(vec![audio_drives(-12)]);
+    page.settle();
+    assert_field(&mut page, &drive_field(), -12);
+}
+
+/// It shows the level in use, also as that changes; the output power can be changed all the same.
+// Proves: TC-039-021-P
+// Factor: section=radio, levelMode=automatic
+#[test]
+fn while_the_levels_are_automatic_the_audio_drive_is_disabled_and_says_why() {
+    let mut page = levels_opened(LevelMode::Automatic);
+    assert_eq!(page.disabled(&drive_field()), Some(true));
+    assert_field(&mut page, &drive_field(), DRIVE_DB);
+    let why = page.help(&drive_field()).unwrap_or_default();
+    assert!(why.contains("shack") && why.contains("itself"), "{why}");
+    page.shack(vec![audio_drives(-20)]);
+    page.settle();
+    assert_field(&mut page, &drive_field(), -20);
+    assert_eq!(page.disabled(&power_field()), Some(false));
+    type_in(&mut page, &power_field(), "80");
+    assert_eq!(page.one_post().shack_act(), set_tx_power(80));
+    page.shack(vec![ShackValue::LevelMode(LevelMode::Manual)]);
+    page.settle();
+    assert_eq!(page.disabled(&drive_field()), Some(false), "manual again");
+    assert_ne!(page.help(&drive_field()), Some(why));
+}
+
+/// The lowest the field offers is 1, and the highest 100.
+// Proves: TC-039-021-N, TC-039-021-E
+// Factor: section=radio, change=powerZeroTyped
+#[test]
+fn an_output_power_of_zero_is_given_as_typed_and_the_field_shows_the_one_in_use() {
+    let mut page = levels_opened(LevelMode::Automatic);
+    let of = |page: &mut Page, name| page.attr(&power_field(), name);
+    assert_eq!(of(&mut page, "min").as_deref(), Some("1"));
+    assert_eq!(of(&mut page, "max").as_deref(), Some("100"));
+    type_in(&mut page, &power_field(), "0");
+    assert_eq!(page.one_post().shack_act(), set_tx_power(0));
+    assert_field(&mut page, &power_field(), POWER_PCT);
+    page.advance(60_000);
+    assert_field(&mut page, &power_field(), POWER_PCT);
+}
+
+/// One above the highest level and one below the lowest.
+// Proves: TC-039-021-N, TC-039-021-E
+// Factor: section=radio, levelMode=manual, change=driveOutOfRange
+#[test]
+fn an_audio_drive_out_of_range_is_given_as_typed_and_the_field_shows_the_one_in_use() {
+    let bound = |name| model_integer("radiocontroller/RadioController.sysml", "AudioDrive", name);
+    for typed in [bound("levelMaxDb") + 1, bound("levelMinDb") - 1] {
+        let mut page = levels_opened(LevelMode::Manual);
+        type_in(&mut page, &drive_field(), &typed.to_string());
+        assert_eq!(page.one_post().shack_act(), set_audio_drive(typed));
+        assert_field(&mut page, &drive_field(), DRIVE_DB);
+    }
+}
+
+/// The fields of the drive and the output power of 20 m: the path and the value in use.
+const LEVEL_FIELDS: [(&str, i64); 2] =
+    [("audio_drives.20m", DRIVE_DB), ("tx_powers.20m", POWER_PCT)];
+
+/// What such a field says of a text that is no whole number, with the label the page shows for it.
+fn not_whole(page: &mut Page, field: &str) -> String {
+    format!("{} must be a whole number", label_of(page, field))
+}
+
+/// The texts these fields refuse: none, a number that is not whole, and typing that is no number,
+/// which a number field takes and whose value reads as empty.
+const NOT_WHOLE: [&str; 4] = ["", "12.5", "-12.5", "-1e"];
+
+/// With Enter the value in use shows while the focus is still in the field, and leaving it then gives
+/// nothing either.
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn a_level_field_emptied_or_without_a_whole_number_gives_nothing() {
+    for (path, in_use) in LEVEL_FIELDS {
+        let field = setting(path);
+        for text in NOT_WHOLE {
+            for is_entered in [true, false] {
+                let mut page = levels_opened(LevelMode::Manual);
+                let reason = not_whole(&mut page, &field);
+                page.fill(&field, text);
+                if is_entered {
+                    page.key(Key::Enter, 0);
+                    assert!(has_focus(&mut page, &field), "Enter leaves it not");
+                    page.assert_no_post();
+                    assert_field(&mut page, &field, in_use);
+                    let shown = page.shown_text(&refusal(path));
+                    assert_eq!(shown, reason, "{path}: {text:?} with Enter");
+                }
+                page.key(Key::Tab, 0);
+                assert!(!has_focus(&mut page, &field), "left");
+                page.assert_no_post();
+                assert_field(&mut page, &field, in_use);
+                let shown = page.shown_text(&refusal(path));
+                assert_eq!(shown, reason, "{path}: {text:?}, entered: {is_entered}");
+            }
+        }
+    }
+}
+
+/// The page of the radio section, the levels set by hand, where the transmitter twin has given 20 m
+/// no value for the field of this path, which so shows none.
+fn without_level(path: &str) -> Page {
+    let (levels, powers) = match path {
+        "audio_drives.20m" => (ShackValue::AudioDrives(Vec::new()), tx_powers(POWER_PCT)),
+        _ => (audio_drives(DRIVE_DB), ShackValue::TxPowers(Vec::new())),
+    };
+    let manual = ShackValue::LevelMode(LevelMode::Manual);
+    let mut page = opened("radio", shack_with(vec![manual, levels, powers]));
+    assert_field_empty(&mut page, &setting(path));
+    page
+}
+
+/// The field shows no value again.
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn a_level_field_that_showed_no_value_refuses_a_text_that_is_no_whole_number() {
+    for (path, _) in LEVEL_FIELDS {
+        let field = setting(path);
+        for text in ["12.5", "-1e"] {
+            for is_entered in [true, false] {
+                let mut page = without_level(path);
+                let reason = not_whole(&mut page, &field);
+                page.fill(&field, text);
+                if is_entered {
+                    page.key(Key::Enter, 0);
+                    assert!(has_focus(&mut page, &field), "Enter leaves it not");
+                    page.assert_no_post();
+                    assert_field_empty(&mut page, &field);
+                    let shown = page.shown_text(&refusal(path));
+                    assert_eq!(shown, reason, "{path}: {text} with Enter");
+                }
+                page.key(Key::Tab, 0);
+                page.assert_no_post();
+                assert_field_empty(&mut page, &field);
+                let shown = page.shown_text(&refusal(path));
+                assert_eq!(shown, reason, "{path}: {text}, entered: {is_entered}");
+            }
+        }
+    }
+}
+
+/// The click leaves the field, which refuses its text then; the next click opens the other tab. Also
+/// where the field showed no value.
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn a_level_field_that_refuses_at_the_click_keeps_the_tab_until_the_next_click() {
+    for (path, _) in LEVEL_FIELDS {
+        for (text, has_value) in [
+            ("", true),
+            ("12.5", true),
+            ("-1e", true),
+            ("12.5", false),
+            ("-1e", false),
+        ] {
+            let mut page = if has_value {
+                levels_opened(LevelMode::Manual)
+            } else {
+                without_level(path)
+            };
+            let what = format!("{path}: {text:?}, it showed a value: {has_value}");
+            let reason = not_whole(&mut page, &setting(path));
+            page.fill(&setting(path), text);
+            page.click(&tab("display"));
+            assert_eq!(tab_shown(&mut page), "radio", "{what}");
+            assert_eq!(page.shown_text(&refusal(path)), reason, "{what}");
+            assert_eq!(result(&mut page), "", "{what}: at the field alone");
+            page.assert_no_post();
+            page.click(&tab("display"));
+            assert_eq!(tab_shown(&mut page), "display", "{what}");
+            page.assert_no_post();
+        }
+    }
+}
+
+/// The refusal came with Enter, so the first click opens the other tab.
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual, change=notANumber
+#[test]
+fn a_level_field_that_refused_at_enter_holds_back_no_tab() {
+    for (path, _) in LEVEL_FIELDS {
+        let mut page = levels_opened(LevelMode::Manual);
+        type_in(&mut page, &setting(path), "-1e");
+        assert!(!page.shown_text(&refusal(path)).is_empty(), "{path}");
+        page.click(&tab("display"));
+        assert_eq!(tab_shown(&mut page), "display", "{path}");
+        page.assert_no_post();
+    }
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio, levelMode=manual; it becomes automatic while he types, from the requirement
+#[test]
+fn a_drive_typed_when_the_levels_become_automatic_is_not_given() {
+    let mut page = levels_opened(LevelMode::Manual);
+    page.fill(&drive_field(), "-12");
+    page.shack(vec![ShackValue::LevelMode(LevelMode::Automatic)]);
+    page.settle();
+    assert_eq!(page.disabled(&drive_field()), Some(true));
+    assert_field(&mut page, &drive_field(), DRIVE_DB);
+    page.key(Key::Enter, 0);
+    page.click(&setting("gui_client"));
+    page.assert_no_post();
+    assert_field(&mut page, &drive_field(), DRIVE_DB);
+}
+
+// Proves: TC-039-021-N
+// Factor: section=radio, change=refused; of a level and a power, from the requirement
+#[test]
+fn a_refused_request_for_a_level_or_a_power_shows_at_its_field() {
+    for (name, act, field, in_use) in [
+        ("audio_drives", "set_audio_drive", drive_field(), DRIVE_DB),
+        ("tx_powers", "set_tx_power", power_field(), POWER_PCT),
+    ] {
+        let mut page = levels_opened(LevelMode::Manual);
+        page.refuse(act, 400, "invalidRequest", "Load the page again");
+        type_in(&mut page, &field, "7");
+        page.one_post();
+        let at_field = format!("{} [data-refusal=\"{name}.20m\"]", drawer());
+        assert_eq!(page.shown_text(&at_field), "Load the page again");
+        assert_field(&mut page, &field, in_use);
+    }
 }
 
 // Proves: TC-039-021-P
 // Factor: section=operating
 #[test]
 fn the_operating_section_changes_call_first() {
-    let mut page = opened(shack_with(vec![ShackValue::CallFirst(true)]));
+    let mut page = opened("operating", shack_with(vec![ShackValue::CallFirst(true)]));
     page.click(&setting("call_first"));
     assert_eq!(
         page.one_post().shack_act(),
@@ -256,35 +766,40 @@ fn the_operating_section_changes_call_first() {
     );
 }
 
-fn wanted() -> ShackValue {
+pub fn wanted() -> ShackValue {
     ShackValue::WantedList(vec![WantedEntry {
         pattern: "VP8*".into(),
         added_utc_ms: T0,
     }])
 }
 
-// Proves: TC-039-021-P
-// Factor: section=wantedAndContests
-#[test]
-fn the_wanted_and_contests_section_shows_the_wanted_list_and_the_contests() {
-    let mut page = opened(shack_with(vec![wanted()]));
-    let text = page.shown_text(&section("wanted_and_contests"));
-    assert!(text.contains("VP8*"), "{text}");
-    page.assert_no_post();
+/// The box of a new entry of the wanted list, and its Add.
+pub fn new_wanted() -> (String, String) {
+    let of_kind = |kind: &str| {
+        format!(
+            "{} {kind}{}",
+            section("wanted_and_contests"),
+            act_choice("create_entry", "wanted_list")
+        )
+    };
+    (of_kind("input"), of_kind("button"))
 }
 
+/// The section shows the wanted list and the name of each contest; the Add of a new entry gives
+/// one CreateEntry.
 // Proves: TC-039-021-P
 // Factor: section=wantedAndContests, change=createMember
 #[test]
 fn an_entry_added_to_the_wanted_list_gives_create_entry() {
-    let mut page = opened(shack_with(vec![wanted()]));
-    let field = format!(
-        "{} input{}",
-        section("wanted_and_contests"),
-        act("create_entry")
-    );
+    let mut page = opened("wanted_and_contests", shack_with(vec![wanted()]));
+    let text = page.shown_text(&section("wanted_and_contests"));
+    assert!(text.contains("VP8*"), "{text}");
+    for contest in wsjt_rust_settings::contest_table() {
+        assert!(text.contains(&contest.name), "{} in {text}", contest.name);
+    }
+    let (field, add) = new_wanted();
     page.fill(&field, "3Y0J");
-    page.key(Key::Enter, 0);
+    page.click(&add);
     match page.one_post().shack_act() {
         ShackAct::CreateEntry(entry) => {
             assert_eq!(entry.collection, SettingsCollection::WantedList);
@@ -298,7 +813,7 @@ fn an_entry_added_to_the_wanted_list_gives_create_entry() {
 // Factor: section=wantedAndContests, change=deleteMember
 #[test]
 fn an_entry_deleted_from_the_wanted_list_gives_delete_entry() {
-    let mut page = opened(shack_with(vec![wanted()]));
+    let mut page = opened("wanted_and_contests", shack_with(vec![wanted()]));
     page.click(&format!(
         "{} {}",
         section("wanted_and_contests"),
@@ -313,9 +828,9 @@ fn an_entry_deleted_from_the_wanted_list_gives_delete_entry() {
     }
 }
 
-/// The page whose next save_shack is refused with this reason, field and what runs.
+/// The page whose save_shack was refused with this reason, field and what runs.
 fn refused(field: &str, what_runs: Option<WhatRuns>) -> (Page, SettingsRefused) {
-    let mut page = opened(shack_base());
+    let mut page = opened("shack", shack_base());
     let refusal = SettingsRefused {
         request: SettingsRequest::SaveShack(SaveShack {
             expected_revision: None,
@@ -341,14 +856,34 @@ fn refused(field: &str, what_runs: Option<WhatRuns>) -> (Page, SettingsRefused) 
 // Factor: change=refused
 #[test]
 fn a_refusal_shows_its_reason_at_the_field_it_names() {
-    let (mut page, refusal) = refused("callsign", None);
-    let reason = format!("{} [data-refusal=\"callsign\"]", drawer());
-    let (_, body) = answer_body(&AnswerItem::SettingsRefused(refusal));
-    let text = page.shown_text(&reason);
-    match member(&body, "message") {
-        Some(Json::String(message)) => assert!(text.contains(message.as_str()), "{text}"),
-        _ => assert!(!text.is_empty(), "the reason shows"),
-    }
+    let (mut page, refused) = refused("callsign", None);
+    let refused = AnswerItem::SettingsRefused(refused);
+    assert_eq!(
+        page.shown_text(&refusal("callsign")),
+        refused.message().expect("its reason")
+    );
+    let result = shack_at(&line("result"));
+    assert_eq!(page.text(&result).unwrap_or_default(), "");
+}
+
+/// The reason stands until the next request given in Settings, also one of another field.
+// Proves: TC-039-021-N
+// Factor: change=refused
+#[test]
+fn a_reason_goes_with_the_next_request_given_in_settings() {
+    let (mut page, _) = refused("callsign", None);
+    page.fill(&setting("grid_locator"), "JN36");
+    assert!(
+        !page.shown_text(&refusal("callsign")).is_empty(),
+        "a text typed is no request"
+    );
+    page.key(Key::Enter, 0);
+    page.wait(
+        "__wsjtRust.records.posts.length === 2",
+        "the grid locator is given",
+    );
+    page.settle();
+    assert_eq!(page.text(&refusal("callsign")).unwrap_or_default(), "");
 }
 
 // Proves: TC-039-021-N
@@ -357,7 +892,7 @@ fn a_refusal_shows_its_reason_at_the_field_it_names() {
 fn a_change_refused_while_its_value_is_used_says_what_runs() {
     let (mut page, _) = refused("callsign", Some(WhatRuns::Auto));
     let runs = in_words(&mut page, "what_runs", "auto");
-    let text = page.shown_text(&format!("{} [data-refusal=\"callsign\"]", drawer()));
+    let text = page.shown_text(&refusal("callsign"));
     assert!(text.contains(&runs), "{runs} in {text}");
 }
 
@@ -365,7 +900,8 @@ fn a_change_refused_while_its_value_is_used_says_what_runs() {
 // Factor: change=typedNotGiven
 #[test]
 fn a_typed_change_not_given_brings_the_question_before_leaving() {
-    let mut page = opened(shack_base());
+    let page = Page::open_own(Opening::new(shack_base(), station_base(A)));
+    let mut page = at_tab(page, "shack");
     page.eval(&format!(
         "(() => {{ const e = __wsjtRust.one({}); e.focus(); e.value = 'HB9X'; \
          e.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()",
@@ -376,18 +912,64 @@ fn a_typed_change_not_given_brings_the_question_before_leaving() {
     assert!(asks_before_leaving(&mut page));
 }
 
+/// An edit in the editor is a typed change until it is saved, also while another tab shows.
+// Proves: TC-039-021-P
+// Factor: section=strategies, change=typedNotGiven
+#[test]
+fn an_edit_not_saved_brings_the_question_before_leaving() {
+    let mut page = editor::opened();
+    editor::choose_entry(&mut page, editor::OWN);
+    assert!(!asks_before_leaving(&mut page), "nothing edited yet");
+    page.fill(&setting("name"), "My DX hunt");
+    assert!(asks_before_leaving(&mut page));
+    page.click(&tab("display"));
+    assert!(asks_before_leaving(&mut page), "the edit stays");
+    page.click(&tab("strategies"));
+    page.click(&editor::editor_control("save"));
+    page.one_post();
+    page.settle();
+    assert!(!asks_before_leaving(&mut page), "saved");
+}
+
+/// A text the field refused itself is not given while it stands in the field.
+// Proves: TC-039-021-P
+// Factor: section=radio, change=typedNotGiven
+#[test]
+fn a_text_the_field_refused_brings_the_question_until_the_field_shows_its_value() {
+    let port = ShackValue::FlexRegisterPort(Some(4994));
+    let mut page = opened("radio", shack_with(vec![port]));
+    page.fill(&setting("flex_register_port"), "49x4");
+    page.key(Key::Enter, 0);
+    page.assert_no_post();
+    assert!(asks_before_leaving(&mut page));
+    page.key(Key::Tab, 0);
+    let shown = control_value(&mut page, &setting("flex_register_port"));
+    assert_eq!(shown.as_deref(), Some("4994"));
+    assert!(!asks_before_leaving(&mut page));
+}
+
+/// The text in the box for a new member is given by its Add alone.
+// Proves: TC-039-021-N
+// Factor: section=wantedAndContests, change=typedNotGiven
+#[test]
+fn a_text_for_a_new_member_brings_no_question_before_leaving() {
+    let mut page = opened("wanted_and_contests", shack_with(vec![wanted()]));
+    let (field, _) = new_wanted();
+    page.fill(&field, "3Y0J");
+    assert!(!asks_before_leaving(&mut page));
+}
+
 // Proves: TC-039-021-P
 // Factor: section=files, change=settingsDirectory
 #[test]
 fn the_settings_directory_changed_takes_effect_at_the_next_start() {
-    let mut page = opened(shack_with(vec![ShackValue::SettingsDirectory(None)]));
+    let mut page = opened(
+        "files",
+        shack_with(vec![ShackValue::SettingsDirectory(None)]),
+    );
     let text = page.shown_text(&section("files"));
     assert!(
-        text.contains("Takes effect at the next start of the program"),
-        "{text}"
-    );
-    assert!(
-        text.contains("Without a station location nothing is uploaded"),
+        text.contains("Takes effect at the next start of the server"),
         "{text}"
     );
     page.fill(&setting("settings_directory"), "D:/WsjtRustSettings");
@@ -398,6 +980,332 @@ fn the_settings_directory_changed_takes_effect_at_the_next_start() {
             "D:/WsjtRustSettings".into()
         )))
     );
+}
+
+fn location(callsign: &str, name: &str) -> LoTWStationLocation {
+    LoTWStationLocation {
+        callsign: callsign.into(),
+        name: name.into(),
+    }
+}
+
+/// The station locations of the callsign and of the same with an addition.
+fn two_locations() -> Vec<LoTWStationLocation> {
+    vec![location("HB9BLA", "Home"), location("HB9BLA/P", "Säntis")]
+}
+
+/// The field of a member of the station location at this place, counted from 1.
+fn location_field(at: usize, member: &str) -> String {
+    setting(&format!("lotw_station_locations[{at}].{member}"))
+}
+
+/// A field of the new station location, by its label.
+fn new_location(member: &str) -> String {
+    format!(
+        "{} [aria-label=\"{member} of the new station location\"]",
+        section("files")
+    )
+}
+
+/// The control of the station locations of this kind: add, or delete, one in each row.
+fn location_control(name: &str) -> String {
+    format!(
+        "{} [data-choice=\"lotw_station_locations\"]{}",
+        section("files"),
+        control(name)
+    )
+}
+
+/// The drawer shows these station locations, each with its callsign and its name, and no other.
+#[track_caller]
+fn assert_locations(page: &mut Page, locations: &[LoTWStationLocation]) {
+    let fields = format!(
+        "{} [data-setting^=\"lotw_station_locations[\"]",
+        section("files")
+    );
+    assert_eq!(page.count(&fields), 2 * locations.len());
+    for (at, one) in locations.iter().enumerate() {
+        for (member, given) in [("callsign", &one.callsign), ("name", &one.name)] {
+            let shown = control_value(page, &location_field(at + 1, member));
+            assert_eq!(shown.as_ref(), Some(given), "{member} of {}", at + 1);
+        }
+    }
+}
+
+/// The page gave its act number `nth`, one SaveShack of this whole list and nothing else; the
+/// settings then give the list.
+#[track_caller]
+fn assert_saved_and_given(page: &mut Page, nth: usize, locations: &[LoTWStationLocation]) {
+    page.wait(
+        &format!("__wsjtRust.records.posts.length >= {nth}"),
+        "the page gives the change",
+    );
+    page.settle();
+    let posts = page.posts();
+    assert_eq!(posts.len(), nth, "one act for each change: {posts:?}");
+    assert_eq!(
+        posts[nth - 1].shack_act(),
+        save(SettingChange::LotwStationLocations(locations.to_vec()))
+    );
+    page.shack(vec![ShackValue::LotwStationLocations(locations.to_vec())]);
+    page.settle();
+    assert_locations(page, locations);
+}
+
+/// Clicks the delete control in the row of the station location at this place.
+fn delete_location(page: &mut Page, at: usize) {
+    let marked = page.eval(&format!(
+        "(() => {{ let row = __wsjtRust.one({}); const remove = {}; \
+         while (!row.querySelector(remove)) row = row.parentElement; \
+         const found = row.querySelectorAll(remove); \
+         found[0].setAttribute('data-test-delete', ''); return found.length; }})()",
+        quoted(&location_field(at, "callsign")),
+        quoted(&location_control("delete")),
+    ));
+    assert_eq!(marked.text(), "1", "one control in its row");
+    page.click("[data-test-delete]");
+}
+
+/// A name changed, a third location added, the callsign of the first changed and the second
+/// deleted: each one SaveShack of the whole list, which shows once the settings give it.
+// Proves: TC-039-021-P
+// Factor: section=files, change=stationLocations
+#[test]
+fn a_station_location_changed_added_or_deleted_gives_the_whole_list() {
+    let mut locations = two_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    assert_locations(&mut page, &locations);
+
+    page.fill(&location_field(2, "name"), "Säntis 2502 m");
+    page.key(Key::Enter, 0);
+    locations[1].name = "Säntis 2502 m".into();
+    assert_saved_and_given(&mut page, 1, &locations);
+
+    page.fill(&new_location("Callsign"), "DL/HB9BLA");
+    page.fill(&new_location("Name"), "Black Forest");
+    page.click(&location_control("add"));
+    locations.push(location("DL/HB9BLA", "Black Forest"));
+    assert_saved_and_given(&mut page, 2, &locations);
+    for member in ["Callsign", "Name"] {
+        let left = control_value(&mut page, &new_location(member));
+        assert_eq!(left.as_deref(), Some(""), "{member}, ready for the next");
+    }
+
+    page.fill(&location_field(1, "callsign"), "HB9XYZ");
+    page.key(Key::Enter, 0);
+    locations[0].callsign = "HB9XYZ".into();
+    assert_saved_and_given(&mut page, 3, &locations);
+
+    delete_location(&mut page, 2);
+    locations.remove(1);
+    assert_saved_and_given(&mut page, 4, &locations);
+}
+
+/// The ends of the list: the first one added to none, and the last one deleted.
+// Proves: TC-039-021-E
+// Factor: section=files, change=stationLocations
+#[test]
+fn the_first_station_location_is_added_and_the_last_one_deleted() {
+    let mut page = opened("files", shack_base());
+    assert_locations(&mut page, &[]);
+    page.fill(&new_location("Callsign"), "HB9BLA");
+    page.fill(&new_location("Name"), "Home");
+    page.click(&location_control("add"));
+    assert_saved_and_given(&mut page, 1, &[location("HB9BLA", "Home")]);
+    delete_location(&mut page, 1);
+    assert_saved_and_given(&mut page, 2, &[]);
+}
+
+/// The next save_shack is refused at this value of the settings; gives the message.
+fn refuse_location(page: &mut Page, field: &str, locations: Vec<LoTWStationLocation>) -> String {
+    let refusal = AnswerItem::SettingsRefused(SettingsRefused {
+        request: SettingsRequest::SaveShack(SaveShack {
+            expected_revision: None,
+            changes: vec![SettingChange::LotwStationLocations(locations)],
+        }),
+        reason: SettingsRefusal::InvalidSettings,
+        field: Some(field.into()),
+        what_runs: None,
+    });
+    answer_with(page, "save_shack", &refusal);
+    refusal.message().expect("a refusal has a message").into()
+}
+
+/// The callsign of the second made that of the first: the reason shows at that field alone.
+// Proves: TC-039-021-N
+// Factor: section=files, change=refused
+#[test]
+fn a_station_location_refused_shows_the_reason_at_its_own_field() {
+    let given = ShackValue::LotwStationLocations(two_locations());
+    let mut page = opened("files", shack_with(vec![given]));
+    let twice = vec![location("HB9BLA", "Home"), location("HB9BLA", "Säntis")];
+    let message = refuse_location(&mut page, "lotwStationLocations[2].callsign", twice);
+    page.fill(&location_field(2, "callsign"), "HB9BLA");
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.settle();
+    let own = refusal("lotw_station_locations[2].callsign");
+    assert!(page.visible(&own), "it shows");
+    let text = page.shown_text(&own);
+    assert!(text.contains(&message), "{message} in {text}");
+    for other in ["[1].callsign", "[1].name", "[2].name", ""] {
+        let at = refusal(&format!("lotw_station_locations{other}"));
+        assert_eq!(page.shown_text(&at), "", "{other}");
+    }
+}
+
+/// The one refused has no row of its own: the reason shows at the list, which stays as it is, and
+/// what was typed stays for a correction.
+// Proves: TC-039-021-N
+// Factor: section=files, change=refused
+#[test]
+fn a_new_station_location_refused_shows_the_reason_and_is_not_added() {
+    let given = ShackValue::LotwStationLocations(two_locations());
+    let mut page = opened("files", shack_with(vec![given]));
+    let mut three = two_locations();
+    three.push(location("HB9BLA", "Black Forest"));
+    let message = refuse_location(&mut page, "lotwStationLocations[3].callsign", three);
+    page.fill(&new_location("Callsign"), "HB9BLA");
+    page.fill(&new_location("Name"), "Black Forest");
+    page.click(&location_control("add"));
+    page.one_post();
+    page.settle();
+    let at = refusal("lotw_station_locations");
+    assert!(page.visible(&at), "it shows");
+    let text = page.shown_text(&at);
+    assert!(text.contains(&message), "{message} in {text}");
+    assert_locations(&mut page, &two_locations());
+}
+
+/// The settings give this list, by a change made elsewhere, while a text is being typed.
+fn give_while_typing(page: &mut Page, locations: &[LoTWStationLocation]) {
+    page.shack(vec![ShackValue::LotwStationLocations(locations.to_vec())]);
+    page.settle();
+}
+
+/// The drawer shows these locations, the text being typed among them. The page has given only the
+/// `before` acts from before it was typed. Finished with Enter, it is given in this list, and the
+/// question before leaving goes.
+#[track_caller]
+fn assert_stays_until_finished(page: &mut Page, before: usize, locations: &[LoTWStationLocation]) {
+    assert_locations(page, locations);
+    let posts = page.posts();
+    assert_eq!(posts.len(), before, "not finished, so not given: {posts:?}");
+    assert!(asks_before_leaving(page), "typed and not given");
+    page.key(Key::Enter, 0);
+    assert_saved_and_given(page, before + 1, locations);
+    assert!(!asks_before_leaving(page), "given");
+}
+
+/// A CoderChoice of 'CL-227-01'. The settings give the callsign beside the name, changed just
+/// before, while the name is being typed.
+// Proves: TC-039-021-E
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_name_being_typed_stays_while_its_row_changes_and_is_given_once_finished() {
+    let mut locations = two_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    page.fill(&location_field(1, "callsign"), "HB9XYZ");
+    page.key(Key::Tab, 0);
+    page.one_post();
+    page.fill(&location_field(1, "name"), "Zürich");
+    assert!(asks_before_leaving(&mut page), "typed and not given");
+
+    locations[0].callsign = "HB9XYZ".into();
+    give_while_typing(&mut page, &locations);
+    locations[0].name = "Zürich".into();
+    assert_stays_until_finished(&mut page, 1, &locations);
+}
+
+/// The same CoderChoice for the callsign: another page changes the name beside it, which the
+/// finished change then holds.
+// Proves: TC-039-021-E
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_callsign_being_typed_stays_while_its_row_changes_and_is_given_once_finished() {
+    let mut locations = two_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    page.fill(&location_field(2, "callsign"), "HB9BLA/M");
+
+    locations[1].name = "Jura".into();
+    give_while_typing(&mut page, &locations);
+    locations[1].callsign = "HB9BLA/M".into();
+    assert_stays_until_finished(&mut page, 0, &locations);
+}
+
+/// Three station locations, so that the one in the middle has another before and after it.
+fn three_locations() -> Vec<LoTWStationLocation> {
+    let mut locations = two_locations();
+    locations.push(location("DL/HB9BLA", "Black Forest"));
+    locations
+}
+
+/// Another page deletes the location above the one whose name is being typed: another callsign
+/// comes to its place, and the name still goes to the callsign it was typed for.
+// Proves: TC-039-021-E
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_name_being_typed_goes_to_its_own_callsign_when_a_location_above_is_deleted() {
+    let mut locations = three_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    page.fill(&location_field(2, "name"), "Zürich");
+
+    locations.remove(0);
+    give_while_typing(&mut page, &locations);
+    locations[0].name = "Zürich".into();
+    assert_stays_until_finished(&mut page, 0, &locations);
+}
+
+/// Another page deletes the very location whose name is being typed: the value to change is gone,
+/// and the name goes to no other callsign, neither at the deletion nor with Enter after it.
+// Proves: TC-039-021-N
+// Factor: section=files, change=typedNotGiven
+#[test]
+fn a_name_being_typed_is_not_given_when_its_own_location_is_deleted() {
+    let mut locations = three_locations();
+    let given = ShackValue::LotwStationLocations(locations.clone());
+    let mut page = opened("files", shack_with(vec![given]));
+    page.fill(&location_field(2, "name"), "Zürich");
+
+    locations.remove(1);
+    give_while_typing(&mut page, &locations);
+    page.assert_no_post();
+    assert!(!asks_before_leaving(&mut page), "the typed text is gone");
+    page.key(Key::Enter, 0);
+    page.assert_no_post();
+    assert_locations(&mut page, &locations);
+}
+
+/// It shows whether or not the settings name any station location.
+// Proves: TC-039-021-P
+// Factor: section=files
+#[test]
+fn the_files_section_shows_each_callsign_log_without_a_station_location() {
+    let log = |callsign: &str, not_sent| LogWithoutStationLocation {
+        callsign: callsign.into(),
+        not_sent,
+    };
+    let logs = vec![log("HB9BLA", 1), log("HB9BLA/P", 27)];
+    let given = ShackValue::LogsWithoutStationLocation(logs);
+    let mut page = opened("files", shack_with(vec![given]));
+    let list = format!(
+        "{} {}",
+        section("files"),
+        value("logs_without_station_location")
+    );
+    for (callsign, not_sent) in [("HB9BLA", 1), ("HB9BLA/P", 27)] {
+        let row = format!("{list} li[data-callsign=\"{callsign}\"]");
+        let text = page.shown_text(&row);
+        assert_eq!(numbers_beside(&text, callsign), [not_sent], "{text}");
+    }
+    assert_eq!(page.count(&format!("{list} li")), 2);
+    page.shack(vec![ShackValue::LogsWithoutStationLocation(Vec::new())]);
+    page.settle();
+    assert_eq!(page.count(&format!("{list} li")), 0, "none any more");
 }
 
 /// A log file chosen in the import of the files section.
@@ -421,7 +1329,7 @@ fn import_a_file(page: &mut Page) {
     page.settle();
 }
 
-/// The place of the counts or of the refusal of an import.
+/// The place of the counts of an import.
 fn import_result() -> String {
     format!("{} {}", section("files"), line("import_result"))
 }
@@ -431,17 +1339,60 @@ fn import_faults() -> String {
     format!("{} {} li", section("files"), line("import_faults"))
 }
 
-/// An import taken with these counts of records and these entries.
+/// The place of the counts of each callsign log.
+fn import_logs() -> String {
+    format!("{} {}", section("files"), line("import_callsign_logs"))
+}
+
+fn log_count(callsign: &str, added: usize, present: usize) -> CallsignLogCount {
+    CallsignLogCount {
+        callsign: callsign.into(),
+        added,
+        present,
+    }
+}
+
+/// The counts of the callsign logs show, one entry for each in this order: its callsign, the
+/// records added and those present. Without any, nothing stands there.
+#[track_caller]
+fn assert_log_counts(page: &mut Page, counts: &[CallsignLogCount]) {
+    let entries = page.texts(&format!("{} li", import_logs()));
+    assert_eq!(entries.len(), counts.len(), "{entries:?}");
+    assert_eq!(page.visible(&import_logs()), !counts.is_empty());
+    for (entry, count) in entries.iter().zip(counts) {
+        assert_eq!(
+            numbers_beside(entry, &count.callsign),
+            [count.added, count.present],
+            "{entry}"
+        );
+        let words = [entry.find("added"), entry.find("present")];
+        assert!(words[0].is_some() && words[0] < words[1], "{entry}");
+    }
+}
+
+/// An import taken into the log of the shack's callsign alone, with these counts of records and
+/// these entries.
 fn import_taken(counts: [usize; 3], faults: Vec<ADIFault>) -> AnswerItem {
+    let logs = vec![log_count("HB9BLA", counts[0], counts[1])];
+    import_taken_into(logs, counts[2], faults)
+}
+
+/// An import taken with these counts of each callsign log.
+fn import_taken_into(
+    logs: Vec<CallsignLogCount>,
+    confirmed: usize,
+    faults: Vec<ADIFault>,
+) -> AnswerItem {
     let corrected = faults.iter().filter(|f| f.taken_value.is_some()).count();
     AnswerItem::ImportResult(ImportResult {
         log_import: LogImport { file: Vec::new() },
-        added: counts[0],
-        present: counts[1],
-        confirmed: counts[2],
+        added: logs.iter().map(|log| log.added).sum(),
+        present: logs.iter().map(|log| log.present).sum(),
+        confirmed,
         values_corrected: corrected,
         values_left_out: faults.len() - corrected,
         faults,
+        callsign_log_counts: logs,
     })
 }
 
@@ -449,6 +1400,7 @@ fn import_refused(reason: ImportRefusalReason) -> AnswerItem {
     AnswerItem::ImportRefused(ImportRefused {
         log_import: LogImport { file: Vec::new() },
         reason,
+        callsign_log_counts: Vec::new(),
     })
 }
 
@@ -469,6 +1421,17 @@ fn numbers(text: &str) -> Vec<usize> {
     text.split(|c: char| !c.is_ascii_digit())
         .filter_map(|n| n.parse().ok())
         .collect()
+}
+
+/// The numbers of a text that names this callsign, without those of the callsign.
+#[track_caller]
+fn numbers_beside(text: &str, callsign: &str) -> Vec<usize> {
+    let (before, after) = text
+        .split_once(callsign)
+        .unwrap_or_else(|| panic!("{callsign} in {text}"));
+    // A longer callsign is another one.
+    assert!(!after.starts_with('/'), "{callsign} in {text}");
+    numbers(&format!("{before} {after}"))
 }
 
 /// The text shows the counts of `import_taken`.
@@ -497,7 +1460,7 @@ fn assert_names_fault(page: &mut Page, text: &str, record: usize, field: &str, c
 // Factor: section=files, logFile=importTaken
 #[test]
 fn an_import_taken_shows_the_records_added_present_and_confirmed() {
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let taken = import_taken([1201, 302, 53], Vec::new());
     answer_with(&mut page, "log_import", &taken);
     import_a_file(&mut page);
@@ -505,11 +1468,50 @@ fn an_import_taken_shows_the_records_added_present_and_confirmed() {
     assert_eq!(page.count(&import_faults()), 0, "no entry");
 }
 
+/// The records went into two logs, into one of them only such as were present already: each shows
+/// its own counts, beside those of the whole import.
+// Proves: TC-039-021-P
+// Factor: section=files, logFile=importIntoTwoLogs
+#[test]
+fn an_import_into_two_logs_shows_the_counts_of_each_callsign() {
+    let mut page = opened("files", shack_base());
+    assert_log_counts(&mut page, &[]);
+    let logs = [log_count("HB9BLA", 1201, 302), log_count("HB9BLA/P", 0, 41)];
+    let taken = import_taken_into(logs.to_vec(), 53, Vec::new());
+    answer_with(&mut page, "log_import", &taken);
+    import_a_file(&mut page);
+    assert_counts(&page.shown_text(&import_result()), &[1201, 343, 53, 0]);
+    assert_log_counts(&mut page, &logs);
+}
+
+/// The logs written before the write error keep what the import did in them, and show it below the
+/// message.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_refused_for_a_write_error_shows_the_logs_written_before() {
+    let mut page = opened("files", shack_base());
+    let logs = [
+        log_count("DL/HB9BLA", 17, 0),
+        log_count("HB9BLA", 1201, 302),
+    ];
+    let refused = AnswerItem::ImportRefused(ImportRefused {
+        log_import: LogImport { file: Vec::new() },
+        reason: ImportRefusalReason::WriteError,
+        callsign_log_counts: logs.to_vec(),
+    });
+    answer_with(&mut page, "log_import", &refused);
+    import_a_file(&mut page);
+    let message = refused.message().expect("a refusal has a message");
+    assert_eq!(page.shown_text(&refusal("log_import")), message);
+    assert_log_counts(&mut page, &logs);
+}
+
 // Proves: TC-039-021-P
 // Factor: section=files, logFile=importWithFaults
 #[test]
 fn an_import_with_faults_shows_each_value_corrected_or_left_out() {
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let faults = vec![
         fault(ADIFaultKind::InvalidValue, 17, "band", Some("20m")),
         fault(ADIFaultKind::LengthMismatch, 17, "name", Some("Jürg <b>")),
@@ -520,6 +1522,7 @@ fn an_import_with_faults_shows_each_value_corrected_or_left_out() {
     import_a_file(&mut page);
 
     assert_counts(&page.shown_text(&import_result()), &[1201, 302, 53, 2, 1]);
+    assert_log_counts(&mut page, &[log_count("HB9BLA", 1201, 302)]);
     let entries = page.texts(&import_faults());
     assert_eq!(entries.len(), 3, "{entries:?}");
     let rows = [
@@ -540,7 +1543,7 @@ fn an_import_with_faults_shows_each_value_corrected_or_left_out() {
 // Factor: section=files, logFile=importWithFaults
 #[test]
 fn each_kind_of_a_fault_shows_in_its_own_words() {
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let kinds = [
         (ADIFaultKind::Malformed, "malformed"),
         (ADIFaultKind::LengthMismatch, "length_mismatch"),
@@ -572,13 +1575,13 @@ fn each_kind_of_a_fault_shows_in_its_own_words() {
 #[test]
 fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
     const FIELDS: [&str; 3] = ["band", "mode", "gridsquare"];
-    let records = model_attribute("needs/Needs.sysml", "undisturbedRecords");
-    let mut page = opened(shack_base());
-    let faults: Vec<ADIFault> = (1..=records)
+    const RECORDS: usize = 50_000;
+    let mut page = opened("files", shack_base());
+    let faults: Vec<ADIFault> = (1..=RECORDS)
         .flat_map(|n| FIELDS.map(|field| fault(ADIFaultKind::InvalidValue, n, field, None)))
         .collect();
     let count = faults.len();
-    let taken = import_taken([records, 0, 0], faults);
+    let taken = import_taken([RECORDS, 0, 0], faults);
     answer_with(&mut page, "log_import", &taken);
     import_a_file(&mut page);
     page.wait(
@@ -589,7 +1592,7 @@ fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
         "the counts of the import",
     );
     page.settle();
-    assert_counts(&page.shown_text(&import_result()), &[records, count]);
+    assert_counts(&page.shown_text(&import_result()), &[RECORDS, count]);
     assert_eq!(page.count(&import_faults()), count, "every entry");
 
     // Compared in the page: the first entry that does not name its record and its field.
@@ -622,31 +1625,21 @@ fn every_entry_of_a_large_import_is_shown_and_can_be_reached() {
     }
 }
 
-/// An Integer attribute of a file in docs/sysml/ that has one of this name.
-fn model_attribute(file: &str, name: &str) -> usize {
-    let path = format!("{}/../../docs/sysml/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let (_, value) = text
-        .split_once(&format!("attribute {name} : Integer = "))
-        .unwrap_or_else(|| panic!("{name} in {path}"));
-    let (value, _) = value.split_once(';').expect("the end of the value");
-    value.trim().parse().expect("an Integer")
-}
-
 // Proves: TC-039-021-N
 // Factor: section=files, logFile=importRefused
 #[test]
 fn an_import_refused_for_a_qso_names_it_and_its_fault() {
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let unreadable = fault(ADIFaultKind::MissingRequiredField, 418, "time_on", None);
     let refused = import_refused(ImportRefusalReason::QsoUnreadable(unreadable));
     answer_with(&mut page, "log_import", &refused);
     import_a_file(&mut page);
-    let text = page.shown_text(&import_result());
+    let text = page.shown_text(&refusal("log_import"));
     let message = refused.message().expect("a refusal has a message");
     assert!(text.contains(message), "{message} in {text}");
     assert_names_fault(&mut page, &text, 418, "time_on", "missing_required_field");
     assert_eq!(page.count(&import_faults()), 0, "nothing was taken");
+    assert_log_counts(&mut page, &[]);
 }
 
 /// The callsign and the date show where the file gives them; without them nothing stands for them.
@@ -654,7 +1647,7 @@ fn an_import_refused_for_a_qso_names_it_and_its_fault() {
 // Factor: section=files, logFile=importRefused
 #[test]
 fn an_import_refused_for_a_qso_without_callsign_and_date_names_the_rest() {
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let unreadable = ADIFault {
         call: None,
         qso_date: None,
@@ -663,7 +1656,7 @@ fn an_import_refused_for_a_qso_without_callsign_and_date_names_the_rest() {
     let refused = import_refused(ImportRefusalReason::QsoUnreadable(unreadable));
     answer_with(&mut page, "log_import", &refused);
     import_a_file(&mut page);
-    let text = page.shown_text(&import_result());
+    let text = page.shown_text(&refusal("log_import"));
     let words = in_words(&mut page, "import_fault", "missing_required_field");
     assert!(numbers(&text).contains(&418), "{text}");
     assert!(text.contains("call") && text.contains(&words), "{text}");
@@ -681,15 +1674,17 @@ fn an_import_refused_without_a_fault_shows_its_message_alone() {
         ImportRefusalReason::AutoOn,
         ImportRefusalReason::NotADIF,
         ImportRefusalReason::CutOff,
+        ImportRefusalReason::NoCallsign,
         ImportRefusalReason::WriteError,
     ] {
-        let mut page = opened(shack_base());
+        let mut page = opened("files", shack_base());
         let refused = import_refused(reason);
         answer_with(&mut page, "log_import", &refused);
         import_a_file(&mut page);
         let message = refused.message().expect("a refusal has a message");
-        assert_eq!(page.shown_text(&import_result()), message);
+        assert_eq!(page.shown_text(&refusal("log_import")), message);
         assert_eq!(page.count(&import_faults()), 0, "{message}");
+        assert_log_counts(&mut page, &[]);
     }
 }
 
@@ -699,7 +1694,7 @@ fn an_import_refused_without_a_fault_shows_its_message_alone() {
 // Factor: section=files, logFile=importWithFaults
 #[test]
 fn the_result_of_an_import_stands_until_the_next_import() {
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let faults = vec![fault(ADIFaultKind::InvalidValue, 418, "band", None)];
     answer_with(
         &mut page,
@@ -714,25 +1709,23 @@ fn the_result_of_an_import_stands_until_the_next_import() {
     page.click(&format!("{} {}", drawer(), control("close")));
     page.settle();
     assert!(!page.visible(&drawer()));
-    page.click(&shack_at(&control("settings")));
+    open_tab(&mut page, "files");
     page.settle();
     assert_eq!(page.shown_text(&import_result()), result, "opened again");
     assert_eq!(page.texts(&import_faults()), entries, "opened again");
+    assert_log_counts(&mut page, &[log_count("HB9BLA", 1201, 302)]);
 
     page.eval("__wsjtRust.lose()");
-    page.advance(60_000);
-    page.wait(
-        "__wsjtRust.records.sockets.length >= 2",
-        "the page opens a new socket",
-    );
+    page.new_socket();
     page.eval("__wsjtRust.open()");
     page.give_opening(&Opening::new(shack_base(), station_base(A)));
     if !page.visible(&drawer()) {
-        page.click(&shack_at(&control("settings")));
+        open_tab(&mut page, "files");
         page.settle();
     }
     assert_eq!(page.shown_text(&import_result()), result, "a new socket");
     assert_eq!(page.texts(&import_faults()), entries, "a new socket");
+    assert_log_counts(&mut page, &[log_count("HB9BLA", 1201, 302)]);
 
     let next = import_taken([77, 0, 0], Vec::new());
     hold_with(&mut page, "log_import", &next);
@@ -740,6 +1733,7 @@ fn the_result_of_an_import_stands_until_the_next_import() {
     let during = page.text(&import_result()).unwrap_or_default();
     assert!(!numbers(&during).contains(&1201), "gone: {during}");
     assert_eq!(page.count(&import_faults()), 0, "gone");
+    assert_log_counts(&mut page, &[]);
     release(&mut page);
     page.wait(
         &format!(
@@ -756,7 +1750,7 @@ fn the_result_of_an_import_stands_until_the_next_import() {
 // Factor: section=files, logFile=importTaken
 #[test]
 fn while_an_import_runs_its_control_is_disabled_and_says_why() {
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let import = format!("{} {}", section("files"), control("import_log"));
     assert_eq!(page.disabled(&import), Some(false));
     let help = page.help(&import);
@@ -778,6 +1772,192 @@ fn while_an_import_runs_its_control_is_disabled_and_says_why() {
     }
 }
 
+/// The control for the import of a log.
+fn import_control() -> String {
+    format!("{} {}", section("files"), control("import_log"))
+}
+
+fn close_settings(page: &mut Page) {
+    page.click(&format!("{} {}", drawer(), control("close")));
+    assert!(!page.exists(&drawer()), "closed");
+}
+
+/// An import refused as qsoUnreadable for the field time_on of record 418.
+fn qso_unreadable() -> AnswerItem {
+    let unreadable = fault(ADIFaultKind::MissingRequiredField, 418, "time_on", None);
+    import_refused(ImportRefusalReason::QsoUnreadable(unreadable))
+}
+
+/// The page at the tab files, where an import runs that is answered with this item at `release`.
+fn import_running(answer: &AnswerItem) -> Page {
+    let mut page = opened("files", shack_base());
+    hold_with(&mut page, "log_import", answer);
+    import_a_file(&mut page);
+    page
+}
+
+/// The result line shows the refusal of `qso_unreadable`, with its record and its fault.
+#[track_caller]
+fn assert_unreadable_in_result_line(page: &mut Page) {
+    let text = result(page);
+    let refused = qso_unreadable();
+    let message = refused.message().expect("a refusal has a message");
+    assert!(text.contains(message), "{message} in {text}");
+    assert_names_fault(page, &text, 418, "time_on", "missing_required_field");
+}
+
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_refused_while_another_tab_is_open_shows_in_the_result_line() {
+    let mut page = import_running(&qso_unreadable());
+    page.click(&tab("display"));
+    let before = page.shown_text(&section("display"));
+    assert_eq!(result(&mut page), "", "not refused yet");
+    release(&mut page);
+    assert_unreadable_in_result_line(&mut page);
+    assert_eq!(tab_shown(&mut page), "display");
+    assert_eq!(page.shown_text(&section("display")), before, "not in it");
+}
+
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused, course=closed
+#[test]
+fn an_import_refused_after_settings_is_closed_shows_in_the_result_line() {
+    let mut page = import_running(&qso_unreadable());
+    close_settings(&mut page);
+    assert_eq!(result(&mut page), "", "not refused yet");
+    release(&mut page);
+    assert_unreadable_in_result_line(&mut page);
+}
+
+/// What is open when the answer comes decides the place of the refusal.
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_refused_once_settings_is_open_again_at_files_shows_there() {
+    let mut page = import_running(&qso_unreadable());
+    close_settings(&mut page);
+    open_tab(&mut page, "files");
+    release(&mut page);
+    let text = page.shown_text(&refusal("log_import"));
+    assert_names_fault(&mut page, &text, 418, "time_on", "missing_required_field");
+    assert_eq!(result(&mut page), "", "in the tab alone");
+}
+
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importWithFaults
+#[test]
+fn the_result_of_an_import_stands_after_another_tab() {
+    let mut page = opened("files", shack_base());
+    let faults = vec![fault(ADIFaultKind::InvalidValue, 418, "band", None)];
+    let taken = import_taken([1201, 302, 53], faults);
+    answer_with(&mut page, "log_import", &taken);
+    import_a_file(&mut page);
+    let counts = page.shown_text(&import_result());
+    assert_counts(&counts, &[1201, 302, 53, 0, 1]);
+    let entries = page.texts(&import_faults());
+    assert_eq!(entries.len(), 1);
+
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display");
+    page.click(&tab("files"));
+    assert_eq!(page.shown_text(&import_result()), counts);
+    assert_eq!(page.texts(&import_faults()), entries);
+}
+
+/// The answer comes while its place is not shown: the result line stays empty, as for each request
+/// taken, and the tab files shows the result when it is opened.
+// Proves: TC-039-021-E
+// Factor: section=files, logFile=importWithFaults, course=closed
+#[test]
+fn an_import_taken_after_settings_is_closed_shows_when_files_is_opened() {
+    let faults = vec![fault(ADIFaultKind::InvalidValue, 418, "band", None)];
+    let mut page = import_running(&import_taken([1201, 302, 53], faults));
+    close_settings(&mut page);
+    release(&mut page);
+    assert_eq!(result(&mut page), "", "a request taken");
+    open_tab(&mut page, "files");
+    assert_counts(&page.shown_text(&import_result()), &[1201, 302, 53, 0, 1]);
+    assert_eq!(page.count(&import_faults()), 1);
+}
+
+/// The CoderChoice of 'CL-227-01' holds for the import, not for the tab it was begun in.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importTaken, course=closed
+#[test]
+fn the_control_of_a_running_import_stays_disabled_when_settings_is_opened_again() {
+    let import = import_control();
+    let mut page = import_running(&import_taken([77, 0, 0], Vec::new()));
+    let why = page.help(&import).unwrap_or_default();
+    assert!(!why.is_empty(), "it says why");
+
+    close_settings(&mut page);
+    open_tab(&mut page, "files");
+    assert_eq!(page.disabled(&import), Some(true), "opened again");
+    assert_eq!(page.help(&import).as_deref(), Some(why.as_str()));
+
+    release(&mut page);
+    assert_eq!(page.disabled(&import), Some(false), "the import ended");
+    assert_ne!(page.help(&import).as_deref(), Some(why.as_str()));
+}
+
+/// The link stays down: no POST of the import from now on has an answer. The page may reserve an
+/// upload again with its id ('CL-003-13'); how often is its own choice, far below this number.
+fn import_link_stays_down(page: &mut Page) {
+    const POSTS: usize = 50;
+    for _ in 0..POSTS {
+        page.no_answer("log_import");
+    }
+}
+
+/// CL-073-01: it shows where a refusal in the answer would, and the import runs no more.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused
+#[test]
+fn an_import_without_an_answer_says_so_at_the_import() {
+    let mut page = opened("files", shack_base());
+    import_link_stays_down(&mut page);
+    import_a_file(&mut page);
+    assert_eq!(
+        page.shown_text(&refusal("log_import")),
+        "No answer from the server"
+    );
+    assert_eq!(result(&mut page), "", "at the import alone");
+    assert_eq!(page.disabled(&import_control()), Some(false));
+}
+
+/// The link fails while the import waits and its tab is not open.
+// Proves: TC-039-021-N
+// Factor: section=files, logFile=importRefused, course=closed
+#[test]
+fn an_import_without_an_answer_says_so_in_the_result_line_where_files_is_not_open() {
+    let leavings: [(&str, Change); 2] = [
+        ("another tab", |page| page.click(&tab("display"))),
+        ("closed", close_settings),
+    ];
+    for (way, leave) in leavings {
+        let mut page = import_running(&import_taken([77, 0, 0], Vec::new()));
+        leave(&mut page);
+        assert_eq!(result(&mut page), "", "{way}: the answer is open");
+        import_link_stays_down(&mut page);
+        page.eval("__wsjtRust.failHeld()");
+        page.settle();
+        assert_eq!(result(&mut page), "No answer from the server", "{way}");
+    }
+}
+
+/// An import is a file chosen, which holds back no tab.
+// Proves: TC-039-021-P
+// Factor: section=files, logFile=importTaken, course=openedWhenAnswered
+#[test]
+fn a_tab_waits_for_no_import() {
+    let mut page = import_running(&import_taken([77, 0, 0], Vec::new()));
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display", "the answer is open");
+    assert_eq!(page.one_post().name, "log_import");
+}
+
 /// The names of the files the browser was given.
 fn files(page: &mut Page) -> Vec<String> {
     match page.eval("__wsjtRust.records.files.map(f => f.name)") {
@@ -790,7 +1970,7 @@ fn files(page: &mut Page) -> Vec<String> {
 // Factor: section=files, logFile=adifExported
 #[test]
 fn export_adif_gives_export_log_and_the_file_as_a_download() {
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let file = AnswerItem::AdifFile(ADIFFile {
         export_log: ExportLog,
         text: "<EOH>\n".into(),
@@ -810,7 +1990,7 @@ fn export_cabrillo_of_the_contest_chosen_gives_the_file_as_a_download() {
         .into_iter()
         .next()
         .expect("a contest");
-    let mut page = opened(shack_base());
+    let mut page = opened("files", shack_base());
     let request = ExportCabrillo {
         contest_id: contest.id.clone(),
     };
@@ -841,7 +2021,10 @@ fn export_cabrillo_of_the_contest_chosen_gives_the_file_as_a_download() {
 // Factor: section=pskReporter
 #[test]
 fn the_psk_reporter_section_changes_listen_to_spots() {
-    let mut page = opened(shack_with(vec![ShackValue::PskSpotsRead(false)]));
+    let mut page = opened(
+        "psk_reporter",
+        shack_with(vec![ShackValue::PskSpotsRead(false)]),
+    );
     page.click(&setting("psk_spots_read"));
     assert_eq!(
         page.one_post().shack_act(),
@@ -850,21 +2033,49 @@ fn the_psk_reporter_section_changes_listen_to_spots() {
 }
 
 // Proves: TC-039-021-P
-// Factor: section=strategies
+// Factor: section=strategies, change=updateMember
 #[test]
-fn the_strategies_section_holds_the_editor_of_the_strategies() {
-    let mut page = opened(shack_base());
-    let text = page.shown_text(&section("strategies"));
-    for strategy in wsjt_rust_settings::builtin_operating_strategies() {
-        assert!(text.contains(&strategy.name), "{} in {text}", strategy.name);
+fn a_strategy_edited_and_saved_in_the_strategies_section_gives_one_update_entry() {
+    let mut page = editor::opened();
+    assert_eq!(tab_shown(&mut page), "strategies");
+    editor::choose_entry(&mut page, editor::OWN);
+    page.fill(&setting("name"), "My DX hunt");
+    page.click(&editor::editor_control("save"));
+    match page.one_post().shack_act() {
+        ShackAct::UpdateEntry(entry) => {
+            assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
+            assert_eq!(entry.key, editor::OWN);
+            let name = entry.operating_strategy.map(|strategy| strategy.name);
+            assert_eq!(name.as_deref(), Some("My DX hunt"));
+        }
+        other => panic!("an UpdateEntry: {other:?}"),
     }
+}
+
+/// In the editor neither Enter nor leaving the field gives anything, and the field keeps its text.
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=updateMember
+#[test]
+fn a_text_in_the_editor_is_not_given_and_stays_over_another_tab() {
+    let mut page = editor::opened();
+    editor::choose_entry(&mut page, editor::OWN);
+    page.fill(&setting("name"), "My DX hunt");
+    page.key(Key::Enter, 0);
+    page.click(&tab("display"));
+    assert_eq!(tab_shown(&mut page), "display");
+    page.click(&tab("strategies"));
+    assert_eq!(
+        control_value(&mut page, &setting("name")).as_deref(),
+        Some("My DX hunt")
+    );
+    page.assert_no_post();
 }
 
 // Proves: TC-039-021-P
 // Factor: section=display
 #[test]
 fn a_display_setting_is_named_by_its_path() {
-    let mut page = opened(shack_base());
+    let mut page = opened("display", shack_base());
     let select = setting("display_settings.theme");
     page.eval(&format!(
         "(() => {{ const s = __wsjtRust.one({}); s.value = 'day'; \

@@ -1,20 +1,28 @@
-//! The shack log's log file in its runDirectory ('CL-010-23'): its records in the form an export
-//! writes them, after a header that holds what it keeps with them, contestSelections
+//! A log file of the shack log in its runDirectory ('CL-010-23'): its records in the form an
+//! export writes them, after a header that holds what it keeps with them, contestSelections
 //! ('CL-010-21'), nextContestSerial ('CL-085-03') and lotwUploadFailure ('CL-010-33').
 //!
-//! Every change writes the whole file anew, in one step (StoreSeam).
+//! Every change writes the whole file anew, in one step (StoreSeam), in the present form. A file of
+//! an earlier version is converted here and nowhere else ('CL-010-39').
 
 use std::collections::HashSet;
 
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
 use crate::adif_read;
-use crate::port::{LoTWUploadCause, LoTWUploadFailure};
+use crate::port::LoTWUploadCause;
 use crate::record::{self, field, ADIF_VERSION, PROGRAM_ID};
 
 /// The first line of the kept file.
 const FIRST_LINE: &str = "wsjt-rust shack log\n";
 
+/// The present form number of LogFile. A form that differs from the one before it gets its
+/// conversion in `parse`.
+const FORM_NUMBER: i64 = 3;
+/// The form of a file without a form number.
+const FIRST_FORM_NUMBER: i64 = 1;
+
+const FORM: &str = "app_wsjtrust_form_number";
 const SELECTION_CONTEST: &str = "app_wsjtrust_selection_contest_id";
 const SELECTION_LOGGED: &str = "app_wsjtrust_selection_logged_contest_id";
 const SELECTION_AT: &str = "app_wsjtrust_selection_selected_at";
@@ -23,12 +31,18 @@ const FAILURE_CAUSE: &str = "app_wsjtrust_lotw_failure_cause";
 const FAILURE_EXIT_CODE: &str = "app_wsjtrust_lotw_failure_exit_code";
 const FAILURE_NOT_SENT: &str = "app_wsjtrust_lotw_failure_not_sent";
 
-/// WsjtRustShackLog::ContestSelection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ContestSelection {
     pub(crate) contest_id: String,
     pub(crate) logged_contest_id: String,
     pub(crate) selected_at: String,
+}
+
+/// WsjtRustShackLog::LoTWUploadFailure, but for its callsign, which is that of the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct UploadFailure {
+    pub(crate) cause: LoTWUploadCause,
+    pub(crate) not_sent: usize,
 }
 
 /// What the kept file holds.
@@ -38,13 +52,17 @@ pub(crate) struct Kept {
     pub(crate) selections: Vec<ContestSelection>,
     /// nextContestSerial; absent in a file that keeps none.
     pub(crate) next_contest_serial: Option<i64>,
-    pub(crate) failure: Option<LoTWUploadFailure>,
+    pub(crate) failure: Option<UploadFailure>,
 }
 
 /// The whole text of the kept file of `kept`.
 pub(crate) fn render(kept: &Kept) -> String {
     let mut text = String::from(FIRST_LINE);
-    for (name, value) in [("adif_ver", ADIF_VERSION), ("programid", PROGRAM_ID)] {
+    for (name, value) in [
+        ("adif_ver", ADIF_VERSION),
+        ("programid", PROGRAM_ID),
+        (FORM, &FORM_NUMBER.to_string()),
+    ] {
         text.push_str(&field(name, value));
         text.push('\n');
     }
@@ -84,12 +102,24 @@ pub(crate) fn render(kept: &Kept) -> String {
     text
 }
 
-/// The kept file of `bytes`; absent where it is not as the shack log keeps it.
-pub(crate) fn parse(bytes: &[u8]) -> Option<Kept> {
+/// What a kept file holds, and the form it is written in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KeptInForm {
+    pub(crate) kept: Kept,
+    /// Its form number where that is an earlier one than the present.
+    pub(crate) earlier_form: Option<i64>,
+}
+
+/// The kept file of `bytes`, of the present form or of an earlier one; absent where it is not as
+/// the shack log keeps it.
+pub(crate) fn parse(bytes: &[u8]) -> Option<KeptInForm> {
     if !bytes.starts_with(FIRST_LINE.as_bytes()) {
         return None;
     }
     let file = adif_read::read(bytes)?;
+    // Form 1 is form 2 without the number, and form 2 the present form in the one file for every
+    // callsign: nothing within a file is converted.
+    let form = form_number(&file.header)?;
     let mut records: Vec<ShackLogRecord> = Vec::with_capacity(file.records.len());
     let mut ids = HashSet::new();
     for fields in &file.records {
@@ -100,7 +130,21 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<Kept> {
         }
         records.push(record);
     }
-    header_values(&file.header, records)
+    Some(KeptInForm {
+        kept: header_values(&file.header, records)?,
+        earlier_form: (form < FORM_NUMBER).then_some(form),
+    })
+}
+
+/// The form number a header says; absent where it says none this version knows.
+fn form_number(header: &[(String, String)]) -> Option<i64> {
+    let mut numbers = header.iter().filter(|(name, _)| name == FORM);
+    let form = match numbers.next() {
+        Some((_, value)) => value.parse().ok()?,
+        None => FIRST_FORM_NUMBER,
+    };
+    let known = (FIRST_FORM_NUMBER..=FORM_NUMBER).contains(&form);
+    (known && numbers.next().is_none()).then_some(form)
 }
 
 /// What the kept file holds, of its header and its `records`.
@@ -136,7 +180,7 @@ fn header_values(header: &[(String, String)], records: Vec<ShackLogRecord>) -> O
     }
     let failure = match cause {
         None => None,
-        Some(cause) => Some(LoTWUploadFailure {
+        Some(cause) => Some(UploadFailure {
             cause: match cause {
                 "fileNotWritten" => LoTWUploadCause::FileNotWritten,
                 "tqslNotFound" => LoTWUploadCause::TqslNotFound,

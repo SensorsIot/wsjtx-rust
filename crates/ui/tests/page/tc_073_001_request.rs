@@ -24,7 +24,8 @@ fn a_request_taken_is_given_once_and_its_value_shows_once_given() {
     page.settle();
     assert_eq!(control_value(&mut page, &mode()).as_deref(), Some("ft4"));
     assert_eq!(page.text(&result_a()).unwrap_or_default(), "");
-    page.advance(60_000);
+    page.advance_with_heartbeats(60_000);
+    assert_eq!(page.count(&entry("link_lost")), 0, "the link is not lost");
     assert_eq!(page.posts().len(), 1, "never given again by itself");
 }
 
@@ -64,13 +65,9 @@ fn a_request_whose_link_fails_shows_no_answer_and_is_not_given_again() {
         &format!("__wsjtRust.text({}) !== ''", quoted(&result_a())),
         "no answer shows",
     );
-    assert_eq!(page.shown_text(&result_a()), "No answer from the shack");
+    assert_eq!(page.shown_text(&result_a()), "No answer from the server");
     page.eval("__wsjtRust.lose()");
-    page.advance(60_000);
-    page.wait(
-        "__wsjtRust.records.sockets.length >= 2",
-        "the page opens a new socket",
-    );
+    page.new_socket();
     page.eval("__wsjtRust.open()");
     page.give_opening(&Opening::new(shack_base(), station_base(A)));
     page.settle();
@@ -79,4 +76,25 @@ fn a_request_whose_link_fails_shows_no_answer_and_is_not_given_again() {
         1,
         "still one request after a new socket"
     );
+    assert_eq!(
+        page.shown_text(&result_a()),
+        "No answer from the server",
+        "until the next request"
+    );
+}
+
+/// An answer that is none of the operator link's own forms.
+// Proves: TC-073-001-N
+// Factor: outcome=refused; without a message, from the requirement
+#[test]
+fn a_refusal_without_a_message_is_told_as_one_of_the_server() {
+    let mut page = open_base();
+    let body = object(vec![("v", Json::Number("1".into()))]);
+    page.answer("set_operating_mode", 500, body);
+    page.choose(&mode(), "ft4");
+    page.one_post();
+    let shown = page.shown_text(&result_a());
+    assert!(shown.contains("server"), "{shown}");
+    let lower = shown.to_lowercase();
+    assert!(!lower.contains("shack") && !lower.contains("program"));
 }

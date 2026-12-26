@@ -72,6 +72,18 @@ package WsjtRustSettingsRequirements {
         in shippedRankingKeys : ShippedRankingKeys default ShippedRankingKeys::notLooked {
             ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
             ref :> settings.operatingStrategies; ref :> settings.contests; }
+        enum def HighlightsLooked {
+            enum notLooked;
+            enum highlightsShipped {
+                doc /* The highlights edited, then the Factory reset: every built-in has those of
+                       BuiltinOperatingStrategies::base and every contest without kept keys
+                       ContestTable::contestHighlights, each in its order; its run: builtinChange
+                       factoryReset. */
+            }
+        }
+        in highlightsLooked : HighlightsLooked default HighlightsLooked::notLooked {
+            ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
+            ref :> settings.operatingStrategies; ref :> settings.contests; }
         objective { verify 'CL-216-01'; }
     }
 
@@ -147,7 +159,8 @@ package WsjtRustSettingsRequirements {
              inUse with auto while Auto is on at any station (autoOnAtStations, 'CL-119-09'); the
              refusal entryUnknown for a contestId that no contest of contests has; the failure
              storageUnavailable where the request cannot be kept, as in every run with a missing
-             directory ('CL-005-01'). Every two neighbouring reasons can both apply.
+             directory ('CL-005-01'), or settingsNotCreated while settingsQuestion is not none
+             ('CL-005-24'). Every two neighbouring reasons can both apply.
              A request none of these meets is taken. One that names the contest already selected,
              or names none while none is selected, changes nothing. A contest selected by one gets
              as its contestSelectedAt the shack time at which the settings take the request
@@ -217,32 +230,33 @@ package WsjtRustSettingsRequirements {
              what the parts asked them to keep) from the settingsDirectory, and name what they
              could not use (unusableSaved, renamedStrategies).
              One shack runs on a PC ('CL-005-09'), so one run holds the settings at a time.
-             The settingsDirectory is the directory a small file in the program's directory
-             ('CL-005-19') names, and the program's directory while there is no such file or it
+             The settingsDirectory is the directory a small file in the dataDirectory
+             ('CL-005-19') names, and the dataDirectory while there is no such file or it
              cannot be used. SettingsFiles gives the form of the files, when the small file cannot
              be used, and the name of a part kept aside.
-             A missing directory is one the small file names at the start, be it the program's
-             directory by its path, and that does not exist or cannot be read then. The settings
-             give the directory they took and whether it is missing (runDirectory), the same for
-             the whole run.
+             A missing directory is one the small file names at the start and that does not exist or
+             cannot be read then. The settings give the directory they took and whether it is
+             missing (runDirectory), the same for the whole run.
              Settings that the settingsDirectory does not hold count as never kept, and with a
-             missing directory all settings do. Without one each part counts by itself, also in a
-             program's directory that cannot be read: one whose file cannot be read for any other
-             reason than that it is not there is a kept part that cannot be used.
+             missing directory all settings do. Without one each part counts by itself: one whose
+             file cannot be read for any other reason than that it is not there is a kept part that
+             cannot be used.
              unusableSaved names settingsDirectory when the small file cannot be used, and with a
              missing directory, then settingsDirectory only. Without a small file unusableSaved
              does not name settingsDirectory.
              A part that was never kept is as its definition gives it: each setting with WSJT-X's
              value at its first start, shackId drawn at random, no saved operating strategy, an
              empty wanted list, no MostWantedList, the shipped ContestFile and the bundled
-             CountryFile. A kept part that cannot be used counts as never kept, whole, but for
+             CountryFile. Where the directory of this run holds no settings at all, the settings
+             ask before they write any ('CL-005-24').
+             A kept part that cannot be used counts as never kept, whole, but for
              settingsDirectory with a missing directory, whose value stays; unusableSaved names
              the part, which the ShackUI shows, and it is left as it is until its next change.
              That change first keeps the part that could not be used aside under another name,
              never read again and never deleted, then keeps the change in its place, a
              UseShippedContests nothing ('CL-005-18'); a change whose keeping aside fails fails as
-             one that cannot be kept ('CL-005-02'). The small file is not kept aside
-             (SettingsFiles).
+             one that cannot be kept ('CL-005-02'). An unusable small file is not kept aside
+             (SettingsFiles), but for what 'CL-005-02' says.
              The part shackSettings cannot be used when it cannot be read, is not of its form, or
              holds a value outside the rule of its definition or of 'CL-005-02', but for the two
              rules that hold for a change only: sliceCount at most slicesOffered and a radio of
@@ -269,18 +283,18 @@ package WsjtRustSettingsRequirements {
              This change names the missing directory when the written text of its path does,
              without regard to letter case, "/" for "\", several separators in a row for one
              (D:\\radio for D:\radio, but for the two that begin a network path), a closing
-             separator, "." and ".."; a change to absent names the program's directory, by the
+             separator, "." and ".."; a change to absent names the dataDirectory, by the
              text of its path. Every other path names another directory, also one inside the
              missing directory and one that leads to the missing directory another way (a link, a
              short name, a mapped drive).
              Where it names the missing directory, it is kept in the small file alone, whatever
              that directory holds and whether it is there or not, and fails, as 'CL-005-02' says,
-             only where the small file cannot be written or taken away.
+             only where the small file cannot be written, its copy cannot be kept ('CL-005-21') or
+             the record of an unfinished change cannot be read.
              Where it names another directory, 'CL-005-02' holds for it as in any run, but that
              nothing is kept in the directory the settings are in now, the missing one.
              In the missing directory by its own path the settings write, create, rename and
-             remove none of their files for the whole run, but for the small file where the
-             program's directory is the missing one.
+             remove none of their files for the whole run.
              The change taken raises revision as every change does ('CL-005-07'). The raised value
              is kept only where this change writes the settings; otherwise the next start has the
              revision as it finds it kept, 0 where none is. The rest of the run goes on by this
@@ -383,6 +397,23 @@ package WsjtRustSettingsRequirements {
         in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
             ref :> settings.operatingStrategies; ref :> settings.stationRecords;
             ref :> settings.contestKeys; ref :> settings.contests; }
+        enum def HighlightsKept {
+            enum withHighlights;
+            enum withoutHighlights {
+                doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
+                       contestKeys and a kept ContestFile that lack the member highlights: each part
+                       is used, with the highlights SettingsFiles gives its kind and all its other
+                       values. */
+            }
+            enum emptyHighlights {
+                doc /* A kept operating strategy whose member highlights is empty: the part
+                       operatingStrategies cannot be used. */
+            }
+        }
+        in highlightsKept : HighlightsKept default HighlightsKept::withHighlights {
+            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.contestKeys; ref :> settings.contests;
+            ref :> settings.unusableSaved; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory
                 or directoryNamed == DirectoryNamed::noneNamed }
@@ -404,6 +435,91 @@ package WsjtRustSettingsRequirements {
                 and changedAfter != ChangedAfter::otherDirectoryWhileMissing)
                 or directoryNamed == DirectoryNamed::namedAndMissing }
         objective { verify 'CL-005-01'; }
+    }
+
+    requirement <'CL-005-21'> 'Kept settings of every earlier version' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        doc /* At the shack's start the settings MUST read every file of theirs that an earlier
+             version of the program kept and that can be used, with each value it holds, and keep
+             that file unchanged as a copy before they first change it.
+             A file is of an earlier version while its form number is lower than the present form
+             number (SettingsFiles); a file without one has form 1. This holds for every JSON
+             file of the settings, the small file and that of audioLastNames among them. The text
+             of the CountryFile is read as country-files.com gives it, whichever version kept it.
+             Every value of such a file counts as kept, also one that has another name or form now,
+             but for the station location that SettingsFiles passes over while the callsign kept is
+             empty; a value the present version does not have is passed over, and one the file lacks
+             has what SettingsFiles says of it. Reading writes nothing; the file gets the present
+             form with its next change.
+             The first change of a file of an earlier version that can be used, its taking away
+             among them, keeps the copy in the same step, in the file's directory under the name
+             SettingsFiles gives. A copy once kept is never read, overwritten or deleted. Where it
+             cannot be kept, the change fails and changes nothing, as one that cannot be kept
+             ('CL-005-02'). A change that fails, for whatever reason, leaves no copy; of an
+             unfinished one the copy goes only once its file is as it was before the change
+             ('CL-005-02').
+             The copy is owed only for a file the settings read at this start: a file of
+             audioLastNames that stands in a new settingsDirectory without settings, and whose place
+             the change of settingsDirectory takes ('CL-005-02'), gets none.
+             A file of an earlier version that cannot be converted, a file with a form number above
+             the present form number, which is one of a newer version, and a file whose form
+             number is no Integer from 1 on cannot be used, as one that is damaged or cannot be
+             read. A file that cannot be used at the start, whatever the reason, gets no copy, also
+             where it could be read by the time of its next change, and that change needs none to
+             succeed: what 'CL-005-01', SettingsFiles and, for audioLastNames, 'CL-044-07' say of
+             such a file holds for it. */
+        @CoderChoice {
+            what = "a file that is owed a copy but is not there at its first change gets none, and "
+                + "the change is kept";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-022-014'> 'Kept settings of another version read and changed' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        @CaseLevel { level = 1; }
+        enum def KeptForm {
+            enum present;
+            enum earlier {
+                doc /* The file of every part, with a value for each it can hold, the station
+                       location of the kept callsign among them. This run and that of firstChange
+                       are made for each earlier form (SettingsFiles). */
+            }
+            enum newer {
+                doc /* Every file of the settingsDirectory but that of countryFile is of a newer
+                       form; the small file is of the present form. */
+            }
+        }
+        enum def ChangeAfter {
+            enum 'none';
+            enum firstChange {
+                doc /* The copy stands beside the file, which has the change in the present form;
+                       its run: keptForm earlier. */
+            }
+            enum secondChange { doc /* No further copy; its run: keptForm earlier. */ }
+            enum copyNotKept {
+                doc /* The change fails with storageUnavailable and the file is unchanged; its run:
+                       keptForm earlier. */
+            }
+        }
+        enum def Conversion {
+            enum converted;
+            enum notConverted { doc /* its run: keptForm earlier */ }
+        }
+        in keptForm : KeptForm default KeptForm::present {
+            ref :> settings.settingsPort; ref :> settings.unusableSaved; }
+        in changeAfter : ChangeAfter default ChangeAfter::'none' {
+            ref :> settings.settingsPort.saveShack;
+            ref :> settings.settingsPort.settingsFailed; }
+        in conversion : Conversion default Conversion::converted {
+            ref :> settings.unusableSaved; }
+        assert constraint copyOfAnEarlierFormOnly {
+            (changeAfter != ChangeAfter::copyNotKept and conversion == Conversion::converted)
+                or keptForm == KeptForm::earlier }
+        assert constraint noCopyOfAnUnusableFile {
+            changeAfter == ChangeAfter::'none'
+                or (keptForm != KeptForm::newer and conversion == Conversion::converted) }
+        objective { verify 'CL-005-21'; }
     }
 
     requirement <'CL-005-02'> 'A change of the settings saved' {
@@ -458,16 +574,51 @@ package WsjtRustSettingsRequirements {
              A change that none refuses and that cannot be kept fails with storageUnavailable
              and changes nothing.
              A change that is not refused is kept whole, durably and in one step, and only then
-             answered; until then the kept settings are those before, and a run that ends during
-             the change finds them as they were or as the change leaves them. Changes are taken
-             one after the other, so of two changes of one value, from two places or not, the
-             one taken last stands. From a request until it is kept, refused or failed, saving is
-             true; the shack waits for it at its end ('CL-005-09').
-             A change of settingsDirectory is kept in the small file in the program's directory
+             answered; until then the kept settings are those before. A change during which the run
+             ends is complete, and the next start finds the settings as it leaves them, or it is
+             unfinished. A change that fails while one of its files cannot be put back at once is
+             unfinished too; any other that fails takes its own new files away and leaves nothing
+             of its own aside.
+             An unfinished change whose record stands in the dataDirectory ('CL-005-19') counts as
+             not made, in its run and at every later start, in each directory in which its files
+             stand, also while a file there is held by another program and cannot be put back yet;
+             each file is put back as it was before it once a change, or a renewal of
+             audioLastNames ('CL-044-07'), can be kept in its place. It ends no start. A file that
+             cannot be put back yet fails only a change, or a renewal, that writes or takes away
+             that same file; every other one is kept.
+             But a file that stands in its place with other content than the change wrote there,
+             byte for byte, or where the change wrote none, is not the change's: in every
+             directory, and for every file of the settings, it counts as it stands, and putting
+             back leaves it as it is. Where the record does not say what the change wrote, the
+             file is the change's, unless it stood there before the change and the change has not
+             moved it yet: then it counts as it stands. While the file cannot be read, the change
+             counts as not made as ever, and nothing removes or overwrites it. Where a file the
+             unfinished change names could not be read at the start and proves, once it can be read
+             in that run, not to be that change's, the next change of its part first keeps it
+             aside, the small file too, as a part that could not be used ('CL-005-01').
+             Putting back deletes no content of a SavedPart's file, the small file among them:
+             what it takes out of its place, and what stood there before the change where a file
+             with yet other content stays, is kept aside under the name SettingsFiles gives. What
+             stood there before is not kept aside where its copy of an earlier form is kept
+             already ('CL-005-21'). Of audioLastNames nothing is kept aside ('CL-044-07').
+             A change of an earlier version whose record is not taken over ('CL-005-20') is unknown
+             to the program, and its files count as they stand. With a missing directory 'CL-005-01'
+             holds unchanged. A record that can be read and is not of its form names no file.
+             While the record is there but cannot be read, nobody can tell which files the change
+             touched: the small file counts as it stands, and, without a missing directory, every
+             other part, also one that has no file, counts as a kept one whose file cannot be read
+             ('CL-005-01'), and so does audioLastNames ('CL-044-07'). Nothing can be kept then, nor
+             a part kept aside: each change fails with storageUnavailable. Once the record can be
+             read, the unfinished change counts as not made as ever, and a part that has no file
+             has nothing to keep aside: its change succeeds without it.
+             Changes are taken one after the other, so of two changes of one value, from two places
+             or not, the one taken last stands. From a request until it is kept, refused or failed,
+             saving is true; the shack waits for it at its end ('CL-005-09').
+             A change of settingsDirectory is kept in the small file in the dataDirectory
              and takes effect at the next start of the program ('CL-005-01'). A SaveShack that
              names it is kept whole in one step: the other values it names in the settings where
              they are kept now, the small file, and, where the new directory, for a change to
-             absent the program's directory, holds no settings (SettingsFiles), the settings as
+             absent the dataDirectory, holds no settings (SettingsFiles), the settings as
              they are after this change written there, audioLastNames with them, and a
              ContestFile among them only where the operator's is in use ('CL-098-02'), the
              directory created in that step where it does not exist. All of it is kept, or
@@ -477,7 +628,7 @@ package WsjtRustSettingsRequirements {
              takes those; the other values of this change then stay in the old directory only.
              Until the next start the settings stay where they are kept.
              In a run with a missing directory 'CL-005-01' says which change is taken and what it
-             writes.
+             writes, and while settingsQuestion is not none 'CL-005-24' does.
              The rules of the values that concern the radio and the stations: a change of
              sliceCount names one from 1 to the slices the radio offers as the radio controller
              gives it, at most six counted (slicesOffered, 'CL-044-15'), so 1 to 6 for a
@@ -584,14 +735,190 @@ package WsjtRustSettingsRequirements {
         objective { verify 'CL-005-02'; }
     }
 
+    requirement <'CL-005-24'> 'New settings only at the operator\'s word' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        doc /* When the shack starts and the directory of this run holds no settings, the settings
+             MUST ask (settingsQuestion open) and write new settings only at a CreateSettings.
+             settingsQuestion is open at the start exactly when runDirectory is not missing and
+             that directory holds no settings, as SettingsFiles says, also after a small file that
+             cannot be used. At every other start it is none, and stays so for the whole run.
+             While it is not none, every part but settingsDirectory has the values of one never
+             kept ('CL-005-01'), and the settings write no SavedPart but settingsDirectory, nor
+             audioLastNames ('CL-044-07'); putting back the files of an unfinished change
+             ('CL-005-02') is no such writing. After a run that ends without an answer the next
+             start asks again, unless a CreateSettings was complete ('CL-005-02') or the directory
+             of that run holds settings by then.
+             questionDirectory tells the operator where his settings were looked for, or will be:
+             the directory of this run while settingsQuestion is open, the one the next start uses
+             while it is otherDirectoryNamed.
+             A CreateSettings answers the question. The first that applies decides, in this order,
+             and the order counts: refused, where its connection does not carry it ('CL-005-07');
+             while settingsQuestion is none, taken, and it changes nothing, revision neither, but
+             in a run with a missing directory it fails as every request there ('CL-005-01');
+             while it is otherDirectoryNamed, it fails with settingsNotCreated; where the directory
+             of this run holds settings by then (SettingsFiles), it fails with settingsFound,
+             overwrites nothing, and the next start takes them; where it cannot be told whether that
+             directory holds settings, or the new settings cannot be kept ('CL-005-02'), it fails
+             with storageUnavailable. A CreateSettings that fails leaves settingsQuestion as it is.
+             settingsFound and storageUnavailable can both apply.
+             One that none of these meets keeps the part shackSettings with every value as it is
+             then, shackId among them, durably and in one step; settingsQuestion is none from then
+             on, revision is 1, and only then is it answered. Every other part stays never kept.
+             While settingsQuestion is not none, a SaveShack over shackSettingsUI that names
+             settingsDirectory and no other value is taken where 'CL-005-02' does not refuse it.
+             It keeps settingsDirectory alone: it writes settings neither in the directory of this
+             run nor in the one named, and creates no directory. settingsQuestion is then
+             otherDirectoryNamed for the rest of the run, also where the directory named is that of
+             this run, and a further such change is taken in the same way. The next start uses the
+             directory named last and asks again where that holds no settings. revision rises as
+             'CL-005-01' says of a change that does not write the settings.
+             Such a SaveShack fails and changes nothing, the first that applies: with
+             directoryNotFound where the directory it names, or for absent the dataDirectory, does
+             not exist or cannot be read; with storageUnavailable where the change of the small file
+             cannot be kept ('CL-005-02'), its taking away for a change to absent among them. Both
+             can apply.
+             While settingsQuestion is not none, every other request that nothing refuses fails
+             with settingsNotCreated and changes nothing, also one that names the value already
+             held, a part's own request and a UseShippedContests; what fails a download comes
+             first. Excepted is a ListAudioEndpoints, answered as ever.
+             A part takes the requests for its own values meanwhile as ever (a SetTxPower): the
+             value holds for this run, its keeping fails so, and it is kept once a later request
+             of its owner names it ('CL-045-04'). */
+        @DiffersFromSource {
+            what = "WSJT-X that finds no configuration takes a default name for one and goes on "
+                + "with default values, asking nothing (MultiSettings::impl::impl); the settings "
+                + "ask first, so that lost settings are seen before anything is transmitted with "
+                + "first values ('CL-005-24').";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-022-015'> 'A start without settings, asked and answered' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        @CaseLevel { level = 1; }
+        enum def DirectoryHolds {
+            doc /* What the directory of this run holds at the start. */
+            enum nothing;
+            enum settingsKept { doc /* No question; its run: answer noneGiven. */ }
+            enum unusablePartOnly {
+                doc /* One part, whose file cannot be used: no question; its run: answer
+                       noneGiven. */
+            }
+            enum nothingWithUnusableSmallFile {
+                doc /* The small file cannot be used, and the directory taken without it holds
+                       nothing: the question is open. */
+            }
+            enum audioLastNamesOnly {
+                doc /* The file of audioLastNames alone, which is no settings: the question is
+                       open. */
+            }
+            enum nothingWithUnreadableRecord {
+                doc /* The directory holds nothing, and the record of an unfinished change cannot be
+                       read: no question, and unusableSaved names every part but
+                       settingsDirectory; its run: answer noneGiven. */
+            }
+            enum filesPutAfterUnfinishedCreate {
+                doc /* After an unfinished CreateSettings, a file of shackSettings with other
+                       content than it wrote, and a wanted list, both put there by the operator: no
+                       question, and both are taken; both are still there after a change of another
+                       part and the next start; its run: answer noneGiven. */
+            }
+            enum fileOfUnfinishedCreate {
+                doc /* Only the file an unfinished CreateSettings wrote: the question is open. That
+                       file is kept aside, and the settings then created are still there after a
+                       change of another part and the next start; its run: answer created. */
+            }
+            enum nothingAfterUnfinishedCreate {
+                doc /* Nothing, after an unfinished CreateSettings: the question is open. The files
+                       put there are the two of filesPutAfterUnfinishedCreate: both stay, and the
+                       next start takes them; its run: answer settingsFoundMeanwhile. */
+            }
+            enum missing { doc /* No question; its run: answer noneGiven. */ }
+        }
+        enum def SettingsAnswer {
+            enum created;
+            enum noneGiven {
+                doc /* The run ends without an answer: where it asked, nothing is kept, and the
+                       next start asks again. */
+            }
+            enum createFails { doc /* The settings cannot be kept; the question stays. */ }
+            enum createFailsFileLeft {
+                doc /* The CreateSettings fails with storageUnavailable while its file cannot be
+                       taken away again: the question stays, and once the file can be taken away a
+                       further CreateSettings is taken. */
+            }
+            enum settingsFoundMeanwhile {
+                doc /* Settings are copied into the directory while the question stands: the
+                       CreateSettings overwrites nothing, and the next start takes them. */
+            }
+            enum createdTwice {
+                doc /* A second CreateSettings is taken; revision stays 1. */
+            }
+            enum otherDirectory {
+                doc /* settingsDirectory alone is kept, and questionDirectory is the directory
+                       named; the next start takes its settings. */
+            }
+            enum otherDirectoryAfterUnfinishedChange {
+                doc /* The directory named holds, after an unfinished change of settingsDirectory to
+                       it, two files the operator put there: a file of shackSettings with other
+                       content than that change wrote, and a file of wantedList with the content it
+                       wrote. The next start takes the shackSettings; the wanted list counts as
+                       never kept, and putting back keeps its file aside. */
+            }
+            enum smallFileFails {
+                doc /* Another directory is named and settingsDirectory cannot be kept: the change
+                       fails with storageUnavailable, and the question stays open. */
+            }
+            enum directoryWithAnotherValue {
+                doc /* A SaveShack of settingsDirectory and another value fails with
+                       settingsNotCreated, and nothing is kept. */
+            }
+            enum otherDirectoryWithoutSettings {
+                doc /* Nothing is written in the directory named; the next start asks for it. */
+            }
+            enum directoryNotFound;
+            enum createAfterOtherDirectory {
+                doc /* The CreateSettings after the other directory is named fails with
+                       settingsNotCreated. */
+            }
+        }
+        enum def OtherRequest {
+            doc /* Another request before the answer, while the question is open. */
+            enum none;
+            enum asked {
+                doc /* The operator's: it fails with settingsNotCreated, and nothing is kept. */
+            }
+            enum partsOwn { doc /* A part's own: as asked. */ }
+        }
+        in directoryHolds : DirectoryHolds default DirectoryHolds::nothing {
+            ref :> settings.settingsQuestion; ref :> settings.questionDirectory;
+            ref :> settings.runDirectory; ref :> settings.unusableSaved; }
+        in answer : SettingsAnswer default SettingsAnswer::created {
+            ref :> settings.questionDirectory;
+            ref :> settings.settingsPort.createSettings; ref :> settings.settingsPort.saveShack;
+            ref :> settings.settingsPort.settingsTaken;
+            ref :> settings.settingsPort.settingsFailed; ref :> settings.revision; }
+        in otherRequest : OtherRequest default OtherRequest::none {
+            ref :> settings.settingsPort.saveShack; ref :> settings.settingsPort.updateEntry; }
+        assert constraint answerNeedsQuestion {
+            answer == SettingsAnswer::noneGiven
+                or directoryHolds == DirectoryHolds::nothing
+                or directoryHolds == DirectoryHolds::nothingWithUnusableSmallFile
+                or directoryHolds == DirectoryHolds::audioLastNamesOnly
+                or directoryHolds == DirectoryHolds::fileOfUnfinishedCreate
+                or directoryHolds == DirectoryHolds::nothingAfterUnfinishedCreate }
+        objective { verify 'CL-005-24'; }
+    }
+
     requirement <'CL-005-07'> 'The shack\'s settings shared by its stations' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* The settings MUST be the one owner of every setting of the shack: every part reads
              a setting over its connection to the settings as they hold it at that moment, a
              change taken counts for every station of the shack at once, and no part keeps a
              copy (revision).
-             revision counts the changes taken: 0 while the settings were never kept, one higher
-             with each change, kept with them; a view change, a SelectContest, a station's update
+             revision counts the changes taken: 0 while the settings were never kept, but for the
+             exception ShackSettings::revision gives, one higher with each change, kept with
+             them; a view change, a SelectContest, a station's update
              of its StationRecord and the radio controller's SaveShack of catPlace leave it as it
              is (below).
              The connection a request comes over decides who sends it. The operator's and an
@@ -603,8 +930,8 @@ package WsjtRustSettingsRequirements {
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
              is named, 'CL-044-15'), of catPlace (where the radio through CAT answered,
              'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'), and of
-             keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the transmitter
-             twin's); over stationSettings a station's UpdateEntry of stationRecords,
+             keptAudioDrives, keptTuneLevels, keptTxPowers and keptCommonAudioDrive (the
+             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords,
              its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
              qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
              shackLogSettings none, since they flow one way. A part's own request carries no
@@ -616,8 +943,9 @@ package WsjtRustSettingsRequirements {
              A request its connection does not carry is refused before every other check, with
              invalidSettings ('CL-005-02', 'CL-039-01'): a request over a part's own connection
              that is not of its list, one over settingsUI that is not of settingsUI's (below),
-             a SelectContest over another connection than settingsUI, and a WantedWorked over
-             another connection than rankingSettings, since a WantedWorked is only ranking's. Its
+             a SelectContest over another connection than settingsUI, a CreateSettings over another
+             connection than shackSettingsUI, and a WantedWorked over another connection than
+             rankingSettings, since a WantedWorked is only ranking's. Its
              field: for a SaveShack, the first name of its changes that the
              list of its connection lacks, changes when it names none; for an entry request
              (CreateEntry, UpdateEntry, DeleteEntry), collection; for a request of any other kind,
@@ -644,7 +972,8 @@ package WsjtRustSettingsRequirements {
              made from (expectedRevision) and counts as one change; when that revision differs
              from revision, or from its collection's ('CL-039-01'), it is refused with
              revisionConflict; the settings as they now are stand on settingsPort, from which the
-             change can be asked again.
+             change can be asked again. A CreateSettings carries no revision, and one that writes
+             the settings counts as one change ('CL-005-24').
              The members of the operator's operating strategies and of the wanted list are
              counted alike, each collection by its own revision (strategiesRevision,
              wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
@@ -756,7 +1085,8 @@ package WsjtRustSettingsRequirements {
              Every two neighbouring reasons can both apply, and the first decides, but for: the
              selection refusal and entryUnknown, since a selected strategy is held; entryUnknown
              and collectionFull, since they belong to different requests.
-             A request none refuses and that cannot be kept fails with storageUnavailable.
+             A request none refuses and that cannot be kept fails with storageUnavailable, and with
+             settingsNotCreated while settingsQuestion is not none ('CL-005-24').
              A request that is not refused is kept, with its collection's revision one higher, a
              station's update of its record excepted ('CL-005-07'), and only then answered
              (SettingsTaken). workingFrequencies and contestKeys count with the settings
@@ -828,6 +1158,32 @@ package WsjtRustSettingsRequirements {
         }
         in strategySkipWorked : StrategySkipWorked default StrategySkipWorked::skipWorkedGiven {
             ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
+        enum def StrategyHighlights {
+            doc /* The highlights of an operating strategy created; each outside its rule is
+                   refused with invalidSettings and the field named. */
+            enum eachClassOnce;
+            enum classLacking {
+                doc /* Fourteen entries, each class once: field highlights. */
+            }
+            enum classTwice {
+                doc /* Fifteen entries, the third with the class of the first: field
+                       highlights[3].highlightClass. */
+            }
+            enum classTwiceBeyond {
+                doc /* Sixteen entries, the last with the class of the first: field
+                       highlights[16].highlightClass. */
+            }
+            enum withNewMultiplier {
+                doc /* Fifteen entries, the third newMultiplier in the place of a class: field
+                       highlights[3].highlightClass. */
+            }
+            enum backgroundOtherForm {
+                doc /* The second background in capitals, "#FFFF00": field
+                       highlights[2].background. */
+            }
+        }
+        in strategyHighlights : StrategyHighlights default StrategyHighlights::eachClassOnce {
+            ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
         objective { verify 'CL-039-01'; }
     }
 
@@ -855,7 +1211,9 @@ package WsjtRustSettingsRequirements {
              ('CL-005-01'), and nothing is kept in its place. One that cannot be taken away, or
              cannot be kept aside, fails the request with storageUnavailable. While no ContestFile
              is kept, there is nothing to take away, and the request is taken, but in a run with a
-             missing directory ('CL-005-01').
+             missing directory it fails with storageUnavailable ('CL-005-01'). While
+             settingsQuestion is not none, each of the two requests that nothing refuses fails with
+             settingsNotCreated ('CL-005-24').
              The later of two requests stands: the ContestFile has no revision. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -868,6 +1226,19 @@ package WsjtRustSettingsRequirements {
         in request : ContestFileRequest default ContestFileRequest::replace {
             ref :> settings.settingsPort.replaceContestFile;
             ref :> settings.settingsPort.useShippedContests; }
+        enum def ContestHighlights {
+            enum eachClassOnce;
+            enum classLacking {
+                doc /* The second contest's list lacks newMultiplier: refused with
+                       invalidSettings, field contests[2].highlights. */
+            }
+        }
+        in contestHighlights : ContestHighlights default ContestHighlights::eachClassOnce {
+            ref :> settings.settingsPort.replaceContestFile; ref :> settings.contests;
+            ref :> settings.settingsPort.settingsRefused; }
+        assert constraint highlightsOfAReplacement {
+            contestHighlights == ContestHighlights::eachClassOnce
+                or request == ContestFileRequest::replace }
         objective { verify 'CL-005-18'; }
     }
 
@@ -993,7 +1364,8 @@ package WsjtRustSettingsRequirements {
              invalidCountryFile and the detail "line", a blank and its line counted from 1
              (line 17).
              A text that reads is kept and is the CountryFile in use from then on, for every
-             reader; one that cannot be kept fails with storageUnavailable. A failed fetch
+             reader; one that cannot be kept fails with storageUnavailable, and with
+             settingsNotCreated while settingsQuestion is not none ('CL-005-24'). A failed fetch
              leaves the kept file and the file in use as they are. */
         require 'CL-055-03' { in :>> settings = settings; }
         @FollowsSource {
@@ -1049,7 +1421,8 @@ package WsjtRustSettingsRequirements {
              not the list in use.
              A list taken is kept with the UTC date of the shack time (shackTimePort) when it was
              taken, YYYY-MM-DD, each number as text, and is the list in use from then on; one
-             that cannot be kept fails with storageUnavailable. A failed fetch leaves the kept
+             that cannot be kept fails with storageUnavailable, and with settingsNotCreated while
+             settingsQuestion is not none ('CL-005-24'). A failed fetch leaves the kept
              list as it is. A kept list not of this form counts as none ('CL-005-01').
              The ShackUI shows the list with mostWantedAttribution, with a list and without
              one. */
@@ -1132,8 +1505,9 @@ package WsjtRustSettingsRequirements {
              The last known names keep the name of no other AudioEndpoint. They are kept anew when
              a renewal leaves audioLastNames other than the kept ones, and beside that written to a
              new settingsDirectory by the change that names it, where 'CL-005-02' says so; at no
-             other time. That writing takes the place of last known names the new directory may
-             hold, and the names kept in the directory used now stay as they are.
+             other time, and never while settingsQuestion is not none ('CL-005-24'). That writing
+             takes the place of last known names the new directory may hold, and the names kept in
+             the directory used now stay as they are.
              They are kept apart from the part shackSettings and from every SavedPart: every
              other request's keeping leaves the names as they are, and a keeping of the names
              leaves what a request keeps. The settings begin a keeping of the names and a

@@ -1,13 +1,21 @@
 //! The filler of StorageSeam: the settings' files, each kept part a file of its own in its
-//! directory, and the small file in the program's directory that names settingsDirectory.
+//! directory, and the small file in the dataDirectory that names settingsDirectory; and those of an
+//! earlier version in the program's directory, to be taken over.
 //!
 //! A step may change several files in several directories, and is kept whole or not at all. Its
 //! new files are written beside their places first. Then the open journal, a file in the
-//! program's directory, names every change; from then on until the journal takes its ended name,
+//! dataDirectory, names every change; from then on until the journal takes its ended name,
 //! the files of the step count as they were before it: a read looks there for them, and the next
 //! keeping puts them back. The renaming of the journal is the one moment at which the step is
 //! kept. A file that keeping cannot put back, or leaves alone, goes over to the journal of the
 //! files left, and counts as it was before its step until a later keeping has put it back.
+//!
+//! The journal has the text the step writes, so that a file somebody else has put in its place
+//! meanwhile is known as not the step's: it counts as it stands and stays ('CL-005-02').
+//!
+//! The copy a file of an earlier form is owed ('CL-005-21') is that file itself: its first change
+//! renames it to the name of the copy, as it does with a part kept aside, so that the copy comes
+//! and goes with the step.
 //!
 //! Directories are compared by their written text alone.
 
@@ -19,7 +27,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use crate::json::{self, Json};
-use crate::kept_form::{self, member_name, object_of, record, take, FaultyField, FromJson, ToJson};
+use crate::kept_form::{
+    self, member_name, object_of, record, take, FaultyField, FromJson, InForm, ToJson,
+};
 use crate::rules;
 use crate::seams::StorageSeam;
 use crate::storage::{
@@ -34,12 +44,11 @@ pub struct FileStorage {
 }
 
 impl FileStorage {
-    /// The filler over the program's directory, an absolute path; it is created at the first
-    /// keeping where it does not exist. One FileStorage at a time works on a directory.
-    pub fn new(program_directory: PathBuf, ends: Sender<(KeepingId, KeepOutcome)>) -> Self {
-        let files = Arc::new(Mutex::new(Files {
-            program: program_directory,
-        }));
+    /// The filler over the dataDirectory, an absolute path; it is created at the first keeping
+    /// where it does not exist. One FileStorage at a time works on a directory, from one start of
+    /// the shack to its end: a file it reads is one read at that start.
+    pub fn new(data_directory: PathBuf, ends: Sender<(KeepingId, KeepOutcome)>) -> Self {
+        let files = Arc::new(Mutex::new(Files::of(data_directory)));
         let (keepings, begun) = mpsc::channel();
         let kept_files = Arc::clone(&files);
         thread::Builder::new()
@@ -48,7 +57,7 @@ impl FileStorage {
                 for (keeping, step) in begun {
                     let outcome = match lock(&kept_files).keep(step) {
                         Ok(()) => KeepOutcome::Kept,
-                        Err(_) => KeepOutcome::Failed,
+                        Err(NotKept(outcome)) => outcome,
                     };
                     // The receiver is gone when the shack has ended; the end is then for nobody.
                     let _ = ends.send((keeping, outcome));
@@ -70,6 +79,13 @@ impl StorageSeam for FileStorage {
 
     fn holds_settings(&self, directory: Option<&str>) -> bool {
         lock(&self.files).holds_settings(directory)
+    }
+
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        match directory {
+            Some(directory) => directory.to_owned(),
+            None => lock(&self.files).data.to_string_lossy().into_owned(),
+        }
     }
 
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
@@ -126,6 +142,16 @@ fn kind_of(part: &KeptPart) -> KeptPartKind {
     }
 }
 
+/// Why a step is not kept.
+#[derive(Debug, PartialEq)]
+struct NotKept(KeepOutcome);
+
+impl From<io::Error> for NotKept {
+    fn from(_: io::Error) -> Self {
+        NotKept(KeepOutcome::Failed)
+    }
+}
+
 /// What a step wants of one file.
 struct Wanted {
     file: PathBuf,
@@ -142,41 +168,121 @@ struct Change {
     file: String,
     /// Where what it held before stands during the step; absent: it was not there.
     before: Option<String>,
-    /// `before` stays as the part kept aside.
+    /// `before` stays, as the part kept aside or as the copy of a file of an earlier form.
     aside: bool,
     /// Where its new text waits; absent: there is no such file afterwards.
     after: Option<String>,
+    /// Its new text; a journal of an earlier version has `after` without it.
+    written: Option<String>,
 }
 record!(Change {
     file,
     before,
     aside,
-    after
+    after,
+    written
 });
 
+impl Change {
+    /// Whether the change may have written this content; one whose journal does not have the text
+    /// may have written any.
+    fn wrote(&self, content: &[u8]) -> bool {
+        match (&self.after, &self.written) {
+            (None, _) => false,
+            (Some(_), None) => true,
+            (Some(_), Some(written)) => written.as_bytes() == content,
+        }
+    }
+
+    /// What counts of the file, whose place holds `in_place`.
+    fn counts(&self, in_place: &io::Result<Option<Vec<u8>>>) -> io::Result<Counts> {
+        let before = self.before.as_ref().map(PathBuf::from);
+        if let Some(before) = &before {
+            if !before.try_exists()? {
+                return Ok(Counts::AsItStands);
+            }
+        }
+        Ok(match in_place {
+            Ok(Some(content)) if !self.wrote(content) => Counts::AsItStands,
+            _ => Counts::AsBefore(before),
+        })
+    }
+}
+
+/// What counts of a file that an unfinished change names ('CL-005-02').
+enum Counts {
+    /// What stands in its place: the change has not moved it yet, or somebody else put it there.
+    AsItStands,
+    /// What it held before the change, under this path; `None`: it was not there.
+    AsBefore(Option<PathBuf>),
+}
+
+/// How the file of a change was put back.
+struct PutBack {
+    /// It is as it was before the change, and nothing of somebody else stands in its place.
+    as_before: bool,
+    /// Where the change's own content is now kept aside.
+    taken_out: Option<PathBuf>,
+}
+
 struct Files {
-    program: PathBuf,
+    /// The dataDirectory.
+    data: PathBuf,
+    /// The files read that can be used and are of an earlier form, each with its form number, until
+    /// they are changed: those a copy is owed for.
+    earlier: Vec<(PathBuf, i64)>,
+    /// The files of an unfinished change that could not be read when their part was, until they are
+    /// put back or changed. One that is found not to be the change's was never read in this run, and
+    /// so its next change keeps it aside.
+    unread: Vec<PathBuf>,
 }
 
 impl Files {
-    fn named_directory(&self) -> NamedDirectory {
+    fn of(data: PathBuf) -> Self {
+        Files {
+            data,
+            earlier: Vec::new(),
+            unread: Vec::new(),
+        }
+    }
+
+    fn named_directory(&mut self) -> NamedDirectory {
         let file = self.place(None).join(DIRECTORY_FILE);
         // With a journal that cannot be read the small file counts as it stands: most steps
         // leave it alone.
-        let Some(standing) = self.standing(&file).unwrap_or(Some(file)) else {
-            return NamedDirectory::NoneNamed;
+        let standing = self.standing(&file).unwrap_or(Some(file.clone()));
+        let read = match standing.map(|standing| there(fs::read(standing))) {
+            None | Some(Ok(None)) => return NamedDirectory::NoneNamed,
+            Some(Ok(Some(bytes))) => directory_in(bytes),
+            Some(Err(_)) => None,
         };
-        let directory = match there(fs::read(standing)) {
-            Ok(None) => return NamedDirectory::NoneNamed,
-            Ok(Some(bytes)) => kept_form::directory_of(bytes),
-            Err(_) => None,
-        };
-        match directory {
-            Some(directory) if rules::settings_directory_ok(&directory) => NamedDirectory::Named {
+        self.note_unread(&file);
+        self.read_in_form(file, read.as_ref().and_then(|read| read.earlier_form));
+        match read {
+            Some(InForm {
+                value: directory, ..
+            }) => NamedDirectory::Named {
                 readable: fs::read_dir(self.place(Some(&directory))).is_ok(),
                 directory,
             },
-            _ => NamedDirectory::Unusable,
+            None => NamedDirectory::Unusable,
+        }
+    }
+
+    /// Notes the form a file was read in; absent: the present one, or it cannot be used.
+    fn read_in_form(&mut self, file: PathBuf, earlier_form: Option<i64>) {
+        self.earlier.retain(|(of, _)| !same_path(of, &file));
+        if let Some(form) = earlier_form {
+            self.earlier.push((file, form));
+        }
+    }
+
+    /// Notes a file that cannot be read and stands in for one that an unfinished change replaced.
+    fn note_unread(&mut self, file: &Path) {
+        let counts_as_before =
+            || matches!(self.standing(file), Ok(standing) if standing.as_deref() != Some(file));
+        if is_kept_aside(file) && there(fs::read(file)).is_err() && counts_as_before() {
+            self.unread.push(file.to_owned());
         }
     }
 
@@ -197,31 +303,24 @@ impl Files {
         Ok(false)
     }
 
-    fn read(&self, directory: Option<&str>, kind: KeptPartKind) -> KeptRead {
-        match self.content(&self.place(directory).join(file_name(kind))) {
-            Ok(None) => KeptRead::Absent,
-            Ok(Some(bytes)) => {
-                kept_form::part_of(kind, bytes).map_or(KeptRead::Unreadable, KeptRead::Read)
-            }
-            Err(_) => KeptRead::Unreadable,
-        }
+    fn read(&mut self, directory: Option<&str>, kind: KeptPartKind) -> KeptRead {
+        let file = self.place(directory).join(file_name(kind));
+        let (read, earlier_form) = match self.content(&file) {
+            Ok(None) => (KeptRead::Absent, None),
+            Ok(Some(bytes)) => match kept_form::part_of(kind, bytes) {
+                Some(part) => (KeptRead::Read(part.value), part.earlier_form),
+                None => (KeptRead::Unreadable, None),
+            },
+            Err(_) => (KeptRead::Unreadable, None),
+        };
+        self.note_unread(&file);
+        self.read_in_form(file, earlier_form);
+        read
     }
 
-    /// The path of a directory by its written text, with `\` for `/` and without `.`, `..` and a
-    /// closing separator; absent: the program's directory.
+    /// The path of a directory as `written_place` gives it; absent: the dataDirectory.
     fn place(&self, directory: Option<&str>) -> PathBuf {
-        let written = directory.map_or(self.program.as_path(), Path::new);
-        let mut place = PathBuf::new();
-        for component in written.components() {
-            match component {
-                Component::CurDir => {}
-                Component::ParentDir => {
-                    place.pop();
-                }
-                other => place.push(other),
-            }
-        }
-        place
+        written_place(directory.map_or(self.data.as_path(), Path::new))
     }
 
     fn content(&self, file: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -231,25 +330,12 @@ impl Files {
         }
     }
 
-    /// Where the content of a file stands that counts: that before the step not kept which
-    /// changes it, if there is one; `None` where the file was not there.
+    /// Where the content of a file stands that counts, a step not kept that changes it left out of
+    /// account; `None` where there is none.
     fn standing(&self, file: &Path) -> io::Result<Option<PathBuf>> {
-        let change = [self.journal(OPEN_JOURNAL)?, self.journal(LEFT_JOURNAL)?]
-            .into_iter()
-            .flatten()
-            .flatten()
-            .find(|change| same_path(Path::new(&change.file), file));
-        let Some(change) = change else {
-            return Ok(Some(file.to_owned()));
-        };
-        let Some(before) = change.before.map(PathBuf::from) else {
-            return Ok(None);
-        };
-        Ok(Some(if before.try_exists()? {
-            before
-        } else {
-            file.to_owned()
-        }))
+        let left = self.journal(LEFT_JOURNAL)?.unwrap_or_default();
+        let open = self.journal(OPEN_JOURNAL)?.unwrap_or_default();
+        standing_by(&unfinished(&left, open), file)
     }
 
     /// The changes a journal names; `None` without the journal, and for one not of its form,
@@ -265,17 +351,15 @@ impl Files {
     }
 
     fn write_journal(&self, name: &str, changes: &[Change]) -> io::Result<()> {
-        let program = self.place(None);
-        let (waiting, journal) = (program.join("settings_step.json"), program.join(name));
-        let changes = changes.iter().map(ToJson::to_json).collect();
-        let text = Json::Object(vec![("changes".to_owned(), Json::Array(changes))]).text();
-        write_durably(&waiting, &text)?;
+        let data = self.place(None);
+        let (waiting, journal) = (data.join("settings_step.json"), data.join(name));
+        write_durably(&waiting, &journal_text(changes))?;
         fs::rename(&waiting, &journal)?;
         settle(&journal)
     }
 
     /// Keeps a step whole and durably, or leaves every file as it was.
-    fn keep(&self, step: KeepStep) -> io::Result<()> {
+    fn keep(&mut self, step: KeepStep) -> Result<(), NotKept> {
         let mut made = Vec::new();
         let kept = self.keep_in(&step, &mut made);
         if kept.is_err() {
@@ -287,10 +371,11 @@ impl Files {
         kept
     }
 
-    fn keep_in(&self, step: &KeepStep, made: &mut Vec<PathBuf>) -> io::Result<()> {
+    fn keep_in(&mut self, step: &KeepStep, made: &mut Vec<PathBuf>) -> Result<(), NotKept> {
+        self.refuse(step)?;
         let alone = self.left_alone(step);
         let new = self.new_directory(step, alone.as_deref());
-        let wanted = self.wanted_by(step, new.as_ref());
+        let mut wanted = self.wanted_by(step, new.as_ref());
         make_directory(&self.place(None), made)?;
         // Made before the files of an earlier step are put back: those of a directory that is
         // not there cannot be, and nothing is written over them.
@@ -305,7 +390,7 @@ impl Files {
             fs::read_dir(&new)?;
             // What the step writes there was decided before its turn came.
             if self.settings_in(&new)? != parts.is_empty() {
-                return Err(ErrorKind::AlreadyExists.into());
+                return Err(NotKept(KeepOutcome::Failed));
             }
         }
         let not_put_back = |wanted: &Wanted| {
@@ -313,19 +398,52 @@ impl Files {
                 .any(|change| same_path(Path::new(&change.file), &wanted.file))
         };
         if wanted.iter().any(not_put_back) {
-            return Err(ErrorKind::Other.into());
+            return Err(NotKept(KeepOutcome::Failed));
+        }
+        for one in &mut wanted {
+            one.aside |= self.unread.iter().any(|of| same_path(of, &one.file));
         }
         let mut changes = Vec::new();
-        let kept = prepare(wanted, &mut changes).and_then(|()| self.carry_out(&changes));
-        if kept.is_err() {
+        let kept =
+            prepare(wanted, &self.earlier, &mut changes).and_then(|()| self.carry_out(&changes));
+        if let Err(failure) = kept {
             // What cannot be put back now is put back by the next keeping, and until then read
-            // as it was: the open journal stays.
-            if self.put_back(&changes, None).is_empty() {
+            // as it was: the open journal stays, and so does the new content kept aside.
+            let (left, taken_out) = self.put_back(&changes, None);
+            if left.is_empty() {
+                for own in taken_out {
+                    let _ = remove(&own);
+                }
                 let _ = remove(&self.place(None).join(OPEN_JOURNAL));
             }
-            return kept;
+            return Err(failure.into());
         }
+        // What was in their places is kept, and what stands there now is of the present form.
+        let changed = |file: &Path| {
+            let mut changes = changes.iter();
+            changes.any(|change| same_path(Path::new(&change.file), file))
+        };
+        self.earlier.retain(|(file, _)| !changed(file));
+        self.unread.retain(|file| !changed(file));
         self.clear_away(None);
+        Ok(())
+    }
+
+    /// What fails a step of 'CL-005-24' before anything is done for it.
+    fn refuse(&self, step: &KeepStep) -> Result<(), NotKept> {
+        match step {
+            KeepStep::NewSettings { directory, .. } => {
+                if self.settings_in(&self.place(directory.as_deref()))? {
+                    return Err(NotKept(KeepOutcome::SettingsFound));
+                }
+            }
+            KeepStep::DirectoryName { directory } => {
+                if fs::read_dir(self.place(directory.as_deref())).is_err() {
+                    return Err(NotKept(KeepOutcome::DirectoryNotFound));
+                }
+            }
+            KeepStep::Parts { .. } | KeepStep::SettingsDirectory { .. } => {}
+        }
         Ok(())
     }
 
@@ -365,7 +483,27 @@ impl Files {
     /// What a step wants of each file it touches.
     fn wanted_by(&self, step: &KeepStep, new: Option<&(PathBuf, &[KeptPart])>) -> Vec<Wanted> {
         let mut all = Vec::new();
+        let want_directory = |all: &mut Vec<Wanted>, directory: Option<&str>| {
+            let small_file = self.place(None).join(DIRECTORY_FILE);
+            want(all, small_file, directory.map(kept_form::directory_text));
+        };
         match step {
+            KeepStep::NewSettings {
+                directory,
+                shack_settings,
+            } => {
+                let place = self.place(directory.as_deref());
+                // A file that comes there after the look for settings is not lost.
+                want_aside(&mut all, &place, &[KeptPartKind::ShackSettings]);
+                want_parts(
+                    &mut all,
+                    &place,
+                    &[KeptPart::ShackSettings(shack_settings.clone())],
+                );
+            }
+            KeepStep::DirectoryName { directory } => {
+                want_directory(&mut all, directory.as_deref());
+            }
             KeepStep::Parts {
                 directory,
                 set_aside,
@@ -392,9 +530,7 @@ impl Files {
                 if let Some((new, parts)) = new {
                     want_parts(&mut all, new, parts);
                 }
-                let small_file = self.place(None).join(DIRECTORY_FILE);
-                let text = directory.as_deref().map(kept_form::directory_text);
-                want(&mut all, small_file, text);
+                want_directory(&mut all, directory.as_deref());
             }
         }
         all
@@ -402,8 +538,8 @@ impl Files {
 
     /// Names the changes in the open journal, makes them, and ends the journal.
     fn carry_out(&self, changes: &[Change]) -> io::Result<()> {
-        let program = self.place(None);
-        let (open, ended) = (program.join(OPEN_JOURNAL), program.join(ENDED_JOURNAL));
+        let data = self.place(None);
+        let (open, ended) = (data.join(OPEN_JOURNAL), data.join(ENDED_JOURNAL));
         self.write_journal(OPEN_JOURNAL, changes)?;
         for change in changes {
             if let Some(before) = &change.before {
@@ -426,16 +562,11 @@ impl Files {
 
     /// Puts back the files of the steps not kept, those in the directory `alone` excepted, and
     /// gives those left.
-    fn put_earlier_back(&self, alone: Option<&Path>) -> io::Result<Vec<Change>> {
+    fn put_earlier_back(&mut self, alone: Option<&Path>) -> io::Result<Vec<Change>> {
         let recorded = self.journal(LEFT_JOURNAL)?.unwrap_or_default();
-        let mut earlier = recorded.clone();
-        for change in self.journal(OPEN_JOURNAL)?.unwrap_or_default() {
-            // A run that ended between the two writes below leaves a change in both.
-            if !earlier.contains(&change) {
-                earlier.push(change);
-            }
-        }
-        let left = self.put_back(&earlier, alone);
+        let open = self.journal(OPEN_JOURNAL)?.unwrap_or_default();
+        let earlier = unfinished(&recorded, open);
+        let (left, _) = self.put_back(&earlier, alone);
         if left != recorded {
             if left.is_empty() {
                 remove(&self.place(None).join(LEFT_JOURNAL))?;
@@ -448,19 +579,32 @@ impl Files {
     }
 
     /// Puts each file back as it was before its step, however far the step came, and gives the
-    /// changes of those that cannot be put back or lie in the directory `alone`. The small file
-    /// is put back there too.
-    fn put_back(&self, changes: &[Change], alone: Option<&Path>) -> Vec<Change> {
+    /// changes of those that cannot be put back or lie in the directory `alone`, and where the
+    /// steps' own content is now kept aside. The small file is put back there too.
+    fn put_back(
+        &mut self,
+        changes: &[Change],
+        alone: Option<&Path>,
+    ) -> (Vec<Change>, Vec<PathBuf>) {
         let small_file = self.place(None).join(DIRECTORY_FILE);
-        let mut left = Vec::new();
+        let (mut left, mut taken_out) = (Vec::new(), Vec::new());
         for change in changes {
             let file = Path::new(&change.file);
-            let stays = lies_in(file, alone) && !same_path(file, &small_file);
-            if stays || put_change_back(change).is_err() {
+            if lies_in(file, alone) && !same_path(file, &small_file) {
                 left.push(change.clone());
+                continue;
+            }
+            match put_change_back(change) {
+                Ok(put_back) => {
+                    taken_out.extend(put_back.taken_out);
+                    if put_back.as_before {
+                        self.unread.retain(|of| !same_path(of, file));
+                    }
+                }
+                Err(_) => left.push(change.clone()),
             }
         }
-        left
+        (left, taken_out)
     }
 
     /// Clears away what the last step kept has replaced, but in the directory `alone`, and its
@@ -479,6 +623,206 @@ impl Files {
             let _ = remove(&self.place(None).join(ENDED_JOURNAL));
         }
     }
+}
+
+/// The files an earlier version kept in its program's directory, as they are to stand in the
+/// dataDirectory ('CL-005-20'): each file of the settings as it was before an unfinished change,
+/// and the record of what such a change left elsewhere. Nothing outside `program_directory` is
+/// looked at, and nothing is changed.
+pub fn settings_to_take_over(
+    program_directory: &Path,
+    data_directory: &Path,
+) -> Result<Vec<FileToTakeOver>, FileFailure> {
+    let files = Files::of(program_directory.to_owned());
+    let program = files.place(None);
+    let journal = |name: &str| {
+        let changes = files.journal(name);
+        changes.map_err(FileFailure::at(&program.join(name)))
+    };
+    let left = journal(LEFT_JOURNAL)?.unwrap_or_default();
+    let changes = unfinished(&left, journal(OPEN_JOURNAL)?.unwrap_or_default());
+
+    let mut all = Vec::new();
+    for file_name in kept_files() {
+        let file = program.join(file_name);
+        let standing = standing_by(&changes, &file).map_err(FileFailure::at(&file))?;
+        let Some(standing) = standing else { continue };
+        if standing.try_exists().map_err(FileFailure::at(&standing))? {
+            all.push(FileToTakeOver {
+                file_name: file_name.to_owned(),
+                content: ContentToTakeOver::Of(standing),
+            });
+        }
+    }
+    for entry in fs::read_dir(&program).map_err(FileFailure::at(&program))? {
+        let entry = entry.map_err(FileFailure::at(&program))?;
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        // What an unfinished change has put under such a name is the file itself.
+        let taken = all.iter().any(|file| {
+            matches!(&file.content, ContentToTakeOver::Of(of) if same_path(of, &entry.path()))
+        });
+        if is_aside_or_copy(&file_name.to_lowercase()) && !taken {
+            all.push(FileToTakeOver {
+                file_name,
+                content: ContentToTakeOver::Of(entry.path()),
+            });
+        }
+    }
+
+    // The small file as it was before the change; one that cannot be read cannot be taken over.
+    let small_file = standing_by(&changes, &program.join(DIRECTORY_FILE)).ok();
+    let small_file = small_file.flatten().and_then(|file| fs::read(file).ok());
+    let names_program = small_file
+        .and_then(directory_in)
+        .is_some_and(|named| same_path(&files.place(Some(&named.value)), &program));
+    let data = written_place(data_directory);
+    let elsewhere: Vec<Change> = changes
+        .into_iter()
+        .filter(|change| {
+            let file = Path::new(&change.file);
+            !lies_in(file, Some(&data)) && (names_program || !lies_in(file, Some(&program)))
+        })
+        .collect();
+    if !elsewhere.is_empty() {
+        all.push(FileToTakeOver {
+            file_name: LEFT_JOURNAL.to_owned(),
+            content: ContentToTakeOver::Text(journal_text(&elsewhere)),
+        });
+    }
+    Ok(all)
+}
+
+/// A file for the dataDirectory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileToTakeOver {
+    /// Its name there.
+    pub file_name: String,
+    /// What it holds.
+    pub content: ContentToTakeOver,
+}
+
+/// What a FileToTakeOver holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContentToTakeOver {
+    /// The bytes of this file.
+    Of(PathBuf),
+    /// This text.
+    Text(String),
+}
+
+/// A file or directory that could not be used as needed.
+#[derive(Debug)]
+pub struct FileFailure {
+    /// Its path.
+    pub path: PathBuf,
+    /// Why.
+    pub error: io::Error,
+}
+
+impl FileFailure {
+    /// The failure at a path, for `map_err`.
+    pub fn at(path: &Path) -> impl Fn(io::Error) -> FileFailure + '_ {
+        |error| FileFailure {
+            path: path.to_owned(),
+            error,
+        }
+    }
+}
+
+/// Whether a file of this name in the dataDirectory is one of the settings there, or a record of an
+/// unfinished change of them: then no file of an earlier version is taken over ('CL-005-20').
+pub fn is_settings_file(file_name: &str) -> bool {
+    let name = file_name.to_lowercase();
+    kept_files().any(|kept| kept == name)
+        || [OPEN_JOURNAL, LEFT_JOURNAL].contains(&name.as_str())
+        || is_aside_or_copy(&name)
+}
+
+/// The names of the files of the settings, the small file first.
+fn kept_files() -> impl Iterator<Item = &'static str> {
+    let parts = SAVED_PARTS.into_iter().map(file_name);
+    let names = file_name(KeptPartKind::AudioLastNames);
+    [DIRECTORY_FILE].into_iter().chain(parts).chain([names])
+}
+
+/// Whether a name, in small letters, is that of a part kept aside or of a copy of a file of an
+/// earlier form.
+fn is_aside_or_copy(name: &str) -> bool {
+    let mut kept = kept_files().filter_map(|kept| kept.rsplit_once('.'));
+    kept.any(|(stem, ending)| {
+        let between = name
+            .strip_prefix(stem)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .and_then(|rest| rest.strip_suffix(ending))
+            .and_then(|rest| rest.strip_suffix('.'));
+        between.is_some_and(|between| {
+            let mut words = between.split('-');
+            let numbers = match words.next() {
+                Some(ASIDE) => 1,
+                Some(FORM) => 2,
+                _ => return false,
+            };
+            let is_number =
+                |word: &str| !word.is_empty() && word.bytes().all(|b| b.is_ascii_digit());
+            words.clone().count() == numbers && words.all(is_number)
+        })
+    })
+}
+
+/// The word in the name of a part kept aside.
+const ASIDE: &str = "aside";
+/// The word in the name of a copy, before the number of its form.
+const FORM: &str = "form";
+
+/// The changes of the steps not kept: those left of earlier ones and those of the open journal.
+fn unfinished(left: &[Change], open: Vec<Change>) -> Vec<Change> {
+    let mut all = left.to_vec();
+    for change in open {
+        // A run that ended while a change went over to the journal of those left has it in both.
+        if !all.contains(&change) {
+            all.push(change);
+        }
+    }
+    all
+}
+
+/// Where the content of a file stands that counts while the steps of `changes` are not kept; `None`
+/// where there is none.
+fn standing_by(changes: &[Change], file: &Path) -> io::Result<Option<PathBuf>> {
+    let mut changes = changes.iter();
+    let Some(change) = changes.find(|change| same_path(Path::new(&change.file), file)) else {
+        return Ok(Some(file.to_owned()));
+    };
+    Ok(match change.counts(&there(fs::read(file)))? {
+        Counts::AsItStands => Some(file.to_owned()),
+        Counts::AsBefore(before) => before,
+    })
+}
+
+fn journal_text(changes: &[Change]) -> String {
+    let changes = changes.iter().map(ToJson::to_json).collect();
+    Json::Object(vec![("changes".to_owned(), Json::Array(changes))]).text()
+}
+
+/// The directory the small file's bytes name; `None` where it cannot be used.
+fn directory_in(bytes: Vec<u8>) -> Option<InForm<String>> {
+    kept_form::directory_of(bytes).filter(|named| rules::settings_directory_ok(&named.value))
+}
+
+/// The path of a directory by its written text, with `\` for `/` and without `.`, `..` and a
+/// closing separator.
+fn written_place(written: &Path) -> PathBuf {
+    let mut place = PathBuf::new();
+    for component in written.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                place.pop();
+            }
+            other => place.push(other),
+        }
+    }
+    place
 }
 
 /// Whether two paths are one by their written text, without regard to letter case.
@@ -501,15 +845,22 @@ fn lies_in(file: &Path, directory: Option<&Path>) -> bool {
 
 /// Names the change of each file a step wants changed, and writes its new text where it waits.
 /// Each text is written before the next name is chosen, so that two paths that lead to one file
-/// get two names.
-fn prepare(all: Vec<Wanted>, changes: &mut Vec<Change>) -> io::Result<()> {
+/// get two names. A file that `earlier` names with its form number gets the name of its copy.
+fn prepare(
+    all: Vec<Wanted>,
+    earlier: &[(PathBuf, i64)],
+    changes: &mut Vec<Change>,
+) -> io::Result<()> {
     for Wanted { file, text, aside } in all {
-        let before = match (file.try_exists()?, aside) {
-            (false, _) => None,
-            (true, true) => Some(free_name(&file, "aside")?),
-            (true, false) => Some(free_name(&file, "before")?),
+        let form = earlier.iter().find(|(of, _)| same_path(of, &file));
+        let form = form.filter(|_| !aside).map(|(_, form)| form);
+        let before = match (file.try_exists()?, aside, form) {
+            (false, ..) => None,
+            (true, true, _) => Some(free_name(&file, ASIDE)?),
+            (true, false, Some(form)) => Some(free_name(&file, &format!("{FORM}-{form}"))?),
+            (true, false, None) => Some(free_name(&file, "before")?),
         };
-        let after = match text {
+        let after = match &text {
             Some(_) => Some(free_name(&file, "after")?),
             None => None,
         };
@@ -519,8 +870,9 @@ fn prepare(all: Vec<Wanted>, changes: &mut Vec<Change>) -> io::Result<()> {
         changes.push(Change {
             file: path_text(&file)?,
             before,
-            aside,
+            aside: aside || form.is_some(),
             after: after.clone(),
+            written: text.clone(),
         });
         if let (Some(text), Some(after)) = (text, after) {
             write_durably(Path::new(&after), &text)?;
@@ -529,25 +881,66 @@ fn prepare(all: Vec<Wanted>, changes: &mut Vec<Change>) -> io::Result<()> {
     Ok(())
 }
 
-/// Puts the file of one change back; it fails where its directory is not there, since what it
-/// held before may still stand there.
-fn put_change_back(change: &Change) -> io::Result<()> {
+/// Puts the file of one change back, and deletes no content but the last known names of the
+/// AudioEndpoints. It fails where the file cannot be read, and where its directory is not there,
+/// since what it held before may still stand there.
+fn put_change_back(change: &Change) -> io::Result<PutBack> {
     let file = Path::new(&change.file);
     if !file.parent().is_some_and(Path::is_dir) {
         return Err(ErrorKind::NotFound.into());
     }
-    match &change.before {
-        Some(before) if Path::new(before).try_exists()? => {
-            fs::rename(before, file)?;
-            settle(file)?;
+    let in_place = there(fs::read(file));
+    let counts = change.counts(&in_place)?;
+    let as_before = matches!(counts, Counts::AsBefore(_));
+    let mut taken_out = None;
+    match counts {
+        Counts::AsItStands => {
+            // What it held before, where no copy of it and no part kept aside is that already.
+            let before = change.before.as_deref().filter(|_| !change.aside);
+            if let Some(before) = before.map(Path::new) {
+                if let Some(content) = there(fs::read(before))? {
+                    let stands = matches!(&in_place, Ok(Some(now)) if *now == content);
+                    put_out(file, before, !stands)?;
+                }
+            }
         }
-        Some(_) => {}
-        None => remove(file)?,
+        Counts::AsBefore(before) => {
+            if in_place?.is_some() {
+                taken_out = put_out(file, file, true)?;
+            }
+            if let Some(before) = before {
+                fs::rename(before, file)?;
+                settle(file)?;
+            }
+        }
     }
-    change
-        .after
-        .as_deref()
-        .map_or(Ok(()), |after| remove(Path::new(after)))
+    if let Some(after) = &change.after {
+        remove(Path::new(after))?;
+    }
+    Ok(PutBack {
+        as_before,
+        taken_out,
+    })
+}
+
+/// Keeps the content that stands at `from` aside, as a file of the settings that stood in the place
+/// `file`, and gives where; it is deleted where that is not wanted or such a file is never kept
+/// aside.
+fn put_out(file: &Path, from: &Path, wanted: bool) -> io::Result<Option<PathBuf>> {
+    if !wanted || !is_kept_aside(file) {
+        return remove(from).map(|()| None);
+    }
+    let aside = PathBuf::from(free_name(file, ASIDE)?);
+    fs::rename(from, &aside)?;
+    settle(&aside)?;
+    Ok(Some(aside))
+}
+
+/// Whether a file of the settings is ever kept aside: every one but that of audioLastNames
+/// ('CL-044-07').
+fn is_kept_aside(file: &Path) -> bool {
+    let names = file.with_file_name(file_name(KeptPartKind::AudioLastNames));
+    !same_path(file, &names)
 }
 
 /// Adds what is wanted of a file; a text wanted later for the same file stands.
