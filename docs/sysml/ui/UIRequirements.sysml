@@ -1427,6 +1427,12 @@ package WsjtRustUIRequirements {
                 + "own (Add beside it, Save in the operating strategies' editor) is given by that "
                 + "button, as at any other time";
         }
+        @CoderChoice {
+            what = "a text that waits when shackClosing turns true and whose field went when the "
+                + "operator closed Settings meanwhile is dropped like every other change, and its "
+                + "reason shows in the result line ('CL-010-16'); Settings opened again shows the "
+                + "owner's value";
+        }
         @LeftOpen {
             what = "the name of each tab, as long as it says what the tab holds";
         }

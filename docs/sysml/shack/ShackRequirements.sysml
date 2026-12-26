@@ -1482,6 +1482,10 @@ package WsjtRustShackRequirements {
              decides again.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
+        @CoderChoice {
+            what = "a box for a new member that holds only blanks holds no text, so the load does "
+                + "not wait for it";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
