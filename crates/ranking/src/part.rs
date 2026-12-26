@@ -66,6 +66,8 @@ pub struct Ranking {
     alerted: HashMap<(String, Option<String>), i64>,
     /// The latest PeriodDecoded, with the drops before it was given.
     latest_period: Option<(PeriodDecoded, u64)>,
+    /// The RankedList last given.
+    latest_list: Option<RankedList>,
     kept: Vec<Kept>,
     /// The drops so far: each NewSource and each receiveReady going false. Receive numbers
     /// each source from 0, so a kept message counts for the latest PeriodDecoded only when
@@ -90,6 +92,7 @@ impl Ranking {
             last_alert_id: 0,
             alerted: HashMap::new(),
             latest_period: None,
+            latest_list: None,
             kept: Vec::new(),
             drops: 0,
             sets_basis: SetsBasis {
@@ -167,12 +170,10 @@ impl Ranking {
                 self.sets_changed();
             }
             SettingsAttribute::WantedList => self.report_wanted_worked(),
-            SettingsAttribute::SelectedContest | SettingsAttribute::ContestSelectedAt => {
-                self.selection_changed()
-            }
-            SettingsAttribute::OperatingStrategies | SettingsAttribute::Contests => {
-                self.highlights_changed()
-            }
+            SettingsAttribute::SelectedContest
+            | SettingsAttribute::ContestSelectedAt
+            | SettingsAttribute::OperatingStrategies
+            | SettingsAttribute::Contests => self.selection_changed(),
             SettingsAttribute::MostWantedListInUse
             | SettingsAttribute::CqWords
             | SettingsAttribute::DisplaySettings => {}
@@ -191,7 +192,7 @@ impl Ranking {
     pub fn station_changed(&mut self, changed: StationAttribute) {
         match changed {
             StationAttribute::SelectedStrategy => self.selection_changed(),
-            StationAttribute::Band => self.give_facts_again(),
+            StationAttribute::Band => self.band_changed(),
             StationAttribute::OperatingMode
             | StationAttribute::AutoOn
             | StationAttribute::OtherCallsign => {}
@@ -353,8 +354,8 @@ impl Ranking {
             });
     }
 
-    /// The contest of the shack or the station's strategy changed; the worked sets change with
-    /// it only when they rest on something else from now on.
+    /// The contest of the shack or the station's strategy is another or was edited; the worked sets
+    /// change with it only when they rest on something else from now on.
     fn selection_changed(&mut self) {
         if self.current_sets_basis() != self.sets_basis {
             self.sets_changed();
@@ -371,25 +372,59 @@ impl Ranking {
         self.give_facts_again();
     }
 
+    /// The station's band changed. A change of the highlights not reported yet gives the latest
+    /// RankedList here, since `give_facts_again` takes the highlights over; one of a worked set
+    /// gives its own when it is reported.
+    fn band_changed(&mut self) {
+        let inputs = self.inputs();
+        if inputs.selection.highlights() != self.highlights
+            && self.current_sets_basis() == self.sets_basis
+        {
+            self.give_list_with_highlights_anew(&inputs);
+        }
+        self.give_facts_again();
+    }
+
     /// What gives the highlights changed, and no worked set with it: where the selection's are
-    /// others now, the RankedMessages of the kept messages are given again with their highlight
-    /// anew and otherwise by their latest evaluation ('CL-055-02').
+    /// others now, the latest RankedList and the RankedMessages of the kept messages are given
+    /// again with their highlight anew and otherwise as last evaluated ('CL-055-02').
     fn highlights_changed(&mut self) {
         let inputs = self.inputs();
         if inputs.selection.highlights() == self.highlights {
             return;
         }
         self.highlights = inputs.selection.highlights().to_vec();
+        self.give_list_with_highlights_anew(&inputs);
         for at in 0..self.kept.len() {
-            let anew = self.evaluate_alone(&inputs, &self.kept[at].message.clone());
             let mut latest = std::mem::take(&mut self.kept[at].latest);
-            for ranked in &mut latest {
-                let same =
-                    |one: &&RankedMessage| one.dxpedition_addressee == ranked.dxpedition_addressee;
-                ranked.highlight = anew.iter().find(same).and_then(|one| one.highlight.clone());
-            }
+            self.renew_highlights(&inputs, &mut latest);
             self.give_by_themselves(&latest);
             self.kept[at].latest = latest;
+        }
+    }
+
+    /// The latest RankedList with its highlights anew, on rankingPort alone; none once its messages
+    /// are dropped ('CL-055-02').
+    fn give_list_with_highlights_anew(&mut self, inputs: &Inputs) {
+        if !matches!(self.latest_period, Some((_, drops)) if drops == self.drops) {
+            return;
+        }
+        let Some(mut list) = self.latest_list.take() else {
+            return;
+        };
+        self.renew_highlights(inputs, &mut list.ranked_messages);
+        self.latest_list = Some(list.clone());
+        self.seams.band_activity.ranked_list(list);
+    }
+
+    /// Each highlight as the evaluation of its message alone gives it now ('CL-055-07').
+    fn renew_highlights(&mut self, inputs: &Inputs, ranked_messages: &mut [RankedMessage]) {
+        for ranked in ranked_messages {
+            let anew = self.evaluate_alone(inputs, &ranked.decoded_message);
+            ranked.highlight = anew
+                .into_iter()
+                .find(|e| e.message.dxpedition_addressee == ranked.dxpedition_addressee)
+                .and_then(|e| e.message.highlight);
         }
     }
 
@@ -418,6 +453,7 @@ impl Ranking {
             off_band: evaluated.off_band,
             tally: evaluated.tally,
         };
+        self.latest_list = Some(list.clone());
         self.seams.auto.ranked_list(list.clone());
         self.seams.band_activity.ranked_list(list);
     }
@@ -447,20 +483,19 @@ impl Ranking {
         let inputs = self.inputs();
         self.highlights = inputs.selection.highlights().to_vec();
         for at in 0..self.kept.len() {
-            let latest = self.evaluate_alone(&inputs, &self.kept[at].message.clone());
+            let message = self.kept[at].message.clone();
+            let entries = self.evaluate_alone(&inputs, &message);
+            let latest = by_themselves(entries, first_of_two(&views(&message), &inputs.my_call));
             self.give_by_themselves(&latest);
             self.kept[at].latest = latest;
         }
     }
 
-    /// The RankedMessages of a decoded message evaluated alone, as they are given by themselves.
-    fn evaluate_alone(&mut self, inputs: &Inputs, message: &DecodedMessage) -> Vec<RankedMessage> {
+    fn evaluate_alone(&mut self, inputs: &Inputs, message: &DecodedMessage) -> Vec<Entry> {
         self.renew_sets(inputs, message.period_start_ms);
-        let evaluated = Evaluation::new(inputs, &self.sets).evaluate(std::slice::from_ref(message));
-        by_themselves(
-            evaluated.entries,
-            first_of_two(&views(message), &inputs.my_call),
-        )
+        Evaluation::new(inputs, &self.sets)
+            .evaluate(std::slice::from_ref(message))
+            .entries
     }
 
     /// RankedMessages on rankingPort and rxFrequencyRankingPort.
