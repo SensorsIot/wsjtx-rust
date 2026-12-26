@@ -8,7 +8,7 @@
 //! - its output power stays below the power target (levelMonitor::targetPct of 100: the band has
 //!   no entry of txPowers) and its SWR below levelFinding::swrFaultX10.
 //!
-//! Without COM4 or an answer of the simulator the test ends as inconclusive. An ALC not above its
+//! Without the port or an answer of the simulator the test ends as inconclusive. An ALC not above its
 //! limit fails it: the test cannot tell it from a finding that ended too early.
 //!
 //! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER
@@ -83,7 +83,7 @@ fn readings(log: &common::Log, mark: usize, meter: Meter) -> Vec<i64> {
 
 // Proves: TC-044-028-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
+#[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_one_step_below() {
     let _radio = civ::keying();
     let (mut w, log) = linked_with_an_output();
