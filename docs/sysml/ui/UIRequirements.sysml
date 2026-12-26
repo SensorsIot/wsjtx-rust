@@ -383,7 +383,7 @@ package WsjtRustUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def RowColumn {
@@ -516,7 +516,7 @@ package WsjtRustUIRequirements {
                 + "the latest period of each parity, each in ranking's order, and begins empty at "
                 + "each change of the band or OperatingMode, the rule of 'CL-057-03'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-057-004'> 'The latest even and odd periods' {
@@ -874,7 +874,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {

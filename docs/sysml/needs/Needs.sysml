@@ -251,7 +251,7 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {

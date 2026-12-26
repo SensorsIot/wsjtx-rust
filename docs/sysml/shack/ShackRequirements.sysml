@@ -1012,7 +1012,8 @@ package WsjtRustShackRequirements {
                 + "crates/shack/src/operator_link/answers.rs; "
                 + "crates/shack/src/socket/section.rs; crates/shack/src/program/uis.rs; "
                 + "crates/ui/src/flows.rs; crates/ui/src/form.rs; crates/ui/src/form/read.rs; "
-                + "crates/ui/src/form/written.rs; crates/ui/src/port.rs; crates/ui/page/link.mjs";
+                + "crates/ui/src/form/written.rs; crates/ui/src/part/shown.rs; "
+                + "crates/ui/src/port.rs; crates/ui/page/link.mjs";
         }
         doc /* Until the shack has ended, the operator link MUST carry every flow between the
              ShackUI and each StationUI and the BrowserPages: push each value a BrowserPage is
@@ -1135,7 +1136,7 @@ package WsjtRustShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {

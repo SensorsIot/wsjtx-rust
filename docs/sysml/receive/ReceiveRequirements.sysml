@@ -613,7 +613,7 @@ package WsjtRustReceiveRequirements {
                 + "its spectrum averaged in power in lib/ft8/get_spectrum_baseline.f90 and "
                 + "lib/ft4/getcandidates4.f90";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-066-002'> 'The FreeSlots built' {
