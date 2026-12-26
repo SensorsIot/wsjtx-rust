@@ -103,8 +103,10 @@ package WsjtRustUIRequirements {
              On a touch device nothing becomes smaller. From a window of screenLayout::minWidthPx
              by screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
              once, none covering another and without the page scrolling; only lists scroll, and
-             Band Activity shows the rows it has room for, and the others by scrolling. On a window
-             narrower than minWidthPx or lower than minHeightPx the parts stack and the page
+             Band Activity shows the rows it has room for, and the others by scrolling. Only where
+             the waterfall's height leaves no room for even one row of Band Activity beside the
+             rest, the page scrolls up and down there, and still no part covers another. On a
+             window narrower than minWidthPx or lower than minHeightPx the parts stack and the page
              scrolls up and down, never sideways, down to screenLayout::phoneWidthPx. Both sizes
              are edges: a window of exactly minWidthPx by minHeightPx has the side-by-side layout.
              The controls hold the band selector, which offers the working frequencies the slice
@@ -958,9 +960,10 @@ package WsjtRustUIRequirements {
              covers any of them, also while every line CL-010-16 names is shown; the drag of the
              divider is the exception CL-010-16 states. The headers, the divider between the two
              periods and the Tx row (CL-057-03) stand beside the 25 and are not counted: there is
-             room for these too. Where the parts stack the rows are the compact ones of CL-010-09,
-             Band Activity keeps its height, and the page scrolls. On a touch device with the parts
-             side by side no number of rows is promised; what holds there says CL-010-16.
+             room for these too. Where the parts stack the 25 are compact rows of two lines
+             (CL-010-09), Band Activity keeps its height, and the page scrolls; a row whose text
+             needs more lines grows, and then fewer may show. On a touch device with the parts side
+             by side no number of rows is promised; what holds there says CL-010-16.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -2344,11 +2347,11 @@ package WsjtRustUIRequirements {
              displaySettings.signalHeightPx, a view change without a revision (CL-005-07), one
              value for every StationUI. The height given is the one at full size: the height shown
              at the release divided by the size everything has then, taken as a fraction of its
-             full size, as a whole number of pixels from 1. So also in a smaller window it shows
-             the divider where the pointer let it go, but for a change of the size of everything
-             that the new height itself brings. At the default height and speed it shows about two
-             FT8 periods. The waterfall gives this SaveShack and those of CL-054-02 over the
-             controls' settingsPort (settingsUI); their refusal shows in the result line
+             full size, rounded to the nearest whole pixel and at least 1. So also in a smaller
+             window it shows the divider where the pointer let it go, but for a change of the size
+             of everything that the new height itself brings. At the default height and speed it
+             shows about two FT8 periods. The waterfall gives this SaveShack and those of CL-054-02
+             over the controls' settingsPort (settingsUI); their refusal shows in the result line
              (CL-010-16).
              It shows the rows of the setting waterfallRows: detailed the detailed rows, thin the
              spectrum rows, off none. The BrowserPage asks the shack for the rows of each
