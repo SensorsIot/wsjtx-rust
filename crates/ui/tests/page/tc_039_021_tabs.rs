@@ -475,7 +475,8 @@ fn a_tab_opens_only_when_every_change_has_its_answer() {
 pub type Change = fn(&mut Page);
 
 /// The changes other than a text: a choice, a switch, a member created and deleted, and in the
-/// editor Save and Factory reset; each with its tab, the name of its request, and how it is done.
+/// editor a switch, Copy and Factory reset; each with its tab, the name of its request, and how it is
+/// done.
 const CHANGES: &[(&str, &str, Change)] = &[
     ("shack", "save_shack", |page| {
         page.choose(&setting("shack_continent"), "na");
@@ -497,7 +498,11 @@ const CHANGES: &[(&str, &str, Change)] = &[
     }),
     ("strategies", "update_entry", |page| {
         editor::choose_entry(page, "Default");
-        page.click(&editor::editor_control("save"));
+        page.click(&setting("auto_keys.cq_when_idle"));
+    }),
+    ("strategies", "create_entry", |page| {
+        editor::choose_entry(page, "Default");
+        page.click(&editor::editor_control("copy"));
     }),
     ("strategies", "delete_entry", |page| {
         editor::choose_entry(page, "Default");
@@ -525,6 +530,157 @@ fn a_tab_waits_for_every_kind_of_change() {
         release(&mut page);
         assert_eq!(tab_shown(&mut page), "display", "{name} of {of}");
         assert_eq!(page.posts().len(), 1);
+    }
+}
+
+// --- The editor of the strategies --------------------------------------------------------------------
+
+const RETRY: &str = "auto_keys.retry_minutes";
+const CQ_CALLS: &str = "auto_keys.cq_calls";
+
+/// The page at the own strategy with one change given and held as taken, and another that waits for
+/// it.
+fn editor_waiting(settings: &editor::Settings) -> Page {
+    let mut page = settings.open_at_own();
+    hold_with(&mut page, "update_entry", &taken());
+    editor::enter(&mut page, RETRY, "12");
+    editor::enter(&mut page, CQ_CALLS, "7");
+    editor::given(&mut page, 1);
+    page
+}
+
+/// The first change is kept and answered; its values are not given yet.
+fn first_taken(page: &mut Page, settings: &mut editor::Settings) {
+    settings.keep(editor::given(page, 1).shack_act());
+    release(page);
+    editor::given(page, 1);
+}
+
+/// The tabs asked for at the socket until the editor shows.
+const TO_THE_EDITOR: [&str; 2] = ["settings.shack", "settings.strategies"];
+
+/// The tab opens with the answer to the last change, and is asked for at the socket only then.
+// Proves: TC-039-021-P
+// Factor: section=strategies, course=openedWhenAnswered
+#[test]
+fn another_tab_opens_once_every_change_of_the_editor_is_taken() {
+    let mut settings = editor::Settings::with_own();
+    let mut page = editor_waiting(&settings);
+    hold_with(&mut page, "update_entry", &taken());
+    page.click(&tab("operating"));
+    assert_eq!(waiting(&mut page), ["operating"]);
+    first_taken(&mut page, &mut settings);
+    settings.give(&mut page);
+    let second = editor::given(&mut page, 2).shack_act();
+    assert_eq!(tab_shown(&mut page), "strategies", "the second waits");
+    assert_eq!(page.tabs_asked(), TO_THE_EDITOR);
+    settings.keep(second);
+    release(&mut page);
+    assert_eq!(tab_shown(&mut page), "operating");
+    let asked = [&TO_THE_EDITOR[..], &["settings.operating"]].concat();
+    assert_eq!(page.tabs_asked(), asked);
+    editor::given(&mut page, 2);
+}
+
+/// Unlike the field of a setting, the editor's keeps the text that was not taken; it goes, with its
+/// reason, as the other tab opens.
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=refused, course=keptByRefusal
+#[test]
+fn a_change_of_the_editor_not_taken_keeps_the_tab_and_stays_in_its_field() {
+    let mut cases: Vec<_> = editor::not_taken(editor::refused_at("autoKeys.retryMinutes"))
+        .into_iter()
+        .map(|(answer, reason)| ("0", 1, answer, reason))
+        .collect();
+    let of_the_field = "Retry after minutes must be a number".to_owned();
+    cases.push(("1x", 0, None, of_the_field));
+    for (text, posts, answer, reason) in cases {
+        let mut page = editor::Settings::with_own().open_at_own();
+        let own = control_value(&mut page, &setting(RETRY)).expect("a value");
+        if posts == 1 {
+            editor::answer_so(&mut page, "update_entry", answer.as_ref());
+        }
+        page.fill(&setting(RETRY), text);
+        page.click(&tab("display"));
+        page.settle();
+        assert_eq!(page.posts().len(), posts, "{reason}");
+        assert_eq!(tab_shown(&mut page), "strategies", "{reason}");
+        assert_eq!(waiting(&mut page), Vec::<String>::new());
+        editor::assert_shows(&mut page, RETRY, text);
+        assert_eq!(page.shown_text(&refusal(RETRY)), reason);
+        assert_eq!(result(&mut page), "", "at the field alone");
+
+        page.click(&tab("display"));
+        assert_eq!(tab_shown(&mut page), "display", "{reason}");
+        page.click(&tab("strategies"));
+        editor::choose_entry(&mut page, editor::OWN);
+        editor::assert_shows(&mut page, RETRY, &own);
+        assert_eq!(page.shown_text(&refusal(RETRY)), "");
+        assert_eq!(page.posts().len(), posts, "nothing more is given");
+    }
+}
+
+/// The tab strategies stays open at the socket while a change waits, on a new one too, since its
+/// values are what the change waits for.
+// Proves: TC-039-021-P
+// Factor: section=strategies, course=closed
+#[test]
+fn the_tab_strategies_is_closed_at_the_socket_once_no_change_of_the_editor_waits() {
+    for is_on_a_new_socket in [false, true] {
+        let mut settings = editor::Settings::with_own();
+        let mut page = editor_waiting(&settings);
+        editor::close_settings(&mut page);
+        assert_eq!(page.tabs_asked(), TO_THE_EDITOR);
+        first_taken(&mut page, &mut settings);
+        assert_eq!(page.tabs_asked(), TO_THE_EDITOR, "the second waits");
+        let mut asked = TO_THE_EDITOR.to_vec();
+        if is_on_a_new_socket {
+            page.eval("__wsjtRust.lose()");
+            settings.give_on_a_new_socket(&mut page);
+            asked.push("settings.strategies");
+        } else {
+            settings.give(&mut page);
+        }
+        settings.take(&mut page, 2, &editor::own(), |k| k.auto_keys.cq_calls = 7);
+        asked.push("settings.off");
+        assert_eq!(page.tabs_asked(), asked);
+        assert!(!page.exists(&drawer()));
+    }
+}
+
+/// Settings is opened again, at the tab shack, before the change was given: that tab is asked for at
+/// the socket once none waits.
+// Proves: TC-039-021-E
+// Factor: section=strategies, course=closed; opened again while a change waits, from the requirement
+#[test]
+fn a_tab_opened_while_a_change_of_the_editor_waits_is_asked_for_once_none_does() {
+    let mut settings = editor::Settings::with_own();
+    let mut page = editor_waiting(&settings);
+    editor::close_settings(&mut page);
+    page.click(&shack_at(&control("settings")));
+    assert_eq!(tab_shown(&mut page), "shack");
+    assert_eq!(page.tabs_asked(), TO_THE_EDITOR);
+    first_taken(&mut page, &mut settings);
+    settings.give(&mut page);
+    settings.take(&mut page, 2, &editor::own(), |k| k.auto_keys.cq_calls = 7);
+    assert_eq!(
+        page.tabs_asked(),
+        [&TO_THE_EDITOR[..], &["settings.shack"]].concat()
+    );
+    assert!(!is_unknown(&mut page, &setting("callsign")), "it has come");
+}
+
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=notANumber, course=closed
+#[test]
+fn a_text_the_editor_refuses_when_settings_closes_shows_in_the_result_line() {
+    for (way, close) in CLOSINGS {
+        let mut page = editor::Settings::with_own().open_at_own();
+        page.fill(&setting(RETRY), "1x");
+        close(&mut page);
+        assert!(!page.exists(&drawer()), "{way} closes");
+        assert_eq!(result(&mut page), "Retry after minutes must be a number");
+        page.assert_no_post();
     }
 }
 
