@@ -77,6 +77,9 @@ const NEVER_HELD = "[data-act=emergency_halt_request], [data-control=section], [
  * from `revision` ('CL-005-07'). */
 const COLLECTION_REVISIONS = Object.freeze({ wanted_list: "wanted_list_revision", operating_strategies: "strategies_revision" });
 
+/** The values of Settings' tab files that one request gives whole ('CL-073-01'). */
+const WHOLE_VALUES = Object.freeze(["cabrillo_header", "udp_targets", "lotw_station_locations"]);
+
 /** The entries of a log import that are laid out together, and about how high one of them is. */
 const FAULTS_IN_A_BLOCK = 500;
 const FAULT_LINE_PX = 18;
@@ -150,7 +153,8 @@ const AUTO_KEYS = Object.freeze([
  * @param {(before: object, entry: object) => boolean} isAlikeInPlace whether it is where it stands at
  *   the place of the row; asked only where the list has kept its length
  * @returns {{rows(): object[], newRow(): object, given(row: object, entry: object): void}}
- *   rows gives the rows in the order of the settings, each { key, at, entry }; newRow one for an entry
+ *   rows gives the rows in the order of the settings, each { key, at, entry, taken }, `taken` for its
+ *   user and null once the settings give the entry changed; newRow one for an entry
  *   to be added, without it; given notes what an entry has been given as, by which its row is known when the
  *   settings give it so */
 function followEntries(listNow, isAlike, isAlikeInPlace) {
@@ -160,7 +164,7 @@ function followEntries(listNow, isAlike, isAlikeInPlace) {
   const added = new Set();
   const newRow = () => {
     built += 1;
-    return { key: String(built), at: 0, entry: null, sent: [] };
+    return { key: String(built), at: 0, entry: null, sent: [], taken: null };
   };
   const place = (list) => {
     const left = new Set([...rows, ...added]);
@@ -183,7 +187,7 @@ function followEntries(listNow, isAlike, isAlikeInPlace) {
       added.delete(row);
       // What was given before it does not come again.
       row.sent.splice(0, row.sent.findIndex((one) => isSame(one, entry)) + 1);
-      return Object.assign(row, { at, entry });
+      return Object.assign(row, { at, entry, taken: isSame(row.entry, entry) ? row.taken : null });
     });
   };
   return {
@@ -234,16 +238,116 @@ export function buildShackUI(place, act, now) {
   const actCounted = async (name, features) => {
     const answer = await act(name, features);
     const from = features.expected_revision;
-    if (answer.taken && Number.isInteger(from)) counted.set(COLLECTION_REVISIONS[features.collection] ?? "revision", from + 1);
+    if (answer.taken && Number.isInteger(from)) {
+      const name = COLLECTION_REVISIONS[features.collection] ?? "revision";
+      counted.set(name, from + 1);
+      if (name === "revision") {
+        for (const whole of wholes.values()) if (whole.revision.expected_revision === from) whole.revision = { expected_revision: from + 1 };
+      }
+    }
     return answer;
   };
   const revisionOf = (name) =>
     Number.isInteger(value(name)) ? { expected_revision: Math.max(value(name), counted.get(name) ?? 0) } : {};
 
+  /** Whether the settings have taken a change of this page and what they give is still from before it. */
+  const isBehind = () => Number.isInteger(value("revision")) && (counted.get("revision") ?? 0) > value("revision");
+
   const asking = buildAsking(document, actCounted, () => (isStopping() ? STOPPING : null));
   const give = asking.give;
   ui.wsjtRustIsWaiting = asking.isWaiting;
   ui.wsjtRustDrop = asking.drop;
+
+  // --- The values of Settings given whole, and its lists --------------------------------------------
+  // They live as long as the ShackUI: a change that waits outlives the Settings it was made in.
+  /** Each of WHOLE_VALUES as last known, with the revision it is of. The settings give no change of it
+   * while its tab is closed, and nothing of it on a new socket until the tab is opened: a change made
+   * elsewhere meanwhile then has them refuse the request instead of being overwritten. */
+  const wholes = new Map();
+  const noteWholes = () => {
+    if (drawer?.sectionShown() !== "files") return;
+    for (const name of WHOLE_VALUES) {
+      if (value(name) === undefined || shown.stale.has(name) || (isBehind() && wholes.has(name))) continue;
+      wholes.set(name, { value: known.value(name), revision: revisionOf("revision") });
+    }
+  };
+  const wholeOf = (name) => (value(name) === undefined || isBehind() ? wholes.get(name)?.value : known.value(name));
+  const giveWhole = async (request, name, given) => {
+    const whole = wholes.get(name);
+    const answer = await request("save_shack", { ...whole.revision, changes: [{ [name]: given }] });
+    if (answer.taken) {
+      known.took(name, given);
+      wholes.get(name).value = given;
+    }
+    return answer;
+  };
+
+  /** A list of WHOLE_VALUES, whose changes are given together ('CL-073-01'): `rows` of followEntries,
+   * and what adds, removes or changes one of them, each as a Change of the list for buildAsking. */
+  const buildList = (name, isAlike, isAlikeInPlace) => {
+    const followed = followEntries(() => value(name), isAlike, isAlikeInPlace);
+    /** The list taken last, with its rows; only while the settings have not given it back. */
+    let taken = null;
+    const entriesKnown = () => {
+      const rows = followed.rows();
+      return taken !== null && wholeOf(name) === taken.list ? taken.entries : rows.map((row) => ({ row, entry: row.entry }));
+    };
+    /** The path a refusal names, by the place its entry has in the rows shown. */
+    const placeOf = (field, entries) => {
+      const [, at, member] = field?.match(/\[(\d+)\](.*)$/) ?? [];
+      if (at === undefined) return field;
+      const row = entries[Number(at) - 1]?.row;
+      return followed.rows().includes(row) ? `${name}[${row.at + 1}]${member}` : undefined;
+    };
+    const giveList = async (changes, request) => {
+      const before = entriesKnown();
+      const entries = changes.reduce((all, one) => one.changed(all), before);
+      if (entries === before) return null;
+      for (const { row, entry } of entries) followed.given(row, entry);
+      const list = entries.map(({ entry }) => entry);
+      const answer = await giveWhole(request, name, list);
+      if (answer.taken) taken = { list, entries };
+      return { ...answer, field: placeOf(answer.field, entries) };
+    };
+    let deletedOrAdded = 0;
+    const act = (changed) => {
+      deletedOrAdded += 1;
+      return { field: `${name}/${deletedOrAdded}`, changed, give: giveList };
+    };
+    const has = (entries, row) => entries.some((one) => one.row === row);
+    return {
+      name,
+      rows: followed.rows,
+      path: (row, member) => `${name}[${row.at + 1}].${member}`,
+      added: (entry) => act((entries) => [...entries, { row: followed.newRow(), entry }]),
+      removed: (row) => act((entries) => (has(entries, row) ? entries.filter((one) => one.row !== row) : entries)),
+      /** The change of an entry; that of one deleted meanwhile changes nothing.
+       * @param {object} row
+       * @param {string} field what of the entry it changes
+       * @param {(entry: object) => object} changedEntry */
+      changed: (row, field, changedEntry) => ({
+        field: `${row.key}.${field}`,
+        changed: (entries) =>
+          has(entries, row) ? entries.map((one) => (one.row === row ? { row, entry: changedEntry(one.entry) } : one)) : entries,
+        give: giveList,
+      }),
+    };
+  };
+  const udpTargets = buildList(
+    "udp_targets",
+    () => false,
+    (before, entry) => before.address === entry.address || before.port === entry.port,
+  );
+  const stationLocations = buildList(
+    "lotw_station_locations",
+    (before, entry) => before.callsign === entry.callsign,
+    (before, entry) => before.name === entry.name,
+  );
+  const frequencies = followEntries(
+    () => value("working_frequencies"),
+    () => false,
+    (before, entry) => before.operating_mode === entry.operating_mode && before.band === entry.band,
+  );
 
   // --- The bar ----------------------------------------------------------------------------------
   const sliceCount = el("select", { "aria-label": "Slices", "data-act": "save_shack", "data-choice": "slice_count", "data-setting": "slice_count" });
@@ -929,10 +1033,13 @@ export function buildShackUI(place, act, now) {
 
       const refusalAt = (path) => el("div", { class: "refusal", "data-refusal": path });
       /** Shows a refusal of a request made now: at the field it names, else at `path`, a path or what
-       * gives it as it is then. */
+       * gives it as it is then. Settings may have been closed and opened again since. */
       const refusedAt = (path) => {
         const press = presses();
-        return (text, refused) => tab.refusals.refuse(text, press, refused.field, typeof path === "function" ? path() : path);
+        return (text, refused) => {
+          const refusals = drawer?.refusalsOf(tabName) ?? tab.refusals;
+          return refusals.refuse(text, press, refused.field, typeof path === "function" ? path() : path);
+        };
       };
       /** Gives a request of this tab. */
       const request = async (name, features, path) => {
@@ -975,61 +1082,20 @@ export function buildShackUI(place, act, now) {
       const giveSetting = (request, name, given) => request("save_shack", { ...revisionOf("revision"), changes: [{ [name]: given }] });
       const saveSetting = (name, given, typed) => changeValue(name, name, { give: (_, request) => giveSetting(request, name, given) }, typed);
 
-      /** A list of the settings whose changes are given together as one value ('CL-073-01'): `rows` of
-       * followEntries, and what changes one of them. */
-      const listSetting = (name, isAlike, isAlikeInPlace) => {
-        const followed = followEntries(() => value(name), isAlike, isAlikeInPlace);
-        /** The list taken last, with its rows; only while the settings have not given it back. */
-        let taken = null;
-        const entriesKnown = () => {
-          const rows = followed.rows();
-          return known.value(name) === taken?.list && taken ? taken.entries : rows.map((row) => ({ row, entry: row.entry }));
-        };
-        const giveList = async (changes, request) => {
-          const before = entriesKnown();
-          const entries = changes.reduce((all, one) => one.changed(all), before);
-          if (entries === before) return null;
-          for (const { row, entry } of entries) followed.given(row, entry);
-          const list = entries.map(({ entry }) => entry);
-          const answer = await giveSetting(request, name, list);
-          if (answer.taken) {
-            taken = { list, entries };
-            known.took(name, list);
-          }
-          return { ...answer, field: placeOf(answer.field, entries) };
-        };
-        /** The path a refusal names, by the place its entry has in the rows shown. */
-        const placeOf = (field, entries) => {
-          const [, at, member] = field?.match(/\[(\d+)\](.*)$/) ?? [];
-          if (at === undefined) return field;
-          const row = entries[Number(at) - 1]?.row;
-          return followed.rows().includes(row) ? `${name}[${row.at + 1}]${member}` : undefined;
-        };
-        let deletedOrAdded = 0;
-        const act = (changed) => {
-          deletedOrAdded += 1;
-          return changeValue(name, name, { field: `${name}/${deletedOrAdded}`, changed, give: giveList });
-        };
-        return {
-          rows: followed.rows,
-          path: (row, member) => `${name}[${row.at + 1}].${member}`,
-          add: (entry) => act((entries) => [...entries, { row: followed.newRow(), entry }]),
-          remove: (row) => act((entries) => (entries.some((one) => one.row === row) ? entries.filter((one) => one.row !== row) : entries)),
-          /** Changes an entry; that of one deleted meanwhile changes nothing.
-           * @param {object} row
-           * @param {string} member that shows the refusal
-           * @param {(entry: object) => object} changedEntry
-           * @param {object} [typed] as of changeValue
-           * @param {string} [field] what of the entry it changes, where that is not the whole member */
-          change(row, member, changedEntry, typed, field = member) {
-            const changed = (entries) =>
-              entries.some((one) => one.row === row)
-                ? entries.map((one) => (one.row === row ? { row, entry: changedEntry(one.entry) } : one))
-                : entries;
-            return changeValue(name, () => this.path(row, member), { field: `${row.key}.${field}`, changed, give: giveList }, typed);
-          },
-        };
-      };
+      /** Gives the changes of a list of buildList from this tab. */
+      const listSetting = (list) => ({
+        rows: list.rows,
+        path: list.path,
+        add: (entry) => changeValue(list.name, list.name, list.added(entry)),
+        remove: (row) => changeValue(list.name, list.name, list.removed(row)),
+        /** @param {object} row
+         * @param {string} member that shows the refusal
+         * @param {(entry: object) => object} changedEntry
+         * @param {object} [typed] as of changeValue
+         * @param {string} [field] what of the entry it changes, where that is not the whole member */
+        change: (row, member, changedEntry, typed, field = member) =>
+          changeValue(list.name, () => list.path(row, member), list.changed(row, field, changedEntry), typed),
+      });
       /** The refusal of a field's own check. */
       const refuseOwn = (text, path) => {
         isOwnRefused = true;
@@ -1311,18 +1377,16 @@ export function buildShackUI(place, act, now) {
           refuseOwn(NOT_A_FREQUENCY, path);
           return undefined;
         };
-        const isOfRow = (before, entry) => before.operating_mode === entry.operating_mode && before.band === entry.band;
-        const frequencies = followEntries(() => value("working_frequencies"), () => false, isOfRow);
         /** The working frequency of a row as the settings have it, also while they have taken a change of
          * it and not given it back. */
-        const frequencyOf = (row) => (row.taken?.of === row.entry ? row.taken.entry : row.entry);
+        const frequencyOf = (row) => (row.taken && (row.taken.of === row.entry || isBehind()) ? row.taken.entry : row.entry);
         const giveDial = (row, dialFrequency) => async (_, request) => {
           const before = frequencyOf(row);
           const frequency = { ...before, dial_frequency: dialFrequency };
           const of = row.entry;
           frequencies.given(row, frequency);
           const answer = await request("update_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(before), frequency });
-          if (answer.taken && row.entry === of) row.taken = { of, entry: frequency };
+          if (answer.taken && isSame(row.entry, of)) row.taken = { of: row.entry, entry: frequency };
           return answer;
         };
         const frequencyRow = () => {
@@ -1502,15 +1566,13 @@ export function buildShackUI(place, act, now) {
         });
         const header = el("div", { class: "grid" });
         /** Gives the whole header with these changes, each the text of one field. */
-        const giveHeader = async (changes, request) => {
-          const whole = { ...known.value("cabrillo_header") };
+        const giveHeader = (changes, request) => {
+          const whole = { ...wholeOf("cabrillo_header") };
           for (const { field, text } of changes) {
             if (text === "") delete whole[field];
             else whole[field] = text;
           }
-          const answer = await giveSetting(request, "cabrillo_header", whole);
-          if (answer.taken) known.took("cabrillo_header", whole);
-          return answer;
+          return giveWhole(request, "cabrillo_header", whole);
         };
         for (const [name, label] of CABRILLO_FIELDS) {
           const path = `cabrillo_header.${name}`;
@@ -1524,8 +1586,7 @@ export function buildShackUI(place, act, now) {
           });
           header.append(el("div", {}, el("label", { class: "field" }, `${label} `, input), refusalAt(path)));
         }
-        const isSamePlace = (before, entry) => before.address === entry.address || before.port === entry.port;
-        const targets = listSetting("udp_targets", () => false, isSamePlace);
+        const targets = listSetting(udpTargets);
         const targetRow = () => {
           let row = null;
           const path = (member) => targets.path(row, member);
@@ -1605,11 +1666,7 @@ export function buildShackUI(place, act, now) {
           { member: "callsign", label: "Callsign", size: "12", given: (text) => text.trim().toUpperCase() },
           { member: "name", label: "Station location", size: "24", given: (text) => text.trim() },
         ];
-        const locations = listSetting(
-          LOCATIONS,
-          (before, entry) => before.callsign === entry.callsign,
-          (before, entry) => before.name === entry.name,
-        );
+        const locations = listSetting(stationLocations);
         const locationRow = () => {
           let row = null;
           const path = (member) => locations.path(row, member);
@@ -1762,6 +1819,8 @@ export function buildShackUI(place, act, now) {
     };
     handle.open = open;
     handle.show = showValues;
+    /** The section of the tab shown; null once Settings is closed. */
+    handle.sectionShown = () => (handle.isOpen() ? shownTab.name : null);
     /** The refusals of a tab; undefined where it has not been opened since Settings opened. */
     handle.refusalsOf = (name) => built.get(name)?.refusals;
     /** The answer to a change has come. */
@@ -2191,6 +2250,7 @@ export function buildShackUI(place, act, now) {
   // --- Showing it all ----------------------------------------------------------------------------
   function showAll() {
     if (!shown) return;
+    noteWholes();
     if (isStopping()) asking.close();
     showBar();
     showTabs();

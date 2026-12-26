@@ -6,13 +6,15 @@
 
 use crate::prelude::*;
 use crate::tc_039_021_shack_settings::{
-    delete_location, location, location_control, location_field, new_location, opened, save,
-    setting, shack_with, two_locations, type_in,
+    delete_location, first_dial, location, location_control, location_field, new_location, opened,
+    save, setting, shack_with, two_locations, type_in, working_frequencies,
 };
+use wsjt_rust_radiocontroller::LevelWarning;
 use wsjt_rust_settings::{
     Activity, CabrilloHeader, LoTWStationLocation, OperatingMode, SaveShack, SettingChange,
     SettingsRefusal, SettingsRefused, SettingsRequest, UDPMessage, UDPTarget, WhatRuns,
 };
+use wsjt_rust_shacklog::LogWithoutStationLocation;
 use wsjt_rust_ui::{
     AnswerItem, OperatingModeRefused, SetLogFields, SetSpecialActivity, ShackAct, StationAct,
     StrategySelectionRefused,
@@ -882,6 +884,235 @@ fn a_switch_changed_twice_waits_and_goes_with_the_revision_after_the_first() {
     let posts = given(&mut page, 2);
     assert_eq!(change(&posts[1]), SettingChange::RetainTxPower(false));
     assert_ne!(expected(&posts[1]), Some(REVISION));
+}
+
+// --- Settings closed, and opened again, while a change waits ----------------------------------------
+
+/// A shack at `REVISION` with these values, and the problem entries that open Settings at files and at
+/// radio, whichever change is awaited there; that of files shows only beside a station location.
+fn shack_with_entries(values: Vec<ShackValue>) -> Vec<ShackValue> {
+    let log = LogWithoutStationLocation {
+        callsign: "DL/HB9BLA".into(),
+        not_sent: 1,
+    };
+    let mut all = vec![
+        ShackValue::Revision(REVISION),
+        ShackValue::LotwStationLocations(two_locations()),
+        ShackValue::LogsWithoutStationLocation(vec![log]),
+        ShackValue::Warnings(vec![LevelWarning::AlcHigh]),
+    ];
+    all.extend(values);
+    shack_with(all)
+}
+
+fn close_settings(page: &mut Page) {
+    page.key(Key::Escape, 0);
+    assert!(!page.exists(&drawer()), "Settings is closed");
+}
+
+/// Settings is closed and opened again at the tab of this problem.
+fn reopen_at(page: &mut Page, problem: &str) {
+    close_settings(page);
+    page.click(&shack_at(&entry(problem)));
+    assert!(page.visible(&drawer()), "Settings is open again");
+}
+
+/// The socket is lost, and a new one gives this shack.
+fn new_socket_with(page: &mut Page, shack: Vec<ShackValue>) {
+    page.eval("__wsjtRust.lose()");
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    page.give_opening(&Opening::new(shack, station_base(A)));
+}
+
+fn full_header(club: Option<&str>, operators: Option<&str>) -> Box<CabrilloHeader> {
+    Box::new(CabrilloHeader {
+        location: Some("AG".into()),
+        operator_name: Some("Hans Muster".into()),
+        address1: Some("Musterweg 1".into()),
+        ..*header(club, operators)
+    })
+}
+
+/// The new socket gives no value of a closed tab. The header given is the last one known, with the
+/// revision it was of: where the settings have counted another change since, they refuse it.
+// Proves: TC-073-001-N
+// Factor: secondChange=firstRefused; of the Cabrillo header with Settings closed and a new socket, from the requirement
+#[test]
+fn a_header_field_that_waits_over_a_new_socket_leaves_the_other_fields_as_they_were() {
+    for revision in [REVISION, REVISION + 1] {
+        let shack = |revision| {
+            let given = ShackValue::CabrilloHeader(full_header(None, None));
+            with_shack(shack_with(vec![given]), ShackValue::Revision(revision))
+        };
+        let mut page = opened("files", shack(REVISION));
+        hold(&mut page, "save_shack");
+        type_in(&mut page, &setting("cabrillo_header.club"), "USKA");
+        type_in(&mut page, &setting("cabrillo_header.operators"), "HB9ABC");
+        given(&mut page, 1);
+        close_settings(&mut page);
+        new_socket_with(&mut page, shack(revision));
+        fail_held(&mut page);
+        let posts = given(&mut page, 2);
+        let whole = full_header(None, Some("HB9ABC"));
+        assert_eq!(change(&posts[1]), SettingChange::CabrilloHeader(whole));
+        assert_eq!(expected(&posts[1]), Some(REVISION), "given: {revision}");
+    }
+}
+
+/// The first is taken: the second carries it, with the revision after it.
+// Proves: TC-073-001-P
+// Factor: secondChange=otherLogField; of the Cabrillo header with Settings closed and a new socket, from the requirement
+#[test]
+fn a_header_field_that_waits_over_a_new_socket_carries_the_one_taken_meanwhile() {
+    let shack = shack_with_entries(vec![ShackValue::CabrilloHeader(full_header(None, None))]);
+    let mut page = opened("files", shack.clone());
+    hold(&mut page, "save_shack");
+    type_in(&mut page, &setting("cabrillo_header.club"), "USKA");
+    type_in(&mut page, &setting("cabrillo_header.operators"), "HB9ABC");
+    close_settings(&mut page);
+    new_socket_with(&mut page, shack);
+    release(&mut page);
+    let posts = given(&mut page, 2);
+    let whole = full_header(Some("USKA"), Some("HB9ABC"));
+    assert_eq!(change(&posts[1]), SettingChange::CabrilloHeader(whole));
+    assert_eq!(expected(&posts[1]), Some(REVISION + 1));
+}
+
+/// Another page changes the header while Settings is closed, which only the revision tells: the
+/// change goes with the revision it was made from, so that the settings refuse it.
+// Proves: TC-073-001-N
+// Factor: secondChange=firstRefused; another page changes the header while Settings is closed, from the requirement
+#[test]
+fn a_header_field_that_waits_overwrites_no_change_of_another_page() {
+    let header = ShackValue::CabrilloHeader(full_header(None, None));
+    let mut page = opened("files", shack_with_entries(vec![header]));
+    hold(&mut page, "save_shack");
+    type_in(&mut page, &setting("cabrillo_header.club"), "USKA");
+    type_in(&mut page, &setting("cabrillo_header.operators"), "HB9ABC");
+    close_settings(&mut page);
+    page.shack(vec![ShackValue::Revision(REVISION + 1)]);
+    fail_held(&mut page);
+    let posts = given(&mut page, 2);
+    assert_eq!(expected(&posts[1]), Some(REVISION));
+}
+
+/// The name of the first location is given, that of the second may wait, and after Settings was
+/// closed and opened again the second callsign is changed.
+// Proves: TC-073-001-P
+// Factor: secondChange=otherLogField; of the LoTWStationLocations with Settings opened again, from the requirement
+#[test]
+fn changes_of_the_station_locations_hold_over_settings_opened_again() {
+    for has_second in [false, true] {
+        let value = ShackValue::LotwStationLocations(two_locations());
+        let mut page = opened("files", shack_with_entries(vec![value]));
+        hold(&mut page, "save_shack");
+        type_in(&mut page, &location_field(1, "name"), "Bern");
+        let mut all = two_locations();
+        all[0].name = "Bern".into();
+        if has_second {
+            type_in(&mut page, &location_field(2, "name"), "Jura");
+            all[1].name = "Jura".into();
+        }
+        reopen_at(&mut page, "lotw_station_location_missing");
+        type_in(&mut page, &location_field(2, "callsign"), "HB9BLA/M");
+        all[1].callsign = "HB9BLA/M".into();
+        given(&mut page, 1);
+        release(&mut page);
+        let posts = given(&mut page, 2);
+        assert_eq!(
+            change(&posts[1]),
+            SettingChange::LotwStationLocations(all),
+            "a second waits: {has_second}"
+        );
+        assert_eq!(expected(&posts[1]), Some(REVISION + 1));
+    }
+}
+
+/// The settings have taken the first name, and the tab opened again still gives the list and the
+/// revision from before it.
+// Proves: TC-073-001-E
+// Factor: secondChange=otherLogField; of the LoTWStationLocations, the first taken and not given back at the reopening, from the requirement
+#[test]
+fn a_location_taken_and_not_given_back_is_carried_after_settings_is_opened_again() {
+    let value = ShackValue::LotwStationLocations(two_locations());
+    let mut page = opened("files", shack_with_entries(vec![value]));
+    type_in(&mut page, &location_field(1, "name"), "Bern");
+    given(&mut page, 1);
+    reopen_at(&mut page, "lotw_station_location_missing");
+    type_in(&mut page, &location_field(2, "name"), "Jura");
+    let mut all = two_locations();
+    all[0].name = "Bern".into();
+    all[1].name = "Jura".into();
+    let posts = given(&mut page, 2);
+    assert_eq!(change(&posts[1]), SettingChange::LotwStationLocations(all));
+}
+
+/// An address changed, one that waits, and after the reopening an Add; an Add before the closing
+/// that waits counts beside the one after it.
+// Proves: TC-073-001-P
+// Factor: secondChange=otherLogField; of the external logs with Settings opened again, from the requirement
+#[test]
+fn changes_of_the_external_logs_hold_over_settings_opened_again() {
+    let address = |at: usize| setting(&format!("udp_targets[{at}].address"));
+    let logs = ShackValue::UdpTargets(vec![external_log("10.0.0.1"), external_log("10.0.0.2")]);
+    let mut page = opened("files", shack_with_entries(vec![logs]));
+    hold(&mut page, "save_shack");
+    type_in(&mut page, &address(1), "10.0.0.7");
+    type_in(&mut page, &address(2), "10.0.0.8");
+    add_log(&mut page);
+    reopen_at(&mut page, "lotw_station_location_missing");
+    add_log(&mut page);
+    given(&mut page, 1);
+    release(&mut page);
+    let act = given(&mut page, 2)[1].shack_act();
+    assert_eq!(
+        log_addresses(act),
+        ["10.0.0.7", "10.0.0.8", "127.0.0.1", "127.0.0.1"]
+    );
+}
+
+/// The second change of the dial names the working frequency by its key after the first.
+// Proves: TC-073-001-P
+// Factor: secondChange=sameValueAgain; of a working frequency with Settings opened again, from the requirement
+#[test]
+fn a_working_frequency_changed_again_after_settings_is_opened_again_is_named_as_it_is_then() {
+    let mut page = opened("radio", shack_with_entries(vec![working_frequencies()]));
+    hold(&mut page, "update_entry");
+    type_in(&mut page, &first_dial(), "14.075");
+    page.one_post();
+    reopen_at(&mut page, "alc_high");
+    type_in(&mut page, &first_dial(), "14.076");
+    given(&mut page, 1);
+    release(&mut page);
+    let ShackAct::UpdateEntry(update) = given(&mut page, 2)[1].shack_act() else {
+        panic!("an UpdateEntry");
+    };
+    assert_eq!(update.key, "FT8 20m 14075000");
+    assert_eq!(update.expected_revision, Some(REVISION + 1));
+    let dial = update.frequency.map(|one| one.dial_frequency_hz);
+    assert_eq!(dial, Some(14_076_000));
+}
+
+/// The reason shows at the field, in the tab that is open again ('CL-010-16').
+// Proves: TC-073-001-N
+// Factor: outcome=refused; of a setting with Settings opened again, from the requirement
+#[test]
+fn a_change_refused_once_settings_is_open_again_shows_at_its_field() {
+    let value = ShackValue::LotwStationLocations(two_locations());
+    let mut page = opened("files", shack_with_entries(vec![value]));
+    hold(&mut page, "save_shack");
+    type_in(&mut page, &location_field(2, "name"), "Jura");
+    page.one_post();
+    reopen_at(&mut page, "lotw_station_location_missing");
+    fail_held(&mut page);
+    let at_field = format!(
+        "{} [data-refusal=\"lotw_station_locations[2].name\"]",
+        drawer()
+    );
+    assert_eq!(page.shown_text(&at_field), NO_ANSWER);
+    let line = page.text(&shack_at(&line("result"))).unwrap_or_default();
+    assert_eq!(line, "", "at the field alone");
 }
 
 /// The settings may have taken the first unseen, or not: the second goes with the revision they have
