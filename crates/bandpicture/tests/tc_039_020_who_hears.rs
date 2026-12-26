@@ -309,28 +309,52 @@ fn change_of_the_shacks_callsign_forgets_every_spot() {
     assert_picture(&b, &[], &[], NotReporting);
 }
 
-// Factor: feedEnds=true
+// Factor: feedChange=feedEnds
 // Proves: TC-039-020-P
 #[test]
 fn end_of_the_feed_forgets_no_spot_and_says_unknown_never_no() {
     let mut b = Bench::default();
     b.spots(vec![other_hears_another()]);
+    assert_eq!(
+        b.bp.heard_by_count(),
+        Some(0),
+        "while the feed is connected"
+    );
     b.feed_ends();
     assert_eq!(b.bp.feed_condition(), FeedCondition::Error);
     assert_picture(&b, &[], &[OTHER], Unknown);
+    assert_eq!(b.bp.heard_by_count(), None, "unknown, not 0");
 }
 
+// Factor: feedChange=feedEndsWhileHeard, source=ownCallsignElsewhere
+// Proves: TC-039-020-P
+#[test]
+fn count_of_who_hears_the_station_stays_after_the_end_of_the_feed() {
+    let mut b = Bench::default();
+    b.spots(vec![spot(SHACK, ELSEWHERE, 30), other_hears_another()]);
+    b.feed_ends();
+    assert_eq!(b.bp.feed_condition(), FeedCondition::Error);
+    assert_picture(&b, &[ELSEWHERE], &[ELSEWHERE, OTHER], Unknown);
+    assert_eq!(b.bp.heard_by_count(), Some(1));
+}
+
+// Factor: feedChange=feedEndsWhileHeard, source=ownCallsignAtOtherStation, until the spot is old
 // Proves: TC-039-020-E
 #[test]
 fn spot_that_counts_says_heard_also_after_the_end_of_the_feed() {
     let mut b = Bench::default();
     b.spots(vec![spot(SHACK, OTHER, 0)]);
     b.feed_ends();
+    b.at(HEARD_WINDOW_SECONDS * 1000 - 1);
     assert_picture(&b, &[OTHER], &[OTHER], Heard);
+    assert_eq!(b.bp.heard_by_count(), Some(1));
     b.at(HEARD_WINDOW_SECONDS * 1000);
     assert_picture(&b, &[], &[], Unknown);
+    assert_eq!(b.bp.heard_by_count(), None, "unknown, not 0");
 }
 
+// Factor: feedChange=feedEndsWhileHeard, source=ownCallsignAtOtherStation, the station no longer
+// active in place of the end of the feed
 // Proves: TC-039-020-E
 #[test]
 fn spots_of_a_station_not_active_stay_and_age() {
@@ -340,8 +364,10 @@ fn spots_of_a_station_not_active_stay_and_age() {
     b.run();
     assert_eq!(b.bp.feed_condition(), FeedCondition::Off);
     assert_picture(&b, &[OTHER], &[OTHER], Heard);
+    assert_eq!(b.bp.heard_by_count(), Some(1));
     b.at(HEARD_WINDOW_SECONDS * 1000);
     assert_picture(&b, &[], &[], Unknown);
+    assert_eq!(b.bp.heard_by_count(), None, "unknown, not 0");
 }
 
 // Factor: context=noBand
@@ -352,7 +378,25 @@ fn without_a_band_no_spot_counts_and_hearing_is_unknown() {
     setup.station.band = None;
     let mut b = Bench::new(setup);
     b.spots(vec![other_hears_another()]);
+    assert_eq!(b.bp.feed_condition(), FeedCondition::Connected);
     assert_picture(&b, &[], &[], Unknown);
+    assert_eq!(b.bp.heard_by_count(), None, "unknown, not 0");
+    b.band(Some("20m"));
+    assert_eq!(b.bp.heard_by_count(), Some(0), "with a band it is known");
+}
+
+// Factor: context=ownCallsignNotAsked
+// Proves: TC-039-020-P
+#[test]
+fn without_a_callsign_to_ask_for_the_count_is_unknown() {
+    let mut setup = Setup::default();
+    setup.settings.callsign = String::new();
+    let mut b = Bench::new(setup);
+    b.spots(vec![other_hears_another()]);
+    assert_eq!(b.bp.feed_condition(), FeedCondition::Connected);
+    assert_eq!(b.spots_wanted().heard, None);
+    assert_picture(&b, &[], &[OTHER], No);
+    assert_eq!(b.bp.heard_by_count(), None, "unknown, not 0");
 }
 
 // Factor: source=ownCallsignElsewhere, otherSends=sendsNone, context=otherStationNotAsked
