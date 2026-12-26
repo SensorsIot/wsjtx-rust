@@ -609,7 +609,7 @@ fn a_station_updates_its_own_record_only_without_a_revision() {
         station_letter: "B".into(),
         band: Some("20m".into()),
         operating_mode: OperatingMode::Ft8,
-        selected_strategy: strategy("Mine"),
+        selected_strategy_name: "Mine".into(),
         special_activity: crate::neighbours::Activity::None,
         qso_exchange: None,
         rx_offset_hz: None,
