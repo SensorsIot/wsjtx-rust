@@ -1,18 +1,27 @@
 //! The own tests of what the tests of the part Receive share: the signal maker, the reference of
 //! the spectrum rows and the free slots, the readers of the reference outputs, of a child's report
-//! and of the model, the finder of the recordings, and the TestFake of the decoder's pace.
+//! and of the model, the finder of the recordings, the TestFake of the decoder's pace, the exporter
+//! of the audio of the reference outputs, and the wiring of the shack with the real neighbours.
 
 mod common;
+mod shack;
 
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use common::corpus::{all_with_signals, noise_periods};
+use common::export::{root, stream, Export};
+use common::families::{self, FAMILIES};
 use common::reference::{of_period, parse_codec, parse_jt9, recording_from, Expected};
 use common::signal::*;
 use common::spectrum::{self, Rows};
-use common::{child, hold, model, Pace, T0};
+use common::{apriori, child, hold, model, received, Event, Pace, World, SHACK, T0};
+use shack::{ranked, reported, Clock, Given, Parts, BAND, GRID};
+use wsjt_rust_bandpicture::reception_report_limits::SEND_SECONDS;
 use wsjt_rust_receive::OperatingMode::{Ft4, Ft8};
 use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, FT8DecoderRun};
 
@@ -453,4 +462,190 @@ fn pace_holds_the_decoder_at_the_step_named_until_released() {
     decoder.join().unwrap();
     assert_eq!(pace.steps().len(), 5);
     assert_eq!(pace.runs(), [(T0, Some(FT8DecoderRun::Final))]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The exporter of the audio of the reference outputs.
+
+#[test]
+#[ignore = "started by hand: makes the audio of the reference outputs"]
+fn export() {
+    let mut export = Export {
+        root: root(),
+        calls: Vec::new(),
+    };
+    for (name, _, texts) in FAMILIES {
+        export.wav(
+            &format!("families/{name}/261214_120000.wav"),
+            &families::audio(texts),
+        );
+        export.call(&format!("families/{name}.txt"), &families::call(name));
+    }
+    export.apriori();
+    export.rejected();
+    // FT4 needs no reference for the periods with signals: no other message is allowed in them.
+    export.corpus("signals", Ft8, &all_with_signals(Ft8));
+    for mode in [Ft8, Ft4] {
+        export.corpus("noise", mode, &noise_periods());
+    }
+
+    let calls = export.file("calls.txt");
+    std::fs::write(&calls, export.calls.join("\n") + "\n").unwrap();
+    println!("{} lines in {}", export.calls.len(), calls.display());
+}
+
+#[test]
+fn stream_tells_the_whole_knowledge_with_each_period() {
+    use wsjt_rust_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
+    let same = "\"ap_width_hz\":50,\"mycall\":\"HB9BLA\"";
+    let common = "\"rxfreq\":1500,\"tx_audio_offset_hz\":2400";
+    let fixed = "\"contest_type\":\"none\",\"superfox_mode\":false,\"nfa\":200,\"nfb\":3500";
+    let both = "\"his_call\":\"K1ABC\",\"his_grid\":\"FN42\"";
+    let cq_only = "\"ft8_ap_on\":true,\"ap_cq_only\":true";
+    let two = &["12:00:00", "12:00:30"][..];
+    for (name, mode, ap, his, step, utcs) in [
+        (
+            "ft8-ap-off",
+            Ft8,
+            "\"ft8_ap_on\":false,\"ap_cq_only\":false",
+            "\"his_call\":\"\",\"his_grid\":\"\"",
+            0,
+            two,
+        ),
+        ("ft8-step3-cq-only", Ft8, cq_only, both, 3, two),
+        ("ft4-step2-cq-only", Ft4, cq_only, both, 2, &two[..1]),
+    ] {
+        let reference = apriori::reference(name);
+        let periods = reference.stream_periods();
+        assert_eq!(periods.len(), utcs.len());
+        let shown = if mode == Ft8 { "FT8" } else { "FT4" };
+        for ((config, audio), utc) in periods.iter().zip(utcs) {
+            let expected = format!(
+                "{{\"t\":\"configure\",\"mode\":\"{shown}\",\"depth\":3,{ap},{same},{his},\
+                 {common},\"qso_progress_state\":{step},{fixed},\"utc\":\"{utc}\"}}"
+            );
+            assert_eq!(*config, expected);
+            assert_eq!(audio.len(), period_samples(mode));
+            if mode == Ft4 {
+                assert!(*audio == reference.audio(), "the FT4 samples as they are");
+                continue;
+            }
+            let (heard, after) = audio.split_at(FT8_FINAL_SAMPLES as usize);
+            assert!(heard.iter().any(|x| *x != 0.0));
+            assert!(after.iter().all(|x| *x == 0.0));
+        }
+    }
+}
+
+#[test]
+fn stream_holds_each_period_after_its_configuration() {
+    let bytes = stream(&[("{1}".into(), vec![0.5]), ("{2}".into(), vec![0.0, -0.5])]);
+    let expected = [
+        &b"WSJT\x00\x01\x0c\x00"[..],
+        b"\x02\x03\x00\x00\x00{1}",
+        b"\x01\x02\x00\x00\x00\x00\x40",
+        b"\x02\x03\x00\x00\x00{2}",
+        b"\x01\x04\x00\x00\x00\x00\x00\x00\xc0",
+    ];
+    assert_eq!(bytes, expected.concat());
+}
+
+// ---------------------------------------------------------------------------------------------
+// The wiring of the shack (shack/mod.rs), with messages the test gives in place of Receive and with
+// a clock in place of ShackTime.
+
+/// A standard message from this callsign with this grid locator, as receive gives it.
+fn message(number: u32, to: &str, from: &str, grid: &str) -> Event {
+    use wsjt_rust_receive::*;
+    let field = |text: &str, callsign_kind| CallsignField {
+        callsign_kind,
+        text: Some(text.into()),
+        hash_bits: None,
+        hash_value: None,
+    };
+    let to_kind = match to {
+        "CQ" => CallsignFieldKind::IsToken,
+        _ => CallsignFieldKind::IsCallsign,
+    };
+    Event::Message(DecodedMessage {
+        content: format!("{to} {from} {grid}"),
+        frequency_hz: 1000.0 + 100.0 * f64::from(number),
+        period_start_ms: T0 + 15_000,
+        snr_db: -5,
+        dt_s: 0.1,
+        a_priori: None,
+        low_confidence: false,
+        family: Some(MessageFamily::Standard),
+        fields: Some(PayloadFields::Standard(StandardFields {
+            to_callsign: field(to, to_kind),
+            from_callsign: field(from, CallsignFieldKind::IsCallsign),
+            ack: false,
+            exchange: QSOExchange {
+                exchange_kind: QSOExchangeKind::Grid,
+                text_value: Some(grid.into()),
+                numeric_value: None,
+            },
+        })),
+        message_number: number,
+        for_rx_frequency: false,
+    })
+}
+
+#[test]
+fn what_is_given_to_the_band_picture_reaches_the_lists_the_shack_log_and_the_collector() {
+    let world = Rc::new(RefCell::new(World::default()));
+    let of_clock = world.clone();
+    let clock: Clock = Rc::new(move || of_clock.borrow().pc_ms as i64);
+    let parts = Parts::start(&world, clock, true);
+    let pass = |ms: i64| {
+        for _ in 0..ms / 100 {
+            world.borrow_mut().pc_ms += 100.0;
+            world.borrow_mut().passed_ms += 100.0;
+            parts.hand_on();
+        }
+    };
+    let run = |messages: Vec<Event>| {
+        parts.give(Event::InWork(true));
+        messages.into_iter().for_each(|m| parts.give(m));
+        parts.give(Event::InWork(false));
+        parts.hand_on();
+    };
+    parts.give(Event::ReadyChanged(true));
+    parts.give(Event::NewSource);
+    parts.hand_on();
+    pass(14_000);
+    run(Vec::new());
+    pass(15_000);
+    let calling = message(1, SHACK, "F5XYZ", "JN18");
+    run(vec![message(0, "CQ", "DL1ABC", "JO62"), calling]);
+    parts.give(Event::PeriodDecoded(received(T0 + 15_000, 0, 2)));
+    parts.hand_on();
+
+    let lists = parts.ranked_lists();
+    assert_eq!(lists.len(), 1);
+    let order = [format!("{SHACK} F5XYZ JN18"), "CQ DL1ABC JO62".into()];
+    assert_eq!(ranked(&lists[0]), order);
+    assert_eq!(parts.decoded_messages().len(), 2);
+    let decodes = parts.given().into_iter();
+    let decodes = decodes.filter(|g| matches!(g, Given::ShackLogDecode(_)));
+    assert_eq!(decodes.count(), 2);
+
+    let status = parts.band_picture.borrow().station_status();
+    assert_eq!(status.callsign, SHACK);
+    assert_eq!(status.grid_locator, GRID);
+    assert!(!status.decoding);
+    assert_eq!(BAND, "20m");
+
+    pass(SEND_SECONDS * 1000);
+    let report = parts.reports(1).remove(0);
+    assert_eq!(report.receiver.callsign, SHACK);
+    assert_eq!(report.receiver.grid, GRID);
+    let expected = [("DL1ABC", "JO62"), ("F5XYZ", "JN18")];
+    let expected = expected.map(|(callsign, grid)| (callsign.to_string(), grid.to_string()));
+    assert_eq!(reported(&report), expected);
+
+    parts.give(Event::ReadyChanged(false));
+    parts.hand_on();
+    assert!(!parts.band_picture.borrow().receive_ready());
+    assert!(parts.decoded_messages().is_empty());
 }

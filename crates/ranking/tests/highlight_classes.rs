@@ -1,5 +1,5 @@
-//! DetailTests of ranking's highlights: the class of each NotWorkedBeforeFlag, and the rows given
-//! again when a contest is selected or ended.
+//! Two promises of ranking's highlights over all their values: TC-055-011 for the class of each
+//! NotWorkedBeforeFlag, and TC-055-002 for the rows given again when a contest is selected or ended.
 
 mod common;
 
@@ -56,6 +56,8 @@ fn ranked_with(worked: Option<(&str, &str, Option<&str>)>, class: H) -> RankedMe
 
 /// Each class alone on gives its background exactly where its own flag stands. The logs tell
 /// every two flags apart, so no class can follow another's flag.
+// Factor: highlightsList=shippedOffSwitchedOn; from the requirement: each class of a flag
+// Proves: TC-055-011-P
 #[test]
 fn each_not_worked_before_flag_gives_the_highlight_of_its_class() {
     // Of Japan: HL1ABC has the continent and the CQ zone, JD1ABC the continent and the ITU zone,
@@ -100,6 +102,8 @@ fn all_on(background: &str, mut highlights: Vec<HighlightEntry>) -> Vec<Highligh
     highlights
 }
 
+// Factor: base; from the requirement: a contest selected, then ended
+// Proves: TC-055-002-P
 #[test]
 fn selecting_and_ending_a_contest_give_the_latest_period_again() {
     const STRATEGYS: &str = "#11111a";

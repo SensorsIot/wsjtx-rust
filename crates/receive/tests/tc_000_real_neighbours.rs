@@ -11,13 +11,10 @@
 mod common;
 mod shack;
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use common::band::{each_cut, going_on, off, wrong_crc};
 use common::signal::*;
 use common::*;
-use shack::{Clock, Given, Parts, Shack, BAND, GRID};
+use shack::{ranked, reported, Given, Shack, GRID};
 use wsjt_rust_bandpicture::reception_report_limits::SEND_SECONDS;
 use wsjt_rust_ranking::RankedList;
 use wsjt_rust_receive::coarse_rule::{FOUND_WITHIN_MS, UNDECODED_PERIODS};
@@ -32,19 +29,6 @@ fn contents(list: &RankedList) -> Vec<String> {
     messages
         .map(|m| m.decoded_message.content.clone())
         .collect()
-}
-
-/// The contents of the messages of the ranked stations, by their rank.
-fn ranked(list: &RankedList) -> Vec<String> {
-    let mut ranked: Vec<_> = list
-        .ranked_messages
-        .iter()
-        .filter_map(|m| Some((m.rank?, m.decoded_message.content.clone())))
-        .collect();
-    ranked.sort();
-    let ranks: Vec<u32> = ranked.iter().map(|(rank, _)| *rank).collect();
-    assert_eq!(ranks, (0..ranked.len() as u32).collect::<Vec<_>>());
-    ranked.into_iter().map(|(_, content)| content).collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -258,17 +242,6 @@ fn pass_a_send_moment(s: &mut Shack) {
     s.b.wait(SEND_SECONDS * 1000);
 }
 
-/// The callsigns and grid locators reported, sorted.
-fn reported(report: &shack::ipfix::Report) -> Vec<(String, String)> {
-    let mut stations: Vec<_> = report
-        .senders
-        .iter()
-        .map(|r| (r.callsign.clone(), r.grid.clone()))
-        .collect();
-    stations.sort();
-    stations
-}
-
 /// The stations that call CQ here, with their grid locators, sorted.
 fn stations(signals: &[Signal]) -> Vec<(String, String)> {
     let mut stations: Vec<_> = signals
@@ -345,104 +318,4 @@ fn stations_decoded_after_the_operator_switched_the_reports_off_are_not_reported
     // The stations that waited at the switch went out with it.
     let report = s.parts.reports(1).remove(0);
     assert_eq!(reported(&report), stations(&cqs(2)));
-}
-
-// ---------------------------------------------------------------------------------------------
-// The wiring itself, with messages the test gives in place of Receive and with a clock in place
-// of ShackTime.
-
-/// A standard message from this callsign with this grid locator, as receive gives it.
-fn message(number: u32, to: &str, from: &str, grid: &str) -> Event {
-    use wsjt_rust_receive::*;
-    let field = |text: &str, callsign_kind| CallsignField {
-        callsign_kind,
-        text: Some(text.into()),
-        hash_bits: None,
-        hash_value: None,
-    };
-    let to_kind = match to {
-        "CQ" => CallsignFieldKind::IsToken,
-        _ => CallsignFieldKind::IsCallsign,
-    };
-    Event::Message(DecodedMessage {
-        content: format!("{to} {from} {grid}"),
-        frequency_hz: 1000.0 + 100.0 * f64::from(number),
-        period_start_ms: T0 + 15_000,
-        snr_db: -5,
-        dt_s: 0.1,
-        a_priori: None,
-        low_confidence: false,
-        family: Some(MessageFamily::Standard),
-        fields: Some(PayloadFields::Standard(StandardFields {
-            to_callsign: field(to, to_kind),
-            from_callsign: field(from, CallsignFieldKind::IsCallsign),
-            ack: false,
-            exchange: QSOExchange {
-                exchange_kind: QSOExchangeKind::Grid,
-                text_value: Some(grid.into()),
-                numeric_value: None,
-            },
-        })),
-        message_number: number,
-        for_rx_frequency: false,
-    })
-}
-
-#[test]
-fn what_is_given_to_the_band_picture_reaches_the_lists_the_shack_log_and_the_collector() {
-    let world = Rc::new(RefCell::new(World::default()));
-    let of_clock = world.clone();
-    let clock: Clock = Rc::new(move || of_clock.borrow().pc_ms as i64);
-    let parts = Parts::start(&world, clock, true);
-    let pass = |ms: i64| {
-        for _ in 0..ms / 100 {
-            world.borrow_mut().pc_ms += 100.0;
-            world.borrow_mut().passed_ms += 100.0;
-            parts.hand_on();
-        }
-    };
-    let run = |messages: Vec<Event>| {
-        parts.give(Event::InWork(true));
-        messages.into_iter().for_each(|m| parts.give(m));
-        parts.give(Event::InWork(false));
-        parts.hand_on();
-    };
-    parts.give(Event::ReadyChanged(true));
-    parts.give(Event::NewSource);
-    parts.hand_on();
-    pass(14_000);
-    run(Vec::new());
-    pass(15_000);
-    let calling = message(1, SHACK, "F5XYZ", "JN18");
-    run(vec![message(0, "CQ", "DL1ABC", "JO62"), calling]);
-    parts.give(Event::PeriodDecoded(received(T0 + 15_000, 0, 2)));
-    parts.hand_on();
-
-    let lists = parts.ranked_lists();
-    assert_eq!(lists.len(), 1);
-    let order = [format!("{SHACK} F5XYZ JN18"), "CQ DL1ABC JO62".into()];
-    assert_eq!(ranked(&lists[0]), order);
-    assert_eq!(parts.decoded_messages().len(), 2);
-    let decodes = parts.given().into_iter();
-    let decodes = decodes.filter(|g| matches!(g, Given::ShackLogDecode(_)));
-    assert_eq!(decodes.count(), 2);
-
-    let status = parts.band_picture.borrow().station_status();
-    assert_eq!(status.callsign, SHACK);
-    assert_eq!(status.grid_locator, GRID);
-    assert!(!status.decoding);
-    assert_eq!(BAND, "20m");
-
-    pass(SEND_SECONDS * 1000);
-    let report = parts.reports(1).remove(0);
-    assert_eq!(report.receiver.callsign, SHACK);
-    assert_eq!(report.receiver.grid, GRID);
-    let expected = [("DL1ABC", "JO62"), ("F5XYZ", "JN18")];
-    let expected = expected.map(|(callsign, grid)| (callsign.to_string(), grid.to_string()));
-    assert_eq!(reported(&report), expected);
-
-    parts.give(Event::ReadyChanged(false));
-    parts.hand_on();
-    assert!(!parts.band_picture.borrow().receive_ready());
-    assert!(parts.decoded_messages().is_empty());
 }

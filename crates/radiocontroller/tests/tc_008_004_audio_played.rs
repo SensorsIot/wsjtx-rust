@@ -3,11 +3,11 @@
 mod common;
 
 use common::radio::{Does, X};
-use common::sound::{same, scale, FakeOutput, Opens, FLOAT_STEREO};
-use common::{waveform_of, Clock, Event, Events, Setup, World, A, OUT, TRANSMISSION_MS};
+use common::sound::{only_silence_written, same, scale, Opens, FLOAT_STEREO};
+use common::{Event, Setup, World, A, OUT, TRANSMISSION_MS};
 use wsjt_rust_radiocontroller::{
-    audio_drive, keying_limits, output_limits, AudioOutputSeam, AudioOutputState, HamlibAnswer,
-    HamlibExchange, NativeFormat,
+    audio_drive, keying_limits, output_limits, AudioOutputState, HamlibAnswer, HamlibExchange,
+    NativeFormat,
 };
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
 use wsjt_rust_transmit::TransmitterUse::{ForMessage, ForTune};
@@ -283,17 +283,6 @@ fn silence_is_written_no_further_ahead_than_its_time() {
 /// How long the radio takes to show that it transmits after it took the key: four readings.
 const KEY_SHOWS_MS: i64 = 4 * keying_limits::SWITCH_SETTLE_MS;
 
-/// Every frame written to the last opening, played or not, is silence on both channels.
-fn only_silence_written(output: &FakeOutput) -> bool {
-    output.last(|s| {
-        let played = s.played;
-        s.played = s.frames();
-        let silent = [0, 1].iter().all(|c| s.heard(*c).iter().all(|x| *x == 0.0));
-        s.played = played;
-        silent
-    })
-}
-
 /// When the radio reported that it transmits.
 fn confirmed_at(w: &World, mark: usize) -> Vec<i64> {
     let transmits = Ok(HamlibAnswer::Switch(true));
@@ -421,22 +410,4 @@ fn a_halt_before_the_key_is_confirmed_leaves_nothing_to_play() {
     w.run_ms(TRANSMISSION_MS + 1000);
     assert!(only_silence_written(&w.output));
     assert_eq!(w.happened(mark, &Event::AudioStarted(A)), 0);
-}
-
-#[test]
-fn every_sample_of_the_test_waveform_sounds() {
-    assert!(waveform_of(100).iter().all(|s| *s > 0.0));
-}
-
-#[test]
-fn only_silence_written_sees_a_sample_not_yet_played() {
-    let mut output = FakeOutput::new(Events::new(Clock::new()));
-    let mut stream = output.open(OUT, output_limits::SAMPLE_RATE_HZ);
-    stream.write(&[0; 8 * 10]);
-    output.plays(1);
-    assert!(only_silence_written(&output));
-    let mut frame = 0.5_f32.to_le_bytes().to_vec();
-    frame.extend(0.0_f32.to_le_bytes());
-    stream.write(&frame);
-    assert!(!only_silence_written(&output), "a sample not yet played");
 }

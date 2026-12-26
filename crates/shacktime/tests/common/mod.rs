@@ -6,6 +6,8 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
+pub mod windows;
+
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
