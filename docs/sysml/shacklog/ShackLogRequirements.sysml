@@ -780,17 +780,16 @@ package WsjtRustShackLogRequirements {
              comes first, those of the same start in the order of the callsign log.
              Each part is two runs of TQSL, one after the other, by the commands LoTWUploadLink
              gives; TQSL is the program tqslPath names, or while it names none tqsl as the PC finds
-             it by its search path. Of what TQSL gives, only its exit code and the signed file
-             count, none of its messages.
+             it by its search path.
              1. The shack log writes the part as an ADIF file (LoTWUploadFile), and TQSL signs it
              into a signed file and uploads nothing. The exit codes 0, 8 and 9 end this run well.
              With 0 or 9 the signed file (TQSL::signedFile) says which records TQSL signed; with 8
-             it signed none, and no signed file is read. A record of the part is signed when the
-             signed file has a QSO with its call, 'qso_date', effective band ('CL-010-04') and
-             'time_on' to the minute, without regard to letter case and to how the two write date
-             and time; seconds and mode are not compared. So records alike in these four are all
-             signed once TQSL has signed one of them, and a record whose effective band is unknown
-             is never signed.
+             it signed none, as without a valid callsign certificate, and no signed file is read. A
+             record of the part is signed when the signed file has a QSO with its call, 'qso_date',
+             effective band ('CL-010-04') and 'time_on' to the minute, without regard to letter
+             case and to how the two write date and time; seconds and mode are not compared. So
+             records alike in these four are all signed once TQSL has signed one of them, and a
+             record whose effective band is unknown is never signed.
              The signed file is not readable when it is missing or the PC cannot read it, its gzip
              does not decode whole, a value is shorter than its length, its content does not end
              with "<eor>", line breaks after it aside, or it has no tCONTACT record.
@@ -806,13 +805,12 @@ package WsjtRustShackLogRequirements {
              begins, and the log's lotwUploadFailure is set in the change of that part, with the
              number of all its records then not yet sent (notSent) and its LoTWUploadCause: an ADIF
              file could not be written, fileNotWritten; TQSL not started, tqslNotFound; an exit
-             code that does not end the first run well or take the part in the second, a missing
-             callsign certificate among them, tqslFailed with the code; the first run ended with 0
-             or 9 and its signed file is not readable, signedFileUnreadable, which uploads nothing
-             and changes no mark; the runs of the upload not all ended within
-             LogLimits::lotwUploadMaxSeconds from the start of the first, of the time that has
-             passed, timeLimit, and the shack log ends TQSL's process and starts no further run of
-             this upload.
+             code that does not end the first run well or take the part in the second, tqslFailed
+             with the code; the first run ended with 0 or 9 and its signed file is not readable,
+             signedFileUnreadable, which uploads nothing and changes no mark; the runs of the
+             upload not all ended within LogLimits::lotwUploadMaxSeconds from the start of the
+             first, of the time that has passed, timeLimit, and the shack log ends TQSL's process
+             and starts no further run of this upload.
              When a change meets a write error, what is kept stays as it was, lotwUploadFailure
              among it, and no further part of this callsign log begins.
              What LoTW may have taken unmarked, after a broken connection, a time limit or a write

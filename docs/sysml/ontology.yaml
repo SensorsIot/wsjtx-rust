@@ -855,8 +855,9 @@ TQSL:
     or speaking LoTW's protocol."
   limits: "The operator installs it and the callsign certificate; the shack only runs it in batch
     mode at the shack's end and reads its exit code and which QSOs it signed, waiting a bounded
-    time. It leaves out a QSO it cannot sign, as one outside the dates of the certificate, and says
-    why only in words for a person. Without it nothing is uploaded, and the shack says so."
+    time. It leaves out a QSO it cannot sign, as without a valid callsign certificate or outside
+    its dates, and says why only in words for a person. Without TQSL nothing is uploaded, and the
+    shack says so."
   not: [LoTW]
   source: "ARRL (TrustedQSL); WSJT-X leaves it to the operator"
 

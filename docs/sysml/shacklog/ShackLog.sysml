@@ -363,10 +363,10 @@ package WsjtRustShackLog {
     enum def LoTWUploadCause {
         doc /* fileNotWritten: an ADIF file for TQSL could not be written. tqslNotFound: TQSL
                could not be started. tqslFailed: a run of TQSL ended with an exit code that does
-               not end it well, in the second run of a part every one other than 0, so 8 and 9 too;
-               also for a missing callsign certificate. signedFileUnreadable: TQSL signed, and its
-               signed file is not readable ('CL-010-33'). timeLimit: the runs of TQSL of the upload
-               had not ended within LogLimits::lotwUploadMaxSeconds. */
+               not end it well, in the second run of a part every one other than 0, so 8 and 9 too.
+               signedFileUnreadable: TQSL signed, and its signed file is not readable
+               ('CL-010-33'). timeLimit: the runs of TQSL of the upload had not ended within
+               LogLimits::lotwUploadMaxSeconds. */
         enum fileNotWritten;
         enum tqslNotFound;
         enum tqslFailed;

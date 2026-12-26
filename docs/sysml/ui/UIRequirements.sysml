@@ -1345,9 +1345,9 @@ package WsjtRustUIRequirements {
                  and for each entry of lotwNotSigned its callsign and its QSOs TQSL cannot sign
                  (lotwNotSignedQSOs), one line each with call, date, time, band and mode, then 'and
                  <n> more' when the count is higher by n than the QSOs given; below them, while
-                 there is an entry, what the operator can check: the dates of the callsign
-                 certificate, the band and the mode in TQSL, and the callsign and the locator of the
-                 station location.
+                 there is an entry, what the operator can check: that the callsign certificate is
+                 there, and its dates, the band and the mode in TQSL, and the callsign and the
+                 locator of the station location.
                  Given with it: cabrilloHeader, countryFileStatus, udpTargets, webBind, webOrigin,
                  settingsDirectory, tqslPath; of the shack log lotwNotSignedQSOs. */
         }
