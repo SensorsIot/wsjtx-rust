@@ -560,11 +560,6 @@ package WsjtRustShackRequirements {
         enum def MainWindowThere {
             enum open;
             enum minimised { doc /* It comes to the front at the size and place it had. */ }
-            enum covered {
-                doc /* Another window, which has the focus, covers it, and the operator starts the
-                       program from that other window: the main window comes to the front at the
-                       size and place it had. */
-            }
             enum 'none';
             enum askedFor {
                 doc /* It has been asked for and does not stand yet: it stands while the second
