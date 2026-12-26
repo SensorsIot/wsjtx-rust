@@ -7,7 +7,8 @@ its page. It always starts receiving only, with Auto and CQ off.
 
 After a restart of the PC the program does not start by itself. Start it from the Start menu.
 
-Close it on its page. If you close only the browser, the program goes on.
+Close it on its page. Its windows close with it. If you close only the browser, the program goes on:
+choose **wsjt-rust** in the Start menu again, and its window is back.
 
 ## What is on the PC
 
@@ -16,7 +17,7 @@ Close it on its page. If you close only the browser, the program goes on.
 | `%LOCALAPPDATA%\Programs\wsjt-rust` | The program, and in `previous` the version before it. |
 | Start menu, **wsjt-rust** | The start of the program. |
 | Windows settings, **Installed apps**, **wsjt-rust** | The version and the uninstall. |
-| `%LOCALAPPDATA%\wsjt-rust` | Your settings, one log for each callsign, the folder `Logs` and the TLS files. If you named a settings directory, the settings and the logs stand there. |
+| `%LOCALAPPDATA%\wsjt-rust` | Your settings, one log for each callsign, the place of the window, the folder `Logs` and the TLS files. If you named a settings directory, the settings and the logs stand there. |
 | `%LOCALAPPDATA%\wsjt-rust\Install` | What the install keeps: `report.txt` of the last install, copies of your files, and files it set aside. |
 
 The program needs no administrator rights and is installed for one user.

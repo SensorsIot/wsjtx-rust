@@ -1,6 +1,5 @@
-//! The CodeSeams of the shack log: its ports to the neighbour parts, the attributes the shack
-//! binds, its clock, its store, and what its connections to the external logs and to LoTW need of
-//! the PC.
+//! The CodeSeams of the shack log: its ports to the neighbour parts, its clock, its store,
+//! and what its connections to the external logs and to LoTW need of the PC.
 //!
 //! The filler of a seam calls no operation of ShackLog while ShackLog calls it: an item whose
 //! reader acts on the shack log is handed on after the call.
@@ -35,15 +34,6 @@ pub trait SettingsSeam {
     fn selected_contest(&self) -> Option<Contest>;
     /// SettingsPort::contestSelectedAt, YYYY-MM-DDTHH:MM:SSZ; present with selectedContest.
     fn contest_selected_at(&self) -> Option<String>;
-}
-
-/// The attributes of ShackLog the shack binds to its stations (WsjtRustShack::Shack, the binds of
-/// shackLog). The shack log reads them when it needs them and is told no change of them.
-/// ShackLog::shackInService is no value here: its two turns come as
-/// ShackLog::shack_in_service_turns_true and ShackLog::shack_in_service_turns_false.
-pub trait ShackSeam {
-    /// ShackLog::autoOnAtStations, in the order of the stations.
-    fn auto_on_at_stations(&self) -> Vec<bool>;
 }
 
 /// ShackLog::stationReportsPort (~WsjtRustBandPicture::StationReportsPort), its attribute; its

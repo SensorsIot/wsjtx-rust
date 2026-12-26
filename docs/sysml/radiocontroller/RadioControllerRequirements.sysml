@@ -24,8 +24,9 @@ package WsjtRustRadioControllerRequirements {
              change taken meanwhile begins no second closing, since the search takes the
              settings of its moment. The radio controller's own naming of the radio it found is
              no such change.
-             An attempt ends within linkTimes::connectMaxMs, the time of a search not counted;
-             the link is there when the radio has reported a dial frequency (CL-008-05).
+             An attempt ends within linkTimes::connectMaxMs, the time of a search not counted, that
+             of reading the serial ports for the kept place counted; the link is there when the
+             radio has reported a dial frequency (CL-008-05).
              An attempt on a radio through CAT that follows a search asks at the serial port and
              the serial rate at which that search found the radio, and makes no search; where it
              found none, the attempt asks only at the kept place (catPlace), at its port as
@@ -1269,9 +1270,9 @@ package WsjtRustRadioControllerRequirements {
              A waveform or a tone of a station whose approval does not hold is not played.
              The audio goes out as transmit gives it, multiplied by the scale of the audio drive
              (audioDrive::playbackScale at 0 dB) and limited to full scale, each sample to every
-             channel of the output AudioEndpoint (CL-009-08). A tone follows a change of the
-             level from its next sample and keeps its phase; a transmission keeps the level of
-             its start ('CL-044-12').
+             channel of the output AudioEndpoint (CL-009-08). A tone follows a change of what it
+             plays at (toneLevel) from its next sample and keeps its phase; a transmission keeps
+             the audio drive of its start ('CL-044-12').
              While the output AudioEndpoint is open and nothing plays, the twin writes silence to
              it, at most OutputLimits::silencePrefillMs ahead of what it has played.
              An audio of the transmitter that goes missing while audio plays, a loss of the
@@ -1489,12 +1490,12 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-044-12'> 'The audio drive of the station' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* While the shack runs, the transmitter twin MUST keep the audio drive of each band
-             and play each station's audio at the level of that station's band, set by the
-             operator in manual, and in automatic found with the Tune tone (CL-044-23) and
-             corrected from the reading of each transmission towards the power target within the
-             ALC limit (audioDrive, levelMonitor).
-             The transmitter twin owns the level of each band (audioDrives) and the output power of
-             each band (txPowers), at most one entry for a band in each: the shack has one
+             and play each station's audio at that of the station's band, set by the operator in
+             manual, and in automatic found with the Tune tone (CL-044-23) and corrected from the
+             reading of each transmission towards the power target within the ALC limit (audioDrive,
+             levelMonitor).
+             The transmitter twin owns the audio drive of each band (audioDrives) and the output
+             power of each band (txPowers), at most one entry for a band in each: the shack has one
              transmitter, so no station has an audio drive or an output power of its own; the
              station's Tx power is the value its QSOs are logged with. It keeps the output
              power of a band at the radio; a band without an entry leaves the radio's power as
@@ -1509,64 +1510,65 @@ package WsjtRustRadioControllerRequirements {
              every change of them; while it is off, it starts without an entry of tuneLevels
              and asks for nothing: the kept ones stay as they are.
              The transmitter twin gives the ShackUI audioDrives, tuneLevels and txPowers and takes
-             its requests for another. A SetTxPower is taken at all times
-             for a powerPct from 1 to 100. A SetAudioDrive is taken while levelMode is manual, for
-             a driveDb from audioDrive::levelMinDb to audioDrive::levelMaxDb. A request outside its
-             range, and a SetAudioDrive while levelMode is automatic, changes nothing.
-             One step of the level is audioDrive::stepDb. A waveform with a peak of 1 is played at
-             the scale audioDrive::playbackScale at the level 0 dB.
-             commonAudioDrive, which the transmitter twin owns, is the last level it set for a
+             its requests for another. A SetTxPower is taken at all times for a powerPct from 1 to
+             100. A SetAudioDrive is taken while levelMode is manual, for a driveDb from
+             audioDrive::levelMinDb to audioDrive::levelMaxDb. A request outside its range, and a
+             SetAudioDrive while levelMode is automatic, changes nothing.
+             One step of the audio drive is audioDrive::stepDb. A waveform with a peak of 1 is
+             played at the scale audioDrive::playbackScale at the audio drive 0 dB.
+             commonAudioDrive, which the transmitter twin owns, is the last audio drive it set for a
              station outside a tone. The settings keep it from one run of the shack to the next
              as keptCommonAudioDrive, as WSJT-X keeps its OutAttenuation: the transmitter twin
              takes it at the shack's start and asks the settings to keep it with every change
              (SaveShack).
-             The level that counts for a station is the entry of its band in audioDrives; the
+             The audio drive that counts for a station is the entry of its band in audioDrives; the
              station's band is its slice twin's band ('CL-008-11'). While the band is unknown
              or has no entry, commonAudioDrive counts, and a band without an entry takes
              commonAudioDrive as its entry when a station's band becomes that band, as WSJT-X does
              at a change of band.
-             A transmission takes the level at the start of its audio and keeps it to its end.
-             The Tune tone follows a change of the level at once; the level it plays at is
+             A transmission takes the audio drive at the start of its audio and keeps it to its end.
+             The Tune tone follows a change of the audio drive at once; the one it plays at is
              toneLevel, absent while no tone plays.
              While rememberTuneLevel is on, the tone of a SetTune has a level of its own on each
              band (tuneLevels, at most one entry for a band): it plays at the entry of the
-             station's band; while the band has none it plays at the level that counts for the
+             station's band; while the band has none it plays at the audio drive that counts for the
              station, which becomes the band's entry when the tone ends. A SetAudioDrive taken for
              the band of the tone while the tone is on becomes that band's entry of tuneLevels
-             and leaves the level that counts for the station as it is.
-             While rememberTuneLevel is off, the tone plays at the level that counts for the
-             station. A SetAudioDrive taken while the tone is on then changes the level it plays at
+             and leaves the audio drive that counts for the station as it is.
+             While rememberTuneLevel is off, the tone plays at the audio drive that counts for the
+             station. A SetAudioDrive taken while the tone is on then changes the one it plays at
              and leaves audioDrives as it is; when the tone ends the band's entry counts again, as
              WSJT-X sets its Pwr level back to the band's at the end of a Tune.
-             While levelMode is manual the level is the operator's: the transmitter twin finds
+             While levelMode is manual the audio drive is the operator's: the transmitter twin finds
              none and corrects none. levelMode is manual while alcKnown is unavailable, and
              automatic otherwise.
-             Every level the transmitter twin sets for a station outside a tone, a SetAudioDrive
-             taken, a finding or a correction, becomes commonAudioDrive and the band's entry of
-             audioDrives at once.
-             While levelMode is automatic a reading of a transmission (CL-044-14) moves the level
-             of the band of the station that transmitted by one step at most; while it is manual
-             the level does not move. A reading of a transmission that arrives while the level is
-             found corrects nothing. While that station's band is unknown a reading corrects
+             Every audio drive the transmitter twin sets for a station outside a tone, a
+             SetAudioDrive taken, a finding or a correction, becomes commonAudioDrive and the band's
+             entry of audioDrives at once.
+             While levelMode is automatic a reading of a transmission (CL-044-14) moves the audio
+             drive of the band of the station that transmitted by one step at most; while it is
+             manual the audio drive does not move. A reading of a transmission that arrives during a
+             level finding corrects nothing. While that station's band is unknown a reading corrects
              nothing.
              The power target of a band is an output power of levelMonitor::targetPct percent of
              the band's output power (its entry of txPowers), and of targetPct percent of 100,
              the radio's maximum, while the band has no entry of txPowers; the ALC limit is
              levelMonitor::alcLimitPct. Both hold for a correction and for a finding (CL-044-23).
-             The level goes down, and not below audioDrive::levelMinDb, when the ALC is above the
-             ALC limit or the output power is above the band's output power.
-             The level goes up, and not above audioDrive::levelMaxDb, when the output power is below
-             the power target, the ALC is below the ALC limit, and the level above is below the
-             ceiling of the band.
-             A ceiling belongs to one band: a level of a band that the reading directly after the
-             one that raised it lowers, both readings made on that band, is that band's ceiling,
-             and its level does not go up to it again. Each band has at most one ceiling; a
-             ceiling caps no other band, and a change of a station's band does not end it.
-             A band's ceiling ends when a finding sets the level of that band, when the band's
+             The audio drive goes down, and not below audioDrive::levelMinDb, when the ALC is above
+             the ALC limit or the output power is above the band's output power.
+             The audio drive goes up, and not above audioDrive::levelMaxDb, when the output power is
+             below the power target, the ALC is below the ALC limit, and the audio drive one step up
+             is below the ceiling of the band.
+             A ceiling belongs to one band: an audio drive of a band that the reading directly after
+             the one that raised it lowers, both readings made on that band, is that band's ceiling,
+             and the band's audio drive does not go up to it again. Each band has at most one
+             ceiling; a ceiling caps no other band, and a change of a station's band does not end
+             it.
+             A band's ceiling ends when a finding sets the audio drive of that band, when the band's
              output power becomes another than the one the ceiling was made under, and at a start
              of the shack.
-             A correction leaves result and the ceilings as they are. A SetAudioDrive taken is a
-             level the operator has set: it makes result absent.
+             A correction leaves result and the ceilings as they are. A SetAudioDrive taken is an
+             audio drive the operator has set: it makes result absent.
              The transmitter twin gives the ShackUI audioDrives, tuneLevels, toneLevel, txPowers,
              levelMode, finding, result, meters and warnings at the shack's start and with every
              change. */
@@ -1625,7 +1627,7 @@ package WsjtRustRadioControllerRequirements {
             enum driveWithin; enum alcAboveLimit;
             enum poBelowTarget {
                 doc /* The output power below the power target with the ALC above 0 and below the
-                       ALC limit: the level goes one step up. */
+                       ALC limit: the audio drive goes one step up. */
             }
             enum raiseThenAboveLimit;
             enum alcAbsent;
@@ -1670,22 +1672,21 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-12'; }
     }
 
-    requirement <'CL-044-23'> 'The level found with the Tune tone' {
+    requirement <'CL-044-23'> 'The audio drive found with the Tune tone' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* On every request for the transmitter for a level finding that it approves, the
              transmitter twin MUST find with the Tune tone ('CL-111-06') and the radio's meters
              the audio drive of the station's band that gives the power target within the ALC
-             limit (CL-044-12), set it as the band's level, and tell how the finding ended
+             limit (CL-044-12), set it as the band's audio drive, and tell how the finding ended
              (levelFinding, result).
              A request for a level finding is refused with the first of these that applies, in
              this order, and the order counts: the refusals of CL-009-17 for a level finding;
              notAutomatic while levelMode is manual (CL-044-12); bandUnknown while the station's
              band is unknown. Every two neighbouring refusals can both apply, and the first
-             decides. A refused request
-             changes nothing, but for one: while levelMode is automatic and the station's band is
-             known, the finding begins with the Tune check of its request (CL-009-11), before the
-             approval, and a check that fails refuses the request with radioNotReady and ends the
-             finding with interrupted; the level stays.
+             decides. A refused request changes nothing, but for one: while levelMode is automatic
+             and the station's band is known, the finding begins with the Tune check of its request
+             (CL-009-11), before the approval, and a check that fails refuses the request with
+             radioNotReady and ends the finding with interrupted; the audio drive stays.
              An approved request starts the Tune tone of 'CL-111-06': the tone from the check to
              the end of the finding is the finding's tone, and the finding's readings of the
              meters belong to it. The finding asks the radio to set nothing.
@@ -1698,14 +1699,14 @@ package WsjtRustRadioControllerRequirements {
              levelFinding::swrFaultX10 or more is an SWR fault all the same (CL-044-14).
              With an SWR of swrFaultX10 or more the finding ends with highSWR, and the reading is
              an SWR fault (CL-044-14).
-             With an ALC above the ALC limit the level one step below the present one, and not
+             With an ALC above the ALC limit the audio drive one step below the present one, and not
              below audioDrive::levelMinDb, is found, for the result alcBeforeTarget.
-             With an output power above the band's output power the level one step below the
+             With an output power above the band's output power the audio drive one step below the
              present one, and not below levelMinDb, is found, for the result levelSet.
-             With an output power at or above the power target the present level is found, for
+             With an output power at or above the power target the present audio drive is found, for
              the result levelSet.
-             At the level audioDrive::levelMaxDb that level is found, for the result maxWithoutALC.
-             Otherwise the level goes one step up and the tone follows.
+             At audioDrive::levelMaxDb that audio drive is found, for the result maxWithoutALC.
+             Otherwise the audio drive goes one step up and the tone follows.
              Every two neighbouring rules of the first six can both apply, and the first
              decides; the seventh applies only where none of them applies.
              A reading of the meters that fails ends the finding with metersNotRead.
@@ -1715,17 +1716,16 @@ package WsjtRustRadioControllerRequirements {
              off; the tone's limit; the station's or the shack's end. A missing input
              AudioEndpoint fails the check (CL-009-11), but ends no finding approved before
              (CL-009-09).
-             A finding that ends with metersNotRead or interrupted finds no level.
+             A finding that ends with metersNotRead or interrupted finds no audio drive.
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
              CL-044-14).
-             The level found becomes the level that counts for the station's band at once
+             The audio drive found becomes the one that counts for the station's band at once
              (CL-044-12), with the result levelSet, alcBeforeTarget or maxWithoutALC, by the rules
              above.
              From the begin of a finding, with its Tune check, to its end finding is true and
-             result is absent. result is that of
-             the last finding since the shack's start, whatever band it was found on; a change of
-             a station's band leaves it as it is.
+             result is absent. result is that of the last finding since the shack's start, whatever
+             band it was found on; a change of a station's band leaves it as it is.
              While result is alcBeforeTarget, in both LevelModes, warnings holds powerNotReached:
              the output power is not reached within the ALC limit. It ends when result changes:
              at the start of the next finding, and at a SetAudioDrive taken. */
@@ -1734,22 +1734,22 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-044-026'> 'A level found and its result' {
+    verification <'TC-044-026'> 'An audio drive found and its result' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def AlcCourse {
             enum targetReached {
                 doc /* The output power reaches the power target with the ALC within the ALC
-                       limit: that level, levelSet. */
+                       limit: that audio drive, levelSet. */
             }
             enum alcAboveLimitFirst {
-                doc /* The ALC goes above the ALC limit before the power target: the level one
-                       step below, alcBeforeTarget, and powerNotReached shown until the next
+                doc /* The ALC goes above the ALC limit before the power target: the audio drive
+                       one step below, alcBeforeTarget, and powerNotReached shown until the next
                        finding starts. */
             }
             enum poAboveBandPower {
-                doc /* The output power goes above the band's output power: the level one step
-                       below, levelSet. */
+                doc /* The output power goes above the band's output power: the audio drive one
+                       step below, levelSet. */
             }
             enum targetNotReachedAtTop {
                 doc /* At levelMaxDb neither the power target nor the ALC limit: maxWithoutALC. */
@@ -1762,8 +1762,8 @@ package WsjtRustRadioControllerRequirements {
             enum tuneCheckFails {
                 doc /* The finding has ended with alcBeforeTarget, and the Tune check of the next
                        request for one fails: the result is interrupted, powerNotReached is gone,
-                       the level stays, the request is refused with radioNotReady and no tone
-                       starts; its run: alcCourse alcAboveLimitFirst. */
+                       the audio drive stays, the request is refused with radioNotReady and no
+                       tone starts; its run: alcCourse alcAboveLimitFirst. */
             }
         }
         in alcCourse : AlcCourse default AlcCourse::targetReached {
@@ -1780,7 +1780,7 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-23'; }
     }
 
-    verification <'TC-044-028'> 'A level found on request and set' {
+    verification <'TC-044-028'> 'An audio drive found on request and set' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 3; }
         objective { verify 'CL-044-23'; }
@@ -1800,13 +1800,14 @@ package WsjtRustRadioControllerRequirements {
              The transmission, its audio and its release do not wait for the reading, and a
              reading that fails changes nothing.
              A reading counts wherever it arrives, also after the audio of its transmission has
-             ended: for the correction of the level (CL-044-12), the warnings and the SWR fault.
+             ended: for the correction of the audio drive (CL-044-12), the warnings and the SWR
+             fault.
              A condition of a reading that needs a value the reading does not have (alc, poPct,
              swrTimesTen of MeterReadings), or that needs the band's output power while the band
              has no entry of txPowers (the power target of CL-044-12 needs none), is not true for
-             that reading: the level does not move by
-             it, the row of readings of a warning that needs it ends with that reading of a
-             transmission, and without an SWR value the reading is no SWR fault and ends none.
+             that reading: the audio drive does not move by it, the row of readings of a warning
+             that needs it ends with that reading of a transmission, and without an SWR value the
+             reading is no SWR fault and ends none.
              This applies to every reading the transmitter twin judges: of a transmission, of a
              tone (CL-044-21) and of a finding (CL-044-23).
              In both LevelModes a LevelWarning is shown from the reading that makes
@@ -1871,7 +1872,7 @@ package WsjtRustRadioControllerRequirements {
              whatever levelMode is, shows them as meters and knows from them whether the radio
              gives its ALC (alcKnown).
              A reading that falls due while one is open is made when that one is answered; while
-             the level steps up under an SWR fault, the next reading is made
+             the tone's level steps up under an SWR fault, the next reading is made
              levelFinding::settleMs after the answer to the last.
              A reading of the tone with an SWR of levelFinding::swrFaultX10 or more is an SWR
              fault (CL-044-14): the tone ends.

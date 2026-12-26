@@ -158,12 +158,6 @@ impl SettingsSeam for Fake {
     }
 }
 
-impl ShackSeam for Fake {
-    fn auto_on_at_stations(&self) -> Vec<bool> {
-        vec![false]
-    }
-}
-
 impl StationReportsSeam for Fake {
     fn station_statuses(&self) -> Vec<StationStatus> {
         Vec::new()
@@ -332,7 +326,6 @@ fn start(world: &Rc<World>) -> ShackLog {
     let fake = Fake(world.clone());
     ShackLog::new(ShackLogSeams {
         settings: Box::new(fake.clone()),
-        shack: Box::new(fake.clone()),
         station_reports: Box::new(fake.clone()),
         shack_time: Box::new(fake.clone()),
         passed_time: Box::new(fake.clone()),

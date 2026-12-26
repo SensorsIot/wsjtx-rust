@@ -19,9 +19,9 @@ package WsjtRustRanking {
                 + "crates/ranking/src/country.rs; crates/ranking/src/evaluate.rs; "
                 + "crates/ranking/src/geo.rs; crates/ranking/src/part.rs; "
                 + "crates/ranking/src/qso.rs; crates/ranking/src/receive.rs; "
-                + "crates/ranking/src/seams.rs; crates/ranking/src/settings.rs; "
-                + "crates/ranking/src/shack_log.rs; crates/ranking/src/types.rs; "
-                + "crates/ranking/src/worked.rs";
+                + "crates/ranking/src/seams.rs; crates/ranking/src/sets.rs; "
+                + "crates/ranking/src/settings.rs; crates/ranking/src/shack_log.rs; "
+                + "crates/ranking/src/types.rs; crates/ranking/src/worked.rs";
         }
         port settingsPort : ~SettingsPort;
         port bandPicturePort : ~BandPicturePort;
