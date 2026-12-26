@@ -230,6 +230,46 @@ fn log_import_neither_reads_nor_changes_the_marks_not_signed() {
     }
 }
 
+/// The import that adds the missing record is the next change of the file.
+// Factor: keptAtStart=markWithoutRecord, logUse=logImport
+// Proves: TC-011-005-E
+#[test]
+fn mark_without_its_record_counts_for_nothing_and_the_next_change_leaves_it_out() {
+    let [kept, missing] = [1, 2].map(|n| record_of(&qso(n)));
+    let ids = [&missing, &kept].map(|r| r.app_wsjtrust_contact_id.clone());
+    let mut b = Bench::unstarted();
+    b.station_locations(&[(SHACK_CALL, "Home")]);
+    b.put_log(OTHER, &[record_of(&qso_as(OTHER, 9))]);
+    let own = std::slice::from_ref(&kept);
+    let text = kept_text(Some(PRESENT_FORM), &kept_not_signed(&ids), own);
+    fs::write(b.log_file(), text).expect("a file of the test");
+    b.start();
+
+    let one = LoTWNotSigned {
+        callsign: SHACK_CALL.into(),
+        count: 1,
+    };
+    assert_eq!(b.log().log_file_read(), Some(LogFileRead::RecordsRead));
+    assert_eq!(b.records(), own);
+    assert_eq!(b.log().lotw_not_signed(), std::slice::from_ref(&one));
+    assert_eq!(marked_calls(&mut b), std::slice::from_ref(&kept.call));
+
+    let answer = b.import(&file_of_records(std::slice::from_ref(&missing)));
+    assert_eq!(result_of(&answer, 1).added, 1);
+    let file = fs::read_to_string(b.log_file()).expect("the log file");
+    let (header, _) = file.split_once("<eoh>").expect("its header");
+    assert!(header.contains(&ids[1]), "the other mark stays: {header}");
+    assert!(!header.contains(&ids[0]), "left out: {header}");
+    for run in ["this run", "the next"] {
+        assert_eq!(b.records(), [kept.clone(), missing.clone()], "{run}");
+        let count = b.log().lotw_not_signed();
+        assert_eq!(count, std::slice::from_ref(&one), "{run}");
+        let calls = marked_calls(&mut b);
+        assert_eq!(calls, std::slice::from_ref(&kept.call), "{run}");
+        b.restart();
+    }
+}
+
 /// Two records of another log program under the present callsign: the first with every field of a record, each confirmation
 /// among them, the second with letters beyond ASCII and an end tag in its values.
 fn imported_records() -> [ShackLogRecord; 2] {
