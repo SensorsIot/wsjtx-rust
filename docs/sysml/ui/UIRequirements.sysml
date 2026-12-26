@@ -68,34 +68,45 @@ package WsjtRustUIRequirements {
              Halt QSO, Tune off while a Tune is on and Auto off stay.
              Every control shows a short help on hover and on focus: what it does and when, and
              while it is disabled, why.
-             How the parts stand depends on the primary pointer of the device the page is shown on,
-             as the browser tells it. Where that is not a touch pointer, the device is a PC here.
-             On a PC the four parts stand in the layout this rule gives in every window, that of a
-             detached StationUI too: all at once, every part, every control and every line whole,
-             none covering another, together with what the ShackUI shows around them. The page
-             never scrolls, neither down nor sideways; only lists scroll and, each in itself, the
-             blocks of problems (CL-037-02) and an open overlay.
-             What this layout needs at full size includes the 25 rows of Band Activity (CL-113-01)
-             and every line that can stand in the layout itself: the two blocks of problems
+             How the parts stand depends on whether the page is shown on a touch device.
+             On every other device the four parts stand in the layout this rule gives in every
+             window, that of a detached StationUI too: all at once, every part, every control and
+             every line whole, none covering another, together with what the ShackUI shows around
+             them. The page never scrolls, neither down nor sideways; only lists scroll and, each
+             in itself, the blocks of problems (CL-037-02) and an open overlay.
+             What this layout needs at full size includes the waterfall at its height
+             (displaySettings.signalHeightPx), the 25 rows of Band Activity, the width at which a
+             row of it holds the longest text of each column in one line (CL-113-01), and room for
+             every line that can stand in the layout itself: the two blocks of problems
              (CL-037-02, CL-010-31), each at its greatest height, the result lines, the line above
              Band Activity (CL-039-04, CL-057-03), the lines above Rx Frequency (CL-050-09), the
-             transmit line (CL-111-04), Auto's line (CL-039-31) and the lines of CL-050-05. A
+             transmit line (CL-111-04), Auto's line (CL-039-31) and the lines of CL-050-05. This
+             room is kept whether the line shows or not, so that a line that comes or goes changes
+             the size of nothing. Only while a line shown needs more room than is kept for it, as
+             a long result line or several 'Logged' lines can, the layout needs that room too, and
+             in a window without it everything becomes smaller until that line is whole as well. A
              question (CL-010-31, CL-010-32, CL-037-05, CL-010-40) and every other overlay lies
              over the screen, may cover it and changes the size of nothing.
              In a window with room for this everything has its full size, and nothing is ever
-             larger. In a smaller window everything the page shows becomes smaller in the same
-             measure, text, controls, waterfall and an open overlay too, until all the layout
-             needs fits, and no smaller than that; there is no smallest size of the text. A size in
-             pixels that a rule or a setting names (freeSlotMarks::barHeightPx,
-             displaySettings.signalHeightPx) is the size at full size. At every size an
-             act of the pointer meets what is shown under the pointer.
-             Where the primary pointer is a touch pointer, as on a phone or a tablet, nothing
-             becomes smaller. From a window of screenLayout::minWidthPx by
-             screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
-             once without the page scrolling, and only lists scroll; on a window narrower than
-             minWidthPx or lower than minHeightPx the parts stack and the page scrolls up and
-             down, never sideways, down to screenLayout::phoneWidthPx. Both sizes are edges: a
-             window of exactly minWidthPx by minHeightPx has the side-by-side layout.
+             larger; one of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has
+             this room while the waterfall has its default height. In a smaller window everything
+             the page shows becomes smaller in the same measure, text, controls, waterfall and an
+             open overlay too, until all the layout needs fits, and no smaller than that; there is
+             no smallest size of the text. A size in pixels that a rule or a setting names
+             (freeSlotMarks::barHeightPx, displaySettings.signalHeightPx) is the size at full size.
+             At every size an act of the pointer meets what is shown under the pointer.
+             All at once and whole in every window has one exception: while the divider of the
+             waterfall is dragged (CL-006-08), the size of everything stays as it was at the press,
+             until the release. What the layout needs may not fit meanwhile, and the page does not
+             scroll then either. After the release the size follows the height the settings give,
+             as always.
+             On a touch device nothing becomes smaller. From a window of screenLayout::minWidthPx
+             by screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
+             once, none covering another and without the page scrolling; only lists scroll, and
+             Band Activity shows the rows it has room for, and the others by scrolling. On a window
+             narrower than minWidthPx or lower than minHeightPx the parts stack and the page
+             scrolls up and down, never sideways, down to screenLayout::phoneWidthPx. Both sizes
+             are edges: a window of exactly minWidthPx by minHeightPx has the side-by-side layout.
              The controls hold the band selector, which offers the working frequencies the slice
              twin gives (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which
              asks the station (SetOperatingMode); the dial frequency the slice actually has; the
@@ -156,11 +167,16 @@ package WsjtRustUIRequirements {
             what = "in the title of a detached StationUI's window ' · wsjt-rust · <origin>' "
                 + "follows the text this rule gives, whether its BrowserPage is connected or not";
         }
+        @LeftOpen {
+            what = "how much room is kept for each line this rule names, as long as it is at least "
+                + "one line of text for each and a window of screenLayout::fullSizeWidthPx by "
+                + "screenLayout::fullSizeHeightPx has room for all at full size";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def WideOrSmallestWindow {
-        doc /* The windows of a PC in which an act of the pointer is tried. */
+        doc /* The windows in which an act of the pointer is tried, on no touch device. */
         enum wide { doc /* 1366x800. */ }
         enum smallest { doc /* 800x600: everything is smaller than at full size (CL-010-16). */ }
     }
@@ -171,35 +187,40 @@ package WsjtRustUIRequirements {
         @ForRegressionTests;
         enum def WindowSize {
             enum wide {
-                doc /* A PC, 1366x800: the four parts stand side by side, everything whole, nothing
-                       covers another, and the page does not scroll. */
+                doc /* No touch device, 1366x800: the four parts stand side by side, everything
+                       whole, nothing covers another, and the page does not scroll. */
             }
-            enum roomy { doc /* A PC, 2560x1372: as wide, at full size. */ }
-            enum narrower { doc /* A PC, 1265x1372: as wide. */ }
+            enum roomy {
+                doc /* No touch device, fullSizeWidthPx by fullSizeHeightPx (2560x1372): as in
+                       wide, at full size. */
+            }
+            enum narrower { doc /* No touch device, 1265x1372: as in wide. */ }
             enum small {
-                doc /* A PC, 1000x700: as wide, everything smaller than at full size. */
+                doc /* No touch device, 1000x700: as in wide, everything smaller than at full size.
+                       */
             }
             enum smallest {
-                doc /* A PC, 800x600: as wide, everything smaller than at full size. */
+                doc /* No touch device, 800x600: as in wide, everything smaller than at full size.
+                       */
             }
             enum detached {
-                doc /* The window of a detached StationUI on a PC, 800x600: as wide, everything
-                       smaller than at full size. */
+                doc /* The window of a detached StationUI, no touch device, 800x600: as in wide,
+                       everything smaller than at full size. */
             }
             enum phone {
-                doc /* A touch pointer, phoneWidthPx wide: the parts stack, and the page scrolls
+                doc /* A touch device, phoneWidthPx wide: the parts stack, and the page scrolls
                        down and not sideways. */
             }
             enum touchAtMin {
-                doc /* A touch pointer, exactly minWidthPx by minHeightPx (1366x800): the parts
-                       stand side by side. */
+                doc /* A touch device, exactly minWidthPx by minHeightPx (1366x800): the parts
+                       stand side by side, and no part covers another. */
             }
             enum touchLow {
-                doc /* A touch pointer, minWidthPx by minHeightPx - 1 (1366x799): the parts stack.
+                doc /* A touch device, minWidthPx by minHeightPx - 1 (1366x799): the parts stack.
                        */
             }
             enum touchNarrow {
-                doc /* A touch pointer, minWidthPx - 1 by minHeightPx (1365x800): the parts stack.
+                doc /* A touch device, minWidthPx - 1 by minHeightPx (1365x800): the parts stack.
                        */
             }
         }
@@ -208,7 +229,7 @@ package WsjtRustUIRequirements {
             enum 'all' {
                 doc /* Every line CL-010-16 names is shown at once; its runs: window wide, and
                        window roomy, and window narrower, and window small, and window smallest,
-                       and window detached. */
+                       and window detached, and window touchAtMin. */
             }
         }
         enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
@@ -240,8 +261,8 @@ package WsjtRustUIRequirements {
         }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
         in window : WindowSize default WindowSize::wide {
-            doc /* In each window of a PC a click in the middle of each control meets that
-                   control. */
+            doc /* In each window but those of a touch device a click in the middle of each control
+                   meets that control. */
             ref :> ui.controls; }
         in lines : LinesShown default LinesShown::'none' {
             ref :> ui.controls; ref :> ui.bandActivity; }
@@ -438,9 +459,10 @@ package WsjtRustUIRequirements {
              held no RankedMessage from the start (CL-057-03) it shows 'No stations decoded'
              while the RankedList's PeriodDecoded has complete true; 'No stations decoded in
              partial attempt' for one whose PeriodDecoded has complete false.
-             Rows are as tight as the normal size of text allows; with a touch pointer a row stays
+             Rows are as tight as the normal size of text allows; on a touch device a row stays
              tall enough to tap. Where the parts stack (CL-010-16) a row is a compact row of two
-             lines without headers; on a PC it has its columns and headers in every window. */
+             lines without headers; on every device but a touch device it has its columns and
+             headers in every window. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Band Activity's columns, the a-priori "
                 + "marker and the question mark of a decoded message of low confidence; every "
@@ -489,9 +511,11 @@ package WsjtRustUIRequirements {
             enum withDecodedMessages; enum noPeriodYet; enum completeEmpty; enum partialEmpty;
         }
         enum def WindowSize {
-            enum wide { doc /* A PC, 1366x800. */ }
-            enum smallest { doc /* A PC, 800x600: a row with its columns and headers. */ }
-            enum phone { doc /* A touch pointer, phoneWidthPx wide: the compact row. */ }
+            enum wide { doc /* No touch device, 1366x800. */ }
+            enum smallest {
+                doc /* No touch device, 800x600: a row with its columns and headers. */
+            }
+            enum phone { doc /* A touch device, phoneWidthPx wide: the compact row. */ }
         }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> bandActivity.operatingMode; }
@@ -628,7 +652,7 @@ package WsjtRustUIRequirements {
         }
         enum def WindowSize {
             doc /* The windows of these names of TC-007-002. */
-            enum wide; enum roomy; enum narrower; enum small; enum smallest;
+            enum wide; enum roomy; enum narrower; enum small; enum smallest; enum detached;
             enum phone {
                 doc /* The parts stack, and Band Activity shows its 25 rows without scrolling of
                        its own. */
@@ -638,7 +662,15 @@ package WsjtRustUIRequirements {
             enum 'none';
             enum 'all' {
                 doc /* Every line CL-010-16 names is shown at once; its runs: window wide, and
-                       window roomy, and window narrower, and window small, and window smallest.
+                       window roomy, and window narrower, and window small, and window smallest,
+                       and window detached, and window phone. */
+            }
+        }
+        enum def RowTexts {
+            enum ordinary;
+            enum longest {
+                doc /* Every row has the longest text in each column (CL-113-01): each row is still
+                       one line, and at least 25 show; its runs: window wide, and window narrower.
                        */
             }
         }
@@ -655,6 +687,9 @@ package WsjtRustUIRequirements {
                    nothing covers it. */
             ref :> bandActivity; }
         in lines : LinesShown default LinesShown::'none' { ref :> bandActivity; }
+        in rowTexts : RowTexts default RowTexts::ordinary {
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.rankingPort.rankedList; }
         objective { verify 'CL-057-03'; verify 'CL-113-01'; }
     }
 
@@ -909,14 +944,23 @@ package WsjtRustUIRequirements {
     requirement <'CL-113-01'> 'Band Activity\'s rows and its jump to the top' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST jump to the top, best-ranked first, at each new period; letters
-             are never clipped, and a row grows with its text.
-             On a PC in every window, in the size everything has there, and where the parts stack
-             (CL-010-16), it shows at the browser's default text size at least 25 whole rows
-             without scrolling, and no control and no line covers any of them, also while every
-             line CL-010-16 names is shown. On a PC these are rows of one line each; where the
-             parts stack they are the compact ones of CL-010-09, Band Activity keeps its height,
-             and the page scrolls. With a touch pointer and the parts side by side no number of
-             rows is promised, since a row there stays tall enough to tap (CL-010-09).
+             are never clipped, on any device.
+             On every device but a touch device a row of a decoded message is always one line. The
+             layout is wide enough for the longest text each column can hold, whatever texts stand
+             at the moment, so that the size of everything (CL-010-16) does not change with the
+             texts of the rows: a message of the greatest length ('CL-007-09') with its a-priori
+             mark and its question mark, a shown name of the greatest length
+             (DXCCEntity::shownName) and the longest distance with its azimuth. On a touch device a
+             row grows with its text.
+             On every device but a touch device in every window, in the size everything has there,
+             and where the parts stack (CL-010-16), it shows at the browser's default text size at
+             least 25 whole rows of decoded messages without scrolling, and no control and no line
+             covers any of them, also while every line CL-010-16 names is shown; the drag of the
+             divider is the exception CL-010-16 states. The headers, the divider between the two
+             periods and the Tx row (CL-057-03) stand beside the 25 and are not counted: there is
+             room for these too. Where the parts stack the rows are the compact ones of CL-010-09,
+             Band Activity keeps its height, and the page scrolls. On a touch device with the parts
+             side by side no number of rows is promised; what holds there says CL-010-16.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -2295,14 +2339,17 @@ package WsjtRustUIRequirements {
              with a ruler of seconds at its side, the spectrum line above it while the setting
              spectrumLine is on, the strip below (CL-050-01). The whole span fits the width at
              every width. The divider below sets the waterfall's height by pointer: it stays under
-             the pointer while it is dragged, and at the end of the drag it gives the settings one
-             SaveShack of displaySettings.signalHeightPx, a view change without a revision
-             (CL-005-07), one value for every StationUI. The height given is the one at full size
-             (CL-010-16), so that also in a smaller window it shows the divider where the pointer
-             let it go, but for a change of the size of everything that the new height itself
-             brings. At the default height and speed it shows about two FT8 periods. The waterfall
-             gives this SaveShack and those of CL-054-02 over the controls' settingsPort
-             (settingsUI); their refusal shows in the result line (CL-010-16).
+             the pointer while it is dragged, in the size everything keeps during the drag
+             (CL-010-16), and at the end of the drag it gives the settings one SaveShack of
+             displaySettings.signalHeightPx, a view change without a revision (CL-005-07), one
+             value for every StationUI. The height given is the one at full size: the height shown
+             at the release divided by the size everything has then, taken as a fraction of its
+             full size, as a whole number of pixels from 1. So also in a smaller window it shows
+             the divider where the pointer let it go, but for a change of the size of everything
+             that the new height itself brings. At the default height and speed it shows about two
+             FT8 periods. The waterfall gives this SaveShack and those of CL-054-02 over the
+             controls' settingsPort (settingsUI); their refusal shows in the result line
+             (CL-010-16).
              It shows the rows of the setting waterfallRows: detailed the detailed rows, thin the
              spectrum rows, off none. The BrowserPage asks the shack for the rows of each
              StationUI it shows by spectrum.detail while the setting is detailed, by spectrum.thin
@@ -2372,9 +2419,10 @@ package WsjtRustUIRequirements {
         in spectrumLine : Boolean default false { ref :> waterfall.displaySettings; }
         in dividerDragged : Boolean default false { ref :> waterfall; }
         enum def WindowSize {
-            enum wide { doc /* A PC, 1366x800. */ }
+            enum wide { doc /* No touch device, 1366x800. */ }
             enum smallest {
-                doc /* A PC, 800x600: the height given is the one at full size; its run:
+                doc /* No touch device, 800x600: the drag leaves the size of everything as it is
+                       until the release, and the height given is the one at full size; its run:
                        dividerDragged true. */
             }
         }

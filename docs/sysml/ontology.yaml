@@ -933,6 +933,17 @@ main window:
   not: [BrowserPage]
   source: "WSJT-X (its main window), which ends the program when it is closed; ours does not"
 
+touch device:
+  group: thing
+  is: "A device that shows a BrowserPage and whose primary pointer, as the browser tells it, is a
+    touch pointer, such as a phone."
+  for: "Whoever works the shack by touch has text he can read and rows he can tap; whoever works it
+    on another device has the whole station in view at once."
+  limits: "A device whose primary pointer is a mouse or a touchpad is none, also where it has a
+    touch screen besides."
+  not: [BrowserPage]
+  source: "ours"
+
 # --- On the air ---
 
 Message:

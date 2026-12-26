@@ -212,11 +212,13 @@ package WsjtRustUI {
     }
 
     attribute def ScreenLayout {
-        doc /* The window sizes of 'CL-010-16', in CSS pixels. They count only where the primary
-               pointer is a touch pointer. */
+        doc /* The window sizes of 'CL-010-16', in CSS pixels: the first three count only on a touch
+               device, the two of the full size only on every other device. */
         attribute minWidthPx : Integer = 1366;
         attribute minHeightPx : Integer = 800;
         attribute phoneWidthPx : Integer = 360;
+        attribute fullSizeWidthPx : Integer = 2560;
+        attribute fullSizeHeightPx : Integer = 1372;
     }
 
     attribute def TxLine {
