@@ -41,13 +41,13 @@ package WsjtRustUIRequirements {
              field or in the list it came from, in a tab of Settings (CL-227-01), the station's
              Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
              (CL-039-04), or in the question for new settings (CL-010-40), while that is open and
-             until the next request given in it, in the strategies' editor as long as CL-097-12
-             says; one its owner gives as a value shows only where the rule on that value says
-             (CL-050-05, CL-111-04, CL-037-02, CL-227-02), the band's as said below; every other,
-             and one that comes with the act that closes its place, after that or while another tab
-             is open, shows in the result line until the next request. A request taken shows
-             nothing more there. Each UI on a page has its own result line, and only a request
-             given in that UI counts for it.
+             until the next request given in it, but at a value of the strategies' editor as long
+             as CL-097-12 says; one its owner gives as a value shows only where the rule on that
+             value says (CL-050-05, CL-111-04, CL-037-02, CL-227-02), the band's as said below;
+             every other, and one that comes with the act that closes its place, after that or while
+             another tab is open, shows in the result line until the next request. A request taken
+             shows nothing more there. Each UI on a page has its own result line, and only a
+             request given in that UI counts for it.
              From the answer to a ChooseBand that the operator link takes until the next request of
              the same StationUI, or until the BrowserPage is connected again ('CL-003-04'), that
              StationUI's result line shows bandRefusal (bandChoicePort) in words as the slice twin
@@ -1307,11 +1307,14 @@ package WsjtRustUIRequirements {
              no request for it.
              The BrowserPage asks for a tab at its socket (SocketProtocol) each time the tab is
              opened, and again on a new socket for the one open then ('CL-003-04'); when Settings
-             closes, in whichever way, it closes the tab there. A value that is not known takes no
-             change, and a collection that is not known no new member. Until the answer with the
-             tab's values ('CL-003-08') has come, a value given with the tab (ShackSettingsSection)
-             shows as not known where the BrowserPage has none, and stale where it has one; a value
-             given at the opening shows as everywhere else ('CL-003-04').
+             closes, in whichever way, it closes the tab there. But while a change waits in the
+             editor of CL-097-12, the tab strategies stays open there, on a new socket too; the
+             BrowserPage closes it or asks for another tab once none waits. A value that is not
+             known takes no change, and a collection that is not known no new member. Until the
+             answer with the tab's values ('CL-003-08') has come, a value given with the tab
+             (ShackSettingsSection) shows as not known where the BrowserPage has none, and stale
+             where it has one; a value given at the opening shows as everywhere else
+             ('CL-003-04').
              Until the list of radios ('CL-003-08') has come, the choice of the radio shows the
              radio named and takes no change; where the list could not be read, the field says so.
              An open drawer stays open, at the tab shown, while the shack closes
@@ -1329,12 +1332,13 @@ package WsjtRustUIRequirements {
              stays in its field through all of this, whether or not the field has the focus:
              neither the closing nor a loss of the focus or another tab opened meanwhile nor the
              new start gives it. After the new start the operator finishes the change, also without
-             typing anything more, and only then is it given. There are two exceptions. One is a
-             typed audio drive when levelMode comes as automatic after the new start: the field is
-             disabled and shows the one in use, and the typed text goes and does not count as a
-             typed change not given. The other is the question for new settings, which drops every
-             typed change (CL-010-40). A value that the editor of CL-097-12 keeps after a refusal, a
-             failure or no answer stays through all of this in the same way.
+             typing anything more, and only then is it given. There are three exceptions. The
+             first is a typed audio drive when levelMode comes as automatic after the new start:
+             the field is disabled and shows the one in use, and the typed text goes and does not
+             count as a typed change not given. The second is the question for new settings, which
+             drops every typed change (CL-010-40). The third is a change that waits in the editor
+             of CL-097-12: what becomes of it is said there. A value that this editor keeps after a
+             refusal, a failure or no answer stays through all of this in the same way.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
@@ -1394,7 +1398,8 @@ package WsjtRustUIRequirements {
                 + "of the editor of CL-097-12 that still waits for the one before it, and the "
                 + "path typed in the question of CL-010-40 and not yet given; the text in the box "
                 + "for a new member, which its Add alone gives, is none, and neither is a value "
-                + "given and refused, nor a text its field has refused once the field is left";
+                + "refused, failed or left without an answer, nor a text its field has refused "
+                + "once the field is left";
         }
         @CoderChoice {
             what = "while a log import of a BrowserPage runs, that page's control for the import "
@@ -2127,22 +2132,35 @@ package WsjtRustUIRequirements {
              a switch, a highlight set on or off and one moved are given at once, a highlight's
              background once the choice of the colour is finished, not at the colours passed over
              on the way. The change shows at once at its control or in the highlight's line.
-             The request carries the whole strategy or all of the contest's keys, the highlights as
-             a whole list among them: the values the settings give, but for those the operator has
-             changed here and the settings have not taken. So values that are valid only together,
-             such as region selected and its continents, a leaveMode and its numbers, or a
-             workedSince and its dates, are refused until the last of them is there and are then
-             taken together.
+             The request carries the whole strategy or all of the contest's keys: the values the
+             settings give, with the value changed now and, of the values that stand refused,
+             failed or without an answer, only those of its group. The groups are region with
+             regionContinents; leaveMode with leaveCalls, leaveCallsHeard, goneMinutes and
+             txChanges; and workedSince with its kind and dates. Every other value, the name and
+             the whole list of the highlights among them, is a group of its own. So values that are
+             valid only together are refused until the last of them is there and are then taken
+             together, and a refused value holds back no change of another group.
+             Another leaveMode, region or kind of workedSince chosen takes away the values of its
+             group that it does not have (AutoKeys, RankingKeys::regionContinents, WorkedSince),
+             with their reasons: their fields are empty, and a request that carries the choice
+             leaves them out. A value it has is carried as it stands; one taken away before shows
+             again, and is carried, as the settings give it. A value typed afterwards that the
+             choice does not have is given and refused as any other.
              A value refused, failed or left without an answer stays at its control with the
              reason until it is changed or taken, or until the operator chooses another entry of
              the list, opens another tab, closes Settings or confirms a Factory reset: then the
-             settings' value shows again. A text the field itself refuses, as no number where one
+             settings' value shows again. Of later requests only one that carries the value changes
+             its reason, by its own answer. A text the field itself refuses, as no number where one
              is needed or no list in the form of the DXCC entities, gives nothing and stays in the
              same way; a request for another change carries the settings' value of that key.
              The editor gives one request at a time: a change made while the one before waits for
              its answer, or before the settings' values after that answer have come, is given after
              it, in order and with the revision they then have, also when Settings has been closed
              meanwhile; so the editor's own change before it refuses none with revisionConflict.
+             While the socket alone is lost, it waits until the settings' values come again. What
+             still waits when shackClosing turns true is given neither then nor after the new
+             start: a change counts as one without an answer and stays at its control with that
+             reason (CL-073-01); where Settings is closed, the reason shows in the result line.
              Another entry chosen in the list leaves the field, and opens once every change of the
              editor still waiting has been answered without a refusal or a failure. After one, the
              field's own among them, or without an answer, the entry shown stays with the reason,
@@ -2178,12 +2196,16 @@ package WsjtRustUIRequirements {
             }
             enum factoryReset;
             enum refusedValue {
-                doc /* The value stays at its control with its reason; another entry chosen then
-                       opens, and back at the first one the settings' value shows. */
+                doc /* The value stays at its control with its reason; a value of another group
+                       changed then gives one request without it, and the refused one and its reason
+                       stay; another entry chosen then opens, and back at the first one the
+                       settings' value shows. */
             }
             enum keysValidTogether {
                 doc /* Region selected is refused and stays; a continent set then gives one request
-                       with both. */
+                       with both. LeaveMode untilLogged chosen in the place of calls gives one
+                       request without the numbers of calls, whose fields are empty, and is refused;
+                       goneMinutes typed then gives one request with both. */
             }
             enum changedWhileAwaited {
                 doc /* A second change made while the first waits for its answer goes only after
@@ -2192,6 +2214,11 @@ package WsjtRustUIRequirements {
             enum closedWhileAwaited {
                 doc /* As changedWhileAwaited, but Settings is closed before the answer: the second
                        is still given. */
+            }
+            enum closingWhileAwaited {
+                doc /* As changedWhileAwaited, but shackClosing turns true before the answer: the
+                       second is given neither then nor after the new start, and stays at its
+                       control with 'No answer from the server'. */
             }
             enum contestKeysEdited { doc /* As builtinEdited, of a contest. */ }
             enum contestKeysReset;
