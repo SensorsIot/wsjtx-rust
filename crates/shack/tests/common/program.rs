@@ -2,8 +2,8 @@
 //! TestFakes only at the OutsideThings and at the clock.
 //!
 //! - The radio over CAT answers at Hamlib on COM4 alone, and the list of serial ports holds COM4
-//!   alone, so that the program never reaches the real IC-7300 at COM3. Only `on_the_pc_at`, for
-//!   the LiveTest on the real IC-7300, names another port, again as the one port of the list.
+//!   alone, an invented port. On the simulators (`on_the_pc`) and in the LiveTest on the real
+//!   IC-7300 (`on_the_pc_at`) the test names the port, again as the one port of the list.
 //! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): as many slices as the test
 //!   gives it, and no keyOverLink, as the model's link reports while CL-013-09 is NotStated, so
 //!   nothing transmits on it. It proves the stations, not the FlexRadio's link. A tuning its slice
@@ -26,7 +26,7 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
@@ -86,7 +86,7 @@ use wsjt_rust_ui::{
     ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
-use super::band_sound::BandSound;
+use super::band_sound::{BandSound, ADDRESS_VARIABLE};
 use super::signal::{self, Signal, RATE};
 use super::{wait_for, wait_until, web, TestClock, TestFolder, HANGS, T0};
 
@@ -3913,15 +3913,74 @@ pub struct OnThePc {
     pub pc_session_ends: Arc<AtomicBool>,
 }
 
-/// The seams of `on_the_pc_at` at COM4, with the band simulator's `sound` in place of the PC's
-/// audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
+/// The variable by which `project-settings/tools/ic7300_simulator.py` alone gives the port of the
+/// IC-7300 simulator, and the one that names the real IC-7300's port to other tests.
+pub const SIMULATOR_PORT_VARIABLE: &str = "WSJT_RUST_TEST_SIMULATOR_PORT";
+pub const RADIO_PORT_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_PORT";
+
+/// The one serial port of a test that calls CQ or installs the program, from the values of
+/// SIMULATOR_PORT_VARIABLE and RADIO_PORT_VARIABLE; else why it stops. Only the simulator's port
+/// counts: these tests complete a QSO without a limit on the RF power, so none may run while the
+/// real radio's port is named. An empty value counts as not set.
+pub fn simulator_port(simulator: Option<&str>, radio: Option<&str>) -> Result<String, String> {
+    let set = |value: &&str| !value.is_empty();
+    let why = match (simulator.filter(set), radio.filter(set)) {
+        (Some(port), None) => return Ok(port.to_owned()),
+        (_, Some(_)) => "the real IC-7300's port is named, and this test never runs on that radio",
+        (None, None) => "no port of the IC-7300 simulator is given",
+    };
+    Err(format!(
+        "inconclusive: {why}: run it inside project-settings/tools/ic7300_simulator.py, which sets \
+         {SIMULATOR_PORT_VARIABLE}, with {RADIO_PORT_VARIABLE} unset"
+    ))
+}
+
+/// `simulator_port` of the environment; the test stops here where there is none. Called before
+/// anything is joined, opened or started.
+#[track_caller]
+pub fn simulator_port_given() -> String {
+    let read = |name| std::env::var(name).ok();
+    let (simulator, radio) = (read(SIMULATOR_PORT_VARIABLE), read(RADIO_PORT_VARIABLE));
+    simulator_port(simulator.as_deref(), radio.as_deref()).unwrap_or_else(|why| panic!("{why}"))
+}
+
+/// That a test on the simulators judges its serial port before it joins the band's sound, opens a
+/// port or starts a program or a driver. Runs the ignored test of this name in a child of this test
+/// program, with the real radio's port named, and neither the simulator's nor the band's sound. It
+/// must fail for the port: a test that joined the sound first would fail for the sound.
+#[track_caller]
+pub fn judges_its_port_first(test: &str) {
+    // The names project-settings/tools/ gives the ports in, and a port that exists on no PC.
+    const SIMULATOR: &str = "WSJT_RUST_TEST_SIMULATOR_PORT";
+    const RADIO: &str = "WSJT_RUST_TEST_RADIO_PORT";
+    const NO_PORT: &str = "COM-OF-NO-PC";
+    let me = std::env::current_exe().expect("this test program");
+    let run = Command::new(me)
+        .args(["--exact", test, "--ignored", "--test-threads=1"])
+        .env(RADIO, NO_PORT)
+        .env_remove(SIMULATOR)
+        .env_remove(ADDRESS_VARIABLE)
+        .output()
+        .expect("the child");
+    let said = [run.stdout, run.stderr].concat();
+    let said = String::from_utf8_lossy(&said);
+    assert!(said.contains("0 passed; 1 failed"), "{test}: {said}");
+    let why = said.lines().find(|line| line.starts_with("inconclusive:"));
+    let why = why.unwrap_or_else(|| panic!("{test} is not inconclusive: {said}"));
+    assert!(why.contains(SIMULATOR) && why.contains(RADIO), "{why}");
+    assert!(!said.contains(ADDRESS_VARIABLE), "the sound first: {said}");
+}
+
+/// The seams of `on_the_pc_at` at the simulator's port, with the band simulator's `sound` in place
+/// of the PC's audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
 pub fn on_the_pc(
     sound: &BandSound,
+    port: &str,
     data_directory: PathBuf,
     lock_file: PathBuf,
     hamlib: impl Fn() -> Box<dyn HamlibSeam> + Send + Sync + 'static,
 ) -> OnThePc {
-    let mut on = on_the_pc_at(COM4, data_directory, lock_file, hamlib);
+    let mut on = on_the_pc_at(port, data_directory, lock_file, hamlib);
     let (input, output) = (sound.clone(), sound.clone());
     on.seams.pc_audio = Arc::new(|answers| Box::new(PcAudio(answers)));
     on.seams.audio_input = Arc::new(move || Box::new(input.clone()));

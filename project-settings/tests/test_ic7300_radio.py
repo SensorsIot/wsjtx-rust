@@ -38,8 +38,9 @@ from installer import limits, windows                           # noqa: E402
 from installer.outcome import Failed                            # noqa: E402
 from installer.places import Places                             # noqa: E402
 
+# The settings but `live_folder`, which each test has in a temporary folder of its own.
 ENTRY = {"device": "IC-7300", "port": "COM3", "baud": 9600}
-FAILED = 101            # cargo's exit code where a test failed
+FAILED = 101           # cargo's exit code where a test failed
 
 
 def libtest(*tests, code=FAILED):
@@ -110,8 +111,9 @@ class OnThePC(unittest.TestCase):
         self.set_up()
         folder = Path(tempfile.mkdtemp(prefix="ic7300-radio-"))
         self.addCleanup(remove_folder, folder)
-        self.config = folder / "config.yaml"
-        self.write_entry(ENTRY)
+        self.config, self.live = folder / "config.yaml", folder / "scratch" / "live"
+        self.entry = {**ENTRY, "live_folder": str(self.live)}
+        self.write_entry(self.entry)
         for name, stand_in in (("ports", lambda: self.ports), ("judged", self.judged), ("run_outside", self.run_outside),
                                ("radio_answers", lambda *asked: self.radio(*asked))):
             patch = mock.patch.object(tool, name, stand_in)
@@ -158,13 +160,16 @@ class OnThePC(unittest.TestCase):
         self.happens()
         return self.rc
 
-    def do(self, *arguments, device="IC-7300"):
-        """(exit code, output, error stream) of the tool."""
+    def do(self, *arguments, device="IC-7300", issue=None):
+        """(exit code, output, error stream) of the tool, given this device and this ProductChangeRequest alone, whatever
+        the environment of the tests holds."""
         out, err = io.StringIO(), io.StringIO()
-        given = {"HARNESS_DEVICE": device} if device is not None else {}
-        with mock.patch.dict(os.environ, given), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            if device is None:
-                os.environ.pop("HARNESS_DEVICE", None)
+        given = {"HARNESS_DEVICE": device, "HARNESS_ROLE_ISSUE": issue, tool.LIVE_FOLDER: None}
+        with mock.patch.dict(os.environ), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            for name, value in given.items():
+                os.environ.pop(name, None)
+                if value is not None:
+                    os.environ[name] = value
             try:
                 rc = tool.main(["--config", str(self.config), *arguments], station=self.station)
             except KeyboardInterrupt:
@@ -298,15 +303,45 @@ class Command(OnThePC):
                 self.assert_left_alone()
 
     def test_a_setting_left_out_is_a_fault_of_the_suite_and_the_program_runs_on(self):
-        for key in ENTRY:
+        for key in self.entry:
             with self.subTest(key):
-                self.write_entry({k: v for k, v in ENTRY.items() if k != key})
-                rc, err = self.run_command()
+                self.write_entry({k: v for k, v in self.entry.items() if k != key})
+                rc, err = self.run_command(issue="761")
                 self.assertEqual(rc, 2)
                 self.assertIn(key, err)
                 self.assert_left_alone()
         self.config.unlink()
         self.assertEqual(self.run_command()[0], 2)
+        self.assert_left_alone()
+
+    def test_the_command_of_a_product_change_request_gets_its_folder_which_is_there(self):
+        folder = self.live / "761"
+        for name in ("made anew", "there from a run before"):
+            with self.subTest(name):
+                self.set_up()
+                there = []
+                self.happens = lambda there=there: there.append(folder.is_dir())
+                self.assertEqual(self.run_command(issue="761")[0], 0)
+                [(_, env)] = self.commands
+                self.assertEqual((env[tool.LIVE_FOLDER], there), (str(folder), [True]))
+                (folder / "kept").touch()
+        self.assertEqual([p.name for p in self.live.iterdir()], ["761"])
+        self.assertEqual([p.name for p in folder.iterdir()], ["kept"])
+
+    def test_without_a_product_change_request_the_command_runs_and_no_folder_is_added(self):
+        for issue in (None, "", "../761", "main"):
+            with self.subTest(issue):
+                self.set_up()
+                self.assertEqual(self.run_command(issue=issue)[0], 0)
+                [(_, env)] = self.commands
+                self.assertNotIn(tool.LIVE_FOLDER, env)
+                self.assertFalse(self.live.parent.exists(), "nothing is made")
+
+    def test_where_the_folder_cannot_be_made_the_command_does_not_run_and_the_program_runs_on(self):
+        self.live.parent.write_text("a file in the place of the folder", encoding="utf-8")
+        rc, err = self.run_command(issue="761")
+        self.assertEqual(rc, tool.INCONCLUSIVE)
+        self.assertIn("the folder of the live run cannot be made", err)
         self.assert_left_alone()
 
     def test_a_program_that_did_not_run_is_not_started(self):
@@ -643,7 +678,8 @@ class InTheJobObject(unittest.TestCase):
         with socket.create_server(("127.0.0.1", 0)) as free:
             bind = f"127.0.0.1:{free.getsockname()[1]}"
         (self.places.data / "shack_settings.json").write_text(json.dumps({"web_bind": bind}), encoding="utf-8")
-        (self.folder / "config.yaml").write_text(yaml.safe_dump({"radio_runs": {"ic7300": ENTRY}}), encoding="utf-8")
+        entry = {**ENTRY, "live_folder": str(self.folder / "live")}
+        (self.folder / "config.yaml").write_text(yaml.safe_dump({"radio_runs": {"ic7300": entry}}), encoding="utf-8")
         (self.folder / "driver.py").write_text(DRIVER, encoding="utf-8")
         self.windows, self.said = windows.Windows(), io.BytesIO()
         self.addCleanup(self.end_all)

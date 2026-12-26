@@ -8,13 +8,15 @@ Used by: gate, tester, `real_devices:` of project-settings/config.yaml
     python project-settings/tools/ic7300_radio.py [--config FILE] -- COMMAND...
 
 `radio_runs: ic7300` of the project's settings (FILE, default project-settings/config.yaml) names
-the reservation (`device`), the serial port (`port`) and its CI-V rate (`baud`).
+the reservation (`device`), the serial port (`port`), its CI-V rate (`baud`) and the folder the live runs write
+below (`live_folder`).
 
 --there prints `there` or `not there` and ends with 0: the radio answers a read of its frequency, or
 the installed program holds the port and has its link to the radio there. Where neither can be told it
 prints the reason on the error stream and ends with 1. It changes nothing on the radio.
 
-COMMAND gets port and rate in PORT and BAUD. It runs only where the gate was given the radio
+COMMAND gets port and rate in PORT and BAUD, and in LIVE_FOLDER the folder of its ProductChangeRequest below
+`live_folder`, which this tool makes; without a ProductChangeRequest (HARNESS_ROLE_ISSUE) it adds none. It runs only where the gate was given the radio
 (`gate.py --device IC-7300`, HARNESS_DEVICE) and the PC has the port. An installed program that runs is
 ended in order first, unless a station transmits or is about to, has a QSO, or the program cannot tell.
 A process outside the harness's job object (Duty) starts it again after COMMAND, also where this tool is
@@ -53,6 +55,7 @@ from installer.program_link import ProgramLink, site_of   # noqa: E402
 from installer.windows import POWERSHELL, SCRIPT_LIMIT, Windows, is_installed   # noqa: E402
 
 PORT, BAUD = "WSJT_RUST_TEST_RADIO_PORT", "WSJT_RUST_TEST_RADIO_BAUD"
+LIVE_FOLDER = "WSJT_RUST_TEST_LIVE_FOLDER"
 
 # CI-V: from the controller (E0) to the IC-7300 (94) the read of its frequency (03), and the start of the answer.
 READ_FREQUENCY = bytes.fromhex("FE FE 94 E0 03 FD")
@@ -90,7 +93,7 @@ def settings(config):
     entry = runs.get("ic7300") if isinstance(runs, dict) else None
     if not isinstance(entry, dict):
         raise Fault("radio_runs: ic7300 is not described")
-    for key in ("device", "port"):
+    for key in ("device", "port", "live_folder"):
         if not isinstance(entry.get(key), str) or not entry[key]:
             raise Fault(f"radio_runs: ic7300: {key} is not a text")
     if not isinstance(entry.get("baud"), int):
@@ -115,6 +118,16 @@ def missing(entry, there):
     if entry["port"].upper() not in there:
         return f"no {entry['device']} at {entry['port']}: this PC has {', '.join(sorted(there)) or 'no serial port'}"
     return None
+
+
+def live_folder(entry):
+    """{LIVE_FOLDER: the folder of this run's ProductChangeRequest, made here}; {} without one."""
+    issue = os.environ.get("HARNESS_ROLE_ISSUE", "")
+    if not issue.isdecimal():       # a number only: it becomes the name of a folder
+        return {}
+    folder = Path(entry["live_folder"]) / issue
+    folder.mkdir(parents=True, exist_ok=True)
+    return {LIVE_FOLDER: str(folder)}
 
 
 # The radio itself
@@ -480,7 +493,11 @@ def main(argv=None, station=None):
         return 0
     if why := missing(entry, ports()):
         return inconclusive(why)
-    return with_radio_free(command, {**os.environ, PORT: entry["port"], BAUD: str(entry["baud"])}, station)
+    try:
+        live = live_folder(entry)
+    except OSError as e:
+        return inconclusive(f"the folder of the live run cannot be made: Windows error {e.winerror}")
+    return with_radio_free(command, {**os.environ, PORT: entry["port"], BAUD: str(entry["baud"]), **live}, station)
 
 
 if __name__ == "__main__":

@@ -60,7 +60,7 @@ fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_
 
 // Proves: TC-111-022-P
 #[test]
-#[ignore = "needs the IC-7300 simulator on COM5; see bench"]
+#[ignore = "needs the IC-7300 simulator; see bench"]
 fn the_tone_plays_on_the_radio_until_it_is_switched_off() {
     let tone_hz = tune_tone::TONE_HZ as f64;
     tune(SplitOperation::NoSplit, None, 0, tone_hz);
@@ -69,7 +69,7 @@ fn the_tone_plays_on_the_radio_until_it_is_switched_off() {
 // Factor: splitChosen=rig
 // Proves: TC-111-022-P
 #[test]
-#[ignore = "needs the IC-7300 simulator on COM5; see bench"]
+#[ignore = "needs the IC-7300 simulator; see bench"]
 fn with_rig_the_tone_plays_from_the_second_vfo() {
     let shift_hz = split_rule::SHIFT_STEP_HZ;
     tune(SplitOperation::Rig, Some(2100.0), shift_hz, 1600.0);
@@ -78,7 +78,7 @@ fn with_rig_the_tone_plays_from_the_second_vfo() {
 // Factor: splitChosen=fakeIt
 // Proves: TC-111-022-P
 #[test]
-#[ignore = "needs the IC-7300 simulator on COM5; see bench"]
+#[ignore = "needs the IC-7300 simulator; see bench"]
 fn with_fake_it_the_tone_plays_from_the_moved_dial() {
     let shift_hz = split_rule::SHIFT_STEP_HZ;
     tune(SplitOperation::FakeIt, Some(2100.0), shift_hz, 1600.0);

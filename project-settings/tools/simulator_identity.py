@@ -7,7 +7,7 @@ Each FOLDER is a simulator's checkout (default FT-8-Simulator and IC-7300 simula
 checkout, the two a simulator suite starts). The identity of each names its files as they stand (a
 digest of all but the Markdown texts), its pinned dependencies (a digest of requirements.lock.txt)
 and the Python of its environment; the line holds them in the order of the folders and, for the default
-ones, a digest of the simulators' settings on this PC. Exit 1, with
+ones, a digest of the simulators' settings on this PC without the serial ports. Exit 1, with
 the reason on stderr, when any of them cannot be read: an unknown identity prevents reuse.
 """
 import hashlib
@@ -24,6 +24,7 @@ import machine   # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 FOLDERS = ("../FT-8-Simulator", "../IC-7300 simulator")
+SERIAL_PORTS = ("port", "tests_port", "not_ports")     # of `simulator_runs: ic7300`
 
 
 def run(folder, *command):
@@ -54,8 +55,10 @@ def identities(folders) -> str:
 
 
 def of_this_pc():
-    """A digest of what the settings of the simulators are on this PC: its ports, devices and folders."""
+    """A digest of what the settings of the simulators are on this PC but the serial ports: a pass on one
+    pair of ports counts on every other."""
     runs = yaml.safe_load((ROOT / "project-settings/config.yaml").read_text(encoding="utf-8"))["simulator_runs"]
+    runs["ic7300"] = {key: value for key, value in runs["ic7300"].items() if key not in SERIAL_PORTS}
     servers = json.loads((ROOT / "project-settings/mcp/station.json").read_text(encoding="utf-8"))
     filled = machine.filled([runs, servers], machine.main_checkout(ROOT))
     return "settings " + hashlib.sha256(json.dumps(filled, sort_keys=True).encode()).hexdigest()[:16]

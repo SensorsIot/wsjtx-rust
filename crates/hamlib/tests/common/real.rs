@@ -1,8 +1,11 @@
-//! Which radio a TestRun of the tests with a radio reaches: the IC-7300 simulator behind COM4, or
-//! the principal's real IC-7300. Each test opens the one serial port given here and no other.
+//! Which radio a TestRun of the tests with a radio reaches: the IC-7300 simulator, or the
+//! principal's real IC-7300. Each test opens the one serial port given here and no other. One of
+//! two variables names it, and with it the radio; with both or neither a test with a radio stops.
 //!
-//! **On the simulator** nothing is set in the environment; the port is COM4, and the suite
-//! hamlib-simulator runs as its `run:` says.
+//! **On the simulator** the port is in `WSJT_RUST_TEST_SIMULATOR_PORT`, and the suite
+//! hamlib-simulator runs as its `run:` says. Only `project-settings/tools/ic7300_simulator.py` sets
+//! this variable, never a person: it turns every safety check below off, and with the real radio's
+//! port in it a test started without that tool cannot notice so.
 //!
 //! **On the real IC-7300**, with the reservation IC-7300 held by the run and inside ic7300_radio.py,
 //! which ends the installed program for it and starts it again. No test makes a QSO or calls CQ:
@@ -33,8 +36,8 @@
 use std::io::{stderr, Write};
 use std::sync::OnceLock;
 
-/// The port of the IC-7300 simulator, through the com0com pair COM4/COM5.
-pub const SIMULATOR_PORT: &str = "COM4";
+/// The name of the environment variable that gives the port of the IC-7300 simulator.
+pub const SIMULATOR_PORT_VARIABLE: &str = "WSJT_RUST_TEST_SIMULATOR_PORT";
 /// The name of the environment variable that gives the real radio's port.
 pub const PORT_VARIABLE: &str = "WSJT_RUST_TEST_RADIO_PORT";
 /// The name of the one that gives the real radio's CI-V rate in baud.
@@ -50,10 +53,48 @@ pub const BANDS_HZ: [(f64, f64); 4] = [
     (28_000_000.0, 29_700_000.0),
 ];
 
+/// The radio of the TestRun, by its serial port.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Radio {
+    Simulator(String),
+    /// The real IC-7300, whatever its port is called: every safety check applies.
+    Real(String),
+}
+
+/// The radio that the values of SIMULATOR_PORT_VARIABLE and PORT_VARIABLE name, else why a test
+/// with a radio stops. An empty value counts as not set.
+pub fn chosen(simulator: Option<&str>, radio: Option<&str>) -> Result<Radio, String> {
+    let set = |value: &&str| !value.is_empty();
+    let how_many = match (simulator.filter(set), radio.filter(set)) {
+        (Some(port), None) => return Ok(Radio::Simulator(port.to_owned())),
+        (None, Some(port)) => return Ok(Radio::Real(port.to_owned())),
+        (Some(_), Some(_)) => "both are set",
+        (None, None) => "neither is set",
+    };
+    Err(format!(
+        "inconclusive: {SIMULATOR_PORT_VARIABLE} names the port of the IC-7300 simulator and \
+         {PORT_VARIABLE} that of the real IC-7300, and {how_many}"
+    ))
+}
+
+/// The radio the environment names; the test stops here where it names none or two.
+#[track_caller]
+fn radio() -> &'static Radio {
+    static RADIO: OnceLock<Result<Radio, String>> = OnceLock::new();
+    let named = RADIO.get_or_init(|| {
+        let read = |name| std::env::var(name).ok();
+        let (simulator, radio) = (read(SIMULATOR_PORT_VARIABLE), read(PORT_VARIABLE));
+        chosen(simulator.as_deref(), radio.as_deref())
+    });
+    named.as_ref().unwrap_or_else(|why| panic!("{why}"))
+}
+
 /// The one serial port the tests open.
+#[track_caller]
 pub fn port() -> &'static str {
-    static PORT: OnceLock<String> = OnceLock::new();
-    PORT.get_or_init(|| std::env::var(PORT_VARIABLE).unwrap_or_else(|_| SIMULATOR_PORT.into()))
+    match radio() {
+        Radio::Simulator(port) | Radio::Real(port) => port,
+    }
 }
 
 /// The CI-V rate in baud the radio answers at.
@@ -68,9 +109,10 @@ pub fn baud() -> i64 {
     })
 }
 
-/// Whether the radio is the real IC-7300: any port but the simulator's.
+/// Whether the radio is the real IC-7300.
+#[track_caller]
 pub fn on_the_real_radio() -> bool {
-    port() != SIMULATOR_PORT
+    matches!(radio(), Radio::Real(_))
 }
 
 /// The longest the tester takes for one step: a protection against hanging.
@@ -89,7 +131,7 @@ pub fn wake_the_radio() {
             "the real IC-7300 on {port}: on, CI-V {baud} baud, address 94"
         ));
     } else {
-        tester("transport_start of the IC-7300 simulator on COM5, if it does not run");
+        tester("transport_start of the IC-7300 simulator, if it does not run");
     }
 }
 
@@ -102,6 +144,7 @@ pub fn keying_allowed_at(hz: f64) -> bool {
 
 /// True where the test cannot run on the real radio, for the reason given, with a line on the
 /// error stream past its capture; the test returns at once then.
+#[track_caller]
 pub fn skips_on_the_real_radio(why: &str) -> bool {
     let skips = on_the_real_radio();
     if skips {

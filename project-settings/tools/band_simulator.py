@@ -9,8 +9,9 @@ Used by: gate, tester, TestWriter
 
 `simulator_runs: band` of the project's settings (FILE, default project-settings/config.yaml)
 names the MCP settings file (`mcp`) and its server (`server`), whose Python runs this tool too,
-whose program stands in the simulator's folder and whose `env` the band gets; and the arguments of
-the band's `prepare` (`prepare`) but the mode.
+whose program stands in the simulator's folder and whose `env` the band gets, but for the folder of
+its records (RECORDS), which is a temporary one of each run; and the arguments of the band's
+`prepare` (`prepare`) but the mode.
 
 COMMAND's test programs run through this tool as their cargo runner
 (CARGO_TARGET_<host>_RUNNER). For each program it lists the tests the program would run; a test
@@ -28,7 +29,9 @@ could not be prepared, or its sound ended by an error of the simulator, whatever
 gave, and no other test program failed; 2 for a setting it cannot read.
 """
 import argparse
+import atexit
 import contextlib
+import functools
 import json
 import os
 import shutil
@@ -53,6 +56,7 @@ LOWEST_HZ = 300        # noise moves a signal at 200 Hz, where the FT4 search be
 EVENT_SECONDS = 2      # how often the band's events are read while the tests run
 REPORT = "BAND_SIMULATOR_REPORT"   # the file the runners write a failed program and an unprepared band to
 SOUND = "WSJT_RUST_TEST_BAND_SOUND"   # the address of the band's sound, for the test program
+RECORDS = "FT8_SIM_ARTIFACTS"         # the folder the simulator writes its records to
 
 
 class Fault(Exception):
@@ -111,9 +115,19 @@ def runner_variable():
     return "CARGO_TARGET_" + host.upper().replace("-", "_").replace(".", "_") + "_RUNNER"
 
 
+@functools.cache
+def records():
+    """The folder of this process for the simulator's records, removed as the process ends."""
+    folder = tempfile.TemporaryDirectory(prefix="band-simulator-records-", ignore_cleanup_errors=True)
+    atexit.register(folder.cleanup)
+    return folder.name
+
+
 def simulator(server):
-    """The module band_runtime of the simulator, loaded in this process with its environment."""
+    """The module band_runtime of the simulator, loaded in this process with its environment; its
+    records go to a folder of this process, since the settings name one folder for every run."""
     os.environ.update(server.get("env") or {})
+    os.environ[RECORDS] = records()
     sys.path.insert(0, str(Path(server["args"][0]).parent))
     import band_runtime
     return band_runtime
