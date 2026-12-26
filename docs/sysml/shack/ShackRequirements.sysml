@@ -198,7 +198,8 @@ package WsjtRustShackRequirements {
              When its slice is gone, its transmission and its Tune end at once and its QSO in
              progress is halted and not logged; it keeps everything else for the shack's run: its
              band, its OperatingMode, its operating strategy, Auto's switch and its
-             StationUI. When the slice of its letter is attached again, it is active again.
+             StationUI. When the slice of its letter is attached again and live, it is active
+             again.
              A start that nothing refuses brings the shack into service only while the settings ask
              nothing (settingsQuestion none, 'CL-005-24'). Until then (awaitingSettings of life) no
              radio is searched, no radio link is made, nothing is set at a radio and nothing
@@ -208,10 +209,10 @@ package WsjtRustShackRequirements {
              up to the slice count, attaches each to the station of its letter and keeps the radio
              link by itself ('CL-008-04').
              At a change of the radio settings ('CL-005-02') every station is
-             as one whose slice is gone until the radio controller has connected anew and attached
-             its slice. While no radio is named and the radio controller finds none (noRadio), the
-             stations stay in startup and the ShackUI asks the operator to choose the radio
-             ('CL-010-32').
+             as one whose slice is gone until the radio controller has connected anew and its slice
+             is attached and live ('CL-005-15'). While no radio is named and the radio controller
+             finds none (noRadio), the stations stay in startup and the ShackUI asks the operator
+             to choose the radio ('CL-010-32').
              Nothing the shack does keys the radio: not its start, a radio link that comes back
              or a slice attached again. A station transmits only by a QSO start or a Tune (life of
              OwnStation).
