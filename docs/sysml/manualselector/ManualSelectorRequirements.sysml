@@ -44,7 +44,8 @@ package WsjtRustManualSelectorRequirements {
              the StationChosen again with cqDirectiveConfirmed true. The grey that decides is that
              of the RankedMessage ranking gave last under the source, messageNumber and
              dxpeditionAddressee the StationChosen names ('CL-003-08'), by itself or in a
-             RankedList.
+             RankedList, also where the row in Band Activity still shows another grey, that of its
+             latest RankedList ('CL-010-09').
              What a start does at the QSO is the QSO's ('CL-010-01', 'CL-111-02'). */
         @DiffersFromSource {
             what = "WSJT-X's double-click on a message during a QSO leaves that QSO for the "
