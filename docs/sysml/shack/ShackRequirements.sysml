@@ -919,8 +919,9 @@ package WsjtRustShackRequirements {
         }
         doc /* From the shack's start, the operator link MUST listen on webBind, with TLS where
              the environment names both its files, under the shack's origin, take a request until
-             the shack has ended (ended of its life), its closing among it, and end every
-             connection then.
+             the shack has ended (ended of its life), its closing among it, and then end every
+             connection, after a closing only once every open socket has been given that the
+             shack closes or the time for it has passed.
              TLS is used only when WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY both name files; an
              empty variable names a file that cannot be read; a relative path counts from the
              dataDirectory ('CL-005-19'), in every run. A listener beyond loopback (127.0.0.0/8,
@@ -945,8 +946,16 @@ package WsjtRustShackRequirements {
              It speaks HTTP/1.1, over TLS too; TLS is 1.3 or 1.2. Listening, it writes to the
              standard output 'wsjt-rust address ' with its scheme, :// and its address and port,
              then 'wsjt-rust listening ' with the origin. Every answer carries AnswerHeaders.
-             When the shack has ended every request that waits or is not answered, every socket
-             and every connection ends without an answer and without a close message. */
+             When the shack has ended after a closing, also one that a new start follows, the
+             operator link first gives shackClosing as true on each open socket on which it has
+             not gone out yet, without waiting for SocketProtocol::eventDelayMs. A socket that
+             takes nothing delays no other in this.
+             Once it has gone out on each of them that is still open, or SocketProtocol::outputMs
+             have passed since the shack has ended, one time for all sockets together, whichever
+             comes first, every request that waits or is not answered, every socket and every
+             connection ends without an answer and without a close message. After a refused start
+             they end so at once. The shack begins to close its app windows ('CL-103-02') only
+             after this end. */
         @FollowsSource {
             reference = "RFC 9110; RFC 9112; RFC 8446; RFC 5246; RFC 7468; RFC 5280; RFC 5958, "
                 + "RFC 8017, RFC 5915";
@@ -955,7 +964,7 @@ package WsjtRustShackRequirements {
             what = "the largest request target and header section the listener takes, as the "
                 + "HTTP library gives them";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
@@ -970,10 +979,20 @@ package WsjtRustShackRequirements {
             enum running;
             enum requestWhileClosing { doc /* A request taken while the shack closes. */ }
             enum ended { doc /* Every connection ended once the shack has ended. */ }
+            enum endedBeforeTold {
+                doc /* The shack ends while an open socket has not been given shackClosing yet: it
+                       is given it as true, and then it ends. */
+            }
+            enum endedWithBlockedSocket {
+                doc /* The shack ends while one open socket takes nothing and another has not been
+                       given shackClosing yet: the other is given it as true, and every connection
+                       ends once outputMs have passed since the shack has ended. */
+            }
         }
         in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
         in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
-        in atClosing : LinkAtClosing default LinkAtClosing::running { ref :> link; }
+        in atClosing : LinkAtClosing default LinkAtClosing::running {
+            ref :> link; ref :> link.socketProtocol; }
         objective { verify 'CL-003-07'; }
     }
 
