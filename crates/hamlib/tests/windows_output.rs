@@ -6,22 +6,24 @@
 //! The test runs in the suite hamlib-ic7300 alone. It carries no TestTag on purpose: TC-008-006 and
 //! TC-008-008 are proven at AudioOutputSeam, which says nothing about WindowsAudio.
 //!
-//! **What it does to the radio**: four keyings of about 3 s in the run, on 20 m, at RF POWER `0012`
-//! (4.7 %, civ::keying_for_the_sound), one of silence and three of a steady tone: no QSO and no CQ.
-//! They are one test, so that nothing keys after one of them has failed. An output power above 5 %
-//! ends the test at once. Before each keying the test listens on the radio's receive audio until it
-//! has found a frequency free (heard::not_free), else it is inconclusive, as it is without the
-//! radio or its AudioEndpoints. Every setting is put back and read back by civ::Kept.
+//! **What it does to the radio**: four keyings of about 3 s in the run, on 20, 15, 10 or 40 m, at RF
+//! POWER `0012` (4.7 %, civ::keying_for_the_sound), one of silence and three of a steady tone: no
+//! QSO and no CQ. They are one test, so that nothing keys after one of them has failed. An output
+//! power above 5 % ends the test at once. Before each keying the test listens on the radio's receive
+//! audio, on one dial after another, until it has found a frequency free (heard::heard_at), else it
+//! is inconclusive, as it is without the radio or its AudioEndpoints; its output has a line for each
+//! dial. Every setting is put back and read back by civ::Kept.
 
 mod common;
 
+use std::cell::RefCell;
 use std::io::{stderr, Write};
 
-use common::heard::{codec, not_free, samples_of, tone_of, LISTEN_MS};
-use common::shack::radio::X;
-use common::shack::sound::{Opens, FLOAT_STEREO};
-use common::shack::{working_frequency, Event, Setup, World, A, DIAL_20M_FT4, DIAL_20M_FT8};
-use common::{civ, ends, on_the_radio, until_linked, Log};
+use common::heard::{codec, heard_at, samples_of, tone_of, LISTEN_MS};
+use common::shack::radio::{range, X};
+use common::shack::sound::{same, scale, Opens, FLOAT_STEREO};
+use common::shack::{working_frequency, Event, Setup, World, A};
+use common::{civ, ends, heard, on_the_radio, until_linked, Log};
 use wsjt_rust_radiocontroller::{
     AudioCondition, AudioInputEvent, AudioOutputState, HamlibAnswer, HamlibExchange, Meter,
     RadioControllerSeams, RadioNotReady, WindowsAudio,
@@ -43,15 +45,26 @@ const PO_LIMIT: f64 = 0.05;
 /// How much more a tone reads than silence, at least.
 const PO_OF_A_TONE: f64 = 0.012;
 
-/// The dials in Hz the test keys at: where all modes are allowed on 20 m, above the working
-/// frequencies of FT8 and FT4, WSPR and the beacons at 14.100 MHz.
-const DIALS_HZ: [f64; 5] = [
-    14_110_000.0,
-    14_113_000.0,
-    14_116_000.0,
-    14_119_000.0,
-    14_122_000.0,
+/// The dials in Hz the test keys at, each with its band, in the order it tries them: where a test
+/// may key, away from the working frequencies of FT8 and FT4, WSPR and the beacons.
+const DIALS: [(&str, f64); 14] = [
+    ("20m", 14_110_000.0),
+    ("20m", 14_113_000.0),
+    ("20m", 14_116_000.0),
+    ("20m", 14_119_000.0),
+    ("20m", 14_122_000.0),
+    ("15m", 21_163_000.0),
+    ("15m", 21_166_000.0),
+    ("15m", 21_169_000.0),
+    ("10m", 28_700_000.0),
+    ("10m", 28_703_000.0),
+    ("10m", 28_706_000.0),
+    ("40m", 7_140_000.0),
+    ("40m", 7_143_000.0),
+    ("40m", 7_146_000.0),
 ];
+/// The dial the shack takes up by itself.
+const FIRST_DIAL_HZ: f64 = DIALS[0].1;
 
 /// What happens to the output before the keying.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -75,8 +88,8 @@ fn setup(codec: &Codec) -> Setup {
         s.kept_common_audio_drive = AUDIO_DRIVE_DB;
         assert!(s.kept_audio_drives.is_empty(), "no entry for the band");
         // The shack goes to the first of them by itself, so FT8's own is not among them.
-        s.working_frequencies = DIALS_HZ
-            .map(|hz| working_frequency(Ft8, "20m", hz))
+        s.working_frequencies = DIALS
+            .map(|(band, hz)| working_frequency(Ft8, band, hz))
             .to_vec();
     })
 }
@@ -121,29 +134,36 @@ fn closed_and_named_again(w: &mut World, codec: &Codec) {
     w.name_output(Some(&codec.output));
 }
 
-/// Sets the dial where the frequency of the tone is free in the receive audio of LISTEN_MS, the
-/// present dial first.
+/// The receive audio of the next LISTEN_MS.
+fn received(w: &mut World) -> Vec<f32> {
+    let mark = w.mark();
+    w.run_ms(LISTEN_MS);
+    samples_of(&w.blocks(mark, A))
+}
+
+/// Sets the dial where the frequency of the tone is free in what `listen` gives, the present dial
+/// first and then the others in the order of DIALS.
 #[track_caller]
-fn on_a_free_frequency(w: &mut World) {
+fn on_a_free_frequency(w: &mut World, listen: impl Fn(&mut World) -> Vec<f32>) {
     let dial = |w: &World| w.slice(A).actual_dial_frequency_hz;
-    let mut dials = DIALS_HZ.to_vec();
-    dials.sort_by_key(|hz| dial(w) != Some(*hz));
-    let mut heard = Vec::new();
-    for hz in dials {
+    let mut dials = DIALS.to_vec();
+    dials.sort_by_key(|(_, hz)| dial(w) != Some(*hz));
+    let mut used = Vec::new();
+    for (band, hz) in dials {
         if dial(w) != Some(hz) {
-            w.choose_frequency(A, "20m", hz);
+            w.choose_frequency(A, band, hz);
             w.until("the dial", 5000, |w| dial(w) == Some(hz));
         }
         // The receiver's gain settles on the new frequency.
         w.run_ms(1000);
-        let mark = w.mark();
-        w.run_ms(LISTEN_MS);
-        match not_free(&samples_of(&w.blocks(mark, A)), TONE_HZ) {
+        let heard = heard_at(&listen(w), TONE_HZ);
+        let _ = writeln!(stderr(), "{hz} Hz: {heard}");
+        match heard.not_free {
             None => return,
-            Some(why) => heard.push(format!("{hz} Hz: {why}")),
+            Some(why) => used.push(format!("{hz} Hz: {why}")),
         }
     }
-    panic!("inconclusive: no free frequency on 20 m: {heard:?}");
+    panic!("inconclusive: no free frequency: {used:?}");
 }
 
 /// The output power read since `mark`, as Hamlib's level.
@@ -216,7 +236,7 @@ fn keying(w: &mut World, sound: &[f32], power: impl Fn(&World) -> Vec<f64>) -> R
 #[track_caller]
 fn keyed_with(codec: &Codec, output: Course, sound: &[f32]) -> f64 {
     let (mut w, log) = linked(codec, output);
-    on_a_free_frequency(&mut w);
+    on_a_free_frequency(&mut w, received);
     let mark = log.mark();
     let po = keying(&mut w, sound, |_| output_power(&log, mark));
     let dial = w.slice(A).actual_dial_frequency_hz;
@@ -235,8 +255,8 @@ fn a_tone_to_the_output_named_by_its_id_gives_output_power_and_ends_on_time() {
         output: codec(Output),
     };
     let _radio = civ::keying_for_the_sound();
-    civ::set_dial_hz(DIALS_HZ[0] as u64);
-    assert_eq!(civ::dial_hz(), DIALS_HZ[0]);
+    civ::set_dial_hz(FIRST_DIAL_HZ as u64);
+    assert_eq!(civ::dial_hz(), FIRST_DIAL_HZ);
 
     let silence = keyed_with(&codec, Course::Opened, &vec![0.0; TONE_MS * 48]);
     let tone = tone_of(TONE_HZ, TONE_MS);
@@ -263,7 +283,13 @@ fn without_a_radio() -> World {
     let mut w = World::new(setup(&codec));
     w.input.opens(&codec.input, Opens::Waits);
     w.output.opens(&codec.output, Opens::Waits);
-    w.radio.set(|r| r.dial_hz = DIALS_HZ[0]);
+    w.radio.set(|r| {
+        r.dial_hz = FIRST_DIAL_HZ;
+        let bands = common::real::BANDS_HZ;
+        r.capabilities.tx_range_lists[0] = bands
+            .map(|(low, high)| range(low as i64, high as i64))
+            .to_vec();
+    });
     w.in_service();
     until_it_opens(&mut w);
     assert_eq!(w.output.held(), [codec.output.as_str()], "it opens");
@@ -279,35 +305,70 @@ fn without_a_radio() -> World {
 #[test]
 fn the_shack_transmits_at_the_dial_and_the_level_of_the_test() {
     let w = without_a_radio();
-    assert_eq!(w.slice(A).actual_dial_frequency_hz, Some(DIALS_HZ[0]));
+    assert_eq!(w.slice(A).actual_dial_frequency_hz, Some(FIRST_DIAL_HZ));
     assert_eq!(w.twin().common_audio_drive, AUDIO_DRIVE_DB);
     assert_eq!(w.count(0, X::SetFrequency), 0);
 }
 
-/// Where no dial is free, the test has tried each one once, keys nothing and is inconclusive.
+/// The dials set at the radio since the start.
+fn dials_set(w: &World) -> Vec<f64> {
+    let set = w.exchanges(0).into_iter();
+    set.filter_map(|x| match x {
+        HamlibExchange::SetFrequency(hz) => Some(hz),
+        _ => None,
+    })
+    .collect()
+}
+
+/// Where no dial is free, the test has tried each one once in their order, keys nothing and is
+/// inconclusive with the reason for each.
 #[test]
 fn with_no_free_frequency_nothing_is_keyed_and_the_test_is_inconclusive() {
     let mut w = without_a_radio();
-    let search = std::panic::AssertUnwindSafe(|| on_a_free_frequency(&mut w));
+    let search = std::panic::AssertUnwindSafe(|| on_a_free_frequency(&mut w, received));
     let why = std::panic::catch_unwind(search).expect_err("no receive audio");
     let why = why.downcast::<String>().expect("a message");
     assert!(why.starts_with("inconclusive: no free frequency"), "{why}");
-    let set = w.exchanges(0);
-    let dials = set.iter().filter_map(|x| match x {
-        HamlibExchange::SetFrequency(hz) => Some(*hz),
-        _ => None,
-    });
-    assert_eq!(dials.collect::<Vec<_>>(), DIALS_HZ[1..]);
+    for (_, hz) in DIALS {
+        assert!(why.contains(&format!("{hz} Hz: no receive audio")), "{why}");
+    }
+    assert_eq!(
+        dials_set(&w),
+        DIALS[1..].iter().map(|d| d.1).collect::<Vec<_>>()
+    );
     assert_eq!(w.count(0, X::Key), 0);
+}
+
+/// Where 20 m is in use, the test goes on to 15 m and keys there with its own level.
+#[test]
+fn with_no_free_frequency_on_20_m_the_test_keys_at_the_first_free_one_on_15_m() {
+    let mut w = without_a_radio();
+    let (free, used) = (heard::noise(), heard::noise_and_weak_carrier(TONE_HZ));
+    let listened = RefCell::new(Vec::new());
+    on_a_free_frequency(&mut w, |w| {
+        let hz = w.radio.state.borrow().dial_hz;
+        listened.borrow_mut().push(hz);
+        if hz < 15_000_000.0 { &used } else { &free }.clone()
+    });
+    let tried: Vec<f64> = DIALS[..6].iter().map(|d| d.1).collect();
+    assert_eq!(listened.into_inner(), tried);
+    assert_eq!(dials_set(&w), tried[1..]);
+    assert_eq!(w.slice(A).actual_dial_frequency_hz, Some(21_163_000.0));
+
+    let (po, _) = keyed_without_a_radio(&mut w, PO_LIMIT);
+    assert_eq!(po, Ok(PO_LIMIT));
+    assert_eq!(dials_set(&w), tried[1..], "it keys there");
+    let mut played = tone_of(TONE_HZ, TONE_MS);
+    played.retain(|s| *s != 0.0);
+    same(&w.output.sound(0, 0), &played, scale(AUDIO_DRIVE_DB));
 }
 
 /// One keying of the test at a TestFake that reads `po`, and how long the radio was keyed after the
 /// audio had started, in ms.
-fn keyed_without_a_radio(po: f64) -> (Result<f64, String>, i64) {
-    let mut w = without_a_radio();
+fn keyed_without_a_radio(w: &mut World, po: f64) -> (Result<f64, String>, i64) {
     w.radio.set(|r| r.po = Some(po));
     let mark = w.mark();
-    let result = keying(&mut w, &tone_of(TONE_HZ, TONE_MS), |w| {
+    let result = keying(w, &tone_of(TONE_HZ, TONE_MS), |w| {
         let read = w.exchanges(mark).into_iter();
         read.filter(|x| *x == HamlibExchange::ReadMeter(Meter::Po))
             .map(|_| po)
@@ -322,7 +383,7 @@ fn keyed_without_a_radio(po: f64) -> (Result<f64, String>, i64) {
 /// The keying of the test gives the output power read, once, and the end of the sound on time.
 #[test]
 fn a_keying_within_the_limit_plays_its_sound_and_gives_the_output_power() {
-    let (po, keyed_ms) = keyed_without_a_radio(PO_LIMIT);
+    let (po, keyed_ms) = keyed_without_a_radio(&mut without_a_radio(), PO_LIMIT);
     assert_eq!(po, Ok(PO_LIMIT));
     assert!(keyed_ms >= TONE_MS as i64, "{keyed_ms} ms");
 }
@@ -330,24 +391,48 @@ fn a_keying_within_the_limit_plays_its_sound_and_gives_the_output_power() {
 /// An output power above the limit ends the keying at once and fails it.
 #[test]
 fn an_output_power_above_the_limit_releases_the_key_at_once() {
-    let (po, keyed_ms) = keyed_without_a_radio(PO_LIMIT + 0.004);
+    let (po, keyed_ms) = keyed_without_a_radio(&mut without_a_radio(), PO_LIMIT + 0.004);
     assert!(po.is_err_and(|why| why.starts_with("SAFETY")));
     assert!(keyed_ms < TONE_MS as i64, "{keyed_ms} ms");
 }
 
-/// The dials are on 20 m where a test may key, each 10 kHz or more from the working frequencies of
-/// FT8 and FT4, and the tone at one of them is not at another.
+/// The dials are where a test may key, each 10 kHz or more from the working frequencies of FT8 and
+/// FT4 that the settings give at the first start (crates/settings/src/defaults.rs), from WSPR and
+/// from the beacons, and the tone at one of them is not at another.
 #[test]
 fn the_dials_of_the_test_are_away_from_the_working_frequencies() {
-    for (n, hz) in DIALS_HZ.iter().enumerate() {
-        assert!(common::real::keying_allowed_at(*hz) && *hz < 14_350_000.0);
-        for used in [
-            DIAL_20M_FT8,
-            DIAL_20M_FT4,
-            common::shack::DIAL_20M_FT8_OTHER,
-        ] {
-            assert!((hz - used).abs() >= 10_000.0, "{hz} beside {used}");
+    let working = [
+        7_047_500.0,
+        7_056_000.0,
+        7_074_000.0,
+        14_074_000.0,
+        14_080_000.0,
+        14_090_000.0,
+        21_074_000.0,
+        21_091_000.0,
+        21_140_000.0,
+        28_074_000.0,
+        28_091_000.0,
+        28_180_000.0,
+    ]
+    .map(|hz| (hz, hz));
+    let wspr = [7_038_600.0, 14_095_600.0, 21_094_600.0, 28_124_600.0].map(|hz| (hz, hz));
+    let beacons = [
+        (14_100_000.0, 14_100_000.0),
+        (21_150_000.0, 21_150_000.0),
+        (28_190_000.0, 28_300_000.0),
+    ];
+    let in_use = [&working[..], &wspr, &beacons].concat();
+    for (n, (band, hz)) in DIALS.iter().enumerate() {
+        assert!(common::real::keying_allowed_at(*hz), "{hz}");
+        let of_band = ["40m", "20m", "15m", "10m"].iter().position(|b| b == band);
+        let (low, high) = common::real::BANDS_HZ[of_band.expect("a band of BANDS_HZ")];
+        assert!((low..=high).contains(hz), "{hz} on {band}");
+        for (low, high) in &in_use {
+            let beside = *hz <= low - 10_000.0 || *hz >= high + 10_000.0;
+            assert!(beside, "{hz} beside {low} to {high}");
         }
-        assert!(DIALS_HZ[..n].iter().all(|other| hz - other >= 3000.0));
+        let apart = |other: &(&str, f64)| (hz - other.1).abs() >= 3000.0;
+        assert!(DIALS[..n].iter().all(apart), "{hz} beside another");
     }
 }
