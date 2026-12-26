@@ -19,24 +19,19 @@ pub trait TransmitSeam {
     /// A change of TransmitterSlicePort::approved or shiftHz, with both values. An approval taken
     /// back comes as `transmitter_refused` alone.
     fn approval_changed(&mut self, letter: StationLetter, approved: bool, shift_hz: i64);
-    /// TransmitterSlicePort::transmitterRefused.
     fn transmitter_refused(
         &mut self,
         letter: StationLetter,
         transmitter_refused: TransmitterRefused,
     );
-    /// TransmissionAudioPort::audioStarted.
     fn audio_started(&mut self, letter: StationLetter, audio_started: AudioStarted);
-    /// TransmissionAudioPort::audioEnded.
     fn audio_ended(&mut self, letter: StationLetter, audio_ended: AudioEnded);
 }
 
 /// The out attributes of SliceAudioPort, all of one moment.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SliceAudioValues {
-    /// sliceLive.
     pub slice_live: bool,
-    /// audioReady.
     pub audio_ready: bool,
     /// actualDialFrequency.
     pub actual_dial_frequency_hz: Option<f64>,
@@ -47,20 +42,17 @@ pub trait ReceiveSeam {
     /// A change of the attributes of SliceAudioPort. It comes in order with the audio blocks, so
     /// that a block is of the dial frequency given before it.
     fn slice_audio_changed(&mut self, letter: StationLetter, values: SliceAudioValues);
-    /// SliceAudioPort::audioBlock.
     fn audio_block(&mut self, letter: StationLetter, audio_block: AudioBlock);
 }
 
 /// RadioController::radioHaltPort (RadioHaltPort), its out item.
 pub trait ShackSeam {
-    /// RadioHaltPort::haltCauseSeen.
     fn halt_cause_seen(&mut self, halt_cause_seen: HaltCauseSeen);
 }
 
 /// RadioController::settingsPort (~WsjtRustSettings::SettingsPort), its request. The radio
 /// controller takes no answer: what the settings take comes with RadioController::settings_changed.
 pub trait SettingsSeam {
-    /// SettingsPort::saveShack.
     fn save_shack(&mut self, save_shack: SaveShack);
 }
 

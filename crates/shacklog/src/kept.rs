@@ -37,7 +37,6 @@ const FAILURE_NOT_SENT: &str = "app_wsjtrust_lotw_failure_not_sent";
 /// The cause of a failure that only the forms before the present one have.
 const EARLIER_CAUSE: &str = "tqslSkippedQSOs";
 
-/// WsjtRustShackLog::ContestSelection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ContestSelection {
     pub(crate) contest_id: String,

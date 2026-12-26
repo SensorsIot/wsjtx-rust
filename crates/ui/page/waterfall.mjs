@@ -104,7 +104,8 @@ export function buildWaterfall(place, act) {
   );
   const divider = el("div", { class: "divider", "data-control": "divider" });
   setHelp(divider, "Drag to set the height of the waterfall.");
-  const scale = el("div", { class: "scale" }, el("div", { class: "ruler" }, ticks, slots));
+  const ruler = el("div", { class: "ruler" }, ticks, slots);
+  const scale = el("div", { class: "scale" }, ruler);
   scale.append(lineCanvas, stage, divider);
   const strip = buildStrip();
   place.append(scale, strip.element);
@@ -351,6 +352,7 @@ export function buildWaterfall(place, act) {
         bar.style.left = `calc(${hzToX(lo, 100)}% + 0.5px)`;
         bar.style.width = `calc(${hzToX(hi - lo, 100)}% - 1px)`;
         bar.style.height = `${FREE_SLOT_MARKS.BAR_HEIGHT_PX}px`;
+        bar.wsjtRustLoHz = lo;
         return bar;
       }),
     );
@@ -375,22 +377,90 @@ export function buildWaterfall(place, act) {
     wasReady = ready !== false;
   }
 
+  /** The bar drawn at the pixel of a place of the window. The browser's own target is not it at an
+   * edge between two pixels: a bar is drawn from the nearest whole pixel, but hit from the
+   * fraction. */
+  function barAt({ clientX, clientY }) {
+    const x = Math.floor(clientX) + 0.5;
+    const y = Math.floor(clientY) + 0.5;
+    return [...slots.children].find((bar) => {
+      const box = bar.getBoundingClientRect();
+      return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+    });
+  }
+  const isOnStage = ({ clientX, clientY }) => {
+    const box = stage.getBoundingClientRect();
+    return clientX >= box.left && clientX < box.right && clientY >= box.top && clientY < box.bottom;
+  };
+  const clickBar = (event, at) => {
+    const bar = barAt(at);
+    if (bar && !auto && isPlainPress(event)) act("set_tx_offset", { frequency: bar.wsjtRustLoHz });
+  };
+  const clickStage = (event, clientX) => {
+    if (auto || event.target.closest(".corner")) return;
+    if (event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey) return;
+    const box = canvas.getBoundingClientRect();
+    const hz = Math.round(xToHz(clientX - box.left, box.width));
+    const frequency = Math.min(SCALE_HZ, Math.max(0, hz));
+    if (event.shiftKey) act("set_tx_offset", { frequency });
+    else act("set_rx_offset", { frequency });
+  };
+
+  // The browser moves the click of a tap, and the target of its press, to a near element that takes
+  // a click: from the waterfall up to a bar, or from a bar down. So a tap goes by where the finger
+  // was; its click only tells that it was a tap. That click comes also after a redraw of the bars.
+  // Some browsers do not name the pointer at a click, so the press before it tells whether it is a
+  // finger's.
+  let finger = null;
+  // The browser gives no click of the mouse when the pressed bar is redrawn before the release, so
+  // the press and the release are taken themselves.
+  let forgetPress = () => {};
+  scale.addEventListener("pointerdown", (pressed) => {
+    // The release of an earlier press may never have come.
+    forgetPress();
+    finger = null;
+    const isOnBar = barAt(pressed) !== undefined;
+    if (pressed.pointerType === "touch") {
+      finger = { began: isOnBar ? "bar" : isOnStage(pressed) && "stage", at: pressed };
+      return;
+    }
+    if (!isOnBar || !isPlainPress(pressed)) return;
+    const view = here();
+    const end = (ended) => {
+      if (ended.pointerId !== pressed.pointerId) return;
+      forgetPress();
+      if (ended.type === "pointerup" && ruler.contains(ended.target)) clickBar(ended, ended);
+    };
+    forgetPress = () => {
+      view.removeEventListener("pointerup", end);
+      view.removeEventListener("pointercancel", end);
+    };
+    view.addEventListener("pointerup", end);
+    view.addEventListener("pointercancel", end);
+  });
+  scale.addEventListener("pointerup", (event) => {
+    if (finger?.at.pointerId === event.pointerId) finger.at = event;
+  });
+  scale.addEventListener("pointercancel", (event) => {
+    if (finger?.at.pointerId === event.pointerId) finger = null;
+  });
+
   // A click counts whole pixels; the press before it has the place of the pointer to the fraction.
   let pressedX = null;
   stage.addEventListener("pointerdown", (event) => {
     pressedX = event.clientX;
   });
-  const hzAt = (event) => {
-    const box = canvas.getBoundingClientRect();
-    const x = pressedX !== null && Math.abs(pressedX - event.clientX) < 1 ? pressedX : event.clientX;
-    return xToHz(x - box.left, box.width);
-  };
   stage.addEventListener("click", (event) => {
-    if (auto || event.target.closest(".corner")) return;
-    if (event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey) return;
-    const frequency = Math.min(SCALE_HZ, Math.max(0, Math.round(hzAt(event))));
-    if (event.shiftKey) act("set_tx_offset", { frequency });
-    else act("set_rx_offset", { frequency });
+    if (finger) return;
+    const isSame = pressedX !== null && Math.abs(pressedX - event.clientX) < 1;
+    clickStage(event, isSame ? pressedX : event.clientX);
+  });
+  scale.addEventListener("click", (event) => {
+    if (!finger) return;
+    const { began, at } = finger;
+    finger = null;
+    if (began === "bar") clickBar(event, at);
+    else if (began === "stage" && isOnStage(at)) clickStage(event, at.clientX);
   });
   stage.addEventListener("contextmenu", (event) => event.preventDefault());
   stage.addEventListener("pointermove", (event) => {
@@ -575,11 +645,16 @@ export function buildWaterfall(place, act) {
       showReceive(values);
       strip.show();
       stage.classList.toggle("held", auto);
+      slots.classList.toggle("held", auto);
       const isRedrawn = isEmptied || JSON.stringify(before) !== JSON.stringify(settings);
       if (isRedrawn || names.includes("redraw")) redraw();
     },
   };
 }
+
+/** Whether the first button acts with no key held. */
+const isPlainPress = (event) =>
+  event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
 
 const stringsOf = (range) =>
   Object.fromEntries(Object.entries(range).map(([name, value]) => [name, String(value)]));

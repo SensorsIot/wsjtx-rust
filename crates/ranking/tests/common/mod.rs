@@ -56,13 +56,9 @@ pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
 // WorkedBeforeThingNames and of OperatingModeNames, as the SysmlModel states them
 // (docs/sysml/ranking/Ranking.sysml); the values are the SysmlModel's.
 
-/// WhyText::noOtherStation.
 pub const NO_OTHER_STATION: &str = "names no other station";
-/// WhyText::newText.
 pub const NEW_TEXT: &str = "new ";
-/// WhyText::thingSeparator.
 pub const THING_SEPARATOR: &str = ", ";
-/// WhyText::onText.
 pub const ON_TEXT: &str = " on ";
 
 /// WorkedBeforeThingNames, in its order of declaration.

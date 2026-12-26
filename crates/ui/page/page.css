@@ -587,6 +587,11 @@ body.detached[data-layout="wide"] {
   bottom: 0;
   background: var(--slot);
   border-radius: 2px;
+  cursor: pointer;
+}
+
+.slots.held .slot {
+  cursor: not-allowed;
 }
 
 canvas.spectrum-line {
