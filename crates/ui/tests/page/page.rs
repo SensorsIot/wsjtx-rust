@@ -956,7 +956,8 @@ impl Page {
     }
 
     /// A finger comes down at a place of the window; `touch_end` completes the tap. The browser
-    /// takes a finger held for about half a second for a long press, so little may stand between.
+    /// takes a finger held for about half a second for a long press, so `touch_end` follows at once:
+    /// what shall happen while the finger is down, the page is told before.
     pub fn touch_start(&mut self, x: f64, y: f64) {
         self.take_touches();
         self.touch("touchStart", x, y);

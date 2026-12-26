@@ -383,8 +383,45 @@ fn press_and_release(page: &mut Page, from: Spot, to: Spot) {
     page.release_at(to.0, to.1, "left", 0);
 }
 
-/// A new freeSlotStatus has redrawn the bars: this bar is there. It takes only as long as it must,
-/// as a finger may be down.
+/// Gives the page events of a pointer that the test makes itself, one after the other, each at the
+/// element that lies at the place then. A `click` is a plain MouseEvent, which names no pointer.
+fn dispatch(page: &mut Page, pointer: &str, events: &[&str], (x, y): Spot) {
+    let events = Json::Array(events.iter().map(|kind| string(kind)).collect());
+    page.eval(&format!(
+        "(() => {{ for (const kind of {}) {{ \
+         const at = {{ bubbles: true, cancelable: true, composed: true, view: window, \
+           clientX: {x}, clientY: {y}, button: 0, buttons: kind === 'pointerdown' ? 1 : 0 }}; \
+         const event = kind === 'click' ? new MouseEvent(kind, at) \
+           : new PointerEvent(kind, {{ ...at, pointerId: 7, pointerType: {}, isPrimary: true }}); \
+         document.elementFromPoint({x}, {y}).dispatchEvent(event); }} }})()",
+        events.text(),
+        quoted(pointer)
+    ));
+}
+
+/// The next press redraws the bars: once the page has had it, the page itself gives the new
+/// freeSlotStatus. `was_redrawn_at_release` tells whether this bar was there when the pointer went
+/// up.
+fn redraw_at_press(page: &mut Page, slots: &[(i64, i64)], shown: (i64, i64)) {
+    let status = free_slots(slots);
+    let message = values_message(Some(A), vec![(status.name().as_str(), status.json())]);
+    page.eval(&format!(
+        "(() => {{ window.wsjtRustTestRedrawn = null; \
+         window.addEventListener('pointerdown', () => __wsjtRust.push({}), {{ once: true }}); \
+         window.addEventListener('pointerup', () => {{ \
+           window.wsjtRustTestRedrawn = Boolean(__wsjtRust.one({})); }}, \
+           {{ capture: true, once: true }}); }})()",
+        message.text(),
+        quoted(&slot(shown.0, shown.1))
+    ));
+}
+
+fn was_redrawn_at_release(page: &mut Page) -> bool {
+    page.eval("window.wsjtRustTestRedrawn") == Json::Bool(true)
+}
+
+/// A new freeSlotStatus has redrawn the bars: this bar is there. For a mouse, whose button may stay
+/// down as long as it likes; for a finger see `redraw_at_press`.
 fn redraw(page: &mut Page, slots: &[(i64, i64)], shown: (i64, i64)) {
     page.station(A, vec![free_slots(slots)]);
     page.wait(
@@ -621,16 +658,94 @@ fn a_tap_on_a_bar_gives_one_set_tx_offset_of_its_low_end() {
     assert_eq!(page.one_post().station_act(), tx(800.0));
 }
 
+/// Some browsers name no pointer at the click of a tap: its press and its release alone say that it
+/// is a finger's.
+// Proves: TC-010-008-P
+// Factor: input=slotClicked
+#[test]
+fn a_tap_on_a_bar_whose_click_names_no_pointer_gives_one_set_tx_offset_of_its_low_end() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let bar = middle(&mut page, (800, 1000));
+    dispatch(
+        &mut page,
+        "touch",
+        &["pointerdown", "pointerup", "click"],
+        bar,
+    );
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+// Proves: TC-010-008-P
+// Factor: input=click
+#[test]
+fn a_tap_in_the_waterfall_whose_click_names_no_pointer_gives_one_set_rx_offset() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let (x, y, hz) = spot(&mut page, 0.4);
+    dispatch(
+        &mut page,
+        "touch",
+        &["pointerdown", "pointerup", "click"],
+        (x, y),
+    );
+    assert_eq!(acts(&mut page), vec![rx(hz)]);
+}
+
+/// The browser takes a touch away, as when it scrolls the page by it: that is no tap, and the next
+/// click of the mouse goes by its own place, on the bar and in the waterfall.
+// Proves: TC-010-008-E
+// Factor: input=slotClicked
+#[test]
+fn a_click_of_the_mouse_after_a_cancelled_touch_gives_its_own_one_request() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let bar = middle(&mut page, (800, 1000));
+    let (x, y, hz) = spot(&mut page, 0.7);
+    dispatch(
+        &mut page,
+        "touch",
+        &["pointerdown", "pointercancel"],
+        (x, y),
+    );
+    page.assert_no_post();
+    click(&mut page, bar);
+    assert_eq!(acts(&mut page), vec![tx(800.0)], "on the bar");
+    dispatch(&mut page, "touch", &["pointerdown", "pointercancel"], bar);
+    click(&mut page, (x, y));
+    assert_eq!(acts(&mut page), vec![tx(800.0), rx(hz)], "in the waterfall");
+}
+
+/// The release of a press may never reach the page. The next click on a bar is one click.
+// Proves: TC-010-008-E
+// Factor: input=slotClicked
+#[test]
+fn a_click_on_a_bar_after_a_press_without_a_release_gives_one_request() {
+    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let bar = middle(&mut page, (800, 1000));
+    dispatch(&mut page, "mouse", &["pointerdown"], bar);
+    page.assert_no_post();
+    dispatch(
+        &mut page,
+        "mouse",
+        &["pointerdown", "pointerup", "click"],
+        bar,
+    );
+    assert_eq!(acts(&mut page), vec![tx(800.0)]);
+}
+
+/// The new status puts the bar of another slot under the finger while it is down.
 // Proves: TC-010-008-E
 // Factor: input=slotClicked
 #[test]
 fn a_redraw_during_a_tap_gives_the_slot_under_its_end() {
     let mut page = open(base_with(free_slots(&[(800, 1000)])));
     let (x, y) = middle(&mut page, (800, 1000));
+    redraw_at_press(&mut page, &[(700, 1100)], (700, 1100));
     page.touch_start(x, y);
-    redraw(&mut page, &[(700, 1100)], (700, 1100));
     page.touch_end();
     assert_eq!(page.one_post().station_act(), tx(700.0));
+    assert!(
+        was_redrawn_at_release(&mut page),
+        "the new bar is there before the finger goes up"
+    );
 }
 
 /// Close under the lower edge of a bar, and close under the ruler beside it: the browser may give a
