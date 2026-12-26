@@ -33,7 +33,7 @@ use wsjt_rust_radiocontroller::{
     AudioBlock, BandLevel, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand,
     FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
     LevelMode, NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
-    RadioNotReady, ReceiveSeam, RegisteredRig, SetTxLevel, SetTxPower, SettingsSeam, ShackSeam,
+    RadioNotReady, ReceiveSeam, RegisteredRig, SetAudioDrive, SetTxPower, SettingsSeam, ShackSeam,
     SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation, StationValues,
     TransmitSeam, TransmitterTwinValues,
 };
@@ -384,10 +384,10 @@ pub fn cat_settings() -> RadioControllerSettings {
         input_audio_endpoint: Some(IN.into()),
         output_audio_endpoint: Some(OUT.into()),
         remember_tune_level: false,
-        kept_tx_levels: Vec::new(),
+        kept_audio_drives: Vec::new(),
         kept_tune_levels: Vec::new(),
         kept_tx_powers: Vec::new(),
-        kept_common_tx_level: -10,
+        kept_common_audio_drive: -10,
         gui_client: None,
         flex_radio_address: None,
         flex_discovery_address: None,
@@ -748,10 +748,10 @@ impl World {
                 SettingChange::Radio(radio) => name_in(s, radio),
                 SettingChange::CatPlace(place) => s.cat_place = place,
                 SettingChange::SliceCount(count) => s.slice_count = count,
-                SettingChange::KeptTxLevels(levels) => s.kept_tx_levels = levels,
+                SettingChange::KeptAudioDrives(levels) => s.kept_audio_drives = levels,
                 SettingChange::KeptTuneLevels(levels) => s.kept_tune_levels = levels,
                 SettingChange::KeptTxPowers(powers) => s.kept_tx_powers = powers,
-                SettingChange::KeptCommonTxLevel(level) => s.kept_common_tx_level = level,
+                SettingChange::KeptCommonAudioDrive(level) => s.kept_common_audio_drive = level,
                 other => panic!("no own request of the radio controller: {other:?}"),
             }
         }
@@ -1256,7 +1256,7 @@ impl World {
 
     pub fn set_level(&mut self, band: &str, drive_db: i64) {
         let band = band.into();
-        self.rc.set_tx_level(SetTxLevel { band, drive_db });
+        self.rc.set_audio_drive(SetAudioDrive { band, drive_db });
         self.pump();
     }
 

@@ -15,7 +15,8 @@
 //! unexpectedly, or leaves a command or the opening of its socket without an answer until the time
 //! limit, the tests that use it fail, its idle contexts go with it, and the next test starts a new Edge.
 //! Where a tab's render process ends, its test fails at once; only while the context is still being
-//! made is all made once more, and an idle context whose tab ended goes and fails no test.
+//! made, the way to its first page included, is all made once more, and an idle context whose tab ended
+//! goes and fails no test.
 //!
 //! Each wait ends on the condition it waits for; its limit is a last resort. A failure that is not
 //! the page's begins with HELPER.
@@ -43,15 +44,19 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     PROCESSENTRY32W, TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
-    JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
-    SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
+    JobObjectBasicAccountingInformation, JobObjectBasicProcessIdList,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_AFFINITY,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
-    GetProcessTimes, OpenProcess, OpenThread, ResumeThread, SuspendThread, TerminateProcess,
-    WaitForSingleObject, CREATE_SUSPENDED, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
-    PROCESS_TERMINATE, THREAD_SUSPEND_RESUME,
+    GetProcessTimes, GetThreadPriority, OpenProcess, OpenThread, ResumeThread, SetThreadPriority,
+    SuspendThread, TerminateProcess, WaitForSingleObject, CREATE_SUSPENDED,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    THREAD_PRIORITY_NORMAL, THREAD_QUERY_LIMITED_INFORMATION, THREAD_SET_LIMITED_INFORMATION,
+    THREAD_SUSPEND_RESUME, THREAD_SYNCHRONIZE,
 };
 use wsjt_rust_settings::Json;
 
@@ -810,7 +815,48 @@ impl Edge {
     pub fn hang(&self) {
         let first = self.job.first.as_ref().expect("an Edge has started");
         // SAFETY: the handle is one of a thread, open for the call.
-        each_thread(first.id(), |thread| unsafe { SuspendThread(thread) });
+        change_threads(first.id(), |thread| unsafe { SuspendThread(thread) });
+    }
+
+    /// Lets its processes run on these processors alone, each thread at this priority within the class
+    /// of its process. For the self-tests.
+    pub fn confine(&self, processors: usize, priority: i32) {
+        self.job.limit(Some(processors));
+        self.job
+            .prioritize(priority)
+            .unwrap_or_else(|error| panic!("{HELPER} the priority of the browser: {error}"));
+    }
+
+    /// The priority of each of its threads that has not ended, within the class of its process. For
+    /// the self-tests.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
+    pub fn priorities(&self) -> Vec<i32> {
+        let mut found = Vec::new();
+        each_thread(
+            |process| self.job.holds(process),
+            THREAD_QUERY_LIMITED_INFORMATION | THREAD_SYNCHRONIZE,
+            |thread| {
+                // SAFETY: the handle is one of a thread, open for both calls.
+                let (priority, ended) = unsafe {
+                    let priority = GetThreadPriority(thread);
+                    (priority, WaitForSingleObject(thread, 0) == WAIT_OBJECT_0)
+                };
+                if !ended {
+                    found.push(priority);
+                }
+                !ended
+            },
+        )
+        .unwrap_or_else(|error| panic!("{HELPER} the threads of the browser: {error}"));
+        found
+    }
+
+    /// Ends its processes, as its last user does. For the self-tests.
+    pub fn end(&self) -> Result<(), String> {
+        self.job.end(HANGS)
     }
 }
 
@@ -859,7 +905,7 @@ static AT_LOADER: unsafe extern "system" fn(*mut c_void, u32, *mut c_void) = at_
 pub enum Place {
     /// An idle context, with what it was laid idle with.
     Idle(Browser),
-    /// A new context, its tab at `about:blank`.
+    /// A new context, the page in its tab loaded.
     New(Browser),
 }
 
@@ -1032,6 +1078,9 @@ fn end_of_tab(message: &Json) -> Option<String> {
     })
 }
 
+/// Edge's reason for a page it gave up on the way, also where the tab's render process ended.
+const ABORTED: &str = "net::ERR_ABORTED";
+
 /// Edge's error to a command whose page goes before the answer.
 const PAGE_LEFT: &str = "Inspected target navigated or closed";
 
@@ -1045,8 +1094,27 @@ impl Browser {
     /// Makes a context in the shared Edge, once fewer than AT_ONCE are open in this process, and
     /// opens one tab of this size at `url`; the page there has loaded.
     pub fn start(url: &str, width: u32, height: u32) -> Self {
-        let mut browser = Browser::blank(width, height);
-        let load = browser.navigate(url);
+        Browser::start_with(url, width, height, None)
+    }
+
+    /// The same; the script, if one is given, runs in every page of the tab before the page's own.
+    pub fn start_with(url: &str, width: u32, height: u32, script: Option<&str>) -> Self {
+        Browser::opened(Turn::take(), url, width, height, script)
+    }
+
+    /// Until the page at `url` is in the tab, none has been there: its making goes until then.
+    fn opened(turn: Turn, url: &str, width: u32, height: u32, script: Option<&str>) -> Self {
+        let (mut browser, load) = Browser::made_with(turn, |edge, turn| {
+            let mut browser = Browser::set_up(edge, turn, width, height, &mut |_| ())?;
+            if let Some(script) = script {
+                let session = browser.session.clone();
+                let source = object(vec![("source", string(script))]);
+                let method = "Page.addScriptToEvaluateOnNewDocument";
+                browser.ask(method, source, Some(&session))?;
+            }
+            let load = browser.go(url)?;
+            Ok((browser, load))
+        });
         browser.wait_loaded(&load);
         browser
     }
@@ -1056,23 +1124,25 @@ impl Browser {
         Browser::made(width, height, |_| ())
     }
 
-    /// The same; `during` is called at each moment of Making. No page has been in the tab yet, so
-    /// what ends here is no page's doing: all is made once more where Edge goes, in a new one, and
-    /// once more where the tab's render process ends. Neither uses up the other's attempt.
-    pub fn made(width: u32, height: u32, during: impl FnMut(Making)) -> Self {
-        Browser::made_with(Turn::take(), width, height, during)
+    /// The same; `during` is called at each moment of Making.
+    pub fn made(width: u32, height: u32, mut during: impl FnMut(Making)) -> Self {
+        Browser::made_with(Turn::take(), |edge, turn| {
+            Browser::set_up(edge, turn, width, height, &mut during)
+        })
     }
 
-    /// The same with a turn the test has already. It goes with an attempt that fails, and the next
-    /// attempt waits for another.
-    fn made_with(turn: Turn, width: u32, height: u32, mut during: impl FnMut(Making)) -> Self {
+    /// What `make` makes in the shared Edge. No page has been in the tab yet, so what ends here is no
+    /// page's doing: all is made once more where Edge goes, in a new one, and once more where the
+    /// tab's render process ends. Neither uses up the other's attempt. The turn goes with an attempt
+    /// that fails, and the next attempt waits for another.
+    fn made_with<T>(turn: Turn, mut make: impl FnMut(&Arc<Edge>, Turn) -> Result<T, Failure>) -> T {
         let mut turn = Some(turn);
         let (mut edge_went, mut tab_went) = (false, false);
         loop {
             let turn = turn.take().unwrap_or_else(Turn::take);
             let edge = Edge::shared();
-            let failure = match Browser::set_up(&edge, turn, width, height, &mut during) {
-                Ok(browser) => return browser,
+            let failure = match make(&edge, turn) {
+                Ok(made) => return made,
                 Err(failure) => failure,
             };
             let went_before = match failure.cause {
@@ -1091,8 +1161,8 @@ impl Browser {
         }
     }
 
-    /// An idle context, set to this size, else a new one of this size.
-    pub fn idle_or_new(width: u32, height: u32) -> Place {
+    /// An idle context, set to this size, else a new one of this size with the page at `url`.
+    pub fn idle_or_new(url: &str, width: u32, height: u32) -> Place {
         loop {
             let turn = match Turn::wait(true) {
                 Free::Turn(turn) => turn,
@@ -1108,7 +1178,7 @@ impl Browser {
                     Err(failure) => panic!("{}", failure.message),
                 },
             };
-            return Place::New(Browser::made_with(turn, width, height, |_| ()));
+            return Place::New(Browser::opened(turn, url, width, height, None));
         }
     }
 
@@ -1391,10 +1461,22 @@ impl Browser {
         let params = object(vec![("url", string(url))]);
         let answer = self.send(&what, "Page.navigate", params, Some(&session))?;
         if let Some(Json::String(reason)) = member(&answer, "errorText") {
-            let last = self.with_last_event(reason);
+            let mut cause = Cause::Other;
+            let mut last = self.with_last_event(reason);
+            // The browser tells the end of the tab only after this answer: a script finds it out.
+            if reason == ABORTED {
+                match self.evaluate("true", false) {
+                    Err(failure) if failure.cause == Cause::TabGone => {
+                        let gone = self.tab_gone.as_deref().unwrap_or_default();
+                        last = format!("{reason}; {gone}");
+                        cause = Cause::TabGone;
+                    }
+                    _ => {}
+                }
+            }
             return Err(Failure {
                 message: gave_up(&what, started.elapsed(), &last),
-                cause: Cause::Other,
+                cause,
             });
         }
         Ok(Load {
@@ -1456,23 +1538,27 @@ impl Browser {
                         started.elapsed() < HANGS,
                         "{HELPER} the tab's render process does not end"
                     );
-                    let told = self.command("SystemInfo.getProcessInfo", object(vec![]));
-                    let Some(Json::Array(listed)) = member(&told, "processInfo") else {
-                        panic!("{HELPER} the browser's processes: {}", told.text());
-                    };
-                    let renderers = listed
-                        .iter()
-                        .filter(|p| member(p, "type") == Some(&string("renderer")));
-                    for renderer in renderers {
-                        match member(renderer, "id") {
-                            Some(Json::Number(id)) => exit(id.parse().expect("a process's number")),
-                            _ => panic!("{HELPER} a process's number: {}", renderer.text()),
-                        }
-                    }
+                    self.renderers().into_iter().for_each(exit);
                     std::thread::sleep(Duration::from_millis(20));
                 }
             }
         }
+    }
+
+    /// The numbers of the render processes of this Edge. For the self-tests.
+    pub fn renderers(&mut self) -> Vec<u32> {
+        let told = self.command("SystemInfo.getProcessInfo", object(vec![]));
+        let Some(Json::Array(listed)) = member(&told, "processInfo") else {
+            panic!("{HELPER} the browser's processes: {}", told.text());
+        };
+        listed
+            .iter()
+            .filter(|p| member(p, "type") == Some(&string("renderer")))
+            .map(|renderer| match member(renderer, "id") {
+                Some(Json::Number(id)) => id.parse().expect("a process's number"),
+                _ => panic!("{HELPER} a process's number: {}", renderer.text()),
+            })
+            .collect()
     }
 
     /// The browser's name of the test's own context.
@@ -1783,19 +1869,61 @@ impl Job {
                 handle,
                 first: None,
             };
+            job.limit(None);
+            job
+        }
+    }
+
+    /// Ends its processes with the job, and lets them run on these processors alone where some are
+    /// given.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
+    fn limit(&self, processors: Option<usize>) {
+        // SAFETY: the limits are of the type and size told, and the handle is open.
+        unsafe {
             let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = mem::zeroed();
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let basic = &mut limits.BasicLimitInformation;
+            basic.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            if let Some(processors) = processors {
+                basic.LimitFlags |= JOB_OBJECT_LIMIT_AFFINITY;
+                basic.Affinity = processors;
+            }
             let set = SetInformationJobObject(
-                job.handle,
+                self.handle,
                 JobObjectExtendedLimitInformation,
                 (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
                 mem::size_of_val(&limits) as u32,
             );
             if set == 0 {
-                os_failure("a Job Object that ends its processes when closed");
+                os_failure("the limits of a Job Object");
             }
-            job
         }
+    }
+
+    /// Whether the process belongs to the job, also while it ends.
+    #[allow(
+        unsafe_code,
+        reason = "std has nothing for the job, the threads and other processes"
+    )]
+    fn holds(&self, process: u32) -> bool {
+        // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
+        unsafe {
+            let opened = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, process);
+            if opened.is_null() {
+                return false;
+            }
+            let mut held = 0;
+            let told = IsProcessInJob(opened, self.handle, &mut held) != 0;
+            CloseHandle(opened);
+            told && held != 0
+        }
+    }
+
+    /// Gives each thread of the job this priority within the class of its process.
+    fn prioritize(&self, priority: i32) -> io::Result<()> {
+        prioritize(|process| self.holds(process), priority)
     }
 
     /// Starts the command suspended, puts it in the job and lets it run: every process it starts
@@ -1822,8 +1950,9 @@ impl Job {
     }
 
     /// Ends every process in the job and waits until the job counts none. It counts a process no
-    /// more as soon as its end begins, on a busy PC many seconds before it has ended and let go its
-    /// files: who removes its folder tries again until then.
+    /// more as soon as its end begins, before it has ended and let go its files: who removes its
+    /// folder tries again until then. A thread needs the processor to end, and one of a low priority
+    /// gets none while the PC is busy, for minutes: so each gets the normal one of its class.
     #[allow(
         unsafe_code,
         reason = "std has nothing for the job, the threads and other processes"
@@ -1835,6 +1964,8 @@ impl Job {
             let error = io::Error::last_os_error();
             return Err(format!("{HELPER} {what}: {error}"));
         }
+        self.prioritize(THREAD_PRIORITY_NORMAL)
+            .map_err(|error| format!("{HELPER} {what}, their priority: {error}"))?;
         wait_until(what, limit, Duration::from_millis(50), || {
             // SAFETY: the information is written into a value of its own type and size.
             let (read, information) = unsafe {
@@ -1921,7 +2052,7 @@ impl Drop for Job {
     unsafe_code,
     reason = "std has nothing for the job, the threads and other processes"
 )]
-fn exit(process: u32) {
+pub fn exit(process: u32) {
     // SAFETY: plain calls of the Win32 API; the handle opened here is closed here.
     unsafe {
         let opened = OpenProcess(PROCESS_TERMINATE, 0, process);
@@ -1939,32 +2070,68 @@ fn exit(process: u32) {
 )]
 fn resume(process: u32) {
     // SAFETY: the handle is one of a thread, open for the call.
-    each_thread(process, |thread| unsafe { ResumeThread(thread) });
+    change_threads(process, |thread| unsafe { ResumeThread(thread) });
 }
 
 /// Calls `change` with each thread of the process; it gives u32::MAX where Windows refuses it.
+fn change_threads(process: u32, change: impl Fn(HANDLE) -> u32) {
+    let changed = each_thread(
+        |other| other == process,
+        THREAD_SUSPEND_RESUME,
+        |thread| change(thread) != u32::MAX,
+    )
+    .unwrap_or_else(|error| panic!("{HELPER} the threads of the PC: {error}"));
+    assert!(changed > 0, "{HELPER} no thread of the browser is found");
+}
+
+/// Gives each thread of these processes this priority within the class of its process, also while the
+/// process ends. One that has ended meanwhile takes none.
 #[allow(
     unsafe_code,
     reason = "std has nothing for the job, the threads and other processes"
 )]
-fn each_thread(process: u32, change: impl Fn(HANDLE) -> u32) {
+pub fn prioritize(is_meant: impl Fn(u32) -> bool, priority: i32) -> io::Result<()> {
+    each_thread(is_meant, THREAD_SET_LIMITED_INFORMATION, |thread| {
+        // SAFETY: the handle is one of a thread, open for the call.
+        unsafe { SetThreadPriority(thread, priority) != 0 }
+    })
+    .map(|_| ())
+}
+
+/// Calls `change` with each thread of the processes meant, opened for this access, and gives how many
+/// times it told true.
+#[allow(
+    unsafe_code,
+    reason = "std has nothing for the job, the threads and other processes"
+)]
+fn each_thread(
+    is_meant: impl Fn(u32) -> bool,
+    access: u32,
+    mut change: impl FnMut(HANDLE) -> bool,
+) -> io::Result<usize> {
     let mut changed = 0;
+    // The last process asked: a list of threads names it once for each of its own.
+    let mut asked = None;
     // SAFETY: plain calls of the Win32 API; each handle opened here is closed here.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
         if snapshot == INVALID_HANDLE_VALUE {
-            os_failure("the threads of the PC");
+            return Err(io::Error::last_os_error());
         }
         let mut entry: THREADENTRY32 = mem::zeroed();
         entry.dwSize = mem::size_of::<THREADENTRY32>() as u32;
         let mut more = Thread32First(snapshot, &mut entry) != 0;
         while more {
-            if entry.th32OwnerProcessID == process {
-                let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+            let process = entry.th32OwnerProcessID;
+            let meant = match asked {
+                Some((last, meant)) if last == process => meant,
+                _ => is_meant(process),
+            };
+            asked = Some((process, meant));
+            if meant {
+                let thread = OpenThread(access, 0, entry.th32ThreadID);
                 if !thread.is_null() {
-                    if change(thread) != u32::MAX {
-                        changed += 1;
-                    }
+                    changed += usize::from(change(thread));
                     CloseHandle(thread);
                 }
             }
@@ -1972,7 +2139,7 @@ fn each_thread(process: u32, change: impl Fn(HANDLE) -> u32) {
         }
         CloseHandle(snapshot);
     }
-    assert!(changed > 0, "{HELPER} no thread of the browser is found");
+    Ok(changed)
 }
 
 /// The port and the path of the browser's DevTools socket, once it has written them.

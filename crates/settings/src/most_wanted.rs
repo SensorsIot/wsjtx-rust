@@ -5,21 +5,15 @@ use std::collections::HashSet;
 use crate::country::AnswerBody;
 use crate::json::{self, Json};
 
-/// WsjtRustSettings::MostWantedList.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedList {
-    /// date.
     pub date: String,
-    /// rows.
     pub rows: Vec<MostWantedRow>,
 }
 
-/// WsjtRustSettings::MostWantedRow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MostWantedRow {
-    /// mostWantedRank.
     pub most_wanted_rank: i64,
-    /// adifNumber.
     pub adif_number: i64,
 }
 
@@ -27,21 +21,16 @@ pub struct MostWantedRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MostWantedQueryId(pub u64);
 
-/// WsjtRustSettings::MostWantedQuery.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedQuery {
     /// The query's identity.
     pub query: MostWantedQueryId,
-    /// sourceUrl.
     pub source_url: String,
-    /// answerMaxSeconds.
     pub answer_max_seconds: i64,
 }
 
 impl MostWantedQuery {
-    /// sourceUrl.
     pub const SOURCE_URL: &str = "https://clublog.org/mostwanted.php?api=1";
-    /// answerMaxSeconds.
     pub const ANSWER_MAX_SECONDS: i64 = 20;
 }
 
@@ -148,13 +137,9 @@ pub(crate) fn utc_moment(ms: i64) -> String {
 #[cfg(test)]
 mod tests;
 
-/// WsjtRustSettings::MostWantedDownload.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedDownload {
-    /// query.
     pub query: MostWantedQueryId,
-    /// status.
     pub status: Option<i64>,
-    /// body.
     pub body: Option<AnswerBody>,
 }

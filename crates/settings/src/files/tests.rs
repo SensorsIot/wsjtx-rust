@@ -33,7 +33,7 @@ impl Drop for Folder {
 
 fn wanted_list(pattern: &str) -> KeptPart {
     KeptPart::WantedList {
-        entries: vec![WantedEntry {
+        wanted_list: vec![WantedEntry {
             pattern: pattern.into(),
             added_utc_ms: 1,
         }],
@@ -671,7 +671,7 @@ fn the_keepings_run_in_their_order_and_each_end_is_reported() {
 /// The wanted list of `pattern` as a version before the form numbers wrote it.
 fn first_form(pattern: &str) -> String {
     let text = kept_form::text_of(&wanted_list(pattern));
-    let number = "\"form_number\":2,";
+    let number = "\"form_number\":5,";
     assert!(text.contains(number), "{text}");
     text.replace(number, "")
 }

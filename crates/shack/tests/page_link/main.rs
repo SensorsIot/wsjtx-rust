@@ -16,7 +16,6 @@ mod browser;
 #[path = "../../../ui/tests/page/port.rs"]
 mod port;
 
-mod relay;
 mod running_clock;
 mod self_tests;
 mod tc_021_007_lost_socket;
@@ -27,11 +26,12 @@ use std::time::{Duration, Instant};
 
 use browser::Browser;
 use common::link::{Setup, TestLink};
+use common::relay::Relay;
+use common::values::first_display_settings;
 use common::{TestClock, TestFolder, HANGS, T0};
-use relay::Relay;
 use running_clock::{run_on, RunningClock};
 use wsjt_rust_radiocontroller::MeterReadings;
-use wsjt_rust_settings::{DisplaySettings, Json};
+use wsjt_rust_settings::Json;
 use wsjt_rust_shack::socket_protocol::SILENT_MS;
 use wsjt_rust_ui::ShackValue;
 
@@ -51,13 +51,8 @@ const SILENCE: &str = "(() => { \
 
 /// A tab with the page at this address, its silence the test's (`SILENCE`).
 pub fn open_page(url: &str) -> Browser {
-    let mut browser = Browser::blank(1280, 800);
-    let source = SILENCE.replace("SILENT_MS", &SILENT_MS.to_string());
-    let script = browser::object(vec![("source", Json::String(source))]);
-    browser.page("Page.addScriptToEvaluateOnNewDocument", script);
-    let load = browser.navigate(url);
-    browser.wait_loaded(&load);
-    browser
+    let silence = SILENCE.replace("SILENT_MS", &SILENT_MS.to_string());
+    Browser::start_with(url, 1280, 800, Some(&silence))
 }
 
 /// A page in the browser, reached through the relay, of a link over the real UIs.
@@ -78,10 +73,11 @@ impl LinkedPage {
     /// shows the shack time and these meters.
     pub fn open() -> Self {
         let folder = TestFolder::new();
-        let (relay, address) = Relay::to("127.0.0.1:9");
+        let (listener, _) = port::accepted(port::listen);
+        let (relay, address) = Relay::to(listener, "127.0.0.1:9");
         let origin = format!("http://{address}");
         let clock = TestClock::at(T0);
-        let runs = Some(run_on(&clock));
+        let runs = run_on(&clock);
         let link = listen(&folder, &origin, &clock);
         relay.retarget(&link.address());
         link.uis.shack_value(meters(FIRST_SWR));
@@ -99,7 +95,7 @@ impl LinkedPage {
             browser,
             folder,
             clock,
-            runs,
+            runs: Some(runs),
         }
     }
 
@@ -132,6 +128,45 @@ impl LinkedPage {
 
     pub fn wait(&mut self, what: &str, script: &str) {
         wait(&mut self.browser, what, script);
+    }
+
+    /// Keeps the messages the page is given on its newest socket, from the next one it opens on. The
+    /// page has worked off a message in the piece of work in which it is kept.
+    pub fn keep_messages(&mut self) {
+        self.eval(
+            "(() => { const Socket = window.WebSocket; window.wsjtRustTestCame = [];\
+             window.WebSocket = class extends Socket { constructor(...given) { super(...given);\
+             const came = window.wsjtRustTestCame = [];\
+             this.addEventListener('message', (event) => came.push(event.data)); } }; return 1; })()",
+        );
+    }
+
+    /// Waits until the relay holds back a socket opened after `keep_messages`, and the page has
+    /// worked off all it was given before that, or has gone. The heartbeat is held back too: the page
+    /// gives the socket up silentMs after the last message before.
+    #[track_caller]
+    pub fn opening_held(&mut self) {
+        let start = Instant::now();
+        let given = loop {
+            if let Some(given) = self.relay.held() {
+                break given;
+            }
+            assert!(start.elapsed() < HANGS, "a socket is held back");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(given > 1, "more than its station.status went before");
+        self.wait(
+            "the messages before those held back",
+            &format!("(window.wsjtRustTestCame?.length ?? Infinity) >= {given}"),
+        );
+    }
+
+    /// Loses the socket and does this while it is lost: only a new socket can bring it.
+    pub fn lose_while(&mut self, then: impl FnOnce(&mut Self)) {
+        self.relay.refuse_next(usize::MAX);
+        self.relay.cut_all();
+        then(self);
+        self.relay.refuse_next(0);
     }
 
     /// The names of the entries of every list of problems, in the order they stand.
@@ -169,25 +204,6 @@ pub fn listen(folder: &TestFolder, origin: &str, clock: &TestClock) -> TestLink 
     link.uis
         .shack_value(ShackValue::DisplaySettings(first_display_settings()));
     link
-}
-
-/// WsjtRustSettings::DisplaySettings at the first start.
-pub fn first_display_settings() -> DisplaySettings {
-    DisplaySettings {
-        theme: DisplaySettings::THEME,
-        waterfall_rows: DisplaySettings::WATERFALL_ROWS,
-        zero_db: DisplaySettings::ZERO_DB,
-        gain_db: DisplaySettings::GAIN_DB,
-        speed: DisplaySettings::SPEED,
-        flatten: DisplaySettings::FLATTEN,
-        spectrum_line: DisplaySettings::SPECTRUM_LINE,
-        signal_height_px: None,
-        distance_in_miles: DisplaySettings::DISTANCE_IN_MILES,
-        alert_sound: DisplaySettings::ALERT_SOUND,
-        alert_notification: DisplaySettings::ALERT_NOTIFICATION,
-        tx_messages_to_rx_frequency: DisplaySettings::TX_MESSAGES_TO_RX_FREQUENCY,
-        show_fox_codes: DisplaySettings::SHOW_FOX_CODES,
-    }
 }
 
 /// The radio controller's attachedLetters: the active stations.

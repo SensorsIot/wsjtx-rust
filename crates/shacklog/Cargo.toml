@@ -16,6 +16,8 @@ wsjt-rust-bandpicture = { path = "../bandpicture" }
 wsjt-rust-ranking = { path = "../ranking" }
 wsjt-rust-settings = { path = "../settings" }
 wsjt-rust-shacktime = { path = "../shacktime" }
+# TQSL's signed file is compressed with gzip ('CL-010-33').
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # The externalLogMessages connection sets the multicast interface and the IPv6 hop limit of a
 # link ('CL-040-01'), which std does not set.
 socket2 = "0.6"
@@ -35,7 +37,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 # The TQSL simulator: a tool of the tests, which the tests find by CARGO_BIN_EXE_tqsl-simulator.
-# It uses std only and nothing of the product.
+# It uses std and flate2 and nothing of the product.
 [[bin]]
 name = "tqsl-simulator"
 path = "simulators/tqsl_simulator.rs"

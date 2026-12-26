@@ -9,3 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
+
+# What the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = ["docs/sysml/settings/Settings.sysml"]

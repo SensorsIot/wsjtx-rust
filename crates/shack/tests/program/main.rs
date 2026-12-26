@@ -3,7 +3,7 @@
 //!
 //! No test here starts the plain program: each hands ShackProgram::start a list of serial ports
 //! that holds COM4 alone, but the LiveTest on the real IC-7300, which holds COM3 alone. Those
-//! that need the simulators and the LiveTest carry `#[ignore]` and say what must be prepared.
+//! that need a simulator and the LiveTest carry `#[ignore]` and say what must be prepared.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -23,10 +23,14 @@ mod tc_000_003_shack_run;
 mod tc_000_004_problem_shown;
 mod tc_000_005_radio_link;
 mod tc_000_007_auto_works;
+mod tc_000_008_highlights;
 mod tc_000_008_taking_effect;
 mod tc_000_008_wanted_callsign;
 mod tc_000_012_shared_setting;
+mod tc_000_013_two_logs;
+mod tc_000_015_callsign_changed;
 mod tc_003_002_lines;
+mod tc_005_004_callsign_kept;
 mod tc_005_004_start_end;
 mod tc_005_006_changes_refused;
 mod tc_005_008_ic_7300;

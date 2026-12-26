@@ -201,7 +201,6 @@ enum Body {
     Notification,
 }
 
-/// WsjtRustShack::AgentLink.
 pub struct AgentLink {
     uis: Arc<dyn UisSeam>,
     log_upload: Arc<LogUpload>,

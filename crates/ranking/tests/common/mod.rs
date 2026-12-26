@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FieldDayFields,
@@ -25,11 +25,11 @@ use wsjt_rust_ranking::qso::{Activity, QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
 use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
-    DXCCEntity, DXCCEntityList, DisplaySettings, DuplicateQSORule, LeaveMode, MostWantedList,
-    MostWantedRow, MultiplierRule, OperatingMode, OperatingStrategy, OperatorAlertSound,
-    PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WantedEntry, WantedWorked,
-    WaterfallRows, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
-    WorkedSince,
+    DXCCEntity, DXCCEntityList, DisplaySettings, DuplicateQSORule, HighlightClass, HighlightEntry,
+    LeaveMode, MostWantedList, MostWantedRow, MultiplierRule, OperatingMode, OperatingStrategy,
+    OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WantedEntry,
+    WantedWorked, WaterfallRows, WindowKind, WorkedBeforeBasis, WorkedBeforeScope,
+    WorkedBeforeThing, WorkedSince,
 };
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_ranking::{
@@ -59,13 +59,9 @@ pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
 // WorkedBeforeThingNames and of OperatingModeNames, as the SysmlModel states them
 // (docs/sysml/ranking/Ranking.sysml); the values are the SysmlModel's.
 
-/// WhyText::noOtherStation.
 pub const NO_OTHER_STATION: &str = "names no other station";
-/// WhyText::newText.
 pub const NEW_TEXT: &str = "new ";
-/// WhyText::thingSeparator.
 pub const THING_SEPARATOR: &str = ", ";
-/// WhyText::onText.
 pub const ON_TEXT: &str = " on ";
 
 /// WorkedBeforeThingNames, in its order of declaration.
@@ -323,6 +319,8 @@ pub struct Setup {
     pub grid_locator: String,
     /// The rankingKeys of the selected strategy STRATEGY_NAME.
     pub keys: RankingKeys,
+    /// The highlights of the selected strategy STRATEGY_NAME.
+    pub highlights: Vec<HighlightEntry>,
     pub sound: Option<OperatorAlertSound>,
     /// Some: this contest is selected for the shack at `contest_selected_at`.
     pub contest: Option<Contest>,
@@ -353,6 +351,7 @@ impl Default for Setup {
             callsign: SHACK_CALL.into(),
             grid_locator: SHACK_GRID.into(),
             keys: strategy_keys(),
+            highlights: strategy_highlights(),
             sound: Some(OperatorAlertSound::Bell),
             contest: None,
             contest_selected_at: CONTEST_SELECTED_AT.into(),
@@ -379,7 +378,10 @@ impl Default for Setup {
 impl Setup {
     /// The selected strategy as the settings hold it.
     pub fn strategy(&self) -> OperatingStrategy {
-        strategy(STRATEGY_NAME, self.keys.clone(), self.sound)
+        OperatingStrategy {
+            highlights: self.highlights.clone(),
+            ..strategy(STRATEGY_NAME, self.keys.clone(), self.sound)
+        }
     }
 }
 
@@ -712,6 +714,7 @@ pub fn strategy(
         ranking_keys: keys,
         auto_keys: auto_keys(),
         operator_alert_sound: sound,
+        highlights: strategy_highlights(),
     }
 }
 
@@ -734,7 +737,96 @@ pub fn contest(bands: &[&str]) -> Contest {
         ranking_keys: contest_keys(),
         auto_keys: auto_keys(),
         operator_alert_sound: Some(OperatorAlertSound::Chime),
+        highlights: contest_highlights(),
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The highlights, as docs/sysml/settings/Settings.sysml ships them.
+
+/// Every HighlightClass by its name in the SysmlModel.
+pub const HIGHLIGHT_CLASSES: [(&str, HighlightClass); 16] = {
+    use HighlightClass::*;
+    [
+        ("toOwnCallsign", ToOwnCallsign),
+        ("namesOwnCallsign", NamesOwnCallsign),
+        ("notWorkedBeforeContinent", NotWorkedBeforeContinent),
+        ("notWorkedBeforeContinentBand", NotWorkedBeforeContinentBand),
+        ("notWorkedBeforeCQZone", NotWorkedBeforeCQZone),
+        ("notWorkedBeforeCQZoneBand", NotWorkedBeforeCQZoneBand),
+        ("notWorkedBeforeItuZone", NotWorkedBeforeItuZone),
+        ("notWorkedBeforeItuZoneBand", NotWorkedBeforeItuZoneBand),
+        ("notWorkedBeforeDXCCEntity", NotWorkedBeforeDXCCEntity),
+        (
+            "notWorkedBeforeDXCCEntityBand",
+            NotWorkedBeforeDXCCEntityBand,
+        ),
+        ("notWorkedBeforeGrid", NotWorkedBeforeGrid),
+        ("notWorkedBeforeGridBand", NotWorkedBeforeGridBand),
+        ("notWorkedBeforeCallsign", NotWorkedBeforeCallsign),
+        ("notWorkedBeforeCallsignBand", NotWorkedBeforeCallsignBand),
+        ("cq", Cq),
+        ("newMultiplier", NewMultiplier),
+    ]
+};
+
+/// BuiltinOperatingStrategies::base, its highlights.
+pub fn strategy_highlights() -> Vec<HighlightEntry> {
+    model_highlights("attribute base : OperatingStrategy", ":>> highlights = (")
+}
+
+/// ContestTable::contestHighlights.
+pub fn contest_highlights() -> Vec<HighlightEntry> {
+    model_highlights("attribute contestHighlights : HighlightEntry", "= (")
+}
+
+/// The HighlightEntries Settings.sysml writes in the first list `list` begins after `owner`.
+fn model_highlights(owner: &str, list: &str) -> Vec<HighlightEntry> {
+    static TEXT: OnceLock<String> = OnceLock::new();
+    let text = TEXT.get_or_init(|| {
+        let path = format!(
+            "{}/../../docs/sysml/settings/Settings.sysml",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+    });
+    let (_, rest) = text.split_once(owner).expect(owner);
+    let (_, rest) = rest.split_once(list).expect(list);
+    let (entries, _) = rest.split_once(';').expect("the end of the list");
+    entries
+        .split("new HighlightEntry(")
+        .skip(1)
+        .map(|entry| {
+            let after = |name: &str| {
+                let (_, value) = entry.split_once(name).expect(name);
+                value.split([',', ')']).next().expect(name).trim()
+            };
+            let name = after("highlightClass = HighlightClass::");
+            HighlightEntry {
+                highlight_class: HIGHLIGHT_CLASSES
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .unwrap_or_else(|| panic!("no HighlightClass {name}"))
+                    .1,
+                on: after("on = ").parse().expect("on"),
+                background: after("background = ").trim_matches('"').into(),
+            }
+        })
+        .collect()
+}
+
+/// The entry of this class.
+pub fn entry_of(highlights: &mut [HighlightEntry], class: HighlightClass) -> &mut HighlightEntry {
+    highlights
+        .iter_mut()
+        .find(|e| e.highlight_class == class)
+        .unwrap_or_else(|| panic!("no {class:?} in the highlights"))
+}
+
+/// The highlight a message has when the entry of this class decides.
+pub fn background(highlights: &[HighlightEntry], class: HighlightClass) -> Option<String> {
+    let entry = highlights.iter().find(|e| e.highlight_class == class);
+    Some(entry.expect("the class in the list").background.clone())
 }
 
 pub fn display_settings(miles: bool) -> DisplaySettings {

@@ -64,7 +64,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use wsjt_rust_bandpicture::{DecodesCleared, StationDecode};
 use wsjt_rust_qso::{Message, SetTxOffset, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
-    ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetTxLevel, SetTxPower,
+    ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetAudioDrive, SetTxPower,
     SliceAudioValues, SliceLostAnswer, StationValues,
 };
 use wsjt_rust_receive::{AudioBlock, HashedCallsignTable, PackedText, PeriodParity};
@@ -150,17 +150,11 @@ pub struct TransmitValues {
     pub halts: u64,
     /// txOffset.
     pub tx_offset_hz: f64,
-    /// onAir.
     pub on_air: bool,
-    /// refusal.
     pub refusal: Option<TransmissionRefusal>,
-    /// transmitterRefusal.
     pub transmitter_refusal: Option<TransmitterRefusal>,
-    /// tuneOn.
     pub tune_on: bool,
-    /// tuneRemainingSeconds.
     pub tune_remaining_seconds: i64,
-    /// periodGonePct.
     pub period_gone_pct: i64,
 }
 
@@ -200,7 +194,6 @@ pub enum ShackEvent {
 pub enum StationEvent {
     /// The emergency halt. The station counts it and drops the starting acts that wait before it.
     EmergencyHalt(HaltCause),
-    /// ShutDownStation.
     ShutDownStation,
     /// An act in the StationUI.
     Act(StationAct, Answered),
@@ -213,32 +206,24 @@ pub enum StationEvent {
     LogChanged(ShackLogValue),
     /// The shack log answers an act of the StationUI.
     LogAnswer(ActId, AnswerItem),
-    /// LogAgainPort::qsoKept.
     QsoKept(QSOKept),
     /// A change of the attributes of SliceAudioPort, in order with the audio blocks: a block is of
     /// the dial frequency given before it.
     SliceAudioChanged(SliceAudioValues),
-    /// SliceAudioPort::audioBlock.
     AudioBlock(AudioBlock),
     /// A value of the station's slice twin has been published.
     SliceChanged,
     /// The TransmitValues of the station have been published.
     TransmitChanged,
-    /// MessageToSendPort::transmissionStarted.
     TransmissionStarted(TransmissionStarted),
-    /// HashedCallsignsPort::packedText.
     PackedText(PackedText),
-    /// SentMessagePort::sentMessage.
     SentMessage(Message),
 }
 
 /// What the radio thread takes.
 pub enum RadioEvent {
-    /// RadioHaltPort::haltTransmitter.
     HaltTransmitter,
-    /// ShackEnds.
     ShackEnds,
-    /// Shack::shackInService.
     ShackInService(bool),
     /// The settings have changed, or a SaveShack taken names an AudioEndpoint again with the same
     /// id. The AudioEndpoint named is opened again where it was refused; an open one with the same
@@ -251,13 +236,9 @@ pub enum RadioEvent {
     },
     /// A change of the out attributes of SlicePort.
     StationChanged(StationLetter, StationValues),
-    /// BandChoicePort::chooseBand.
     ChooseBand(StationLetter, ChooseBand),
-    /// RadioControllerPort::sliceLostAnswer.
     SliceLostAnswer(SliceLostAnswer),
-    /// TransmitterStatusPort::setTxLevel.
-    SetTxLevel(SetTxLevel),
-    /// TransmitterStatusPort::setTxPower.
+    SetAudioDrive(SetAudioDrive),
     SetTxPower(SetTxPower),
     /// What the station gives its Transmit.
     Transmit(StationLetter, TransmitEvent),
@@ -266,7 +247,6 @@ pub enum RadioEvent {
 /// What a station gives its Transmit, each change with its value, in the order in which the station
 /// made them: so Transmit sees the end of one QSO before the next one that starts at once.
 pub enum TransmitEvent {
-    /// Transmit::operatingMode.
     OperatingMode(OperatingMode),
     /// Transmit::transmitAllowed, each as StationReadersSeam::transmit_allowed gives it, also a
     /// false after a false.
@@ -277,22 +257,15 @@ pub enum TransmitEvent {
         /// where it has counted no more.
         halts: u64,
     },
-    /// Transmit::autoOn.
     AutoOn(bool),
-    /// Transmit::qsoActive.
     QsoActive(bool),
     /// MessageToSendPort::messageToSend and otherCallsign.
     MessageToSend {
-        /// messageToSend.
         message_to_send: Option<String>,
-        /// otherCallsign.
         other_callsign: Option<String>,
     },
-    /// MessageToSendPort::ownParity.
     OwnParity(PeriodParity),
-    /// HashedCallsignsPort::hashedCallsignTable.
     HashedCallsignTable(HashedCallsignTable),
-    /// HashedCallsignsPort::sliceLive.
     SliceLive(bool),
     /// MessageToSendPort::setTxOffset.
     SetTxOffsetByQso(SetTxOffset),
@@ -300,7 +273,6 @@ pub enum TransmitEvent {
     SetTxOffsetByWaterfall(SetTxOffset),
     /// autoTxOffsetPort, TxOffsetPort::setTxOffset.
     SetTxOffsetByAuto(SetTxOffset),
-    /// TunePort::setTune.
     SetTune {
         /// The item.
         set_tune: SetTune,
@@ -308,7 +280,6 @@ pub enum TransmitEvent {
         /// on where it has counted more; one that switches off it always hands on.
         halts: u64,
     },
-    /// TunePort::findLevel.
     FindLevel {
         /// The item.
         find_level: FindLevel,
@@ -322,36 +293,24 @@ pub enum TransmitEvent {
 pub enum LogEvent {
     /// CompletedQSOPort::contestSerialSent. It comes before the CompletedQSO of its QSO.
     ContestSerialSent(ContestSerialSent),
-    /// CompletedQSOPort::completedQSO.
     CompletedQso(StationLetter, Box<CompletedQSO>),
-    /// StationReportsPort::stationDecode.
     StationDecode(Box<StationDecode>),
-    /// StationReportsPort::decodesCleared.
     DecodesCleared(DecodesCleared),
     /// A StationStatus has been published.
     StationStatusChanged,
-    /// DXCallPort::dxCallGiven.
     DxCallGiven(DXCallGiven),
-    /// LogAgainPort::logAgain.
     LogAgain(ActId, LogAgain),
-    /// LogFilePort::exportCabrillo.
     ExportCabrillo(ActId, ExportCabrillo),
-    /// LogFilePort::exportLog.
     ExportLog(ActId, ExportLog),
-    /// LogFilePort::logImport.
     LogImport(ActId, LogImport),
     /// SettingsPort::udpTargets has changed.
     UdpTargetsChanged,
     /// Another contest is selected for the shack, or none. The shack log reads these values from the
     /// moment it takes the event: so it sees every selection, each before the serials sent in it.
     ContestSelectionChanged {
-        /// SettingsPort::selectedContest.
         selected_contest: Option<Box<Contest>>,
-        /// SettingsPort::contestSelectedAt.
         contest_selected_at: Option<String>,
     },
-    /// Shack::shackInService.
     ShackInService(bool),
-    /// ShackEnds.
     ShackEnds,
 }

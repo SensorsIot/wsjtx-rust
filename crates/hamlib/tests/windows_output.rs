@@ -33,7 +33,7 @@ use wsjt_rust_transmit::Waveform;
 
 const TONE_HZ: f64 = 1561.8;
 const TONE_MS: usize = 3000;
-const TX_LEVEL_DB: i64 = -6;
+const AUDIO_DRIVE_DB: i64 = -6;
 /// How much sooner and later than its length the end of the sound may be told.
 const SOONER_MS: i64 = 50;
 const LATER_MS: i64 = 1000;
@@ -72,8 +72,8 @@ fn setup(codec: &Codec) -> Setup {
     Setup::cat().direct().with(|s| {
         s.input_audio_endpoint = Some(codec.input.clone());
         s.output_audio_endpoint = Some(codec.output.clone());
-        s.kept_common_tx_level = TX_LEVEL_DB;
-        assert!(s.kept_tx_levels.is_empty(), "no entry for the band");
+        s.kept_common_audio_drive = AUDIO_DRIVE_DB;
+        assert!(s.kept_audio_drives.is_empty(), "no entry for the band");
         // The shack goes to the first of them by itself, so FT8's own is not among them.
         s.working_frequencies = DIALS_HZ
             .map(|hz| working_frequency(Ft8, "20m", hz))
@@ -81,7 +81,7 @@ fn setup(codec: &Codec) -> Setup {
     })
 }
 
-/// A new radio controller at the radio, its output opened so, at rest and with TX_LEVEL_DB.
+/// A new radio controller at the radio, its output opened so, at rest and with AUDIO_DRIVE_DB.
 #[track_caller]
 fn linked(codec: &Codec, output: Course) -> (World, Log) {
     let windows = |seams: &mut RadioControllerSeams| {
@@ -100,7 +100,7 @@ fn linked(codec: &Codec, output: Course) -> (World, Log) {
         w.until_ready();
     }
     w.until("the receive audio", 10_000, |w| w.audio_ready(A));
-    assert_eq!(w.twin().common_tx_level, TX_LEVEL_DB);
+    assert_eq!(w.twin().common_audio_drive, AUDIO_DRIVE_DB);
     (w, log)
 }
 
@@ -280,7 +280,7 @@ fn without_a_radio() -> World {
 fn the_shack_transmits_at_the_dial_and_the_level_of_the_test() {
     let w = without_a_radio();
     assert_eq!(w.slice(A).actual_dial_frequency_hz, Some(DIALS_HZ[0]));
-    assert_eq!(w.twin().common_tx_level, TX_LEVEL_DB);
+    assert_eq!(w.twin().common_audio_drive, AUDIO_DRIVE_DB);
     assert_eq!(w.count(0, X::SetFrequency), 0);
 }
 

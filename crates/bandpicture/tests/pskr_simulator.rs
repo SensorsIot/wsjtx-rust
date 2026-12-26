@@ -12,9 +12,10 @@
 //!
 //! A witness, a plain MQTT subscriber of the tests at the simulator itself, tells whether the
 //! simulator did a step: a spot it published, or its stop, which ends the witness's session.
-//! A step the simulator did not do within TESTER_HANGS makes the run INCONCLUSIVE (exit 77); a
-//! step it did that the product does not follow fails. Without the simulator the suite does not
-//! start its tests: the VerificationCase is inconclusive then.
+//! A session the witness does not get, or a step the simulator did not do, within TESTER_HANGS
+//! makes the run INCONCLUSIVE (exit 77); a step it did that the product does not follow fails.
+//! Without the simulator the suite does not start its tests: the VerificationCase is
+//! inconclusive then.
 
 mod common;
 
@@ -93,7 +94,7 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         names.set(BROKER_HOST, Resolved::To(vec![front.address]));
         seams.psk_spots = Box::new(PSKSpotLink::new(names.clone(), Box::new(TestRoots)));
     });
-    // The simulator answered before the run: the session is the product's alone.
+    // The simulator granted the witness its session: this one is the product's alone.
     until_live(
         &mut b,
         "the session",

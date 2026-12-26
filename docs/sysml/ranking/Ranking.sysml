@@ -103,7 +103,7 @@ package WsjtRustRanking {
     }
 
     item def RankedMessage {
-        doc /* One decoded message as ranking treats it: its rank, the tip, its colour and its
+        doc /* One decoded message as ranking treats it: its rank, the tip, its highlight and its
                facts. */
         ref item decodedMessage : DecodedMessage;
         attribute dxpeditionAddressee : DXpeditionAddressee[0..1] {
@@ -133,8 +133,9 @@ package WsjtRustRanking {
         }
         attribute flags : NotWorkedBeforeFlag[0..12];
         attribute callsignStanding : WorkedBeforeResult[0..1];
-        attribute highlight : Highlight[0..1] {
-            doc /* The colour of its row; absent for none. */
+        attribute highlight : String[0..1] {
+            doc /* The background colour of its row ('CL-055-07'), of the form of
+                   WsjtRustSettings::HighlightEntry::background; absent for none. */
         }
     }
 
@@ -184,26 +185,6 @@ package WsjtRustRanking {
         enum notWorkedBeforeCQZoneBand;
         enum notWorkedBeforeItuZone;
         enum notWorkedBeforeItuZoneBand;
-    }
-
-    enum def Highlight {
-        doc /* The colours of a row in Band Activity and Rx Frequency, those of WSJT-X's default
-               highlighting: a message to the shack's callsign; one that names it elsewhere; for a
-               CQ, a continent, CQ zone or DXCCEntity not worked, ever or on the band; any other
-               CQ. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: models/DecodeHighlightingModel.cpp, "
-                + "the default highlighting and its colours";
-        }
-        enum myCall;
-        enum tx;
-        enum continent;
-        enum continentBand;
-        enum cqZone;
-        enum cqZoneBand;
-        enum dxcc;
-        enum dxccBand;
-        enum cq;
     }
 
     attribute def DisplayedDXCCEntity {

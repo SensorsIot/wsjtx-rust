@@ -367,6 +367,36 @@ fn witness_keeps_what_the_broker_publishes_and_sees_its_end() {
     wait("the end of the session", || witness.ended());
 }
 
+/// A simulator that is still starting ends the first connection; the witness tries again.
+#[test]
+fn witness_gets_its_session_from_a_broker_that_ends_the_first_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address");
+    let broker = thread::spawn(move || {
+        drop(listener.accept().expect("the first connection"));
+        let (mut stream, _) = listener.accept().expect("the second connection");
+        stream.set_read_timeout(Some(HANGS)).expect("a timeout");
+        let mut unread = Vec::new();
+        for answer in [&[0x20, 2, 0, 0][..], &[0x90, 3, 0, 1, 0]] {
+            while next_packet(&mut unread).is_none() {
+                let mut buffer = [0u8; 256];
+                let n = stream.read(&mut buffer).expect("its packets");
+                assert!(n > 0, "the witness ended");
+                unread.extend_from_slice(&buffer[..n]);
+            }
+            stream.write_all(answer).expect("answered");
+        }
+        stream.write_all(&publish(b"{}")).expect("published");
+        stream
+    });
+    let witness = Witness::subscribe(address, "me", "a/#");
+    let stream = broker.join().expect("the broker");
+    wait("the PUBLISH", || witness.published().len() == 1);
+    assert!(!witness.ended());
+    drop(stream);
+    wait("the end of the session", || witness.ended());
+}
+
 #[test]
 fn collector_keeps_every_datagram_in_order() {
     let collector = Collector::start();
