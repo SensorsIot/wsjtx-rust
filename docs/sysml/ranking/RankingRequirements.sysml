@@ -782,6 +782,11 @@ package WsjtRustRankingRequirements {
             what = "WSJT-X has no highlight for a new Multiplier; a contest has one, for a CQ "
                 + "that brings a new Multiplier ('CL-055-07').";
         }
+        @DiffersFromSource {
+            what = "WSJT-X finds the operator's callsign in the text of every line, a free text "
+                + "too (DisplayText::displayDecodedText); here a message names a callsign only by "
+                + "a field, so a free text has no highlight ('CL-055-07').";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

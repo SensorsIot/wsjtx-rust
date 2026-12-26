@@ -461,8 +461,7 @@ package WsjtRustUIRequirements {
              A RankedList given again for a period that has come ('CL-039-02', 'CL-055-02') is no
              new period: Band Activity does not jump to the top, no other period goes, and a
              period erased, or hidden by a change of the band or OperatingMode, stays hidden. One
-             with
-             RankedMessages takes the place of the one before, in its order. One without a
+             with RankedMessages takes the place of the one before, in its order. One without a
              RankedMessage, as after a loss of the slice audio or a new source, leaves the
              period's rows as they are shown, and 'No stations decoded' is not shown for it.
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
@@ -843,6 +842,12 @@ package WsjtRustUIRequirements {
         @DiffersFromSource {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X colours in its Rx Frequency pane also a line whose sender it cannot "
+                + "name (DisplayText::displayDecodedText); ranking gives Rx Frequency no "
+                + "RankedMessage of a message that names no other station, so its row there has no "
+                + "highlight ('CL-055-02', 'CL-050-09').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
