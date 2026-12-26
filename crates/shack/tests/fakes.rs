@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
-use common::link::Setup;
+use common::link::{Setup, TestLink};
 use common::program::{
     self, Band, Calls, CatRadio, EdgeOfTheTest, FileMoves, FileToFetch, FlexStandIn, Gate,
     Happened, Keepings, OnlyPort, OtherShackOnDesktop, RadioSetup, Record, SessionWindow, Start,
@@ -567,6 +567,44 @@ fn values_that_belong_together_reach_a_follower_together() {
         taken += count;
     }
     giver.join().unwrap();
+}
+
+#[test]
+fn a_follower_stands_at_its_gate_while_the_uis_go_on() {
+    let uis = TestUis::new(&[A]);
+    let (give, changes) = std::sync::mpsc::channel();
+    uis.follow(give);
+    uis.follower_gate.hold();
+    uis.shack_value(ShackValue::Revision(1));
+    let (held, taken) = (uis.clone(), Arc::new(Mutex::new(0)));
+    let count = taken.clone();
+    let follower = thread::spawn(move || {
+        held.between_changes(&mut || *count.lock().unwrap() += changes.try_iter().count());
+    });
+    common::wait_until("the follower at its gate", || {
+        uis.follower_gate.is_waiting()
+    });
+    uis.shack_value(ShackValue::Revision(2));
+    assert_eq!(*taken.lock().unwrap(), 0, "held");
+    uis.follower_gate.release();
+    follower.join().unwrap();
+    assert_eq!(*taken.lock().unwrap(), 2);
+}
+
+#[test]
+fn a_link_that_ends_is_seen_to_wait_and_to_have_ended() {
+    let mut link = TestLink::start();
+    let (_socket, _) = link.opened();
+    link.uis.follower_gate.hold();
+    link.uis.shack_value(ShackValue::ShackClosing(true));
+    common::wait_until("the socket at its gate", || {
+        link.uis.follower_gate.is_waiting()
+    });
+    let ending = link.begin_end();
+    assert!(ending.waits(), "for the page not told yet");
+    link.uis.follower_gate.release();
+    common::wait_until("the end", || !ending.waits());
+    ending.wait_ended();
 }
 
 /// Each name of the ShackUI's values stands once, at a tab or at the opening, with its own value.
