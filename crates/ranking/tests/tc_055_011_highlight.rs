@@ -676,7 +676,7 @@ fn another_strategy_with_another_window_and_highlights_gives_one_list_to_both_po
 }
 
 /// An edited window counts from the next evaluation ('CL-039-02'), so no worked set changes with
-/// the highlights: DL1ABC, a candidate in the new window, has no rank in the RankedList as before.
+/// the highlights: DL1ABC, a candidate in the new window, has no rank in the RankedList given again.
 #[test]
 fn edited_window_and_highlights_give_the_list_once_to_band_activity_alone() {
     assert_given_again(worked_before_today(), [OTHER, OTHER], |bench| {
@@ -686,8 +686,8 @@ fn edited_window_and_highlights_give_the_list_once_to_band_activity_alone() {
 }
 
 /// The band and the highlights change together and are reported in this order. After both reports
-/// Band Activity alone has one RankedList more, with the highlights anew and all else as before,
-/// and the last RankedMessage of each message of the latest period is that of the new band with the
+/// Band Activity alone has one RankedList more, with the highlights anew and all else as in the one
+/// both ports got last, and the last RankedMessage of each message of the latest period is that of the new band with the
 /// new highlight. At which report they come, and how often a RankedMessage does, is not promised.
 fn assert_given_after_both_reports(band_first: bool) {
     let mut on_other_band = with_highlights(|h| {
