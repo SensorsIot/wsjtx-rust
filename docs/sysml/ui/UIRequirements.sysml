@@ -356,9 +356,9 @@ package WsjtRustUIRequirements {
              A row has its place, its rank, its tip and its grey from the latest RankedList of its
              period that has a RankedMessage (CL-057-03), and its highlight and the other facts from
              its RankedMessage given last by itself, not inside a RankedList; a message that names
-             no other station has none given by itself, and so no highlight. A RankedMessage given
-             again by itself changes neither the place, the rank, the tip nor the grey, and gives
-             no other row.
+             no other station has none given by itself, and its row has its highlight from that
+             latest RankedList. A RankedMessage given again by itself changes neither the place,
+             the rank, the tip nor the grey, and gives no other row.
              The text on a highlight is that of CL-010-16. A row without a highlight has the ground
              and the text colour of the theme, a grey one among them the grey text.
              A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
@@ -366,11 +366,12 @@ package WsjtRustUIRequirements {
              A decoded message that carries a Fox's code ('CL-024-07') shows only while the
              station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
              and its code is other than 000000; else it stays hidden.
-             An empty Band Activity shows 'Listening for <OperatingMode>' until ranking gives the
-             first RankedList. For a period whose RankedList held no RankedMessage from the start
-             (CL-057-03) it shows 'No stations decoded' while the RankedList's
-             PeriodDecoded has complete true; 'No stations decoded in partial attempt' for one
-             whose PeriodDecoded has complete false.
+             While Band Activity has no period to show (CL-057-03), it shows 'Listening for
+             <OperatingMode>', so also after a change of the band or OperatingMode and when the
+             only RankedList that came is one of a hidden period. For a period whose RankedList
+             held no RankedMessage from the start (CL-057-03) it shows 'No stations decoded'
+             while the RankedList's PeriodDecoded has complete true; 'No stations decoded in
+             partial attempt' for one whose PeriodDecoded has complete false.
              Rows are as tight as the normal size of text allows; with a touch pointer a row stays
              tall enough to tap; on a narrow window a row is a compact row of two lines without
              headers. */
@@ -412,6 +413,11 @@ package WsjtRustUIRequirements {
         enum def MessageKind {
             enum standardWithGrid; enum hashedCallsign; enum aPriori; enum lowConfidence;
             enum noGrid; enum dxpedition; enum unranked; enum foxCodeShown; enum foxCodeHidden;
+            enum unresolvedHash {
+                doc /* A message to the shack's callsign from a hashed callsign not filled in, whose
+                       RankedMessage comes only in the RankedList: its row is on the highlight that
+                       RankedMessage has there. */
+            }
         }
         enum def EmptyStatus {
             enum withDecodedMessages; enum noPeriodYet; enum completeEmpty; enum partialEmpty;
@@ -420,7 +426,8 @@ package WsjtRustUIRequirements {
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> bandActivity.operatingMode; }
         in 'message' : MessageKind default MessageKind::standardWithGrid {
-            ref :> bandActivity.rankingPort.rankedMessage; ref :> bandActivity.activityInForce;
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.rankingPort.rankedList; ref :> bandActivity.activityInForce;
             ref :> bandActivity.displaySettings; }
         in empty : EmptyStatus default EmptyStatus::withDecodedMessages {
             ref :> bandActivity.rankingPort.rankedList; }
@@ -440,6 +447,11 @@ package WsjtRustUIRequirements {
                        period shows: the same row in its place and with its tip, on the other
                        highlight. */
             }
+            enum listGivenAgain {
+                doc /* The period's RankedList given again with another highlight for the message,
+                       which names no other station: the same row in its place, on the other
+                       highlight; its run: message unresolvedHash. */
+            }
         }
         in rowGround : RowGround default RowGround::highlightWithBlackText {
             ref :> bandActivity.rankingPort.rankedMessage;
@@ -454,18 +466,24 @@ package WsjtRustUIRequirements {
              RankedLists give them, each naming its PeriodDecoded.
              A period comes at its first RankedList (CL-055-04). When a period of one parity comes,
              the older shown period of that parity goes.
-             A RankedList given again for a period that has come ('CL-039-02') is no new period:
-             Band Activity does not jump to the top, no other period goes, and a period erased, or
-             hidden by a change of the band or OperatingMode, stays hidden. One with
-             RankedMessages takes the place of the one before, in its order. One without a
+             A RankedList given again for a period that has come ('CL-039-02', 'CL-055-02') is no
+             new period: Band Activity does not jump to the top, no other period goes, and a
+             period erased, or hidden by a change of the band or OperatingMode, stays hidden. One
+             with RankedMessages takes the place of the one before, in its order. One without a
              RankedMessage, as after a loss of the slice audio or a new source, leaves the
              period's rows as they are shown, and 'No stations decoded' is not shown for it.
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
              come after show, also one whose RankedMessages came before Erase. A BrowserPage
              opened later begins with the periods shown ('CL-003-08').
-             A change of the station's band or OperatingMode begins an empty Band Activity: a
-             period whose RankedMessages came before the change does not show, also when its
-             RankedList comes after it. A change of the dial frequency alone, the band staying,
+             A change of the station's band or OperatingMode begins an empty Band Activity and
+             hides each period that had a RankedMessage or a RankedList before the change. A
+             RankedList is one of the period of its start and its source; the same start of
+             another source is another period. But one without a RankedMessage, whose source has
+             given no RankedMessage of that start, is one of the latest period of that start
+             whose RankedList has come, where there is one, hidden or not: ranking gives it again
+             so after a NewSource ('CL-039-02'). A hidden period stays hidden also on a
+             BrowserPage opened after the change, by the mark hidden of its RankedList
+             ('CL-003-08'). A change of the dial frequency alone, the band staying,
              leaves the shown periods: they go as the next periods come, and until then their rows
              act as every row does. A loss of the slice audio leaves the shown periods until the
              next period comes.
@@ -497,7 +515,7 @@ package WsjtRustUIRequirements {
                 + "the latest period of each parity, each in ranking's order, and begins empty at "
                 + "each change of the band or OperatingMode, the rule of 'CL-057-03'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-057-004'> 'The latest even and odd periods' {
@@ -525,6 +543,12 @@ package WsjtRustUIRequirements {
             enum listGivenAgainAfterErase {
                 doc /* The period's RankedList comes again after Erase: Band Activity stays empty;
                        its run: erased true. */
+            }
+            enum listGivenAgainToLaterPage {
+                doc /* The BrowserPage is opened after the change of the band, and then the
+                       RankedList of the hidden period comes again with its RankedMessages: Band
+                       Activity stays empty, without 'No stations decoded', and the next period
+                       shows; its run: source bandOrOperatingMode. */
             }
         }
         enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
@@ -741,8 +765,11 @@ package WsjtRustUIRequirements {
              'Alerts' beside it opens the OperatorAlerts (CL-042-07).
              Under a contest the line shows, at every station, the contest, the moment it was
              selected (settingsPort::contestSelectedAt) and the tally of the latest RankedList:
-             QSOs, multipliers and score. While the settings give a selectionEnd, it shows
-             'Contest ended · not in the contest file' at every station.
+             QSOs, multipliers and score. A BrowserPage opened after a change of the band or
+             OperatingMode shows no tally until a RankedList comes to it, since that of a hidden
+             period is not given at the opening ('CL-003-08'). While the settings give a
+             selectionEnd, the line shows 'Contest ended · not in the contest file' at every
+             station.
              While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
         require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
@@ -769,7 +796,14 @@ package WsjtRustUIRequirements {
         }
         enum def IgnoreChange { enum 'none'; enum added; enum removed; enum cleared;
             enum refused; }
-        enum def RankedGiven { enum given; enum notYet { doc /* its run: selection contest */ } }
+        enum def RankedGiven {
+            enum given; enum notYet { doc /* its run: selection contest */ }
+            enum ofHiddenPeriod {
+                doc /* The latest RankedList is one of a hidden period (CL-057-03) and has another
+                       tally than the one before: the line shows that tally; its run: selection
+                       contest. */
+            }
+        }
         in selection : SelectionKind default SelectionKind::operatingStrategy {
             ref :> ui.controls.strategySelectionPort.selectedStrategy;
             ref :> ui.controls.strategySelectionPort.setOperatingStrategy;
@@ -838,6 +872,12 @@ package WsjtRustUIRequirements {
         @DiffersFromSource {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X colours in its Rx Frequency pane also a line whose sender it cannot "
+                + "name (DisplayText::displayDecodedText); ranking gives Rx Frequency no "
+                + "RankedMessage of a message that names no other station, so its row there has no "
+                + "highlight ('CL-055-02', 'CL-050-09').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }

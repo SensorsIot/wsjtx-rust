@@ -1139,12 +1139,15 @@ impl StationThread {
             self.values_changed = false;
             self.shown_at = Instant::now();
             for value in self.values_told.changes(self.values()) {
+                // Another one hides the periods shown ('CL-057-03').
+                self.items_changed |= matches!(value, UiValue::Band(_) | UiValue::OperatingMode(_));
                 self.ui.value(value);
             }
             for value in self.slice_values_told.changes(self.slice_values()) {
                 self.ui.value(value);
             }
         }
+        // The items go with the values, so that no page opens with a new band and the old periods.
         let changes = self.ui_ends.shown.take();
         let items = std::mem::take(&mut self.items_changed)
             .then(|| self.ui.shown().1.into_iter().cloned().collect());

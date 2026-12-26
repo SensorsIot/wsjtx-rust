@@ -465,7 +465,12 @@ mod qso_wait_ends {
     }
 
     fn item(item: StationItem) -> UiChange {
-        UiChange::StationItem(A, SourcedItem { source: None, item })
+        let sourced = SourcedItem {
+            source: None,
+            hidden: false,
+            item,
+        };
+        UiChange::StationItem(A, sourced)
     }
 
     fn sent(content: &str, period_start_ms: i64) -> UiChange {

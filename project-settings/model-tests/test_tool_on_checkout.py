@@ -1,7 +1,7 @@
 """The model tool's rules on this checkout's own SysmlModel: each passes on HEAD. The rules a change of
 the code alone can break stand in `traces` and test_code_on_checkout.py.
 
-The tool is the one of the harness in use, with this checkout's ProjectSettings; the tests read the
+The tool is the one of the harness in use, with this checkout's ProductSpecificHarness; the tests read the
 checkout and write nothing to it.
 """
 from concurrent.futures import ThreadPoolExecutor

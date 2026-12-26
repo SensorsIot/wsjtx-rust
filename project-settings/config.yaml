@@ -114,12 +114,6 @@ model:
     wire: [web/StationLink.sysml, supervisor/StationCommands.sysml, mcp/McpEndpoint.sysml, mcp/McpTools.sysml,
            mcp/McpAgents.sysml, profile/ProfileDocument.sysml]
     names: WireNames
-ChangeClasses:
-  ToolChanges: {paths: [project-settings/tools/, project-settings/tests/]}
-  proof:
-    inventory: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py tests {rev}
-    traces: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py traces {rev}
-    equivalence: python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py equivalence {base} {head}
 gate:
   parallel: 3
   timing_alone: false

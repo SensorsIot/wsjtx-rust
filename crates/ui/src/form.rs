@@ -228,12 +228,14 @@ impl StationValue {
 }
 
 impl SourcedItem {
-    /// The features of the item, with `source` where the item has one.
+    /// The features of the item, with `source` where the item has one, and `hidden`, true, in the
+    /// RankedList of a hidden period alone.
     ///
     /// A RankedMessage carries its decoded message whole, and a RankedList its PeriodDecoded. A
     /// RankedMessage inside a RankedList is shorter: `message_number`, `dxpedition_addressee`,
     /// `rank`, `result_kind`, `grey`, `why` and `contest_result`, and its `decoded_message` whole
-    /// only where that names no other station, since ranking gives no other RankedMessage of it.
+    /// and its `highlight` only where that message names no other station, since ranking gives no
+    /// other RankedMessage of it.
     pub fn json(&self) -> Features {
         let item = carried!(
             &self.item,
@@ -252,6 +254,9 @@ impl SourcedItem {
             .map(|source| ("source".to_owned(), source))
             .into_iter()
             .collect();
+        if self.hidden {
+            features.push(("hidden".to_owned(), true.json()));
+        }
         features.extend(members_of(item));
         features
     }

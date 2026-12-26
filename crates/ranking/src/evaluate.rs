@@ -291,7 +291,7 @@ impl<'a> Evaluation<'a> {
             highlight: None,
         };
         self.add_facts(&mut rm, view, station.as_ref());
-        rm.highlight = self.highlight(&rm, view, station.is_some(), calls_shack);
+        rm.highlight = self.highlight(&rm, view, calls_shack);
         // A message that names no other station is ordered by its own key, not by criteria.
         let criteria = match (&self.inputs.selection, &station) {
             (Selection::Strategy(s), Some(st)) => {
@@ -895,16 +895,7 @@ impl<'a> Evaluation<'a> {
 
     /// The highlight of a RankedMessage that has its facts and its contest facts ('CL-055-07'): the
     /// background of the selection's first entry that is on and applies.
-    fn highlight(
-        &self,
-        rm: &RankedMessage,
-        view: &View,
-        names_station: bool,
-        calls_shack: bool,
-    ) -> Option<String> {
-        if !names_station {
-            return None;
-        }
+    fn highlight(&self, rm: &RankedMessage, view: &View, calls_shack: bool) -> Option<String> {
         let my_call = self.inputs.my_call.as_str();
         // Both RankedMessages of a DXpedition message go to the shack when either does.
         let to_shack = view.to(my_call) || (view.addressee.is_some() && calls_shack);
