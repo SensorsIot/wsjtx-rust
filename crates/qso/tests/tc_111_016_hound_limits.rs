@@ -261,3 +261,46 @@ fn a_sending_a_limit_of_the_hound_halted_stays_halted_by_it_when_the_hound_ends(
     assert!(!b.active());
     assert!(!b.hound_limit_reached(), "the QSO ended");
 }
+
+// Factor: trigger=houndEndsAfterReplyLimit
+// Proves: TC-111-016-N
+#[test]
+fn the_same_report_after_the_reply_limit_and_the_end_of_the_hound_changes_nothing() {
+    let mut b = halted_at_the_reply_limit(3, false);
+    b.set_activity(Activity::None);
+    assert_halted_by_the_hound(&b, State::RogerSignalReport);
+    b.take();
+    b.hear(to_me("-12"));
+    assert_halted_by_the_hound(&b, State::RogerSignalReport);
+    b.to(b.now() + MINUTE_MS);
+    assert_halted_by_the_hound(&b, State::RogerSignalReport);
+    assert_eq!(b.take(), []);
+    // A message that moves the QSO ends it.
+    b.hear(to_me("RR73"));
+    assert_eq!(b.step(), State::Signoff.step());
+    assert!(b.text().is_some());
+    assert!(!b.hound_limit_reached(), "a message to send again");
+}
+
+// Factor: trigger=houndEndsAfterRepetitionLimit
+// Proves: TC-111-016-P
+#[test]
+fn a_report_after_the_repetition_limit_and_the_end_of_the_hound_goes_on_with_tx3() {
+    let mut b = Bench::with(|s| {
+        s.values.activity = Activity::Hound;
+        s.settings.push(SettingChange::RepetitionLimit(2));
+    });
+    b.call(to_me("-12"));
+    b.transmit();
+    b.transmit();
+    b.set_activity(Activity::None);
+    assert_eq!((b.text(), b.step()), (None, State::Replying.step()));
+    assert!(b.limit_reached(), "the limit stays the cause");
+    b.take();
+    b.hear(to_me("-12"));
+    assert_eq!(b.step(), State::RogerSignalReport.step());
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    assert_eq!(b.count(), Some((0, 2)), "a new count");
+    assert!(!b.limit_reached() && !b.hound_limit_reached());
+    assert_eq!(ended(&b.take()), [false; 0]);
+}

@@ -8,6 +8,8 @@
  * @property {Map<string, unknown>} values each value by its name; a name not in it is not given yet,
  *   null is an absent value
  * @property {Map<string, number>} came when each value came, on the clock of `now`
+ * @property {Map<string, number>} turns a number for each value that is another each time its owner
+ *   gives it, also where the value is the same
  * @property {number|null} lost_at when the socket was lost whose values these are; null while it is
  *   open
  * @property {Set<string>} stale the values of the open tab of Settings that were given for an earlier
@@ -17,8 +19,7 @@
  *   dxpedition_addressee
  * @property {object[]} ranked_lists the RankedLists, oldest first, each with its source; its
  *   ranked_messages stand for those of `messages`, but carry their own rank, result_kind, grey, why
- *   and contest_result, and one that names no other station its decoded_message and
- *   its highlight too; hidden is true in one of a period that a change of the band or
+ *   and contest_result; hidden is true in one of a period that a change of the band or
  *   OperatingMode has hidden, else absent
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
  *   as in `messages` or a sent_message */
@@ -55,6 +56,7 @@ function nothingShown() {
   return {
     values: new Map(),
     came: new Map(),
+    turns: new Map(),
     lost_at: null,
     stale: new Set(),
     messages: new Map(),
@@ -115,6 +117,8 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
   let tabId = null;
   /** The names of the values given with each tab on this socket. */
   let ofTabs = new Map();
+  /** How many values have been given, over all sockets. */
+  let turns = 0;
 
   function uiOf(all, station) {
     let ui = all.get(station);
@@ -161,6 +165,7 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     for (const name of ofTab) {
       if (!kept?.values.has(name) || shack.values.has(name)) continue;
       shack.values.set(name, kept.values.get(name));
+      shack.turns.set(name, kept.turns.get(name));
       shack.stale.add(name);
     }
     ofTabs = new Map(ofTab.length > 0 ? [[tab, ofTab]] : []);
@@ -186,6 +191,8 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
   function set(ui, name, value) {
     ui.values.set(name, value);
     ui.came.set(name, now());
+    turns += 1;
+    ui.turns.set(name, turns);
   }
 
   function takeValues(ui, values) {
@@ -377,9 +384,6 @@ function keepMessage(ui, source, decoded) {
 function takeRankedList(ui, list) {
   const start = list.period_decoded?.period_start_ms;
   if (!Number.isFinite(start) || !Array.isArray(list.ranked_messages)) return;
-  for (const ranked of list.ranked_messages) {
-    if (ranked.decoded_message) keepMessage(ui, list.source, ranked.decoded_message);
-  }
   // Ranking gives a RankedList again when a worked set or the highlights change, and after a change
   // of a worked set without its messages once their source has ended: the period then stays as it
   // stands.

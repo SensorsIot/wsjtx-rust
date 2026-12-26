@@ -552,12 +552,14 @@ package WsjtRustReceiveRequirements {
              has an other station, the parity he transmits in; while the QSO calls CQ, the other of
              the parity its CQ is transmitted in; both are the parity opposite the station's
              ownParity, while the QSO's aPrioriContext has qsoActive; otherwise, and without a QSO,
-             the parity of the period in progress.
-             The counted periods are the received ones among the last
-             FreeSlotLimits::periodsPerParity periods of the judged parity that are due: a period
-             is due once it has ended, or earlier, while in progress, once its complete
-             PeriodDecoded is given, and never before it starts. A period the station transmitted
-             in, or did not receive, leaves a gap that no older period fills.
+             the parity of the period in progress. In each of these cases the judged parity is the
+             other one while no period of that parity counts and at least one of the other does.
+             Of each parity the received periods among its last FreeSlotLimits::periodsPerParity
+             periods that are due count: a period is due once it has ended, or earlier, while in
+             progress, once its complete PeriodDecoded is given, and never before it starts. A
+             period the station transmitted in, or did not receive, leaves a gap that no older
+             period fills. The counted periods of a build are those of the judged parity alone; no
+             build mixes the two parities.
              Only periods that start at or after the last change of the dial frequency of the
              station's slice, and at or after the start of receive's source, count. For this a
              source starts at the shack time of its first sample, not when the sample's block is
@@ -595,8 +597,8 @@ package WsjtRustReceiveRequirements {
              A build happens at each period start, when the shack time at a moment, as CL-007-05
              reads it, reaches it, whether or not a sample of that period has come; with each
              decoded message of a counted period, when it is written, and when the complete
-             PeriodDecoded of the period in progress of the judged parity is given; at once when
-             qsoActive changes, as a QSO or a CQ starts, completes or ends, and when ownParity
+             PeriodDecoded of the period in progress is given and that period then counts; at once
+             when qsoActive changes, as a QSO or a CQ starts, completes or ends, and when ownParity
              changes while qsoActive is true; at once when receive's source, its OperatingMode or
              the dial frequency of the station's slice changes. Which period is in progress and
              which has ended, a build takes from the same shack time of its moment. It reads the
@@ -631,7 +633,15 @@ package WsjtRustReceiveRequirements {
             }
             enum sourceModeOrBand;
         }
-        enum def BuildCounted { enum someCounted; enum noneCounted; enum gapLeft; }
+        enum def BuildCounted {
+            enum someCounted;
+            enum noneCounted { doc /* No period of either parity counts. */ }
+            enum gapLeft;
+            enum onlyOtherParity {
+                doc /* Periods of the other parity count and none of the parity judged first: the
+                       free slots are built from them; its runs: inQSO false, and inQSO true. */
+            }
+        }
         enum def AtOffsets {
             enum quiet {
                 doc /* Noise only at the offsets judged in the counted periods, their level at most

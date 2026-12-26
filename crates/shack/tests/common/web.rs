@@ -399,7 +399,7 @@ impl PageEnd {
         )
     }
 
-    /// The inbox once it no longer `waits`, or once a HangGuard of HANGS is over.
+    /// The inbox as soon as `waits` is false for it, or once a HangGuard of HANGS is over.
     fn wait_while(&self, waits: impl Fn(&Inbox) -> bool) -> MutexGuard<'_, Inbox> {
         let mut guard = HangGuard::new(HANGS);
         let mut inbox = self.inbox.lock().expect("the inbox");

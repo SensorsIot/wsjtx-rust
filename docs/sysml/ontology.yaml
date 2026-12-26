@@ -102,7 +102,7 @@ OwnStation:
     but for the one transmitter and what the shack shares; whatever one station alone uses
     stands in it, never in the shack."
   limits: "It lives while the radio offers a slice of its letter. It is active while that slice is
-    attached and its parts work only then. Its life says whether it may transmit, not when:
+    live and its parts work only then. Its life says whether it may transmit, not when:
     startup until its slice is live; transmit while a QSO is in progress, a Tune is on or it is
     on the air; else receive, and at an emergency halt; startup when its slice is gone, its QSO
     in progress halted and everything else kept; shutdown when the shack ends. It owns the
@@ -342,7 +342,7 @@ Slice:
   for: "Each station has its own band through its own slice."
   limits: "The radio gives it its letter, which no client chooses. A slice of the shack is one
     the radio controller opened and attached to the station of its letter; a slice another client
-    holds is never the shack's. It is live while the radio has it."
+    holds is never the shack's. Whether it is live, sliceLive says."
   not: [OwnStation, band]
   source: "amateur radio usage (a FlexRadio's slice receiver)"
 
@@ -646,8 +646,8 @@ Ranking:
     known callsign, a worked one only where it calls the station or skipWorked is off, and
     ranks a wanted station first. It gives Band Activity and Auto each period's order, with
     a RankedMessage for each of its messages, two for a DXpedition message, and Band Activity
-    and Rx Frequency at once the facts of each message naming a station. It owns its station's
-    ignoreList for one run, and refuses a change of it while Auto is on."
+    and Rx Frequency at once the facts of each message. It owns its station's ignoreList for one
+    run, and refuses a change of it while Auto is on."
   not: [Auto, BandActivity, BandPicture]
   source: "ours: WSJT-X answers the first station that calls"
 
@@ -1405,7 +1405,8 @@ txOffset:
 FreeSlot:
   group: value
   is: "A stretch of a station's slice audio where no station was decoded in the last periods of
-    the parity the station receives in, and where the level is near the passband floor."
+    the parity the station receives in, or of the other parity while none of that one counts, and
+    where the level is near the passband floor."
   for: "Auto, a start with a station and Free put the Tx offset where it disturbs no one, by the
     one judgement the waterfall shows too; the operator's click on its bar also puts the Tx offset
     there."
@@ -1528,7 +1529,7 @@ repetitionLimit:
     unanswered QSO, and Auto ends its CQ by its own count. Reaching it halts the sending, not
     the QSO: the other station's next message that changes the message to send starts the
     sending again, without the operator; for a Hound the Fox's next signal report does too, also
-    with the same Tx3."
+    with the same Tx3. A CQ it has halted begins anew at the operator's next CQ."
   source: "ours: WSJT-X halts after a time without the operator (its Tx watchdog)"
 
 repetitionCount:
@@ -1662,8 +1663,10 @@ sliceLive:
   for: "A station works exactly while its slice is live, so no station works a slice that is
     gone."
   limits: "The slice twin owns it from what the radio reports; the station reads it through its
-    receive, the ShackUI of every slice. A station whose slice is not live is in startup, its
-    controls show it, and a transmission on it ends at once; the station keeps everything else."
+    receive, the ShackUI of every slice. After a change of the radio settings no slice is live
+    until the new radio has been given its dial frequency and the other values kept for it. A
+    station whose slice is not live is in startup, its controls show it, and a transmission on it
+    ends at once; the station keeps everything else."
   source: "ours"
 
 slice count:
@@ -1795,8 +1798,9 @@ QSO start:
     QSO."
   limits: "Given by the manual selector or Auto, the same either way. A start during a QSO in
     progress waits until that QSO has ended, also after Halt QSO; an emergency halt or a slice
-    that is gone drops it. While the QSO only calls CQ a call is given at once. A start takes
-    the station's life to transmit. A start that cannot be made starts nothing."
+    that is gone drops it. While the QSO only calls CQ a start is given at once: a call takes
+    the place of the CQ, a CQ only of one the repetitionLimit has halted. A start takes the
+    station's life to transmit. A start that cannot be made starts nothing."
   source: "ours"
 
 call:

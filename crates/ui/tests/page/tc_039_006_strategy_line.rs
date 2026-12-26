@@ -1,6 +1,7 @@
 //! TC-039-006 'The operating strategy line' (CL-039-04), of a StationUI.
 
 use crate::prelude::*;
+use crate::tc_073_001_request::{given, hold};
 use wsjt_rust_ranking::{
     ContestTally, IgnoreCommand, RankingRefusalReason, RankingRefused, RankingRequest,
 };
@@ -350,6 +351,73 @@ fn where_the_end_of_the_selection_is_refused_the_station_gets_no_strategy() {
         !page.shown_text(&result_a()).is_empty(),
         "the refusal shows"
     );
+}
+
+/// The contest is taken before the strategy is given, so the strategy first ends its selection. The
+/// answer and the settings' value go two ways: either comes first.
+// Proves: TC-039-006-P
+// Factor: selection=strategyAfterContest; the contest is not answered yet, from the requirement
+#[test]
+fn a_strategy_chosen_before_the_contest_is_answered_waits_and_then_ends_the_contest() {
+    for is_answer_first in [true, false] {
+        let mut page = open_base();
+        hold(&mut page, "select_contest");
+        choose_option(&mut page, &contest().name);
+        let chosen_contest = page.one_post();
+        assert_eq!(body_text(&chosen_contest, "contest_id"), Some(contest().id));
+        hold(&mut page, "select_contest");
+        let other = other_strategy();
+        choose_option(&mut page, &other);
+        given(&mut page, 1);
+        if is_answer_first {
+            release(&mut page);
+            page.shack(under_contest());
+        } else {
+            page.shack(under_contest());
+            given(&mut page, 1);
+            release(&mut page);
+        }
+        let end = given(&mut page, 2).remove(1);
+        assert_eq!(
+            end.name, "select_contest",
+            "the answer first: {is_answer_first}"
+        );
+        let id = end.get("contest_id").cloned().unwrap_or(Json::Null);
+        assert_eq!(id, Json::Null, "without an id");
+        page.shack(shack_base());
+        release(&mut page);
+        let posts = given(&mut page, 3);
+        assert_eq!(posts[2].name, "set_operating_strategy");
+        assert_eq!(body_text(&posts[2], "name"), Some(other));
+    }
+}
+
+/// No contest is selected when the strategy is given, and the reason of the choice made again does
+/// not show.
+// Proves: TC-039-006-N
+// Factor: selection=strategyAfterContest; the contest is refused before the strategy is given, from the requirement
+#[test]
+fn a_strategy_that_waited_for_a_refused_contest_is_given_alone() {
+    let mut page = open_base();
+    let refused = AnswerItem::SettingsRefused(SettingsRefused {
+        request: SettingsRequest::SelectContest(SelectContest {
+            contest_id: Some(contest().id),
+        }),
+        reason: SettingsRefusal::InvalidSettings,
+        field: None,
+        what_runs: None,
+    });
+    hold_with(&mut page, "select_contest", &refused);
+    choose_option(&mut page, &contest().name);
+    page.one_post();
+    let other = other_strategy();
+    choose_option(&mut page, &other);
+    given(&mut page, 1);
+    release(&mut page);
+    let posts = given(&mut page, 2);
+    assert_eq!(posts[1].name, "set_operating_strategy");
+    assert_eq!(body_text(&posts[1], "name"), Some(other));
+    assert_eq!(page.text(&result_a()).unwrap_or_default(), "");
 }
 
 /// The ignore list opened, with these entries.

@@ -19,7 +19,7 @@ use wsjt_rust_shack::thin_link_budget::{
     BITS_PER_SECOND, IDLE_BYTES_PER_SECOND, MEASUREMENT_SECONDS, ROUND_TRIP_MS, STATUS_SHOWN_MS,
     THIN_BYTES_PER_SECOND,
 };
-use wsjt_rust_ui::{StationValue, TransmitCondition};
+use wsjt_rust_ui::{StationItem, StationValue, TransmitCondition};
 
 use crate::common::json::Json;
 use crate::common::link::{spectrum, TestLink};
@@ -33,12 +33,9 @@ const STEP_MS: i64 = 250;
 /// One step of the clock while a value is on its way to the pages: how exactly that is measured.
 const FINE_STEP_MS: i64 = 25;
 
-/// The stations decoded in each period of a busy band.
+/// The stations decoded in each period of a busy band: inside the budget at the link's width, and
+/// too many for half of it.
 const BUSY_STATIONS: u32 = 40;
-
-/// The same where the link is judged: inside the budget at its width, and at half of it late in most
-/// periods of the measurement, not only in the last ones.
-const LOADING_STATIONS: u32 = 44;
 
 /// Why the link does not keep up.
 #[derive(Debug, PartialEq, Eq)]
@@ -237,20 +234,25 @@ impl ThinPages {
         }
     }
 
-    /// A period of a busy band at one station: its RankedList with this many decoded stations and
-    /// the changed values of one QSO as it begins, and a row of the thin waterfall each step. What
-    /// each page had of it, to a step of the clock, before the next one began.
+    /// A period of a busy band at one station: the RankedMessage of each of this many decoded
+    /// stations by itself and after them its RankedList, as ranking gives them, the changed values
+    /// of one QSO as it begins, and a row of the thin waterfall each step. What each page had of
+    /// it, to a step of the clock, before the next one began.
     #[track_caller]
     fn busy_period(&mut self, stations: u32) -> Result<Vec<Arrivals>, NotKeptUp> {
         let begins = self.link.clock.now();
         let period = (begins - T0) / FT8_PERIOD_MS;
         let start = T0 + period * FT8_PERIOD_MS;
-        let messages = (0..stations)
-            .map(|n| ranked_message(n, &format!("CQ K{n}ABC FN42"), start))
+        let first_number = stations * period as u32;
+        let messages: Vec<_> = (0..stations)
+            .map(|n| ranked_message(first_number + n, &format!("CQ K{n}ABC FN42"), start))
             .collect();
         let message = format!("K1ABC W9XYZ R-{:02}", period % 30);
         let uis = &self.link.uis;
-        uis.item(A, ranked_list(start, stations * period as u32, messages));
+        for ranked in &messages {
+            uis.item(A, StationItem::RankedMessage(Box::new(ranked.clone())));
+        }
+        uis.item(A, ranked_list(start, first_number, messages));
         uis.value(A, StationValue::MessageToSend(Some(message.clone())));
         uis.value(A, StationValue::OnAir(period % 2 == 0));
         uis.value(A, StationValue::TransmitCondition(TransmitCondition::On));
@@ -338,8 +340,8 @@ fn gives_message_to_send(message: &mut Json, content: &str) -> bool {
 #[test]
 fn two_pages_at_thin_on_a_busy_band_stay_within_thin_bytes_per_second_and_are_kept_up_to_date() {
     let mut shown = ThinPages::open();
-    let measured = shown.keeps_up(LOADING_STATIONS);
-    println!("{LOADING_STATIONS} stations at {BITS_PER_SECOND} bit/s: {measured:?}");
+    let measured = shown.keeps_up(BUSY_STATIONS);
+    println!("{BUSY_STATIONS} stations at {BITS_PER_SECOND} bit/s: {measured:?}");
     let measured = measured.expect("the link keeps up");
     let budget = THIN_BYTES_PER_SECOND as usize * MEASUREMENT_SECONDS as usize;
     let bytes = measured.bytes;
@@ -357,8 +359,8 @@ fn two_pages_at_thin_on_a_busy_band_stay_within_thin_bytes_per_second_and_are_ke
 fn half_the_width_does_not_keep_up_with_the_busy_band() {
     let half = BITS_PER_SECOND / 2;
     let mut shown = ThinPages::open_at(half);
-    let measured = shown.keeps_up(LOADING_STATIONS);
-    println!("{LOADING_STATIONS} stations at {half} bit/s: {measured:?}");
+    let measured = shown.keeps_up(BUSY_STATIONS);
+    println!("{BUSY_STATIONS} stations at {half} bit/s: {measured:?}");
     measured.expect_err("half the width is refused");
 }
 

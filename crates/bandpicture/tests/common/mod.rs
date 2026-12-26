@@ -1035,11 +1035,17 @@ impl Bench {
         feed.inputs.as_ref().expect("a run").spots_wanted.clone()
     }
 
-    /// BandPicture::heardBy; heardByCount is its number, and absent while the spots are not in use.
+    /// BandPicture::heardBy; heardByCount is its number, and with none it is 0 only where a spot of
+    /// the shack's callsign could have come and counted, else absent (CL-039-20).
     #[track_caller]
     pub fn heard_by(&self) -> Vec<String> {
         let heard_by = sorted(self.bp.heard_by());
-        let count = self.bp.psk_spots_in_use().then_some(heard_by.len());
+        // The settings give the shack's callsign only empty or in a form that may be asked for.
+        let zero_is_known = self.bp.psk_spots_in_use()
+            && self.bp.feed_condition() == FeedCondition::Connected
+            && self.station.borrow().band.is_some()
+            && !self.settings.borrow().callsign.is_empty();
+        let count = (!heard_by.is_empty() || zero_is_known).then_some(heard_by.len());
         assert_eq!(self.bp.heard_by_count(), count, "heardByCount");
         heard_by
     }

@@ -485,7 +485,14 @@ impl Core {
         self.cat.read_at.clear();
         self.cat.second_vfo_mode_set = false;
         self.cat.gone = false;
-        self.flex.linked = !self.on_cat();
+        let on_flex = !self.on_cat();
+        if self.flex.linked != on_flex {
+            // After a loss the slices stay attached, but a radio of the other kind has none of them.
+            for letter in LETTERS {
+                self.slice_closed(letter);
+            }
+        }
+        self.flex.linked = on_flex;
     }
 
     /// A new link knows nothing of the radio yet ('CL-008-05').
@@ -766,6 +773,8 @@ impl Core {
         self.close_input();
         self.close_output();
         for letter in LETTERS {
+            // It stays attached: the close of a link that is there still closes it at the radio.
+            self.slice(letter).live = false;
             self.dial_after_radio_settings(letter);
         }
         self.link_closes();

@@ -267,10 +267,21 @@ impl StationSeam for FakeStation {
     }
 }
 
+/// What ranking gave at one port, without its content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Given {
+    ListToAuto,
+    ListToBandActivity,
+    MessageToBandActivity,
+    MessageToRxFrequency,
+}
+
 /// What ranking sent: to Auto (RankedListPort), to Band Activity (RankingPort) and to Rx
 /// Frequency (RankedMessagePort), each in the order sent.
 #[derive(Debug, Default)]
 pub struct Outputs {
+    /// The order over the three ports.
+    pub order: Vec<Given>,
     pub auto_lists: Vec<RankedList>,
     pub band_activity_lists: Vec<RankedList>,
     pub band_activity_messages: Vec<RankedMessage>,
@@ -281,7 +292,9 @@ pub struct RecordingAuto(pub Rc<RefCell<Outputs>>);
 
 impl AutoSeam for RecordingAuto {
     fn ranked_list(&mut self, ranked_list: RankedList) {
-        self.0.borrow_mut().auto_lists.push(ranked_list);
+        let mut out = self.0.borrow_mut();
+        out.order.push(Given::ListToAuto);
+        out.auto_lists.push(ranked_list);
     }
 }
 
@@ -289,13 +302,14 @@ pub struct RecordingBandActivity(pub Rc<RefCell<Outputs>>);
 
 impl BandActivitySeam for RecordingBandActivity {
     fn ranked_list(&mut self, ranked_list: RankedList) {
-        self.0.borrow_mut().band_activity_lists.push(ranked_list);
+        let mut out = self.0.borrow_mut();
+        out.order.push(Given::ListToBandActivity);
+        out.band_activity_lists.push(ranked_list);
     }
     fn ranked_message(&mut self, ranked_message: RankedMessage) {
-        self.0
-            .borrow_mut()
-            .band_activity_messages
-            .push(ranked_message);
+        let mut out = self.0.borrow_mut();
+        out.order.push(Given::MessageToBandActivity);
+        out.band_activity_messages.push(ranked_message);
     }
 }
 
@@ -303,10 +317,9 @@ pub struct RecordingRxFrequency(pub Rc<RefCell<Outputs>>);
 
 impl RxFrequencySeam for RecordingRxFrequency {
     fn ranked_message(&mut self, ranked_message: RankedMessage) {
-        self.0
-            .borrow_mut()
-            .rx_frequency_messages
-            .push(ranked_message);
+        let mut out = self.0.borrow_mut();
+        out.order.push(Given::MessageToRxFrequency);
+        out.rx_frequency_messages.push(ranked_message);
     }
 }
 

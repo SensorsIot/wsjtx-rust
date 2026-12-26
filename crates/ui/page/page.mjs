@@ -79,7 +79,7 @@
 //   data-pointer data-hz="<Hz>" data-level="<level>"   the pointer's read-out; data-level absent
 //                                       where no row lies under it
 
-import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, make, tell } from "./dom.mjs";
+import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, holdsLoad, make, tell } from "./dom.mjs";
 import { getRadioList, giveAct, openLink, SUBPROTOCOL, uploadLogFile } from "./link.mjs";
 import { buildShackUI } from "./shack_ui.mjs";
 import { buildStationUI } from "./station_ui.mjs";
@@ -122,7 +122,8 @@ export function windowTitle(origin, { label, isConnected = false }) {
   return isConnected ? `wsjt-rust · ${origin}` : `wsjt-rust · No link · ${origin}`;
 }
 
-/** How often the UIs look at the seconds they count by themselves ('CL-010-16'), in ms. */
+/** How often the UIs look at the seconds they count by themselves ('CL-010-16'), and the page whether
+ * it can load a new build ('CL-051-02'), in ms. */
 const SECONDS_LOOK_MS = 200;
 
 /** The browser's own sounds, notifications, windows, reload and downloads.
@@ -283,6 +284,7 @@ export function start(document, window, browser) {
     answerTo(element, "radio_list", () => getRadioList(fetch));
     answerTo(element, "settings_tab", ({ section }) => link.settings(section));
     answerTo(element, "drop_typed", () => documents().forEach(dropTyped));
+    answerTo(element, "has_typed", () => documents().some(hasTyped));
     answerTo(element, "upload_log", ({ file, progress }) => uploadLogFile(fetch, file, progress));
     answerTo(element, "save_file", ({ name, text }) => browser.saveFile(name, text));
     answerTo(element, "play_sound", ({ name }) => browser.playSound(name));
@@ -329,6 +331,8 @@ export function start(document, window, browser) {
   const seconds = window.setInterval(() => {
     shackUI.tick();
     for (const station of stations.values()) station.ui.tick();
+    // What held the load of a new build can end without a value of the link.
+    maybeReload();
   }, SECONDS_LOOK_MS);
   takeAway.push(() => window.clearInterval(seconds));
 
@@ -481,7 +485,7 @@ export function start(document, window, browser) {
     // ('CL-010-40').
     const docs = documents();
     const isAsking = docs.some((doc) => doc.querySelector("[data-question]:not([data-overlay=settings_question])") !== null);
-    if (isBusy || isAsking || docs.some(hasTyped)) return;
+    if (isBusy || isAsking || docs.some(holdsLoad)) return;
     storage?.setItem(RELOADED_BUILD_KEY, otherBuild);
     browser.reload();
   }

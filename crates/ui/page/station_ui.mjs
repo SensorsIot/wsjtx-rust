@@ -1,7 +1,7 @@
 // WsjtRustUI::StationUI on the page: BandActivity, RxFrequency and Controls, with the Waterfall of
 // waterfall.mjs.
 
-import { buildAsking, buildProblems, buildRefusals, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
+import { buildAsking, buildKnown, buildProblems, buildRefusals, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
 import {
   answerTo,
   ask,
@@ -116,10 +116,44 @@ export function buildStationUI(place, letter, act, now) {
   const shackValue = (name) => shack?.values.get(name);
   const isAuto = () => value("auto_on") === true;
   const presses = countPresses(document);
+  ui.wsjtRustIsWaiting = asking.isWaiting;
+  ui.wsjtRustDrop = asking.drop;
+
+  /** The values of the station and of the settings, of which the requests are made. */
+  const known = buildKnown(() => shown);
+  const shackKnown = buildKnown(() => shack);
+
+  /** Gives a request that sets the value of this key, once the changes of it before are answered. */
+  const changeValue = (key, name, features, isAtOnce = false) =>
+    asking.change(key, { isAtOnce, give: (_, request) => request(name, features) });
+
+  /** Gives the change of one of the values the request `name` carries together ('CL-073-01'): each goes
+   * as last changed, else as the station gives it, and an absent one is left out.
+   * @param {string} name
+   * @param {string[]} fields the names of the values
+   * @param {string} field the one changed
+   * @param {string|null} given
+   * @param {object} [of] further members of the change */
+  const changeTogether = (name, fields, field, given, of = {}) =>
+    asking.change(name, {
+      ...of,
+      field,
+      given,
+      give: async (changes, request) => {
+        const values = Object.fromEntries(fields.map((one) => [one, known.value(one)]));
+        for (const change of changes) values[change.field] = change.given;
+        const features = Object.fromEntries(Object.entries(values).filter(([, one]) => one));
+        const answer = await request(name, features);
+        if (answer.taken) for (const change of changes) known.took(change.field, change.given);
+        return answer;
+      },
+    });
 
   // --- The waterfall -----------------------------------------------------------------------------
   const waterfallPlace = el("div", { class: "part waterfall", "data-part": "waterfall" });
-  const waterfall = buildWaterfall(waterfallPlace, (name, features) => give(name, features));
+  const waterfall = buildWaterfall(waterfallPlace, (key, isAtOnce, name, features) => {
+    changeValue(key, name, features, isAtOnce);
+  });
 
   // --- The lists ---------------------------------------------------------------------------------
   const strategyText = el("span", { class: "strategy", "data-text": "strategy" });
@@ -179,9 +213,9 @@ export function buildStationUI(place, letter, act, now) {
     const chosen = bandEntries().find((entry) => entry.text === bandSelect.value);
     showBand();
     if (!chosen) return;
-    const answer = await give("choose_band", chosen.request);
+    const answer = await changeValue("band", "choose_band", chosen.request);
     // What became of it stands in bandRefusal alone, also when that does not change ('CL-010-16').
-    if (answer.taken) asking.follow(bandRefusalText);
+    if (answer.taken && !answer.isHidden) asking.follow(bandRefusalText);
   });
   const modeSelect = select(
     { "data-act": "set_operating_mode" },
@@ -191,7 +225,7 @@ export function buildStationUI(place, letter, act, now) {
   modeSelect.addEventListener("change", () => {
     const mode = modeSelect.value;
     showMode();
-    if (mode) give("set_operating_mode", { operating_mode: mode });
+    if (mode) changeValue("operating_mode", "set_operating_mode", { operating_mode: mode });
   });
   const dial = el("span", { class: "dial mono", "data-value": "actual_dial_frequency" });
   setHelp(dial, "The dial frequency the slice has.");
@@ -213,7 +247,7 @@ export function buildStationUI(place, letter, act, now) {
   activitySelect.addEventListener("change", () => {
     const activity = activitySelect.value;
     showActivity();
-    if (activity) giveActivity(activity, value("qso_exchange") ?? null);
+    if (activity) giveActivity("special_activity", activity);
   });
   const exchange = el("input", {
     type: "text",
@@ -228,8 +262,7 @@ export function buildStationUI(place, letter, act, now) {
     const text = exchange.value.trim();
     exchange.wsjtRustShown = undefined;
     showActivity();
-    const activity = value("special_activity");
-    if (activity) giveActivity(activity, text === "" ? null : text);
+    if (known.value("special_activity")) giveActivity("qso_exchange", text === "" ? null : text);
   });
   const activityMark = el("span", { class: "activity-mark", "data-value": "special_activity", hidden: true });
   const sliceReady = el("span", { class: "readiness", "data-value": "slice_live" });
@@ -376,25 +409,31 @@ export function buildStationUI(place, letter, act, now) {
     panel.style.top = `${Math.max(0, event.clientY - box.top)}px`;
   }
 
-  async function chooseStrategy(chosen) {
+  /** Gives a choice of the selector of the strategies and the contests, which is one value; what is
+   * selected when it is given decides its requests ('CL-039-04'). */
+  function chooseStrategy(chosen) {
     const [kind, ...rest] = chosen.split(":");
     const name = rest.join(":");
-    if (kind === "contest") {
-      give("select_contest", { contest_id: name });
-      return;
-    }
-    if (kind !== "strategy") return;
-    if (shackValue("selected_contest")) {
-      const ended = await give("select_contest", {});
-      if (!ended.taken) return;
-    }
-    give("set_operating_strategy", { name });
+    if (kind !== "contest" && kind !== "strategy") return;
+    const selectContest = async (request, contest) => {
+      const answer = await request("select_contest", contest === null ? {} : { contest_id: contest.id });
+      if (answer.taken) shackKnown.took("selected_contest", contest);
+      return answer;
+    };
+    asking.change("strategy", {
+      async give(_, request) {
+        if (kind === "contest") return selectContest(request, { id: name });
+        if (shackKnown.value("selected_contest")) {
+          const ended = await selectContest(request, null);
+          if (!ended.taken) return ended;
+        }
+        return request("set_operating_strategy", { name });
+      },
+    });
   }
 
-  function giveActivity(activity, qsoExchange) {
-    const features = { special_activity: activity };
-    if (qsoExchange !== null) features.qso_exchange = qsoExchange;
-    give("set_special_activity", features);
+  function giveActivity(field, given) {
+    changeTogether("set_special_activity", ["special_activity", "qso_exchange"], field, given);
   }
 
   // --- The overlays ------------------------------------------------------------------------------
@@ -413,10 +452,11 @@ export function buildStationUI(place, letter, act, now) {
       return give(name, features, (text) => refusals.refuse(text, press, "ignore_entry"));
     };
     const add = button(document, "Add", "Adds the entry to the ignore list.", { "data-act": "ignore_command" }, async () => {
-      const entry = field.value.trim().toUpperCase();
+      const text = field.value;
+      const entry = text.trim().toUpperCase();
       if (entry === "") return;
       const answer = await command("ignore_command", { ignore_entry: entry, ignore: true });
-      if (answer.taken) field.value = "";
+      if (answer.taken && field.value === text) field.value = "";
     });
     field.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && !event.repeat) add.click();
@@ -426,6 +466,7 @@ export function buildStationUI(place, letter, act, now) {
     box.append(form, reason, entries);
     const overlay = openOverlay(layer, { name: "ignored", title: "Ignored", halt: haltButton(document, give), closing: refusals.leave }, [box]);
     ignored = overlay;
+    overlay.element.wsjtRustHoldsLoad = () => field.value.trim() !== "";
     ignored.show = () => {
       const list = value("ignore_list");
       const rows = (list ?? []).map((entry) => ({
@@ -488,16 +529,12 @@ export function buildStationUI(place, letter, act, now) {
     const modeRefusal = el("div", { class: "refusal", "data-refusal": "propagation_mode" });
     const refusals = buildRefusals(asking.say, presses, box, () => overlay.isOpen());
     const giveFields = async (name, given) => {
-      const fields = {};
-      const txPower = value("tx_power");
-      const propagation = value("propagation_mode");
-      if (txPower) fields.tx_power = txPower;
-      if (propagation) fields.propagation_mode = propagation;
-      if (given === null) delete fields[name];
-      else fields[name] = given;
-      refusals.clear();
       const press = presses();
-      await give("set_log_fields", fields, (text, answer) => refusals.refuse(text, press, answer.field, name));
+      await changeTogether("set_log_fields", ["tx_power", "propagation_mode"], name, given, {
+        isTypedWith: true,
+        clear: refusals.clear,
+        refused: (text, answer) => refusals.refuse(text, press, answer.field, name),
+      });
       showFields();
     };
     const showPower = keepField(power, () => value("tx_power") ?? "", (text) => giveFields("tx_power", text === "" ? null : text));
