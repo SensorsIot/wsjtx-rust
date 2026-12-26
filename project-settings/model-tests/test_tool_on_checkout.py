@@ -89,6 +89,22 @@ class ModelRuleTests(unittest.TestCase):
         """TV-263 (TR-26): the checkout's own model holds no dead definition."""
         self.assertEqual(tool.fault_lines(tool.dead_faults(tool.Model(tool.MODELS))), [])
 
+    def test_tv214_head_against_itself_has_no_stale_citation(self):
+        """TV-214 (TR-21): HEAD against itself reads its citations once and has no stale
+        citation."""
+        seen, original = [], tool.Side.citations
+
+        def citations(side, tops):
+            found = original(side, tops)
+            seen.append((side, found))
+            return found
+
+        with mock.patch.object(tool.Side, "citations", autospec=True, side_effect=citations):
+            (code, lines), = tool.compare_revisions([("HEAD", "HEAD")], tool.CACHE)[0]
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(code, 0, "\n".join(line for line in lines if line.startswith("stale-by-change")))
+        self.assertFalse([line for line in lines if line.startswith("stale-by-change")])
+
 
 if __name__ == "__main__":
     unittest.main()

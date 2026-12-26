@@ -82,6 +82,14 @@ class RoleAccessTests(unittest.TestCase):
         for role in sorted(set(self.limits) - {"tester", "test-writer"}):
             self.assertFalse(self.writes(role, f"{SCRATCH}/live/1/case.cjs"), role)
 
+    def test_the_settings_name_every_test_of_a_tool(self):
+        """The factory alters none of those `factory: tool_tests` names; the others test the settings and the suites."""
+        others = {"test_factory_folders.py", "test_filter_forms.py", "test_role_access.py", "test_suite_inputs.py"}
+        here = {f"project-settings/tests/{p.name}" for p in Path(__file__).parent.glob("*.py") if p.name not in others}
+        named = self.project.get("factory")["tool_tests"]
+        self.assertEqual({p for p in named if p.startswith("project-settings/tests/")}, here)
+        self.assertEqual([p for p in named if not (ROOT / p).is_file()], [])
+
 
 if __name__ == "__main__":
     unittest.main()
