@@ -109,12 +109,13 @@ package WsjtRustUIRequirements {
              screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
              once, none covering another and without the page scrolling; only lists scroll and, each
              in itself, the blocks of problems (CL-037-02) and an open overlay. Band Activity shows
-             the rows it has room for, and the others by scrolling. Only where the waterfall's
-             height leaves no room for even one row of Band Activity beside the rest, the page
-             scrolls up and down there, and still no part covers another. On a window narrower than
-             minWidthPx or lower than minHeightPx the parts stack and the page scrolls up and down,
-             never sideways, down to screenLayout::phoneWidthPx. Both sizes are edges: a window of
-             exactly minWidthPx by minHeightPx has the side-by-side layout.
+             the rows it has room for, which may be fewer while a line shows, and the others by
+             scrolling. Only where the waterfall's height leaves no room for even one row of Band
+             Activity beside the rest, the page scrolls up and down there, and still no part covers
+             another. On a window narrower than minWidthPx or lower than minHeightPx the parts
+             stack and the page scrolls up and down, never sideways, down to
+             screenLayout::phoneWidthPx. Both sizes are edges: a window of exactly minWidthPx by
+             minHeightPx has the side-by-side layout.
              The controls hold the band selector, which offers the working frequencies the slice
              twin gives (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which
              asks the station (SetOperatingMode); the dial frequency the slice actually has; the
@@ -237,9 +238,10 @@ package WsjtRustUIRequirements {
             enum 'none';
             enum 'all' {
                 doc /* Every line CL-010-16 names is shown at once, each with a text that fits one
-                       line: in the same window everything has the same size as with none; its
-                       runs: window wide, and window roomy, and window narrower, and window small,
-                       and window smallest, and window detached, and window touchAtMin. */
+                       line: in the same window everything has the same size as with none, in
+                       touchAtMin text and controls, while Band Activity may show fewer rows there;
+                       its runs: window wide, and window roomy, and window narrower, and window
+                       small, and window smallest, and window detached, and window touchAtMin. */
             }
         }
         enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
