@@ -1,4 +1,4 @@
-//! TC-010-022 'The shack's own controls and its problems' (CL-010-31, CL-010-16). The
+//! TC-010-022 'The shack's own controls and its problems' (CL-010-31, CL-010-07, CL-010-16). The
 //! texts of the entries are the page's own ERROR_ENTRIES filled in as the requirement says, a value
 //! in words the page's `words`; the texts of the entries of the callsign logs and the order of all
 //! entries are read from the SysmlModel.

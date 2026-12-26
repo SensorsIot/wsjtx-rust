@@ -93,7 +93,7 @@ STARTED_BY = {
 # The browser of the page tests, those tests, and a test of the page's link: no slow suite runs any of it.
 PAGE_TESTS = ("crates/shack/tests/page_link/tc_021_007_lost_socket.rs", "crates/ui/tests/page/browser.rs",
               "crates/ui/tests/page/page.rs", "crates/ui/tests/page/self_tests.rs", "crates/ui/tests/page/server.rs",
-              "crates/ui/tests/page/tc_055_006_order.rs")
+              "crates/ui/tests/page/tc_057_001_at_once.rs")
 
 
 def roots(config):
