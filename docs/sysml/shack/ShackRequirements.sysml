@@ -1690,7 +1690,9 @@ package WsjtRustShackRequirements {
              since that beginning. A window that does not close in that time, or appears only
              later, stays, and the next start takes it as one left by an earlier run. This closing
              asks the operator nothing ('CL-227-01'), and a typed change not given is lost with its
-             window.
+             window. Only where a page could not be given shackClosing ('CL-003-07'), since it has
+             no socket then or takes nothing, may the browser ask about such a change, and its
+             window is then one that does not close in that time.
              The shack closes no window at an end that a new start follows (startsAgain), at a
              refused start and at the end of a second start; for an end of the process by force
              this rule promises nothing. It never closes a tab of a browser, a window on another
