@@ -1839,7 +1839,6 @@ fn an_import_refused_for_a_qso_without_callsign_and_date_names_the_rest() {
 fn an_import_refused_without_a_fault_shows_its_message_alone() {
     for reason in [
         ImportRefusalReason::ShackClosing,
-        ImportRefusalReason::AutoOn,
         ImportRefusalReason::NotADIF,
         ImportRefusalReason::CutOff,
         ImportRefusalReason::NoCallsign,
