@@ -148,7 +148,7 @@ const AUTO_KEYS = Object.freeze([
  * @param {(before: object, entry: object) => boolean} isAlike whether an entry is that of a row by
  *   what names it, though changed
  * @param {(before: object, entry: object) => boolean} isAlikeInPlace whether it is where it stands at
- *   the place of the row and the list is as long as before
+ *   the place of the row; asked only where the list has kept its length
  * @returns {{rows(): object[], newRow(): object, given(row: object, entry: object): void}}
  *   rows gives the rows in the order of the settings, each { key, at, entry }; newRow one for an entry
  *   to be added, without it; given notes what an entry has been given as, by which its row is known when the
