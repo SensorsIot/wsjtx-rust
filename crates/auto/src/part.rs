@@ -52,7 +52,6 @@ pub struct AutoSeams {
 pub struct Auto {
     seams: AutoSeams,
     choice: Choice,
-    selection: Selection,
     memory: Memory,
     off_band: bool,
     wait_reason: Option<WaitReason>,
@@ -79,13 +78,6 @@ pub struct Auto {
 /// WsjtRustQSO::TxOffsetChoice.
 type Choice =
     fn(Option<&FreeSlotStatus>, OperatingMode, f64, &[i64], ChoicePurpose) -> Option<TxChoice>;
-
-/// Whose autoKeys Auto works by ('CL-039-22').
-#[derive(Debug, PartialEq, Eq)]
-enum Selection {
-    Contest(String),
-    Strategy(String),
-}
 
 /// The memory of 'CL-039-22'; the count of the CQs without an answer stands with the CQ.
 #[derive(Debug, Default)]
@@ -123,7 +115,6 @@ impl Auto {
 
     fn with_choice(seams: AutoSeams, choice: Choice) -> Self {
         let mut auto = Self {
-            selection: selection(&seams),
             seams,
             choice,
             memory: Memory::default(),
@@ -247,34 +238,7 @@ impl Auto {
 
     fn values_changed(&mut self) {
         self.note_transmission();
-        let selection = selection(&self.seams);
-        if selection != self.selection {
-            self.selection = selection;
-            self.start_anew();
-        }
         self.renew_wait_reason();
-    }
-
-    /// Another selection ('CL-039-22').
-    fn start_anew(&mut self) {
-        self.memory = Memory::default();
-        self.off_band = false;
-        self.leave_count = None;
-        self.list_at_end = None;
-        self.answer_calling = false;
-        self.find_work();
-        let goes_on = match &mut self.work {
-            Some(Work::Qso(qso)) if self.seams.qso.started() => {
-                qso.restart_counts();
-                // Auto did not call him under this selection ('CL-097-04').
-                qso.silent = false;
-                true
-            }
-            _ => false,
-        };
-        if !goes_on && self.seams.qso.qso_active() {
-            self.halt();
-        }
     }
 
     /// Takes up the QSO or the CQ in progress that Auto did not know of.
@@ -310,7 +274,7 @@ impl Auto {
     /// The first context reason that applies ('CL-039-05', 'CL-098-08').
     fn context_reason(&self) -> Option<WaitReason> {
         let activity = self.seams.station.activity_in_force();
-        let in_contest = matches!(self.selection, Selection::Contest(_));
+        let in_contest = self.seams.settings.selected_contest().is_some();
         let grid_characters = self.seams.settings.grid_locator().trim().chars().count();
         let grid_needed = if activity == Activity::EuVhf {
             GRID_LOCATOR_EU_VHF
@@ -628,7 +592,7 @@ impl Auto {
         else {
             return false;
         };
-        let in_contest = matches!(self.selection, Selection::Contest(_));
+        let in_contest = self.seams.settings.selected_contest().is_some();
         let stand_in = qso
             .called_on
             .as_ref()
@@ -753,12 +717,5 @@ impl Auto {
             .transmit
             .set_tx_offset(SetTxOffset { frequency_hz });
         true
-    }
-}
-
-fn selection(seams: &AutoSeams) -> Selection {
-    match seams.settings.selected_contest() {
-        Some(contest) => Selection::Contest(contest.id),
-        None => Selection::Strategy(seams.station.selected_strategy().name),
     }
 }

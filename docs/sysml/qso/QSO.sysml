@@ -60,7 +60,6 @@ package WsjtRustQSO {
         bind startPort.messageToSend = messageToSend;
         bind startPort.busyWith = busyWith;
         bind startPort.qsoExchangeRcvd = qsoExchangeRcvd;
-        bind startPort.started = started;
 
         ref part otherStation : OtherStation[0..1];
         attribute qsoExchangeSent : QSOExchange[0..1];
@@ -446,16 +445,15 @@ package WsjtRustQSO {
 
     port def StartPort {
         doc /* Written from the selector's side: the start and Auto's HaltQSO go out; whether the
-               QSO is active and whether it is started, its other station, its message to send, whom
-               he is busy with, his QSO exchange, the refusal of a start and the QSO's end come
-               back. The QSO uses the conjugate. */
+               QSO is active, its other station, its message to send, whom he is busy with, his QSO
+               exchange, the refusal of a start and the QSO's end come back. The QSO uses the
+               conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
         out item startCQ : StartCQ;
         out item haltQSO : HaltQSO;
         in attribute qsoActive : Boolean;
-        in attribute started : Boolean;
         in attribute otherCallsign : String[0..1];
         in attribute messageToSend : String[0..1];
         in attribute busyWith : String[0..1];

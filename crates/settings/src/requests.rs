@@ -116,31 +116,28 @@ pub(crate) fn decide(
         }
         SettingsRequest::ReplaceContestFile(replace) => {
             operator_connection(connection)?;
-            if ctx.store.selected_contest.is_some() {
-                return Err(refused(SettingsRefusal::ContestInForce));
-            }
+            no_contest_selected(ctx.store)?;
             invalid_at(rules::contest_file(&replace.contests, "contests"))?;
             let mut after = ctx.store.clone();
             after.contest_file = Some(replace.contests.clone());
-            after.derive();
             Ok(keep(after, KeptPartKind::ContestFile))
         }
         SettingsRequest::UseShippedContests(_) => {
             operator_connection(connection)?;
+            no_contest_selected(ctx.store)?;
             let mut after = ctx.store.clone();
             after.contest_file = None;
-            after.derive();
-            let mut parts = vec![KeptPartKind::ContestFile];
-            if after.selected_contest != ctx.store.selected_contest {
-                parts.push(KeptPartKind::ShackSettings);
-            }
-            Ok(Action::Keep {
-                after: Box::new(after),
-                parts,
-                directory: None,
-            })
+            Ok(keep(after, KeptPartKind::ContestFile))
         }
         SettingsRequest::SelectContest(select) => select_contest(ctx, connection, select),
+    }
+}
+
+/// The contest selected keeps the ContestFile it is of ('CL-005-18').
+fn no_contest_selected(store: &Store) -> Result<(), Refusal> {
+    match store.selected_contest {
+        Some(_) => Err(refused(SettingsRefusal::ContestInForce)),
+        None => Ok(()),
     }
 }
 

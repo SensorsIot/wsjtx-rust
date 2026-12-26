@@ -152,16 +152,6 @@ fn after_the_operator_ends_the_cq_the_count_starts_anew() {
     empty_lists_until_cq(&mut b);
 }
 
-// Factor: countStart=afterSelectionChange
-// Proves: TC-039-045-P
-#[test]
-fn after_a_change_of_the_selection_the_count_starts_anew() {
-    let mut b = Bench::new(cq_keys());
-    b.list(vec![]);
-    b.select_contest(Some(contest(CONTEST, cq_keys())));
-    empty_lists_until_cq(&mut b);
-}
-
 // Factor: waitList=callable
 // Proves: TC-039-045-P
 #[test]
