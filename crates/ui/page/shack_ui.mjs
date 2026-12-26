@@ -1822,9 +1822,12 @@ export function buildShackUI(place, act, now) {
         wanted ??= { isCopy: false, isThere: () => inSettings(copy) !== undefined, open: () => openEntry(copy) };
       }
       if (step.act === "delete") {
-        // A change made after the Delete goes with the strategy.
+        // A change made after the Delete goes with the strategy, and so does a Copy of it.
         steps.splice(0, steps.length, ...steps.filter((one) => one.entry !== step.entry));
-        if (entry === step.entry) openEntry(firstEntry());
+        if (entry === step.entry) {
+          if (wanted?.isCopy) wanted = null;
+          openEntry(firstEntry());
+        }
       }
       if (step.act !== "change") return;
       for (const one of [...carried, step]) one.state = "taken";
