@@ -197,6 +197,7 @@ fn goes_on_undisturbed(first: &TestProgram, from: usize) {
 }
 
 // Proves: TC-005-016-P
+// Factor: base
 #[test]
 fn a_second_start_brings_the_main_window_to_the_front_and_the_shack_goes_on_transmitting() {
     let folder = TestFolder::new();
@@ -308,7 +309,7 @@ fn a_second_start_of_another_windows_user_opens_a_main_window_on_his_own_desktop
 
 /// Two stand by an exception of 'CL-103-02', the one that is not connected before the other.
 // Proves: TC-005-016-E
-// Factor: from the requirement: two main windows, of which one is connected
+// Factor: base; from the requirement: two main windows, of which one is connected
 #[test]
 fn of_two_main_windows_a_second_start_shows_the_connected_one() {
     let folder = TestFolder::new();
@@ -330,7 +331,7 @@ fn of_two_main_windows_a_second_start_shows_the_connected_one() {
 /// The foremost of the three is neither the first nor the last that came to stand; before it stands
 /// the window of a detached StationUI, which is no main window.
 // Proves: TC-005-016-E
-// Factor: from the requirement: several main windows, of which none is connected
+// Factor: base; from the requirement: several main windows, of which none is connected
 #[test]
 fn of_several_main_windows_without_a_link_a_second_start_shows_the_foremost() {
     let folder = TestFolder::new();
@@ -363,7 +364,7 @@ fn of_several_main_windows_without_a_link_a_second_start_shows_the_foremost() {
 }
 
 // Proves: TC-005-016-E
-// Factor: from the requirement: Windows refuses the front
+// Factor: base; from the requirement: Windows refuses the front
 #[test]
 fn a_second_start_whose_front_is_refused_opens_none_and_ends_without_an_error() {
     let folder = TestFolder::new();
@@ -404,6 +405,7 @@ fn a_second_start_that_cannot_open_the_page_tells_its_origin_and_ends_with_an_er
 
 /// The settings a second start would work with give no address: the shack that runs gives its own.
 // Proves: TC-005-016-E
+// Factor: mainWindow=none; from the requirement: webBind has changed since the first start
 #[test]
 fn a_web_bind_changed_since_the_first_start_leaves_the_address_of_the_shack_that_runs() {
     let folder = TestFolder::new();
@@ -421,6 +423,7 @@ fn a_web_bind_changed_since_the_first_start_leaves_the_address_of_the_shack_that
 }
 
 // Proves: TC-005-016-E
+// Factor: mainWindow=none; from the requirement: after further second starts, a page elsewhere is connected
 #[test]
 fn every_further_start_shows_the_one_main_window_and_a_page_elsewhere_counts_for_nothing() {
     let folder = TestFolder::new();
@@ -499,7 +502,7 @@ fn open_before(folder: &Path) {
 }
 
 // Proves: TC-005-016-P
-// Factor: mainWindow=open
+// Factor: base; from the requirement: with Edge, a detached StationUI's window stands beside the main window
 #[test]
 fn with_edge_a_second_start_finds_the_main_window_beside_a_detached_one_and_opens_none() {
     edge::on_a_desktop_of_its_own("second start, open");
@@ -1014,7 +1017,7 @@ fn by_hand_a_second_start_by_a_shortcut_brings_a_covered_main_window_to_the_fron
 /// The shack that runs gives its origin while it asks for settings, before it is ever in service.
 /// The second start answers nothing for it: the question stays, and the operator can answer it.
 // Proves: TC-005-016-E
-// Factor: while the shack that runs awaits its settings
+// Factor: base; from the requirement: the shack that runs awaits its settings
 #[test]
 fn a_second_start_shows_the_window_of_a_shack_that_awaits_its_settings_and_still_asks() {
     let folder = TestFolder::new();

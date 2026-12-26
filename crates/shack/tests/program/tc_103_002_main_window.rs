@@ -83,6 +83,7 @@ fn ends_at_closes_ms_of(program: &mut TestProgram, desktop: &TestDesktop, window
 // --- The start.
 
 // Proves: TC-103-002-P
+// Factor: base
 #[test]
 fn a_start_opens_one_main_window_at_once_and_its_end_closes_it() {
     let folder = TestFolder::new();
@@ -266,7 +267,7 @@ fn a_refused_start_closes_no_window() {
 /// shack itself opens no other. The first window, which comes late, stays beside the other: the
 /// second exception to one main window.
 // Proves: TC-103-002-E
-// Factor: from the requirement: a window asked for stands only after opensMs
+// Factor: base; from the requirement: a window asked for stands only after opensMs
 #[test]
 fn a_window_asked_for_counts_until_opens_ms_and_one_that_comes_later_stays() {
     let folder = TestFolder::new();
@@ -292,7 +293,7 @@ fn a_window_asked_for_counts_until_opens_ms_and_one_that_comes_later_stays() {
 }
 
 // Proves: TC-103-002-E
-// Factor: from the requirement: a window asked for never stands
+// Factor: base; from the requirement: a window asked for never stands
 #[test]
 fn a_window_that_never_stands_is_not_opened_again_and_holds_up_no_end() {
     let folder = TestFolder::new();
@@ -310,7 +311,7 @@ fn a_window_that_never_stands_is_not_opened_again_and_holds_up_no_end() {
 /// It comes as Edge brings it: at first a window whose page has not loaded. None is connected, since
 /// the shack has stopped listening.
 // Proves: TC-103-002-E
-// Factor: from the requirement: a window asked for appears during the closing
+// Factor: base; from the requirement: a window asked for appears during the closing
 #[test]
 fn a_window_asked_for_that_appears_during_the_closing_is_closed_too() {
     for kind in [NOT_CONNECTED, WindowKind::Unloaded] {
@@ -382,7 +383,7 @@ fn a_window_asked_for_that_appears_after_the_closing_is_the_next_starts_left_one
 
 /// The window of a second start, not of the shack that ends.
 // Proves: TC-103-002-E
-// Factor: from the requirement: a second start has asked for the window that appears in the closing
+// Factor: base; from the requirement: a second start has asked for the window that appears in the closing
 #[test]
 fn a_window_a_second_start_has_asked_for_closes_with_the_shack() {
     let folder = TestFolder::new();
@@ -407,7 +408,7 @@ fn a_window_a_second_start_has_asked_for_closes_with_the_shack() {
 // --- While the shack runs.
 
 // Proves: TC-103-002-E
-// Factor: from the requirement: the operator closes the main window while the shack runs
+// Factor: base; from the requirement: the operator closes the main window while the shack runs
 #[test]
 fn a_main_window_the_operator_closes_opens_again_only_by_a_second_start() {
     let folder = TestFolder::new();
@@ -482,7 +483,7 @@ fn a_new_start_after_a_changed_callsign_opens_and_closes_no_window() {
 }
 
 // Proves: TC-103-002-E
-// Factor: from the requirement: the closing is confirmed in awaitingSettings
+// Factor: base; from the requirement: the closing is confirmed in awaitingSettings
 #[test]
 fn a_closing_confirmed_while_the_settings_ask_closes_the_window() {
     let folder = TestFolder::new();
@@ -523,7 +524,7 @@ fn a_window_that_does_not_close_is_awaited_closes_ms_and_is_the_next_starts_left
 /// While its page still shows the link it may not know that the shack closes, and its browser could
 /// ask about a typed change ('CL-227-01'): it is asked to close only once that is over.
 // Proves: TC-103-002-E
-// Factor: from the requirement: the page of the main window loses the link late in the closing
+// Factor: base; from the requirement: the page of the main window loses the link late in the closing
 #[test]
 fn a_main_window_whose_page_loses_the_link_late_is_closed_only_then() {
     let folder = TestFolder::new();
@@ -543,7 +544,7 @@ fn a_main_window_whose_page_loses_the_link_late_is_closed_only_then() {
 
 /// As one whose page hangs. How long the shack waits for the page is its own choice, within closesMs.
 // Proves: TC-103-002-E
-// Factor: from the requirement: the page of the main window never shows that it has lost the link
+// Factor: base; from the requirement: the page of the main window never shows that it has lost the link
 #[test]
 fn a_main_window_whose_page_never_shows_the_end_of_the_link_is_closed_within_closes_ms() {
     let folder = TestFolder::new();
@@ -1288,7 +1289,7 @@ fn main_window_only(folder: &Path) {
 }
 
 // Proves: TC-103-002-P
-// Factor: windowsAtEnd=mainWindowOnly
+// Factor: base; from the requirement: the main window is one of the PC's Edge
 #[test]
 fn with_edge_the_main_window_closes_with_the_program() {
     edge::on_a_desktop_of_its_own("main window only");
@@ -1448,7 +1449,7 @@ fn ends_as_it_asks(folder: &Path) {
 }
 
 // Proves: TC-103-002-E
-// Factor: from the requirement: the window asked for does not stand yet when the closing begins
+// Factor: base; from the requirement: the window asked for does not stand yet when the closing begins
 #[test]
 fn with_edge_no_window_stands_after_a_program_that_ends_as_it_asks_for_its_window() {
     edge::on_a_desktop_of_its_own("ends as it asks");

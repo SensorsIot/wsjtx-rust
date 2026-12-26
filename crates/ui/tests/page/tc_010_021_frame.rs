@@ -449,7 +449,7 @@ fn opening_ends(page: &mut Page) {
 /// It is connected once the whole opening has come ('CL-003-04'), at its start and after a loss, by a
 /// close and by silence.
 // Proves: TC-103-001-P
-// Factor: from the requirement: the title of a BrowserPage with its link and without it
+// Factor: base; from the requirement: the title of a BrowserPage with its link and without it
 #[test]
 fn the_title_of_the_page_says_no_link_until_its_opening_is_whole_and_after_each_loss() {
     let mut page = Page::load(layout::min_width_px(), layout::min_height_px());
@@ -482,7 +482,7 @@ fn assert_window_title(page: &mut Page, label: &str, when: &str) {
 /// It follows the station's band and transmitCondition, stands over a loss of the link, which only the
 /// title of the page itself shows, and carries of the transmit line the text of the condition alone.
 // Proves: TC-007-002-P
-// Factor: from the requirement: the title of a detached StationUI's window
+// Factor: tabLabel=off; from the requirement: the title of a detached StationUI's window
 #[test]
 fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_the_link() {
     let mut page = detached_and_kept();

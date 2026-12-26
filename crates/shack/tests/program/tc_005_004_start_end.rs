@@ -532,7 +532,7 @@ fn the_pcs_session_goes_on_with_its_end_only_once_the_app_windows_are_closed() {
 }
 
 // Proves: TC-005-004-E
-// Factor: closeAnswer=confirmed; from the requirement: an app window is not closed yet
+// Factor: base; from the requirement: an app window is not closed yet
 #[test]
 fn the_program_ends_after_a_confirmed_closing_only_once_the_app_windows_are_closed() {
     let folder = TestFolder::new();
