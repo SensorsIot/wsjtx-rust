@@ -243,13 +243,29 @@ fn reader_gives_the_hand_made_report_and_refuses_anything_else() {
     assert!(ipfix::read(&source).is_err(), "another information source");
 }
 
+#[test]
+fn simulator_is_at_the_address_given_and_at_port_1883_of_the_pc_without_one() {
+    let at = |given| simulator_address(given).to_string();
+    assert_eq!(at(Some("127.0.0.1:12883")), "127.0.0.1:12883");
+    assert_eq!(at(Some("127.0.0.2:1883")), "127.0.0.2:1883");
+    for not_set in [None, Some("")] {
+        assert_eq!(at(not_set), "127.0.0.1:1883");
+    }
+}
+
+#[test]
+#[should_panic(expected = "inconclusive: WSJT_RUST_TEST_PSKREPORTER_ADDRESS holds no address")]
+fn a_value_that_is_no_address_of_the_simulator_stops_the_test() {
+    simulator_address(Some("COM7"));
+}
+
 /// The front in front of the PSK Reporter simulator; see `pskr_simulator.rs` for how it is
 /// started and what it publishes. No spot published within TESTER_HANGS: the run is
 /// INCONCLUSIVE; one published that the front does not carry, unchanged: it fails.
 #[test]
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
-    let simulator: SocketAddr = "127.0.0.1:1883".parse().expect("an address");
+    let simulator = simulator_address_given();
     ask_simulator("pskr_start");
     let filter = "pskr/filter/v2/+/+/HB9BLA/+/#";
     let witness = Witness::subscribe(simulator, "wsjt-rust-front-witness", filter);

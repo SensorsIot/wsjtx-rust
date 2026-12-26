@@ -6,7 +6,6 @@
 //! follows; `SetBack` takes each order back, also when the test fails. radioLink flexApi stays
 //! outstanding until the FlexRadio's real link is there.
 
-use std::fs::File;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -24,7 +23,7 @@ use wsjt_rust_ui::{
 
 use crate::common::program::{taken, DIAL_20M_FT8, USB_DATA};
 use crate::simulators::{
-    ic_7300_before_the_start, simulator_answers, simulator_transmits, tester, OnSimulators,
+    ic_7300_before_the_start, simulator_answers, simulator_transmits, tester, OnSimulators, OwnEnd,
     STEP_MAX,
 };
 
@@ -132,9 +131,9 @@ fn gets_the_link_back(run: &OnSimulators) {
     run.until("the link back", STEP_MAX, || not_ready(run).is_empty());
 }
 
-/// Keys the simulator over CI-V at COM4, reads whether it transmits, and releases it.
+/// Keys the simulator over CI-V at the test's own end, reads whether it transmits, and releases it.
 #[track_caller]
-fn transmits_at_a_key(port: &mut File) -> bool {
+fn transmits_at_a_key(port: &mut OwnEnd) -> bool {
     let taken = simulator_answers(port, &[0x1C, 0x00, 0x01]);
     let transmits = simulator_transmits(port);
     let released = simulator_answers(port, &[0x1C, 0x00, 0x00]);
@@ -143,6 +142,7 @@ fn transmits_at_a_key(port: &mut File) -> bool {
 }
 
 /// The waits are those of linkTimes: firstRetrySeconds, then twice as long ('CL-008-04').
+// Factor: base
 // Proves: TC-000-005-P
 #[test]
 #[ignore = "needs the IC-7300 simulator and the FT-8 Band Simulator; runs in the suite shack-simulator"]
