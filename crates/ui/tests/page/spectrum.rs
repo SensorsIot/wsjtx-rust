@@ -25,14 +25,24 @@ pub fn samples(ms: u64) -> u64 {
     ms * SAMPLES_PER_SECOND / 1000
 }
 
-/// A detailed row of one level over the whole width.
+/// A detailed row of one level over the whole width, in the base period.
 pub fn detailed_row(first_sample: u64, level: u8, transmit_period: bool) -> SourcedItem {
+    detailed_row_of(first_sample, level, transmit_period, T0)
+}
+
+/// The same in the period that starts then.
+pub fn detailed_row_of(
+    first_sample: u64,
+    level: u8,
+    transmit_period: bool,
+    period_start_ms: i64,
+) -> SourcedItem {
     sourced(StationItem::DetailedSpectrumRow(Box::new(
         DetailedSpectrumRow {
             first_sample,
             levels: [level; 1024],
             transmit_period,
-            period_start_ms: T0,
+            period_start_ms,
         },
     )))
 }
@@ -144,7 +154,7 @@ pub fn fixed_colour(page: &mut Page, name: &str) -> Rgb {
     )))
 }
 
-/// The height of a row on the canvas by rowHeight of waterfall.mjs, in CSS pixels.
+/// The height of a row on the canvas by rowHeight of waterfall.mjs, in CSS pixels at full size.
 pub fn row_height(page: &mut Page, ms: u64, speed: f64) -> f64 {
     number(&page.eval(&format!(
         "import('/waterfall.mjs').then(m => m.rowHeight({ms}, {speed}))"

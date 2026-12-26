@@ -1,5 +1,6 @@
 //! TC-007-002 'The operating screen and its readinesses' (CL-010-16), on the page.
 
+use crate::prelude::fit::*;
 use crate::prelude::*;
 use wsjt_rust_qso::{StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
@@ -7,14 +8,29 @@ use wsjt_rust_receive::ReceiveNotReady;
 use wsjt_rust_settings::{OperatingMode, Theme};
 use wsjt_rust_ui::{AnswerItem, StationAct, StationItem, StationValueName, TransmitCondition};
 
+/// The box of an element of station A's StationUI in the window it stands in.
+fn place_in(page: &mut Page, window: Window, inside: &str) -> [f64; 4] {
+    let found = window.run(
+        page,
+        &format!(
+            "const b = box(doc.querySelector({})); return [b.left, b.top, b.right, b.bottom];",
+            quoted(inside)
+        ),
+    );
+    let Json::Array(numbers) = found else {
+        panic!("the place of {inside}");
+    };
+    [0, 1, 2, 3].map(|at| number(&numbers[at]))
+}
+
 /// The four parts stand where CL-010-16 puts them: the waterfall across the top, Band Activity
 /// below it with Rx Frequency to its right, the controls below the two lists.
-fn assert_wide_places(page: &mut Page) {
-    let ui = place(page, "[data-ui=\"station\"][data-station=\"A\"]");
-    let waterfall = place(page, &a(&part("waterfall")));
-    let band = place(page, &a(&part("band_activity")));
-    let rx = place(page, &a(&part("rx_frequency")));
-    let controls = place(page, &a(&part("controls")));
+#[track_caller]
+fn assert_wide_places(page: &mut Page, window: Window) {
+    let ui = place_in(page, window, "[data-ui=\"station\"][data-station=\"A\"]");
+    let [waterfall, band, rx, controls] =
+        ["waterfall", "band_activity", "rx_frequency", "controls"]
+            .map(|name| place_in(page, window, &a(&part(name))));
     assert!(
         waterfall[3] <= band[1] + 0.5,
         "the waterfall above Band Activity"
@@ -37,16 +53,26 @@ fn assert_wide_places(page: &mut Page) {
     );
 }
 
-/// The base run, in a window exactly of ScreenLayout's least wide size: the four parts in their
-/// places without scrolling, the tab label of Tx on, the theme dark.
+/// The page in this window, no touch device, with a period of more messages than Band Activity shows
+/// at once: everything stands whole in its place, and a click on each control meets it.
+#[track_caller]
+fn shown_whole(window: Window) -> Page {
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    assert_wide_places(&mut page, window);
+    assert_all_whole(&mut page, window, "no line shown");
+    assert_each_control_met_by_its_click(&mut page, window);
+    page.assert_no_post();
+    page
+}
+
+/// The base run, in a window of 1366x800: the four parts in their places without scrolling, the tab
+/// label of Tx on, the theme dark.
 // Proves: TC-007-002-P, TC-007-002-E
+// Factor: base
 #[test]
 fn a_wide_window_shows_the_four_parts_in_their_places_without_scrolling() {
-    let mut page = open_base();
-    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("wide"));
-    assert_wide_places(&mut page);
-    assert_eq!(page.eval("__wsjtRust.scrollsDown()"), Json::Bool(false));
-    assert_eq!(page.eval("__wsjtRust.scrollsSideways()"), Json::Bool(false));
+    let mut page = shown_whole(Window::Wide);
     let on = page.word("TX_LINE", "on");
     assert_eq!(
         page.shown_text(&format!("{}[data-station=\"A\"]", control("tab"))),
@@ -56,14 +82,292 @@ fn a_wide_window_shows_the_four_parts_in_their_places_without_scrolling() {
     assert!(!page.visible(&a(&line("not_ready"))), "receive is ready");
 }
 
+/// The window has room for all the layout needs, so nothing is smaller than it is laid out.
+// Proves: TC-007-002-E
+// Factor: window=roomy
+#[test]
+fn a_window_of_the_full_size_shows_everything_whole_at_full_size() {
+    let mut page = shown_whole(Window::Roomy);
+    let fraction = fraction(&mut page);
+    assert!((fraction - 1.0).abs() < 1e-6, "{fraction} of full size");
+}
+
 // Proves: TC-007-002-P
-// Factor: window=narrow
+// Factor: window=narrower
+#[test]
+fn a_window_narrower_than_the_least_wide_shows_everything_side_by_side() {
+    shown_whole(Window::Narrower);
+}
+
+/// Everything stands whole, and text and controls are smaller than at full size, all in the same
+/// measure.
+#[track_caller]
+fn assert_whole_and_smaller(window: Window) {
+    let full = full_size();
+    let mut page = shown_whole(window);
+    let share = share_of(&heights(&mut page, window), &full);
+    assert!(share < 0.99, "{window:?}: {share} of full size");
+}
+
+// Proves: TC-007-002-P
+// Factor: window=small
+#[test]
+fn a_small_window_shows_everything_whole_and_smaller() {
+    assert_whole_and_smaller(Window::Small);
+}
+
+// Proves: TC-007-002-P
+// Factor: window=smallest
+#[test]
+fn the_smallest_window_shows_everything_whole_and_smaller() {
+    assert_whole_and_smaller(Window::Smallest);
+}
+
+// Proves: TC-007-002-P
+// Factor: window=detached
+#[test]
+fn the_window_of_a_detached_station_ui_shows_everything_whole_and_smaller() {
+    assert_whole_and_smaller(Window::Detached);
+}
+
+/// Every line CL-010-16 names comes: everything still stands whole and keeps its size, also once a
+/// line has gone again.
+#[track_caller]
+fn assert_all_lines_change_no_size(window: Window) {
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    let before = heights(&mut page, window);
+    give_all_lines(&mut page, window, T0 + 30_000);
+    assert_all_whole(&mut page, window, "every line shown");
+    assert_same_size(
+        &heights(&mut page, window),
+        &before,
+        "with every line shown",
+    );
+    page.advance(page_constant("MESSAGE_LINES", "LOGGED_SECONDS") as u64 * 1000);
+    assert_same_size(
+        &heights(&mut page, window),
+        &before,
+        "with 'Logged' gone again",
+    );
+}
+
+// Proves: TC-007-002-P
+// Factor: window=wide, lines=all
+#[test]
+fn every_line_shown_in_a_wide_window_changes_the_size_of_nothing() {
+    assert_all_lines_change_no_size(Window::Wide);
+}
+
+// Proves: TC-007-002-P
+// Factor: window=roomy, lines=all
+#[test]
+fn every_line_shown_in_a_window_of_the_full_size_changes_the_size_of_nothing() {
+    assert_all_lines_change_no_size(Window::Roomy);
+}
+
+// Proves: TC-007-002-P
+// Factor: window=narrower, lines=all
+#[test]
+fn every_line_shown_in_a_narrower_window_changes_the_size_of_nothing() {
+    assert_all_lines_change_no_size(Window::Narrower);
+}
+
+// Proves: TC-007-002-P
+// Factor: window=small, lines=all
+#[test]
+fn every_line_shown_in_a_small_window_changes_the_size_of_nothing() {
+    assert_all_lines_change_no_size(Window::Small);
+}
+
+// Proves: TC-007-002-P
+// Factor: window=smallest, lines=all
+#[test]
+fn every_line_shown_in_the_smallest_window_changes_the_size_of_nothing() {
+    assert_all_lines_change_no_size(Window::Smallest);
+}
+
+// Proves: TC-007-002-P
+// Factor: window=detached, lines=all
+#[test]
+fn every_line_shown_in_a_detached_window_changes_the_size_of_nothing() {
+    assert_all_lines_change_no_size(Window::Detached);
+}
+
+/// Band Activity may show fewer rows; the rest keeps its size and stands whole.
+// Proves: TC-007-002-P
+// Factor: window=touchAtMin, lines=all
+#[test]
+fn every_line_shown_on_a_touch_device_changes_the_size_of_nothing() {
+    assert_all_lines_change_no_size(Window::TouchAtMin);
+}
+
+/// Settings is open over the screen: it is as much smaller as everything else, lies in the window and
+/// changes the size of nothing.
+// Proves: TC-007-002-E
+// Factor: window=smallest; an open overlay, from the requirement
+#[test]
+fn an_open_overlay_is_smaller_in_the_same_measure_and_changes_the_size_of_nothing() {
+    let window = Window::Smallest;
+    let mut page = window.open();
+    let before = fraction(&mut page);
+    assert!(before < 0.99, "smaller than at full size");
+    page.click(&shack_at(&control("settings")));
+    page.wait(
+        "document.querySelector('[data-overlay]') !== null",
+        "Settings opens",
+    );
+    page.settle();
+    let wrong = window.run(
+        &mut page,
+        &format!(
+            "const overlay = doc.querySelector('[data-overlay]'); const panel = overlay.firstElementChild; const wrong = []; \
+             if (!isInside(box(panel), {{ left: 0, top: 0, right: win.innerWidth, bottom: win.innerHeight }})) wrong.push('beyond the window'); \
+             const all = [...overlay.querySelectorAll('button')].filter(shows); if (all.length < 5) wrong.push(`${{all.length}} buttons`); \
+             for (const e of all) if (Math.abs(box(e).width / e.offsetWidth - {before}) > 0.02) wrong.push(nameOf(e)); \
+             return wrong;"
+        ),
+    );
+    assert_eq!(texts_of(wrong), Vec::<String>::new());
+    assert_eq!(fraction(&mut page), before, "the size of the rest");
+}
+
+/// Where a window shows everything at a fraction of its full size, one larger by that fraction in
+/// both directions has room for all at full size, and one 5 % smaller than that has not.
+// Proves: TC-007-002-E
+// Factor: window=small; as large as everything needs and 5 % smaller, from the requirement
+#[test]
+fn everything_becomes_no_smaller_than_it_must_to_fit() {
+    let full = full_size();
+    let (width, height) = Window::Small.size();
+    let mut page = Window::Small.open();
+    let share = share_of(&heights(&mut page, Window::Small), &full);
+    let share_in = |part_of_it: f64| {
+        let px = |length: u32| (f64::from(length) / share * part_of_it).ceil() as u32;
+        let opening = Opening::new(shack_base(), station_base(A)).sized(px(width), px(height));
+        let mut page = Page::open(opening);
+        share_of(&heights(&mut page, Window::Small), &full)
+    };
+    let with_room = share_in(1.0);
+    // Both windows are whole pixels wide, and the share is a mean of heights of a few pixels.
+    assert!(with_room > 0.998, "{with_room} at 1/{share} of the window");
+    let without = share_in(0.95);
+    assert!(without < 0.99, "{without} in a window 5 % smaller");
+}
+
+// Proves: TC-007-002-E
+// Factor: window=roomy; larger than that in both directions, from the requirement
+#[test]
+fn a_window_larger_than_the_full_size_shows_nothing_larger() {
+    let full = full_size();
+    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).sized(
+        layout::full_size_width_px() + 640,
+        layout::full_size_height_px() + 400,
+    ));
+    give_many_rows(&mut page, T0);
+    let larger = heights(&mut page, Window::Roomy);
+    assert_same_size(&larger, &full, "in a larger window");
+}
+
+/// A long refusal, and several QSOs logged at once: each needs more lines than its room. The line
+/// stands whole all the same, everything is smaller while it does, and has its size again after.
+// Proves: TC-007-002-E
+// Factor: window=wide; a line that needs more room than is kept for it, from the requirement
+// Factor: window=smallest; a line that needs more room than is kept for it, from the requirement
+#[test]
+fn a_line_that_needs_more_room_than_is_kept_is_shown_whole_too() {
+    let long = "The station keeps its mode while its QSO runs. ".repeat(24);
+    for window in [Window::Wide, Window::Smallest] {
+        let mut page = window.open();
+        let before = heights(&mut page, window);
+        refuse_a_mode(&mut page, window, long.trim());
+        assert_all_whole(&mut page, window, "a long result line");
+        let share = share_of(&heights(&mut page, window), &before);
+        assert!(share < 1.0, "{window:?}: room is made for it: {share}");
+        page.click(&a(&act("start_cq")));
+        page.wait(
+            &format!("__wsjtRust.text({}) === ''", quoted(&result_a())),
+            "the next request empties the line",
+        );
+        page.settle();
+        let after = heights(&mut page, window);
+        assert_same_size(&after, &before, "with the line gone");
+
+        for n in 0..120 {
+            give_logged(&mut page, &format!("K{n}LOGGED"));
+        }
+        let logged = page.shown_text(&a(&line("logged")));
+        assert!(logged.contains("K0LOGGED") && logged.contains("K119LOGGED"));
+        assert_all_whole(&mut page, window, "many QSOs logged");
+    }
+}
+
+// Proves: TC-007-002-P
+// Factor: window=phone
 #[test]
 fn a_window_of_a_phone_stacks_the_parts_and_never_scrolls_sideways() {
-    let opening = Opening::new(shack_base(), station_base(A))
-        .sized(layout::phone_width_px(), layout::min_height_px());
-    let mut page = Page::open(opening);
+    let mut page = Window::Phone.open();
     assert_stacked(&mut page);
+}
+
+/// On a touch device exactly minWidthPx by minHeightPx is the edge: the parts stand side by side, all
+/// at once, and nothing is smaller than at full size.
+// Proves: TC-007-002-E
+// Factor: window=touchAtMin
+#[test]
+fn a_touch_device_of_the_least_size_shows_the_parts_side_by_side() {
+    let window = Window::TouchAtMin;
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("wide"));
+    assert_wide_places(&mut page, window);
+    assert_all_whole(&mut page, window, "no line shown");
+    assert_eq!(fraction(&mut page), 1.0, "nothing is smaller");
+}
+
+/// The setting signalHeightPx of the waterfall.
+fn high_waterfall(px: i64) -> ShackValue {
+    display_with(|d| d.signal_height_px = Some(px))
+}
+
+/// On a touch device the waterfall takes more and more of the window. As long as there is room for a
+/// row of Band Activity the page does not scroll; then it does, up and down alone. No part covers
+/// another before or after.
+// Proves: TC-007-002-E
+// Factor: window=touchAtMin; the highest waterfall that leaves a row and one higher, from the requirement
+#[test]
+fn a_waterfall_that_leaves_no_row_makes_the_page_of_a_touch_device_scroll() {
+    let window = Window::TouchAtMin;
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    let mut scrolls_at = |px: i64| {
+        page.shack(vec![high_waterfall(px)]);
+        page.settle();
+        page.eval("__wsjtRust.scrollsDown()") == Json::Bool(true)
+    };
+    // The highest that does not scroll the page lies from `low` on and below `high`.
+    let (mut low, mut high) = (1, 2_000);
+    assert!(!scrolls_at(low) && scrolls_at(high));
+    while high - low > 1 {
+        let middle = (low + high) / 2;
+        if scrolls_at(middle) {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    for px in [low, high, 2_000] {
+        page.shack(vec![high_waterfall(px)]);
+        page.settle();
+        assert_no_part_covers_another(&mut page, window);
+        assert_wide_places(&mut page, window);
+        assert_eq!(page.eval("__wsjtRust.scrollsSideways()"), Json::Bool(false));
+        if px == low {
+            let seen = rows_seen(&mut page, window);
+            assert!(seen >= 1, "{seen} rows beside a waterfall of {px} px");
+            assert_all_whole(&mut page, window, "the highest waterfall with a row");
+        }
+    }
 }
 
 /// The parts stack: Rx Frequency below Band Activity, and the page scrolls up and down, never
@@ -83,22 +387,18 @@ fn assert_stacked(page: &mut Page) {
 }
 
 // Proves: TC-007-002-E
-// Factor: window=narrow
+// Factor: window=touchNarrow
 #[test]
-fn a_window_one_pixel_narrower_than_the_least_wide_stacks_the_parts() {
-    let opening = Opening::new(shack_base(), station_base(A))
-        .sized(layout::min_width_px() - 1, layout::min_height_px());
-    let mut page = Page::open(opening);
+fn a_touch_device_one_pixel_narrower_than_the_least_wide_stacks_the_parts() {
+    let mut page = Window::TouchNarrow.open();
     assert_stacked(&mut page);
 }
 
 // Proves: TC-007-002-E
-// Factor: window=low
+// Factor: window=touchLow
 #[test]
-fn a_window_one_pixel_lower_than_the_least_high_stacks_the_parts() {
-    let opening = Opening::new(shack_base(), station_base(A))
-        .sized(layout::min_width_px(), layout::min_height_px() - 1);
-    let mut page = Page::open(opening);
+fn a_touch_device_one_pixel_lower_than_the_least_high_stacks_the_parts() {
+    let mut page = Window::TouchLow.open();
     assert_stacked(&mut page);
 }
 

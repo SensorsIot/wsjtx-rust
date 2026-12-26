@@ -1,5 +1,6 @@
 //! TC-037-004 'A row's actions' (CL-037-05), in Band Activity.
 
+use crate::prelude::fit::*;
 use crate::prelude::*;
 use wsjt_rust_manualselector::{NotForStation, StationChosen};
 use wsjt_rust_ranking::band_picture::PayloadFields;
@@ -80,6 +81,27 @@ fn a_click_on_a_row_gives_its_callsign_as_the_dx_call() {
         1,
         "it changes no QSO and no transmission"
     );
+}
+
+/// Everything is smaller than at full size: a click on each row in view, near its upper and its lower
+/// edge, gives the callsign of that row.
+// Proves: TC-037-004-P, TC-037-004-E
+// Factor: window=smallest
+#[test]
+fn in_the_smallest_window_a_click_gives_the_callsign_of_the_row_under_the_pointer() {
+    let mut page = Window::Smallest.open();
+    give_many_rows(&mut page, T0);
+    assert!(fraction(&mut page) < 0.99, "smaller than at full size");
+    for number in [1, 2, 13, LEAST_ROWS as u32] {
+        let [left, top, right, bottom] = place(&mut page, &row(number));
+        let x = (left + right) / 2.0;
+        // Nearer to its edge the pointer's pixel can be shared with the next row, which then has it.
+        for y in [top + 2.0, bottom - 2.0] {
+            page.click_at(x, y, "left", 0);
+            assert_dx_call(&page.one_post(), &format!("K{number}AA"));
+            page.eval("__wsjtRust.records.posts.length = 0");
+        }
+    }
 }
 
 // Proves: TC-037-004-P

@@ -18,6 +18,7 @@ import {
   setRows,
   setText,
   showChoice,
+  sizeOf,
 } from "./dom.mjs";
 import { LICENCE_TEXT } from "./licence.mjs";
 import { passedSince } from "./link.mjs";
@@ -408,8 +409,9 @@ export function buildStationUI(place, letter, act, now) {
     const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
-    panel.style.left = `${Math.max(0, event.clientX - box.left)}px`;
-    panel.style.top = `${Math.max(0, event.clientY - box.top)}px`;
+    const size = sizeOf(ui.ownerDocument);
+    panel.style.left = `${Math.max(0, event.clientX - box.left) / size}px`;
+    panel.style.top = `${Math.max(0, event.clientY - box.top) / size}px`;
   }
 
   /** Gives a choice of the selector of the strategies and the contests, which is one value; what is
@@ -1002,6 +1004,7 @@ export function buildStationUI(place, letter, act, now) {
       ask(ui, "after", { call, ms: MESSAGE_LINES.LOGGED_SECONDS * 1000 });
     }
   });
+  hear(place, "sized", waterfall.redraw);
   hear(place, "updated", ({ isUpdated }) => {
     link.isUpdated = isUpdated;
     showProblems();
