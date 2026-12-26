@@ -23,7 +23,7 @@ use crate::common::json::Json;
 use crate::common::link::{assert_answer_headers, assert_refused, spectrum, Setup, TestLink};
 use crate::common::uis::detailed_row;
 use crate::common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
-use crate::common::{wait_until, TestClock, TestFolder, HANGS, T0};
+use crate::common::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
 
 const CERT: &str = "cert.pem";
 const KEY: &str = "key.pem";
@@ -447,7 +447,7 @@ fn a_blocked_socket_holds_the_end_up_for_output_ms_and_no_other_page() {
     let [blocked_thread] = readers[..] else {
         panic!("the one thread of the blocked socket: {readers:?}");
     };
-    let blocked_page = link.last_page();
+    let blocked_page = wait_for("a message to the blocked socket", || link.newest_page());
     let (other, _) = link.opened();
     let mut late = Connection::open(&link.address());
     assert_eq!(late.ask(&Request::get("/")).status, 200);
