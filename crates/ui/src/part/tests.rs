@@ -159,6 +159,35 @@ fn a_list_given_again_takes_the_place_of_the_first_and_its_facts_count() {
     assert_eq!(rank, Some(2));
 }
 
+/// What a BrowserPage opened later is given of a message is what ranking gave by itself, as the pages
+/// open since then have it.
+#[test]
+fn a_message_is_shown_later_as_given_by_itself_and_named_as_given_last() {
+    let (mut ui, _) = station_ui();
+    let highlights = |ui: &StationUI| -> Vec<Option<String>> {
+        let (_, items) = ui.shown();
+        let highlight = |item: &&SourcedItem| match &item.item {
+            StationItem::RankedMessage(message) => Some(message.highlight.clone()),
+            _ => None,
+        };
+        items.iter().filter_map(highlight).collect()
+    };
+    let highlighted = |highlight: &str, rank| RankedMessage {
+        highlight: Some(highlight.to_owned()),
+        ..message(0, 0, rank)
+    };
+    ui.item(StationItem::RankedMessage(Box::new(highlighted(
+        "#66ff66", None,
+    ))));
+    ui.item(list(0, vec![highlighted("#ff6666", Some(3))]));
+    assert_eq!(highlights(&ui), [Some("#66ff66".to_owned())]);
+    assert_eq!(ui.ranked_message(named(1, 0)).and_then(|m| m.rank), Some(3));
+    ui.item(StationItem::RankedMessage(Box::new(highlighted(
+        "#0066ff", None,
+    ))));
+    assert_eq!(highlights(&ui), [Some("#0066ff".to_owned())]);
+}
+
 #[test]
 fn the_list_given_again_without_messages_after_a_new_source_is_of_the_same_period() {
     let (mut ui, _) = station_ui();

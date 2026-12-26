@@ -817,6 +817,7 @@ fn contest_keys_are_kept_by_id_and_the_file_refused_while_a_contest_runs() {
         ranking_keys: crate::contest::contest_table()[0].ranking_keys.clone(),
         auto_keys: crate::contest::contest_table()[0].auto_keys,
         operator_alert_sound: Some(crate::strategy::OperatorAlertSound::Bell),
+        highlights: crate::contest::contest_highlights(),
     };
     keys.ranking_keys.calling_stations_first = false;
     let update = UpdateEntry {

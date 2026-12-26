@@ -72,6 +72,18 @@ package WsjtRustSettingsRequirements {
         in shippedRankingKeys : ShippedRankingKeys default ShippedRankingKeys::notLooked {
             ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
             ref :> settings.operatingStrategies; ref :> settings.contests; }
+        enum def HighlightsLooked {
+            enum notLooked;
+            enum highlightsShipped {
+                doc /* The highlights edited, then the Factory reset: every built-in has those of
+                       BuiltinOperatingStrategies::base and every contest without kept keys
+                       ContestTable::contestHighlights, each in its order; its run: builtinChange
+                       factoryReset. */
+            }
+        }
+        in highlightsLooked : HighlightsLooked default HighlightsLooked::notLooked {
+            ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
+            ref :> settings.operatingStrategies; ref :> settings.contests; }
         objective { verify 'CL-216-01'; }
     }
 
@@ -385,6 +397,23 @@ package WsjtRustSettingsRequirements {
         in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
             ref :> settings.operatingStrategies; ref :> settings.stationRecords;
             ref :> settings.contestKeys; ref :> settings.contests; }
+        enum def HighlightsKept {
+            enum withHighlights;
+            enum withoutHighlights {
+                doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
+                       contestKeys and a kept ContestFile that lack the member highlights: each part
+                       is used, with the highlights SettingsFiles gives its kind and all its other
+                       values. */
+            }
+            enum emptyHighlights {
+                doc /* A kept operating strategy whose member highlights is empty: the part
+                       operatingStrategies cannot be used. */
+            }
+        }
+        in highlightsKept : HighlightsKept default HighlightsKept::withHighlights {
+            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.contestKeys; ref :> settings.contests;
+            ref :> settings.unusableSaved; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory
                 or directoryNamed == DirectoryNamed::noneNamed }
@@ -453,7 +482,8 @@ package WsjtRustSettingsRequirements {
             enum present;
             enum earlier {
                 doc /* The file of every part, with a value for each it can hold, the station
-                       location of the kept callsign among them. */
+                       location of the kept callsign among them. This run and that of firstChange
+                       are made for each earlier form (SettingsFiles). */
             }
             enum newer {
                 doc /* Every file of the settingsDirectory but that of countryFile is of a newer
@@ -1128,6 +1158,32 @@ package WsjtRustSettingsRequirements {
         }
         in strategySkipWorked : StrategySkipWorked default StrategySkipWorked::skipWorkedGiven {
             ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
+        enum def StrategyHighlights {
+            doc /* The highlights of an operating strategy created; each outside its rule is
+                   refused with invalidSettings and the field named. */
+            enum eachClassOnce;
+            enum classLacking {
+                doc /* Fourteen entries, each class once: field highlights. */
+            }
+            enum classTwice {
+                doc /* Fifteen entries, the third with the class of the first: field
+                       highlights[3].highlightClass. */
+            }
+            enum classTwiceBeyond {
+                doc /* Sixteen entries, the last with the class of the first: field
+                       highlights[16].highlightClass. */
+            }
+            enum withNewMultiplier {
+                doc /* Fifteen entries, the third newMultiplier in the place of a class: field
+                       highlights[3].highlightClass. */
+            }
+            enum backgroundOtherForm {
+                doc /* The second background in capitals, "#FFFF00": field
+                       highlights[2].background. */
+            }
+        }
+        in strategyHighlights : StrategyHighlights default StrategyHighlights::eachClassOnce {
+            ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
         objective { verify 'CL-039-01'; }
     }
 
@@ -1170,6 +1226,19 @@ package WsjtRustSettingsRequirements {
         in request : ContestFileRequest default ContestFileRequest::replace {
             ref :> settings.settingsPort.replaceContestFile;
             ref :> settings.settingsPort.useShippedContests; }
+        enum def ContestHighlights {
+            enum eachClassOnce;
+            enum classLacking {
+                doc /* The second contest's list lacks newMultiplier: refused with
+                       invalidSettings, field contests[2].highlights. */
+            }
+        }
+        in contestHighlights : ContestHighlights default ContestHighlights::eachClassOnce {
+            ref :> settings.settingsPort.replaceContestFile; ref :> settings.contests;
+            ref :> settings.settingsPort.settingsRefused; }
+        assert constraint highlightsOfAReplacement {
+            contestHighlights == ContestHighlights::eachClassOnce
+                or request == ContestFileRequest::replace }
         objective { verify 'CL-005-18'; }
     }
 
