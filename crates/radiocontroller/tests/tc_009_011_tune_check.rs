@@ -7,8 +7,8 @@ use common::sound::{Opens, FLOAT_STEREO};
 use common::{Event, Setup, World, A, B, DIAL_40M_FT8, IN, OUT, STEP_MS};
 use wsjt_rust_radiocontroller::output_limits::OPEN_MAX_MS;
 use wsjt_rust_radiocontroller::{
-    cat_link, AudioCondition, AudioInputEvent, ExchangeFailure, HaltCause, RadioAbility,
-    RadioNotReady,
+    cat_link, keying_limits, AudioCondition, AudioInputEvent, ExchangeFailure, HaltCause,
+    RadioAbility, RadioNotReady,
 };
 use wsjt_rust_transmit::TransmitterRefusal::{OtherStationTransmits, RadioNotReady as NotReady};
 use wsjt_rust_transmit::TransmitterUse::{self, ForLevelFinding, ForMessage, ForTune};
@@ -377,6 +377,85 @@ fn an_unanswered_reading_of_the_fourth_step_is_made_again_and_the_check_passes()
     assert_eq!(w.count(mark, X::SetVox), 1);
     assert_eq!(w.count(mark, X::Close), 0);
     assert_eq!(w.logged(mark).len(), 1, "the reading failed");
+}
+
+/// A check whose fourth step has set VOX back; the reading after it has ended without an answer, and
+/// Hamlib's call of it runs on for `gone_ms` since. Gives the mark of the request and that of the
+/// reading.
+#[track_caller]
+fn call_of_the_fourth_step_runs_on(gone_ms: i64) -> (World, usize, usize) {
+    let mut w = linked();
+    let mark = w.mark();
+    w.radio.set(|r| r.vox = true);
+    w.request(A, ForTune);
+    w.until("the setting back", 5000, |w| w.count(mark, X::SetVox) == 1);
+    w.radio.once(X::ReadVox, Does::CallHangs);
+    w.until("its reading", 1000, |w| w.radio.in_work(X::ReadVox));
+    let reading = w.mark();
+    w.until("the end of the reading", 40_000, |w| {
+        !w.ends_of(reading, X::ReadVox).is_empty()
+    });
+    w.run_ms(gone_ms);
+    assert_eq!(w.refusals(mark, A), [], "the check runs");
+    (w, mark, reading)
+}
+
+/// The check has ended without an approval, on a link that stays, and VOX was set once.
+#[track_caller]
+fn ended_and_keyed_nothing(w: &World, mark: usize, gone_ms: i64) {
+    assert!(w.approvals(mark, A).is_empty(), "{gone_ms}");
+    assert_eq!(w.count(mark, X::Key), 0, "{gone_ms}");
+    assert_eq!(w.count(mark, X::SetVox), 1, "{gone_ms}");
+    assert_eq!(w.count(mark, X::Close), 0, "{gone_ms}: the link stays");
+    assert_eq!(w.halt_causes(mark), [], "{gone_ms}");
+    assert_eq!(w.not_ready(), [], "{gone_ms}");
+}
+
+/// The moments at which the check is ended: before the new reading is due, when it is due, and well
+/// after that.
+const ENDED_AFTER_MS: [i64; 3] = [
+    keying_limits::SWITCH_SETTLE_MS / 2,
+    keying_limits::SWITCH_SETTLE_MS,
+    5 * keying_limits::SWITCH_SETTLE_MS,
+];
+
+/// A halt releases whether or not the radio may be keyed ('CL-008-09'), before any new reading.
+// Factor: finding=faultFound; from the requirement
+// Proves: TC-009-011-E
+#[test]
+fn a_halt_while_the_call_of_the_fourth_step_runs_on_ends_the_check_and_releases_next() {
+    for gone_ms in ENDED_AFTER_MS {
+        let (mut w, mark, reading) = call_of_the_fourth_step_runs_on(gone_ms);
+        w.halt_transmitter();
+        assert_eq!(w.refusals(mark, A), [NotReady], "{gone_ms}");
+        w.run_ms(500);
+        assert_eq!(w.kinds(reading), [], "{gone_ms}: the call runs on");
+        w.radio.call_returns();
+        w.run_ms(3000);
+        let kinds = w.kinds(reading);
+        let release = [X::Release, X::ReadTransmitting];
+        assert_eq!(kinds[..2], release, "{gone_ms}: {kinds:?}");
+        assert_eq!(w.count(reading, X::Release), 1, "{gone_ms}");
+        ended_and_keyed_nothing(&w, mark, gone_ms);
+    }
+}
+
+/// The second step has confirmed the radio released and nothing was keyed since, so the station's
+/// release sends nothing ('CL-008-09').
+// Factor: finding=faultFound; from the requirement
+// Proves: TC-009-011-E
+#[test]
+fn a_release_while_the_call_of_the_fourth_step_runs_on_ends_the_check_and_sends_nothing() {
+    for gone_ms in ENDED_AFTER_MS {
+        let (mut w, mark, reading) = call_of_the_fourth_step_runs_on(gone_ms);
+        w.release(A, false);
+        w.run_ms(500);
+        assert_eq!(w.kinds(reading), [], "{gone_ms}: the call runs on");
+        w.radio.call_returns();
+        w.run_ms(3000);
+        assert_eq!(w.count(reading, X::Release), 0, "{gone_ms}");
+        ended_and_keyed_nothing(&w, mark, gone_ms);
+    }
 }
 
 // Factor: atCheck=whileCannotKey

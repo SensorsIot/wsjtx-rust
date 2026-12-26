@@ -547,6 +547,49 @@ fn a_halt_before_the_key_goes_out_releases_and_keys_nothing() {
     no_fault(&w, mark);
 }
 
+/// A reading of a setting back has ended without an answer, and Hamlib's call of it runs on. The
+/// halt comes before the new reading is due, when it is due, and well after that.
+// Factor: switchEvent=haltTransmitter; from the requirement
+// Proves: TC-009-007-E
+#[test]
+fn a_halt_while_the_call_of_a_setting_back_runs_on_releases_before_the_new_reading() {
+    for halt_after in [SETTLE_MS / 2, SETTLE_MS, 5 * SETTLE_MS] {
+        let mut w = direct();
+        let setting = w.mark();
+        w.choose_band(A, "40m");
+        until_in_work(&mut w, X::SetFrequency);
+        w.radio.once(X::ReadFrequency, Does::CallHangs);
+        until_in_work(&mut w, X::ReadFrequency);
+        let reading = w.mark();
+        w.until("the end of the reading", 40_000, |w| {
+            !w.ends_of(reading, X::ReadFrequency).is_empty()
+        });
+        w.run_ms(halt_after);
+        w.halt_transmitter();
+        w.run_ms(5 * SETTLE_MS);
+        assert_eq!(w.kinds(reading), [], "{halt_after}: the call runs on");
+        w.radio.call_returns();
+        w.until("the dial read anew", 2000, |w| {
+            !w.ends_of(reading, X::ReadFrequency)[1..].is_empty()
+        });
+        let kinds = w.kinds(reading);
+        let release = [X::Release, X::ReadTransmitting];
+        assert_eq!(kinds[..2], release, "{halt_after}: {kinds:?}");
+        w.run_ms(2000);
+        assert_eq!(w.count(reading, X::Release), 1, "{halt_after}");
+        assert_eq!(w.count(setting, X::SetFrequency), 1, "{halt_after}");
+        let dial = w.slice(A).actual_dial_frequency_hz;
+        assert_eq!(dial, Some(DIAL_40M_FT8), "{halt_after}");
+        assert_eq!(
+            w.count(setting, X::Close),
+            0,
+            "{halt_after}: the link stays"
+        );
+        assert_eq!(w.not_ready(), [], "{halt_after}");
+        no_fault(&w, setting);
+    }
+}
+
 // Factor: switchEvent=haltTransmitter haltMoment=requestBeforeItsRelease
 // Proves: TC-009-007-P
 #[test]
