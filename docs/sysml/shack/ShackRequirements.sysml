@@ -490,7 +490,8 @@ package WsjtRustShackRequirements {
              ('CL-103-02'), and ends without an error:
              Where it stands, the second start brings it to the front, also when it is minimised or
              covered, and opens none, also where Windows refuses the front. The window keeps its
-             size and place.
+             size and place. Where two stand, which only the exception in 'CL-103-02' allows, it
+             brings the connected one to the front.
              Where it is asked for and does not stand yet, the second start awaits it as
              'CL-103-02' says and then does the same.
              Where none stands, the second start opens one as 'CL-103-01' says, at the origin that
