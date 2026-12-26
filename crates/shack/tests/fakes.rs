@@ -12,10 +12,10 @@ use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Gate, Happened, Keepings,
-    OnlyPort, OtherShackOnDesktop, RadioSetup, Record, SessionWindow, Start, TestAudio,
-    TestDesktop, TestDownload, TestFileMove, TestPace, TestProgram, TestStartProgram, TestStorage,
-    WindowKind, WrittenDown, PERIOD_MS,
+    self, Band, Calls, CatRadio, EdgeOfTheTest, FileMoves, FileToFetch, FlexStandIn, Gate,
+    Happened, Keepings, OnlyPort, OtherShackOnDesktop, RadioSetup, Record, SessionWindow, Start,
+    TestAudio, TestDesktop, TestDownload, TestFileMove, TestPace, TestProgram, TestStartProgram,
+    TestStorage, WindowKind, WrittenDown, PERIOD_MS,
 };
 use common::relay::Relay;
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
@@ -305,6 +305,38 @@ fn the_edge_of_a_test_is_given_its_own_profile() {
     let arguments = program::own_edge_arguments(std::path::Path::new("C:/a test/edge"));
     let profile = "--user-data-dir=C:/a test/edge".to_owned();
     assert_eq!(arguments.iter().filter(|a| **a == profile).count(), 1);
+}
+
+/// The start is recorded and returns while the gate is held, and Edge itself, here a PC that only
+/// writes its programs down, starts with its own profile once the gate is released.
+#[test]
+fn an_edge_held_back_starts_once_its_gate_is_released() {
+    let (record, of_pc) = (Record::default(), Record::default());
+    let pc = TestStartProgram {
+        edge: true,
+        default_browser: false,
+        record: of_pc.clone(),
+    };
+    let mut edge = EdgeOfTheTest {
+        profile: "C:/a test/edge".into(),
+        record: record.clone(),
+        gate: Arc::default(),
+        pc: Arc::new(Mutex::new(Box::new(pc))),
+    };
+    let gate = Arc::clone(&edge.gate);
+    edge.start("msedge", &["a".into()]).expect("a start");
+    assert_eq!(of_pc.len(), 1, "at once while nobody holds it");
+    gate.hold();
+    edge.start("msedge", &["b".into()]).expect("a start");
+    let asked = Happened::ProgramStarted("msedge".into(), vec!["b".into()]);
+    assert_eq!(record.all().last(), Some(&asked));
+    common::wait_until("the start at the gate", || gate.is_waiting());
+    assert_eq!(of_pc.len(), 1, "held back");
+    gate.release();
+    common::wait_until("Edge itself", || of_pc.len() == 2);
+    let own = program::own_edge_arguments(&edge.profile);
+    let started = Happened::ProgramStarted("msedge".into(), [vec!["b".into()], own].concat());
+    assert_eq!(of_pc.all().last(), Some(&started));
 }
 
 #[test]

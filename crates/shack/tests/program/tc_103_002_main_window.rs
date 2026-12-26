@@ -11,6 +11,8 @@ use std::fs;
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::ExitCode;
+use std::thread;
+use std::time::Instant;
 
 use wsjt_rust_shack::app_window_limits::{CLOSES_MS, OPENS_MS, RETURN_MS};
 use wsjt_rust_shack::{AppWindowId, ShackLife, ShackStartRefusal};
@@ -566,9 +568,12 @@ fn a_main_window_whose_page_never_shows_the_end_of_the_link_is_closed_within_clo
 /// are in a Job Object, which ends them all with the test. No window of the operator is on that
 /// desktop, and Edge has a profile in the folder of the test.
 ///
-/// The clock of a program goes on at half the speed of the PC's, so that Edge on a busy PC has twice
-/// the shack's times; slower, the page would miss the shack's heartbeats and end its link. The times
-/// themselves are tested without Edge.
+/// No result depends on how fast Edge and the PC are. Where the shack gives Edge a time, for a left
+/// window to connect, a new one to come and to stand at its place, or its windows to close, the clock
+/// of the program stands until Edge has done it (`starts`, `comes`, `ends_in_order`). The shack looks
+/// at its windows all the while, and its times are tested without Edge. Else the clock goes on, at
+/// most as fast as the PC's (`waits`, `goes_on_for`): a page without the shack's heartbeats ends its
+/// link after 15 s of the PC, and connects again.
 pub(super) mod edge {
     use std::cell::Cell;
     use std::fs;
@@ -608,6 +613,7 @@ pub(super) mod edge {
     };
     use crate::common::web::{self, Request, Socket};
     use crate::common::{wait_for, wait_until, TestFolder, HANGS};
+    use wsjt_rust_shack::ShackLife;
 
     /// What the process on the desktop does, by the name of its test; it is given the test's folder.
     pub type Scenario = (&'static str, fn(&Path));
@@ -619,9 +625,12 @@ pub(super) mod edge {
     /// The longest a scenario may take: a protection against hanging.
     const SCENARIO_MS: u32 = 300_000;
 
-    /// How far the clock goes in one step, and how long the PC takes for it.
+    /// How far the clock goes in one step, and how long the PC takes for it at least.
     const CLOCK_MS: i64 = 50;
-    const REAL: Duration = Duration::from_millis(100);
+    const REAL: Duration = Duration::from_millis(CLOCK_MS as u64);
+    /// Between two looks at the windows: they are looked at far more often than Edge needs to open
+    /// and close one.
+    pub const LOOK: Duration = Duration::from_millis(5);
 
     pub fn arguments(name: &str, folder: &Path) -> Vec<String> {
         vec![
@@ -909,10 +918,16 @@ pub(super) mod edge {
             Shack { start, origin }
         }
 
+        /// Starts the program and waits until it is in service, its clock standing: no time of the
+        /// shack for its windows has begun to run out.
         #[track_caller]
         pub fn starts(&self) -> TestProgram {
             let program = TestProgram::start(&self.start);
-            program.wait_in_service();
+            wait_until("the shack in service", || {
+                let life = program.life();
+                assert_ne!(life, ShackLife::Ended, "{:?}", program.start_refusal());
+                life == ShackLife::InService
+            });
             program
         }
 
@@ -936,10 +951,10 @@ pub(super) mod edge {
             there
         }
 
-        /// Waits until one window stands, the main window, connected; gives it.
+        /// Waits until one window stands, the main window, connected, the clock standing; gives it.
         #[track_caller]
         pub fn one_main_window(&self, program: &TestProgram) -> Seen {
-            waits(program, "one main window, connected", || {
+            comes(program, "one main window, connected", || {
                 match &windows()[..] {
                     [one] if self.is_main(one) => Some(one.clone()),
                     _ => None,
@@ -950,7 +965,7 @@ pub(super) mod edge {
         /// The same, and it is at this place.
         #[track_caller]
         pub fn one_main_window_at(&self, program: &TestProgram, place: [i32; 4]) -> Seen {
-            waits(program, "one main window at its place", || {
+            comes(program, "one main window at its place", || {
                 let there = windows();
                 let is_it = there.len() == 1 && self.is_main(&there[0]) && there[0].place == place;
                 is_it.then(|| there[0].clone())
@@ -991,9 +1006,26 @@ pub(super) mod edge {
         }
     }
 
-    /// Waits in the PC's time until `look` gives something, the clock of the program going on.
+    /// Waits in the PC's time until `look` gives something, the clock of the program going on, so that
+    /// the page keeps its link: for what the shack gives no time.
     #[track_caller]
-    pub fn waits<T>(program: &TestProgram, what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    pub fn waits<T>(program: &TestProgram, what: &str, look: impl FnMut() -> Option<T>) -> T {
+        looks_until(program, what, look, || goes_on(program))
+    }
+
+    /// The same with the clock standing: for what Edge does within a time of the shack.
+    #[track_caller]
+    pub fn comes<T>(program: &TestProgram, what: &str, look: impl FnMut() -> Option<T>) -> T {
+        looks_until(program, what, look, || thread::sleep(LOOK))
+    }
+
+    #[track_caller]
+    fn looks_until<T>(
+        program: &TestProgram,
+        what: &str,
+        mut look: impl FnMut() -> Option<T>,
+        between: impl Fn(),
+    ) -> T {
         let begun = Instant::now();
         let mut has_seen_one = false;
         loop {
@@ -1007,13 +1039,13 @@ pub(super) mod edge {
                 "inconclusive: Edge was started and brought no window in {HANGS:?}"
             );
             assert!(begun.elapsed() < HANGS, "{what} did not come: {:?}", told());
-            goes_on(program);
+            between();
         }
     }
 
     /// The windows for a text of a failure: on the operator's desktop others are his own, whose
     /// titles are nobody's concern.
-    fn told() -> Vec<Seen> {
+    pub fn told() -> Vec<Seen> {
         let mut there = windows();
         for seen in &mut there {
             if !["wsjt-rust", "127.0.0.1"]
@@ -1032,22 +1064,49 @@ pub(super) mod edge {
         thread::sleep(REAL.saturating_sub(begun.elapsed()));
     }
 
-    /// The program goes on for this time of the PC.
+    /// The program goes on for this time on its clock, which takes the PC as long at least. The shack
+    /// looks at its windows at each step, however slow the PC is.
     pub fn goes_on_for(program: &TestProgram, time: Duration) {
-        let begun = Instant::now();
-        while begun.elapsed() < time {
+        for _ in 0..time.as_millis().div_ceil(REAL.as_millis()) {
             goes_on(program);
         }
     }
 
-    /// The operator confirms the closing, and the program ends in order.
+    /// The operator confirms the closing, and the program ends in order: the clock stands from the
+    /// beginning of the closing of the windows on, so that only their closing lets the shack end.
     #[track_caller]
     pub fn ends_in_order(mut program: TestProgram) {
         program.closes_to_its_windows();
-        while program.closes_on(CLOCK_MS) {
-            thread::sleep(REAL);
+        let begun = Instant::now();
+        while program.closes_on(0) {
+            let is_over = begun.elapsed() >= HANGS;
+            assert!(!is_over, "the shack still closes its windows: {:?}", told());
         }
         assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
+    }
+
+    /// The self-test of the two ways to wait and of the time that goes on: only `comes` leaves the
+    /// clock as it is.
+    #[test]
+    fn the_clock_stands_while_something_comes_and_goes_on_else() {
+        let folder = TestFolder::new();
+        let program =
+            TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
+        program.wait_in_service();
+        let third_look = || {
+            let mut looks = 0;
+            move || {
+                looks += 1;
+                (looks == 3).then_some(looks)
+            }
+        };
+        let begun = program.clock.now();
+        assert_eq!(comes(&program, "the third look", third_look()), 3);
+        assert_eq!(program.clock.now(), begun);
+        assert_eq!(waits(&program, "the third look", third_look()), 3);
+        assert_eq!(program.clock.now(), begun + 2 * CLOCK_MS);
+        goes_on_for(&program, 3 * REAL);
+        assert_eq!(program.clock.now(), begun + 5 * CLOCK_MS);
     }
 
     /// How often the program has started Edge.
@@ -1299,6 +1358,8 @@ fn typed_not_given(folder: &Path) {
     page.ask("Page.disable", "{}");
     drop(page);
     assert_eq!(edge::windows().len(), 1, "it stays");
+    // Connected, also after a slow question: its page learns that the shack closes.
+    shack.one_main_window(&program);
     edge::ends_in_order(program);
     assert_eq!(edge::windows(), []);
 }
@@ -1346,22 +1407,44 @@ fn with_edge_a_page_in_a_tab_counts_for_nothing_and_is_never_closed() {
     edge::on_a_desktop_of_its_own("other pages only");
 }
 
-/// The shack stops listening before Edge has loaded the page: the window shows no page of the shack.
+/// Edge itself starts only once the closing has begun, when the shack has stopped listening: the
+/// window shows no page of the shack. The clock stands from then on, so that the shack can end only
+/// because that window has come and is closed.
 fn ends_as_it_asks(folder: &Path) {
-    let shack = edge::Shack::in_folder(folder);
-    let program = shack.starts();
+    let mut shack = edge::Shack::in_folder(folder);
+    shack.start.hold_edge = true;
+    let mut program = shack.starts();
     assert_eq!(edge::edges_started(&program), 1, "it has asked");
-    edge::ends_in_order(program);
-    let ended = std::time::Instant::now();
-    let mut seen = Vec::new();
-    while ended.elapsed() < std::time::Duration::from_secs(5) {
-        for window in edge::windows() {
-            seen.push((ended.elapsed(), window.title));
+    let asked = program.clock.now();
+    program.closes_to_its_windows();
+    let since = program.clock.now() - asked;
+    assert!(
+        since < OPENS_MS,
+        "inconclusive: the closing began {since} ms after the asking, when none is awaited any more"
+    );
+    assert_eq!(edge::windows(), [], "none has come yet");
+    assert!(
+        program.closes_on(0),
+        "it awaits the window it has asked for"
+    );
+
+    program.edge_gate.release();
+    let released = Instant::now();
+    let mut has_come = false;
+    // A shack that has ended before a window was seen is no proof yet: that one may still come.
+    while !program.pc_released() || !has_come {
+        has_come |= !edge::windows().is_empty();
+        if released.elapsed() >= HANGS {
+            assert!(
+                has_come,
+                "inconclusive: Edge brought no window in {HANGS:?}"
+            );
+            panic!("the shack still closes its windows: {:?}", edge::told());
         }
-        std::thread::sleep(std::time::Duration::from_millis(50));
+        thread::sleep(edge::LOOK);
     }
-    let (first, last) = (seen.first(), seen.last());
-    assert!(seen.is_empty(), "after the end: {first:?} to {last:?}");
+    assert_eq!(edge::windows(), [], "none stands once the shack has ended");
+    assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
 }
 
 // Proves: TC-103-002-E
@@ -1418,6 +1501,10 @@ fn the_whole_sequence(folder: &Path) {
     held.wait().expect("its end");
     let left = edge::windows();
     assert_eq!(left.len(), 1, "the window stays: {left:?}");
+    // It is one that has still to connect, which the shack awaits.
+    wait_until("the left window without its link", || {
+        edge::windows().iter().all(|window| !shack.is_main(window))
+    });
 
     let program = shack.starts();
     let main = shack.one_main_window_at(&program, edge::PLACE);

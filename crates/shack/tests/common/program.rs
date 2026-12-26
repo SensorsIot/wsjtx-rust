@@ -1955,9 +1955,15 @@ impl Drop for TestAppWindow {
 
 /// The product's own start of the PC's programs, for an Edge of the test: with a profile of its own,
 /// so that it is no Edge of the operator, and a DevTools port that Edge names in that profile.
-struct EdgeOfTheTest {
-    profile: PathBuf,
-    record: Record,
+///
+/// While its gate is held the start is recorded and returns at once all the same, as in the product,
+/// and Edge itself starts when the gate is released.
+pub struct EdgeOfTheTest {
+    pub profile: PathBuf,
+    pub record: Record,
+    pub gate: Arc<Gate>,
+    /// Starts Edge itself; OperatingSystemStartProgram but in the self-test.
+    pub pc: Arc<Mutex<Box<dyn StartProgramSeam + Send>>>,
 }
 
 impl StartProgramSeam for EdgeOfTheTest {
@@ -1965,7 +1971,17 @@ impl StartProgramSeam for EdgeOfTheTest {
         let started = Happened::ProgramStarted(program.into(), arguments.to_vec());
         self.record.push(started);
         let arguments = [arguments, &own_edge_arguments(&self.profile)].concat();
-        OperatingSystemStartProgram.start(program, &arguments)
+        if !self.gate.is_held() {
+            return lock(&self.pc).start(program, &arguments);
+        }
+        let (gate, pc) = (Arc::clone(&self.gate), Arc::clone(&self.pc));
+        let program = program.to_owned();
+        thread::spawn(move || {
+            gate.pass();
+            let started = lock(&pc).start(&program, &arguments);
+            started.expect("Edge, started once its gate is released");
+        });
+        Ok(())
     }
 
     /// Never the operator's own browser.
@@ -1974,8 +1990,8 @@ impl StartProgramSeam for EdgeOfTheTest {
     }
 }
 
-/// What keeps an Edge of the test apart from every other, and its page at work on a desktop that
-/// nobody sees, where Edge takes a window for covered.
+/// What keeps an Edge of the test apart from every other and from downloads of its own, and its page
+/// at work on a desktop that nobody sees, where Edge takes a window for covered.
 pub fn own_edge_arguments(profile: &Path) -> Vec<String> {
     let mut arguments = [
         "--disable-features=CalculateNativeWinOcclusion",
@@ -1986,6 +2002,8 @@ pub fn own_edge_arguments(profile: &Path) -> Vec<String> {
         "--no-default-browser-check",
         "--disable-extensions",
         "--disable-sync",
+        "--disable-component-update",
+        "--disable-background-networking",
         "--remote-debugging-port=0",
     ]
     .map(String::from)
@@ -2658,6 +2676,10 @@ impl Gate {
         self.held.store(true, Ordering::SeqCst);
     }
 
+    pub fn is_held(&self) -> bool {
+        self.held.load(Ordering::SeqCst)
+    }
+
     pub fn release(&self) {
         self.held.store(false, Ordering::SeqCst);
     }
@@ -2695,6 +2717,8 @@ pub struct Start {
     pub edge_profile: PathBuf,
     /// The shack waits at 'TestProgram::listen_gate' until the test releases it.
     pub hold_before_listening: bool,
+    /// The Edge of 'Browser::RealEdge' starts only once the test releases 'TestProgram::edge_gate'.
+    pub hold_edge: bool,
     /// The lines go to the standard output and error of this process, in place of a Text.
     pub process_output: bool,
     /// The end of the PC's session comes by the product's own window
@@ -2730,6 +2754,7 @@ impl Start {
             desktop: TestDesktop::default(),
             edge_profile: folder.join("edge"),
             hold_before_listening: false,
+            hold_edge: false,
             process_output: false,
             product_session: false,
             reports_to: None,
@@ -2820,6 +2845,9 @@ pub struct TestProgram {
     /// Between two runs: the run before has ended with its threads, and nothing of the new one has
     /// begun. The first start passes it before the test can hold it.
     pub restart_gate: Arc<Gate>,
+    /// Before Edge itself starts ('EdgeOfTheTest'). No thread of the shack stands at it, and a
+    /// program that is dropped leaves it held, so that no Edge starts after a test that failed.
+    pub edge_gate: Arc<Gate>,
     pub standard_output: Text,
     pub standard_error: Text,
     pub data_directory: PathBuf,
@@ -2910,8 +2938,12 @@ impl TestProgram {
         let country_file = FileToFetch::default();
         let listen_gate: Arc<Gate> = Arc::default();
         let restart_gate: Arc<Gate> = Arc::default();
+        let edge_gate: Arc<Gate> = Arc::default();
         if start.hold_before_listening {
             listen_gate.hold();
+        }
+        if start.hold_edge {
+            edge_gate.hold();
         }
         let standard_output = Text::default();
         let standard_error = Text::default();
@@ -2947,6 +2979,7 @@ impl TestProgram {
             let linked_desktop = start.desktop.clone();
             let (edge_profile, window_clock) = (start.edge_profile.clone(), clock.clone());
             let (gate, between_runs) = (listen_gate.clone(), restart_gate.clone());
+            let before_edge = edge_gate.clone();
             let (product_session, made) = (start.product_session, window.clone());
             let (output, error): (Box<dyn Write + Send>, Box<dyn Write + Send>) =
                 match start.process_output {
@@ -2995,6 +3028,8 @@ impl TestProgram {
                         return Box::new(OperatingSystemAppWindow::new(Box::new(EdgeOfTheTest {
                             profile: edge_profile.clone(),
                             record: r2.clone(),
+                            gate: before_edge.clone(),
+                            pc: Arc::new(Mutex::new(Box::new(OperatingSystemStartProgram))),
                         })));
                     }
                     let programs = TestStartProgram {
@@ -3061,6 +3096,7 @@ impl TestProgram {
             country_file,
             listen_gate,
             restart_gate,
+            edge_gate,
             standard_output,
             standard_error,
             data_directory: directory,

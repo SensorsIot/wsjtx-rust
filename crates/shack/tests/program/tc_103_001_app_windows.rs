@@ -174,9 +174,9 @@ fn after_the_operators_close(folder: &Path) {
         edge::windows().is_empty().then_some(())
     });
     let mut second = TestProgram::start(&shack.start);
-    // The shack that runs sees to the place of the window the second start opens.
-    edge::waits(&program, "the second start ended", || {
-        second.run(20);
+    // Both clocks stand: the second start ends once its window stands, and the shack that runs sees
+    // to the place of that window.
+    edge::comes(&program, "the second start ended", || {
         (second.life() == ShackLife::Ended).then_some(())
     });
     assert_eq!(second.run_to_end(), ExitCode::SUCCESS);
@@ -204,7 +204,7 @@ fn maximised_before(folder: &Path) {
 
     let program = shack.starts();
     shack.one_main_window(&program);
-    edge::waits(&program, "the window maximised", is_maximised);
+    edge::comes(&program, "the window maximised", is_maximised);
     // Its place beneath is kept too.
     assert!(stands_at_its_place(&shack, &program).maximised);
     edge::ends_in_order(program);
@@ -229,7 +229,7 @@ fn off_the_screen(folder: &Path) {
     // Its size tells that the place has been set, and not only Edge's own.
     let size = |seen: &Seen| [seen.place[2] - seen.place[0], seen.place[3] - seen.place[1]];
     shack.one_main_window(&program);
-    edge::waits(&program, "the size kept", || {
+    edge::comes(&program, "the size kept", || {
         (size(&edge::windows()[0]) == [900, 600]).then_some(())
     });
     edge::goes_on_for(&program, 2 * SEEN);
