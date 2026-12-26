@@ -213,6 +213,8 @@ impl LogThread {
                 lotw_upload_done: log.lotw_upload_done(),
                 lotw_upload_failures: log.lotw_upload_failures(),
                 logs_without_station_location: log.logs_without_station_location(),
+                lotw_not_signed: log.lotw_not_signed(),
+                lotw_not_signed_qsos: log.lotw_not_signed_qsos(),
                 unusable_log_file: log.unusable_log_file().map(Path::to_owned),
                 unreadable_callsign_logs: log
                     .unreadable_callsign_logs()

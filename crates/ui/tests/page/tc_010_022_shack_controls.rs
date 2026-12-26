@@ -10,8 +10,8 @@ use wsjt_rust_settings::{
     SettingChange,
 };
 use wsjt_rust_shacklog::{
-    ImportRefusalReason, ImportRefused, LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogImport,
-    LogQSO, LogWithoutStationLocation,
+    ImportRefusalReason, ImportRefused, LoTWNotSigned, LoTWUploadCause, LoTWUploadFailure,
+    LogFileRead, LogImport, LogQSO, LogWithoutStationLocation,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_ui::{AnswerItem, ShackAct};
@@ -641,22 +641,52 @@ fn while_no_callsign_has_a_station_location_there_is_no_warning() {
     assert_eq!(page.count(&shack_at("[data-entry]")), 0, "none any more");
 }
 
+/// So many QSOs of this callsign's log that TQSL cannot sign.
+fn not_signed(callsign: &str, count: usize) -> LoTWNotSigned {
+    LoTWNotSigned {
+        callsign: callsign.into(),
+        count,
+    }
+}
+
 // Proves: TC-010-022-P
-// Factor: problem=lotwQSOsSkipped
+// Factor: problem=lotwQSOsNotSigned
 #[test]
-fn an_upload_with_skipped_qsos_shows_their_number_and_no_exit_code() {
-    let mut page = shack_page(vec![upload_failed(LoTWUploadCause::TqslSkippedQSOs, 3)]);
-    let doc = model_doc("lotwUploadFailed");
-    let (_, reads) = doc
-        .split_once("tqslSkippedQSOs reads '")
-        .expect("the words of the cause");
-    let (cause, _) = reads.split_once('\'').expect("the end of the words");
-    // The whole text, so an exit code would show.
+fn each_log_with_qsos_tqsl_cannot_sign_shows_its_number_and_callsign() {
+    let logs = vec![
+        not_signed(TWO_CALLSIGNS[0], 1),
+        not_signed(TWO_CALLSIGNS[1], 27),
+    ];
+    let mut page = shack_page(vec![ShackValue::LotwNotSigned(logs)]);
+    assert_model_entries(
+        &mut page,
+        "lotwQSOsNotSigned",
+        "lotw_qs_os_not_signed",
+        &[&["1", "HB9BLA"], &["27", "HB9BLA/P"]],
+    );
+    page.shack(vec![ShackValue::LotwNotSigned(Vec::new())]);
+    page.settle();
+    assert_eq!(page.count(&shack_at("[data-entry]")), 0, "none any more");
+}
+
+/// The whole text, so an exit code would show.
+// Proves: TC-010-022-E
+// Factor: problem=lotwUploadFailed
+#[test]
+fn an_upload_whose_signed_file_cannot_be_read_says_so_in_words_without_an_exit_code() {
+    let mut page = shack_page(vec![upload_failed(
+        LoTWUploadCause::SignedFileUnreadable,
+        3,
+    )]);
+    let name = "signed_file_unreadable";
+    let cause = in_words(&mut page, "lotw_upload_failure", name);
+    // A literal without words of its own shows as its name with spaces for the underscores.
+    assert_ne!(cause.trim().replace(' ', "_"), name, "no words of its own");
     assert_model_entries(
         &mut page,
         "lotwUploadFailed",
         "lotw_upload_failed",
-        &[&["HB9BLA", "3", cause]],
+        &[&["HB9BLA", "3", &cause]],
     );
 }
 
@@ -771,14 +801,18 @@ fn listed_problems() -> Vec<String> {
         .filter(|name| listed.contains(name))
         .collect();
     assert_eq!(ordered.len(), listed.len(), "{listed:?} in {ordered:?}");
+    // A word begins at a capital after a small letter, or before one: lotwQSOs is lotw_qs_os.
     let on_link = |name: &str| {
-        name.chars().fold(String::new(), |mut out, letter| {
-            if letter.is_ascii_uppercase() {
+        let letters: Vec<char> = name.chars().collect();
+        let small = |at: usize| letters.get(at).is_some_and(char::is_ascii_lowercase);
+        let mut out = String::new();
+        for (at, letter) in letters.iter().enumerate() {
+            if letter.is_ascii_uppercase() && at > 0 && (small(at - 1) || small(at + 1)) {
                 out.push('_');
             }
             out.push(letter.to_ascii_lowercase());
-            out
-        })
+        }
+        out
     };
     ordered.into_iter().map(on_link).collect()
 }
@@ -816,6 +850,7 @@ fn all_problems_at_once_stand_in_the_order_of_the_entries() {
         not_usable(),
         one_location(),
         one_log_without,
+        ShackValue::LotwNotSigned(vec![not_signed(TWO_CALLSIGNS[0], 2)]),
         upload_failed(LoTWUploadCause::TqslNotFound, 4),
         not_logged(),
         ShackValue::UnreadableCallsignLogs(vec![UNREADABLE_PATHS[0].into()]),
@@ -897,6 +932,14 @@ fn a_click_on_radio_not_ready_opens_settings_at_radio() {
 fn a_click_on_lotw_upload_failed_opens_settings_at_files() {
     let failed = upload_failed(LoTWUploadCause::TqslNotFound, 4);
     assert_opens_at(vec![failed], "lotw_upload_failed", "files");
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwQSOsNotSigned, clicked=opensFilesForNotSigned
+#[test]
+fn a_click_on_lotw_qsos_not_signed_opens_settings_at_files() {
+    let logs = ShackValue::LotwNotSigned(vec![not_signed(TWO_CALLSIGNS[0], 2)]);
+    assert_opens_at(vec![logs], "lotw_qs_os_not_signed", "files");
 }
 
 // Proves: TC-010-022-P

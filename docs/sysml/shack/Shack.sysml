@@ -291,8 +291,8 @@ package WsjtRustShack {
                    ADIF file; the shack log gives the file, the result or its refusal, how its read
                    at the shack's start ended (logFileRead), the files of other callsigns it could
                    not use, the QSOs not logged (notLoggedQSOs), why the last upload of a callsign
-                   log to LoTW failed, and the callsign logs without a LoTWStationLocation. It flows
-                   both ways. */
+                   log to LoTW failed, the callsign logs without a LoTWStationLocation and the QSOs
+                   TQSL cannot sign (lotwNotSigned, lotwNotSignedQSOs). It flows both ways. */
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
@@ -683,9 +683,9 @@ package WsjtRustShack {
         }
         connection lotwUpload : LoTWUploadLink connect [1] shack.shackLog.lotwUploadPort
             to [1] lotw.lotwUploadPort {
-            doc /* At the shack's end the shack log uploads the records not yet sent to LoTW, one
-                   ADIF file for each callsign log, each carried by a run of TQSL on the shack's
-                   PC, whose exit code says how the run ended; what follows for the records says
+            doc /* At the shack's end the shack log uploads the records not yet sent to LoTW, each
+                   callsign log by itself and in parts, carried by TQSL on the shack's PC, whose
+                   exit code says how each run ended; what follows for the records says
                    'CL-010-33'. */
         }
     }

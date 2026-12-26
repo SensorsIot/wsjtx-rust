@@ -2,13 +2,17 @@
 //! at the shack's start ('CL-010-23') and the taking over of the log file without a callsign
 //! ('CL-010-38').
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
+use crate::dates;
 use crate::kept::{self, Kept};
-use crate::limits::log_limits::FILE_WAIT_SECONDS;
+use crate::limits::log_limits::{
+    FILE_WAIT_SECONDS, LOTW_FIRST_PART_QSOS_MAX, LOTW_NOT_SIGNED_SHOWN_MAX, LOTW_PART_QSOS_MAX,
+};
 use crate::seams::{PassedTimeMs, ShackLogFile, StoreError, StoreSeam};
 
 /// fileWaitSeconds in ms.
@@ -30,9 +34,12 @@ pub(crate) fn station_callsign(record: &ShackLogRecord) -> Option<&str> {
     record.station_callsign.as_deref().filter(|c| !c.is_empty())
 }
 
-/// Whether a record is sent to LoTW: 'lotw_qsl_sent' Y in either case ('CL-010-33').
+/// Whether a record is sent to LoTW: 'lotw_qsl_sent' Y, or 'lotw_qsl_rcvd' Y or V, by which LoTW
+/// has confirmed it, each in either case ('CL-010-33').
 pub(crate) fn is_sent(record: &ShackLogRecord) -> bool {
+    let received = record.lotw_qsl_rcvd.as_deref().unwrap_or_default();
     record.lotw_qsl_sent.eq_ignore_ascii_case("Y")
+        || ["Y", "V"].iter().any(|v| received.eq_ignore_ascii_case(v))
 }
 
 /// What stands in the runDirectory of a callsign log.
@@ -53,6 +60,9 @@ pub(crate) struct CallsignLog {
     /// it.
     kept: Kept,
     not_sent: usize,
+    /// Its records not yet sent with the mark not signed: their number, and the places of the first
+    /// lotwNotSignedShownMax of them, the latest start first.
+    not_signed: (usize, Vec<usize>),
     standing: Standing,
 }
 
@@ -61,6 +71,7 @@ impl CallsignLog {
         let mut log = CallsignLog {
             kept: Kept::default(),
             not_sent: 0,
+            not_signed: (0, Vec::new()),
             standing,
         };
         log.keep(kept);
@@ -77,13 +88,68 @@ impl CallsignLog {
     }
 
     pub(crate) fn keep(&mut self, kept: Kept) {
-        self.not_sent = kept.records.iter().filter(|r| !is_sent(r)).count();
         self.kept = kept;
+        let [unmarked, mut marked] = self.places_not_sent();
+        self.not_sent = unmarked.len() + marked.len();
+        let count = marked.len();
+        marked.truncate(LOTW_NOT_SIGNED_SHOWN_MAX);
+        self.not_signed = (count, marked);
+    }
+
+    /// The places of its records not yet sent, first of those without the mark not signed, then of
+    /// those with it, each the latest start first and those of the same start in its order.
+    fn places_not_sent(&self) -> [Vec<usize>; 2] {
+        let records = &self.kept.records;
+        let not_sent = (0..records.len()).filter(|at| !is_sent(&records[*at]));
+        let (mut marked, mut unmarked): (Vec<usize>, Vec<usize>) = not_sent.partition(|at| {
+            self.kept
+                .not_signed
+                .contains(&records[*at].app_wsjtrust_contact_id)
+        });
+        for places in [&mut unmarked, &mut marked] {
+            places.sort_by_cached_key(|at| {
+                Reverse(dates::moment_ms(
+                    &records[*at].qso_date,
+                    &records[*at].time_on,
+                ))
+            });
+        }
+        [unmarked, marked]
+    }
+
+    /// The parts of an upload to LoTW that begins now, each the places of its records
+    /// ('CL-010-33').
+    pub(crate) fn upload_parts(&self) -> VecDeque<Vec<usize>> {
+        let mut parts = VecDeque::new();
+        for places in self.places_not_sent() {
+            let mut left = &places[..];
+            while !left.is_empty() {
+                let most = if parts.is_empty() {
+                    LOTW_FIRST_PART_QSOS_MAX
+                } else {
+                    LOTW_PART_QSOS_MAX
+                };
+                let (part, after) = left.split_at(most.min(left.len()));
+                parts.push_back(part.to_vec());
+                left = after;
+            }
+        }
+        parts
     }
 
     /// The number of its records not yet sent to LoTW.
     pub(crate) fn not_sent(&self) -> usize {
         self.not_sent
+    }
+
+    /// The number of its records not yet sent to LoTW that have the mark not signed.
+    pub(crate) fn not_signed(&self) -> usize {
+        self.not_signed.0
+    }
+
+    /// Of these the first lotwNotSignedShownMax, the latest start first.
+    pub(crate) fn not_signed_shown(&self) -> impl Iterator<Item = &ShackLogRecord> {
+        self.not_signed.1.iter().map(|at| &self.kept.records[*at])
     }
 
     pub(crate) fn has_file(&self) -> bool {
