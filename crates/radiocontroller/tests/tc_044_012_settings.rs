@@ -197,6 +197,7 @@ fn a_refused_set_ends_the_setting() {
     not_set_back(&w, mark);
 }
 
+// Factor: base; from the requirement
 // Proves: TC-044-012-N
 #[test]
 fn a_readback_that_stays_wrong_ends_the_setting_after_its_time_and_not_before() {
