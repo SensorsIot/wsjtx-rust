@@ -102,14 +102,14 @@ package WsjtRustUIRequirements {
              as always.
              On a touch device nothing becomes smaller. From a window of screenLayout::minWidthPx
              by screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
-             once, none covering another and without the page scrolling; only lists and the blocks
-             of problems (CL-037-02) scroll, and Band Activity shows the rows it has room for, and
-             the others by scrolling. Only where the waterfall's height leaves no room for even one
-             row of Band Activity beside the rest, the page scrolls up and down there, and still no
-             part covers another. On a window narrower than minWidthPx or lower than minHeightPx
-             the parts stack and the page scrolls up and down, never sideways, down to
-             screenLayout::phoneWidthPx. Both sizes are edges: a window of exactly minWidthPx by
-             minHeightPx has the side-by-side layout.
+             once, none covering another and without the page scrolling; only lists scroll and, each
+             in itself, the blocks of problems (CL-037-02) and an open overlay. Band Activity shows
+             the rows it has room for, and the others by scrolling. Only where the waterfall's
+             height leaves no room for even one row of Band Activity beside the rest, the page
+             scrolls up and down there, and still no part covers another. On a window narrower than
+             minWidthPx or lower than minHeightPx the parts stack and the page scrolls up and down,
+             never sideways, down to screenLayout::phoneWidthPx. Both sizes are edges: a window of
+             exactly minWidthPx by minHeightPx has the side-by-side layout.
              The controls hold the band selector, which offers the working frequencies the slice
              twin gives (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which
              asks the station (SetOperatingMode); the dial frequency the slice actually has; the
