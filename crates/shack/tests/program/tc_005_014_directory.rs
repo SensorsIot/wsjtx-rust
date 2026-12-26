@@ -158,14 +158,15 @@ fn a_shack_whose_folder_logs_cannot_be_created_starts() {
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");
     program.name_radio();
-    program.wait_stations_active();
+    program.wait_stations_active_after_asking();
     program.cat.set(|c| c.silent = true);
     program.run_until("the link missing", |p| {
         p.radio_not_ready() == [RadioNotReady::LinkMissing]
     });
     program.cat.set(|c| c.silent = false);
-    program.run_until("the link back", |p| p.radio_not_ready().is_empty());
-    assert!(program.slice_live(A));
+    program.run_until("the link back, A active", |p| {
+        p.radio_not_ready().is_empty() && p.slice_live(A)
+    });
     assert_eq!(
         fs::read_to_string(&logs).expect("the file"),
         "a file, no folder"
