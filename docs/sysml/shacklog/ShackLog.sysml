@@ -26,7 +26,8 @@ package WsjtRustShackLog {
                 + "crates/shacklog/src/limits.rs; crates/shacklog/src/neighbours.rs; "
                 + "crates/shacklog/src/operating_system.rs; crates/shacklog/src/part.rs; "
                 + "crates/shacklog/src/port.rs; crates/shacklog/src/protocol.rs; "
-                + "crates/shacklog/src/record.rs; crates/shacklog/src/seams.rs";
+                + "crates/shacklog/src/record.rs; crates/shacklog/src/seams.rs; "
+                + "crates/shacklog/src/signed_file.rs";
         }
         port completedQSOPort : ~CompletedQSOPort;
         port externalLogPort : ExternalLogPort;
@@ -197,7 +198,7 @@ package WsjtRustShackLog {
                    callsign logs, or of the records that wait for a callsign log that cannot be
                    read ('CL-010-38'). */
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     port def WorkedBeforePort {

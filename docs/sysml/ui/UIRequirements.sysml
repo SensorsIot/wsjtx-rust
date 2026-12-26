@@ -1326,7 +1326,7 @@ package WsjtRustUIRequirements {
             what = "the wording of what the operator can check for the QSOs TQSL cannot sign, as "
                 + "long as it says that the shack does not know which of them is the reason";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {
@@ -1703,7 +1703,7 @@ package WsjtRustUIRequirements {
             what = "the wording of the texts about the end of the shack that are not quoted, as "
                 + "long as each says that the server stops, and the help of No that it goes on";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
