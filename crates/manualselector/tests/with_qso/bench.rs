@@ -10,6 +10,7 @@ use wsjt_rust_manualselector::*;
 use wsjt_rust_qso::{CallStation, QSOEnded, StartCQ, StartRefused};
 use wsjt_rust_radiocontroller::HaltCause;
 use wsjt_rust_ranking as rk;
+use wsjt_rust_settings::SettingChange;
 
 #[path = "../../../qso/tests/common/mod.rs"]
 pub mod shack;
@@ -146,6 +147,26 @@ impl Bench {
         b.hand_on();
         assert_eq!(b.other().as_deref(), Some(HIS));
         b
+    }
+
+    /// The same with a CQ that the repetition limit has halted.
+    pub fn with_a_halted_cq() -> Bench {
+        let limit = SettingChange::RepetitionLimit(1);
+        let mut b = Bench::with(|s| s.settings.push(limit));
+        b.cq_button();
+        assert_eq!(b.asked(), [Asked::StartCq]);
+        b.shack.borrow_mut().transmit();
+        b.hand_on();
+        b.assert_cq_halted();
+        b
+    }
+
+    /// The repetition limit has halted the CQ, which stays active.
+    #[track_caller]
+    pub fn assert_cq_halted(&self) {
+        let shack = self.shack.borrow();
+        assert_eq!((shack.text(), shack.other()), (None, None));
+        assert!(shack.active() && shack.limit_reached());
     }
 
     /// The operator double-clicks this message in Band Activity, of the last even period.

@@ -196,6 +196,130 @@ fn a_call_during_a_cq_starts_the_qso_in_its_place_and_ends_nothing() {
     assert_eq!(b.refused(), []);
 }
 
+/// The repetition limit of the CQs that are halted.
+const LIMIT: i64 = 2;
+
+/// A sending in this state that the repetition limit has halted.
+#[track_caller]
+fn halted_at_the_repetition_limit(state: State, change: impl FnOnce(&mut Start)) -> Bench {
+    let mut b = Bench::in_state_with(state, |s| {
+        s.settings.push(SettingChange::RepetitionLimit(LIMIT));
+        change(s);
+    });
+    for _ in 0..LIMIT {
+        b.transmit();
+    }
+    assert_halted_at_the_repetition_limit(&b);
+    assert!(!b.qso.dialogue().is_empty());
+    b.take();
+    b
+}
+
+#[track_caller]
+fn assert_halted_at_the_repetition_limit(b: &Bench) {
+    assert_eq!((b.text(), b.count()), (None, None));
+    assert!(b.limit_reached());
+    assert!(b.active());
+}
+
+// Factor: trigger=byStartCQ, before=inCallingHalted
+// Proves: TC-111-002-P
+#[test]
+fn a_start_cq_at_a_cq_the_repetition_limit_has_halted_starts_the_cq_anew() {
+    let mut b = halted_at_the_repetition_limit(State::Calling, |_| {});
+    b.to(b.now() + MINUTE_MS);
+    assert_halted_at_the_repetition_limit(&b);
+    b.start_cq();
+    let cq = "CQ HB9BLA JN47";
+    assert_eq!(b.take(), [message_call(cq, None)], "and no QSOEnded");
+    assert_eq!(b.refused(), []);
+    assert_eq!(b.text().as_deref(), Some(cq));
+    assert_eq!(b.count(), Some((0, LIMIT)));
+    assert!(!b.limit_reached());
+    assert_eq!(b.qso.dialogue(), []);
+    assert!(b.active());
+    assert_eq!(b.other(), None);
+    // The new count runs to the limit too.
+    b.transmit();
+    assert_eq!(
+        (b.text().as_deref(), b.count()),
+        (Some(cq), Some((1, LIMIT)))
+    );
+    b.transmit();
+    assert_halted_at_the_repetition_limit(&b);
+    let counts: Vec<u32> = b.qso.dialogue().iter().map(|e| e.count).collect();
+    assert_eq!(counts, [LIMIT as u32], "the entries of the new CQ alone");
+}
+
+// Factor: trigger=byStartCQ, before=inCallingHalted; what the new CQ makes anew and keeps, from the requirement
+// Proves: TC-111-002-P
+#[test]
+fn the_cq_started_anew_has_the_present_grid_locator_and_the_same_parity_and_offsets() {
+    let even = |s: &mut Start| s.values.own_parity = Even;
+    let mut b = halted_at_the_repetition_limit(State::Calling, even);
+    b.save(SettingChange::GridLocator("JN36".into()));
+    b.take();
+    let rx_offset = b.rx_offset_hz();
+    b.start_cq();
+    assert_eq!(b.take(), [message_call("CQ HB9BLA JN36", None)]);
+    let values = b.values.borrow().clone();
+    assert_eq!((values.own_parity, values.tx_offset_hz), (Even, TX_HZ));
+    assert_eq!(b.rx_offset_hz(), rx_offset);
+}
+
+// Factor: trigger=byStartCQ, before=inCalling; one transmission under the limit, from the requirement
+// Proves: TC-111-002-E
+#[test]
+fn a_start_cq_while_the_cq_is_sending_leaves_its_count_and_its_dialogue() {
+    let mut b = Bench::in_state_with(State::Calling, |s| {
+        s.settings.push(SettingChange::RepetitionLimit(LIMIT));
+    });
+    b.transmit();
+    assert_eq!(b.count(), Some((1, LIMIT)));
+    let before = (b.text(), b.qso.dialogue().to_vec());
+    b.take();
+    b.start_cq();
+    assert_eq!(b.take(), []);
+    assert_eq!(b.refused(), []);
+    assert_eq!((b.text(), b.qso.dialogue().to_vec()), before);
+    assert_eq!(b.count(), Some((1, LIMIT)));
+}
+
+// Factor: trigger=byStartCQ, before=inProgress; the QSO halted by the repetition limit, from the requirement
+// Proves: TC-111-002-N
+#[test]
+fn a_start_cq_at_a_halted_qso_with_a_station_leaves_the_qso_as_it_is() {
+    let mut b = halted_at_the_repetition_limit(State::Replying, |_| {});
+    let dialogue = b.qso.dialogue().to_vec();
+    b.start_cq();
+    assert_eq!(b.take(), []);
+    assert_eq!(b.refused(), []);
+    assert_halted_at_the_repetition_limit(&b);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    assert_eq!(b.qso.dialogue(), dialogue);
+}
+
+// Factor: begunNothing=cqAtHaltedCQ, trigger=byStartCQ, before=inCallingHalted
+// Proves: TC-111-002-N
+#[test]
+fn a_start_cq_that_begins_nothing_at_a_halted_cq_is_refused_and_the_cq_stays_halted() {
+    let mut b = halted_at_the_repetition_limit(State::Calling, |_| {});
+    let dialogue = b.qso.dialogue().to_vec();
+    b.set_activity(Activity::FieldDay);
+    assert_halted_at_the_repetition_limit(&b);
+    b.take();
+    b.start_cq();
+    assert_eq!(b.refused(), [NoQsoExchange]);
+    assert_eq!(b.take(), [], "nothing is given");
+    assert_halted_at_the_repetition_limit(&b);
+    assert_eq!(b.qso.dialogue(), dialogue);
+    b.set_qso_exchange(Some("1A EMA"));
+    assert_halted_at_the_repetition_limit(&b);
+    b.start_cq();
+    assert_eq!(b.refused(), [], "with the exchange it begins");
+    assert_eq!(b.count(), Some((0, LIMIT)));
+}
+
 // Factor: begunNothing=sliceNotLive
 // Proves: TC-111-002-N
 #[test]
