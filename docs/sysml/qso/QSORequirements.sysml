@@ -943,6 +943,12 @@ package WsjtRustQSORequirements {
         objective { verify 'CL-010-03'; }
     }
 
+    verification <'TC-008-001'> 'A message sent and its halt' {
+        subject qso : WsjtRustQSO::QSO;
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-010-03'; }
+    }
+
     requirement <'CL-111-02'> 'Transmission on by a start only' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST begin sending only at its start, a StartCQ or a CallStation, and answer
