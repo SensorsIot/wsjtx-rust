@@ -1,27 +1,33 @@
-//! TC-005-008 'Every part up with the shack and ended before it ends', radioKind cat, on the real
-//! IC-7300: the assembled program in the PC's own time, receiving only.
+//! The assembled program on the real IC-7300, in the PC's own time, receiving only.
 //!
-//! A LiveTest, run by the tester under the reservation `IC-7300`. The program is given COM3 alone
-//! as its serial ports and the radio's USB Audio CODEC as the band's input and output. It keys
-//! nothing: Auto stays off and Hold Tx on, no CQ and no Tune is given.
+//! A LiveTest, run by the tester in the suite `shack-ic7300` under the reservation `IC-7300`. It
+//! carries no TestTag: TC-005-008 with radioKind cat is proven on the simulators by the suite
+//! `shack-simulator`. The program is given the radio's port alone as its serial ports and the
+//! radio's USB Audio CODEC as the band's input and output. It keys nothing: Auto stays off and Hold
+//! Tx on, no CQ and no Tune is given.
 //! It lets four FT8 periods on 20 m pass and prints each decode, so that the run can be compared
-//! with another receiver (the principal's WSJT-X).
+//! with another receiver (the principal's WSJT-X). 20 m is to be open: with no decode it fails.
 //!
 //! DeviceFeedback: the radio's own answers - those the program's Hamlib got (dial, RadioMode,
-//! transmitting) and those the test reads itself on COM3 before and after the program. The dial,
+//! transmitting) and those the test reads itself at the port before and after the program. The dial,
 //! the RadioMode, split, VOX and RF POWER are set back to what the test read before, also after a
 //! failure, and read back.
 //!
 //! Nothing reaches the network: no logbook but the program's own in the test's folder, no logger
 //! over UDP, no Club Log, no PSK Reporter, no LoTW.
 //!
-//! The radio's CI-V rate is `WSJT_RUST_TEST_RADIO_BAUD` (115200 when unset; the principal's IC-7300
-//! answers at 9600), set before the command with `$env:WSJT_RUST_TEST_RADIO_BAUD = '9600'`.
-//!
-//! The suite `shack-simulator` runs every ignored test of wsjt-rust-shack; without the variables of
-//! the IC-7300 this test opens no port and only says that it was skipped.
+//! `project-settings/tools/ic7300_radio.py`, inside which the suite runs, gives the port, its CI-V
+//! rate and the folder the run writes below, in the variables of `prepared`. The test finds the two
+//! AudioEndpoints by their name. Where a setting is missing, the CODEC or the radio, it has nothing
+//! to judge: it fails with a message that begins with `inconclusive:`, for a setting and for the
+//! CODEC before a port is opened.
 
 mod common;
+/// The AudioEndpoints of the real IC-7300, as the tests of the product's Windows sound find them;
+/// those test it. What it hears and plays beside is not used here.
+#[allow(dead_code)]
+#[path = "../../hamlib/tests/common/heard.rs"]
+mod heard;
 
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -35,7 +41,7 @@ use wsjt_rust_radiocontroller::{
     ChooseBand, ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, RadioMode,
 };
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
+use wsjt_rust_settings::{AudioDirection, OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
 use wsjt_rust_ui::{
     ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, StationAct, StationItem,
@@ -48,25 +54,18 @@ use crate::common::program::{
 };
 use crate::common::TestFolder;
 
-/// The real IC-7300: its serial port, the variable of its CI-V rate with the rate where it is
-/// unset, and its name in Hamlib's list.
-const PORT: &str = "COM3";
-const BAUD: &str = "WSJT_RUST_TEST_RADIO_BAUD";
-const DEFAULT_BAUD: i64 = 115_200;
+/// The name of the real IC-7300 in Hamlib's list.
 const MANUFACTURER: &str = "Icom";
 const MODEL: &str = "IC-7300";
 
-/// The variables of the run: the folder the live run writes below, and the AudioEndpoint ids of
-/// the IC-7300's USB Audio CODEC.
+/// The variables of the run, which ic7300_radio.py gives: the radio's serial port, its CI-V rate in
+/// baud, and the folder the live run writes below.
+const PORT: &str = "WSJT_RUST_TEST_RADIO_PORT";
+const BAUD: &str = "WSJT_RUST_TEST_RADIO_BAUD";
 const LIVE_FOLDER: &str = "WSJT_RUST_TEST_LIVE_FOLDER";
-const RECORD: &str = "WSJT_RUST_TEST_IC7300_RECORD";
-const PLAY: &str = "WSJT_RUST_TEST_IC7300_PLAY";
 
-const PREPARE: &str = "inconclusive: prepare, under the reservation IC-7300, the IC-7300 switched \
-    on at COM3 (CI-V at WSJT_RUST_TEST_RADIO_BAUD baud, 115200 when unset), nothing else holding \
-    COM3, and the variables WSJT_RUST_TEST_LIVE_FOLDER (an existing folder the live run may write \
-    below), WSJT_RUST_TEST_IC7300_RECORD (the capture AudioEndpoint id of its USB Audio CODEC) and \
-    WSJT_RUST_TEST_IC7300_PLAY (its render AudioEndpoint id)";
+const PREPARE: &str = "inconclusive: run the suite shack-ic7300 for a ProductChangeRequest under \
+    the reservation IC-7300, with the IC-7300 switched on and nothing else holding its port";
 
 /// The periods the test lets pass.
 const PERIODS: i64 = 4;
@@ -76,7 +75,7 @@ const STEP_MAX: Duration = Duration::from_secs(180);
 const DECODED_MAX: Duration = Duration::from_secs(2 * PERIOD_MS as u64 / 1000);
 /// The longest the program takes to end after the closing.
 const END_MAX: Duration = Duration::from_secs(60);
-/// The times of each exchange of the test's own on COM3.
+/// The times of each exchange of the test's own with the radio.
 const TIMES: ExchangeTimes = ExchangeTimes {
     answer_max_ms: 1000,
     exchange_max_ms: 5000,
@@ -84,33 +83,38 @@ const TIMES: ExchangeTimes = ExchangeTimes {
 /// RF POWER is a step of 1/255 of the radio's control; what is read back may differ by one.
 const POWER_STEP: f64 = 1.0 / 255.0;
 
-/// The variables of the run; none when none is set (the test is skipped), a panic when only some
-/// are.
-fn prepared() -> Option<(PathBuf, String, String)> {
-    let read = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
-    let (folder, record, play) = (read(LIVE_FOLDER), read(RECORD), read(PLAY));
-    if folder.is_none() && record.is_none() && play.is_none() {
-        return None;
-    }
-    let missing =
-        |v: Option<String>, name| v.unwrap_or_else(|| panic!("{PREPARE}. Missing: {name}"));
-    let folder = PathBuf::from(missing(folder, LIVE_FOLDER));
-    assert!(
-        folder.is_dir(),
-        "{PREPARE}. Not a folder: {}",
-        folder.display()
-    );
-    Some((folder, missing(record, RECORD), missing(play, PLAY)))
+/// What the run is given.
+struct Prepared {
+    port: String,
+    serial_rate: i64,
+    live_folder: PathBuf,
 }
 
-/// The radio's CI-V rate in baud: `WSJT_RUST_TEST_RADIO_BAUD`, DEFAULT_BAUD when unset.
-fn serial_rate() -> i64 {
-    match std::env::var(BAUD) {
-        Ok(rate) => rate
-            .trim()
-            .parse()
+/// The variables of the run, read before anything of the PC is opened. Without one of them the test
+/// has nothing to judge.
+fn prepared() -> Prepared {
+    let read = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let given = [PORT, BAUD, LIVE_FOLDER].map(|name| (name, read(name)));
+    let missing = given.iter().filter(|(_, value)| value.is_none());
+    let missing: Vec<&str> = missing.map(|(name, _)| *name).collect();
+    assert!(
+        missing.is_empty(),
+        "{PREPARE}. Missing: {}",
+        missing.join(", ")
+    );
+    let [port, rate, folder] = given.map(|(_, value)| value.expect("none is missing"));
+    let serial_rate = rate.trim().parse();
+    let live_folder = PathBuf::from(folder);
+    assert!(
+        live_folder.is_dir(),
+        "{PREPARE}. {LIVE_FOLDER} is no folder: {}",
+        live_folder.display()
+    );
+    Prepared {
+        port,
+        serial_rate: serial_rate
             .unwrap_or_else(|_| panic!("{PREPARE}. {BAUD} = {rate:?}, no rate")),
-        Err(_) => DEFAULT_BAUD,
+        live_folder,
     }
 }
 
@@ -137,11 +141,13 @@ fn exchange(
     }
 }
 
-/// The test's own link to the IC-7300 on COM3, closed when it goes.
+/// The test's own link to the IC-7300 at its port, closed when it goes.
 struct OwnLink(Box<dyn HamlibSeam>);
 
 impl OwnLink {
-    fn open() -> OwnLink {
+    /// The link, or why the radio does not answer at its port.
+    fn open(given: &Prepared) -> Result<OwnLink, String> {
+        let port = &given.port;
         let mut hamlib: Box<dyn HamlibSeam> = Box::new(wsjt_rust_hamlib::LinkedHamlib::new());
         let rig = hamlib
             .rigs()
@@ -150,30 +156,30 @@ impl OwnLink {
             .expect("the IC-7300 in Hamlib's list");
         let open = HamlibExchange::Open {
             model: rig.model,
-            serial_port: PORT.into(),
-            serial_rate: serial_rate(),
+            serial_port: port.clone(),
+            serial_rate: given.serial_rate,
         };
         let opened = exchange(&mut *hamlib, open);
         let link = OwnLink(hamlib);
-        assert!(
-            matches!(opened, Ok(HamlibAnswer::Opened(_))),
-            "{PREPARE}. The IC-7300 at {PORT}: {opened:?}"
-        );
-        link
+        match opened {
+            Ok(HamlibAnswer::Opened(_)) => Ok(link),
+            other => Err(format!("the IC-7300 at {port}: {other:?}")),
+        }
     }
 
     fn ask(&mut self, x: HamlibExchange) -> Result<HamlibAnswer, ExchangeFailure> {
         exchange(&mut *self.0, x)
     }
 
-    fn read(&mut self) -> RadioState {
+    /// What the radio is set to, or why it does not say it.
+    fn read(&mut self) -> Result<RadioState, String> {
         let dial_hz = match self.ask(HamlibExchange::ReadFrequency) {
             Ok(HamlibAnswer::Frequency(hz)) => hz,
-            other => panic!("the dial read: {other:?}"),
+            other => return Err(format!("the dial read: {other:?}")),
         };
         let radio_mode = match self.ask(HamlibExchange::ReadRadioMode) {
             Ok(HamlibAnswer::RadioMode(mode)) => mode,
-            other => panic!("the RadioMode read: {other:?}"),
+            other => return Err(format!("the RadioMode read: {other:?}")),
         };
         let switch = |answer| match answer {
             Ok(HamlibAnswer::Switch(on)) => Some(on),
@@ -186,20 +192,20 @@ impl OwnLink {
             _ => None,
         };
         let transmitting = switch(self.ask(HamlibExchange::ReadTransmitting));
-        RadioState {
+        Ok(RadioState {
             dial_hz,
             radio_mode,
             split,
             vox,
             output_power,
             transmitting,
-        }
+        })
     }
 
     /// Sets back what differs from `was`; the setting of the mode before the dial, since a mode
     /// can move it.
     fn set_back(&mut self, was: &RadioState) {
-        let now = self.read();
+        let now = self.read().expect("the radio before it is set back");
         if let (Some(split), true) = (was.split, was.split != now.split) {
             let _ = self.ask(HamlibExchange::SetSplit(split));
         }
@@ -438,7 +444,7 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
     // Four whole periods from the next one on.
     let first = (pc_now_ms() / PERIOD_MS + 1) * PERIOD_MS;
     println!(
-        "IC-7300 at {PORT}, 20 m FT8, dial {DIAL_20M_FT8} Hz: {PERIODS} periods from {}",
+        "IC-7300, 20 m FT8, dial {DIAL_20M_FT8} Hz: {PERIODS} periods from {}",
         utc(first)
     );
     println!("UTC     dB   DT Freq    Message");
@@ -524,18 +530,17 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
     );
 }
 
-// Proves: TC-005-008-P
-// Factor: radioKind=cat
 #[test]
-#[ignore = "needs the real IC-7300 at COM3; skipped without WSJT_RUST_TEST_IC7300_*"]
+#[ignore = "needs the real IC-7300; runs in the suite shack-ic7300"]
 fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
-    let Some((live_folder, record_from, play_to)) = prepared() else {
-        println!("skipped: not the real IC-7300's run (no {LIVE_FOLDER}, {RECORD}, {PLAY}); COM3 untouched");
-        return;
-    };
+    let given = prepared();
+    let record_from = heard::codec(AudioDirection::Input);
+    let play_to = heard::codec(AudioDirection::Output);
 
     // What the radio is before the program: read by the test, and set back at the end.
-    let before = OwnLink::open().read();
+    let before = OwnLink::open(&given)
+        .and_then(|mut link| link.read())
+        .unwrap_or_else(|why| panic!("{PREPARE}. No answer of the radio: {why}"));
     println!("the IC-7300 before: {before:?}");
     assert_eq!(
         before.transmitting,
@@ -543,7 +548,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
         "the IC-7300 transmits before the run: somebody operates it"
     );
 
-    let folder = TestFolder::below(&live_folder);
+    let folder = TestFolder::below(&given.live_folder);
     let directory = folder.join("data");
     // The test's own settings: Hold Tx on; PSK Reporter off, no UDPTarget, no LoTW.
     let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
@@ -556,7 +561,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     assert!(settings.tqsl_path.is_none());
     put_settings(&directory, settings);
 
-    let on = on_the_pc_at(PORT, directory, folder.join("shack.lock"), || {
+    let on = on_the_pc_at(&given.port, directory, folder.join("shack.lock"), || {
         Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
     let ends = Arc::clone(&on.hamlib_ends);
@@ -590,7 +595,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
         session_ends.store(true, Ordering::SeqCst);
         assert!(
             ended(END_MAX),
-            "left over: the program does not end and holds COM3; the IC-7300 is not set back \
+            "left over: the program does not end and holds the port; the IC-7300 is not set back \
              (before: {before:?}); first failure: {:?}",
             run.as_ref().err().map(panic_text)
         );
@@ -598,9 +603,9 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     let _ = program.wait();
 
     // Set back, and read back: the radio's own answers.
-    let mut link = OwnLink::open();
+    let mut link = OwnLink::open(&given).expect("the radio again after the program");
     link.set_back(&before);
-    let after = link.read();
+    let after = link.read().expect("the radio read back");
     drop(link);
     println!("the IC-7300 after: {after:?}");
     println!("set back: {}", before.is_back(&after));
@@ -613,7 +618,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     );
     assert_eq!(after.transmitting, Some(false), "the IC-7300 receives");
 
-    // DeviceFeedback of the run: the program opened COM3 alone, keyed nothing, every reading of
+    // DeviceFeedback of the run: the program opened the radio's port alone, keyed nothing, every reading of
     // transmitting the radio answered was off, and it closed the link.
     let ends = ends.lock().expect("the exchanges").clone();
     assert!(

@@ -27,6 +27,7 @@
   - crates/hamlib/Cargo.toml
   - crates/hamlib/build.rs
   - crates/hamlib/src/
+  - crates/hamlib/tests/common/heard.rs
   - crates/hamlib/vendor/
   - crates/manualselector/Cargo.toml
   - crates/manualselector/src/
