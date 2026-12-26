@@ -1569,6 +1569,11 @@ package WsjtRustUIRequirements {
                        */
             }
             enum importRefused { doc /* Refused as qsoUnreadable; its run: section files. */ }
+            enum importAnswerLost {
+                doc /* The answer to a part of the upload is lost once: the upload is reserved again
+                       with the same id and size and goes on at the bytes taken, and its result
+                       shows as at importTaken, with no refusal; its run: section files. */
+            }
             enum adifExported { doc /* its run: section files */ }
             enum cabrilloExported { doc /* its run: section files */ }
         }
@@ -1596,7 +1601,7 @@ package WsjtRustUIRequirements {
         in notSigned : NotSignedShown default NotSignedShown::'none' {
             ref :> shackUI.logFilePort.lotwNotSigned;
             ref :> shackUI.logFilePort.lotwNotSignedQSOs; }
-        objective { verify 'CL-227-01'; }
+        objective { verify 'CL-227-01'; verify 'CL-073-01'; }
     }
 
     requirement <'CL-227-02'> 'The station\'s settings' {
@@ -2015,8 +2020,14 @@ package WsjtRustUIRequirements {
              shows in the values its owner gives.
              When the answer to a reservation or a part of an upload ('CL-003-13') is lost, the
              BrowserPage reserves the upload again by itself, with the same id and size, and goes
-             on at the bytes taken. At the fifth answer lost in a row it gives up, and the upload
-             shows 'No answer from the server'. */
+             on at the bytes taken, so that a single lost answer shows nothing and the import has
+             its result as if none had been lost. When answers stay lost in a row it gives up, and
+             the upload shows 'No answer from the server'. */
+        @LeftOpen {
+            what = "how many answers lost in a row end an upload; the limits: one lost answer does "
+                + "not end it, and it ends while the link stays down, so that the operator sees "
+                + "'No answer from the server'";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
