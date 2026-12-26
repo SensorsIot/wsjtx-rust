@@ -11,6 +11,7 @@ use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 use wsjt_rust_settings::StationLetter::{A, B};
 
 use crate::common::json::Json;
+use crate::common::link::settings;
 use crate::common::mcp::{as_agent_answer, tool_result, Rpc, Version};
 use crate::common::program::{
     is_key, page, taken, RadioSetup, Start, TestProgram, DIAL_20M_FT4, DIAL_20M_FT8, GRID,
@@ -68,7 +69,7 @@ fn change_at(page: &Socket, station: Option<&str>, name: &str) -> Option<Json> {
     found
 }
 
-/// The page, which has asked for nothing, is given the change.
+/// The page, which has not asked for the value again, is given the change.
 #[track_caller]
 fn page_is_given(
     program: &TestProgram,
@@ -129,6 +130,11 @@ fn an_act_in_the_shack_ui_reaches_its_owner_and_the_page_shows_the_change() {
     let folder = TestFolder::new();
     let program = active(&folder);
     let page = page(&program);
+    // The page is given the values of a tab of Settings only while it has that tab open.
+    page.send(&settings("shack", 1));
+    let mut tab = page.message_of("settings.subscription");
+    let before = tab.at(&["values", "grid_locator"]).clone();
+    assert_eq!(before, Json::text(GRID));
     page.messages_settled();
     let revision = program.revision().expect("the revision");
     let save = format!(

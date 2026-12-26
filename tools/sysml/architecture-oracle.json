@@ -90,7 +90,7 @@
       ["settingsPort.keptTuneLevels", "keptTuneLevels"],
       ["settingsPort.keptTxLevels", "keptTxLevels"],
       ["settingsPort.keptTxPowers", "keptTxPowers"],
-      ["settingsPort.lotwStationLocation", "lotwStationLocation"],
+      ["settingsPort.lotwStationLocations", "lotwStationLocations"],
       ["settingsPort.mostWantedAttribution", "mostWantedAttribution"],
       ["settingsPort.mostWantedListInUse", "mostWantedListInUse"],
       ["settingsPort.operatingStrategies", "operatingStrategies"],
@@ -138,8 +138,10 @@
       ["completedQSOPort.nextContestSerial", "nextContestSerial"],
       ["logAgainPort.udpConditions", "udpConditions"],
       ["logFilePort.logFileRead", "logFileRead"],
-      ["logFilePort.lotwUploadFailure", "lotwUploadFailure"],
+      ["logFilePort.logsWithoutStationLocation", "logsWithoutStationLocation"],
+      ["logFilePort.lotwUploadFailures", "lotwUploadFailures"],
       ["logFilePort.notLoggedQSOs", "notLoggedQSOs"],
+      ["logFilePort.unreadableCallsignLogs", "unreadableCallsignLogs"],
       ["workedBeforePort.records", "records"]
     ],
     "ShackEnvironment.shack.shackTime": [

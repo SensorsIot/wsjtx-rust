@@ -20,15 +20,17 @@ use crate::strategy::{
     WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice,
-    RadioKind, StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry,
-    WaterfallRows, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    OperatingMode, RadioChoice, RadioKind, StationRecord, StationUIPlace, Theme, UDPMessage,
+    UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 2;
+const FORM_NUMBER: i64 = 3;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
+/// The last form in which shackSettings hold one station location, that of the callsign kept.
+const LAST_FORM_OF_ONE_LOCATION: i64 = 2;
 /// The member that holds the form number.
 const FORM_NUMBER_MEMBER: &str = "form_number";
 
@@ -40,15 +42,44 @@ pub(crate) struct InForm<T> {
     pub(crate) earlier_form: Option<i64>,
 }
 
-/// The members of a file of the form `form` as the present form has them; `None` where they
-/// cannot be converted, those of a newer form among them. The one place that knows what a member
-/// was once named or how it was once written.
-fn converted(form: i64, members: Vec<(String, Json)>) -> Option<Vec<(String, Json)>> {
+/// The members of a file of the form `form` as the present form has them, `part` the kind of its
+/// part, absent for the small file; `None` where they cannot be converted, those of a newer form
+/// among them. The one place that knows what a member was once named or how it was once written.
+fn converted(
+    form: i64,
+    part: Option<KeptPartKind>,
+    mut members: Vec<(String, Json)>,
+) -> Option<Vec<(String, Json)>> {
     match form {
-        // Form 1 is the present form without the form number.
-        FIRST_FORM_NUMBER | FORM_NUMBER => Some(members),
+        // Form 1 is form 2 without the form number.
+        FIRST_FORM_NUMBER..=LAST_FORM_OF_ONE_LOCATION => {
+            if part == Some(KeptPartKind::ShackSettings) {
+                locations_of_one(&mut members)?;
+            }
+            Some(members)
+        }
+        FORM_NUMBER => Some(members),
         _ => None,
     }
+}
+
+/// Puts `lotw_station_locations` in the place of the one location of an earlier form, which is that
+/// of the callsign kept; without a callsign it is passed over.
+fn locations_of_one(members: &mut Vec<(String, Json)>) -> Option<()> {
+    const LOCATIONS: &str = "lotw_station_locations";
+    // No member of these forms.
+    let _ = take_json(members, LOCATIONS);
+    let name = take::<Option<String>>(members, "lotw_station_location").ok()?;
+    let callsign = members.iter().find_map(|(member, value)| match value {
+        Json::String(callsign) if member == "callsign" => Some(callsign.clone()),
+        _ => None,
+    });
+    let given = |text: &String| !text.is_empty();
+    if let (Some(callsign), Some(name)) = (callsign.filter(given), name.filter(given)) {
+        let locations = vec![LoTWStationLocation { callsign, name }];
+        members.push((LOCATIONS.to_owned(), locations.to_json()));
+    }
+    Some(())
 }
 
 /// The text of a kept part's file.
@@ -87,7 +118,7 @@ pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<InForm<KeptP
             earlier_form: None,
         });
     }
-    let read = members_of(bytes)?;
+    let read = members_of(Some(kind), bytes)?;
     Some(InForm {
         value: part_with(kind, read.value).ok()?,
         earlier_form: read.earlier_form,
@@ -128,10 +159,10 @@ fn part_with(
     })
 }
 
-/// The members of a file's one object in the present form; `None` where the bytes are not one, an
-/// object in it has one name twice, or its form cannot be read. A member the form does not name
-/// stays untaken, and so is passed over.
-fn members_of(bytes: Vec<u8>) -> Option<InForm<Vec<(String, Json)>>> {
+/// The members of a file's one object in the present form, `part` the kind of its part, absent for
+/// the small file; `None` where the bytes are not one, an object in it has one name twice, or its
+/// form cannot be read. A member the form does not name stays untaken, and so is passed over.
+fn members_of(part: Option<KeptPartKind>, bytes: Vec<u8>) -> Option<InForm<Vec<(String, Json)>>> {
     let mut members = match json::parse(&String::from_utf8(bytes).ok()?)? {
         json if !json.names_once() => return None,
         Json::Object(members) => members,
@@ -140,7 +171,7 @@ fn members_of(bytes: Vec<u8>) -> Option<InForm<Vec<(String, Json)>>> {
     let form = take::<Option<i64>>(&mut members, FORM_NUMBER_MEMBER).ok()?;
     let form = form.unwrap_or(FIRST_FORM_NUMBER);
     Some(InForm {
-        value: converted(form, members)?,
+        value: converted(form, part, members)?,
         earlier_form: (form < FORM_NUMBER).then_some(form),
     })
 }
@@ -152,7 +183,7 @@ pub(crate) fn directory_text(directory: &str) -> String {
 
 /// The directory the small file's bytes name; `None` where they are not of its form.
 pub(crate) fn directory_of(bytes: Vec<u8>) -> Option<InForm<String>> {
-    let mut read = members_of(bytes)?;
+    let mut read = members_of(None, bytes)?;
     Some(InForm {
         value: take(&mut read.value, "settings_directory").ok()?,
         earlier_form: read.earlier_form,
@@ -540,7 +571,7 @@ record!(KeptShackSettings {
     flex_register_port,
     udp_targets,
     tqsl_path,
-    lotw_station_location,
+    lotw_station_locations,
     web_bind,
     web_origin,
     selected_contest,
@@ -617,6 +648,7 @@ record!(UDPTarget {
     multicast_ttl,
     multicast_interface,
 });
+record!(LoTWStationLocation { callsign, name });
 record!(CabrilloHeader {
     location,
     contest_name,

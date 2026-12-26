@@ -417,10 +417,11 @@ package WsjtRustSettingsRequirements {
              number (SettingsFiles); a file without one has form 1. This holds for every JSON
              file of the settings, the small file and that of audioLastNames among them. The text
              of the CountryFile is read as country-files.com gives it, whichever version kept it.
-             Every value of such a file counts as kept, also one that has another name or form now;
-             a value the present version does not have is passed over, and one the file lacks has
-             what SettingsFiles says of it. Reading writes nothing; the file gets the present form
-             with its next change.
+             Every value of such a file counts as kept, also one that has another name or form now,
+             but for the station location that SettingsFiles passes over while the callsign kept is
+             empty; a value the present version does not have is passed over, and one the file lacks
+             has what SettingsFiles says of it. Reading writes nothing; the file gets the present
+             form with its next change.
              The first change of a file of an earlier version that can be used, its taking away
              among them, keeps the copy in the same step, in the file's directory under the name
              SettingsFiles gives. A copy once kept is never read, overwritten or deleted. Where it
@@ -450,7 +451,10 @@ package WsjtRustSettingsRequirements {
         @CaseLevel { level = 1; }
         enum def KeptForm {
             enum present;
-            enum earlier { doc /* The file of every part, with a value for each it can hold. */ }
+            enum earlier {
+                doc /* The file of every part, with a value for each it can hold, the station
+                       location of the kept callsign among them. */
+            }
             enum newer {
                 doc /* Every file of the settingsDirectory but that of countryFile is of a newer
                        form; the small file is of the present form. */

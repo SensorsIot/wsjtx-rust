@@ -353,9 +353,13 @@ fn frequency_is_the_band_name_from_6m_up_else_whole_khz_cut_off() {
 // Proves: TC-010-019-E
 #[test]
 fn value_longer_than_its_width_is_written_whole() {
-    let mut b = selected();
-    b.settings.0.borrow_mut().callsign = "HB9BLA/MM123".into();
+    let own = "HB9BLA/MM1234";
+    let mut b = Bench::unstarted();
+    b.set_callsign(own);
+    b.start();
+    b.select(Some((digi(), SELECTED)));
     let q = CompletedQSO {
+        station_callsign: own.into(),
         call: "VK2XYZ/MM1234".into(),
         stx_string: Some("1234 JN47AB12XY".into()),
         srx_string: Some("5678 JO62CD34ZZ".into()),
@@ -364,7 +368,7 @@ fn value_longer_than_its_width_is_written_whole() {
     kept(&mut b, std::slice::from_ref(&q));
     let text = file_of(&mut b, &digi().id);
     let expected = format!(
-        "QSO: 14075 DG {} {} HB9BLA/MM123 1234 JN47AB12XY VK2XYZ/MM1234 5678 JO62CD34ZZ\n",
+        "QSO: 14075 DG {} {} {own} 1234 JN47AB12XY VK2XYZ/MM1234 5678 JO62CD34ZZ\n",
         &format!(
             "{}-{}-{}",
             &q.qso_date[0..4],
@@ -405,9 +409,11 @@ fn widths_count_characters_and_the_file_has_every_letter() {
     assert_eq!(text, cabrillo_text(&header, &[line(&q)]));
 }
 
+/// A changed callsign starts the shack again; until then the run goes on with that of its log.
+// Factor: cabrilloWindow=callsignChangedBack, asked before the run ends
 // Proves: TC-010-019-E
 #[test]
-fn header_and_own_callsign_are_those_the_settings_hold_when_the_request_comes() {
+fn header_is_that_of_the_settings_now_and_the_own_callsign_that_of_the_present_log() {
     let mut b = selected();
     let q = digi_qso(1);
     kept(&mut b, std::slice::from_ref(&q));
@@ -418,16 +424,40 @@ fn header_and_own_callsign_are_those_the_settings_hold_when_the_request_comes() 
         s.cabrillo_header = header.clone();
         s.callsign = "HB9XYZ".into();
     }
-    let own = cabrillo_line(
-        "14075",
-        &q.qso_date,
-        &q.time_on,
-        "HB9XYZ",
-        q.stx_string.as_deref().unwrap_or(""),
-        &q.call,
-        q.srx_string.as_deref().unwrap_or(""),
+    let expected = cabrillo_text(&header, &[line(&q)]);
+    assert_eq!(file_of(&mut b, &digi().id), expected);
+}
+
+// Factor: cabrilloWindow=callsignChangedBack
+// Proves: TC-010-019-P
+#[test]
+fn file_of_the_first_callsign_goes_on_after_a_run_with_another() {
+    let other = "DL1XYZ";
+    let under_other = |n| CompletedQSO {
+        station_callsign: other.into(),
+        ..digi_qso(n)
+    };
+    let mut b = Bench::started();
+    kept(&mut b, &[digi_qso(1)]);
+    b.select(Some((digi(), T0 + 2 * MINUTE_MS)));
+    kept(&mut b, &[digi_qso(3)]);
+
+    b.restart_as(other);
+    kept(&mut b, &[under_other(1), under_other(4)]);
+    let q = under_other(4);
+    let of_other = line(&q).replace(&left(SHACK_CALL, 12), &left(other, 12));
+    assert_eq!(
+        file_of(&mut b, &digi().id),
+        cabrillo_text(&full_header(), &[of_other]),
+        "since the same selection, under its own callsign"
     );
-    assert_eq!(file_of(&mut b, &digi().id), cabrillo_text(&header, &[own]));
+
+    b.restart_as(SHACK_CALL);
+    kept(&mut b, &[digi_qso(5)]);
+    assert_eq!(
+        file_of(&mut b, &digi().id),
+        cabrillo_text(&full_header(), &[line(&digi_qso(3)), line(&digi_qso(5))])
+    );
 }
 
 // Proves: TC-010-019-E

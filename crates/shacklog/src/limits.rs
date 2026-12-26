@@ -15,7 +15,9 @@ pub mod log_limits {
 /// WsjtRustShackLog::LogFile.
 pub mod log_file {
     /// fileName.
-    pub const FILE_NAME: &str = "wsjt-rust-shacklog.adi";
+    pub const FILE_NAME: &str = "wsjt-rust-shacklog-<callsign>.adi";
+    /// fileNameWithoutCallsign.
+    pub const FILE_NAME_WITHOUT_CALLSIGN: &str = "wsjt-rust-shacklog.adi";
 }
 
 /// WsjtRustShackLog::ProtocolValues.

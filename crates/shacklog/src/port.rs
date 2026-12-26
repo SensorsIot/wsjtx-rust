@@ -9,7 +9,8 @@
 pub enum LogFileRead {
     /// recordsRead.
     RecordsRead,
-    /// noLogFile: the file or its directory does not exist; the shack log starts empty.
+    /// noLogFile: the file of the present callsign log or its directory does not exist, or the
+    /// settings hold no callsign; the shack log starts empty.
     NoLogFile,
     /// readError.
     ReadError,
@@ -83,11 +84,22 @@ pub enum UDPCondition {
 }
 
 /// WsjtRustShackLog::LoTWUploadFailure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LoTWUploadFailure {
+    /// callsign: that of the callsign log.
+    pub callsign: String,
     /// cause, with exitCode inside LoTWUploadCause::TqslFailed, the only cause that has one.
     pub cause: LoTWUploadCause,
     /// notSent: the records left not yet sent.
+    pub not_sent: usize,
+}
+
+/// WsjtRustShackLog::LogWithoutStationLocation.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LogWithoutStationLocation {
+    /// callsign.
+    pub callsign: String,
+    /// notSent: the number of its records not yet sent, one at least.
     pub not_sent: usize,
 }
 
@@ -169,6 +181,20 @@ pub struct ImportResult {
     pub values_left_out: usize,
     /// faults: what was corrected or left out, in the order of the file.
     pub faults: Vec<ADIFault>,
+    /// callsignLogCounts: one for each callsign log that a record of the file went to, in the
+    /// order of the callsigns as text.
+    pub callsign_log_counts: Vec<CallsignLogCount>,
+}
+
+/// WsjtRustShackLog::CallsignLogCount: what a log import did in one callsign log.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CallsignLogCount {
+    /// callsign.
+    pub callsign: String,
+    /// added.
+    pub added: usize,
+    /// present.
+    pub present: usize,
 }
 
 /// WsjtRustShackLog::ImportRefused.
@@ -179,6 +205,9 @@ pub struct ImportRefused {
     /// reason, with ImportRefused::fault inside ImportRefusalReason::QsoUnreadable, the only
     /// reason that has one.
     pub reason: ImportRefusalReason,
+    /// callsignLogCounts: the callsign logs written before the write error, in the order of the
+    /// callsigns as text; empty for every reason but ImportRefusalReason::WriteError.
+    pub callsign_log_counts: Vec<CallsignLogCount>,
 }
 
 /// WsjtRustShackLog::ImportRefusalReason.
@@ -194,6 +223,8 @@ pub enum ImportRefusalReason {
     CutOff,
     /// qsoUnreadable: what defines a QSO of the file cannot be read.
     QsoUnreadable(ADIFault),
+    /// noCallsign: the run has no present callsign log, and a record of the file names no callsign.
+    NoCallsign,
     /// writeError.
     WriteError,
 }
@@ -241,7 +272,8 @@ pub enum ADIFaultKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackLogValue {
     /// ShackLog::logFileRead, on logFilePort, and which the shack reads: the read at the start
-    /// has ended. It tells the records that read gave too.
+    /// has ended. It tells the records that read gave too, and ShackLog::unusableLogFile and
+    /// ShackLog::unreadableCallsignLogs, which stay the same from then on.
     LogFileRead,
     /// ShackLog::records, on workedBeforePort. The read at the start is no such change, so each
     /// one told is a change of the records that Ranking is to be told ('CL-124-03').
@@ -254,6 +286,8 @@ pub enum ShackLogValue {
     UdpConditions,
     /// ShackLog::lotwUploadDone, which the shack reads.
     LotwUploadDone,
-    /// ShackLog::lotwUploadFailure, on logFilePort.
-    LotwUploadFailure,
+    /// ShackLog::lotwUploadFailures, on logFilePort.
+    LotwUploadFailures,
+    /// ShackLog::logsWithoutStationLocation, on logFilePort.
+    LogsWithoutStationLocation,
 }

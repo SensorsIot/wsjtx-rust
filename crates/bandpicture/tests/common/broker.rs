@@ -854,16 +854,18 @@ pub fn ask_simulator(step: &str) {
     let _ = std::io::stderr().write_all(format!("TESTER: {step}\n").as_bytes());
 }
 
-/// What `get` gives once it gives something; the run is INCONCLUSIVE when `step` is not done by then.
-fn once_done<T>(step: &str, mut get: impl FnMut() -> Option<T>) -> T {
+/// What `get` gives once it succeeds; without that within TESTER_HANGS the simulator did not do
+/// `step`, and the run is INCONCLUSIVE.
+fn once_done<T>(step: &str, mut get: impl FnMut() -> std::io::Result<T>) -> T {
     let begun = Instant::now();
     loop {
-        if let Some(got) = get() {
-            return got;
-        }
+        let why = match get() {
+            Ok(got) => return got,
+            Err(why) => why,
+        };
         if begun.elapsed() >= TESTER_HANGS {
             inconclusive(&format!(
-                "the simulator did not do {step} within {TESTER_HANGS:?}"
+                "the simulator did not do {step} within {TESTER_HANGS:?}: {why}"
             ));
         }
         thread::sleep(Duration::from_millis(50));
@@ -874,7 +876,7 @@ fn once_done<T>(step: &str, mut get: impl FnMut() -> Option<T>) -> T {
 /// reach it while it ends. It opens no connection to look: the simulator keeps one that says
 /// nothing, and its stop waits for it.
 pub fn wait_for_simulators_stop(simulator: SocketAddr) {
-    once_done("pskr_stop", || TcpListener::bind(simulator).ok());
+    once_done("pskr_stop", || TcpListener::bind(simulator));
 }
 
 /// The exit code the gate reads as INCONCLUSIVE.
@@ -903,34 +905,12 @@ pub struct Witness {
 }
 
 impl Witness {
-    /// Connects as `client_id` without keep-alive, as soon as the simulator takes a connection,
-    /// subscribes to `filter` at QoS 0 and returns once the simulator has granted it.
+    /// Connects as `client_id` without keep-alive, subscribes to `filter` at QoS 0 and returns
+    /// once the simulator has granted it. The simulator may still be starting: a session it does
+    /// not take or grant is tried again.
     pub fn subscribe(simulator: SocketAddr, client_id: &str, filter: &str) -> Self {
-        let mut stream = once_done("pskr_start", || {
-            TcpStream::connect_timeout(&simulator, Duration::from_secs(1)).ok()
-        });
-        stream.set_read_timeout(Some(HANGS)).expect("a timeout");
-        let mut connect = string("MQTT");
-        connect.extend_from_slice(&[4, 2, 0, 0]);
-        connect.extend(string(client_id));
-        stream.write_all(&packet(0x10, &connect)).expect("sent");
-        let mut subscribe = vec![0, 1];
-        subscribe.extend(string(filter));
-        subscribe.push(0);
-        stream.write_all(&packet(0x82, &subscribe)).expect("sent");
-        let mut unread = Vec::new();
-        let mut answer = |unread: &mut Vec<u8>| loop {
-            if let Some(packet) = next_packet(unread) {
-                return packet;
-            }
-            let mut buffer = [0u8; 4096];
-            match stream.read(&mut buffer) {
-                Ok(0) | Err(_) => panic!("the simulator ended the witness's session"),
-                Ok(n) => unread.extend_from_slice(&buffer[..n]),
-            }
-        };
-        assert_eq!(answer(&mut unread), (0x20, vec![0, 0]), "a CONNACK");
-        assert_eq!(answer(&mut unread), (0x90, vec![0, 1, 0]), "a SUBACK");
+        let (mut stream, mut unread) =
+            once_done("pskr_start", || Self::session(simulator, client_id, filter));
         let got = Arc::new(Mutex::new(Vec::new()));
         let ended = Arc::new(AtomicBool::new(false));
         let stop = Arc::new(AtomicBool::new(false));
@@ -967,6 +947,42 @@ impl Witness {
             stop,
             thread: Some(thread),
         }
+    }
+
+    /// One try of a session with its subscription granted: its stream and what was read beyond.
+    fn session(
+        simulator: SocketAddr,
+        client_id: &str,
+        filter: &str,
+    ) -> std::io::Result<(TcpStream, Vec<u8>)> {
+        let mut stream = TcpStream::connect_timeout(&simulator, Duration::from_secs(1))?;
+        stream.set_read_timeout(Some(HANGS))?;
+        let mut connect = string("MQTT");
+        connect.extend_from_slice(&[4, 2, 0, 0]);
+        connect.extend(string(client_id));
+        stream.write_all(&packet(0x10, &connect))?;
+        let mut subscribe = vec![0, 1];
+        subscribe.extend(string(filter));
+        subscribe.push(0);
+        stream.write_all(&packet(0x82, &subscribe))?;
+        let mut unread = Vec::new();
+        for granted in [(0x20, vec![0, 0]), (0x90, vec![0, 1, 0])] {
+            let answer = loop {
+                if let Some(packet) = next_packet(&mut unread) {
+                    break packet;
+                }
+                let mut buffer = [0u8; 4096];
+                match stream.read(&mut buffer)? {
+                    0 => return Err(ErrorKind::UnexpectedEof.into()),
+                    n => unread.extend_from_slice(&buffer[..n]),
+                }
+            };
+            if answer != granted {
+                let why = format!("answered {answer:02X?}, not {granted:02X?}");
+                return Err(std::io::Error::new(ErrorKind::InvalidData, why));
+            }
+        }
+        Ok((stream, unread))
     }
 
     /// The PUBLISH packets the simulator sent it, in order: (first byte, body).

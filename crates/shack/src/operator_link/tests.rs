@@ -1,7 +1,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -44,11 +44,20 @@ impl UisSeam for FakeUis {
 }
 
 #[derive(Default)]
-struct FakeTime(AtomicI64);
+struct FakeTime {
+    now: AtomicI64,
+    /// How long a read takes, in ms: what the page does on a message that is out comes before the
+    /// end of a read begun after it.
+    read_takes_ms: AtomicU64,
+}
 
 impl PassedTimeSeam for FakeTime {
     fn read(&self) -> PassedTimeMs {
-        PassedTimeMs(self.0.load(Ordering::SeqCst))
+        match self.read_takes_ms.load(Ordering::SeqCst) {
+            0 => {}
+            ms => std::thread::sleep(Duration::from_millis(ms)),
+        }
+        PassedTimeMs(self.now.load(Ordering::SeqCst))
     }
 }
 
@@ -322,19 +331,21 @@ fn a_socket_opens_with_its_values_whole_and_answers_a_message() {
     assert!(ends(&mut socket));
 }
 
+/// The time from the end of a message on is silence, however late the socket reads its clock.
 #[test]
 fn a_socket_that_answers_no_ping_ends_without_a_close_message() {
     let setup = listen(plain()).unwrap();
+    setup.time.read_takes_ms.store(20, Ordering::SeqCst);
     let mut socket = setup.open_socket();
     frame(&mut socket);
     frame(&mut socket);
     for now in [5000, 10_000] {
-        setup.time.0.store(now, Ordering::SeqCst);
+        setup.time.now.store(now, Ordering::SeqCst);
         assert_eq!(frame(&mut socket).1, r#"{"v":1,"type":"heartbeat"}"#);
         assert_eq!(frame(&mut socket), (0x89, String::new()));
         assert!(frame(&mut socket).1.contains("station.tick"));
     }
-    setup.time.0.store(15_000, Ordering::SeqCst);
+    setup.time.now.store(15_000, Ordering::SeqCst);
     assert!(ends(&mut socket));
 }
 
@@ -347,7 +358,7 @@ fn a_change_while_the_socket_is_open_reaches_it() {
     let station = Arc::new(UiChange::Station(StationLetter::A, true));
     let sent = setup.uis.followers.lock().unwrap()[0].send(station);
     assert!(sent.is_ok());
-    setup.time.0.store(5000, Ordering::SeqCst);
+    setup.time.now.store(5000, Ordering::SeqCst);
     assert!(frame(&mut socket).1.contains("heartbeat"));
 }
 
@@ -398,15 +409,15 @@ fn a_page_that_takes_nothing_loses_its_socket_and_delays_no_other() {
     // one, and OUTPUT_MS is thousands of steps before the last.
     let is_open = || (0..3).all(|_| takes_one());
     while is_open() {
-        let now = setup.time.0.load(Ordering::SeqCst);
+        let now = setup.time.now.load(Ordering::SeqCst);
         assert!(now < HEARTBEAT_MS - 1, "it stays open");
-        setup.time.0.store(now + 1, Ordering::SeqCst);
+        setup.time.now.store(now + 1, Ordering::SeqCst);
     }
-    assert!(setup.time.0.load(Ordering::SeqCst) >= OUTPUT_MS);
+    assert!(setup.time.now.load(Ordering::SeqCst) >= OUTPUT_MS);
     // The two openings, and not every answer.
     assert!(setup.log.0.lock().unwrap().len() < MESSAGES);
 
-    setup.time.0.store(HEARTBEAT_MS, Ordering::SeqCst);
+    setup.time.now.store(HEARTBEAT_MS, Ordering::SeqCst);
     assert_eq!(frame(&mut other).1, r#"{"v":1,"type":"heartbeat"}"#);
 }
 
@@ -426,6 +437,21 @@ fn the_end_ends_every_connection_at_once() {
     assert!(TcpStream::connect(address).is_err());
     // Each thread of a connection holds the link, and with it the time.
     wait_let_go("a thread of the link is left", &setup.time);
+}
+
+/// The next run of the shack listens where the one before it did, its pages still open.
+#[test]
+fn a_link_that_ended_leaves_its_address_to_the_next_one() {
+    let setup = listen(plain()).unwrap();
+    let (_, address) = taken_address(&setup);
+    let _idle = setup.connect();
+    let _socket = setup.open_socket();
+    setup.link.end();
+    let next = listen(Listening {
+        web_bind: address.clone(),
+        ..plain()
+    });
+    assert_eq!(taken_address(&next.unwrap()).1, address);
 }
 
 /// The text of a DER value in PEM (RFC 7468).

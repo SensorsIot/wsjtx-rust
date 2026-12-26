@@ -24,7 +24,8 @@ use wsjt_rust_ui::{
 
 use crate::common::program::{taken, DIAL_20M_FT8, USB_DATA};
 use crate::simulators::{
-    open_com4, simulator_answers, simulator_transmits, tester, OnSimulators, STEP_MAX,
+    ic_7300_before_the_start, simulator_answers, simulator_transmits, tester, OnSimulators,
+    STEP_MAX,
 };
 
 const SILENT: &str = "the simulator answers nothing more, its transport on COM5 still open";
@@ -137,8 +138,8 @@ fn transmits_at_a_key(port: &mut File) -> bool {
     let taken = simulator_answers(port, &[0x1C, 0x00, 0x01]);
     let transmits = simulator_transmits(port);
     let released = simulator_answers(port, &[0x1C, 0x00, 0x00]);
-    assert_eq!((taken, released), (Some(vec![]), Some(vec![])));
-    transmits.expect("the simulator's answer whether it transmits")
+    assert_eq!((taken, released), (vec![], vec![]));
+    transmits
 }
 
 /// The waits are those of linkTimes: firstRetrySeconds, then twice as long ('CL-008-04').
@@ -229,8 +230,8 @@ fn a_link_that_is_back_has_the_stations_dial_and_radio_mode_without_an_act() {
     // The simulator itself: 14.074000 MHz, lowest digits first, and USB with data.
     let mut port = run.close();
     let dial = simulator_answers(&mut port, &[0x03]);
-    assert_eq!(dial, Some(vec![0x00, 0x40, 0x07, 0x14, 0x00]));
-    let mode = simulator_answers(&mut port, &[0x26, 0x00]).expect("its mode");
+    assert_eq!(dial, [0x00, 0x40, 0x07, 0x14, 0x00]);
+    let mode = simulator_answers(&mut port, &[0x26, 0x00]);
     assert_eq!(mode[..2], [0x01, 0x01], "USB, data on");
 }
 
@@ -241,13 +242,18 @@ fn a_link_that_is_back_has_the_stations_dial_and_radio_mode_without_an_act() {
 #[test]
 #[ignore = "needs the IC-7300 simulator and the FT-8 Band Simulator; runs in the suite shack-simulator"]
 fn a_key_not_confirmed_halts_the_station_and_stays_when_the_radio_would_transmit_again() {
+    let mut port = ic_7300_before_the_start(Ft8);
     let _back = SetBack(&[KEY_FOLLOWED]);
     tester(KEY_NOT_FOLLOWED);
     let hangs = Instant::now() + STEP_MAX;
-    while transmits_at_a_key(&mut open_com4()) {
-        assert!(Instant::now() < hangs, "the simulator still follows a key");
+    while transmits_at_a_key(&mut port) {
+        assert!(
+            Instant::now() < hangs,
+            "inconclusive: the simulator did not change: it still follows a key"
+        );
         thread::sleep(Duration::from_secs(1));
     }
+    drop(port);
     let mut run = connected();
     assert_eq!(keys(&run), 0);
 

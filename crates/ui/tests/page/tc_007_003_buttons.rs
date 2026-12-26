@@ -98,6 +98,70 @@ fn tune_while_on_shows_its_seconds_and_gives_set_tune_off() {
     assert_eq!(post.get("enabled"), Some(&Json::Bool(false)));
 }
 
+/// The seconds left of a Tune that is on and was given `seconds`, `ms` later on the page's clock:
+/// the one number of the Tune button.
+#[track_caller]
+fn tune_seconds_after(page: &mut Page, seconds: i64, ms: u64) -> u64 {
+    page.station(
+        A,
+        vec![
+            StationValue::TuneOn(true),
+            StationValue::TuneRemainingSeconds(seconds),
+        ],
+    );
+    page.settle();
+    page.advance(ms);
+    tune_seconds(page)
+}
+
+#[track_caller]
+fn tune_seconds(page: &mut Page) -> u64 {
+    let text = page.shown_text(&a(&act("set_tune")));
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    digits
+        .parse()
+        .unwrap_or_else(|_| panic!("the seconds left: {text}"))
+}
+
+/// The seconds left run down by the time passed since the last value came, and the next value takes
+/// their place at once.
+// Proves: TC-007-003-P
+// Factor: button=tuneOn, tuneSeconds=counted
+#[test]
+fn the_seconds_left_of_a_tune_run_down_between_two_values() {
+    let mut page = open_base();
+    assert_eq!(tune_seconds_after(&mut page, 17, 0), 17);
+    page.advance(3_000);
+    assert_eq!(tune_seconds(&mut page), 14);
+    assert_eq!(tune_seconds_after(&mut page, 16, 0), 16, "the next value");
+}
+
+/// At its end the count is 0, and it stays there.
+// Proves: TC-007-003-E
+// Factor: button=tuneOn, tuneSeconds=counted
+#[test]
+fn the_seconds_left_of_a_tune_do_not_run_below_0() {
+    let mut page = open_base();
+    assert_eq!(tune_seconds_after(&mut page, 2, 1_000), 1);
+    page.advance(1_000);
+    assert_eq!(tune_seconds(&mut page), 0);
+    page.advance(5_000);
+    assert_eq!(tune_seconds(&mut page), 0);
+    let text = page.shown_text(&a(&act("set_tune")));
+    assert!(!text.contains(['-', '−']), "not below 0: {text}");
+}
+
+// Proves: TC-007-003-N
+// Factor: button=tuneOn, tuneSeconds=counted
+#[test]
+fn the_seconds_left_of_a_tune_stand_still_while_the_socket_is_lost() {
+    let mut page = open_base();
+    let before = tune_seconds_after(&mut page, 17, 3_000);
+    page.eval("__wsjtRust.lose()");
+    page.advance(5_000);
+    assert_eq!(tune_seconds(&mut page), before);
+}
+
 // Proves: TC-007-003-P
 // Factor: button=haltQSO
 #[test]

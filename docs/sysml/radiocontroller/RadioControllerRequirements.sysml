@@ -2336,12 +2336,12 @@ package WsjtRustRadioControllerRequirements {
              one to eight places after the newest is new; a missing one is given up when
              reorderPackets packets wait behind it, and each turn given up becomes a silent
              packet of the same length. A late packet and one that comes twice are dropped.
-             A pause of more than unknownGapMs is a loss of unknown length: what waits is given
-             first, the count starts over, and the next packet is marked a discontinuity; this
-             goes before the rule of eight, and the order counts. After eight or more lost in a
-             row without such a pause, the next are dropped as late until the count has come
-             round. The first packet of a session that follows a lost one is marked a
-             discontinuity too.
+             After a pause of more than unknownGapMs what waits is given first, the count starts
+             over, and the next packet is marked a discontinuity, so that its arrival time tells
+             the slice twin the length of the loss (CL-008-02); this goes before the rule of
+             eight, and the order counts. After eight or more lost in a row without such a pause,
+             the next are dropped as late until the count has come round. The first packet of a
+             session that follows a lost one is marked a discontinuity too.
              The first frame counts every frame given and runs on from one session to the next.
              The arrival time is the time at which the first stream packet in or after the packet
              came, on the time of day the shack time gives the slice twin (sliceTwinTimePort), less
@@ -2912,30 +2912,48 @@ package WsjtRustRadioControllerRequirements {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* While audioReady is true (CL-008-08), the slice twin MUST give its station's
              receive the slice audio as AudioBlocks (SliceAudioPort::audioBlock): one mono stream
-             at CaptureStream::rateHz, channel 0 of the AudioPackets, in which every loss is
-             marked and no sample is made up but the zeros of frames given as silent.
+             at CaptureStream::rateHz, channel 0 of the AudioPackets, in which losses are given as
+             gaps of known length by the rules below, and no sample is made up but the zeros of
+             frames given as silent.
              The AudioPackets are those of the receiveAudio connection, from the input
              AudioEndpoint (CL-008-14) or from the slice's DAX receive stream (CL-013-06). The
              slice audio does not depend on how the packets cut the frames.
-             The first block after audioReady becomes true, and the first after a loss of
-             unknown length, is a new start (AudioBlock::newStart); the samples of the old start
-             that receive has not taken are dropped. A block has at most blockSamplesMax
-             samples; none is given while audioReady is false.
-             A gap of known length (a first frame beyond the one expected) leaves the frames of
-             the gap out; the next block gives their number (AudioBlock::gapSamples).
+             Only the first block after audioReady becomes true is a new start
+             (AudioBlock::newStart), whatever is lost while audioReady stays true; the samples of
+             the old start that receive has not taken are dropped. A block has at most
+             blockSamplesMax samples; none is given while audioReady is false.
+             The samples of a gap are left out, and the next block gives their number
+             (AudioBlock::gapSamples); the samples made of the frames before the gap are given
+             first. A new start has no gap before it, also when a loss is reported before it.
              The frames of a packet marked silent stand as zeros in their place.
-             A loss of unknown length is, in this order, and the first that applies names it: a
-             loss met before the packet (a packet the slice twin could not take within queueMs), a
-             packet without an arrival time, a packet whose first frame lies before the one
-             expected, a packet marked as a discontinuity whose arrival
-             time is more than glitchToleranceMs from the time expected, the arrival time of the
-             packet before plus that packet's length. The last two cannot both apply: the mark
-             counts only at the place expected. Every other two neighbouring checks can both
-             apply, and the first decides. A move of the PC clock by itself is no loss
-             (CL-007-11).
-             A packet marked as a discontinuity that goes on from the one before in place and
-             within glitchToleranceMs in time stays in the stream without a mark. */
+             The gap before a packet is given by the first of these rules that applies; the first
+             two can both apply, so the order counts:
+             - its first frame lies beyond the one expected: the frames between them, whatever the
+               arrival times and the marks say;
+             - a loss is reported before it, and its arrival time lies more than glitchToleranceMs
+               after the time expected: that difference in time, rounded to whole samples of the
+               slice audio;
+             - otherwise there is no gap, and the packet goes on from the one before; a loss before
+               it is given without a mark.
+             A loss is reported before a packet that is marked as a discontinuity, before one
+             whose first frame lies before the one expected, and before one that follows a packet
+             dropped because the slice twin could not take it within queueMs.
+             The packet before is the last one the slice twin took, never a dropped one: the first
+             frame expected is the one after its last, and the time expected is its arrival time
+             plus its length.
+             A packet without an arrival time is by itself no loss, and the second rule does not
+             apply to it. Only for the time expected of the next packet, its arrival time counts
+             as its own time expected plus the gap before it, and for the first packet of a new
+             start as the time CL-007-11 gives it.
+             After a packet whose first frame lies before the one expected, the frames are counted
+             on from that packet.
+             A later arrival without a reported loss, as after a move of the PC clock, is no loss
+             (CL-007-11). */
         require 'CL-007-11' { in :>> sliceTwin = sliceTwin; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Audio/soundin.cpp, SoundInput::reset "
+                + "logs lost samples, and the audio input goes on";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -2943,8 +2961,18 @@ package WsjtRustRadioControllerRequirements {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         @CaseLevel { level = 1; }
         enum def StreamDisturbance {
-            enum noDisturbance; enum knownGap; enum silentPacket; enum flaggedContinuing;
-            enum unknownLoss;
+            enum noDisturbance;
+            enum knownGap { doc /* The first frame of a packet tells the length of the gap. */ }
+            enum silentPacket; enum flaggedContinuing;
+            enum gapByArrivalTime {
+                doc /* A reported loss whose length the arrival time tells: one gap of that length,
+                       no new start, and the samples after it stand at their arrival time. */
+            }
+            enum noLengthTold {
+                doc /* A reported loss whose length nothing tells (a first frame before the one
+                       expected that comes in time, or a dropped packet without a later arrival),
+                       or a packet without an arrival time: no gap and no new start. */
+            }
         }
         in disturbance : StreamDisturbance default StreamDisturbance::noDisturbance {
             ref :> sliceTwin.sliceAudioPort.audioBlock; }
@@ -2977,6 +3005,8 @@ package WsjtRustRadioControllerRequirements {
              The first sample of a new start stands at the arrival time of its first packet;
              without an arrival time, at that time of day when the slice twin takes the packet.
              Each block gives the time of day of its first sample (AudioBlock::firstSampleTimeMs).
+             The samples of a gap (CL-008-02) count in the tie, so a gap by itself does not move
+             it.
              Every packet with an arrival time gives the distance of the audio's clock from the
              tie; when that distance has moved by more than reanchorMs since the tie was last
              set, the tie moves by it. So does it at a move of the PC clock, with no new
