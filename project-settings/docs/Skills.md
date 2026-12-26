@@ -79,7 +79,7 @@ The simulators of this product:
 | OutsideThing | Simulator | Where it is | Its specification | How it is started | The principal's word in general |
 |---|---|---|---|---|---|
 | the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the repositories `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | `docs/FSD.md` in each | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
-| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the repository `FT-8-Simulator`, outside this repository | `docs/FSD.md` there | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the repository `FT-8-Simulator`, outside this repository | `docs/PSK-Reporter.md` there | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
 | TQSL | the TQSL simulator | `crates/shacklog/simulators/` | the text at the top of its code | by the test itself, a copy in a folder of its own | asked for: "simulator for all tests where a real interface is used" |
 | an external log | the ExternalLog simulator | `crates/shacklog/tests/external_log_simulator/` | the text at the top of its code | by the test itself, on a free port of its own | asked for: "simulator for all tests where a real interface is used" |
 
