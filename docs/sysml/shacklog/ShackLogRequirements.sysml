@@ -421,7 +421,9 @@ package WsjtRustShackLogRequirements {
                 doc /* The file without a callsign as an earlier version kept it, with no file of a
                        callsign log, once in form 1 and once in form 2: every record is in the log
                        of its callsign, the contest selections and the contest serial are in the
-                       present one, and the file is kept aside byte for byte. */
+                       present one, and the file is kept aside byte for byte. Also once in form 3,
+                       as 'CL-010-38' leaves the records that waited for a callsign log, without
+                       contest selections and contest serial. */
             }
             enum newerOfOther {
                 doc /* The file of another callsign has a newer form: the start goes on,
@@ -458,6 +460,7 @@ package WsjtRustShackLogRequirements {
                 or keptForm == KeptForm::earlierSkippedQSOs }
         assert constraint conversionOfAnEarlierFormOnly {
             conversion == Conversion::converted or keptForm == KeptForm::earlier
+                or keptForm == KeptForm::earlierSkippedQSOs
                 or keptForm == KeptForm::withoutCallsign }
         assert constraint noChangeAfterReadError {
             changeAfter == ChangeAfter::'none'
@@ -853,8 +856,9 @@ package WsjtRustShackLogRequirements {
         enum def UploadEnd {
             enum taken;
             enum otherExitCode {
-                doc /* The second run of a part fails: the records the first left out get the mark,
-                       those it signed stay not yet sent without it; its run: signed some. */
+                doc /* The second run of a part fails: the records the first signed stay not yet
+                       sent without the mark, and any it left out get the mark; its run: signed
+                       some. */
             }
             enum noTQSL;
             enum timeLimit {
@@ -943,7 +947,10 @@ package WsjtRustShackLogRequirements {
         }
         enum def Signed {
             enum 'all';
-            enum some { doc /* Read from the signed file that a run of TQSL wrote. */ }
+            enum some {
+                doc /* Read from the signed file that a run of TQSL wrote: the first run ends with
+                       exit code 9, and exitZero is the end of the second, which uploads. */
+            }
         }
         in tqslFound : TQSLFound default TQSLFound::byPath {
             ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.lotwUploadPort; }

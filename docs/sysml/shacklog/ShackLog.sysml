@@ -178,7 +178,8 @@ package WsjtRustShackLog {
                ('CL-010-23').
                The present form number is 4. It stands in a file's header as the field
                'app_wsjtrust_form_number'; an export carries none. Form 4 is the present form, in a
-               file for each callsign. Form 3 is form 4 without lotwNotSignedIds, and its
+               file for each callsign and in the file without a callsign that 'CL-010-38' leaves
+               for the records that wait. Form 3 is form 4 without lotwNotSignedIds, and its
                lotwUploadFailure can have one cause more, tqslSkippedQSOs. Form 2 is form 3 in the
                one file without a callsign, for every callsign. Form 1 is form 2 without the form
                number.
@@ -328,7 +329,7 @@ package WsjtRustShackLog {
             doc /* Its 'time_on'. */
         }
         attribute band : String[0..1] {
-            doc /* Its band; absent when the record has none. */
+            doc /* Its effective band ('CL-010-04'); absent when that is unknown. */
         }
         attribute mode : String {
             doc /* The ADIF mode of the record ('CL-010-04'). */
@@ -523,9 +524,9 @@ package WsjtRustShackLog {
                since LoTW may never have received it, -x batch mode: no dialog, its messages to
                stderr, its result as its exit code, -l the LoTWStationLocation of the log's
                callsign, -c that callsign, -o the signed file, -u upload after signing).
-               The signed file has exactly the path of <file> with the extension .tq8, and no file
-               stands there before the run: up to 2.8.1 TQSL ignores -o and writes there, and no
-               TQSL empties a file that stands there.
+               The signed file has exactly the path of <file> with .tq8 in place of its extension
+               (x.adi gives x.tq8), and no file stands there before the run: up to 2.8.1 TQSL
+               ignores -o and writes there, and no TQSL empties a file that stands there.
                TQSL signs with the callsign certificate of that callsign. */
         @FollowsSource {
             reference = "The help of TQSL 2.8.8, Command Line: -c, the callsign whose callsign "

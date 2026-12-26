@@ -94,7 +94,8 @@ package WsjtRustUIRequirements {
              station's letter (stationLetter), its band (bandChoicePort::band) and the text of
              txLine of its transmitCondition (CL-111-04), as the station gives them:
              '<letter> · <band> · <text>'.
-             No UI shows the shack log's records.
+             No UI shows the shack log's records, but for the QSOs TQSL cannot sign, which the
+             ShackUI lists in Settings at files ('CL-227-01').
              The theme is the setting theme (displaySettings), chosen by hand. */
         require 'CL-010-07' { in :>> ui = ui; }
         require 'CL-010-08' { in :>> ui = ui; }
@@ -103,6 +104,11 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: on_EraseButton_clicked "
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X has no view of its log's records; the ShackUI lists the QSOs TQSL "
+                + "cannot sign, so that the operator can put right what keeps them from LoTW "
+                + "('CL-010-16').";
         }
         @CoderChoice {
             what = "when the browser refuses the window of a detached StationUI ('CL-010-30'), "
@@ -1343,11 +1349,11 @@ package WsjtRustUIRequirements {
                  and its name, to add, change and delete; for each callsign log without one that has
                  records not yet sent, its callsign and their number (logsWithoutStationLocation);
                  and for each entry of lotwNotSigned its callsign and its QSOs TQSL cannot sign
-                 (lotwNotSignedQSOs), one line each with call, date, time, band and mode, then 'and
-                 <n> more' when the count is higher by n than the QSOs given; below them, while
-                 there is an entry, what the operator can check: that the callsign certificate is
-                 there, and its dates, the band and the mode in TQSL, and the callsign and the
-                 locator of the station location.
+                 (lotwNotSignedQSOs), one line each with call, date, time, band, or 'no band' where
+                 it is absent, and mode, then 'and <n> more' when the count is higher by n than the
+                 QSOs given; below them, while there is an entry, what the operator can check: that
+                 the callsign certificate is there, and its dates, the band and the mode in TQSL,
+                 and the callsign and the locator of the station location.
                  Given with it: cabrilloHeader, countryFileStatus, udpTargets, webBind, webOrigin,
                  settingsDirectory, tqslPath; of the shack log lotwNotSignedQSOs. */
         }

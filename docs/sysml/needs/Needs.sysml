@@ -594,7 +594,7 @@ package WsjtRustNeeds {
         doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
              that LoTW can confirm it.
              At the shack's end the shack log uploads every record not yet sent, in parts, and
-             marks the records of a part sent only when TQSL took that part; a record left not yet
+             marks the records of a part sent only when LoTW took that part; a record left not yet
              sent goes with the next end of the shack, and the ShackUI shows why an upload failed. A
              QSO TQSL cannot sign stays not yet sent, holds no other back and is shown to the
              operator, from the next start of the shack on, until it is sent ('CL-010-33'). The log
@@ -628,8 +628,10 @@ package WsjtRustNeeds {
             }
             enum largeLog {
                 doc /* More QSOs than one end of the shack can send, and a new one logged before the
-                       next end: the new one goes first there, and after further ends all are
-                       sent. */
+                       next end: the first end stops at the time limit and leaves a
+                       lotwUploadFailure (timeLimit); the new one goes first at the next; after
+                       further ends all are sent, and the end that sends the last part removes the
+                       lotwUploadFailure. */
             }
         }
         in uploadEnd : UploadEnd default UploadEnd::taken {

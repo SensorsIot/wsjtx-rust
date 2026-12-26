@@ -106,7 +106,8 @@ package WsjtRustCarriers {
         }
         attribute signedFile : String[0..1] {
             doc /* The content of the signed file of TQSL's last run; absent when it wrote none.
-                   The file is compressed with gzip, whatever its extension. Inside stand fields as
+                   The file is compressed with gzip, whatever its extension; the gzip can have more
+                   than one member, and all of them together are the content. Inside stand fields as
                    ADIF writes them, <NAME:length>value or <NAME:length:type>value, the length
                    counting the bytes of the value, which can hold line breaks. A record ends with
                    <eor>, and there is no header.
