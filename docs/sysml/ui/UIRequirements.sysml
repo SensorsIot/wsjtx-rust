@@ -76,13 +76,18 @@ package WsjtRustUIRequirements {
              never scrolls, neither down nor sideways; only lists scroll and, each in itself, the
              blocks of problems (CL-037-02) and an open overlay.
              What this layout needs at full size includes the 25 rows of Band Activity (CL-113-01)
-             and each line that can stand there. In a window with room for it everything has its
-             full size, and nothing is ever larger. In a smaller window everything the page shows
-             becomes smaller in the same measure, text, controls, waterfall and an open overlay
-             too, until all of it fits, and no smaller than that needs; there is no smallest size
-             of the text. A size in pixels that a rule or a setting names
-             (freeSlotMarks::barHeightPx, displaySettings.signalHeightPx) is the size at full
-             size. At every size an act of the pointer meets what is shown under the pointer.
+             and every line that can stand in the layout itself: the two blocks of problems
+             (CL-037-02, CL-010-31), each at its greatest height, the result lines, the line above
+             Band Activity (CL-039-04, CL-057-03), the lines above Rx Frequency (CL-050-09), the
+             transmit line (CL-111-04), Auto's line (CL-039-31) and the lines of CL-050-05. A
+             question (CL-010-31, CL-010-32, CL-037-05, CL-010-40) and every other overlay lies
+             over the screen, may cover it and changes the size of nothing.
+             In a window with room for this everything has its full size, and nothing is ever
+             larger. In a smaller window everything the page shows becomes smaller in the same
+             measure, text, controls, waterfall and an open overlay too, until all the layout
+             needs fits, and no smaller than that; there is no smallest size of the text. A size in
+             pixels that a rule or a setting names (freeSlotMarks::barHeightPx,
+             displaySettings.signalHeightPx) is the size at full size. At every size an act of the pointer meets what is shown under the pointer.
              Where the primary pointer is a touch pointer, as on a phone or a tablet, nothing
              becomes smaller. From a window of screenLayout::minWidthPx by
              screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
@@ -153,10 +158,10 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    enum def WideOrSmallWindow {
+    enum def WideOrSmallestWindow {
         doc /* The windows of a PC in which an act of the pointer is tried. */
         enum wide { doc /* 1366x800. */ }
-        enum small { doc /* 800x600: everything is smaller than at full size (CL-010-16). */ }
+        enum smallest { doc /* 800x600: everything is smaller than at full size (CL-010-16). */ }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -195,9 +200,9 @@ package WsjtRustUIRequirements {
         enum def LinesShown {
             enum 'none';
             enum 'all' {
-                doc /* Every line that can stand on the screen is shown at once; its runs: window
-                       wide, and window roomy, and window narrower, and window small, and window
-                       smallest, and window detached. */
+                doc /* Every line CL-010-16 names is shown at once; its runs: window wide, and
+                       window roomy, and window narrower, and window small, and window smallest,
+                       and window detached. */
             }
         }
         enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
@@ -479,7 +484,7 @@ package WsjtRustUIRequirements {
         }
         enum def WindowSize {
             enum wide { doc /* A PC, 1366x800. */ }
-            enum small { doc /* A PC, 800x600: a row with its columns and headers. */ }
+            enum smallest { doc /* A PC, 800x600: a row with its columns and headers. */ }
             enum phone { doc /* A touch pointer, phoneWidthPx wide: the compact row. */ }
         }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
@@ -626,9 +631,9 @@ package WsjtRustUIRequirements {
         enum def LinesShown {
             enum 'none';
             enum 'all' {
-                doc /* Every line that can stand on the screen is shown at once; its runs: window
-                       wide, and window roomy, and window narrower, and window small, and window
-                       smallest. */
+                doc /* Every line CL-010-16 names is shown at once; its runs: window wide, and
+                       window roomy, and window narrower, and window small, and window smallest.
+                       */
             }
         }
         in next : NextPeriod default NextPeriod::otherParity {
@@ -808,7 +813,7 @@ package WsjtRustUIRequirements {
         in row : RowKind default RowKind::cq {
             ref :> bandActivity.rankingPort.rankedMessage;
             ref :> bandActivity.manualChoicePort.notForStation; }
-        in window : WideOrSmallWindow default WideOrSmallWindow::wide {
+        in window : WideOrSmallestWindow default WideOrSmallestWindow::wide {
             doc /* In each a click gives the callsign of the row under the pointer. */
             ref :> bandActivity; }
         objective { verify 'CL-037-05'; }
@@ -898,13 +903,14 @@ package WsjtRustUIRequirements {
     requirement <'CL-113-01'> 'Band Activity\'s rows and its jump to the top' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST jump to the top, best-ranked first, at each new period; letters
-             are never clipped, a row grows with its text, and at the browser's default text size
-             it shows at least 25 whole rows of one line each without scrolling.
-             No control and no line covers any of these rows, also while each line that can stand
-             there is shown. On a PC this holds in every window, in the size everything has there
-             (CL-010-16).
-             Where the parts stack (CL-010-16), the 25 rows are the compact ones of CL-010-09:
-             Band Activity keeps its height, and the page scrolls.
+             are never clipped, and a row grows with its text.
+             On a PC in every window, in the size everything has there, and where the parts stack
+             (CL-010-16), it shows at the browser's default text size at least 25 whole rows
+             without scrolling, and no control and no line covers any of them, also while every
+             line CL-010-16 names is shown. On a PC these are rows of one line each; where the
+             parts stack they are the compact ones of CL-010-09, Band Activity keeps its height,
+             and the page scrolls. With a touch pointer and the parts side by side no number of
+             rows is promised, since a row there stays tall enough to tap (CL-010-09).
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -2361,7 +2367,7 @@ package WsjtRustUIRequirements {
         in dividerDragged : Boolean default false { ref :> waterfall; }
         enum def WindowSize {
             enum wide { doc /* A PC, 1366x800. */ }
-            enum small {
+            enum smallest {
                 doc /* A PC, 800x600: the height given is the one at full size; its run:
                        dividerDragged true. */
             }
@@ -2505,7 +2511,7 @@ package WsjtRustUIRequirements {
         in autoOn : Boolean default false { ref :> waterfall.autoOn; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> waterfall.operatingMode; }
-        in window : WideOrSmallWindow default WideOrSmallWindow::wide {
+        in window : WideOrSmallestWindow default WideOrSmallestWindow::wide {
             doc /* In each a click and a Shift-click give the frequency shown under the pointer,
                    and a click on a bar its slot. */
             ref :> waterfall; }
