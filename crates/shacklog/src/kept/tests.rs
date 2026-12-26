@@ -12,6 +12,7 @@ fn kept() -> Kept {
             selected_at: "2024-01-01T00:00:00Z".into(),
         }],
         next_contest_serial: Some(17),
+        not_signed: HashSet::from(["id-2".to_owned()]),
         failure: Some(UploadFailure {
             cause: LoTWUploadCause::TqslFailed { exit_code: -3 },
             not_sent: 2,
@@ -37,7 +38,7 @@ fn each_cause_of_a_failure_reads_back() {
     for cause in [
         LoTWUploadCause::FileNotWritten,
         LoTWUploadCause::TqslNotFound,
-        LoTWUploadCause::TqslSkippedQSOs,
+        LoTWUploadCause::SignedFileUnreadable,
         LoTWUploadCause::TimeLimit,
     ] {
         let kept = Kept {
@@ -72,7 +73,7 @@ fn a_file_not_as_kept_is_none() {
 fn a_form_number_is_an_integer_from_1_to_the_present_one() {
     let kept = kept();
     let whole = render(&kept);
-    let number = "<app_wsjtrust_form_number:1>3\n";
+    let number = "<app_wsjtrust_form_number:1>4\n";
     assert!(whole.contains(number), "{whole}");
     let with = |header: &str| parse(whole.replace(number, header).as_bytes());
     let of = |value: &str| with(&format!("{}\n", field(FORM, value)));
@@ -80,13 +81,40 @@ fn a_form_number_is_an_integer_from_1_to_the_present_one() {
         (with(""), Some(1)),
         (of("1"), Some(1)),
         (of("2"), Some(2)),
-        (of("3"), None),
+        (of("3"), Some(3)),
+        (of("4"), None),
     ] {
-        let kept = kept.clone();
+        let mut kept = kept.clone();
+        if earlier_form.is_some() {
+            kept.not_signed.clear();
+        }
         assert_eq!(read, Some(KeptInForm { kept, earlier_form }));
     }
-    for value in ["", "0", "-1", "4", "3.0", "x", "99999999999999999999"] {
+    for value in ["", "0", "-1", "5", "4.0", "x", "99999999999999999999"] {
         assert_eq!(of(value), None, "{value}");
     }
     assert_eq!(with(&number.repeat(2)), None, "twice");
+}
+
+#[test]
+fn a_failure_of_an_earlier_form_goes_with_its_cause_or_without_a_record_not_yet_sent() {
+    let failure_of = |text: &str, form: &str| {
+        let text = text.replace("form_number:1>4", &format!("form_number:1>{form}"));
+        parse(text.as_bytes()).map(|read| read.kept.failure)
+    };
+    let whole = render(&kept());
+    let skipped = whole.replace(":10>tqslFailed", ":15>tqslSkippedQSOs");
+    assert_ne!(skipped, whole);
+    assert_eq!(failure_of(&skipped, "3"), Some(None));
+    assert_eq!(
+        failure_of(&skipped, "4"),
+        None,
+        "the present form has no such cause"
+    );
+    assert_eq!(failure_of(&whole, "3"), Some(kept().failure));
+
+    let mut all_sent = kept();
+    all_sent.records[0].lotw_qsl_sent = "y".into();
+    all_sent.records[1].lotw_qsl_rcvd = Some("v".into());
+    assert_eq!(failure_of(&render(&all_sent), "3"), Some(None));
 }

@@ -4,8 +4,8 @@
 
 use crate::audio::{AudioDirection, NamedAudioEndpoint};
 use crate::contest::{
-    Contest, ContestKeys, CountedModes, DuplicateQSORule, KeptContestKeys, MultiplierRule,
-    PointsRule,
+    contest_highlights, Contest, ContestKeys, CountedModes, DuplicateQSORule, KeptContestKeys,
+    MultiplierRule, PointsRule,
 };
 use crate::defaults;
 use crate::json::{self, Json};
@@ -14,10 +14,11 @@ use crate::neighbours::{Activity, BandLevel, BandPower, SplitOperation};
 use crate::storage::{KeptPart, KeptPartKind, KeptShackSettings};
 use crate::store::{audio_last_names_ok, Store};
 use crate::strategy::{
-    builtin_operating_strategies, AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind,
-    DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands, OperatorAlertSound,
-    QSOValueCriterion, RankingKeys, RegionKind, USStateFilter, WindowKind, WorkedBeforeBasis,
-    WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
+    builtin_operating_strategies, shipped_highlights, AutoKeys, CQDirectiveList, DXCCEntityEntry,
+    DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
+    OperatingStrategy, OperatingStrategyBands, OperatorAlertSound, QSOValueCriterion, RankingKeys,
+    RegionKind, USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    WorkedSince,
 };
 use crate::values::{
     CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
@@ -26,13 +27,15 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 4;
+const FORM_NUMBER: i64 = 5;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
 const LAST_FORM_OF_ONE_LOCATION: i64 = 2;
 /// The last form with the former names of the kept audio drives.
 const LAST_FORM_OF_FORMER_DRIVE_NAMES: i64 = 3;
+/// The last form without the highlights of an operating strategy, a contest and its keys.
+const LAST_FORM_WITHOUT_HIGHLIGHTS: i64 = 4;
 /// The member that holds the form number.
 const FORM_NUMBER_MEMBER: &str = "form_number";
 
@@ -63,7 +66,27 @@ fn converted(
             drives_of_former_names(&mut members);
         }
     }
+    if form <= LAST_FORM_WITHOUT_HIGHLIGHTS {
+        for (_, value) in &mut members {
+            drop_highlights(value);
+        }
+    }
     Some(members)
+}
+
+/// Takes `highlights`, no member of these forms, out of every object in the value; reading gives
+/// each the shipped ones of its kind (`FromJson`).
+fn drop_highlights(value: &mut Json) {
+    match value {
+        Json::Object(members) => {
+            members.retain(|(name, _)| name != "highlights");
+            for (_, value) in members {
+                drop_highlights(value);
+            }
+        }
+        Json::Array(values) => values.iter_mut().for_each(drop_highlights),
+        _ => {}
+    }
 }
 
 /// Gives the kept audio drives of an earlier form their present names.
@@ -246,8 +269,9 @@ pub trait FromJson: Sized {
     /// The value; where the JSON is not of its form or an object in it has one name twice, the
     /// first such field. A member the form does not name is passed over. A value of
     /// DisplaySettings or KeptShackSettings without a member has its value of the first start,
-    /// a StationRecord without selected_strategy has the operating strategy Default, and
-    /// AutoKeys without leave_for_calling_stations has it true.
+    /// a StationRecord without selected_strategy has the operating strategy Default, AutoKeys
+    /// without leave_for_calling_stations has it true, and an OperatingStrategy, a Contest or
+    /// ContestKeys without highlights has those its kind ships with.
     fn from_json(json: Json) -> Result<Self, FaultyField> {
         match json.name_twice() {
             Some(twice) => Err(twice),
@@ -422,17 +446,20 @@ macro_rules! member_name {
 }
 
 /// The form of a struct: an object with a member for each field, by the field's name or the one
-/// given for it. With `else $first`, a field without a member has its value in `$first`, but not
+/// given for it. A field with `or $absent` has that value without a member. With `else $first`,
+/// a field without a member has its value in `$first`, but not
 /// one named after `except`.
 macro_rules! record {
-    ($type:ident { $($field:ident $(as $name:literal)?),* $(,)? }) => {
+    ($type:ident { $($field:ident $(as $name:literal)? $(or $absent:expr)?),* $(,)? }) => {
         record!(@write $type { $($field $($name)?),* });
 
         impl FromJson for $type {
             fn read(json: Json) -> Result<Self, FaultyField> {
                 let mut members = object_of(json)?;
                 Ok($type {
-                    $($field: take(&mut members, member_name!($field $($name)?))?),*
+                    $($field: record!(
+                        @take members, member_name!($field $($name)?) $(, $absent)?
+                    )),*
                 })
             }
         }
@@ -457,6 +484,12 @@ macro_rules! record {
                 })
             }
         }
+    };
+    (@take $members:ident, $name:expr) => {
+        take(&mut $members, $name)?
+    };
+    (@take $members:ident, $name:expr, $absent:expr) => {
+        take::<Option<_>>(&mut $members, $name)?.unwrap_or_else(|| $absent)
     };
     (@write $type:ident { $($field:ident $($name:literal)?),* }) => {
         impl ToJson for $type {
@@ -702,7 +735,8 @@ record!(KeptContestKeys { contest_id, keys });
 record!(ContestKeys {
     ranking_keys,
     auto_keys,
-    operator_alert_sound
+    operator_alert_sound,
+    highlights or contest_highlights(),
 });
 record!(Contest {
     id,
@@ -720,12 +754,14 @@ record!(Contest {
     ranking_keys,
     auto_keys,
     operator_alert_sound,
+    highlights or contest_highlights(),
 });
 record!(@write OperatingStrategy {
     name,
     ranking_keys,
     auto_keys,
-    operator_alert_sound
+    operator_alert_sound,
+    highlights
 });
 
 /// The RankingKeys of an operating strategy kept without minimum_snr_db or skip_worked have the
@@ -746,9 +782,16 @@ impl FromJson for OperatingStrategy {
             ranking_keys,
             auto_keys: take(&mut members, "auto_keys")?,
             operator_alert_sound: take(&mut members, "operator_alert_sound")?,
+            highlights: take::<Option<_>>(&mut members, "highlights")?
+                .unwrap_or_else(shipped_highlights),
         })
     }
 }
+record!(HighlightEntry {
+    highlight_class,
+    on,
+    background
+});
 record!(RankingKeys {
     bands,
     skip_worked,
@@ -909,6 +952,24 @@ choice!(LeaveMode {
     Calls,
     UntilLogged,
     Contest
+});
+choice!(HighlightClass {
+    ToOwnCallsign,
+    NamesOwnCallsign,
+    NotWorkedBeforeContinent,
+    NotWorkedBeforeContinentBand,
+    NotWorkedBeforeCQZone,
+    NotWorkedBeforeCQZoneBand,
+    NotWorkedBeforeItuZone,
+    NotWorkedBeforeItuZoneBand,
+    NotWorkedBeforeDXCCEntity,
+    NotWorkedBeforeDXCCEntityBand,
+    NotWorkedBeforeGrid,
+    NotWorkedBeforeGridBand,
+    NotWorkedBeforeCallsign,
+    NotWorkedBeforeCallsignBand,
+    Cq,
+    NewMultiplier,
 });
 choice!(OperatorAlertSound {
     OldPhone,

@@ -17,7 +17,8 @@ use wsjt_rust_settings::{
     StationRecord,
 };
 use wsjt_rust_shacklog::{
-    LoTWUploadFailure, LogFileRead, LogQSO, LogWithoutStationLocation, UDPTargetCondition,
+    LoTWNotSigned, LoTWNotSignedQSO, LoTWUploadFailure, LogFileRead, LogQSO,
+    LogWithoutStationLocation, UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{
     CurrentTimeMs, ShackTime, TimeConditionValues, TimeOfDayMs, TxBeginValues,
@@ -320,6 +321,8 @@ pub(super) struct LogValues {
     pub lotw_upload_done: bool,
     pub lotw_upload_failures: Vec<LoTWUploadFailure>,
     pub logs_without_station_location: Vec<LogWithoutStationLocation>,
+    pub lotw_not_signed: Vec<LoTWNotSigned>,
+    pub lotw_not_signed_qsos: Vec<LoTWNotSignedQSO>,
     pub unusable_log_file: Option<PathBuf>,
     /// The paths as text, as the ShackUI shows them.
     pub unreadable_callsign_logs: Vec<String>,
@@ -336,6 +339,8 @@ impl Default for LogValues {
             lotw_upload_done: false,
             lotw_upload_failures: Vec::new(),
             logs_without_station_location: Vec::new(),
+            lotw_not_signed: Vec::new(),
+            lotw_not_signed_qsos: Vec::new(),
             unusable_log_file: None,
             unreadable_callsign_logs: Vec::new(),
         }

@@ -106,7 +106,8 @@ impl SettingsSection {
             | Name::WebBind
             | Name::WebOrigin
             | Name::SettingsDirectory
-            | Name::TqslPath => SettingsSection::Files,
+            | Name::TqslPath
+            | Name::LotwNotSignedQsos => SettingsSection::Files,
             Name::PskSpotsRead
             | Name::PskSpotsUsed
             | Name::PskSpotsBroker

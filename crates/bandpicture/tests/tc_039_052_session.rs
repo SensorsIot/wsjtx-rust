@@ -949,7 +949,10 @@ fn pingreq_goes_before_the_connections_own_silence_is_the_keep_alive() {
     assert_eq!(broker.opened(), 1);
 }
 
-/// A session in which nothing more comes from the broker.
+/// A session in which nothing more comes from the broker; its silence begins now. The last the
+/// broker sends is a spot: once it is heard, all it sent before has been read too, whatever
+/// delayed it.
+#[track_caller]
 fn silent_session() -> (Bench, Broker) {
     let broker = Broker::start(Script {
         answers_ping: false,
@@ -957,6 +960,8 @@ fn silent_session() -> (Bench, Broker) {
     });
     let mut b = linked(Setup::default(), &broker);
     until_session(&mut b, &broker, 0, &topics(SHACK, OTHER));
+    broker.send(0, publish(spot_payload().as_bytes()));
+    until_heard(&mut b);
     (b, broker)
 }
 

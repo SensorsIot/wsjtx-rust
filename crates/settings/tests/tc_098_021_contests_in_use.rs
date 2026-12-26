@@ -34,6 +34,7 @@ fn operators_file_is_in_use_in_its_order_with_the_keys_kept_for_its_ids() {
     expected_a.ranking_keys = keys.ranking_keys.clone();
     expected_a.auto_keys = keys.auto_keys;
     expected_a.operator_alert_sound = keys.operator_alert_sound;
+    expected_a.highlights = keys.highlights;
     assert_eq!(v.contests, vec![b.clone(), expected_a.clone()]);
     assert_eq!(bench.restart().values().contests, vec![b, expected_a]);
 }

@@ -172,7 +172,7 @@ fn a_wait_ends_with_the_time_or_another_answer_and_the_next_begins_anew() {
 
 #[test]
 fn only_a_file_of_another_callsign_may_be_unusable() {
-    let newer = kept::render(&Kept::default()).replace("number:1>3", "number:1>4");
+    let newer = kept::render(&Kept::default()).replace("number:1>4", "number:1>5");
     let of_another = kept::render(&records(&[("id-1", "DL1ABC")]));
     for content in ["damaged", &newer, &of_another] {
         let mut store = Store::default();
@@ -334,11 +334,55 @@ fn a_file_without_a_callsign_that_holds_nothing_is_kept_aside() {
     assert_eq!(store.writes(), ["aside -"]);
 }
 
+/// A log of the records at these times of a day, those of `marked` with the mark not signed.
+fn log_at(times: &[String], marked: &[usize]) -> CallsignLog {
+    let at = |(n, time): (usize, &String)| record("DL1ABC", "20240101", time, &format!("id-{n}"));
+    let kept = Kept {
+        records: times.iter().enumerate().map(at).collect(),
+        not_signed: marked.iter().map(|n| format!("id-{n}")).collect(),
+        ..Kept::default()
+    };
+    CallsignLog::new(kept, Standing::Present)
+}
+
+#[test]
+fn an_upload_takes_the_latest_start_first_and_those_not_signed_after_all_others() {
+    let times = ["1200", "1301", "120000", "1300", "1400", "1500"].map(str::to_owned);
+    let mut log = log_at(&times, &[1, 4]);
+    assert_eq!(log.upload_parts(), [vec![5, 3, 0, 2], vec![4, 1]]);
+    assert_eq!((log.not_sent(), log.not_signed()), (6, 2));
+
+    let mut kept = log.kept().clone();
+    kept.records[4].lotw_qsl_rcvd = Some("V".into());
+    kept.records[5].lotw_qsl_sent = "y".into();
+    log.keep(kept);
+    assert_eq!(log.upload_parts(), [vec![3, 0, 2], vec![1]]);
+    assert_eq!((log.not_sent(), log.not_signed()), (4, 1));
+}
+
+#[test]
+fn only_the_first_part_of_an_upload_is_small() {
+    let (first, further) = (LOTW_FIRST_PART_QSOS_MAX, LOTW_PART_QSOS_MAX);
+    let sizes = |count: usize, marked: &[usize]| -> Vec<usize> {
+        let log = log_at(&vec!["1200".to_owned(); count], marked);
+        log.upload_parts().iter().map(Vec::len).collect()
+    };
+    assert_eq!(sizes(0, &[]), [0; 0]);
+    assert_eq!(sizes(first, &[]), [first]);
+    assert_eq!(sizes(first + further, &[]), [first, further]);
+    assert_eq!(sizes(first + further + 1, &[]), [first, further, 1]);
+    let all: Vec<usize> = (0..first + 1).collect();
+    assert_eq!(sizes(first + 1, &all), [first, 1]);
+    let log = log_at(&vec!["1200".to_owned(); first + 1], &all);
+    assert_eq!(log.not_signed(), first + 1);
+    assert_eq!(log.not_signed_shown().count(), LOTW_NOT_SIGNED_SHOWN_MAX);
+}
+
 #[test]
 fn a_callsign_file_of_an_earlier_form_is_copied_at_its_first_change() {
     let mut store = Store::default();
     let text = kept::render(&records(&[("id-0", PRESENT)]));
-    let earlier = text.replace("number:1>3", "number:1>2");
+    let earlier = text.replace("number:1>4", "number:1>2");
     store.files.insert(of(PRESENT), earlier.into_bytes());
     let mut logs = start(&mut store).unwrap();
     assert_eq!(store.writes(), [""; 0]);

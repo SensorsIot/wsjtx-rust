@@ -33,6 +33,7 @@ OLD, NEW, NEXT = "a" * 40, "b" * 40, "c" * 40
 TOKEN, PRIVATE_KEY, CERTIFICATE = "token-invented-5317", "key-invented-9921", "certificate-invented"
 TASK = "WSTX Rust Station HB9BLA"
 FORMER_URL = "https://192.0.2.7:8443"
+HIGHLIGHTS = [{"highlight_class": "to_own_callsign", "on": True, "background": "#123456"}]
 CONTESTS = ("ww_digi", "arrl_digi", "arrl_field_day", "arrl_vhf_jan", "arrl_vhf_jun", "arrl_vhf_sep", "iaru_50_mgm",
             "iaru_70_mgm", "ft8_activity")
 
@@ -85,6 +86,7 @@ class Behaviour:
     starts: bool = True
     answers: bool = True
     ends: bool = True
+    hears_closing: bool = True                          # a request to close reaches it
     names: str = None                                   # the commit it names, its own by default
     changes: dict = field(default_factory=dict)         # values it has other than they were written
     refuses_import: dict = None                         # (status 4xx) its answer to a log import
@@ -102,18 +104,19 @@ class Program:
         settings = self.file("shack_settings.json") or {}
         self.own = settings.get("callsign")         # the callsign of this run
         kept = {c["contest_id"]: c["keys"] for c in settings.pop("contest_keys", [])}
-        shipped = {"ranking_keys": {"order": []}, "auto_keys": {"leave_mode": "contest"}}
+        shipped = {"ranking_keys": {"order": []}, "auto_keys": {"leave_mode": "contest"}, "highlights": HIGHLIGHTS}
         self.values = {
             "shack_closing": False, "log_file_read": self.behaviour.log_read,
-            "unusable_saved": list(self.behaviour.unusable), "cat_place": None, **settings,
-            "operating_strategies": [{"name": "Default"}, {"name": "Casual"}],
+            "unusable_saved": list(self.behaviour.unusable), "cat_place": None,
+            "radio_not_ready": [], **settings,
+            "operating_strategies": [{"name": name, "highlights": HIGHLIGHTS} for name in ("Default", "Casual")],
             "contests": [{"id": contest, **shipped, **kept.get(contest, {})} for contest in CONTESTS]}
         for strategy in (self.file("operating_strategies.json") or {}).get("operating_strategies", []):
             same = [s for s in self.values["operating_strategies"] if s["name"] == strategy["name"]]
             if same:
                 same[0].update(strategy)
             else:
-                self.values["operating_strategies"].append(strategy)
+                self.values["operating_strategies"].append({"highlights": HIGHLIGHTS, **strategy})
         self.values.update(self.behaviour.changes)
         self.upload = b""
         (pc.settings_folder / "audio_last_names.json").write_text(f'{{"by": "{commit[:4]}"}}', encoding="utf-8")
@@ -190,6 +193,8 @@ class Program:
     def act(self, request, body):
         if request == "shack_close_answer":
             self.pc.closings.append(self.commit)
+            if not self.behaviour.hears_closing:
+                raise Unreachable("the request does not arrive")
             if self.behaviour.ends:
                 self.pc.programs.remove(self)
             else:
@@ -358,7 +363,8 @@ class PC:
         self.clock, self.windows, self.builder = Clock(), Windows(self), Builder(self)
         self.behaviours = {commit: Behaviour() for commit in (OLD, NEW, NEXT)}
         self.stations = {"A": {"station_letter": "A", "auto_on": False, "on_air": False, "tune_on": False,
-                               "message_to_send": None, "other_callsign": None, "waiting_start": None}}
+                               "message_to_send": None, "other_callsign": None, "waiting_start": None,
+                               "receive_ready": True}}
         self.programs, self.former, self.former_ends, self.unreadable = [], None, True, set()
         self.starts, self.closings, self.forced, self.builds, self.output = [], [], [], [], []
         self.build_seconds, self.times = 60, 0

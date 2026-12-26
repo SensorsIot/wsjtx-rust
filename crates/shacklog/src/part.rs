@@ -23,23 +23,26 @@ use crate::limits::log_limits::LOTW_UPLOAD_MAX_SECONDS;
 use crate::neighbours::{CompletedQSO, ContestSerialSent};
 use crate::port::{
     ADIFFile, CabrilloFile, CabrilloRefused, CallsignLogCount, DXCallGiven, ExportCabrillo,
-    ExportLog, ImportRefusalReason, ImportRefused, ImportResult, LoTWUploadCause,
-    LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
+    ExportLog, ImportRefusalReason, ImportRefused, ImportResult, LoTWNotSigned, LoTWNotSignedQSO,
+    LoTWUploadCause, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
     LogWithoutStationLocation, QSOKept, ShackLogValue, UDPTargetCondition,
 };
 use crate::record;
 use crate::seams::{
-    ControlsSeam, PassedTimeMs, PassedTimeSeam, RandomSeam, ReadersSeam, SettingsSeam, ShackSeam,
-    ShackTimeSeam, ShackUISeam, StationReportsSeam, StoreError, StoreSeam, TqslCommand,
+    signed_path, ControlsSeam, PassedTimeMs, PassedTimeSeam, RandomSeam, ReadersSeam, SettingsSeam,
+    ShackSeam, ShackTimeSeam, ShackUISeam, StationReportsSeam, StoreError, StoreSeam, TqslCommand,
     TqslProcess, TqslProgram, TqslSeam, UdpSeam, UploadFileSeam,
 };
+use crate::signed_file::SignedFile;
 
 /// lotwUploadMaxSeconds in ms.
 const LOTW_UPLOAD_MAX_MS: i64 = LOTW_UPLOAD_MAX_SECONDS * 1000;
-/// TQSL's exit code that takes the upload ('CL-010-33').
-const TAKEN_EXIT_CODE: i32 = 0;
-/// TQSL's exit codes for some or all QSOs skipped, which mark nothing ('CL-010-33').
-const SKIPPED_EXIT_CODES: [i32; 2] = [8, 9];
+/// TQSL's exit code for every QSO signed and, where asked, uploaded ('CL-010-33').
+const ALL_EXIT_CODE: i32 = 0;
+/// TQSL's exit code for no QSO signed.
+const NONE_EXIT_CODE: i32 = 8;
+/// TQSL's exit code for some QSOs signed.
+const SOME_EXIT_CODE: i32 = 9;
 
 /// The ports, the bound attributes and the PC's means of WsjtRustShackLog::ShackLog, filled by the
 /// entry point.
@@ -66,7 +69,7 @@ pub struct ShackLogSeams {
     pub udp: Box<dyn UdpSeam>,
     /// The running of TQSL; in the product an OperatingSystemTqsl.
     pub tqsl: Box<dyn TqslSeam>,
-    /// The upload file for TQSL; in the product an UploadFolder.
+    /// The ADIF files for TQSL and its signed files; in the product an UploadFolder.
     pub upload_file: Box<dyn UploadFileSeam>,
     /// The PC's random source; in the product wsjt_rust_settings::OperatingSystemRandom.
     pub random: Box<dyn RandomSeam>,
@@ -87,10 +90,8 @@ enum Change {
     Selection(ContestSelection),
     /// nextContestSerial.
     Serial(i64),
-    /// TQSL took the upload of the records of these 'app_wsjtrust_contact_id' of the log of this
-    /// callsign.
-    UploadTaken(String, HashSet<String>),
-    UploadFailed(String, LoTWUploadCause),
+    /// The end of a part of an upload to LoTW.
+    UploadPart(PartEnd),
 }
 
 /// The change whose turn it is, while it is written.
@@ -125,36 +126,141 @@ enum End {
     Record(LogQSO, String),
     /// With the callsign logs written so far.
     Import(Box<ImportResult>, Vec<String>),
-    /// Of the present file's creation, a selection, a contest serial or an upload: nothing goes
-    /// out.
+    /// Of a part of an upload to LoTW.
+    UploadPart,
+    /// Of the present file's creation, a selection or a contest serial: nothing goes out.
     Nothing,
 }
 
 /// The uploads to LoTW at the shack's end ('CL-010-33').
 enum Uploads {
     NotBegun,
-    /// The upload of the first of `left` begins once the change of the one before it is carried
-    /// out.
+    /// What is left begins once the change of the part before it is carried out.
     Next(UploadsLeft),
-    Running {
-        process: Box<dyn TqslProcess>,
-        file: PathBuf,
-        started: PassedTimeMs,
-        callsign: String,
-        contact_ids: HashSet<String>,
-        left: UploadsLeft,
-    },
+    Running(Box<Run>, UploadsLeft),
     Ended,
 }
 
-/// The uploads not yet begun, with the settings as they were when the first would begin.
+/// What is not yet uploaded, with the settings as they were when the first upload would begin.
 struct UploadsLeft {
     program: TqslProgram,
-    /// The callsign of each callsign log to upload, with its station location's name.
+    /// The upload whose parts go now.
+    upload: Option<Upload>,
+    /// The callsign of each callsign log whose upload has not begun, with its station location's
+    /// name.
     logs: VecDeque<(String, String)>,
 }
 
-/// The values the readers read, to tell their changes.
+impl UploadsLeft {
+    /// The next part, with its upload, which holds the parts after it.
+    fn next_part(&mut self, logs: &BTreeMap<String, CallsignLog>) -> Option<(Upload, Vec<usize>)> {
+        let mut next = self.upload.take();
+        loop {
+            if let Some(mut upload) = next {
+                if let Some(part) = upload.parts.pop_front() {
+                    return Some((upload, part));
+                }
+            }
+            let (callsign, location) = self.logs.pop_front()?;
+            let parts = logs.get(&callsign).map(CallsignLog::upload_parts);
+            next = Some(Upload {
+                callsign,
+                location,
+                parts: parts.unwrap_or_default(),
+                started: None,
+            });
+        }
+    }
+}
+
+/// The upload of one callsign log. A record is told by its place there, which it keeps
+/// ('CL-010-23').
+struct Upload {
+    callsign: String,
+    /// The name of its station location.
+    location: String,
+    /// The parts not yet begun.
+    parts: VecDeque<Vec<usize>>,
+    /// The start of its first run of TQSL.
+    started: Option<PassedTimeMs>,
+}
+
+impl Upload {
+    /// The start of its first run of TQSL, `now` where that begins now.
+    fn started(&mut self, now: PassedTimeMs) -> PassedTimeMs {
+        *self.started.get_or_insert(now)
+    }
+}
+
+/// A run of TQSL that goes on.
+struct Run {
+    process: Box<dyn TqslProcess>,
+    /// The ADIF file it was given.
+    file: PathBuf,
+    kind: RunKind,
+    /// The records in its file.
+    records: Vec<usize>,
+    upload: Upload,
+}
+
+/// Which of the two runs of a part.
+enum RunKind {
+    /// The first, which signs and uploads nothing.
+    Signing,
+    /// The second, with the records signed; the first left these out.
+    Uploading { left_out: Vec<usize> },
+}
+
+/// The records of a part as its first run divided them; none in either where it did not end well.
+#[derive(Default)]
+struct Signed {
+    signed: Vec<usize>,
+    left_out: Vec<usize>,
+}
+
+/// The end of a part of an upload.
+struct PartEnd {
+    callsign: String,
+    signed: Signed,
+    /// Why it failed; absent where LoTW took every record signed.
+    failure: Option<LoTWUploadCause>,
+    /// No part of its upload comes after it.
+    is_last: bool,
+}
+
+impl PartEnd {
+    /// Makes the change of the part in what its callsign log keeps, on this day, YYYYMMDD.
+    fn change(&self, kept: &mut Kept, day: &str) {
+        for at in &self.signed.signed {
+            let record = &mut kept.records[*at];
+            kept.not_signed.remove(&record.app_wsjtrust_contact_id);
+            if self.failure.is_none() {
+                record.lotw_qsl_sent = "Y".to_owned();
+                record.lotw_qslsdate = Some(day.to_owned());
+            }
+        }
+        for at in &self.signed.left_out {
+            let id = &kept.records[*at].app_wsjtrust_contact_id;
+            kept.not_signed.insert(id.clone());
+        }
+        if let Some(cause) = self.failure {
+            let not_sent = kept.records.iter().filter(|r| !is_sent(r)).count();
+            kept.failure = Some(UploadFailure { cause, not_sent });
+        } else if self.is_last {
+            kept.failure = None;
+        }
+    }
+}
+
+/// The values that a change of the station locations alters too, between two operations.
+#[derive(Default)]
+struct ByLocations {
+    without_location: Vec<LogWithoutStationLocation>,
+    not_signed: Vec<LoTWNotSigned>,
+    not_signed_qsos: Vec<LoTWNotSignedQSO>,
+}
+
+/// The other values the readers read, to tell their changes.
 #[derive(Clone, PartialEq)]
 struct Values {
     log_file_read: Option<LogFileRead>,
@@ -179,9 +285,9 @@ struct Values {
 /// callsigns, then, with a callsign in the settings, the read of the log file without a callsign
 /// and its taking over. Then follow the changes of the log files: the creation of the present
 /// callsign log's file where it has none, a contest's selection that counts at the start, and
-/// each CompletedQSO, LogImport, contest's selection, ContestSerialSent and change after an
-/// upload to LoTW, one after the other in the order they come. A LogImport writes each callsign
-/// log it changes, in the order of the callsigns. An operation asks the store for each until none
+/// each CompletedQSO, LogImport, contest's selection, ContestSerialSent and change after a
+/// part of an upload to LoTW, one after the other in the order they come. A LogImport writes each
+/// callsign log it changes, in the order of the callsigns. An operation asks the store for each until none
 /// is left or StoreError::Locked is the answer, so everything handed over is settled when the
 /// operation returns, unless the store answered Locked to its last call.
 ///
@@ -199,7 +305,8 @@ struct Values {
 /// have ended, also while their change waits. An ExportLog and an ExportCabrillo change nothing:
 /// they are answered in their call, also while a change waits, or, where the start waits, once it
 /// has ended. The uploads to LoTW go on over later `run`s; `lotw_upload_done` tells their end.
-/// `logs_without_station_location` follows a change of the settings with the next operation.
+/// `logs_without_station_location`, `lotw_not_signed` and `lotw_not_signed_qsos` follow a change of
+/// the settings with the next operation.
 ///
 /// # Its life
 ///
@@ -239,8 +346,8 @@ pub struct ShackLog {
     shack_ended: bool,
     uploads: Uploads,
     lotw_upload_done: bool,
-    /// ShackLog::logsWithoutStationLocation as last told.
-    told_without_location: Vec<LogWithoutStationLocation>,
+    /// As last told.
+    told_by_locations: ByLocations,
     in_service: bool,
     external_log: ExternalLog,
 }
@@ -278,7 +385,7 @@ impl ShackLog {
             last_qsos: Vec::new(),
             shack_ended: false,
             uploads: Uploads::NotBegun,
-            told_without_location: Vec::new(),
+            told_by_locations: ByLocations::default(),
             lotw_upload_done: false,
             in_service: false,
             external_log,
@@ -501,11 +608,7 @@ impl ShackLog {
     /// ShackLog::logsWithoutStationLocation, in the order of the callsigns as text, by the
     /// settings as they are now.
     pub fn logs_without_station_location(&self) -> Vec<LogWithoutStationLocation> {
-        let locations = self.seams.settings.lotw_station_locations();
-        let has_location = |callsign: &str| {
-            let mut callsigns = locations.iter().map(|location| &location.callsign);
-            callsigns.any(|of| of.eq_ignore_ascii_case(callsign))
-        };
+        let has_location = self.station_locations();
         self.logs
             .iter()
             .filter(|(callsign, log)| log.not_sent() > 0 && !has_location(callsign))
@@ -514,6 +617,49 @@ impl ShackLog {
                 not_sent: log.not_sent(),
             })
             .collect()
+    }
+
+    /// ShackLog::lotwNotSigned, in the order of the callsigns as text, by the settings as they are
+    /// now.
+    pub fn lotw_not_signed(&self) -> Vec<LoTWNotSigned> {
+        self.logs_not_signed()
+            .map(|(callsign, log)| LoTWNotSigned {
+                callsign: callsign.clone(),
+                count: log.not_signed(),
+            })
+            .collect()
+    }
+
+    /// ShackLog::lotwNotSignedQSOs, those of each log of `lotw_not_signed` in its order.
+    pub fn lotw_not_signed_qsos(&self) -> Vec<LoTWNotSignedQSO> {
+        let of_log = |(callsign, log): (&String, &CallsignLog)| -> Vec<LoTWNotSignedQSO> {
+            let qso = |r: &ShackLogRecord| LoTWNotSignedQSO {
+                callsign: callsign.clone(),
+                call: r.call.clone(),
+                qso_date: r.qso_date.clone(),
+                time_on: r.time_on.clone(),
+                band: record::effective_band(r.band.as_deref(), r.freq.as_deref()),
+                mode: record::adif_mode(&r.mode, r.submode.as_deref()),
+            };
+            log.not_signed_shown().map(qso).collect()
+        };
+        self.logs_not_signed().flat_map(of_log).collect()
+    }
+
+    /// The callsign logs of `lotw_not_signed`.
+    fn logs_not_signed(&self) -> impl Iterator<Item = (&String, &CallsignLog)> {
+        let has_location = self.station_locations();
+        let logs = self.logs.iter();
+        logs.filter(move |(callsign, log)| log.not_signed() > 0 && has_location(callsign))
+    }
+
+    /// Whether a callsign has a LoTWStationLocation in the settings now.
+    fn station_locations(&self) -> impl Fn(&str) -> bool {
+        let locations = self.seams.settings.lotw_station_locations();
+        move |callsign| {
+            let mut callsigns = locations.iter().map(|location| &location.callsign);
+            callsigns.any(|of| of.eq_ignore_ascii_case(callsign))
+        }
     }
 }
 
@@ -544,8 +690,12 @@ impl ShackLog {
         act(self, now);
         self.advance(now);
         let after = self.values();
-        // A change of the settings alters it between two operations too.
-        let without_location = self.logs_without_station_location();
+        let by_locations = ByLocations {
+            without_location: self.logs_without_station_location(),
+            not_signed: self.lotw_not_signed(),
+            not_signed_qsos: self.lotw_not_signed_qsos(),
+        };
+        let told_before = &self.told_by_locations;
         let told = [
             (
                 before.log_file_read != after.log_file_read,
@@ -576,11 +726,19 @@ impl ShackLog {
                 ShackLogValue::LotwUploadFailures,
             ),
             (
-                self.told_without_location != without_location,
+                told_before.without_location != by_locations.without_location,
                 ShackLogValue::LogsWithoutStationLocation,
             ),
+            (
+                told_before.not_signed != by_locations.not_signed,
+                ShackLogValue::LotwNotSigned,
+            ),
+            (
+                told_before.not_signed_qsos != by_locations.not_signed_qsos,
+                ShackLogValue::LotwNotSignedQSOs,
+            ),
         ];
-        self.told_without_location = without_location;
+        self.told_by_locations = by_locations;
         for (changed, value) in told {
             if changed {
                 self.seams.readers.changed(value);
@@ -787,23 +945,11 @@ impl ShackLog {
                 self.keep_in_present(kept.clone());
                 (present, kept, End::Nothing)
             }
-            Change::UploadTaken(callsign, contact_ids) => {
-                let mut kept = self.kept_of(&callsign);
+            Change::UploadPart(part) => {
+                let mut kept = self.kept_of(&part.callsign);
                 let day = dates::date_of_ms(self.seams.shack_time.current_time().0);
-                for record in &mut kept.records {
-                    if contact_ids.contains(&record.app_wsjtrust_contact_id) {
-                        record.lotw_qsl_sent = "Y".to_owned();
-                        record.lotw_qslsdate = Some(day.clone());
-                    }
-                }
-                kept.failure = None;
-                (callsign, kept, End::Nothing)
-            }
-            Change::UploadFailed(callsign, cause) => {
-                let mut kept = self.kept_of(&callsign);
-                let not_sent = kept.records.iter().filter(|r| !is_sent(r)).count();
-                kept.failure = Some(UploadFailure { cause, not_sent });
-                (callsign, kept, End::Nothing)
+                part.change(&mut kept, &day);
+                (part.callsign, kept, End::UploadPart)
             }
         };
         Some(Writing {
@@ -824,7 +970,13 @@ impl ShackLog {
                 let reason = ImportRefusalReason::WriteError;
                 self.import_refused(result.log_import, reason, counts);
             }
-            (End::Nothing, _) => {}
+            (End::UploadPart, false) => {
+                // No further part of this callsign log begins.
+                if let Uploads::Next(left) = &mut self.uploads {
+                    left.upload = None;
+                }
+            }
+            (End::UploadPart, true) | (End::Nothing, _) => {}
         }
     }
 
@@ -910,6 +1062,8 @@ impl ShackLog {
                 present: merged.present,
             });
             if merged.changes_anything() {
+                // A confirmation counts a record as sent ('CL-010-33').
+                kept.drop_failure_of_all_sent();
                 logs.push_back(LogWrite::new(callsign, kept));
             }
         }
@@ -956,9 +1110,17 @@ impl ShackLog {
 
     /// The text of an ADIF file of `records`, created now ('CL-010-23').
     fn export_text<'a>(&self, records: impl IntoIterator<Item = &'a ShackLogRecord>) -> String {
+        record::export_text(
+            records,
+            &self.created_timestamp(),
+            &self.seams.program_version,
+        )
+    }
+
+    /// The 'created_timestamp' of a file created now.
+    fn created_timestamp(&self) -> String {
         let now = self.seams.shack_time.current_time().0;
-        let created = format!("{} {}", dates::date_of_ms(now), dates::time_of_ms(now));
-        record::export_text(records, &created, &self.seams.program_version)
+        format!("{} {}", dates::date_of_ms(now), dates::time_of_ms(now))
     }
 
     // contestSelections and the contest serial ('CL-010-21', 'CL-085-03').
@@ -1026,59 +1188,33 @@ impl ShackLog {
                 Uploads::NotBegun if self.shack_ended && is_settled => {
                     self.uploads = Uploads::Next(self.uploads_left());
                 }
-                Uploads::Next(mut left) if is_settled => match left.logs.pop_front() {
-                    Some((callsign, location)) => {
-                        self.begin_upload(callsign, location, left, now);
-                        if matches!(self.uploads, Uploads::Running { .. }) {
-                            return;
-                        }
+                Uploads::Next(mut left) if is_settled => match left.next_part(&self.logs) {
+                    Some((upload, part)) => {
+                        self.begin_run(RunKind::Signing, part, upload, left, now);
                     }
                     None => {
                         self.lotw_upload_done = true;
                         return;
                     }
                 },
-                Uploads::Running {
-                    mut process,
-                    file,
-                    started,
-                    callsign,
-                    contact_ids,
-                    left,
-                } => {
-                    let change = match process.exit_code() {
-                        Some(TAKEN_EXIT_CODE) => Change::UploadTaken(callsign, contact_ids),
-                        Some(exit_code) if SKIPPED_EXIT_CODES.contains(&exit_code) => {
-                            Change::UploadFailed(callsign, LoTWUploadCause::TqslSkippedQSOs)
-                        }
-                        Some(exit_code) => Change::UploadFailed(
-                            callsign,
-                            LoTWUploadCause::TqslFailed { exit_code },
-                        ),
-                        None if spent(started, now, LOTW_UPLOAD_MAX_MS) => {
-                            process.end();
-                            Change::UploadFailed(callsign, LoTWUploadCause::TimeLimit)
-                        }
-                        None => {
-                            self.uploads = Uploads::Running {
-                                process,
-                                file,
-                                started,
-                                callsign,
-                                contact_ids,
-                                left,
-                            };
-                            return;
-                        }
-                    };
-                    drop(process);
-                    let _ = self.seams.upload_file.remove(&file);
-                    self.upload_ended(change, left, now);
-                }
+                Uploads::Running(mut run, left) => match run.process.exit_code() {
+                    Some(exit_code) => self.run_ended(*run, Ok(exit_code), left, now),
+                    None if spent(run.upload.started(now), now, LOTW_UPLOAD_MAX_MS) => {
+                        run.process.end();
+                        self.run_ended(*run, Err(LoTWUploadCause::TimeLimit), left, now);
+                    }
+                    None => {
+                        self.uploads = Uploads::Running(run, left);
+                        return;
+                    }
+                },
                 as_it_was => {
                     self.uploads = as_it_was;
                     return;
                 }
+            }
+            if matches!(self.uploads, Uploads::Running(..)) {
+                return;
             }
         }
     }
@@ -1093,6 +1229,7 @@ impl ShackLog {
             Some((callsign.clone(), location.name.clone()))
         });
         UploadsLeft {
+            upload: None,
             logs: to_upload.collect(),
             program: match self.seams.settings.tqsl_path() {
                 Some(path) if !path.is_empty() => TqslProgram::Path(PathBuf::from(path)),
@@ -1101,65 +1238,195 @@ impl ShackLog {
         }
     }
 
-    fn begin_upload(
+    /// Begins a run of TQSL with these records, or ends the part where it cannot.
+    fn begin_run(
         &mut self,
-        callsign: String,
-        location: String,
+        kind: RunKind,
+        records: Vec<usize>,
+        mut upload: Upload,
         left: UploadsLeft,
         now: PassedTimeMs,
     ) {
-        let kept = self.kept_of(&callsign);
-        let not_sent: Vec<&ShackLogRecord> = kept.records.iter().filter(|r| !is_sent(r)).collect();
-        let contact_ids: HashSet<String> = not_sent
-            .iter()
-            .map(|r| r.app_wsjtrust_contact_id.clone())
-            .collect();
-        let text = self.export_text(not_sent);
-        let file = match self.seams.upload_file.write(&text) {
-            Ok(file) => file,
-            Err(not_written) => {
-                if let Some(path) = &not_written.path {
-                    let _ = self.seams.upload_file.remove(path);
-                }
-                let cause = LoTWUploadCause::FileNotWritten;
-                self.upload_ended(Change::UploadFailed(callsign, cause), left, now);
-                return;
-            }
+        let begun = if spent(upload.started(now), now, LOTW_UPLOAD_MAX_MS) {
+            Err(LoTWUploadCause::TimeLimit)
+        } else {
+            self.start_tqsl(&kind, &records, &upload, &left.program)
         };
-        let mut arguments: Vec<OsString> = ["-d", "-u", "-a", "compliant", "-x", "-l"]
-            .iter()
-            .map(OsString::from)
-            .collect();
-        arguments.extend([location, "-c".to_owned(), callsign.clone()].map(OsString::from));
+        match begun {
+            Ok((process, file)) => {
+                let run = Run {
+                    process,
+                    file,
+                    kind,
+                    records,
+                    upload,
+                };
+                self.uploads = Uploads::Running(Box::new(run), left);
+            }
+            Err(cause) => match kind {
+                RunKind::Signing => {
+                    self.part_ended(Signed::default(), Some(cause), upload, left, now);
+                }
+                RunKind::Uploading { left_out } => {
+                    let signed = Signed {
+                        signed: records,
+                        left_out,
+                    };
+                    self.part_ended(signed, Some(cause), upload, left, now);
+                }
+            },
+        }
+    }
+
+    /// Writes the ADIF file of a run and starts TQSL with it, as LoTWUploadLink says.
+    fn start_tqsl(
+        &mut self,
+        kind: &RunKind,
+        records: &[usize],
+        upload: &Upload,
+        program: &TqslProgram,
+    ) -> Result<(Box<dyn TqslProcess>, PathBuf), LoTWUploadCause> {
+        let created = self.created_timestamp();
+        let of_log = self.records_of(&upload.callsign);
+        let records = records.iter().map(|at| &of_log[*at]);
+        let text = record::upload_text(records, &created, &self.seams.program_version);
+        let file = self.seams.upload_file.write(&text).map_err(|error| {
+            if let Some(path) = &error.path {
+                let _ = self.seams.upload_file.remove(path);
+            }
+            LoTWUploadCause::FileNotWritten
+        })?;
+        let mut arguments: Vec<OsString> = vec!["-d".into()];
+        if matches!(kind, RunKind::Uploading { .. }) {
+            arguments.push("-u".into());
+        }
+        arguments.extend(["-a", "all", "-x", "-l", &upload.location].map(OsString::from));
+        arguments.extend(["-c", &upload.callsign].map(OsString::from));
+        if matches!(kind, RunKind::Signing) {
+            arguments.extend(["-o".into(), signed_path(&file).into_os_string()]);
+        }
         arguments.push(file.clone().into_os_string());
         let command = TqslCommand {
-            program: left.program.clone(),
+            program: program.clone(),
             arguments,
         };
         match self.seams.tqsl.start(&command) {
-            Ok(process) => {
-                self.uploads = Uploads::Running {
-                    process,
-                    file,
-                    started: now,
-                    callsign,
-                    contact_ids,
-                    left,
-                };
-            }
+            Ok(process) => Ok((process, file)),
             Err(_) => {
-                let _ = self.seams.upload_file.remove(&file);
-                let cause = LoTWUploadCause::TqslNotFound;
-                self.upload_ended(Change::UploadFailed(callsign, cause), left, now);
+                self.remove_files(&file);
+                Err(LoTWUploadCause::TqslNotFound)
             }
         }
     }
 
-    /// The change that follows an upload; the next one waits for its end.
-    fn upload_ended(&mut self, change: Change, left: UploadsLeft, now: PassedTimeMs) {
+    /// What follows from the end of a run of TQSL, its exit code or why it was ended.
+    fn run_ended(
+        &mut self,
+        run: Run,
+        ended: Result<i32, LoTWUploadCause>,
+        left: UploadsLeft,
+        now: PassedTimeMs,
+    ) {
+        let Run {
+            process,
+            file,
+            kind,
+            records,
+            upload,
+        } = run;
+        // Nothing of TQSL holds a file when it is taken out.
+        drop(process);
+        match kind {
+            RunKind::Signing => {
+                let divided =
+                    ended.and_then(|exit_code| self.signed_of(records, &upload, &file, exit_code));
+                self.remove_files(&file);
+                match divided {
+                    Ok(Signed { signed, left_out }) if !signed.is_empty() => {
+                        let kind = RunKind::Uploading { left_out };
+                        self.begin_run(kind, signed, upload, left, now);
+                    }
+                    Ok(none_signed) => self.part_ended(none_signed, None, upload, left, now),
+                    Err(cause) => {
+                        self.part_ended(Signed::default(), Some(cause), upload, left, now);
+                    }
+                }
+            }
+            RunKind::Uploading { left_out } => {
+                self.remove_files(&file);
+                let failure = match ended {
+                    Ok(ALL_EXIT_CODE) => None,
+                    Ok(exit_code) => Some(LoTWUploadCause::TqslFailed { exit_code }),
+                    Err(cause) => Some(cause),
+                };
+                let signed = Signed {
+                    signed: records,
+                    left_out,
+                };
+                self.part_ended(signed, failure, upload, left, now);
+            }
+        }
+    }
+
+    /// Which of `records` the run that was to sign them has signed.
+    fn signed_of(
+        &mut self,
+        records: Vec<usize>,
+        upload: &Upload,
+        file: &Path,
+        exit_code: i32,
+    ) -> Result<Signed, LoTWUploadCause> {
+        match exit_code {
+            NONE_EXIT_CODE => Ok(Signed {
+                signed: Vec::new(),
+                left_out: records,
+            }),
+            ALL_EXIT_CODE | SOME_EXIT_CODE => {
+                let bytes = self.seams.upload_file.read_signed(&signed_path(file)).ok();
+                let signed_file = bytes.and_then(|bytes| SignedFile::read(&bytes));
+                let signed_file = signed_file.ok_or(LoTWUploadCause::SignedFileUnreadable)?;
+                let of_log = self.records_of(&upload.callsign);
+                let is_signed = |at: &usize| signed_file.has(&of_log[*at]);
+                let (signed, left_out) = records.into_iter().partition(is_signed);
+                Ok(Signed { signed, left_out })
+            }
+            _ => Err(LoTWUploadCause::TqslFailed { exit_code }),
+        }
+    }
+
+    /// The change that follows a part; what is left waits for its end.
+    fn part_ended(
+        &mut self,
+        signed: Signed,
+        failure: Option<LoTWUploadCause>,
+        upload: Upload,
+        mut left: UploadsLeft,
+        now: PassedTimeMs,
+    ) {
+        let part = PartEnd {
+            callsign: upload.callsign.clone(),
+            signed,
+            failure,
+            is_last: upload.parts.is_empty(),
+        };
+        // A failure ends the upload.
+        left.upload = failure.is_none().then_some(upload);
         self.uploads = Uploads::Next(left);
-        self.changes.push_back(change);
+        self.changes.push_back(Change::UploadPart(part));
         self.carry_out_changes(now);
+    }
+
+    /// Takes out the ADIF file of a run and the signed file TQSL may have left beside it.
+    fn remove_files(&mut self, file: &Path) {
+        for path in [file, &signed_path(file)] {
+            let _ = self.seams.upload_file.remove(path);
+        }
+    }
+
+    /// The records of the log of `callsign`, in its order.
+    fn records_of(&self, callsign: &str) -> &[ShackLogRecord] {
+        let log = self.logs.get(callsign);
+        log.map_or(&[], |log| &log.kept().records)
     }
 }
 

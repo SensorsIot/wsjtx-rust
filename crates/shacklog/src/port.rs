@@ -84,15 +84,37 @@ pub struct LogWithoutStationLocation {
     pub not_sent: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LoTWNotSigned {
+    pub callsign: String,
+    /// count: the number of its records not yet sent that TQSL could not sign, one at least.
+    pub count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LoTWNotSignedQSO {
+    /// callsign: that of the callsign log.
+    pub callsign: String,
+    pub call: String,
+    /// qsoDate: its 'qso_date'.
+    pub qso_date: String,
+    /// timeOn: its 'time_on'.
+    pub time_on: String,
+    /// band: its effective band; absent where that is unknown.
+    pub band: Option<String>,
+    /// mode: its ADIF mode.
+    pub mode: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LoTWUploadCause {
     FileNotWritten,
     TqslNotFound,
-    TqslSkippedQSOs,
     TqslFailed {
         /// LoTWUploadFailure::exitCode: TQSL's exit code.
         exit_code: i32,
     },
+    SignedFileUnreadable,
     TimeLimit,
 }
 
@@ -235,4 +257,8 @@ pub enum ShackLogValue {
     LotwUploadFailures,
     /// ShackLog::logsWithoutStationLocation, on logFilePort.
     LogsWithoutStationLocation,
+    /// ShackLog::lotwNotSigned, on logFilePort.
+    LotwNotSigned,
+    /// ShackLog::lotwNotSignedQSOs, on logFilePort.
+    LotwNotSignedQSOs,
 }

@@ -87,6 +87,29 @@ export function setText(element, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
+/** The text colour on a highlight: black or white, whichever has the higher contrast ratio of WCAG 2
+ * to it, black where both are equal ('CL-010-16').
+ * @param {string} background as "#rrggbb"
+ * @returns {string} */
+export function textOn(background) {
+  const [red, green, blue] = [1, 3, 5].map((at) => {
+    const part = Number.parseInt(background.slice(at, at + 2), 16) / 255;
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const toBlack = (luminance + 0.05) / 0.05;
+  const toWhite = 1.05 / (luminance + 0.05);
+  return toBlack >= toWhite ? "#000000" : "#ffffff";
+}
+
+/** Puts an element on a highlight, or leaves it on the ground of the theme at null or undefined. The
+ * page's policy refuses a style attribute, so the style is set by its properties. */
+export function setHighlight(element, background) {
+  setMark(element, "data-highlight", background);
+  element.style.backgroundColor = background ?? "";
+  element.style.color = background ? textOn(background) : "";
+}
+
 /** Gives a control its help, what it does and when; its title shows it on hover. */
 export function setHelp(control, help) {
   control.wsjtRustHelp = help;

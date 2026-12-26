@@ -76,6 +76,7 @@ package WsjtRustShackRequirements {
     verification <'TC-009-015'> 'An emergency halt from each cause' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def StationAtHalt {
             enum inStartup; enum inReceive; enum qsoInProgress; enum onTheAir; enum inTune;
             enum withAutoOn;
@@ -290,6 +291,7 @@ package WsjtRustShackRequirements {
     verification <'TC-005-004'> 'The start and the end of the shack' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def ShackStart {
             enum alone;
             enum otherShack { doc /* The other shack holds the PC until the start has ended. */ }
@@ -624,6 +626,7 @@ package WsjtRustShackRequirements {
     verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
+        @ForRegressionTests;
         enum def ProgramDirectoryHolds {
             enum nothingKept;
             enum everyFile {
@@ -788,10 +791,11 @@ package WsjtRustShackRequirements {
              the closing of the program, every read and every export; the fetch of
              the country file and of the most-wanted list, a change of the wanted list, and an
              edit of the values of an operating strategy, a selected one among them, or of a
-             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
-             the next period uses them; a change of the working frequencies, which moves no dial
-             ('CL-008-11'); a UseShippedContests, also while Auto is on and while a contest is
-             selected ('CL-005-18'); and a part's own request, which is
+             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, the
+             next period uses them, and an edit of the highlights shows at once ('CL-055-02'); a
+             change of the working frequencies, which moves no dial ('CL-008-11'); a
+             UseShippedContests, also while Auto is on and while a contest is selected
+             ('CL-005-18'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {
@@ -1015,27 +1019,31 @@ package WsjtRustShackRequirements {
              change of a value of another. A change of a value of a tab goes with the revision that
              counts it, where one counts it.
              At the opening it is given these events too, in this order: for each station the
-             periods Band Activity shows (CL-057-03) and the one whose RankedList has not come yet,
-             of each its RankedMessages as ranking last gave them and after them its RankedList;
-             and for each station the latest rows of Rx Frequency, decoded messages and own
-             transmissions, at most RxFrequencyRows::atOpening, oldest first, each decoded message
-             with its RankedMessage. Each of these events is given once and stands once in the
-             value of its name: a RankedMessage that has gone with its period does not go again
-             with its row of Rx Frequency; source and messageNumber join the two. From then on the
-             BrowserPage is given each change of a value given at the opening and each event as it
-             comes, an event by itself and never its list again, at the pace of SocketProtocol. Of
-             the events the UIs were given the operator link holds those a BrowserPage is given at
-             its socket's opening, and nothing beyond them; they are gone when the program ends.
+             periods Band Activity shows and the one whose RankedList has not come yet, but none
+             that a change of the band or OperatingMode has hidden (CL-057-03), of each its
+             RankedMessages as ranking last gave them and after them its RankedList; and for each
+             station the latest rows of Rx Frequency, decoded messages and own transmissions, at
+             most RxFrequencyRows::atOpening, oldest first, each decoded message with its
+             RankedMessage, also one of a hidden period. Each of these events is given once and
+             stands once in the value of its name: a RankedMessage that has gone with its period
+             does not go again with its row of Rx Frequency; source and messageNumber join the
+             two. From then on the BrowserPage is given each change of a value given at the
+             opening and each event as it comes, an event by itself and never its list again, at
+             the pace of SocketProtocol. A RankedList that comes for a hidden period goes so too
+             and carries hidden, true; every other RankedList carries no hidden. The StationUI
+             makes this mark; ranking does not give it. Of the events the UIs were given the
+             operator link holds those a BrowserPage is given at its socket's opening, and
+             nothing beyond them; they are gone when the program ends.
              The message numbers begin anew with each NewSource of a station's receive, which is
              not carried itself: the link counts the station's sources, 1 the first since the
              shack's start, and gives this count as source with each decoded message,
              RankedMessage and RankedList. A RankedMessage carries its decoded message whole, a
              RankedList its PeriodDecoded. A RankedMessage inside a RankedList carries only
              messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult,
-             and its decoded message whole where that names no other station, since ranking gives
-             no other RankedMessage of it ('CL-055-02'). In a StationChosen the RankedMessage is
-             written as source, messageNumber and dxpeditionAddressee. A count or an id of the
-             link is from 0 to maxCount. */
+             and, where its decoded message names no other station, that message whole and its
+             highlight, since ranking gives no other RankedMessage of it ('CL-055-02'). In a
+             StationChosen the RankedMessage is written as source, messageNumber and
+             dxpeditionAddressee. A count or an id of the link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
         require 'CL-003-13' { in :>> link = link; }
         require 'CL-003-07' { in :>> link = link; }
@@ -1088,6 +1096,17 @@ package WsjtRustShackRequirements {
             ref :> link.ui; ref :> link.socketProtocol; }
         in uiKind : UIKind default UIKind::stationUI { ref :> link.ui; }
         in refused : Boolean default false { ref :> link.statusRule; }
+        enum def HighlightsInRequest {
+            enum given;
+            enum lacking {
+                doc /* A ReplaceContestFile whose contests, and a CreateEntry and an UpdateEntry
+                       whose operating strategy, lack the member highlights: each goes to the
+                       settings with the highlights SettingsFiles gives its kind and all its other
+                       values; its run: uiKind shackUI. */
+            }
+        }
+        in highlightsInRequest : HighlightsInRequest default HighlightsInRequest::given {
+            ref :> link.ui; }
         objective { verify 'CL-003-08'; verify 'CL-003-12'; }
     }
 

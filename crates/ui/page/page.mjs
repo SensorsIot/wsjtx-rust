@@ -25,7 +25,8 @@
 //   data-source="<source>" data-message="<message_number>"   on a received row: its message; beside
 //   data-dxpedition-addressee="first_callsign | second_callsign"   them where the message has two
 //   data-column="utc | db | dt | freq | message | dxcc | distance"   a cell (RowColumn)
-//   data-highlight="<name>"             on a row or a cell, the Highlight ranking gives it
+//   data-highlight="<#rrggbb>"          on a received row and on the name of a HighlightClass in
+//                                       the editor, the highlight it stands on
 //   data-period="even | odd"            on Band Activity's rows of one period, under each other
 //   data-empty                          the line Band Activity shows in place of rows
 // Errors and overlays
@@ -45,6 +46,9 @@
 //                                       (callsign, display_settings.zero_db, udp_targets[2].address,
 //                                       working_frequencies[<n>].dial_frequency with n from 1 in the
 //                                       order the settings give the rows)
+//   data-highlight-class="<name>"       the line of a HighlightClass in the editor, inside
+//                                       data-setting="highlights"; its controls are highlight_on,
+//                                       highlight_background, highlight_up and highlight_down
 //   data-refusal="<path>"               the reason of a refusal, at the control of that path; in the
 //                                       question for new settings settings_question
 // Controls
@@ -58,7 +62,9 @@
 //                                       data-act set_rx_offset and set_tx_offset too), rx_minus, rx_plus,
 //                                       tx_minus, tx_plus, tx_equals_rx, rx_equals_tx; zero, gain,
 //                                       speed, divider; import_log, export_adif, export_cabrillo,
-//                                       refresh_audio, copy, delete, save, factory_reset; section,
+//                                       refresh_audio, copy, delete, save, factory_reset;
+//                                       highlight_on, highlight_background, highlight_up,
+//                                       highlight_down; section,
 //                                       a tab of the ShackUI's Settings with data-choice="<section>",
 //                                       aria-selected on the one shown and data-waiting on one asked
 //                                       for that waits for the answer to a change;

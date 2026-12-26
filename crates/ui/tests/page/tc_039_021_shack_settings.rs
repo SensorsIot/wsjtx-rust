@@ -15,7 +15,8 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CallsignLogCount, ExportCabrillo, ExportLog,
-    ImportRefusalReason, ImportRefused, ImportResult, LogImport, LogWithoutStationLocation,
+    ImportRefusalReason, ImportRefused, ImportResult, LoTWNotSigned, LoTWNotSignedQSO, LogImport,
+    LogWithoutStationLocation,
 };
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
@@ -1306,6 +1307,173 @@ fn the_files_section_shows_each_callsign_log_without_a_station_location() {
     page.shack(vec![ShackValue::LogsWithoutStationLocation(Vec::new())]);
     page.settle();
     assert_eq!(page.count(&format!("{list} li")), 0, "none any more");
+}
+
+/// The place of the QSOs TQSL cannot sign.
+pub fn not_signed_place() -> String {
+    format!("{} {}", section("files"), value("lotw_not_signed"))
+}
+
+/// The lines of the QSOs TQSL cannot sign of this callsign's log.
+pub fn not_signed_lines(page: &mut Page, callsign: &str) -> Vec<String> {
+    let place = not_signed_place();
+    page.texts(&format!("{place} [data-callsign=\"{callsign}\"] li"))
+}
+
+/// What the operator can check about them.
+fn not_signed_checks() -> String {
+    format!(
+        "{} [data-text=\"lotw_not_signed_checks\"]",
+        section("files")
+    )
+}
+
+/// A QSO of this callsign's log that TQSL cannot sign.
+pub fn not_signed_qso(callsign: &str, call: &str, band: Option<&str>) -> LoTWNotSignedQSO {
+    LoTWNotSignedQSO {
+        callsign: callsign.into(),
+        call: call.into(),
+        qso_date: "20261214".into(),
+        time_on: "120130".into(),
+        band: band.map(Into::into),
+        mode: "FT8".into(),
+    }
+}
+
+/// How many QSOs of each callsign's log TQSL cannot sign.
+pub fn not_signed_counts(counts: &[(&str, usize)]) -> ShackValue {
+    let of = |&(callsign, count): &(&str, usize)| LoTWNotSigned {
+        callsign: callsign.into(),
+        count,
+    };
+    ShackValue::LotwNotSigned(counts.iter().map(of).collect())
+}
+
+/// The line has these parts in their order, each whole, whatever stands between them.
+#[track_caller]
+fn assert_parts_in_order(line: &str, parts: &[&str]) {
+    let mut rest = line;
+    for part in parts {
+        let (_, after) = rest
+            .split_once(part)
+            .unwrap_or_else(|| panic!("{part} of {parts:?} in {line}"));
+        rest = after;
+    }
+}
+
+/// Each callsign log has its own lines; the date and the time stand as the shack log gives them.
+// Proves: TC-039-021-P
+// Factor: section=files, notSigned=some
+#[test]
+fn the_files_section_shows_each_qso_tqsl_cannot_sign_and_what_to_check() {
+    let qsos = vec![
+        not_signed_qso("HB9BLA", "K1ABC", Some("20m")),
+        not_signed_qso("HB9BLA", "DL1XYZ", None),
+        not_signed_qso("HB9BLA/P", "JA1AAA", Some("40m")),
+    ];
+    let counts = not_signed_counts(&[("HB9BLA", 2), ("HB9BLA/P", 1)]);
+    let shack = shack_with(vec![counts, ShackValue::LotwNotSignedQsos(qsos)]);
+    let mut page = opened("files", shack);
+    let given: [(&str, &[[&str; 5]]); 2] = [
+        (
+            "HB9BLA",
+            &[
+                ["K1ABC", "20261214", "120130", "20m", "FT8"],
+                ["DL1XYZ", "20261214", "120130", "no band", "FT8"],
+            ],
+        ),
+        (
+            "HB9BLA/P",
+            &[["JA1AAA", "20261214", "120130", "40m", "FT8"]],
+        ),
+    ];
+    for (callsign, expected) in given {
+        let of_log = format!("{} [data-callsign=\"{callsign}\"]", not_signed_place());
+        let text = page.shown_text(&of_log);
+        assert!(text.starts_with(callsign), "its callsign: {text}");
+        let lines = not_signed_lines(&mut page, callsign);
+        assert_eq!(lines.len(), expected.len(), "{lines:?}");
+        for (line, parts) in lines.iter().zip(expected) {
+            assert_parts_in_order(line, parts);
+        }
+    }
+    let checks = page.shown_text(&not_signed_checks()).to_lowercase();
+    let named = [
+        "certificate",
+        "date",
+        "band",
+        "mode",
+        "callsign",
+        "locator",
+        "station location",
+    ];
+    for name in named {
+        assert!(checks.contains(name), "{name} in {checks}");
+    }
+    let open = ["not know", "cannot tell", "cannot say"];
+    assert!(
+        open.iter().any(|words| checks.contains(words)),
+        "the reason is not known: {checks}"
+    );
+
+    page.shack(vec![
+        not_signed_counts(&[]),
+        ShackValue::LotwNotSignedQsos(Vec::new()),
+    ]);
+    page.settle();
+    assert_eq!(page.count(&format!("{} li", not_signed_place())), 0);
+    assert!(!page.visible(&not_signed_checks()), "nothing to check");
+}
+
+/// The number is that of its own log.
+// Proves: TC-039-021-P
+// Factor: section=files, notSigned=moreThanShown
+#[test]
+fn a_log_with_more_qsos_not_signed_than_given_says_how_many_more() {
+    let qsos = vec![
+        not_signed_qso("HB9BLA", "K1ABC", Some("20m")),
+        not_signed_qso("HB9BLA", "DL1XYZ", Some("20m")),
+        not_signed_qso("HB9BLA/P", "JA1AAA", Some("40m")),
+    ];
+    let counts = not_signed_counts(&[("HB9BLA", 43), ("HB9BLA/P", 1)]);
+    let shack = shack_with(vec![counts, ShackValue::LotwNotSignedQsos(qsos)]);
+    let mut page = opened("files", shack);
+    let lines = not_signed_lines(&mut page, "HB9BLA");
+    assert_eq!(lines.len(), 3, "two QSOs and the number: {lines:?}");
+    assert_eq!(lines[2], "and 41 more");
+    let lines = not_signed_lines(&mut page, "HB9BLA/P");
+    assert_eq!(lines.len(), 1, "all its QSOs: {lines:?}");
+    assert!(lines[0].contains("JA1AAA"), "{lines:?}");
+}
+
+/// As many as given, one more, and as many again.
+// Proves: TC-039-021-E
+// Factor: section=files, notSigned=moreThanShown
+#[test]
+fn the_number_of_further_qsos_not_signed_shows_from_the_first_not_given_on() {
+    let qsos = vec![not_signed_qso("HB9BLA", "K1ABC", Some("20m"))];
+    let shack = shack_with(vec![
+        not_signed_counts(&[("HB9BLA", 1)]),
+        ShackValue::LotwNotSignedQsos(qsos),
+    ]);
+    let mut page = opened("files", shack);
+    assert_eq!(not_signed_lines(&mut page, "HB9BLA").len(), 1);
+    page.shack(vec![not_signed_counts(&[("HB9BLA", 2)])]);
+    page.settle();
+    assert_eq!(not_signed_lines(&mut page, "HB9BLA")[1..], ["and 1 more"]);
+    page.shack(vec![not_signed_counts(&[("HB9BLA", 1)])]);
+    page.settle();
+    assert_eq!(not_signed_lines(&mut page, "HB9BLA").len(), 1);
+}
+
+/// While TQSL signs every QSO nothing of this stands there.
+// Proves: TC-039-021-N
+// Factor: section=files
+#[test]
+fn without_a_qso_not_signed_the_files_section_names_nothing_to_check() {
+    let mut page = opened("files", shack_base());
+    assert!(!page.visible(&not_signed_checks()));
+    assert!(!page.visible(&not_signed_place()));
 }
 
 /// A log file chosen in the import of the files section.

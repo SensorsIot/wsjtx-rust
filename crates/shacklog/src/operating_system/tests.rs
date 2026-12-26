@@ -167,6 +167,28 @@ fn the_log_files_and_what_is_kept_beside_them_are_known_by_name() {
     }
 }
 
+#[test]
+fn a_file_for_tqsl_has_a_name_at_which_no_signed_file_stands() {
+    let folder = Folder::new("upload");
+    let mut uploads = UploadFolder::new(folder.0.clone());
+    let first = uploads.write("one").unwrap();
+    let signed = signed_path(&first);
+    assert!(uploads.read_signed(&signed).is_err());
+    fs::write(&signed, "signed").unwrap();
+    assert_eq!(uploads.read_signed(&signed).unwrap(), b"signed");
+    uploads.remove(&first).unwrap();
+
+    // The signed file could not be taken out: another UploadFolder comes to the same names.
+    let mut uploads = UploadFolder::new(folder.0.clone());
+    let second = uploads.write("two").unwrap();
+    assert!(!signed_path(&second).exists());
+    assert_eq!(fs::read(&signed).unwrap(), b"signed");
+    for path in [&signed, &second, &second] {
+        uploads.remove(path).unwrap();
+    }
+    assert_eq!(folder.files(), 0);
+}
+
 #[cfg(windows)]
 #[test]
 fn only_the_systems_answer_that_it_does_not_exist_is_no_log_file() {

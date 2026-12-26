@@ -8,6 +8,7 @@ pub struct OperatingStrategy {
     pub ranking_keys: RankingKeys,
     pub auto_keys: AutoKeys,
     pub operator_alert_sound: Option<OperatorAlertSound>,
+    pub highlights: Vec<HighlightEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +28,7 @@ pub struct Contest {
     pub ranking_keys: RankingKeys,
     pub auto_keys: AutoKeys,
     pub operator_alert_sound: Option<OperatorAlertSound>,
+    pub highlights: Vec<HighlightEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -181,6 +183,33 @@ pub enum OperatorAlertSound {
     Bell,
     Chime,
     Beep,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HighlightClass {
+    ToOwnCallsign,
+    NamesOwnCallsign,
+    NotWorkedBeforeContinent,
+    NotWorkedBeforeContinentBand,
+    NotWorkedBeforeCQZone,
+    NotWorkedBeforeCQZoneBand,
+    NotWorkedBeforeItuZone,
+    NotWorkedBeforeItuZoneBand,
+    NotWorkedBeforeDXCCEntity,
+    NotWorkedBeforeDXCCEntityBand,
+    NotWorkedBeforeGrid,
+    NotWorkedBeforeGridBand,
+    NotWorkedBeforeCallsign,
+    NotWorkedBeforeCallsignBand,
+    Cq,
+    NewMultiplier,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HighlightEntry {
+    pub highlight_class: HighlightClass,
+    pub on: bool,
+    pub background: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

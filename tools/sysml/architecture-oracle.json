@@ -139,6 +139,8 @@
       ["logAgainPort.udpConditions", "udpConditions"],
       ["logFilePort.logFileRead", "logFileRead"],
       ["logFilePort.logsWithoutStationLocation", "logsWithoutStationLocation"],
+      ["logFilePort.lotwNotSigned", "lotwNotSigned"],
+      ["logFilePort.lotwNotSignedQSOs", "lotwNotSignedQSOs"],
       ["logFilePort.lotwUploadFailures", "lotwUploadFailures"],
       ["logFilePort.notLoggedQSOs", "notLoggedQSOs"],
       ["logFilePort.unreadableCallsignLogs", "unreadableCallsignLogs"],

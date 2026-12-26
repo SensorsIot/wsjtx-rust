@@ -55,6 +55,7 @@ package WsjtRustTransmitRequirements {
     verification <'TC-006-001'> 'A start planned for its period' {
         subject transmit : WsjtRustTransmit::Transmit;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def DueAt {
             enum beforeAudioDelay; enum afterAudioDelay;
             enum afterAudioEnd {
@@ -564,6 +565,7 @@ package WsjtRustTransmitRequirements {
     verification <'TC-005-001'> 'A message as FT8 or FT4 audio' {
         subject transmit : WsjtRustTransmit::Transmit;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def TransmittedFamily {
             enum standardText; enum portableText; enum nonstandardText; enum freeTextText;
             enum telemetryText; enum fieldDayText; enum rttyRoundupText; enum euVHFText;

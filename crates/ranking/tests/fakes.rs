@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use wsjt_rust_ranking::settings::{Continent, WantedWorked};
+use wsjt_rust_ranking::settings::{Continent, HighlightClass, WantedWorked};
 use wsjt_rust_ranking::{SettingsSeam, StationSeam, WorkedBeforeSeam};
 
 #[test]
@@ -135,6 +135,26 @@ fn test_country_file_has_one_entry_for_each_key() {
         .entries
         .iter()
         .all(|e| e.key != "JA"));
+}
+
+#[test]
+fn shipped_highlights_are_read_whole_from_the_model() {
+    let strategy = strategy_highlights();
+    let contest = contest_highlights();
+    for (list, classes) in [(&strategy, 15), (&contest, 16)] {
+        let found: std::collections::HashSet<_> = list.iter().map(|e| e.highlight_class).collect();
+        assert_eq!((list.len(), found.len()), (classes, classes), "{list:#?}");
+        assert!(list.iter().any(|e| e.on) && list.iter().any(|e| !e.on));
+        assert!(list
+            .iter()
+            .all(|e| e.background.len() == 7 && e.background.starts_with('#')));
+    }
+    let new_multiplier = |e: &&_| {
+        let e: &wsjt_rust_ranking::settings::HighlightEntry = e;
+        e.highlight_class == HighlightClass::NewMultiplier
+    };
+    assert_eq!(strategy.iter().filter(new_multiplier).count(), 0);
+    assert_eq!(contest.iter().filter(new_multiplier).count(), 1);
 }
 
 #[test]

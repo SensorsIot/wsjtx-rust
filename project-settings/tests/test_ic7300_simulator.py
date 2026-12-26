@@ -1,14 +1,19 @@
-"""project-settings/tools/ic7300_simulator.py, the IC-7300 simulator around a suite's tests: COMMAND
-gets no variable of the real radio, the lines `TESTER:` on both of its streams are done, an
+"""project-settings/tools/ic7300_simulator.py, the IC-7300 simulator around a suite's tests: a missing
+or forbidden serial port is refused before anything starts, COMMAND gets the port its tests open and
+no variable of the real radio, the lines `TESTER:` on both of its streams are done, an
 unprepared simulator gives 77 without running COMMAND, and the simulator is stopped and COMMAND
 ended at the end, also after an abort.
 
-A stand-in takes the simulator's place; settings files stand in a temporary folder. No simulator,
-serial port, station, radio or network.
+A stand-in takes the simulator's place; settings files and the values of a PC stand in a temporary
+folder, and every serial port is an invented name. No simulator, serial port, station, radio or
+network.
 """
 import _thread
+import contextlib
 import importlib.util
+import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -25,6 +30,32 @@ TOOL = ROOT / "project-settings" / "tools" / "ic7300_simulator.py"
 spec = importlib.util.spec_from_file_location("ic7300_simulator", TOOL)
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
+
+# As the tests with the simulator read it (crates/hamlib/tests/common/real.rs and
+# crates/shack/tests/common/program.rs).
+TESTS_PORT = "WSJT_RUST_TEST_SIMULATOR_PORT"
+# The stand-in as the simulator's own program: it writes down that it was loaded and each port it opens.
+SIMULATOR = """import sys
+sys.path.insert(0, {tests!r})
+from test_ic7300_simulator import Sim
+
+
+def note(line):
+    with open({started!r}, "a") as out:
+        out.write(line + "\\n")
+
+
+note("loaded")
+
+
+class Simulator(Sim):
+    def __init__(self, _records):
+        super().__init__()
+
+    def start_serial(self, port, baud):
+        note(f"{{port}} {{baud}}")
+        super().start_serial(port, baud)
+"""
 
 
 class Radio:
@@ -92,17 +123,42 @@ class Settings(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory(prefix="ic7300-simulator-")
         self.addCleanup(self.dir.cleanup)
         self.marker = Path(self.dir.name) / "ran.txt"
+        self.started = Path(self.dir.name) / "started.txt"
 
-    def run_tool(self, entry):
+    def run_tool(self, entry, code="", **env):
         config = Path(self.dir.name) / "config.yaml"
         config.write_text(yaml.safe_dump({"simulator_runs": {"ic7300": entry}}), encoding="utf-8")
-        command = python(f"open({str(self.marker)!r}, 'w').write('ran')")
+        command = python(f"open({str(self.marker)!r}, 'w').write('ran')\n{code}")
         return subprocess.run([sys.executable, str(TOOL), "--config", str(config), "--", *command],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, timeout=120, env={**os.environ, **env})
 
     def entry(self, **changed):
-        return {"folder": self.dir.name, "python": sys.executable, "port": "COM5", "baud": 115200, "not_ports": ["COM3", "COM4"],
-                **changed}
+        return {"folder": self.dir.name, "python": sys.executable, "port": "COM7", "tests_port": "COM8", "baud": 115200,
+                "not_ports": ["COM3"], **changed}
+
+    def with_simulator(self):
+        """The folder holds a simulator that works: only a refusal keeps it from starting."""
+        folder = Path(self.dir.name)
+        text = SIMULATOR.format(tests=str(Path(__file__).resolve().parent), started=str(self.started))
+        (folder / "simulator.py").write_text(text, encoding="utf-8")
+        (folder / "ic7300.py").write_text("_bcd = _unbcd = None\n", encoding="utf-8")
+
+    def refused(self, r, *reasons):
+        self.assertEqual(r.returncode, 2, r.stderr)
+        for reason in reasons:
+            self.assertIn(reason, r.stderr)
+        self.assertFalse(self.started.exists(), "the simulator was started")
+        self.assertFalse(self.marker.exists(), "COMMAND ran")
+
+    def this_pc(self, **values):
+        """HARNESS_HOME of a PC with these values, `_` for `-` in a name."""
+        given = {name.replace("_", "-"): value for name, value in values.items()}
+        (Path(self.dir.name) / "machine.yaml").write_text(yaml.safe_dump(given), encoding="utf-8")
+        return {"HARNESS_HOME": self.dir.name}
+
+    def own_entry(self):
+        """The project's own settings, on the stand-in."""
+        return {**project_entry(), "folder": self.dir.name, "python": sys.executable}
 
     def test_a_simulator_that_is_not_there_is_inconclusive_and_the_command_does_not_run(self):
         r = self.run_tool(self.entry())      # the folder holds no simulator.py
@@ -110,13 +166,19 @@ class Settings(unittest.TestCase):
         self.assertIn("INCONCLUSIVE", r.stderr)
         self.assertFalse(self.marker.exists())
 
-    def test_a_port_of_the_real_radio_or_of_the_product_is_refused(self):
-        for port in ("COM3", "com4"):
-            with self.subTest(port=port):
-                r = self.run_tool(self.entry(port=port))
-                self.assertEqual(r.returncode, 2, r.stderr)
-                self.assertIn(port, r.stderr)
-                self.assertFalse(self.marker.exists())
+    def test_either_port_that_is_one_of_not_ports_is_refused(self):
+        self.with_simulator()
+        for key in ("port", "tests_port"):
+            for port, others in (("COM3", ["COM3"]), ("com3", ["COM3"]), ("COM3", ["com3"]), ("COM3", ["COM9", "Com3"])):
+                with self.subTest(key=key, port=port, not_ports=others):
+                    self.refused(self.run_tool(self.entry(**{key: port, "not_ports": others})), f"{key} {port}", "not_ports")
+
+    def test_the_same_port_for_the_simulator_and_the_tests_is_refused(self):
+        self.with_simulator()
+        for port, tests_port in (("COM7", "COM7"), ("COM7", "com7"), ("com7", "COM7")):
+            with self.subTest(port=port, tests_port=tests_port):
+                r = self.run_tool(self.entry(port=port, tests_port=tests_port))
+                self.refused(r, "port and tests_port", port)
 
     def test_settings_that_name_no_port_of_the_real_radio_are_refused(self):
         for others in (None, [], "COM3"):
@@ -125,16 +187,41 @@ class Settings(unittest.TestCase):
             self.assertIn("not_ports", r.stderr)
             self.assertFalse(self.marker.exists())
 
-    def test_a_port_this_pc_does_not_name_is_refused_with_its_name(self):
-        (Path(self.dir.name) / "machine.yaml").write_text("radio-port: COM5\n", encoding="utf-8")
-        with mock.patch.dict(os.environ, {"HARNESS_HOME": self.dir.name}):
-            r = self.run_tool(self.entry(port="machine:serial-pair"))
-            self.assertEqual(r.returncode, 2, r.stderr)
-            self.assertIn("gives no value for serial-pair", r.stderr)
-            r = self.run_tool(self.entry(not_ports=["machine:radio-port"]))
-            self.assertEqual(r.returncode, 2, r.stderr)
-            self.assertIn("port COM5 is one of not_ports", r.stderr)
-        self.assertFalse(self.marker.exists())
+    def test_each_port_this_pc_does_not_name_is_refused_with_its_name(self):
+        self.with_simulator()
+        ports = {"serial_pair_simulator": "COM7", "serial_pair_product": "COM8", "radio_port": "COM3"}
+        for missing in ports:
+            with self.subTest(missing=missing):
+                home = self.this_pc(**{name: port for name, port in ports.items() if name != missing})
+                self.refused(self.run_tool(self.own_entry(), **home), f"no value for {missing.replace('_', '-')}")
+
+    def test_a_pc_whose_pair_holds_the_real_radios_port_is_refused(self):
+        self.with_simulator()
+        ports = {"serial_pair_simulator": "COM7", "serial_pair_product": "COM8", "radio_port": "COM3"}
+        for name, key in (("serial_pair_simulator", "port"), ("serial_pair_product", "tests_port")):
+            with self.subTest(name=name):
+                home = self.this_pc(**{**ports, name: "com3"})
+                self.refused(self.run_tool(self.own_entry(), **home), f"{key} com3", "not_ports")
+
+    def test_the_command_gets_the_tests_port_for_an_inherited_one_and_no_variable_of_the_real_radio(self):
+        self.with_simulator()
+        home = self.this_pc(serial_pair_simulator="COM7", serial_pair_product="COM8", radio_port="COM3")
+        names = [TESTS_PORT, "WSJT_RUST_TEST_RADIO_PORT", "WSJT_RUST_TEST_RADIO_BAUD", "WSJT_RUST_TEST_IC7300_PLAY"]
+        inherited = dict(zip(names, ("COM99", "COM3", "9600", "{codec}")))
+        r = self.run_tool(self.own_entry(), f"import os, sys\nprint('GIVEN', [os.environ.get(n) for n in {names!r}])\nsys.exit(5)",
+                          **home, **inherited)
+        self.assertEqual(r.returncode, 5, r.stderr)
+        self.assertIn("GIVEN ['COM8', None, None, None]", r.stdout)
+        self.assertEqual(self.started.read_text().splitlines(), ["loaded", "COM7 115200"], "it serves its own end alone")
+
+    def test_one_line_names_both_ports_before_the_command_runs(self):
+        self.with_simulator()
+        r = self.run_tool(self.entry(), "print('COMMAND')")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = r.stdout.splitlines()
+        named = [i for i, line in enumerate(lines) if line.startswith("ic7300_simulator:") and "COM7" in line and "COM8" in line]
+        self.assertEqual(len(named), 1, r.stdout)
+        self.assertLess(named[0], lines.index("COMMAND"))
 
     def test_a_simulator_that_cannot_be_built_is_inconclusive_and_the_command_does_not_run(self):
         folder = Path(self.dir.name)
@@ -148,12 +235,27 @@ class Settings(unittest.TestCase):
         self.assertIn("another make", r.stderr)
         self.assertFalse(self.marker.exists())
 
-    def test_a_setting_without_a_port_is_a_fault_of_the_suite(self):
-        entry = self.entry()
-        del entry["port"]
-        r = self.run_tool(entry)
-        self.assertEqual(r.returncode, 2, r.stderr)
-        self.assertFalse(self.marker.exists())
+    def test_a_setting_whose_port_is_missing_or_no_text_is_a_fault_of_the_suite(self):
+        self.with_simulator()
+        for key in ("port", "tests_port"):
+            entry = self.entry()
+            del entry[key]
+            for case in (entry, *(self.entry(**{key: value}) for value in (None, "", 8, ["COM8"]))):
+                with self.subTest(key=key, value=case.get(key, "missing")):
+                    self.refused(self.run_tool(case), f"ic7300: {key} is not a text")
+
+
+def project_entry():
+    return yaml.safe_load((ROOT / "project-settings" / "config.yaml").read_text(encoding="utf-8"))["simulator_runs"]["ic7300"]
+
+
+class ProjectSettings(unittest.TestCase):
+    def test_both_ends_of_the_pair_and_the_real_radios_port_are_values_of_the_pc(self):
+        entry = project_entry()
+        self.assertEqual({key: entry.get(key) for key in ("port", "tests_port", "not_ports")},
+                         {"port": "machine:serial-pair-simulator", "tests_port": "machine:serial-pair-product",
+                          "not_ports": ["machine:radio-port"]})
+        self.assertIsNone(re.search(r"\bCOM\d", yaml.safe_dump(entry), re.IGNORECASE), "a serial port written out")
 
 
 class Environment(unittest.TestCase):
@@ -181,9 +283,11 @@ class Serve(unittest.TestCase):
         self.assertTrue(sim.stopped)
 
     def test_a_port_that_cannot_be_served_is_inconclusive_and_the_command_does_not_run(self):
-        sim, marker = Sim(opens=False), Path(self.dir.name) / "ran.txt"
-        rc = tool.serve(sim, "COM5", 115200, python(f"open({str(marker)!r}, 'w')"), seconds=0)
+        sim, marker, out = Sim(opens=False), Path(self.dir.name) / "ran.txt", io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = tool.serve(sim, "COM5", 115200, python(f"open({str(marker)!r}, 'w')"), seconds=0)
         self.assertEqual(rc, tool.INCONCLUSIVE)
+        self.assertEqual(out.getvalue(), "", "no line says that the port is served")
         self.assertFalse(marker.exists())
 
     def test_an_abort_ends_the_command_and_stops_the_simulator(self):

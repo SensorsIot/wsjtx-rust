@@ -472,6 +472,26 @@ fn a_list_given_again_without_a_message_leaves_the_rows_of_an_open_page() {
     assert!(text.contains("No stations decoded"), "{text}");
 }
 
+/// The period of a later source waits for its RankedList while one of an earlier source with the same
+/// start is shown. The empty RankedList is of the one that waits, which so comes. A DetailTest.
+#[test]
+fn an_empty_list_of_a_source_whose_message_has_come_is_a_new_period() {
+    let of_later_source = |item: SourcedItem| SourcedItem {
+        source: Some(2),
+        ..item
+    };
+    let mut page = periods(station_base(A), vec![period(T0, vec![cq(1, "K1OLD", T0)])]);
+    let (come, _) = split(period(T0, vec![cq(1, "K1NEW", T0)]));
+    for item in come {
+        page.item(A, of_later_source(item));
+    }
+    assert_eq!(messages(&mut page), vec!["CQ K1OLD FN42"], "it waits");
+    page.item(A, of_later_source(list_again(T0, Vec::new())));
+    assert_eq!(messages(&mut page), Vec::<String>::new());
+    let text = page.shown_text(&a(&part("band_activity")));
+    assert!(text.contains("No stations decoded"), "{text}");
+}
+
 /// A period erased stays hidden, whether its list comes again with its messages or without one.
 // Proves: TC-057-004-P
 // Factor: next=listGivenAgainAfterErase, erased=true
@@ -516,6 +536,43 @@ fn a_list_given_again_after_a_new_band_leaves_band_activity_empty() {
     assert_eq!(page.count(&rows()), 0, "hidden");
     page.item(A, list_again(T0, old));
     assert_eq!(page.count(&rows()), 0);
+}
+
+/// The BrowserPage is opened after the change of the band, so it saw neither the period nor the
+/// change: only the mark hidden tells it. The RankedList comes again with its RankedMessages, then
+/// without one, as after a loss of the slice audio, and as that of a transmit period.
+// Proves: TC-057-004-P
+// Factor: next=listGivenAgainToLaterPage, source=bandOrOperatingMode
+#[test]
+fn a_page_opened_after_a_new_band_does_not_show_the_hidden_period_given_again() {
+    let old = vec![cq(1, "K1OLD", T0)];
+    let mut page = open(base_with(StationValue::Band(Some("40m".into()))));
+    let (messages_again, _) = split(period(T0, old.clone()));
+    for item in messages_again {
+        page.item(A, item);
+    }
+    let mut transmitted = ranked_list(T0, Vec::new());
+    transmitted.period_decoded.transmit_period = true;
+    for (what, list) in [
+        ("with its RankedMessages", ranked_list(T0, old)),
+        ("without a RankedMessage", ranked_list(T0, Vec::new())),
+        ("of a transmit period", transmitted),
+    ] {
+        page.item(A, of_hidden_period(list));
+        assert_eq!(page.count(&rows()), 0, "{what}");
+        let empty = page.shown_text(&a(&format!("{} [data-empty]", part("band_activity"))));
+        assert_eq!(empty, "Listening for FT8", "{what}");
+        let text = page.shown_text(&a(&part("band_activity")));
+        assert!(!text.contains("No stations decoded"), "{what}: {text}");
+    }
+    for item in period(T0 + 15_000, vec![cq(2, "K1NEW", T0 + 15_000)]) {
+        page.item(A, item);
+    }
+    assert_eq!(
+        messages(&mut page),
+        vec!["CQ K1NEW FN42"],
+        "the next period alone"
+    );
 }
 
 /// Hound in force, with these results of the Fox verifier, and the period of the code's message.

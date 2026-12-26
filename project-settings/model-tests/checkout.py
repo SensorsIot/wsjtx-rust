@@ -1,4 +1,4 @@
-"""The model tool of the harness in use, set as this checkout's ProjectSettings set it, for the tests
+"""The model tool of the harness in use, set as this checkout's ProductSpecificHarness sets it, for the tests
 of this checkout's own SysmlModel and history."""
 import importlib.util
 import os
@@ -11,7 +11,7 @@ TOOL = Path(os.environ["HARNESS_PATH"]) / "core/skills/sysml-authoring/scripts/s
 
 
 def load(name: str):
-    """sysml.py loaded as the module `name`; it reads the ProjectSettings of this checkout."""
+    """sysml.py loaded as the module `name`; it reads the ProductSpecificHarness of this checkout."""
     spec = importlib.util.spec_from_file_location(name, TOOL)
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)

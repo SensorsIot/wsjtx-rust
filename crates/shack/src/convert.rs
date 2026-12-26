@@ -189,12 +189,20 @@ convert_enum!(settings::DecodeDepth => receive { Fast, Normal, Deep });
 
 // What ranking reads of the settings.
 convert_struct!(settings::OperatingStrategy => ranking {
-    name, ranking_keys, auto_keys, operator_alert_sound,
+    name, ranking_keys, auto_keys, operator_alert_sound, highlights,
 });
 convert_struct!(settings::Contest => ranking {
     id, adif_contest_id, name, contest_special_activity, cq_words, bands, duplicate_qso_rule,
     points_rule, multiplier_rule, counted_modes, automation_text, notes, ranking_keys, auto_keys,
-    operator_alert_sound,
+    operator_alert_sound, highlights,
+});
+convert_struct!(settings::HighlightEntry => ranking { highlight_class, on, background });
+convert_enum!(settings::HighlightClass => ranking {
+    ToOwnCallsign, NamesOwnCallsign, NotWorkedBeforeContinent, NotWorkedBeforeContinentBand,
+    NotWorkedBeforeCQZone, NotWorkedBeforeCQZoneBand, NotWorkedBeforeItuZone,
+    NotWorkedBeforeItuZoneBand, NotWorkedBeforeDXCCEntity, NotWorkedBeforeDXCCEntityBand,
+    NotWorkedBeforeGrid, NotWorkedBeforeGridBand, NotWorkedBeforeCallsign,
+    NotWorkedBeforeCallsignBand, Cq, NewMultiplier,
 });
 convert_struct!(settings::RankingKeys => ranking {
     bands, skip_worked, worked_before_thing, worked_before_scope, worked_before_basis, region,
