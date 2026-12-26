@@ -215,7 +215,7 @@ package WsjtRustStationRequirements {
                 + "keeps TxPower and PropMode and restores each while SaveTxPower or SavePropMode "
                 + "is on";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-045-001'> 'The station\'s state kept at each change and taken up' {
