@@ -87,6 +87,21 @@ fn the_cabrillo_frequency_names_the_band_from_6m_else_khz() {
 }
 
 #[test]
+fn the_file_for_tqsl_has_only_its_fields_with_a_value_and_counts_bytes() {
+    let mut r = record("DL1ABC", "20240101", "1200", "id-1");
+    (r.name, r.comment) = (Some("Jürg".into()), Some("Grüße".into()));
+    (r.submode, r.sat_name) = (Some(String::new()), Some("Ü1".into()));
+    let text = upload_text(&[r], "20240102 030405", "1.2.3");
+    let (header, records) = text.split_once("<eoh>\n").unwrap();
+    assert!(header.starts_with("ADIF Export\n<adif_ver:5>3.1.8\n"));
+    assert_eq!(
+        records,
+        "<call:6>DL1ABC <mode:3>FT8 <qso_date:8>20240101 <time_on:4>1200 <freq:6>14.074 \
+         <sat_name:3>Ü1 <eor>\n"
+    );
+}
+
+#[test]
 fn an_export_has_its_header_then_its_records() {
     let text = export_text(
         &[record("DL1ABC", "20240101", "1200", "id-1")],

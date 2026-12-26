@@ -7,7 +7,7 @@ use std::mem;
 use std::rc::Rc;
 
 use wsjt_rust_radiocontroller::{
-    output_limits, tx_level, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
+    audio_drive, output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
     AudioOutputState, AudioOutputStream, NativeBuffer, NativeFormat, PcSerialPort, SampleEncoding,
     SerialPortsSeam, SerialPortsUnreadable,
 };
@@ -369,7 +369,7 @@ impl Drop for OutputHandle {
 
 /// What a sample is multiplied by at this level ('CL-009-06').
 pub fn scale(drive_db: i64) -> f32 {
-    (tx_level::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)) as f32
+    (audio_drive::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)) as f32
 }
 
 /// Every sample was heard once, in its order and at this scale.

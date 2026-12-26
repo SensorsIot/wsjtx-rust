@@ -245,7 +245,6 @@ pub(crate) struct Core {
     pub(crate) slices_lost: Vec<StationLetter>,
     /// The slice count the settings were asked for.
     slice_count_asked: Option<i64>,
-    /// currentSlice.
     pub(crate) current_slice: Option<StationLetter>,
 
     pub(crate) transmitter: Transmitter,

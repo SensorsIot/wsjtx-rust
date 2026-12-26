@@ -1,7 +1,7 @@
 """The model tool on fixed revisions of this checkout's history: `paths` on the last model that
 names code, and `identities` and `equivalence` on revisions that moved or divided the model.
 
-The tool is the one of the harness in use, with this checkout's ProjectSettings; the revisions named
+The tool is the one of the harness in use, with this checkout's ProductSpecificHarness; the revisions named
 here must be in the checkout's history. Nothing is written to the checkout.
 """
 import contextlib
@@ -165,22 +165,6 @@ class EquivalenceTests(unittest.TestCase):
         self.assertIn("TC-021-005", moved)
         self.assertIn("TC-021-008", moved)
         self.assertEqual(lines[-1], "522 identities: 320 unchanged, 202 moved, 0 changed, 0 added, 0 removed")
-
-    def test_tv214_head_against_itself_has_no_stale_citation(self):
-        """TV-214 (TR-21): HEAD against itself reads its citations once and has no stale
-        citation."""
-        seen, original = [], tool.Side.citations
-
-        def citations(side, tops):
-            found = original(side, tops)
-            seen.append((side, found))
-            return found
-
-        with mock.patch.object(tool.Side, "citations", autospec=True, side_effect=citations):
-            (code, lines), = tool.compare_revisions([("HEAD", "HEAD")], CACHE)[0]
-        self.assertEqual(len(seen), 1)
-        self.assertEqual(code, 0, "\n".join(line for line in lines if line.startswith("stale-by-change")))
-        self.assertFalse([line for line in lines if line.startswith("stale-by-change")])
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@ struct Parts {
     link_closed: Cell<bool>,
     all_in_shutdown: Cell<bool>,
     saving: Cell<bool>,
+    callsign: RefCell<String>,
     asks: Cell<bool>,
     log_file_read: Cell<Option<LogFileRead>>,
     lotw_upload_done: Cell<bool>,
@@ -76,6 +77,9 @@ impl SettingsSeam for Fake {
     fn saving(&self) -> bool {
         self.0.saving.get()
     }
+    fn callsign(&self) -> String {
+        self.0.callsign.borrow().clone()
+    }
     fn settings_question(&self) -> SettingsQuestion {
         match self.0.asks.get() {
             true => SettingsQuestion::Open,
@@ -88,8 +92,8 @@ impl ShackLogSeam for Fake {
     fn log_file_read(&self) -> Option<LogFileRead> {
         self.0.log_file_read.get()
     }
-    fn log_file(&self) -> PathBuf {
-        PathBuf::from("wsjt-rust_log.adi")
+    fn unusable_log_file(&self) -> Option<PathBuf> {
+        Some(PathBuf::from("wsjt-rust-shacklog-W1AW.adi"))
     }
     fn lotw_upload_done(&self) -> bool {
         self.0.lotw_upload_done.get()
@@ -157,10 +161,12 @@ fn start(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
         stations: fake(),
         settings: fake(),
         shack_log: fake(),
-        other_shack: fake(),
-        pc_session: fake(),
-        start_error: fake(),
-        app_window: fake(),
+        pc: PcSeams {
+            other_shack: fake(),
+            pc_session: fake(),
+            start_error: fake(),
+            app_window: fake(),
+        },
         passed_time: Box::new(FakeTime(Arc::clone(&time))),
     });
     (shack, time)
@@ -323,6 +329,95 @@ fn the_shack_finishes_at_the_close_wait_and_not_before() {
     assert_eq!(told.iter().filter(|what| *what == "log ends").count(), 1);
 }
 
+/// A shack in service that began with W1AW and whose settings have kept K1ABC since.
+fn callsign_changed(parts: &Rc<Parts>) -> Shack {
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    *parts.callsign.borrow_mut() = "W1AW".into();
+    let (mut shack, _) = shack(parts);
+    shack.settings_read();
+    shack.run();
+    assert!(shack.run().is_empty());
+    *parts.callsign.borrow_mut() = "K1ABC".into();
+    assert_eq!(shack.run(), [ShackValue::ShackClosing(true)]);
+    assert!(shack.starts_again());
+    shack
+}
+
+fn finish(parts: &Parts, shack: &mut Shack) {
+    parts.link_closed.set(true);
+    parts.lotw_upload_done.set(true);
+    assert_eq!(shack.run(), [ShackValue::ShackInService(false)]);
+    assert_eq!(shack.life(), ShackLife::Ended);
+}
+
+#[test]
+fn a_changed_callsign_closes_the_shack_in_its_order_and_keeps_the_pc_for_the_next_start() {
+    let parts = Rc::new(Parts::default());
+    let mut shack = callsign_changed(&parts);
+    parts.all_in_shutdown.set(true);
+    finish(&parts, &mut shack);
+    assert!(shack.starts_again());
+    assert_eq!(
+        *parts.told.borrow(),
+        ["shut down", "haltTransmitter", "radio ends", "log ends"]
+    );
+}
+
+#[test]
+fn a_callsign_set_back_while_the_shack_closes_starts_it_again_all_the_same() {
+    let parts = Rc::new(Parts::default());
+    let mut shack = callsign_changed(&parts);
+    *parts.callsign.borrow_mut() = "W1AW".into();
+    parts.all_in_shutdown.set(true);
+    finish(&parts, &mut shack);
+    assert!(shack.starts_again());
+}
+
+#[test]
+fn a_confirmed_closing_or_the_end_of_the_session_takes_the_next_start_away() {
+    for session_ends in [false, true] {
+        for finishing in [false, true] {
+            let parts = Rc::new(Parts::default());
+            let mut shack = callsign_changed(&parts);
+            if finishing {
+                parts.all_in_shutdown.set(true);
+                assert!(shack.run().is_empty());
+                assert_eq!(shack.life(), ShackLife::Finishing);
+            }
+            if session_ends {
+                parts.session_ends.set(true);
+                shack.run();
+            } else {
+                shack.shack_close_answer(ShackCloseAnswer);
+            }
+            assert!(!shack.starts_again());
+            parts.all_in_shutdown.set(true);
+            finish(&parts, &mut shack);
+            let told = parts.told.borrow();
+            assert_eq!(told.last().map(String::as_str), Some("released"));
+        }
+    }
+}
+
+#[test]
+fn a_callsign_changed_in_startup_closes_the_shack_once_it_is_in_service() {
+    let parts = Rc::new(Parts::default());
+    let (mut shack, _) = shack(&parts);
+    shack.settings_read();
+    *parts.callsign.borrow_mut() = "W1AW".into();
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::Startup);
+    parts.log_file_read.set(Some(LogFileRead::NoLogFile));
+    assert_eq!(
+        shack.run(),
+        [
+            ShackValue::ShackInService(true),
+            ShackValue::ShackClosing(true)
+        ]
+    );
+    assert!(shack.starts_again());
+}
+
 #[test]
 fn a_second_start_opens_the_page_once_and_ends_without_an_error() {
     let parts = Rc::new(Parts::default());
@@ -369,12 +464,20 @@ fn a_shack_whose_page_does_not_open_gives_its_origin_and_goes_on() {
     let parts = Rc::new(Parts::default());
     parts.no_browser.set(true);
     let (mut shack, _) = shack(&parts);
-    shack.listens("http://a");
+    shack.listens("http://a", true);
     assert_eq!(shack.life(), ShackLife::Startup);
     assert!(!shack.ends_with_error());
     let given = r#"origin Some("http://a")"#;
     let text = "Page not opened \u{b7} http://a";
     assert_eq!(*parts.told.borrow(), [given, "page http://a", text]);
+}
+
+#[test]
+fn a_new_start_gives_its_origin_and_opens_no_page() {
+    let parts = Rc::new(Parts::default());
+    let (mut shack, _) = shack(&parts);
+    shack.listens("http://a", false);
+    assert_eq!(*parts.told.borrow(), [r#"origin Some("http://a")"#]);
 }
 
 #[test]
@@ -390,6 +493,9 @@ fn a_read_error_is_told_once() {
     );
     assert_eq!(
         *parts.told.borrow(),
-        ["Log file read error \u{b7} wsjt-rust_log.adi", "released"]
+        [
+            "Log file read error \u{b7} wsjt-rust-shacklog-W1AW.adi",
+            "released"
+        ]
     );
 }

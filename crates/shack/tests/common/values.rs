@@ -8,6 +8,7 @@ use wsjt_rust_settings::{
     CountryFileStatus, DecodeDepth, DisplaySettings, OperatingMode, OperatingStrategy,
     RunDirectory, SettingsQuestion, SplitOperation, UDPMessage, UDPTarget, WorkingFrequency,
 };
+use wsjt_rust_shacklog::LoTWNotSignedQSO;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_ui::{MostWantedListDate, ShackValue};
 
@@ -115,7 +116,7 @@ pub fn tab_values() -> Vec<(&'static str, Vec<TabValue>)> {
                     V::AudioEndpointFailure(Some(AudioEndpointFailure::AudioUnavailable)),
                     r#""audio_unavailable""#,
                 ),
-                ("tx_levels", V::TxLevels(vec![level(-12)]), LEVEL_12),
+                ("audio_drives", V::AudioDrives(vec![level(-12)]), LEVEL_12),
                 (
                     "tx_powers",
                     V::TxPowers(vec![BandPower {
@@ -234,9 +235,17 @@ pub fn tab_values() -> Vec<(&'static str, Vec<TabValue>)> {
                     r#""C:/tqsl.exe""#,
                 ),
                 (
-                    "lotw_station_location",
-                    V::LotwStationLocation(some("Home")),
-                    r#""Home""#,
+                    "lotw_not_signed_qs_os",
+                    V::LotwNotSignedQsos(vec![LoTWNotSignedQSO {
+                        callsign: "K1ABC".into(),
+                        call: "W9XYZ".into(),
+                        qso_date: "20261214".into(),
+                        time_on: "120130".into(),
+                        band: some("20m"),
+                        mode: "FT8".into(),
+                    }]),
+                    r#"[{"callsign":"K1ABC","call":"W9XYZ","qso_date":"20261214",
+                        "time_on":"120130","band":"20m","mode":"FT8"}]"#,
                 ),
             ],
         ),
@@ -298,7 +307,16 @@ pub fn opening_values() -> Vec<(&'static str, ShackValue)> {
             "time_condition",
             V::TimeCondition(ShackTimeCondition::Synchronized),
         ),
-        ("lotw_upload_failure", V::LotwUploadFailure(None)),
+        ("lotw_upload_failures", V::LotwUploadFailures(Vec::new())),
+        (
+            "logs_without_station_location",
+            V::LogsWithoutStationLocation(Vec::new()),
+        ),
+        ("lotw_not_signed", V::LotwNotSigned(Vec::new())),
+        (
+            "unreadable_callsign_logs",
+            V::UnreadableCallsignLogs(Vec::new()),
+        ),
         ("log_file_read", V::LogFileRead(None)),
         ("not_logged_qs_os", V::NotLoggedQsos(Vec::new())),
         ("selected_contest", V::SelectedContest(Box::new(None))),
@@ -307,6 +325,10 @@ pub fn opening_values() -> Vec<(&'static str, ShackValue)> {
         ("wanted_list", V::WantedList(Vec::new())),
         ("radio", V::Radio(None)),
         ("slice_count", V::SliceCount(1)),
+        (
+            "lotw_station_locations",
+            V::LotwStationLocations(Vec::new()),
+        ),
         ("station_ui_places", V::StationUIPlaces(Vec::new())),
         ("station_ui_shown", V::StationUIShown(None)),
         ("run_directory", V::RunDirectory(directory)),

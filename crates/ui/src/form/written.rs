@@ -16,9 +16,8 @@ use wsjt_rust_radiocontroller::{
 };
 use wsjt_rust_ranking::{
     band_picture as ranked, ContestRankingResult, ContestTally, DXpeditionAddressee,
-    DisplayedDXCCEntity, GridDistance, Highlight, NotWorkedBeforeFlag, OperatorAlertEntry,
-    RankedList, RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind,
-    WorkedBeforeResult,
+    DisplayedDXCCEntity, GridDistance, NotWorkedBeforeFlag, OperatorAlertEntry, RankedList,
+    RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind, WorkedBeforeResult,
 };
 use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlot, FreeSlotGridOffset, FreeSlotStatus, LevelMark, ReceiveNotReady,
@@ -27,15 +26,17 @@ use wsjt_rust_receive::{
 use wsjt_rust_settings::{
     Activity, AudioDirection, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower,
     CabrilloHeader, CatPlace, Contest, Continent, CountryFileSource, CountryFileStatus,
-    DecodeDepth, DisplaySettings, Json, OperatingMode, OperatingStrategy, RadioChoice,
-    RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure,
-    SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation,
-    StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
+    DecodeDepth, DisplaySettings, Json, LoTWStationLocation, OperatingMode, OperatingStrategy,
+    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed,
+    SettingsFailure, SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken,
+    SplitOperation, StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns,
+    WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
-    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, ImportRefusalReason,
-    ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure, LogAgainAnswer, LogFileRead,
-    LogQSO, QSOKept, UDPCondition, UDPTargetCondition,
+    ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, CallsignLogCount,
+    ImportRefusalReason, ImportRefused, ImportResult, LoTWNotSigned, LoTWNotSignedQSO,
+    LoTWUploadCause, LoTWUploadFailure, LogAgainAnswer, LogFileRead, LogQSO,
+    LogWithoutStationLocation, QSOKept, UDPCondition, UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{TransmissionRefusal, TransmitterRefusal};
@@ -184,6 +185,7 @@ kept!(
     Continent,
     DecodeDepth,
     DisplaySettings,
+    LoTWStationLocation,
     OperatingMode,
     OperatingStrategy,
     RadioChoice,
@@ -283,13 +285,28 @@ impl OnLink for LoTWUploadFailure {
         let (cause, exit_code) = match self.cause {
             LoTWUploadCause::FileNotWritten => ("file_not_written", None),
             LoTWUploadCause::TqslNotFound => ("tqsl_not_found", None),
-            LoTWUploadCause::TqslSkippedQSOs => ("tqsl_skipped_qs_os", None),
+            LoTWUploadCause::SignedFileUnreadable => ("signed_file_unreadable", None),
             LoTWUploadCause::TqslFailed { exit_code } => ("tqsl_failed", Some(exit_code)),
             LoTWUploadCause::TimeLimit => ("time_limit", None),
         };
-        object!(cause: cause.to_owned(), exit_code: exit_code, not_sent: self.not_sent)
+        object!(
+            callsign: self.callsign,
+            cause: cause.to_owned(),
+            exit_code: exit_code,
+            not_sent: self.not_sent,
+        )
     }
 }
+item!(LogWithoutStationLocation { callsign, not_sent });
+item!(LoTWNotSigned { callsign, count });
+item!(LoTWNotSignedQSO {
+    callsign,
+    call,
+    qso_date,
+    time_on,
+    band,
+    mode
+});
 choice!(LogFileRead {
     RecordsRead,
     NoLogFile,
@@ -684,17 +701,6 @@ choice!(NotWorkedBeforeFlag {
     NotWorkedBeforeItuZone,
     NotWorkedBeforeItuZoneBand,
 });
-choice!(Highlight {
-    MyCall,
-    Tx,
-    Continent,
-    ContinentBand,
-    CqZone,
-    CqZoneBand,
-    Dxcc,
-    DxccBand,
-    Cq,
-});
 item!(DisplayedDXCCEntity {
     shown_name,
     continent,
@@ -748,6 +754,7 @@ impl OnLink for RankedList {
 fn ranked_list(list: &RankedList) -> Json {
     let messages = list.ranked_messages.iter().map(|ranked| {
         let message = &ranked.decoded_message;
+        let only_here = (!names_other_station(message)).then_some(ranked);
         object!(
             message_number: message.message_number,
             dxpedition_addressee: ranked.dxpedition_addressee,
@@ -756,7 +763,8 @@ fn ranked_list(list: &RankedList) -> Json {
             grey: ranked.grey,
             why: ranked.why,
             contest_result: ranked.contest_result,
-            decoded_message: (!names_other_station(message)).then_some(message),
+            decoded_message: only_here.map(|ranked| &ranked.decoded_message),
+            highlight: only_here.and_then(|ranked| ranked.highlight.as_ref()),
         )
     });
     let mut features = members_of(object!(period_decoded: list.period_decoded));
@@ -869,7 +877,13 @@ item!(ImportResult {
     confirmed,
     values_corrected,
     values_left_out,
-    faults
+    faults,
+    callsign_log_counts
+});
+item!(CallsignLogCount {
+    callsign,
+    added,
+    present
 });
 impl OnLink for ImportRefused {
     fn json(&self) -> Json {
@@ -879,9 +893,14 @@ impl OnLink for ImportRefused {
             ImportRefusalReason::NotADIF => ("not_adif", None),
             ImportRefusalReason::CutOff => ("cut_off", None),
             ImportRefusalReason::QsoUnreadable(fault) => ("qso_unreadable", Some(fault)),
+            ImportRefusalReason::NoCallsign => ("no_callsign", None),
             ImportRefusalReason::WriteError => ("write_error", None),
         };
-        object!(reason: reason.to_owned(), fault: fault)
+        object!(
+            reason: reason.to_owned(),
+            fault: fault,
+            callsign_log_counts: self.callsign_log_counts,
+        )
     }
 }
 item!(ADIFault {

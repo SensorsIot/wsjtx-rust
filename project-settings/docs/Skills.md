@@ -1,7 +1,7 @@
-# Skills: this project
+# Skills: this product
 
-What this project adds to a skill, one section per skill. A skill is general; whatever holds
-for this project only stands here. `empty` means the project adds nothing to that skill.
+What this product adds to a skill, one section per skill. A skill is general; whatever holds
+for this product only stands here. `empty` means it adds nothing to that skill.
 
 ## coding
 
@@ -15,7 +15,7 @@ for this project only stands here. `empty` means the project adds nothing to tha
   (README, "License and attribution").
 - A value of the SysmlModel stands in the code as a constant named after its feature
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
-  the model tool compares the two. A test uses the constant and writes no value of the
+  the tool `sysml.py` compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 
 ## conformance-review
@@ -48,7 +48,7 @@ empty
 
 - **Step 1.** Once the definer has resolved the open review findings, the coder writes the
   ModuleAPI of step 2 for the ModelSlice. Each readiness round gets the ModuleAPI with the
-  ModelSlice (`readiness-review`, this project); what the coder names as unsaid is a finding of
+  ModelSlice (`readiness-review`, this product); what the coder names as unsaid is a finding of
   that round. After a repair that changes a port, an item, a CodeSeam or an observable rule, the
   coder updates the signatures it changes and no other, and names what is newly unsaid.
 - **Step 2** begins with the TestWriter's single pass: the ModuleAPI and its omissions are
@@ -74,27 +74,38 @@ empty
 
 ## outside-thing-testing
 
-The simulators of this project:
+The simulators of this product:
 
-| OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
-|---|---|---|---|---|
-| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
-| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
+| OutsideThing | Simulator | Where it is | Its specification | How it is started | The principal's word in general |
+|---|---|---|---|---|---|
+| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the repositories `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | `docs/FSD.md` in each | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the repository `FT-8-Simulator`, outside this repository | `docs/PSK-Reporter.md` there | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
+| TQSL | the TQSL simulator | `crates/shacklog/simulators/` | the text at the top of its code | by the test itself, a copy in a folder of its own | asked for: "simulator for all tests where a real interface is used" |
+| an external log | the ExternalLog simulator | `crates/shacklog/tests/external_log_simulator/` | the text at the top of its code | by the test itself, on a free port of its own | asked for: "simulator for all tests where a real interface is used" |
+
+Its TestConnector joins the sound of the FT-8 Band Simulator to the program without a sound device:
+`project-settings/tools/band_sound.py` is the band's end, `crates/shack/tests/common/band_sound.rs` the program's.
+The text at the top of the first is its specification.
 
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
-  The tester, the TestWriter and the planner use the IC-7300 whenever their work needs it, without
-  asking, within the limits below and under its reservation; `capacity.py device` says whether it is
-  there. While the principal is away it transmits at 5 % RF power at
-  most, in short transmissions on a free spot, with no QSO, no CQ and no call to a station; a QSO
-  needs him at the radio.
+- The factory may use the real transmitter whenever it is available. Tests with less than 5 % power run at any time on a silent spot. Tests with more power, or with a QSO, run only with the principal at the station.
+  - Available means that the radio is on and that no QSO runs on it. A silent spot is on 10, 15, 20
+    or 40 m.
+  - The factory may end the installed program for a test and start it again, and it may test with the
+    installed program itself.
+- `python project-settings/tools/ic7300_radio.py --there` says whether the IC-7300 is there; the
+  factory asks it by itself (`real_devices:` of `project-settings/config.yaml`).
+  `python project-settings/tools/ic7300_radio.py -- COMMAND` runs a command with the radio free: it ends
+  the installed program in order, unless that transmits, is about to or has a QSO, and starts it again
+  after the command. A test on the IC-7300 that needs its port runs inside it and under the reservation.
 - The FLEX-6600 stands at a remote site with little power. Everything is prepared first; the principal
   switches it on, a run takes minutes, and he is told when to switch it off. It transmits only on his word.
 - The IC-7300 is on the port `machine:radio-port` with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
   MHz USB-D), AGC SLOW. The official WSJT-X 3.3.0-beta4 runs beside it as `WSTX-Comparison`
   (Rig=None, no CAT or PTT).
 - The band simulator's manual is `../FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
-  no role changes the simulator projects. A run on a simulator never touches the principal's
+  no role changes the simulators' repositories. A run on a simulator never touches the principal's
   logbook.
 - A TestSuite whose tests need a simulator that neither they nor a tool around them starts begins, in
   `run:` and in its filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`;
@@ -104,19 +115,23 @@ The simulators of this project:
   alike, inside `python project-settings/tools/pskr_simulator.py --`: it starts the simulator, makes the
   check of `simulator_ready.py`, does the tests' lines `TESTER:` and ends the simulator.
 - A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form
-  alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves its end of the
-  com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
+  alike, inside `python project-settings/tools/ic7300_simulator.py --`: it serves the simulator's
+  end of a com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
   also need the FT-8 Band Simulator run inside it with `python project-settings/tools/band_simulator.py
   band --`, which plays the band in each test's mode (FT4 for a test whose name holds `ft4`, else
   FT8) and stops it after. Its sound reaches the program over a socket (`band_sound.py`), and a
   block lost on the way fails the run; no test with a simulator opens a sound device. The
-  tools' paths and ports stand in `simulator_runs:` of
-  `project-settings/config.yaml`. The tests open COM4 alone: no variable of the real IC-7300
-  reaches them. A simulator a tool cannot prepare, or an error of the band simulator in its sound,
-  makes the run INCONCLUSIVE.
+  tools' paths and ports stand in `simulator_runs:` of `project-settings/config.yaml`; the two ends
+  of the pair are values of the PC. The tests open the one port that `ic7300_simulator.py` gives them
+  in `WSJT_RUST_TEST_SIMULATOR_PORT`, which nothing and nobody else sets: with it a test leaves out
+  the safety checks of the real IC-7300. No variable of that radio reaches them. A simulator a tool
+  cannot prepare, or an error of the band simulator in its sound, makes the run INCONCLUSIVE.
+- Two TestRuns with the simulators run side by side on two com0com pairs: each has its own pair, its
+  own band sound and its own folder for the simulators' records.
 - Windows' sound is tested on the USB Audio CODEC of the real IC-7300, by the TestSuite
   `hamlib-ic7300`: `gate.py --suite hamlib-ic7300 --device IC-7300`. Its tests carry no TestTag.
-- The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
+- The IC-7300 simulator and the FT-8 Band Simulator share one reservation, `simulator`; the TQSL simulator and the
+  ExternalLog simulator need none, since each test has its own. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> --minutes <N> -- <command>`).
 - An open contact on the simulator is never the principal's: who holds its reservation aborts it and takes
@@ -128,12 +143,8 @@ The simulators of this project:
   `14 0A`) is the radio's control from `0000` to `0255`, not watts; the level read back is what
   counts, and CI-V writes only on a difference. On 20 m at -19 dB, `0128` gave Po 34-43 %;
   `0003`, `0013` and `0026` gave 0 to 1 %.
-- The principal's consent for the real IC-7300: "You are allowed to test transmit with max. 5%
-  power". A test keys only after the RF power is set to 5 % or less and read back, only on 10, 15,
-  20 or 40 m, and afterwards puts back the power and every setting it changed and reads them back.
-  A QSO test, and any higher power, is agreed with the principal, who is at the radio.
-- The real transceiver is not operated during a heavy gate, nor while the principal operates,
-  unless agreed.
+- A test keys the IC-7300 only after it has set the RF power and read it back, and afterwards sets back
+  the power and every setting it changed and reads them back.
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
 - A live run writes only under `machine:scratch/live/<issue>/`, removed when the issue closes.
 - The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
@@ -186,7 +197,7 @@ empty
   `WsjtRustNeeds::BehaviorBaseline`.
 - `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
   SysmlModel binds to the code by `@ImplementedIn`.
-- The checks of the SysmlModel are the model tool's `check` and the cheap contract check `traces`
+- The checks of the SysmlModel are `check` of the tool `sysml.py` and the cheap contract check `traces`
   (`python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py`), run in the workspace they
   judge; the JDK and the pilot implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 

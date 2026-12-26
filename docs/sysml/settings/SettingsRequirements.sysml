@@ -72,6 +72,18 @@ package WsjtRustSettingsRequirements {
         in shippedRankingKeys : ShippedRankingKeys default ShippedRankingKeys::notLooked {
             ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
             ref :> settings.operatingStrategies; ref :> settings.contests; }
+        enum def HighlightsLooked {
+            enum notLooked;
+            enum highlightsShipped {
+                doc /* The highlights edited, then the Factory reset: every built-in has those of
+                       BuiltinOperatingStrategies::base and every contest without kept keys
+                       ContestTable::contestHighlights, each in its order; its run: builtinChange
+                       factoryReset. */
+            }
+        }
+        in highlightsLooked : HighlightsLooked default HighlightsLooked::notLooked {
+            ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
+            ref :> settings.operatingStrategies; ref :> settings.contests; }
         objective { verify 'CL-216-01'; }
     }
 
@@ -385,6 +397,23 @@ package WsjtRustSettingsRequirements {
         in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
             ref :> settings.operatingStrategies; ref :> settings.stationRecords;
             ref :> settings.contestKeys; ref :> settings.contests; }
+        enum def HighlightsKept {
+            enum withHighlights;
+            enum withoutHighlights {
+                doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
+                       contestKeys and a kept ContestFile that lack the member highlights: each part
+                       is used, with the highlights SettingsFiles gives its kind and all its other
+                       values. */
+            }
+            enum emptyHighlights {
+                doc /* A kept operating strategy whose member highlights is empty: the part
+                       operatingStrategies cannot be used. */
+            }
+        }
+        in highlightsKept : HighlightsKept default HighlightsKept::withHighlights {
+            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.contestKeys; ref :> settings.contests;
+            ref :> settings.unusableSaved; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory
                 or directoryNamed == DirectoryNamed::noneNamed }
@@ -417,10 +446,11 @@ package WsjtRustSettingsRequirements {
              number (SettingsFiles); a file without one has form 1. This holds for every JSON
              file of the settings, the small file and that of audioLastNames among them. The text
              of the CountryFile is read as country-files.com gives it, whichever version kept it.
-             Every value of such a file counts as kept, also one that has another name or form now;
-             a value the present version does not have is passed over, and one the file lacks has
-             what SettingsFiles says of it. Reading writes nothing; the file gets the present form
-             with its next change.
+             Every value of such a file counts as kept, also one that has another name or form now,
+             but for the station location that SettingsFiles passes over while the callsign kept is
+             empty; a value the present version does not have is passed over, and one the file lacks
+             has what SettingsFiles says of it. Reading writes nothing; the file gets the present
+             form with its next change.
              The first change of a file of an earlier version that can be used, its taking away
              among them, keeps the copy in the same step, in the file's directory under the name
              SettingsFiles gives. A copy once kept is never read, overwritten or deleted. Where it
@@ -448,9 +478,14 @@ package WsjtRustSettingsRequirements {
     verification <'TC-022-014'> 'Kept settings of another version read and changed' {
         subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def KeptForm {
             enum present;
-            enum earlier { doc /* The file of every part, with a value for each it can hold. */ }
+            enum earlier {
+                doc /* The file of every part, with a value for each it can hold, the station
+                       location of the kept callsign among them. This run and that of firstChange
+                       are made for each earlier form (SettingsFiles). */
+            }
             enum newer {
                 doc /* Every file of the settingsDirectory but that of countryFile is of a newer
                        form; the small file is of the present form. */
@@ -622,6 +657,7 @@ package WsjtRustSettingsRequirements {
     verification <'TC-022-001'> 'A change of the settings' {
         subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
+        @ForRegressionTests;
         enum def ChangedValue {
             enum shackValue;
             enum directory;
@@ -896,8 +932,8 @@ package WsjtRustSettingsRequirements {
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
              is named, 'CL-044-15'), of catPlace (where the radio through CAT answered,
              'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'), and of
-             keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the transmitter
-             twin's); over stationSettings a station's UpdateEntry of stationRecords,
+             keptAudioDrives, keptTuneLevels, keptTxPowers and keptCommonAudioDrive (the
+             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords,
              its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
              qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
              shackLogSettings none, since they flow one way. A part's own request carries no
@@ -1124,6 +1160,32 @@ package WsjtRustSettingsRequirements {
         }
         in strategySkipWorked : StrategySkipWorked default StrategySkipWorked::skipWorkedGiven {
             ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
+        enum def StrategyHighlights {
+            doc /* The highlights of an operating strategy created; each outside its rule is
+                   refused with invalidSettings and the field named. */
+            enum eachClassOnce;
+            enum classLacking {
+                doc /* Fourteen entries, each class once: field highlights. */
+            }
+            enum classTwice {
+                doc /* Fifteen entries, the third with the class of the first: field
+                       highlights[3].highlightClass. */
+            }
+            enum classTwiceBeyond {
+                doc /* Sixteen entries, the last with the class of the first: field
+                       highlights[16].highlightClass. */
+            }
+            enum withNewMultiplier {
+                doc /* Fifteen entries, the third newMultiplier in the place of a class: field
+                       highlights[3].highlightClass. */
+            }
+            enum backgroundOtherForm {
+                doc /* The second background in capitals, "#FFFF00": field
+                       highlights[2].background. */
+            }
+        }
+        in strategyHighlights : StrategyHighlights default StrategyHighlights::eachClassOnce {
+            ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
         objective { verify 'CL-039-01'; }
     }
 
@@ -1166,6 +1228,19 @@ package WsjtRustSettingsRequirements {
         in request : ContestFileRequest default ContestFileRequest::replace {
             ref :> settings.settingsPort.replaceContestFile;
             ref :> settings.settingsPort.useShippedContests; }
+        enum def ContestHighlights {
+            enum eachClassOnce;
+            enum classLacking {
+                doc /* The second contest's list lacks newMultiplier: refused with
+                       invalidSettings, field contests[2].highlights. */
+            }
+        }
+        in contestHighlights : ContestHighlights default ContestHighlights::eachClassOnce {
+            ref :> settings.settingsPort.replaceContestFile; ref :> settings.contests;
+            ref :> settings.settingsPort.settingsRefused; }
+        assert constraint highlightsOfAReplacement {
+            contestHighlights == ContestHighlights::eachClassOnce
+                or request == ContestFileRequest::replace }
         objective { verify 'CL-005-18'; }
     }
 

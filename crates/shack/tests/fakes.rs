@@ -4,7 +4,7 @@ mod common;
 
 use std::io::{self, Cursor, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -12,9 +12,9 @@ use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Happened, Keepings,
-    ListenGate, OnlyPort, RadioSetup, Record, SessionWindow, Start, TestAudio, TestDownload,
-    TestFileMove, TestPace, TestProgram, TestStartProgram, TestStorage, WrittenDown, PERIOD_MS,
+    self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Gate, Happened, Keepings,
+    OnlyPort, RadioSetup, Record, SessionWindow, Start, TestAudio, TestDownload, TestFileMove,
+    TestPace, TestProgram, TestStartProgram, TestStorage, WrittenDown, PERIOD_MS,
 };
 use common::relay::Relay;
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
@@ -26,10 +26,11 @@ use wsjt_rust_radiocontroller::{
     ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup,
     HamlibAnswer, HamlibExchange, HamlibSeam, NativeBuffer, RadioAbility, SerialPortsSeam,
 };
+use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, FT8DecoderRun};
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{
     CountryFileQuery, CountryFileQueryId, CountryFileSeam, KeptPart, KeptPartKind, KeptRead,
-    OperatingMode, StorageSeam,
+    OperatingMode, SettingChange, StorageSeam,
 };
 use wsjt_rust_shack::{
     FileMoveSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread,
@@ -214,6 +215,27 @@ fn the_clock_counts_the_reads_of_each_thread_at_the_time_it_shows() {
     let other = read.join().unwrap();
     assert_eq!(clock.reads_now(other), 1);
     assert_eq!(clock.readers(), [own, other].into());
+}
+
+#[test]
+fn the_clock_knows_which_of_its_readers_have_ended() {
+    let clock = TestClock::at(T0);
+    let own = thread::current().id();
+    let _ = clock.read();
+    let (go_on, goes_on) = mpsc::channel::<()>();
+    let (has_read, read) = mpsc::channel();
+    let other = clock.clone();
+    let reader = thread::spawn(move || {
+        let _ = other.read();
+        has_read.send(thread::current().id()).unwrap();
+        let _ = goes_on.recv();
+    });
+    let other = read.recv().unwrap();
+    assert!(!clock.reader_has_ended(other), "it still runs");
+    drop(go_on);
+    reader.join().unwrap();
+    assert!(clock.reader_has_ended(other));
+    assert!(!clock.reader_has_ended(own));
 }
 
 #[test]
@@ -732,6 +754,61 @@ fn the_written_down_hamlib_writes_each_end_of_its_port() {
             Ok(HamlibAnswer::Frequency(program::DIAL_20M_FT8))
         )
     );
+}
+
+/// The tests with the simulators call CQ, so the real radio's port stops them, alone or beside the
+/// simulator's.
+#[test]
+fn only_the_simulators_port_alone_is_a_port_for_a_qso() {
+    for unset in [None, Some("")] {
+        assert_eq!(
+            program::simulator_port(Some("COM7"), unset),
+            Ok("COM7".into())
+        );
+    }
+    let cases = [
+        (None, Some("COM3")),
+        (Some(""), Some("COM3")),
+        (Some("COM7"), Some("COM3")),
+        (Some("COM7"), Some("COM7")),
+        (None, None),
+        (Some(""), None),
+        (None, Some("")),
+        (Some(""), Some("")),
+    ];
+    for (simulator, radio) in cases {
+        let why = program::simulator_port(simulator, radio).expect_err("no port");
+        assert!(why.starts_with("inconclusive:"), "{why}");
+        for name in ["WSJT_RUST_TEST_SIMULATOR_PORT", "WSJT_RUST_TEST_RADIO_PORT"] {
+            assert!(why.contains(name), "{why}");
+        }
+    }
+}
+
+/// A test of another name, or none, would leave the order unproven.
+#[test]
+#[should_panic(expected = "no_such_test: ")]
+fn the_order_of_a_test_that_is_not_there_is_not_proven() {
+    program::judges_its_port_first("no_such_test");
+}
+
+#[test]
+fn the_program_on_the_simulators_has_the_port_given_as_its_only_one() {
+    let folder = TestFolder::new();
+    let (_band, sound) = BandEnd::joined();
+    let cat =
+        || -> Box<dyn HamlibSeam> { Box::new(CatRadio::new(TestClock::at(T0), Record::default())) };
+    let (data, lock) = (folder.join("data"), folder.join("shack.lock"));
+    let on = program::on_the_pc(&sound, "COM7", data, lock, cat);
+    let mut ports = (on.seams.serial_ports)();
+    ports.begin_reading();
+    let read = ports.reading().expect("the reading's end").expect("read");
+    let names: Vec<&str> = read.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["COM7"]);
+    // Hamlib is asked for that port; another one stops the test (WrittenDown).
+    let mut hamlib = (on.seams.hamlib)();
+    hamlib.begin(open_at("COM7"), times());
+    assert!(hamlib.ended().is_some());
 }
 
 #[test]
@@ -1520,6 +1597,90 @@ fn the_moves_of_files_are_made_fail_or_end_the_program_where_the_test_says() {
     assert_eq!(record.all(), [Happened::ProgramEndsInMiddle]);
 }
 
+/// As at the starts of one program: the move that fails is the second of them all.
+#[test]
+fn a_clone_of_the_file_moves_counts_on() {
+    let folder = TestFolder::new();
+    let first = TestFileMove::new(FileMoves::OneFails { after: 1 }, Record::default());
+    let mut made = Vec::new();
+    for name in ["a", "b", "c"] {
+        std::fs::write(folder.join(name), name).expect("a file of the test");
+        let to = folder.join(&format!("{name}-moved"));
+        made.push(first.clone().move_file(&folder.join(name), &to).is_ok());
+    }
+    assert_eq!(made, [true, false, true]);
+}
+
+#[test]
+fn the_log_file_of_a_callsign_and_its_station_location_are_named() {
+    let folder = TestFolder::new();
+    let name = |callsign| {
+        let path = program::log_file_of(folder.path(), callsign);
+        assert_eq!(path.parent(), Some(folder.path()));
+        path.file_name().unwrap().to_string_lossy().into_owned()
+    };
+    assert_eq!(name("K2DEF"), "wsjt-rust-shacklog-K2DEF.adi");
+    assert_eq!(
+        program::log_file(folder.path()),
+        folder.join(&name("K1ABC"))
+    );
+    let change = program::station_locations(&[("K1ABC", "Home"), ("K2DEF", "Hut")]);
+    let SettingChange::LotwStationLocations(locations) = change else {
+        panic!("{change:?}");
+    };
+    let read: Vec<_> = locations.iter().map(|l| (&*l.callsign, &*l.name)).collect();
+    assert_eq!(read, [("K1ABC", "Home"), ("K2DEF", "Hut")]);
+}
+
+/// The operator's first start: no callsign while the settings ask, nor in those created.
+#[test]
+fn a_start_without_settings_has_the_first_callsign_the_test_gives() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    assert_eq!(start.first_callsign, program::CALLSIGN);
+    start.first_callsign = String::new();
+    let program = TestProgram::start(&start);
+    program.wait_asking();
+    assert_eq!(program.callsign().as_deref(), Some(""));
+    assert!(program::taken(&program.create_settings()));
+    program.wait_in_service();
+    assert_eq!(program.settings_kept().callsign, "");
+}
+
+/// The restart of the shack as the tests follow it: what is shown is the new run's, and an end of
+/// the program that does not come is told.
+#[test]
+fn a_test_program_follows_the_new_run_and_sees_its_end() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    assert!(!program.run_ended());
+    let before = Arc::clone(&program.uis);
+    program.callsign_changed(program::NEW_CALLSIGN);
+    assert!(
+        !Arc::ptr_eq(&before, &program.uis),
+        "the UIs of the new run"
+    );
+    program.wait_in_service();
+    assert!(!program.run_ended());
+    assert_eq!(program.callsign().as_deref(), Some(program::NEW_CALLSIGN));
+    program.close();
+    assert!(program.run_ended());
+}
+
+#[test]
+#[should_panic(expected = "the program did not end with the shack")]
+fn a_shack_that_starts_again_is_no_end_of_the_program() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    let _answer = program.save(vec![SettingChange::Callsign(program::NEW_CALLSIGN.into())]);
+    // The last life of the run before, or the new run's: neither is the program's end.
+    program.ends_within(Duration::from_secs(2));
+}
+
 #[test]
 fn the_programs_of_the_pc_start_where_the_test_has_them_and_are_recorded() {
     let start = |edge, default_browser| {
@@ -1544,20 +1705,50 @@ fn the_programs_of_the_pc_start_where_the_test_has_them_and_are_recorded() {
 }
 
 #[test]
-fn the_listen_gate_stops_a_shack_until_released() {
-    let gate = Arc::new(ListenGate::default());
+fn a_gate_stops_a_shack_until_released() {
+    let gate = Arc::new(Gate::default());
     assert!(!gate.is_reached());
+    // An earlier run went through: reached, and nobody stands there.
+    gate.pass();
+    assert!(gate.is_reached() && !gate.is_waiting());
     gate.hold();
+    assert!(!gate.is_waiting());
     let (went, gone) = std::sync::mpsc::channel();
     let passed = Arc::clone(&gate);
     thread::spawn(move || {
         passed.pass();
         let _ = went.send(());
     });
-    common::wait_until("the gate reached", || gate.is_reached());
+    common::wait_until("a shack at the gate", || gate.is_waiting());
     assert!(gone.recv_timeout(Duration::from_millis(100)).is_err());
     gate.release();
     gone.recv_timeout(common::HANGS).expect("it goes on");
+    assert!(!gate.is_waiting());
+}
+
+/// First between the runs, then, held anew, before the new run listens.
+#[test]
+fn a_test_program_stops_between_its_runs_and_before_the_new_one_listens() {
+    let folder = TestFolder::new();
+    let mut program =
+        TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
+    program.wait_in_service();
+    let address = program.program().origin().expect("the origin");
+    let address = address.trim_start_matches("http://").to_owned();
+    program.listen_gate.hold();
+    program.stops_between_two_runs(program::NEW_CALLSIGN);
+    assert!(program.run_ended());
+    assert!(!program.listen_gate.is_waiting(), "no new run yet");
+    drop(TcpListener::bind(&address).expect("nothing listens"));
+    program.restart_gate.release();
+    common::wait_until("the new run before it listens", || {
+        program.listen_gate.is_waiting()
+    });
+    assert_eq!(program.program().origin(), None);
+    program.listen_gate.release();
+    program.runs_again();
+    program.wait_in_service();
+    assert_eq!(program.callsign().as_deref(), Some(program::NEW_CALLSIGN));
 }
 
 #[test]
@@ -1798,6 +1989,110 @@ fn a_step_of_the_clock_does_not_wait_for_a_thread_that_begins_no_round() {
     pace.wait_held(ShackThread::Log);
     pace.follow(1, || {}, || false);
     pace.release_all();
+}
+
+/// A decoder's thread with a decoder run at work, begun when this returns: the run goes on to its
+/// end once the test says so or drops the sender. As after a restart, its EndGiven never comes.
+fn decoder_run(
+    pace: &Arc<TestPace>,
+    ft8_decoder_run: Option<FT8DecoderRun>,
+    before_end: impl FnOnce() + Send + 'static,
+) -> std::sync::mpsc::Sender<()> {
+    let (end, ends) = std::sync::mpsc::channel::<()>();
+    let (begun, begins) = std::sync::mpsc::channel();
+    let pace = Arc::clone(pace);
+    let at = move |point| DecoderStep {
+        period_start_ms: T0,
+        ft8_decoder_run,
+        point,
+    };
+    thread::spawn(move || {
+        pace.reached(at(DecoderPoint::Begun));
+        begun.send(()).unwrap();
+        let _ = ends.recv();
+        pace.reached(at(DecoderPoint::MessageGiven));
+        pace.reached(at(DecoderPoint::HaltPoint));
+        before_end();
+        pace.reached(at(DecoderPoint::BeforeEnd));
+    });
+    begins.recv_timeout(common::HANGS).expect("the run begun");
+    end
+}
+
+/// Beside a thread that takes its rounds, and with no thread to wait for.
+#[test]
+fn a_step_of_the_clock_waits_for_the_end_of_a_decoder_run_at_work() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for with_thread in [true, false] {
+        let pace = Arc::new(TestPace::default());
+        let _log = with_thread.then(|| rounds_of(&pace, ShackThread::Log));
+        common::wait_until("a round", || {
+            !with_thread || pace.rounds(ShackThread::Log) > 0
+        });
+        let ending = Arc::new(AtomicBool::new(false));
+        let ends = Arc::clone(&ending);
+        let end = decoder_run(&pace, Some(FT8DecoderRun::First), move || {
+            thread::sleep(Duration::from_millis(700));
+            ends.store(true, Ordering::SeqCst);
+        });
+        pace.follow(1, || end.send(()).unwrap(), || false);
+        assert!(ending.load(Ordering::SeqCst), "thread: {with_thread}");
+        assert!(pace.decoders_at_work().is_empty());
+        assert_eq!(pace.decoder_runs(), 1);
+        // The next step has no decoder run to wait for.
+        pace.follow(1, || {}, || false);
+    }
+}
+
+/// Neither where it is over before the step, nor where it is over while the step waits.
+#[test]
+fn a_step_of_the_clock_does_not_wait_for_a_decoder_run_once_the_shack_is_over() {
+    let pace = Arc::new(TestPace::default());
+    let _end = decoder_run(&pace, Some(FT8DecoderRun::Final), || {});
+    pace.follow(1, || {}, || true);
+    let looks = std::cell::Cell::new(0);
+    let over_later = || {
+        looks.set(looks.get() + 1);
+        looks.get() > 5
+    };
+    pace.follow(1, || {}, over_later);
+    assert_eq!(looks.get(), 6, "it waited until then");
+    assert_eq!(pace.decoders_at_work().len(), 1, "still at work");
+}
+
+/// Of three decoder runs the one that has ended is not named.
+#[test]
+fn a_step_of_the_clock_that_waits_too_long_says_for_what() {
+    let pace = Arc::new(TestPace::default());
+    pace.before_events(ShackThread::Log);
+    let _second = decoder_run(&pace, Some(FT8DecoderRun::Second), || {});
+    let _ft4 = decoder_run(&pace, None, || {});
+    drop(decoder_run(&pace, Some(FT8DecoderRun::First), || {}));
+    common::wait_until("the end of the first", || {
+        pace.decoders_at_work().len() == 2
+    });
+    let followed = pace.try_follow(1, || {}, || false, Duration::from_millis(50));
+    let mut missing = followed.expect_err("nothing came");
+    missing.sort();
+    let expected = [
+        "a round of Log".to_owned(),
+        format!("the end of the decoder run FT4 of the period {T0}"),
+        format!("the end of the decoder run FT8 Second of the period {T0}"),
+    ];
+    assert_eq!(missing, expected);
+}
+
+/// The decoders of a TestProgram are at its pace: a decoder slower than many steps of the clock
+/// has ended its run when the step ends.
+#[test]
+fn the_clock_of_a_test_program_waits_for_its_decoder() {
+    let folder = TestFolder::new();
+    let program = TestProgram::start_active(&Start::in_folder(&folder, RadioSetup::Cat));
+    program.pace.slow_decoder(Duration::from_secs(2));
+    let before = program.pace.decoder_runs();
+    program.run_until("a decoder run", |p| p.pace.decoder_runs() > before);
+    program.run(program::STEP_MS);
+    assert_eq!(program.pace.decoders_at_work(), Vec::<String>::new());
 }
 
 #[test]

@@ -78,7 +78,7 @@ fn a_send_moment_waits_for_the_resolution_of_the_one_before() {
     assert_eq!(reports.outgoing.len(), 2, "the second waits");
     answers[0].send(Ok(vec![address])).unwrap();
     reports.deliver();
-    assert!(reports.outgoing.is_empty() && !reports.lost());
+    assert!(reports.outgoing.is_empty() && !reports.reception_report_lost());
 
     let mut datagram = [0; 1500];
     let mut ports = Vec::new();

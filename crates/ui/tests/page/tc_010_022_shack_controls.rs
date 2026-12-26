@@ -1,15 +1,17 @@
 //! TC-010-022 'The shack's own controls and its problems' (CL-010-31, CL-010-07, CL-010-16). The
 //! texts of the entries are the page's own ERROR_ENTRIES filled in as the requirement says, a value
-//! in words the page's `words`; the text of lotwUploadFailed is read from the SysmlModel.
+//! in words the page's `words`; the texts of the entries of the callsign logs and the order of all
+//! entries are read from the SysmlModel.
 
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
 use wsjt_rust_settings::{
-    RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart, SettingChange,
+    LoTWStationLocation, RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart,
+    SettingChange,
 };
 use wsjt_rust_shacklog::{
-    ImportRefusalReason, ImportRefused, LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogImport,
-    LogQSO,
+    ImportRefusalReason, ImportRefused, LoTWNotSigned, LoTWUploadCause, LoTWUploadFailure,
+    LogFileRead, LogImport, LogQSO, LogWithoutStationLocation,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_ui::{AnswerItem, ShackAct};
@@ -285,6 +287,7 @@ fn the_refusal_of_a_log_import_while_the_shack_closes_says_that_the_server_stops
     let refused = AnswerItem::ImportRefused(ImportRefused {
         log_import: LogImport { file: Vec::new() },
         reason: ImportRefusalReason::ShackClosing,
+        callsign_log_counts: Vec::new(),
     });
     assert_says_the_server_stops(refused.message().expect("the message of the refusal"));
 }
@@ -459,87 +462,243 @@ fn each_qso_not_logged_shows_one_entry() {
     );
 }
 
-/// The doc of an ErrorEntry in the SysmlModel, on one line.
-fn model_doc(name: &str) -> String {
+/// The text of the SysmlModel's file after this head, which it has.
+fn model_after(head: &str) -> String {
     let path = format!(
         "{}/../../docs/sysml/ui/UIRequirements.sysml",
         env!("CARGO_MANIFEST_DIR")
     );
     let model = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let after = |text: &str, head: &str| match text.split_once(head) {
+    match model.split_once(head) {
         Some((_, rest)) => rest.to_owned(),
         None => panic!("{head} in {path}"),
-    };
-    let entry = after(
-        &after(&model, "enum def ErrorEntry {"),
-        &format!("enum {name} {{"),
-    );
-    let (doc, _) = entry.split_once("*/").expect("the end of its doc");
+    }
+}
+
+/// The text up to the end of its first doc, on one line.
+fn doc_of(text: &str) -> String {
+    let (doc, _) = text.split_once("*/").expect("the end of the doc");
     doc.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+const ERROR_ENTRY: &str = "enum def ErrorEntry {";
+
+/// The doc of an ErrorEntry in the SysmlModel, on one line.
+fn model_doc(name: &str) -> String {
+    let entries = model_after(ERROR_ENTRY);
+    let (_, entry) = entries
+        .split_once(&format!("enum {name} {{"))
+        .unwrap_or_else(|| panic!("the ErrorEntry {name}"));
+    doc_of(entry)
+}
+
 /// The severity and the text of an ErrorEntry, from its doc in the SysmlModel:
-/// `<source>; <severity>; '<text>'.`
+/// `<source>; <severity>; one entry for each, in their order: '<text>'`.
 fn model_entry(name: &str) -> (String, String) {
     let doc = model_doc(name);
-    let (before, quoted) = doc.split_once("; '").expect("its text");
-    let (_, severity) = before.rsplit_once("; ").expect("its severity");
-    let (text, _) = quoted.rsplit_once('\'').expect("the end of its text");
+    let (_, rest) = doc.split_once("; ").expect("the end of its source");
+    let (severity, rest) = rest.split_once("; ").expect("its severity");
+    let (_, quoted) = rest.split_once('\'').expect("its text");
+    let (text, _) = quoted.split_once('\'').expect("the end of its text");
     (severity.to_owned(), text.to_owned())
+}
+
+/// The page shows exactly one entry for each of these rows, in their order, with the text and the
+/// severity the SysmlModel gives them.
+#[track_caller]
+fn assert_model_entries(page: &mut Page, model: &str, name: &str, rows: &[&[&str]]) {
+    let (severity, template) = model_entry(model);
+    let expected: Vec<String> = rows.iter().map(|parts| filled(&template, parts)).collect();
+    assert_eq!(page.texts(&shack_entry(name)), expected);
+    let other = format!("{}:not([data-severity=\"{severity}\"])", shack_entry(name));
+    assert_eq!(page.count(&other), 0, "each is of severity {severity}");
+}
+
+/// The callsign of the shack and the same with an addition, in the order the shack log gives them.
+const TWO_CALLSIGNS: [&str; 2] = ["HB9BLA", "HB9BLA/P"];
+
+/// The last upload of this callsign's log failed.
+fn upload_failure(callsign: &str, cause: LoTWUploadCause, not_sent: usize) -> LoTWUploadFailure {
+    LoTWUploadFailure {
+        callsign: callsign.into(),
+        cause,
+        not_sent,
+    }
+}
+
+fn upload_failed(cause: LoTWUploadCause, not_sent: usize) -> ShackValue {
+    ShackValue::LotwUploadFailures(vec![upload_failure(TWO_CALLSIGNS[0], cause, not_sent)])
 }
 
 // Proves: TC-010-022-P
 // Factor: problem=lotwUploadFailed
 #[test]
 fn a_failed_upload_to_lotw_shows_what_was_not_sent_and_why() {
-    let mut page = shack_page(vec![ShackValue::LotwUploadFailure(Some(
-        LoTWUploadFailure {
-            cause: LoTWUploadCause::TqslNotFound,
-            not_sent: 4,
-        },
-    ))]);
+    let mut page = shack_page(vec![upload_failed(LoTWUploadCause::TqslNotFound, 4)]);
     let cause = in_words(&mut page, "lotw_upload_failure", "tqsl_not_found");
-    let (severity, template) = model_entry("lotwUploadFailed");
-    let entry = shack_entry("lotw_upload_failed");
-    assert_eq!(page.shown_text(&entry), filled(&template, &["4", &cause]));
-    assert_eq!(page.attr(&entry, "data-severity"), Some(severity));
+    assert_model_entries(
+        &mut page,
+        "lotwUploadFailed",
+        "lotw_upload_failed",
+        &[&["HB9BLA", "4", &cause]],
+    );
+}
+
+/// Each callsign log whose upload failed has its own entry, with its own number and cause.
+// Proves: TC-010-022-E
+// Factor: problem=lotwUploadFailed
+#[test]
+fn two_failed_uploads_show_one_entry_for_each_callsign_in_their_order() {
+    let mut page = shack_page(vec![ShackValue::LotwUploadFailures(vec![
+        upload_failure(TWO_CALLSIGNS[0], LoTWUploadCause::TimeLimit, 12),
+        upload_failure(TWO_CALLSIGNS[1], LoTWUploadCause::FileNotWritten, 3),
+    ])]);
+    let time_limit = in_words(&mut page, "lotw_upload_failure", "time_limit");
+    let not_written = in_words(&mut page, "lotw_upload_failure", "file_not_written");
+    assert_model_entries(
+        &mut page,
+        "lotwUploadFailed",
+        "lotw_upload_failed",
+        &[
+            &["HB9BLA", "12", &time_limit],
+            &["HB9BLA/P", "3", &not_written],
+        ],
+    );
+}
+
+/// The files of two other callsigns; `$&` has a meaning of its own in a replacement of JavaScript.
+const UNREADABLE_PATHS: [&str; 2] = ["C:\\Logs\\DL_HB9BLA.adi", "C:\\Logs $& more\\HB9BLA_P.adi"];
+
+/// The two files could not be used.
+fn unreadable_logs() -> ShackValue {
+    ShackValue::UnreadableCallsignLogs(UNREADABLE_PATHS.map(String::from).to_vec())
 }
 
 // Proves: TC-010-022-P
-// Factor: problem=lotwQSOsSkipped
+// Factor: problem=callsignLogUnreadable
 #[test]
-fn an_upload_with_skipped_qsos_shows_their_number_and_no_exit_code() {
-    let mut page = shack_page(vec![ShackValue::LotwUploadFailure(Some(
-        LoTWUploadFailure {
-            cause: LoTWUploadCause::TqslSkippedQSOs,
-            not_sent: 3,
-        },
-    ))]);
-    let doc = model_doc("lotwUploadFailed");
-    let (_, reads) = doc
-        .split_once("tqslSkippedQSOs reads '")
-        .expect("the words of the cause");
-    let (cause, _) = reads.split_once('\'').expect("the end of the words");
-    let (severity, template) = model_entry("lotwUploadFailed");
-    let entry = shack_entry("lotw_upload_failed");
-    // The whole text, so an exit code would show.
-    assert_eq!(page.shown_text(&entry), filled(&template, &["3", cause]));
-    assert_eq!(page.attr(&entry, "data-severity"), Some(severity));
+fn each_unreadable_log_of_another_callsign_shows_its_path() {
+    let mut page = shack_page(vec![unreadable_logs()]);
+    assert_model_entries(
+        &mut page,
+        "callsignLogUnreadable",
+        "callsign_log_unreadable",
+        &[&[UNREADABLE_PATHS[0]], &[UNREADABLE_PATHS[1]]],
+    );
+}
+
+/// Two callsign logs without a LoTWStationLocation, with records not yet sent.
+fn logs_without_location() -> ShackValue {
+    let log = |callsign: &str, not_sent| LogWithoutStationLocation {
+        callsign: callsign.into(),
+        not_sent,
+    };
+    ShackValue::LogsWithoutStationLocation(vec![
+        log(TWO_CALLSIGNS[0], 1),
+        log(TWO_CALLSIGNS[1], 27),
+    ])
+}
+
+/// The settings name one station location, that of a third callsign.
+fn one_location() -> ShackValue {
+    ShackValue::LotwStationLocations(vec![LoTWStationLocation {
+        callsign: "DL/HB9BLA".into(),
+        name: "Black Forest".into(),
+    }])
+}
+
+#[track_caller]
+fn assert_locations_missing(page: &mut Page) {
+    assert_model_entries(
+        page,
+        "lotwStationLocationMissing",
+        "lotw_station_location_missing",
+        &[&["HB9BLA", "1"], &["HB9BLA/P", "27"]],
+    );
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwStationLocationMissing
+#[test]
+fn each_log_without_a_station_location_shows_its_callsign_and_number() {
+    let mut page = shack_page(vec![logs_without_location(), one_location()]);
+    assert_locations_missing(&mut page);
+}
+
+/// Without any station location the operator uploads nothing and is not warned; the first one named
+/// brings the entries, and the last one deleted takes them away.
+// Proves: TC-010-022-N
+// Factor: problem=lotwStationLocationMissing
+#[test]
+fn while_no_callsign_has_a_station_location_there_is_no_warning() {
+    let mut page = shack_page(vec![logs_without_location()]);
+    assert_eq!(page.count(&shack_at("[data-entry]")), 0, "none is named");
+    page.shack(vec![one_location()]);
+    page.settle();
+    assert_locations_missing(&mut page);
+    page.shack(vec![ShackValue::LotwStationLocations(Vec::new())]);
+    page.settle();
+    assert_eq!(page.count(&shack_at("[data-entry]")), 0, "none any more");
+}
+
+/// So many QSOs of this callsign's log that TQSL cannot sign.
+fn not_signed(callsign: &str, count: usize) -> LoTWNotSigned {
+    LoTWNotSigned {
+        callsign: callsign.into(),
+        count,
+    }
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwQSOsNotSigned
+#[test]
+fn each_log_with_qsos_tqsl_cannot_sign_shows_its_number_and_callsign() {
+    let logs = vec![
+        not_signed(TWO_CALLSIGNS[0], 1),
+        not_signed(TWO_CALLSIGNS[1], 27),
+    ];
+    let mut page = shack_page(vec![ShackValue::LotwNotSigned(logs)]);
+    assert_model_entries(
+        &mut page,
+        "lotwQSOsNotSigned",
+        "lotw_qs_os_not_signed",
+        &[&["1", "HB9BLA"], &["27", "HB9BLA/P"]],
+    );
+    page.shack(vec![ShackValue::LotwNotSigned(Vec::new())]);
+    page.settle();
+    assert_eq!(page.count(&shack_at("[data-entry]")), 0, "none any more");
+}
+
+/// The whole text, so an exit code would show.
+// Proves: TC-010-022-E
+// Factor: problem=lotwUploadFailed
+#[test]
+fn an_upload_whose_signed_file_cannot_be_read_says_so_in_words_without_an_exit_code() {
+    let mut page = shack_page(vec![upload_failed(
+        LoTWUploadCause::SignedFileUnreadable,
+        3,
+    )]);
+    let name = "signed_file_unreadable";
+    let cause = in_words(&mut page, "lotw_upload_failure", name);
+    // A literal without words of its own shows as its name with spaces for the underscores.
+    assert_ne!(cause.trim().replace(' ', "_"), name, "no words of its own");
+    assert_model_entries(
+        &mut page,
+        "lotwUploadFailed",
+        "lotw_upload_failed",
+        &[&["HB9BLA", "3", &cause]],
+    );
 }
 
 // Proves: TC-010-022-P
 // Factor: problem=lotwUploadFailed
 #[test]
 fn an_upload_tqsl_failed_shows_its_exit_code() {
-    let mut page = shack_page(vec![ShackValue::LotwUploadFailure(Some(
-        LoTWUploadFailure {
-            cause: LoTWUploadCause::TqslFailed { exit_code: 11 },
-            not_sent: 4,
-        },
-    ))]);
+    let cause = LoTWUploadCause::TqslFailed { exit_code: 11 };
+    let mut page = shack_page(vec![upload_failed(cause, 4)]);
     let words = in_words(&mut page, "lotw_upload_failure", "tqsl_failed");
     let (_, template) = model_entry("lotwUploadFailed");
-    let with_number = filled(&template, &["4"]);
+    let with_number = filled(&template, &["HB9BLA", "4"]);
     let (before, rest) = with_number.split_once('<').expect("the place of the cause");
     let (_, after) = rest.split_once('>').expect("its end");
     let shown = page.shown_text(&shack_entry("lotw_upload_failed"));
@@ -602,6 +761,125 @@ fn a_renamed_strategy_shows_both_names() {
     assert_shack_entry(&mut page, "strategy_renamed", &["DX hunt", "DX hunt (2)"]);
 }
 
+fn not_logged() -> ShackValue {
+    ShackValue::NotLoggedQsos(vec![LogQSO {
+        contact_id: "c-1".into(),
+        station_letter: "A".into(),
+        call: "K1ABC".into(),
+        qso_date: "20261220".into(),
+        time_on: "120130".into(),
+    }])
+}
+
+fn no_log_file() -> ShackValue {
+    ShackValue::LogFileRead(Some(LogFileRead::NoLogFile))
+}
+
+fn warned(warning: LevelWarning) -> ShackValue {
+    ShackValue::Warnings(vec![warning])
+}
+
+/// The names of the problems 'CL-010-31' says the ShackUI lists, on the link, in the order of the
+/// ErrorEntries of the SysmlModel, which is the order shown.
+fn listed_problems() -> Vec<String> {
+    let requirement = doc_of(&model_after("requirement <'CL-010-31'>"));
+    let (_, listed) = requirement
+        .split_once("as the controls list theirs (CL-037-02): ")
+        .expect("the problems of the ShackUI");
+    let (listed, _) = listed
+        .split_once(" and the operator link's entries")
+        .expect("the end of the problems");
+    let listed: Vec<&str> = listed.split(", ").collect();
+
+    let entries = model_after(ERROR_ENTRY);
+    let (entries, _) = entries
+        .split_once("verification <")
+        .expect("the end of the ErrorEntries");
+    let ordered: Vec<&str> = entries
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("enum ")?.split(' ').next())
+        .filter(|name| listed.contains(name))
+        .collect();
+    assert_eq!(ordered.len(), listed.len(), "{listed:?} in {ordered:?}");
+    // A word begins at a capital after a small letter, or before one: lotwQSOs is lotw_qs_os.
+    let on_link = |name: &str| {
+        let letters: Vec<char> = name.chars().collect();
+        let small = |at: usize| letters.get(at).is_some_and(char::is_ascii_lowercase);
+        let mut out = String::new();
+        for (at, letter) in letters.iter().enumerate() {
+            if letter.is_ascii_uppercase() && at > 0 && (small(at - 1) || small(at + 1)) {
+                out.push('_');
+            }
+            out.push(letter.to_ascii_lowercase());
+        }
+        out
+    };
+    ordered.into_iter().map(on_link).collect()
+}
+
+/// The names of the entries below the bar, from the top.
+fn entries_shown(page: &mut Page) -> Vec<String> {
+    let names = page.eval(&format!(
+        "__wsjtRust.all({}).map(e => e.getAttribute('data-entry'))",
+        quoted(&shack_at("[data-entry]"))
+    ));
+    match names {
+        Json::Array(names) => names
+            .into_iter()
+            .map(|name| match name {
+                Json::String(name) => name,
+                other => other.text(),
+            })
+            .collect(),
+        other => panic!("the entries: {}", other.text()),
+    }
+}
+
+/// Every problem at once, the warnings given in another order than shown. Saved data not usable
+/// shows only while the settings directory is there, so these two take turns.
+// Proves: TC-010-022-E
+// Factor: problem=settingsDirectoryMissing
+#[test]
+fn all_problems_at_once_stand_in_the_order_of_the_entries() {
+    let one_log_without = ShackValue::LogsWithoutStationLocation(vec![LogWithoutStationLocation {
+        callsign: TWO_CALLSIGNS[1].into(),
+        not_sent: 27,
+    }]);
+    let mut page = shack_page(vec![
+        renamed(),
+        not_usable(),
+        one_location(),
+        one_log_without,
+        ShackValue::LotwNotSigned(vec![not_signed(TWO_CALLSIGNS[0], 2)]),
+        upload_failed(LoTWUploadCause::TqslNotFound, 4),
+        not_logged(),
+        ShackValue::UnreadableCallsignLogs(vec![UNREADABLE_PATHS[0].into()]),
+        no_log_file(),
+        ShackValue::Warnings(vec![
+            LevelWarning::SwrFault,
+            LevelWarning::SwrHigh,
+            LevelWarning::PowerNotReached,
+            LevelWarning::PoLow,
+            LevelWarning::AlcHigh,
+        ]),
+        ShackValue::RadioDiffers(true),
+        ShackValue::TimeCondition(ShackTimeCondition::Unsynchronized),
+        ShackValue::RadioNotReady(vec![RadioNotReady::LinkMissing]),
+    ]);
+    let without = |name: &str| {
+        let mut names = listed_problems();
+        names.retain(|one| one != name);
+        names
+    };
+    assert_eq!(
+        entries_shown(&mut page),
+        without("settings_directory_missing")
+    );
+    page.shack(vec![directory_missing()]);
+    page.settle();
+    assert_eq!(entries_shown(&mut page), without("saved_not_usable"));
+}
+
 /// A click on the entry opens the shack's Settings at this section, in view.
 #[track_caller]
 fn assert_opens_at(values: Vec<ShackValue>, name: &str, section: &str) {
@@ -648,13 +926,79 @@ fn a_click_on_radio_not_ready_opens_settings_at_radio() {
     );
 }
 
+// Proves: TC-010-022-P
+// Factor: problem=lotwUploadFailed, clicked=opensFiles
+#[test]
+fn a_click_on_lotw_upload_failed_opens_settings_at_files() {
+    let failed = upload_failed(LoTWUploadCause::TqslNotFound, 4);
+    assert_opens_at(vec![failed], "lotw_upload_failed", "files");
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwQSOsNotSigned, clicked=opensFilesForNotSigned
+#[test]
+fn a_click_on_lotw_qsos_not_signed_opens_settings_at_files() {
+    let logs = ShackValue::LotwNotSigned(vec![not_signed(TWO_CALLSIGNS[0], 2)]);
+    assert_opens_at(vec![logs], "lotw_qs_os_not_signed", "files");
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwStationLocationMissing, clicked=opensFiles
+#[test]
+fn a_click_on_lotw_station_location_missing_opens_settings_at_files() {
+    assert_opens_at(
+        vec![logs_without_location(), one_location()],
+        "lotw_station_location_missing",
+        "files",
+    );
+}
+
+/// The other entries of the radio.
+// Proves: TC-010-022-P
+// Factor: clicked=opensRadio
+#[test]
+fn a_click_on_each_entry_of_the_radio_opens_settings_at_radio() {
+    for (value, name) in [
+        (ShackValue::RadioDiffers(true), "other_radio_found"),
+        (warned(LevelWarning::AlcHigh), "alc_high"),
+        (warned(LevelWarning::PoLow), "po_low"),
+        (warned(LevelWarning::PowerNotReached), "power_not_reached"),
+        (warned(LevelWarning::SwrHigh), "swr_high"),
+        (warned(LevelWarning::SwrFault), "swr_fault"),
+    ] {
+        assert_opens_at(vec![value], name, "radio");
+    }
+}
+
+/// A click on the entry opens nothing and gives nothing.
+#[track_caller]
+fn assert_does_nothing(value: ShackValue, name: &str) {
+    let mut page = shack_page(vec![value]);
+    page.click(&shack_entry(name));
+    page.settle();
+    assert!(!page.exists(&shack_at("[data-overlay]")), "{name}");
+    page.assert_no_post();
+}
+
 // Proves: TC-010-022-N
 // Factor: problem=savedNotUsable, clicked=doesNothing
 #[test]
 fn a_click_on_saved_not_usable_does_nothing() {
-    let mut page = shack_page(vec![not_usable()]);
-    page.click(&shack_entry("saved_not_usable"));
-    page.settle();
-    assert!(!page.exists(&shack_at(&overlay("settings"))));
-    page.assert_no_post();
+    assert_does_nothing(not_usable(), "saved_not_usable");
+}
+
+// Proves: TC-010-022-N
+// Factor: problem=callsignLogUnreadable, clicked=doesNothing
+#[test]
+fn a_click_on_callsign_log_unreadable_does_nothing() {
+    assert_does_nothing(unreadable_logs(), "callsign_log_unreadable");
+}
+
+/// The other entries of the shack log.
+// Proves: TC-010-022-N
+// Factor: clicked=doesNothing
+#[test]
+fn a_click_on_no_log_file_and_on_log_write_error_does_nothing() {
+    assert_does_nothing(no_log_file(), "no_log_file");
+    assert_does_nothing(not_logged(), "log_write_error");
 }
