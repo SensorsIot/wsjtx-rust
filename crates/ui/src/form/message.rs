@@ -125,6 +125,21 @@ fn settings_failed(reason: SettingsFailure) -> (&'static str, &'static str) {
             "invalidCountryFile",
             "The file that came is no country file, and the one in use stays. Try again later.",
         ),
+        SettingsFailure::SettingsNotCreated => (
+            "settingsNotCreated",
+            "There are no settings yet, so nothing can be saved. Create new settings, or start the \
+             server again if another directory is named.",
+        ),
+        SettingsFailure::SettingsFound => (
+            "settingsFound",
+            "The directory holds settings by now, so no new ones were written. Stop the server \
+             and start it again to use them.",
+        ),
+        SettingsFailure::DirectoryNotFound => (
+            "directoryNotFound",
+            "The directory does not exist or cannot be read, so it was not taken. Check the path, \
+             or make the directory first.",
+        ),
     }
 }
 
@@ -153,10 +168,16 @@ fn import_refused(reason: &ImportRefusalReason) -> (&'static str, &'static str) 
             "The callsign, date, time or mode of a QSO cannot be read. Nothing was imported; \
              correct the file and import it again.",
         ),
+        ImportRefusalReason::NoCallsign => (
+            "noCallsign",
+            "The server started without a callsign, and a QSO of the file names none. Nothing was \
+             imported; enter the callsign at Shack, wait for the restart and import the file \
+             again.",
+        ),
         ImportRefusalReason::WriteError => (
             "writeError",
-            "The log file could not be written and nothing was imported. Check its disk and try \
-             again.",
+            "A log file could not be read or written, so the import is not complete. Check its \
+             disk and import the file again; no QSO is added twice.",
         ),
     }
 }

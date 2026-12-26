@@ -24,6 +24,7 @@ pub(super) struct Hub {
 
 #[derive(Default)]
 struct State {
+    ended: bool,
     followers: Vec<Sender<Arc<UiChange>>>,
     shack: Vec<Arc<UiChange>>,
     stations: [Option<ShownStation>; STATION_LETTERS.len()],
@@ -94,9 +95,11 @@ impl Hub {
         }
     }
 
-    /// The shack has ended: no change follows.
+    /// The run has ended: no change follows, also for whoever follows from now on.
     pub fn end(&self) {
-        self.lock().followers.clear();
+        let mut state = self.lock();
+        state.ended = true;
+        state.followers.clear();
     }
 
     fn has_station(&self, letter: StationLetter) -> bool {
@@ -112,8 +115,16 @@ impl Hub {
                 shown.extend(station.values.iter().chain(&station.items).cloned());
             }
         }
-        state.followers.push(changes);
+        if !state.ended {
+            state.followers.push(changes);
+        }
         shown
+    }
+
+    /// The changes of one call are given under the lock.
+    fn between_changes(&self, take: &mut dyn FnMut()) {
+        let _state = self.lock();
+        take();
     }
 }
 
@@ -175,6 +186,10 @@ impl UisSeam for Uis {
 
     fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>> {
         self.0.hub.follow(changes)
+    }
+
+    fn between_changes(&self, take: &mut dyn FnMut()) {
+        self.0.hub.between_changes(take);
     }
 }
 

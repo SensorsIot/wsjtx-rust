@@ -7,8 +7,8 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice, StationRecord,
-    StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    RadioChoice, StationRecord, StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency,
 };
 
 /// The identity of one keeping, by which StorageSeam reports its end.
@@ -161,8 +161,8 @@ pub struct KeptShackSettings {
     pub udp_targets: Vec<UDPTarget>,
     /// tqslPath.
     pub tqsl_path: Option<String>,
-    /// lotwStationLocation.
-    pub lotw_station_location: Option<String>,
+    /// lotwStationLocations.
+    pub lotw_station_locations: Vec<LoTWStationLocation>,
     /// webBind.
     pub web_bind: String,
     /// webOrigin.
@@ -244,6 +244,21 @@ pub enum KeepStep {
         /// The parts kept in the current directory in the place of those kept before.
         current_parts: Vec<KeptPart>,
     },
+    /// New settings in a directory that holds none ('CL-005-24'). It ends SettingsFound where the
+    /// directory holds settings when the step's turn comes.
+    NewSettings {
+        /// The directory; absent: the dataDirectory.
+        directory: Option<String>,
+        /// The part shackSettings, the only one written.
+        shack_settings: Box<KeptShackSettings>,
+    },
+    /// The small file alone, while the settings ask ('CL-005-24'): no settings are written and the
+    /// directory named is not created. It ends DirectoryNotFound where the directory named does
+    /// not exist or cannot be read.
+    DirectoryName {
+        /// The directory the small file names; absent: the dataDirectory, and no small file.
+        directory: Option<String>,
+    },
 }
 
 /// How a keeping ended.
@@ -253,4 +268,8 @@ pub enum KeepOutcome {
     Kept,
     /// Nothing of it kept.
     Failed,
+    /// Nothing of a KeepStep::NewSettings kept: the directory holds settings.
+    SettingsFound,
+    /// Nothing of a KeepStep::DirectoryName kept: the directory is not there or cannot be read.
+    DirectoryNotFound,
 }

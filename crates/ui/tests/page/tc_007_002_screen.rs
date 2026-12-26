@@ -498,6 +498,38 @@ fn at_a_new_socket_the_line_is_empty_until_the_next_band_chosen_there() {
     assert_eq!(result_of(&mut page, A), words);
 }
 
+/// The opening of the new socket comes slowly. Until it is whole nothing of it shows, neither that
+/// the page is connected nor the refusal it brings, which is another one.
+// Proves: TC-007-002-N
+// Factor: selection=bandRefused; the slow opening of the page's new socket, from the requirement
+#[test]
+fn the_band_refusal_stands_over_a_loss_until_the_whole_opening_has_come() {
+    let mut page = open_base();
+    let words = refusal_words(&mut page, "qso_active");
+    choose_band(&mut page, A, "40m");
+    give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
+    assert_eq!(result_of(&mut page, A), words);
+
+    page.eval("__wsjtRust.lose()");
+    page.settle();
+    assert_eq!(result_of(&mut page, A), words, "the socket is lost");
+    page.new_socket();
+    page.eval("__wsjtRust.open()");
+    page.settle();
+    assert_eq!(result_of(&mut page, A), words, "a new socket");
+    page.push(&status_message(crate::server::PAGE_BUILD));
+    page.settle();
+    assert_eq!(result_of(&mut page, A), words, "after station.status");
+    let other = StationValue::BandRefusal(Some(BandRefusal::OutsideRadio));
+    page.shack(shack_base());
+    page.station(A, base_with(other));
+    page.settle();
+    assert_eq!(result_of(&mut page, A), words, "after the first values");
+    page.push(&bare_message("values.whole"));
+    page.settle();
+    assert_eq!(result_of(&mut page, A), "", "the whole opening has come");
+}
+
 /// Each line is of its own StationUI alone: its refusal, and the request that empties it.
 // Proves: TC-007-002-P
 // Factor: selection=bandRefused; two StationUIs on the page, from the requirement

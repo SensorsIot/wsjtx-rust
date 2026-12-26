@@ -3,33 +3,41 @@
 mod common;
 
 use std::io::{self, Cursor, Read, Write};
-use std::net::{Ipv4Addr, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FileMoves, FlexStandIn, Happened, Keepings, OnlyPort, Record, TestAudio,
-    TestFileMove, TestPace, TestStorage, WrittenDown,
+    self, Band, Calls, CatRadio, FileMoves, FileToFetch, FlexStandIn, Gate, Happened, Keepings,
+    OnlyPort, RadioSetup, Record, SessionWindow, Start, TestAudio, TestDownload, TestFileMove,
+    TestPace, TestProgram, TestStartProgram, TestStorage, WrittenDown, PERIOD_MS,
 };
+use common::relay::Relay;
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
-use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
+use common::values::{opening_values, tab_values};
+use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket, ThinLink};
 use common::{signal, TestClock, TestFolder, T0};
 use wsjt_rust_radiocontroller::{
-    AudioInputEvent, AudioInputSeam, AudioOutputSeam, AudioOutputState, ExchangeFailure,
-    ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, HamlibAnswer,
-    HamlibExchange, HamlibSeam, RadioAbility, SerialPortsSeam,
+    AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
+    ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup,
+    HamlibAnswer, HamlibExchange, HamlibSeam, NativeBuffer, RadioAbility, SerialPortsSeam,
 };
+use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, FT8DecoderRun};
 use wsjt_rust_settings::StationLetter::{A, B};
-use wsjt_rust_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
+use wsjt_rust_settings::{
+    CountryFileQuery, CountryFileQueryId, CountryFileSeam, KeptPart, KeptPartKind, KeptRead,
+    OperatingMode, SettingChange, StorageSeam,
+};
 use wsjt_rust_shack::{
-    FileMoveSeam, PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange,
-    UisSeam,
+    FileMoveSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, TimeOfDayMs};
-use wsjt_rust_ui::{ActAnswer, SetAuto, StationAct, StationValue};
+use wsjt_rust_ui::{ActAnswer, SetAuto, ShackValue, ShackValueName, StationAct, StationValue};
 
 /// A wire whose far end has already said everything; what goes out is kept.
 struct Script(Cursor<Vec<u8>>, Arc<Mutex<Vec<u8>>>);
@@ -342,6 +350,69 @@ fn a_stuck_socket_returns_once_its_message_is_taken() {
     assert!(socket.drains_to_a_close_message(), "the rest is unread");
 }
 
+/// It takes as much as it is told and no more; then the messages come whole, and a ping before
+/// them is answered.
+#[test]
+fn a_stuck_socket_takes_some_and_then_its_messages_whole() {
+    let address = socket_server(|mut stream| {
+        let texts = [r#"{"type":"a","n":1}"#, r#"{"type":"b","n":2}"#];
+        let frame = |text: &str| [&[0x81, text.len() as u8], text.as_bytes()].concat();
+        stream.write_all(&frame(texts[0])).unwrap();
+        stream.write_all(&[0x89, 1, b'p']).unwrap();
+        let mut pong = [0; 7];
+        stream.read_exact(&mut pong).unwrap();
+        assert_eq!(pong[..2], [0x8A, 0x81], "a masked pong of one byte");
+        stream.write_all(&frame(texts[1])).unwrap();
+    });
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let mut socket = StuckSocket::open(&address, &opening);
+    socket.take_some(5);
+    let mut second = socket.message_of("b");
+    assert_eq!(second.at(&["n"]).write(), "2", "the first is passed over");
+}
+
+#[test]
+fn values_that_belong_together_reach_a_follower_together() {
+    let uis = TestUis::new(&[A]);
+    let (give, changes) = std::sync::mpsc::channel();
+    uis.follow(give);
+    let giving = uis.clone();
+    let giver = thread::spawn(move || {
+        for revision in 0..200 {
+            giving.shack_values(vec![
+                ShackValue::HoldTx(revision % 2 == 0),
+                ShackValue::Revision(revision),
+            ]);
+        }
+    });
+    let mut taken = 0;
+    while taken < 400 {
+        let mut count = 0;
+        uis.between_changes(&mut || count += changes.try_iter().count());
+        assert_eq!(count % 2, 0, "a setting without its revision");
+        taken += count;
+    }
+    giver.join().unwrap();
+}
+
+/// Each name of the ShackUI's values stands once, at a tab or at the opening, with its own value.
+#[test]
+fn the_values_of_the_tabs_and_of_the_opening_are_every_value_of_the_shack_ui() {
+    let mut names = Vec::new();
+    for (name, value) in opening_values() {
+        assert_eq!(value.name().as_str(), name);
+        names.push(name);
+    }
+    for (name, value, _) in tab_values().into_iter().flat_map(|(_, values)| values) {
+        assert_eq!(value.name().as_str(), name);
+        names.push(name);
+    }
+    names.sort();
+    let mut all: Vec<_> = ShackValueName::ALL.iter().map(|n| n.as_str()).collect();
+    all.sort();
+    assert_eq!(names, all);
+}
+
 #[test]
 fn a_stuck_socket_sees_the_end_and_no_close_message() {
     let address = socket_server(drop);
@@ -351,20 +422,168 @@ fn a_stuck_socket_sees_the_end_and_no_close_message() {
     assert!(!socket.drains_to_a_close_message());
 }
 
+/// A socket through a relay that holds back from the message `b` on; the far end gives `a`, `b` and
+/// `c` in one piece.
+fn held_socket() -> (Relay, Socket) {
+    let address = socket_server(|mut stream| {
+        let frames = ["a", "b", "c"].map(|kind| {
+            let text = format!(r#"{{"type":"{kind}"}}"#);
+            [&[0x81, text.len() as u8], text.as_bytes()].concat()
+        });
+        stream.write_all(&frames.concat()).unwrap();
+        // Open until the page's end goes.
+        let _ = stream.read(&mut [0]);
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let (relay, address) = Relay::to(listener, &address);
+    relay.hold_from("b");
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let socket = Socket::open(&address, &opening).unwrap_or_else(|a| panic!("{a:?}"));
+    common::wait_until("the socket is held back", || relay.held().is_some());
+    assert_eq!(relay.held(), Some(1), "one message went before");
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"a"}"#.into()));
+    (relay, socket)
+}
+
 #[test]
-fn a_thin_link_takes_its_time() {
+fn a_relay_holds_back_from_a_message_on_until_released() {
+    let (relay, socket) = held_socket();
+    let is_released = Arc::new(Mutex::new(false));
+    let (releases, set) = (relay.clone(), is_released.clone());
+    let releaser = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(200));
+        *set.lock().unwrap() = true;
+        releases.release();
+    });
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"b"}"#.into()));
+    assert!(*is_released.lock().unwrap(), "nothing before the release");
+    assert_eq!(socket.next(), Arrived::Text(r#"{"type":"c"}"#.into()));
+    releaser.join().unwrap();
+    assert_eq!(relay.held(), None);
+}
+
+#[test]
+fn a_relay_cuts_a_socket_it_holds_back() {
+    let (relay, socket) = held_socket();
+    relay.cut_all();
+    assert_eq!(socket.next(), Arrived::Ended, "what was held back is gone");
+    assert_eq!(relay.held(), None);
+}
+
+/// A thin link of 80 000 bits a second, 10 bytes a ms, and 100 ms on each way, with where it leads.
+fn thin_link() -> (ThinLink, TcpListener) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
-    let thin = web::thin_link(&address, 80_000, Duration::from_millis(100));
-    let start = Instant::now();
-    let mut near = web::connect(&thin);
-    near.write_all(&[7; 5000]).unwrap();
+    (ThinLink::new(&address, 80_000, 100), listener)
+}
+
+/// Runs the link at this time until so many pieces of at most 256 bytes are on it.
+fn run_until_it_carries(thin: &mut ThinLink, now_ms: i64, pieces: usize) {
+    common::wait_until("the pieces on the link", || {
+        thin.run(now_ms);
+        thin.carries() == pieces
+    });
+}
+
+/// How many bytes come before the connection has none for a while.
+fn comes(stream: &mut std::net::TcpStream) -> usize {
+    let wait = Some(Duration::from_millis(100));
+    stream.set_read_timeout(wait).unwrap();
+    let (mut count, mut bytes) = (0, [0; 10_000]);
+    while let Ok(read @ 1..) = stream.read(&mut bytes) {
+        assert!(bytes[..read].iter().all(|b| *b == 7));
+        count += read;
+    }
+    count
+}
+
+/// By the time the test gives, however long the test takes between two runs.
+#[test]
+fn a_thin_link_takes_its_time_on_the_clock_of_the_test() {
+    let (mut thin, listener) = thin_link();
+    let mut near = web::connect(&thin.address());
+    near.write_all(&[7; 5120]).unwrap();
+    run_until_it_carries(&mut thin, 0, 20);
     let (mut far, _) = listener.accept().unwrap();
-    let mut bytes = [0; 5000];
-    far.read_exact(&mut bytes).unwrap();
-    assert_eq!(bytes, [7; 5000]);
-    // 40 000 bits at 80 000 a second, and the way.
-    assert!(start.elapsed() >= Duration::from_millis(600));
+    // 512 ms for its bytes, and the way; the last piece alone takes 25.6 ms.
+    thin.run(300);
+    assert_eq!(comes(&mut far), 7 * 256, "those sent within 200 ms");
+    thin.run(611);
+    assert_eq!(comes(&mut far), 12 * 256);
+    thin.run(612);
+    assert_eq!(comes(&mut far), 256);
+    assert_eq!(thin.carries(), 0);
+    // The time without anything to send is not made up for.
+    near.write_all(&[7; 256]).unwrap();
+    run_until_it_carries(&mut thin, 1000, 1);
+    thin.run(1125);
+    assert_eq!(comes(&mut far), 0);
+    thin.run(1126);
+    assert_eq!(comes(&mut far), 256);
+    // The end arrives like all else.
+    assert!(!thin.shack_ended_one());
+    drop(far);
+    common::wait_until("the end", || {
+        thin.run(1126);
+        thin.shack_ended_one()
+    });
+    thin.run(1225);
+    near.set_nonblocking(true).unwrap();
+    let nothing = near.read(&mut [0]).unwrap_err();
+    assert_eq!(nothing.kind(), io::ErrorKind::WouldBlock);
+    near.set_nonblocking(false).unwrap();
+    thin.run(1226);
+    assert!(matches!(near.read(&mut [0]), Ok(0) | Err(_)));
+}
+
+#[test]
+fn two_connections_take_turns_on_a_way_of_a_thin_link_and_its_other_way_is_free() {
+    let (mut thin, listener) = thin_link();
+    let mut near = [0, 1].map(|_| web::connect(&thin.address()));
+    for near in &mut near {
+        near.write_all(&[7; 1024]).unwrap();
+    }
+    run_until_it_carries(&mut thin, 0, 8);
+    let mut far = [0, 1].map(|_| listener.accept().unwrap().0);
+    far[0].write_all(&[7; 1024]).unwrap();
+    run_until_it_carries(&mut thin, 0, 12);
+    // Four pieces are sent of each way.
+    thin.run(203);
+    assert_eq!(far.each_mut().map(comes), [512, 512]);
+    assert_eq!(thin.given_to_page(0) + thin.given_to_page(1), 1024);
+    thin.run(305);
+    assert_eq!(far.each_mut().map(comes), [512, 512]);
+}
+
+#[test]
+fn a_socket_over_a_thin_link_tells_what_it_has_worked_off() {
+    let (sent, all) = std::sync::mpsc::channel();
+    let address = socket_server(move |mut stream| {
+        stream.write_all(&[0x81, 1, b'a', 0x89, 0]).unwrap();
+        let mut pong = [0; 6];
+        stream.read_exact(&mut pong).unwrap();
+        sent.send(pong[0]).unwrap();
+        let _ = stream.read(&mut pong);
+    });
+    let mut thin = ThinLink::new(&address, 80_000, 100);
+    let mut now = 0;
+    let mut run = |thin: &mut ThinLink| {
+        now += i64::from(thin.carries() > 0);
+        thin.run(now);
+    };
+    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
+    let socket = Socket::open_while(&thin.address(), &opening, || run(&mut thin));
+    let answered = common::wait_for("the pong", || {
+        run(&mut thin);
+        all.try_recv().ok()
+    });
+    assert_eq!(answered, 0x8A);
+    common::wait_until("all worked off", || {
+        socket.worked_off() == thin.given_to_page(0)
+    });
+    assert_eq!(socket.arrived(), [Arrived::Text("a".into()), Arrived::Ping]);
+    assert_eq!(socket.arrived(), []);
+    assert!(now >= 300, "three ways of the link: {now}");
 }
 
 #[test]
@@ -593,6 +812,122 @@ fn the_band_gives_its_period_at_the_rate_of_the_audio_endpoint() {
 }
 
 #[test]
+fn a_call_not_answered_comes_again_in_every_second_period() {
+    const AGAIN: i64 = PERIOD_MS + Calls::UNHEARD_AFTER_MS;
+    let band = Band::default();
+    let cq = [signal::signal("CQ W9XYZ EN37", 1200.0)];
+    let mut calls = Calls::begin(&band, T0, OperatingMode::Ft8, &cq);
+    calls.unanswered(T0 + AGAIN - 1);
+    assert_eq!(band.periods(), [T0], "the first may still be heard");
+    calls.unanswered(T0 + AGAIN);
+    let second = T0 + 2 * PERIOD_MS;
+    assert_eq!(band.periods(), [T0, second]);
+    calls.unanswered(second + AGAIN - 1);
+    assert_eq!(calls.periods(), [T0, second], "once for each call unheard");
+    calls.unanswered(second + AGAIN);
+    let third = second + 2 * PERIOD_MS;
+    assert_eq!(calls.periods(), [T0, second, third]);
+    calls.answered(third - 1);
+    assert_eq!(band.periods(), [T0, second], "the third had not begun");
+}
+
+#[test]
+fn an_answered_call_stays_on_the_band_once_it_has_begun_and_the_first_always() {
+    let band = Band::default();
+    let cq = [signal::signal("CQ W9XYZ EN37", 1200.0)];
+    Calls::begin(&band, T0, OperatingMode::Ft8, &cq).answered(T0 - 1);
+    assert_eq!(band.periods(), [T0]);
+    let mut calls = Calls::begin(&band, T0, OperatingMode::Ft8, &cq);
+    let second = T0 + 2 * PERIOD_MS;
+    calls.unanswered(second);
+    calls.answered(second);
+    assert_eq!(band.periods(), [T0, second]);
+}
+
+/// The first of OTHER's calls at each step of the QSO is lost, and the next one is decoded: our
+/// station repeats its message meanwhile, and the QSO goes to its end.
+#[test]
+fn a_qso_whose_first_calls_are_lost_goes_to_its_end_by_the_next_ones() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let program = TestProgram::start_active(&start);
+    program
+        .band
+        .first_calls_lost
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    program.qso_completed(A);
+    program.run_until("the QSO logged", |p| p.logged(A));
+    let sent = program.sent(A);
+    let times = |is_it: &dyn Fn(&str) -> bool| sent.iter().filter(|m| is_it(m)).count();
+    assert!(times(&|m| m.starts_with("CQ ")) >= 2, "{sent:?}");
+    assert!(times(&|m| m.ends_with(" RRR")) >= 2, "{sent:?}");
+    let to_other = format!("{} {}", program::OTHER, program::CALLSIGN);
+    let is_report = |m: &str| m.starts_with(&to_other) && !m.ends_with(" RRR");
+    assert!(times(&is_report) >= 2, "{sent:?}");
+}
+
+/// The session window of a program that runs is found, and the end of the PC's session sent to it
+/// ends the program, with which the window goes.
+#[test]
+fn the_session_end_sent_to_the_products_window_ends_the_program_and_the_window_goes() {
+    let folder = TestFolder::new();
+    let mut program = TestProgram::start(&Start {
+        product_session: true,
+        ..Start::in_folder(&folder, RadioSetup::Cat).with_settings()
+    });
+    program.wait_in_service();
+    let window = program.session_window();
+    assert!(window.is_there());
+    program.run(PERIOD_MS);
+    assert_eq!(program.life(), ShackLife::InService, "it runs on");
+    let returned = program.session_ends();
+    program.run_to_end();
+    returned
+        .recv_timeout(common::HANGS)
+        .expect("the PC's call returns");
+    assert!(!window.is_there(), "the window goes with the program");
+}
+
+/// The collector's name leads to the test's own socket, and the settings allow the reports. Without
+/// a collector they stay forbidden.
+#[test]
+fn a_collector_of_the_test_gets_the_reception_reports() {
+    let folder = TestFolder::new();
+    let collector = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    collector.set_nonblocking(true).unwrap();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    let forbidden = TestStorage::new(
+        start.data_directory.clone(),
+        std::sync::mpsc::channel().0,
+        Arc::default(),
+        Arc::default(),
+        Arc::default(),
+        None,
+    );
+    let KeptRead::Read(KeptPart::ShackSettings(first)) =
+        forbidden.read(None, KeptPartKind::ShackSettings)
+    else {
+        panic!("the first settings");
+    };
+    assert!(!first.reception_reports_sent);
+    start.reports_to = Some(collector.local_addr().unwrap());
+    let program = TestProgram::start_active(&start);
+    assert!(program.settings_kept().reception_reports_sent);
+    program.hears_cq(A);
+    let mut datagram = [0; 2000];
+    let mut length = 0;
+    program.run_until("a datagram at the collector", |_| {
+        length = collector.recv(&mut datagram).unwrap_or(0);
+        length > 0
+    });
+    let other = program::OTHER.as_bytes();
+    assert!(
+        datagram[..length].windows(other.len()).any(|w| w == other),
+        "the station decoded is reported"
+    );
+}
+
+#[test]
 fn an_output_plays_what_it_is_given_as_the_clock_goes() {
     let clock = TestClock::at(T0);
     let record = Record::default();
@@ -614,6 +949,295 @@ fn an_output_plays_what_it_is_given_as_the_clock_goes() {
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let mut refused = AudioOutputSeam::open(&mut audio, program::OUTPUT, 48_000);
     assert_eq!(refused.state(), AudioOutputState::Refused);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The program's end of the band's sound. The test is the band: it gives blocks and reads what
+// comes back. That the band finds wrong blocks of the program is proven in
+// project-settings/tests/test_band_sound.py.
+
+/// The time of the first block a test gives.
+const FIRST_AT_S: f64 = 1_760_000_000.0;
+
+struct BandEnd {
+    listener: TcpListener,
+    link: Option<TcpStream>,
+}
+
+impl BandEnd {
+    fn joined() -> (BandEnd, BandSound) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let sound = BandSound::join(&listener.local_addr().unwrap().to_string()).unwrap();
+        let (link, _) = listener.accept().unwrap();
+        link.set_read_timeout(Some(common::HANGS)).unwrap();
+        let link = Some(link);
+        (BandEnd { listener, link }, sound)
+    }
+
+    fn link(&mut self) -> &mut TcpStream {
+        self.link.as_mut().expect("the band is there")
+    }
+
+    fn gives(&mut self, bytes: &[u8]) {
+        self.link().write_all(bytes).unwrap();
+    }
+
+    fn takes(&mut self) -> Vec<u8> {
+        let mut block = vec![0; BLOCK_BYTES];
+        self.link().read_exact(&mut block).unwrap();
+        block
+    }
+
+    /// Gives the block of this number and takes what the program played in it.
+    fn block(&mut self, number: u64) -> Vec<f32> {
+        self.gives(&band_block(number));
+        let back = self.takes();
+        let played = back[BLOCK_BYTES - 4 * BLOCK..].to_vec();
+        let own = packed(at_s(number), number, &played);
+        assert_eq!(back, own, "the time and the number of the block it answers");
+        samples(&played)
+    }
+
+    /// The program has closed its end: nothing more comes.
+    fn sees_the_end(&mut self) -> bool {
+        // A close over bytes nobody read is a reset.
+        !matches!(self.link().read(&mut [0]), Ok(1..))
+    }
+}
+
+fn at_s(number: u64) -> f64 {
+    FIRST_AT_S + number as f64 * 0.01
+}
+
+/// The samples of the band in the block of this number: no two of a test are the same, none is 0.
+fn of_band(number: u64) -> Vec<f32> {
+    let first = number as usize * BLOCK + 1;
+    let samples = first..first + BLOCK;
+    samples.map(|i| i as f32 / 8_388_608.0).collect()
+}
+
+fn bytes(samples: &[f32]) -> Vec<u8> {
+    samples.iter().flat_map(|s| s.to_le_bytes()).collect()
+}
+
+fn samples(bytes: &[u8]) -> Vec<f32> {
+    let samples = bytes.chunks_exact(4);
+    samples
+        .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
+        .collect()
+}
+
+fn band_block(number: u64) -> Vec<u8> {
+    packed(at_s(number), number, &bytes(&of_band(number)))
+}
+
+/// The buffers an input gives until it has given as many.
+fn buffers(input: &mut dyn AudioInputStream, count: usize) -> Vec<NativeBuffer> {
+    let mut given = Vec::new();
+    common::wait_until("the buffers", || {
+        given.extend(input.events().into_iter().filter_map(|e| match e {
+            AudioInputEvent::Buffer(buffer) => Some(buffer),
+            _ => None,
+        }));
+        given.len() >= count
+    });
+    given
+}
+
+/// The bytes are those test_band_sound.py asserts, so the two ends name one form; its CRC-32 is
+/// zlib's.
+#[test]
+fn a_block_of_the_band_has_the_form_its_other_end_reads() {
+    let block = packed(1.5, 7, &[0; 4 * BLOCK]);
+    assert_eq!(block.len(), 1940);
+    let head = [
+        [0, 0, 0, 0, 0, 0, 0xF8, 0x3F].as_slice(),
+        &[7, 0, 0, 0, 0, 0, 0, 0],
+        &[0xEC, 0xD3, 0xBD, 0x0A],
+    ];
+    assert_eq!(block[..20], head.concat());
+    assert_eq!(block[20..], [0; 4 * BLOCK]);
+}
+
+/// What is sent arrives with the same samples in the same order, both ways, and nothing else.
+#[test]
+fn the_band_and_the_program_hear_each_other_sample_for_sample() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let mut input = AudioInputSeam::open(&mut sound, program::INPUT);
+    let mut output = AudioOutputSeam::open(&mut sound, program::OUTPUT, 48_000);
+    assert_eq!(input.events(), [AudioInputEvent::Opened(FORMAT)]);
+    assert_eq!(output.state(), AudioOutputState::Open(FORMAT));
+    let spoken: Vec<f32> = (0..20).flat_map(|n| of_band(1000 + n)).collect();
+    // Written in pieces that are no blocks.
+    for piece in spoken.chunks(700) {
+        output.write(&bytes(piece));
+    }
+    // The program may join a band that plays already: the first block has any number.
+    let played: Vec<f32> = (5..25).flat_map(|n| band.block(n)).collect();
+    assert!(played == spoken, "each sample once, in its place");
+    assert_eq!(output.frames_played(), 20 * BLOCK as u64);
+    let given = buffers(&mut *input, 20);
+    assert_eq!(given.len(), 20);
+    for (i, buffer) in given.iter().enumerate() {
+        let first = (i * BLOCK) as u64;
+        assert_eq!((buffer.first_frame, buffer.frames), (first, BLOCK));
+        assert!(samples(&buffer.data) == of_band(5 + i as u64), "block {i}");
+        assert!(!buffer.silent && !buffer.discontinuity);
+    }
+    assert_eq!(sound.lost(), None);
+}
+
+/// Silence where the program has written nothing in time, and nothing else added: it begins right
+/// after the last sample written and ends right before the next one.
+#[test]
+fn the_band_hears_silence_where_the_program_has_written_nothing() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let silence = [0.0; BLOCK];
+    assert_eq!(band.block(0), silence, "no output open");
+    let mut output = AudioOutputSeam::open(&mut sound, program::OUTPUT, 48_000);
+    assert_eq!(band.block(1), silence, "nothing written yet");
+    let spoken = of_band(1000);
+    output.write(&bytes(&spoken[..100]));
+    let played = band.block(2);
+    assert_eq!(played[..100], spoken[..100]);
+    assert_eq!(played[100..], silence[100..]);
+    assert_eq!(output.frames_played(), 100, "no frame of the silence");
+    output.write(&bytes(&spoken));
+    assert_eq!(band.block(3), spoken);
+    // What is dropped is not played, and neither is what a closed output had left.
+    output.write(&bytes(&spoken));
+    output.drop_unplayed();
+    assert_eq!(band.block(4), silence, "dropped");
+    output.write(&bytes(&spoken));
+    drop(output);
+    assert_eq!(band.block(5), silence, "closed");
+    assert_eq!(sound.lost(), None);
+}
+
+/// The age of a buffer follows from the block's own time: a block the socket brings late is
+/// that much older, and one that comes at once is not.
+#[test]
+fn the_age_of_a_buffer_counts_from_the_time_of_its_block() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let mut input = AudioInputSeam::open(&mut sound, program::INPUT);
+    let now_s = || {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        now.as_secs_f64()
+    };
+    let still = [0; 4 * BLOCK];
+    for (number, late_ms) in [(0, 0), (1, 400)] {
+        let at = now_s();
+        let block = packed(at, number, &still);
+        // Half of the block is under way while the socket delays the rest.
+        band.gives(&block[..BLOCK_BYTES / 2]);
+        thread::sleep(Duration::from_millis(late_ms));
+        band.gives(&block[BLOCK_BYTES / 2..]);
+        let buffer = buffers(&mut *input, 1).remove(0);
+        let passed_ms = (now_s() - at) * 1000.0;
+        let age_ms = buffer.age_ms.expect("an age");
+        assert!(
+            (late_ms as f64 - 1.0..=passed_ms + 1.0).contains(&age_ms),
+            "{age_ms} ms, given {passed_ms} ms after its time"
+        );
+        band.takes();
+    }
+    assert_eq!(sound.lost(), None);
+}
+
+/// After right blocks the band gives these bytes: the loss is named, the program gets nothing of
+/// them and nothing more, and gives the band nothing more.
+#[track_caller]
+fn lost_by(wrong: &[u8], reason: &str) {
+    let (mut band, mut sound) = BandEnd::joined();
+    let mut input = AudioInputSeam::open(&mut sound, program::INPUT);
+    let mut output = AudioOutputSeam::open(&mut sound, program::OUTPUT, 48_000);
+    for number in 0..5 {
+        band.block(number);
+    }
+    assert_eq!(buffers(&mut *input, 5).len(), 5);
+    output.write(&bytes(&of_band(1000)));
+    band.gives(wrong);
+    common::wait_until("the loss", || sound.lost().is_some());
+    let lost = sound.lost().expect("the loss");
+    assert!(lost.contains(reason), "{lost}");
+    assert!(band.sees_the_end());
+    assert_eq!(input.events(), [], "nothing more flows");
+    assert_eq!(output.frames_played(), 0, "nothing more is played");
+}
+
+/// The bytes of the next block move up, as they do where a sample is left out on the way.
+#[test]
+fn a_block_of_the_band_with_one_sample_left_out_is_a_loss() {
+    for left_out in [0, 200, BLOCK - 1] {
+        let mut wrong = band_block(5);
+        let at = BLOCK_BYTES - 4 * (BLOCK - left_out);
+        wrong.drain(at..at + 4);
+        wrong.extend(&band_block(6)[..4]);
+        lost_by(&wrong, "came changed");
+    }
+}
+
+#[test]
+fn a_block_of_the_band_with_one_sample_altered_is_a_loss() {
+    let mut altered = of_band(5);
+    altered[200] += 1.0 / 8_388_608.0;
+    let mut wrong = band_block(5);
+    wrong.splice(BLOCK_BYTES - 4 * BLOCK.., bytes(&altered));
+    lost_by(&wrong, "came changed");
+}
+
+#[test]
+fn two_swapped_blocks_of_the_band_are_a_loss() {
+    let wrong = [band_block(6), band_block(5)].concat();
+    lost_by(&wrong, "block 6 of the band came after Some(4)");
+}
+
+/// The same block twice is no next one either.
+#[test]
+fn a_block_of_the_band_given_again_is_a_loss() {
+    lost_by(&band_block(4), "block 4 of the band came after Some(4)");
+}
+
+#[test]
+fn the_end_of_the_band_while_the_program_has_its_sound_is_a_loss() {
+    let (mut band, sound) = BandEnd::joined();
+    band.block(0);
+    band.link = None;
+    common::wait_until("the loss", || sound.lost().is_some());
+    let lost = sound.lost().expect("the loss");
+    assert!(
+        lost.contains("no block of the band after Some(0)"),
+        "{lost}"
+    );
+}
+
+/// A program that leaves between two blocks has given each one whole: the band reads its end and
+/// no part of a block. It stays as long as one of its streams does, and may join again.
+#[test]
+fn a_program_that_leaves_between_two_blocks_leaves_none_half_given() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let input = AudioInputSeam::open(&mut sound, program::INPUT);
+    drop(sound);
+    band.block(0);
+    drop(input);
+    band.gives(&band_block(1));
+    assert!(band.sees_the_end());
+    let again = band.listener.local_addr().unwrap().to_string();
+    let sound = BandSound::join(&again).unwrap();
+    band.link = Some(band.listener.accept().unwrap().0);
+    band.block(2);
+    assert_eq!(sound.lost(), None);
+}
+
+#[test]
+fn no_other_audio_endpoint_has_the_sound_of_the_band() {
+    let (mut band, mut sound) = BandEnd::joined();
+    let mut input = AudioInputSeam::open(&mut sound, "{another}");
+    let mut output = AudioOutputSeam::open(&mut sound, "{another}", 48_000);
+    assert_eq!(output.state(), AudioOutputState::Missing);
+    output.write(&bytes(&of_band(1000)));
+    assert_eq!(band.block(0), [0.0; BLOCK]);
+    assert_eq!(input.events(), [AudioInputEvent::Missing]);
 }
 
 #[test]
@@ -688,6 +1312,37 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     assert_eq!(flex.reports(), vec![FlexReport::SliceGone('B')]);
 }
 
+/// A reader that is held up gets the audio that waited, stamped with the moment its first frame
+/// came and not with that of the read.
+#[test]
+fn an_audio_packet_of_the_flex_read_late_is_stamped_with_the_moment_of_its_first_frame() {
+    let clock = TestClock::at(T0);
+    let mut flex = FlexStandIn::new(2, clock.clone(), Band::default(), Record::default());
+    flex.begin_attempt(FlexSetup {
+        place: FlexPlace {
+            flex_radio_address: None,
+            flex_discovery_address: None,
+        },
+        flex_register_port: None,
+        gui_client: None,
+        slices_before: Vec::new(),
+    });
+    flex.begin_command(FlexCommand::OpenSlice);
+    flex.begin_command(FlexCommand::OpenAudioStreams);
+    // The wait before each read, the first frame read and its moment after the opening.
+    for (waited_ms, first_frame, came_ms) in [(100, 0, 0), (2500, 4800, 100), (20, 124_800, 2600)] {
+        clock.step(waited_ms);
+        let packets = flex.audio_packets('A', TimeOfDayMs(clock.now()));
+        let [packet] = &packets[..] else {
+            panic!("one packet: {}", packets.len());
+        };
+        assert_eq!(packet.first_frame, first_frame);
+        // Two channels at 48 000 frames a second.
+        assert_eq!(packet.samples.len(), waited_ms as usize * 48 * 2);
+        assert_eq!(packet.arrival_time_ms, Some((T0 + came_ms) as f64));
+    }
+}
+
 #[test]
 fn a_flex_slice_that_keeps_its_dial_ends_a_tuning_with_readback_mismatch() {
     let clock = TestClock::at(T0);
@@ -760,6 +1415,29 @@ fn a_flex_search_that_takes_time_answers_at_its_time_and_not_after_a_close() {
     assert_eq!(flex.reports(), vec![FlexReport::Closed]);
     clock.step(2000);
     assert!(flex.reports().is_empty(), "a closed search does not answer");
+}
+
+#[test]
+fn a_download_gives_the_tests_file_and_without_one_no_connection() {
+    let (answers, answered) = std::sync::mpsc::channel();
+    let file = FileToFetch::default();
+    let mut download = TestDownload::new(answers, file.clone());
+    let mut asked = |id: u64| {
+        download.country_file_query(CountryFileQuery {
+            query: CountryFileQueryId(id),
+            source_url: CountryFileQuery::SOURCE_URL.into(),
+            answer_max_seconds: 1,
+        });
+        answered.try_recv().expect("an answer at once")
+    };
+    let without = asked(1);
+    assert_eq!(without.query, CountryFileQueryId(1));
+    assert_eq!((without.status, without.body), (None, None));
+    file.is("a file");
+    let with = asked(2);
+    assert_eq!(with.query, CountryFileQueryId(2));
+    assert_eq!(with.status, Some(200));
+    assert_eq!(with.body.expect("a body").bytes, b"a file");
 }
 
 #[test]
@@ -843,6 +1521,253 @@ fn the_moves_of_files_are_made_fail_or_end_the_program_where_the_test_says() {
     assert_eq!(record.all(), [Happened::ProgramEndsInMiddle]);
 }
 
+/// As at the starts of one program: the move that fails is the second of them all.
+#[test]
+fn a_clone_of_the_file_moves_counts_on() {
+    let folder = TestFolder::new();
+    let first = TestFileMove::new(FileMoves::OneFails { after: 1 }, Record::default());
+    let mut made = Vec::new();
+    for name in ["a", "b", "c"] {
+        std::fs::write(folder.join(name), name).expect("a file of the test");
+        let to = folder.join(&format!("{name}-moved"));
+        made.push(first.clone().move_file(&folder.join(name), &to).is_ok());
+    }
+    assert_eq!(made, [true, false, true]);
+}
+
+#[test]
+fn the_log_file_of_a_callsign_and_its_station_location_are_named() {
+    let folder = TestFolder::new();
+    let name = |callsign| {
+        let path = program::log_file_of(folder.path(), callsign);
+        assert_eq!(path.parent(), Some(folder.path()));
+        path.file_name().unwrap().to_string_lossy().into_owned()
+    };
+    assert_eq!(name("K2DEF"), "wsjt-rust-shacklog-K2DEF.adi");
+    assert_eq!(
+        program::log_file(folder.path()),
+        folder.join(&name("K1ABC"))
+    );
+    let change = program::station_locations(&[("K1ABC", "Home"), ("K2DEF", "Hut")]);
+    let SettingChange::LotwStationLocations(locations) = change else {
+        panic!("{change:?}");
+    };
+    let read: Vec<_> = locations.iter().map(|l| (&*l.callsign, &*l.name)).collect();
+    assert_eq!(read, [("K1ABC", "Home"), ("K2DEF", "Hut")]);
+}
+
+/// The operator's first start: no callsign while the settings ask, nor in those created.
+#[test]
+fn a_start_without_settings_has_the_first_callsign_the_test_gives() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    assert_eq!(start.first_callsign, program::CALLSIGN);
+    start.first_callsign = String::new();
+    let program = TestProgram::start(&start);
+    program.wait_asking();
+    assert_eq!(program.callsign().as_deref(), Some(""));
+    assert!(program::taken(&program.create_settings()));
+    program.wait_in_service();
+    assert_eq!(program.settings_kept().callsign, "");
+}
+
+/// The restart of the shack as the tests follow it: what is shown is the new run's, and an end of
+/// the program that does not come is told.
+#[test]
+fn a_test_program_follows_the_new_run_and_sees_its_end() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    assert!(!program.run_ended());
+    let before = Arc::clone(&program.uis);
+    program.callsign_changed(program::NEW_CALLSIGN);
+    assert!(
+        !Arc::ptr_eq(&before, &program.uis),
+        "the UIs of the new run"
+    );
+    program.wait_in_service();
+    assert!(!program.run_ended());
+    assert_eq!(program.callsign().as_deref(), Some(program::NEW_CALLSIGN));
+    program.close();
+    assert!(program.run_ended());
+}
+
+#[test]
+#[should_panic(expected = "the program did not end with the shack")]
+fn a_shack_that_starts_again_is_no_end_of_the_program() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
+    let mut program = TestProgram::start(&start);
+    program.wait_in_service();
+    let _answer = program.save(vec![SettingChange::Callsign(program::NEW_CALLSIGN.into())]);
+    // The last life of the run before, or the new run's: neither is the program's end.
+    program.ends_within(Duration::from_secs(2));
+}
+
+#[test]
+fn the_programs_of_the_pc_start_where_the_test_has_them_and_are_recorded() {
+    let start = |edge, default_browser| {
+        let record = Record::default();
+        let mut programs = TestStartProgram {
+            edge,
+            default_browser,
+            record: record.clone(),
+        };
+        let started = [
+            programs.start("msedge", &["a".into()]).is_ok(),
+            programs.open_in_default_browser("http://a").is_ok(),
+        ];
+        assert_eq!(started, [edge, default_browser]);
+        record.all()
+    };
+    let by_edge = Happened::ProgramStarted("msedge".into(), vec!["a".into()]);
+    let by_default = Happened::DefaultBrowser("http://a".into());
+    assert_eq!(start(true, false), [by_edge]);
+    assert_eq!(start(false, true), [by_default]);
+    assert_eq!(start(false, false), []);
+}
+
+#[test]
+fn a_gate_stops_a_shack_until_released() {
+    let gate = Arc::new(Gate::default());
+    assert!(!gate.is_reached());
+    // An earlier run went through: reached, and nobody stands there.
+    gate.pass();
+    assert!(gate.is_reached() && !gate.is_waiting());
+    gate.hold();
+    assert!(!gate.is_waiting());
+    let (went, gone) = std::sync::mpsc::channel();
+    let passed = Arc::clone(&gate);
+    thread::spawn(move || {
+        passed.pass();
+        let _ = went.send(());
+    });
+    common::wait_until("a shack at the gate", || gate.is_waiting());
+    assert!(gone.recv_timeout(Duration::from_millis(100)).is_err());
+    gate.release();
+    gone.recv_timeout(common::HANGS).expect("it goes on");
+    assert!(!gate.is_waiting());
+}
+
+/// First between the runs, then, held anew, before the new run listens.
+#[test]
+fn a_test_program_stops_between_its_runs_and_before_the_new_one_listens() {
+    let folder = TestFolder::new();
+    let mut program =
+        TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
+    program.wait_in_service();
+    let address = program.program().origin().expect("the origin");
+    let address = address.trim_start_matches("http://").to_owned();
+    program.listen_gate.hold();
+    program.stops_between_two_runs(program::NEW_CALLSIGN);
+    assert!(program.run_ended());
+    assert!(!program.listen_gate.is_waiting(), "no new run yet");
+    drop(TcpListener::bind(&address).expect("nothing listens"));
+    program.restart_gate.release();
+    common::wait_until("the new run before it listens", || {
+        program.listen_gate.is_waiting()
+    });
+    assert_eq!(program.program().origin(), None);
+    program.listen_gate.release();
+    program.runs_again();
+    program.wait_in_service();
+    assert_eq!(program.callsign().as_deref(), Some(program::NEW_CALLSIGN));
+}
+
+#[test]
+fn settings_files_are_untouched_until_one_is_read_or_kept() {
+    let folder = TestFolder::new();
+    let touched_by = |touch: &dyn Fn(&mut TestStorage)| {
+        let keepings: Arc<Keepings> = Arc::default();
+        let mut storage = TestStorage::new(
+            folder.path().to_owned(),
+            std::sync::mpsc::channel().0,
+            Arc::default(),
+            Arc::default(),
+            Arc::clone(&keepings),
+            None,
+        );
+        assert!(keepings.untouched());
+        touch(&mut storage);
+        !keepings.untouched()
+    };
+    assert!(touched_by(&|s| {
+        let _ = s.named_directory();
+    }));
+    assert!(touched_by(&|s| {
+        let _ = s.holds_settings(None);
+    }));
+    assert!(touched_by(&|s| {
+        let _ = s.read(None, KeptPartKind::ShackSettings);
+    }));
+    let nothing = || wsjt_rust_settings::KeepStep::Parts {
+        directory: None,
+        set_aside: Vec::new(),
+        removed: Vec::new(),
+        parts: Vec::new(),
+    };
+    assert!(touched_by(
+        &|s| s.keep(wsjt_rust_settings::KeepingId(1), nothing())
+    ));
+}
+
+/// A keeping of the first settings of a test.
+fn first_settings_kept() -> wsjt_rust_settings::KeepStep {
+    let first = program::first_settings("127.0.0.1:8080".into());
+    wsjt_rust_settings::KeepStep::Parts {
+        directory: None,
+        set_aside: Vec::new(),
+        removed: Vec::new(),
+        parts: vec![KeptPart::ShackSettings(Box::new(first))],
+    }
+}
+
+/// The keepings are those of a storage beside the program's, counted and held with them. Written one
+/// after the other, so many take the PC far longer than the threads need to follow a step.
+#[test]
+fn the_clock_stands_while_the_settings_are_being_kept_but_not_while_an_end_is_held() {
+    use std::sync::atomic::Ordering;
+    use wsjt_rust_settings::KeepingId;
+    const MANY: u64 = 50;
+    let folder = TestFolder::new();
+    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
+    program.wait_in_service();
+    let (ends, ended) = std::sync::mpsc::channel();
+    let mut storage = TestStorage::new(
+        folder.join("beside"),
+        ends,
+        Arc::clone(&program.storage_hold),
+        Arc::clone(&program.storage_ends_held),
+        Arc::clone(&program.keepings),
+        None,
+    );
+    for id in 1..=MANY {
+        storage.keep(KeepingId(id), first_settings_kept());
+    }
+    program.run(1);
+    let ends_given = ended.try_iter().count() as u64;
+    assert_eq!(ends_given, MANY, "the step waits for each");
+
+    program.storage_hold.store(true, Ordering::SeqCst);
+    let held = program.storage_ends_held.load(Ordering::SeqCst);
+    // The second one waits behind the end held.
+    for id in [MANY + 1, MANY + 2] {
+        storage.keep(KeepingId(id), first_settings_kept());
+    }
+    common::wait_until("the end held", || {
+        program.storage_ends_held.load(Ordering::SeqCst) > held
+    });
+    let before = program.clock.now();
+    program.run(program::STEP_MS);
+    assert_eq!(program.clock.now(), before + program::STEP_MS);
+    assert!(ended.try_recv().is_err(), "still held");
+
+    program.storage_hold.store(false, Ordering::SeqCst);
+    program.run(1);
+    assert_eq!(ended.try_iter().count(), 2, "let go, both are waited for");
+}
+
 #[test]
 fn a_keeping_end_waits_while_held_and_is_counted() {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -859,18 +1784,13 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
         Arc::clone(&keepings),
         None,
     );
+    // It gives the path of its directory, so that the settings can ask.
+    let path = storage.absolute_path(None);
+    assert_eq!(Some(path.as_str()), folder.path().to_str());
     let kept = || program::kept_settings(folder.path()).is_some();
     assert_eq!(keepings.read_between(kept), Some(false), "none asked for");
-    let step = wsjt_rust_settings::KeepStep::Parts {
-        directory: None,
-        set_aside: Vec::new(),
-        removed: Vec::new(),
-        parts: vec![KeptPart::ShackSettings(Box::new(program::first_settings(
-            "127.0.0.1:8080".into(),
-        )))],
-    };
-    let again = step.clone();
-    storage.keep(wsjt_rust_settings::KeepingId(1), step);
+    let again = first_settings_kept();
+    storage.keep(wsjt_rust_settings::KeepingId(1), first_settings_kept());
     common::wait_until("the end held", || ends_held.load(Ordering::SeqCst) == 1);
     assert_eq!(keepings.read_between(kept), Some(true), "it has ended");
     let read_while_one_begins =
@@ -884,6 +1804,25 @@ fn a_keeping_end_waits_while_held_and_is_counted() {
     let (id, _) = ended.recv_timeout(common::HANGS).expect("the end given on");
     assert_eq!(id, wsjt_rust_settings::KeepingId(1));
     assert_eq!(ends_held.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn the_pcs_end_has_reached_the_session_window_and_its_call_waits_for_the_release() {
+    let (session, window) = SessionWindow::made_by_the_product();
+    let session = Mutex::new(session);
+    assert!(!session.lock().unwrap().ends());
+    let returned = window.session_ends(&session);
+    assert!(session.lock().unwrap().ends(), "the end has reached it");
+    assert!(
+        returned.recv_timeout(Duration::from_millis(100)).is_err(),
+        "the PC's call waits"
+    );
+    session.lock().unwrap().released();
+    returned
+        .recv_timeout(common::HANGS)
+        .expect("the PC's call returns");
+    drop(session);
+    assert!(!window.is_there(), "the window goes with its session");
 }
 
 #[test]
@@ -974,6 +1913,110 @@ fn a_step_of_the_clock_does_not_wait_for_a_thread_that_begins_no_round() {
     pace.wait_held(ShackThread::Log);
     pace.follow(1, || {}, || false);
     pace.release_all();
+}
+
+/// A decoder's thread with a decoder run at work, begun when this returns: the run goes on to its
+/// end once the test says so or drops the sender. As after a restart, its EndGiven never comes.
+fn decoder_run(
+    pace: &Arc<TestPace>,
+    ft8_decoder_run: Option<FT8DecoderRun>,
+    before_end: impl FnOnce() + Send + 'static,
+) -> std::sync::mpsc::Sender<()> {
+    let (end, ends) = std::sync::mpsc::channel::<()>();
+    let (begun, begins) = std::sync::mpsc::channel();
+    let pace = Arc::clone(pace);
+    let at = move |point| DecoderStep {
+        period_start_ms: T0,
+        ft8_decoder_run,
+        point,
+    };
+    thread::spawn(move || {
+        pace.reached(at(DecoderPoint::Begun));
+        begun.send(()).unwrap();
+        let _ = ends.recv();
+        pace.reached(at(DecoderPoint::MessageGiven));
+        pace.reached(at(DecoderPoint::HaltPoint));
+        before_end();
+        pace.reached(at(DecoderPoint::BeforeEnd));
+    });
+    begins.recv_timeout(common::HANGS).expect("the run begun");
+    end
+}
+
+/// Beside a thread that takes its rounds, and with no thread to wait for.
+#[test]
+fn a_step_of_the_clock_waits_for_the_end_of_a_decoder_run_at_work() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for with_thread in [true, false] {
+        let pace = Arc::new(TestPace::default());
+        let _log = with_thread.then(|| rounds_of(&pace, ShackThread::Log));
+        common::wait_until("a round", || {
+            !with_thread || pace.rounds(ShackThread::Log) > 0
+        });
+        let ending = Arc::new(AtomicBool::new(false));
+        let ends = Arc::clone(&ending);
+        let end = decoder_run(&pace, Some(FT8DecoderRun::First), move || {
+            thread::sleep(Duration::from_millis(700));
+            ends.store(true, Ordering::SeqCst);
+        });
+        pace.follow(1, || end.send(()).unwrap(), || false);
+        assert!(ending.load(Ordering::SeqCst), "thread: {with_thread}");
+        assert!(pace.decoders_at_work().is_empty());
+        assert_eq!(pace.decoder_runs(), 1);
+        // The next step has no decoder run to wait for.
+        pace.follow(1, || {}, || false);
+    }
+}
+
+/// Neither where it is over before the step, nor where it is over while the step waits.
+#[test]
+fn a_step_of_the_clock_does_not_wait_for_a_decoder_run_once_the_shack_is_over() {
+    let pace = Arc::new(TestPace::default());
+    let _end = decoder_run(&pace, Some(FT8DecoderRun::Final), || {});
+    pace.follow(1, || {}, || true);
+    let looks = std::cell::Cell::new(0);
+    let over_later = || {
+        looks.set(looks.get() + 1);
+        looks.get() > 5
+    };
+    pace.follow(1, || {}, over_later);
+    assert_eq!(looks.get(), 6, "it waited until then");
+    assert_eq!(pace.decoders_at_work().len(), 1, "still at work");
+}
+
+/// Of three decoder runs the one that has ended is not named.
+#[test]
+fn a_step_of_the_clock_that_waits_too_long_says_for_what() {
+    let pace = Arc::new(TestPace::default());
+    pace.before_events(ShackThread::Log);
+    let _second = decoder_run(&pace, Some(FT8DecoderRun::Second), || {});
+    let _ft4 = decoder_run(&pace, None, || {});
+    drop(decoder_run(&pace, Some(FT8DecoderRun::First), || {}));
+    common::wait_until("the end of the first", || {
+        pace.decoders_at_work().len() == 2
+    });
+    let followed = pace.try_follow(1, || {}, || false, Duration::from_millis(50));
+    let mut missing = followed.expect_err("nothing came");
+    missing.sort();
+    let expected = [
+        "a round of Log".to_owned(),
+        format!("the end of the decoder run FT4 of the period {T0}"),
+        format!("the end of the decoder run FT8 Second of the period {T0}"),
+    ];
+    assert_eq!(missing, expected);
+}
+
+/// The decoders of a TestProgram are at its pace: a decoder slower than many steps of the clock
+/// has ended its run when the step ends.
+#[test]
+fn the_clock_of_a_test_program_waits_for_its_decoder() {
+    let folder = TestFolder::new();
+    let program = TestProgram::start_active(&Start::in_folder(&folder, RadioSetup::Cat));
+    program.pace.slow_decoder(Duration::from_secs(2));
+    let before = program.pace.decoder_runs();
+    program.run_until("a decoder run", |p| p.pace.decoder_runs() > before);
+    program.run(program::STEP_MS);
+    assert_eq!(program.pace.decoders_at_work(), Vec::<String>::new());
 }
 
 #[test]

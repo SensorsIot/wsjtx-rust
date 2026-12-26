@@ -18,8 +18,9 @@ use super::SharedMs;
 
 type Queue<T> = Rc<RefCell<VecDeque<T>>>;
 
-/// The files of the settings: nothing kept, the settingsDirectory the test's folder, and each
-/// keeping ends Kept.
+/// The files of the settings, the settingsDirectory the test's folder: only the operating
+/// strategies are kept, with none of the operator's, so every value is that of new settings; and
+/// each keeping ends Kept.
 #[derive(Clone)]
 struct Files {
     directory: String,
@@ -34,10 +35,21 @@ impl st::StorageSeam for Files {
         }
     }
     fn holds_settings(&self, _: Option<&str>) -> bool {
-        false
+        true
     }
-    fn read(&self, _: Option<&str>, _: st::KeptPartKind) -> st::KeptRead {
-        st::KeptRead::Absent
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        directory.unwrap_or(&self.directory).to_owned()
+    }
+    fn read(&self, _: Option<&str>, part: st::KeptPartKind) -> st::KeptRead {
+        match part {
+            st::KeptPartKind::OperatingStrategies => {
+                st::KeptRead::Read(st::KeptPart::OperatingStrategies {
+                    strategies: Vec::new(),
+                    strategies_revision: 0,
+                })
+            }
+            _ => st::KeptRead::Absent,
+        }
     }
     fn keep(&mut self, keeping: st::KeepingId, _: st::KeepStep) {
         self.keepings.borrow_mut().push_back(keeping);
@@ -148,8 +160,8 @@ pub struct RealSettings {
 }
 
 impl RealSettings {
-    /// The first start of the shack with its settingsDirectory `directory`; then the operator
-    /// empties udpTargets and gives his values.
+    /// A start of the shack with the settingsDirectory `directory` and the values of new settings;
+    /// then the operator empties udpTargets and gives his values.
     pub fn start(
         shack_time: Rc<RefCell<sh::ShackTime>>,
         directory: &Path,
@@ -260,8 +272,8 @@ impl wsjt_rust_shacklog::SettingsSeam for RealSettingsPort {
     fn tqsl_path(&self) -> Option<String> {
         self.0.values(|v| v.tqsl_path.clone())
     }
-    fn lotw_station_location(&self) -> Option<String> {
-        self.0.values(|v| v.lotw_station_location.clone())
+    fn lotw_station_locations(&self) -> Vec<st::LoTWStationLocation> {
+        self.0.values(|v| v.lotw_station_locations.clone())
     }
     fn selected_contest(&self) -> Option<st::Contest> {
         self.0.values(|v| v.selected_contest.clone())

@@ -1,10 +1,11 @@
-//! The product's fillers of the CodeSeams that reach the PC: the folder of the log file, UDP,
+//! The product's fillers of the CodeSeams that reach the PC: the folder of the log files, UDP,
 //! TQSL's process, the upload file, the passed time, the shack time and the random source.
 
 use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
@@ -16,11 +17,12 @@ use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use wsjt_rust_settings::OperatingSystemRandom;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTime};
 
-use crate::limits::log_file::FILE_NAME;
+use crate::callsign_logs::callsign_of;
+use crate::limits::log_file::{FILE_NAME, FILE_NAME_WITHOUT_CALLSIGN};
 use crate::seams::{
     FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
-    PassedTimeSeam, RandomSeam, ShackTimeSeam, StoreError, StoreSeam, TqslCommand, TqslProcess,
-    TqslProgram, TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
+    PassedTimeSeam, RandomSeam, ShackLogFile, ShackTimeSeam, StoreError, StoreSeam, TqslCommand,
+    TqslProcess, TqslProgram, TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
 };
 
 /// StoreSeam on a folder of the PC.
@@ -29,54 +31,59 @@ pub struct LogFolder {
 }
 
 impl LogFolder {
-    /// The new content, beside the log file until it takes its place.
-    const NEW_FILE: &'static str = "wsjt-rust-shacklog.adi.new";
-
     /// The folder `folder`: the path of SettingsPort::runDirectory, or the dataDirectory where it
     /// has none, as the entry point takes it at the shack's start.
     pub fn new(folder: PathBuf) -> Self {
         Self { folder }
     }
 
-    /// The path of the log file, whether or not it stands there; the program names it to the
-    /// operator at LogFileRead::ReadError ('CL-005-09').
-    pub fn log_file(&self) -> PathBuf {
-        self.folder.join(FILE_NAME)
-    }
-
-    /// Puts a file of `content` in the place of the log file, in one step.
-    fn put(&self, content: &[u8]) -> Result<(), StoreError> {
-        let new = self.folder.join(Self::NEW_FILE);
-        File::create(&new)
-            .and_then(|mut file| file.write_all(content).and_then(|()| file.sync_all()))
-            .and_then(|()| fs::rename(&new, self.log_file()))
-            .map_err(|error| {
-                let _ = fs::remove_file(&new);
-                store_error(error)
-            })
-    }
-
-    /// Writes a copy of the log file, one of form `form`, under the first free name of its copies
-    /// and gives its path; absent without a log file.
-    fn keep_copy(&self, form: i64) -> io::Result<Option<PathBuf>> {
-        let content = match fs::read(self.log_file()) {
-            Err(error) if does_not_exist(&error) => return Ok(None),
-            content => content?,
-        };
+    /// The first path without a file for what is kept beside `file` under `word`.
+    fn free_path(&self, file: &ShackLogFile, word: &str) -> io::Result<PathBuf> {
         let mut number = 1u64;
         loop {
-            let copy = self.folder.join(copy_name(form, number));
-            match write_new(&copy, &content) {
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
-                written => return written.map(|()| Some(copy)),
+            let path = self
+                .folder
+                .join(format!("{}.{word}-{number}{ENDING}", stem_of(file)));
+            if !path.try_exists()? {
+                return Ok(path);
             }
+            number += 1;
         }
     }
 
-    /// An error where the log file stands there and cannot be replaced now. Its rename alone
+    /// Writes a copy of `file` under the first free name of `word` and gives its path; absent
+    /// without such a file. It gets that name only once it is whole.
+    fn keep_copy(&self, file: &ShackLogFile, word: &str) -> io::Result<Option<PathBuf>> {
+        let content = match fs::read(self.path(file)) {
+            Err(error) if does_not_exist(&error) => return Ok(None),
+            content => content?,
+        };
+        let copy = self.free_path(file, word)?;
+        put(&copy, &content)?;
+        Ok(Some(copy))
+    }
+
+    /// `replace` with a copy of what `file` held under the first free name of `word`.
+    fn replace_keeping(
+        &mut self,
+        file: &ShackLogFile,
+        content: &[u8],
+        word: &str,
+    ) -> Result<(), StoreError> {
+        // A log file held against its change costs no copy.
+        self.check_free(file)?;
+        let copy = self.keep_copy(file, word).map_err(store_error)?;
+        let replaced = self.replace(file, content);
+        if let (Err(_), Some(copy)) = (&replaced, copy) {
+            let _ = fs::remove_file(copy);
+        }
+        replaced
+    }
+
+    /// An error where `file` stands there and cannot be replaced now. Its rename alone
     /// does not tell: Windows answers it "access denied" for a file another program has open,
     /// and replaces a file of which another has locked the content.
-    fn check_free(&self) -> Result<(), StoreError> {
+    fn check_free(&self, file: &ShackLogFile) -> Result<(), StoreError> {
         let mut options = OpenOptions::new();
         options.read(true).write(true);
         #[cfg(windows)]
@@ -87,7 +94,7 @@ impl LogFolder {
             options.access_mode(READ_WRITE_DELETE);
         }
         match options
-            .open(self.log_file())
+            .open(self.path(file))
             .and_then(|mut file| io::copy(&mut file, &mut io::sink()))
         {
             Err(error) if !does_not_exist(&error) => Err(store_error(error)),
@@ -96,47 +103,76 @@ impl LogFolder {
     }
 }
 
-/// Writes a file that is not there yet; it stands whole, or an error leaves none.
-fn write_new(path: &Path, content: &[u8]) -> io::Result<()> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    let written = file.write_all(content).and_then(|()| file.sync_all());
-    drop(file);
+/// Puts a file of `content` at `path`, in one step.
+fn put(path: &Path, content: &[u8]) -> io::Result<()> {
+    // Beside the file until it takes its place.
+    let mut new = path.to_owned().into_os_string();
+    new.push(".new");
+    let written = File::create(&new)
+        .and_then(|mut file| file.write_all(content).and_then(|()| file.sync_all()))
+        .and_then(|()| fs::rename(&new, path));
     if written.is_err() {
-        let _ = fs::remove_file(path);
+        let _ = fs::remove_file(&new);
     }
     written
 }
 
-/// The name of the copy of a log file of form `form`, the `number`th.
-fn copy_name(form: i64, number: u64) -> String {
-    let (stem, ending) = name_pieces();
-    format!("{stem}.{COPY_WORD}{form}-{number}.{ending}")
+/// The ending of every file of the shack log.
+const ENDING: &str = ".adi";
+/// The word in the name of a file kept aside.
+const ASIDE: &str = "aside";
+/// The word in the name of a copy, before the number of its form.
+const FORM: &str = "form";
+/// What stands for the callsign in the name of a callsign log's file.
+const CALLSIGN: &str = "<callsign>";
+
+/// The name of a file of the shack log without its ending.
+fn stem_of(file: &ShackLogFile) -> String {
+    let name = match file {
+        ShackLogFile::OfCallsign(callsign) => {
+            FILE_NAME.replace(CALLSIGN, &callsign.replace('/', "_"))
+        }
+        ShackLogFile::WithoutCallsign => FILE_NAME_WITHOUT_CALLSIGN.to_owned(),
+    };
+    name.strip_suffix(ENDING).unwrap_or(&name).to_owned()
 }
 
-/// What stands before the form number in the name of a copy.
-const COPY_WORD: &str = "form-";
-
-/// The name of the log file before and after its last full stop.
-fn name_pieces() -> (&'static str, &'static str) {
-    FILE_NAME
-        .rsplit_once('.')
-        .expect("the log file has an ending")
+/// The file of the shack log whose name without its ending is `stem`, in either case.
+fn file_of(stem: &str) -> Option<ShackLogFile> {
+    let stem = stem.to_ascii_lowercase();
+    if stem == stem_of(&ShackLogFile::WithoutCallsign) {
+        return Some(ShackLogFile::WithoutCallsign);
+    }
+    let (before, _) = FILE_NAME.split_once(CALLSIGN)?;
+    let written = stem.strip_prefix(before)?;
+    let callsign = callsign_of(&written.replace('_', "/"))?;
+    Some(ShackLogFile::OfCallsign(callsign))
 }
 
-/// Whether a file of this name is the log file or one of its copies: with one in the dataDirectory
-/// no file of an earlier version is taken over ('CL-005-20').
+/// Whether a file of this name is one the shack log keeps, one it has kept aside or a copy of one of
+/// an earlier form: with one in the dataDirectory no file of an earlier version is taken over
+/// ('CL-005-20').
 pub fn is_log_file(file_name: &str) -> bool {
-    let name = file_name.to_lowercase();
-    let (stem, ending) = name_pieces();
-    let numbers = name
-        .strip_prefix(stem)
-        .and_then(|rest| rest.strip_prefix('.'))
-        .and_then(|rest| rest.strip_prefix(COPY_WORD))
-        .and_then(|rest| rest.strip_suffix(ending))
-        .and_then(|rest| rest.strip_suffix('.'))
-        .and_then(|numbers| numbers.split_once('-'));
+    let name = file_name.to_ascii_lowercase();
+    let Some(name) = name.strip_suffix(ENDING) else {
+        return false;
+    };
+    let (stem, kept_beside) = match name.split_once('.') {
+        Some((stem, word)) => (stem, Some(word)),
+        None => (name, None),
+    };
+    let Some(file) = file_of(stem) else {
+        return false;
+    };
+    let Some(word) = kept_beside else {
+        return true;
+    };
     let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    name == FILE_NAME || numbers.is_some_and(|(form, n)| is_number(form) && is_number(n))
+    match word.split('-').collect::<Vec<_>>()[..] {
+        [ASIDE, n] => file == ShackLogFile::WithoutCallsign && is_number(n),
+        [FORM, form, n] => is_number(form) && is_number(n),
+        _ => false,
+    }
 }
 
 /// Whether the PC's operating system answers that the file or its directory does not exist: on
@@ -158,37 +194,69 @@ fn store_error(error: io::Error) -> StoreError {
 }
 
 impl StoreSeam for LogFolder {
-    fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError> {
-        match fs::read(self.log_file()) {
+    fn path(&self, file: &ShackLogFile) -> PathBuf {
+        self.folder.join(stem_of(file) + ENDING)
+    }
+
+    fn callsigns(&mut self) -> Result<Vec<String>, StoreError> {
+        let entries = match fs::read_dir(&self.folder) {
+            Err(error) if does_not_exist(&error) => return Ok(Vec::new()),
+            entries => entries.map_err(store_error)?,
+        };
+        let mut callsigns = Vec::new();
+        for entry in entries {
+            let name = entry.map_err(store_error)?.file_name();
+            let name = name.to_string_lossy().to_ascii_lowercase();
+            if let Some(ShackLogFile::OfCallsign(callsign)) =
+                name.strip_suffix(ENDING).and_then(file_of)
+            {
+                callsigns.push(callsign);
+            }
+        }
+        Ok(callsigns)
+    }
+
+    fn read(&mut self, file: &ShackLogFile) -> Result<Option<Vec<u8>>, StoreError> {
+        match fs::read(self.path(file)) {
             Ok(content) => Ok(Some(content)),
             Err(error) if does_not_exist(&error) => Ok(None),
             Err(error) => Err(store_error(error)),
         }
     }
 
-    fn create(&mut self, content: &[u8]) -> Result<(), StoreError> {
-        if self.log_file().try_exists().map_err(StoreError::Failed)? {
+    fn create(&mut self, file: &ShackLogFile, content: &[u8]) -> Result<(), StoreError> {
+        let path = self.path(file);
+        if path.try_exists().map_err(StoreError::Failed)? {
             return Err(StoreError::Failed(io::ErrorKind::AlreadyExists.into()));
         }
-        self.put(content)
+        put(&path, content).map_err(store_error)
     }
 
-    fn replace(&mut self, content: &[u8]) -> Result<(), StoreError> {
-        self.check_free()?;
+    fn replace(&mut self, file: &ShackLogFile, content: &[u8]) -> Result<(), StoreError> {
+        self.check_free(file)?;
         // A file locked since the check is told by a second one.
-        self.put(content)
-            .map_err(|error| self.check_free().err().unwrap_or(error))
+        put(&self.path(file), content)
+            .map_err(|error| self.check_free(file).err().unwrap_or(store_error(error)))
     }
 
-    fn replace_with_copy(&mut self, content: &[u8], form: i64) -> Result<(), StoreError> {
-        // A log file held against its change costs no copy.
-        self.check_free()?;
-        let copy = self.keep_copy(form).map_err(store_error)?;
-        let replaced = self.replace(content);
-        if let (Err(_), Some(copy)) = (&replaced, copy) {
-            let _ = fs::remove_file(copy);
+    fn replace_with_copy(
+        &mut self,
+        file: &ShackLogFile,
+        content: &[u8],
+        form: i64,
+    ) -> Result<(), StoreError> {
+        self.replace_keeping(file, content, &format!("{FORM}-{form}"))
+    }
+
+    fn keep_aside(&mut self, waiting: Option<&[u8]>) -> Result<(), StoreError> {
+        let file = ShackLogFile::WithoutCallsign;
+        if let Some(waiting) = waiting {
+            // The whole file has its copy before the other takes its place.
+            return self.replace_keeping(&file, waiting, ASIDE);
         }
-        replaced
+        self.check_free(&file)?;
+        let aside = self.free_path(&file, ASIDE).map_err(store_error)?;
+        fs::rename(self.path(&file), aside).map_err(store_error)
     }
 }
 
@@ -342,6 +410,9 @@ impl UdpLink for OperatingSystemLink {
     }
 }
 
+/// CREATE_NO_WINDOW of Windows' process creation flags ('CL-005-23').
+const NO_WINDOW: u32 = 0x0800_0000;
+
 /// TqslSeam on the PC's processes.
 pub struct OperatingSystemTqsl {
     _private: (),
@@ -371,6 +442,7 @@ impl TqslSeam for OperatingSystemTqsl {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
+            .creation_flags(NO_WINDOW)
             .spawn()?;
         Ok(Box::new(OperatingSystemTqslProcess {
             child,

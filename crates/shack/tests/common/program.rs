@@ -12,13 +12,16 @@
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
 //! - The dataDirectory and the program's directory are folders of the test: no test reaches the
 //!   user's own.
-//! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
-//!   the downloads never answer with content.
+//! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier never
+//!   answers, and a download gives the file the test gives it ('FileToFetch'), else no connection.
+//!   Only the ReceptionReports have a way out, to a collector of the test on the loopback, where
+//!   the test gives one ('Start::reports_to').
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
-//!   step waits for the shack's threads to follow it.
+//!   step waits for the shack's threads to follow it and for the decoder runs at work to end. It
+//!   stands while the settings' files are being written, which takes the PC's own time.
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -37,7 +40,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowThreadProcessId, SendMessageW, WM_CLOSE, WM_ENDSESSION,
     WM_QUERYENDSESSION,
 };
-use wsjt_rust_bandpicture::NameResolutionSeam;
+use wsjt_rust_bandpicture::{reception_report_link, NameResolutionSeam};
 use wsjt_rust_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, RepetitionCount,
     StartCQ,
@@ -48,29 +51,32 @@ use wsjt_rust_radiocontroller::{
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
     HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
-    RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
-    SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    RadioAbility, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities, RigModel,
+    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
+};
+use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace};
+use wsjt_rust_settings::{
+    Activity, Contest, CreateEntry, CreateSettings, OperatingStrategy, SelectContest,
+    SettingsCollection, SettingsQuestion, SettingsRefusal, SettingsRefused,
 };
 use wsjt_rust_settings::{
-    Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
-    SettingsRefusal, SettingsRefused,
-};
-use wsjt_rust_settings::{
-    AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
-    CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
-    KeptPartKind, KeptRead, KeptShackSettings, MostWantedDownload, MostWantedListSeam,
-    MostWantedQuery, NamedDirectory, OperatingMode, OperatingSystemTimer, PcAudioSeam, RadioChoice,
-    RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings,
-    StationLetter, StationRecord, StorageSeam, WorkingFrequency,
+    AnswerBody, AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload,
+    CountryFileQuery, CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep,
+    KeepingId, KeptPart, KeptPartKind, KeptRead, KeptShackSettings, LoTWStationLocation,
+    MostWantedDownload, MostWantedListSeam, MostWantedQuery, NamedDirectory, OperatingMode,
+    OperatingSystemTimer, PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint,
+    ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings, StationLetter, StationRecord,
+    StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_shack::{
-    AppWindowSeam, FileMoveSeam, OperatingSystemAppWindow, OperatingSystemFileMove,
-    OperatingSystemOtherShack, OperatingSystemPcSession, PcSessionSeam, ProgramSeams, ShackLife,
-    ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam, StartProgramSeam, ThreadPaceSeam,
-    UiAct, UiChange, UisSeam,
+    socket_protocol, AppWindowSeam, FileMoveSeam, OperatingSystemAppWindow,
+    OperatingSystemFileMove, OperatingSystemOtherShack, OperatingSystemPcSession, PcSessionSeam,
+    ProgramSeams, ShackLife, ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wsjt_rust_shacklog::{
-    LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
+    LinkOpening, LogFolder, OperatingSystemTqsl, ShackLogFile, StoreSeam, TqslCommand, TqslProcess,
+    TqslProgram, TqslSeam, UdpOpening, UdpSeam,
 };
 use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::SetTune;
@@ -80,11 +86,14 @@ use wsjt_rust_ui::{
     ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
+use super::band_sound::BandSound;
 use super::signal::{self, Signal, RATE};
-use super::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
+use super::{wait_for, wait_until, web, TestClock, TestFolder, HANGS, T0};
 
 pub const CALLSIGN: &str = "K1ABC";
 pub const GRID: &str = "FN42";
+/// The callsign the operator gives the shack in place of CALLSIGN.
+pub const NEW_CALLSIGN: &str = "K2DEF";
 /// The station that answers on the band.
 pub const OTHER: &str = "W9XYZ";
 pub const OTHER_GRID: &str = "EN37";
@@ -94,6 +103,7 @@ pub const OUTPUT: &str = "{test-output}";
 pub const DIAL_20M_FT8: f64 = 14_074_000.0;
 pub const DIAL_20M_FT4: f64 = 14_080_000.0;
 pub const DIAL_40M_FT8: f64 = 7_074_000.0;
+pub const DIAL_40M_FT4: f64 = 7_047_500.0;
 pub const PERIOD_MS: i64 = 15_000;
 /// How far the clock goes in one step of `TestProgram::run`.
 pub const STEP_MS: i64 = 100;
@@ -143,13 +153,15 @@ pub enum Happened {
     OutputDropped,
     OutputClosed(String),
     PcReleased,
-    ReadError(PathBuf),
-    DataFolderNotReady(PathBuf),
+    /// A text the operator is shown on the PC ('StartErrorSeam').
+    Told(String),
     /// The program ended in the middle of a taking over ('FileMoves::ProgramEnds').
     ProgramEndsInMiddle,
     AppWindow(String),
     /// A program of the PC started, with its arguments.
     ProgramStarted(String, Vec<String>),
+    /// The default browser of the PC opened this origin.
+    DefaultBrowser(String),
     TqslStarted,
     TqslEnded,
 }
@@ -328,6 +340,13 @@ impl CatRadio {
         self.get(|c| c.open)
     }
 
+    /// The same radio at a new HamlibSeam, as a new start of the shack makes one: no exchange of
+    /// the one before it runs there.
+    fn linked_anew(&self) -> CatRadio {
+        self.set(|c| c.in_work = None);
+        self.clone()
+    }
+
     /// The call of the close that hangs returns.
     pub fn call_returns(&self) {
         self.set(|c| c.call_held = false);
@@ -479,9 +498,23 @@ impl SerialPortsSeam for OnlyPort {
 /// What each period brings on the band, at the 12000 Hz of the signals; a period without audio is
 /// still. The stations' audio is made from it at the rate of the AudioEndpoint.
 #[derive(Clone, Default)]
-pub struct Band(Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>);
+pub struct Band {
+    periods: Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>,
+    /// The first of each `Calls` is not on the band, as one the decoder has lost.
+    pub first_calls_lost: Arc<AtomicBool>,
+}
 
 impl Band {
+    /// The starts of the periods that bring audio, in order.
+    pub fn periods(&self) -> Vec<i64> {
+        lock(&self.periods).keys().copied().collect()
+    }
+
+    /// The period is still again.
+    fn take_off(&self, period_start_ms: i64) {
+        lock(&self.periods).remove(&period_start_ms);
+    }
+
     /// The signals in the period that begins at this time of day.
     pub fn put(&self, period_start_ms: i64, mode: OperatingMode, signals: &[Signal]) {
         assert_eq!(period_start_ms % PERIOD_MS, 0, "a period's start");
@@ -490,14 +523,14 @@ impl Band {
             OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
         };
         let audio = signal::period(mode, signals, period_start_ms as u64);
-        lock(&self.0).insert(period_start_ms, Arc::new(audio));
+        lock(&self.periods).insert(period_start_ms, Arc::new(audio));
     }
 
     /// The sample at this time of day, in µs.
     fn sample_at(&self, us: i64) -> f32 {
         let period = us.div_euclid(PERIOD_MS * 1000) * PERIOD_MS;
         let at = ((us - period * 1000) * RATE as i64 / 1_000_000) as usize;
-        let band = lock(&self.0);
+        let band = lock(&self.periods);
         band.get(&period)
             .and_then(|audio| audio.get(at).copied())
             .unwrap_or(0.0)
@@ -514,6 +547,65 @@ impl Band {
             samples.push(sample);
         }
         samples
+    }
+}
+
+/// Another station's calls, as on the air: the same signals again in every second period, which
+/// keeps their parity, until it is answered. A call the decoder has lost, as where the decoder runs
+/// of its period are cut short or not made ('CL-007-05'), so ends no test.
+pub struct Calls<'a> {
+    band: &'a Band,
+    mode: OperatingMode,
+    signals: &'a [Signal],
+    periods: Vec<i64>,
+}
+
+impl<'a> Calls<'a> {
+    /// How long after the end of its period a call is taken as not heard: late enough that a call
+    /// whose decoder runs keep up with the clock is never repeated.
+    pub const UNHEARD_AFTER_MS: i64 = 10_000;
+
+    /// The first call, in the period that begins then.
+    pub fn begin(
+        band: &'a Band,
+        period_start_ms: i64,
+        mode: OperatingMode,
+        signals: &'a [Signal],
+    ) -> Self {
+        if !band.first_calls_lost.load(Ordering::SeqCst) {
+            band.put(period_start_ms, mode, signals);
+        }
+        Calls {
+            band,
+            mode,
+            signals,
+            periods: vec![period_start_ms],
+        }
+    }
+
+    /// The starts of the periods called in so far, in order.
+    pub fn periods(&self) -> &[i64] {
+        &self.periods
+    }
+
+    fn last(&self) -> i64 {
+        *self.periods.last().expect("the first call")
+    }
+
+    /// Not answered yet at this time of day: calls again, once the last call is not heard.
+    pub fn unanswered(&mut self, now_ms: i64) {
+        if now_ms >= self.last() + PERIOD_MS + Self::UNHEARD_AFTER_MS {
+            let again = self.last() + 2 * PERIOD_MS;
+            self.band.put(again, self.mode, self.signals);
+            self.periods.push(again);
+        }
+    }
+
+    /// Answered at this time of day: a repetition that has not begun is not made.
+    pub fn answered(self, now_ms: i64) {
+        if self.periods.len() > 1 && now_ms < self.last() {
+            self.band.take_off(self.last());
+        }
     }
 }
 
@@ -798,6 +890,18 @@ impl FlexStandIn {
         change(&mut lock(&self.state));
     }
 
+    /// The same radio at a new FlexSessionSeam, as a new start of the shack makes one: it has its
+    /// slices, and no session, search or report of the one before it.
+    fn linked_anew(&self) -> FlexStandIn {
+        self.set(|f| {
+            f.work = FlexWork::Nothing;
+            f.search_answers_at = None;
+            f.reports.clear();
+            f.streams.clear();
+        });
+        self.clone()
+    }
+
     pub fn transmitting(&self) -> bool {
         lock(&self.state).transmitting
     }
@@ -841,6 +945,11 @@ impl FlexStandIn {
 
     pub fn slices(&self) -> Vec<char> {
         lock(&self.state).slices.keys().copied().collect()
+    }
+
+    /// The dial of the slice now; none while there is no such slice.
+    pub fn dial_hz(&self, letter: char) -> Option<f64> {
+        lock(&self.state).slices.get(&letter).map(|slice| slice.0)
     }
 
     /// The FlexRadio on the network is now the model of `flex_model(slices)`.
@@ -1019,7 +1128,8 @@ impl FlexSessionSeam for FlexStandIn {
         vec![AudioPacket {
             samples: self.band.frames(opened_ms, given, frames),
             first_frame: given,
-            arrival_time_ms: Some(now.0 as f64),
+            // When the first of its frames came, however late it is read ('AudioPacket').
+            arrival_time_ms: Some(opened_ms as f64 + given as f64 / 48.0),
             silent: false,
             discontinuity: false,
         }]
@@ -1029,8 +1139,9 @@ impl FlexSessionSeam for FlexStandIn {
 // ---------------------------------------------------------------------------------------------
 // The PC.
 
-/// The thread pace: a test holds a thread of the shack, and the events sent to it wait. It also
-/// counts each thread's rounds, so that the clock goes on no faster than the threads follow it.
+/// The pace of the shack's threads and of the decoders: a test holds a thread of the shack, and the
+/// events sent to it wait. It also counts each thread's rounds and knows the decoder runs at work,
+/// so that the clock goes on no faster than the threads and the decoders follow it.
 #[derive(Default)]
 pub struct TestPace {
     held: Mutex<BTreeSet<String>>,
@@ -1039,6 +1150,13 @@ pub struct TestPace {
     passes: Mutex<BTreeMap<String, u32>>,
     changed: Condvar,
     rounds: Arc<Rounds>,
+    /// The decoder runs at work, each by its decoder's thread. Nobody waits while holding it, so
+    /// that a decoder never waits for a step of the clock.
+    decoding: Mutex<HashMap<ThreadId, DecoderStep>>,
+    /// The decoder runs begun so far.
+    decoder_runs: AtomicUsize,
+    /// What each decoder run takes in real time beside its work ('slow_decoder').
+    decoder_delay: Mutex<Duration>,
 }
 
 /// The rounds of the threads, by their names.
@@ -1109,22 +1227,25 @@ fn thread_name(thread: ShackThread) -> String {
 
 impl TestPace {
     /// Takes the step of the clock, then waits until every thread that runs and is not held has
-    /// begun a new round, which reads the clock after the step, or has ended, or until the shack
-    /// is `over`: its threads begin no more rounds then, and may wait for each other's end. With
-    /// no thread to wait for the step takes its own length in real time.
+    /// begun a new round, which reads the clock after the step, or has ended, and until no decoder
+    /// run is at work: the decoder works in real time, and its stall time passes on the clock
+    /// ('CL-007-05'). It waits for neither once the shack is `over`: its threads begin no more
+    /// rounds then, and may wait for each other's end. With no thread to wait for the step takes
+    /// at least its own length in real time.
     #[track_caller]
     pub fn follow(&self, step_ms: i64, step: impl FnOnce(), over: impl Fn() -> bool) {
-        if let Err(threads) = self.try_follow(step_ms, step, over) {
-            panic!("no round after a step of the clock: {threads:?}");
+        if let Err(missing) = self.try_follow(step_ms, step, over, HANGS) {
+            panic!("after a step of the clock did not come: {missing:?}");
         }
     }
 
-    /// The same; the threads that have begun no round within HANGS, where there are any.
-    fn try_follow(
+    /// The same; what did not come within `max`, where anything did not.
+    pub fn try_follow(
         &self,
         step_ms: i64,
         step: impl FnOnce(),
         over: impl Fn() -> bool,
+        max: Duration,
     ) -> Result<(), Vec<String>> {
         step();
         let started = Instant::now();
@@ -1138,22 +1259,24 @@ impl TestPace {
         if before.is_empty() || over() {
             drop(rounds);
             thread::sleep(Duration::from_millis(step_ms as u64));
-            return Ok(());
+            rounds = lock(&self.rounds.of);
         }
         let behind = |now: &BTreeMap<String, Round>| -> Vec<String> {
             let mut behind = before.clone();
             behind.retain(|(name, begun)| now[name].begun == *begun && now[name].on.is_some());
-            behind.into_iter().map(|(name, _)| name).collect()
+            let rounds = behind.iter().map(|(name, _)| format!("a round of {name}"));
+            rounds.chain(self.decoders_at_work()).collect()
         };
         loop {
             let waited = behind(&rounds);
             if waited.is_empty() || over() {
                 return Ok(());
             }
-            if started.elapsed() >= HANGS {
+            if started.elapsed() >= max {
                 return Err(waited);
             }
-            // A round or an end wakes it; `over` is looked at in between.
+            // A round, or the end of a thread or of a decoder run, wakes it. In between it looks
+            // at `over`, and at a decoder run that ended just before the wait.
             rounds = self
                 .rounds
                 .came
@@ -1161,6 +1284,28 @@ impl TestPace {
                 .unwrap_or_else(|p| p.into_inner())
                 .0;
         }
+    }
+
+    /// The ends of decoder runs still to come, one for each decoder run at work.
+    pub fn decoders_at_work(&self) -> Vec<String> {
+        let decoding = lock(&self.decoding);
+        let ends = decoding.values().map(|step| {
+            let run = step.ft8_decoder_run;
+            let run = run.map_or("FT4".to_owned(), |run| format!("FT8 {run:?}"));
+            let period = step.period_start_ms;
+            format!("the end of the decoder run {run} of the period {period}")
+        });
+        ends.collect()
+    }
+
+    /// The decoder runs begun so far.
+    pub fn decoder_runs(&self) -> usize {
+        self.decoder_runs.load(Ordering::SeqCst)
+    }
+
+    /// From now on each decoder run takes this much longer in real time, as on a busy PC.
+    pub fn slow_decoder(&self, delay: Duration) {
+        *lock(&self.decoder_delay) = delay;
     }
 
     /// The thread waits before its next events until `release`.
@@ -1241,6 +1386,27 @@ impl ThreadPaceSeam for TestPace {
     }
 }
 
+impl DecoderPaceSeam for TestPace {
+    /// A decoder run is at work from Begun to BeforeEnd: EndGiven does not come once Receive has
+    /// restarted or dropped the decoder.
+    fn reached(&self, step: DecoderStep) {
+        let thread = thread::current().id();
+        match step.point {
+            DecoderPoint::Begun => {
+                lock(&self.decoding).insert(thread, step);
+                self.decoder_runs.fetch_add(1, Ordering::SeqCst);
+                let delay = *lock(&self.decoder_delay);
+                thread::sleep(delay);
+            }
+            DecoderPoint::BeforeEnd => {
+                lock(&self.decoding).remove(&thread);
+                self.rounds.came.notify_all();
+            }
+            DecoderPoint::MessageGiven | DecoderPoint::HaltPoint | DecoderPoint::EndGiven => {}
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct TestSession {
     pub ends: Arc<AtomicBool>,
@@ -1260,19 +1426,19 @@ impl PcSessionSeam for TestSession {
 /// The product's own OperatingSystemPcSession, its release recorded. The flag of the TestSession
 /// ends it too, so that a program whose test failed can be closed.
 struct ProductSession {
-    product: OperatingSystemPcSession,
+    product: Arc<Mutex<OperatingSystemPcSession>>,
     test: TestSession,
 }
 
 impl PcSessionSeam for ProductSession {
     fn ends(&self) -> bool {
-        self.product.ends() || self.test.ends()
+        lock(&self.product).ends() || self.test.ends()
     }
 
     fn released(&mut self) {
         // Recorded first: the PC's call of the session's end returns as soon as it is released.
         self.test.released();
-        self.product.released();
+        lock(&self.product).released();
     }
 }
 
@@ -1283,7 +1449,7 @@ pub struct SessionWindow(isize);
 
 impl SessionWindow {
     /// The product's session, and the window it made.
-    fn made_by_the_product() -> (OperatingSystemPcSession, SessionWindow) {
+    pub fn made_by_the_product() -> (OperatingSystemPcSession, SessionWindow) {
         // One at a time in this process, so that the window that is new is this session's.
         static MAKING: Mutex<()> = Mutex::new(());
         let _making = lock(&MAKING);
@@ -1336,10 +1502,11 @@ impl SessionWindow {
         self.send(WM_CLOSE, 0);
     }
 
-    /// The PC's session ends, as at a logoff: the window agrees and is told the end. The PC's call
-    /// returns only once the shack has ended; the receiver then has its sign.
+    /// The PC's session ends, as at a logoff: the window agrees and is told the end. Returns once
+    /// the end has reached the window's `session`, so that the PC's call waits from then on. That
+    /// call returns only once the shack has ended; the receiver then has its sign.
     #[track_caller]
-    pub fn session_ends(self) -> Receiver<()> {
+    pub fn session_ends(self, session: &Mutex<OperatingSystemPcSession>) -> Receiver<()> {
         let agreed = self.send(WM_QUERYENDSESSION, 0);
         assert_eq!(agreed, 1, "the session may end");
         let (returned, returns) = mpsc::channel();
@@ -1347,19 +1514,21 @@ impl SessionWindow {
             self.send(WM_ENDSESSION, 1);
             let _ = returned.send(());
         });
+        wait_until("the end of the session at its window", || {
+            lock(session).ends()
+        });
         returns
     }
 }
 
+/// The session window of a program and the product's session, which goes with the shack.
+type MadeSession = (SessionWindow, Weak<Mutex<OperatingSystemPcSession>>);
+
 struct TestStartError(Record);
 
 impl StartErrorSeam for TestStartError {
-    fn log_file_read_error(&mut self, log_file: &Path) {
-        self.0.push(Happened::ReadError(log_file.to_owned()));
-    }
-
-    fn data_folder_not_ready(&mut self, path: &Path) {
-        self.0.push(Happened::DataFolderNotReady(path.to_owned()));
+    fn tell(&mut self, text: &str) {
+        self.0.push(Happened::Told(text.to_owned()));
     }
 }
 
@@ -1379,12 +1548,14 @@ pub enum FileMoves {
 }
 
 /// The moves of the PC, with the end the test gives them. The program that ends is a panic of its
-/// thread: nothing of it runs, and its files stand as it left them.
+/// thread: nothing of it runs, and its files stand as it left them. A clone counts on: the moves of
+/// a program are those of all its starts.
+#[derive(Clone)]
 pub struct TestFileMove {
     moves: FileMoves,
     record: Record,
-    asked: usize,
-    failed: bool,
+    asked: Arc<AtomicUsize>,
+    failed: Arc<AtomicBool>,
 }
 
 impl TestFileMove {
@@ -1392,8 +1563,8 @@ impl TestFileMove {
         TestFileMove {
             moves,
             record,
-            asked: 0,
-            failed: false,
+            asked: Arc::default(),
+            failed: Arc::default(),
         }
     }
 }
@@ -1405,14 +1576,14 @@ fn is_link_log(file: &Path) -> bool {
 
 impl FileMoveSeam for TestFileMove {
     fn move_file(&mut self, from: &Path, to: &Path) -> io::Result<()> {
-        let asked = self.asked;
-        self.asked += 1;
+        let asked = self.asked.fetch_add(1, Ordering::SeqCst);
+        let has_failed = self.failed.load(Ordering::SeqCst);
         let failed = Err(io::ErrorKind::PermissionDenied.into());
         match self.moves {
             FileMoves::OneFails { after }
-                if asked >= after && !self.failed && !is_link_log(from) =>
+                if asked >= after && !has_failed && !is_link_log(from) =>
             {
-                self.failed = true;
+                self.failed.store(true, Ordering::SeqCst);
                 failed
             }
             FileMoves::AllFail { after } if asked >= after => failed,
@@ -1428,8 +1599,9 @@ impl FileMoveSeam for TestFileMove {
 struct TestAppWindow(Record);
 
 impl AppWindowSeam for TestAppWindow {
-    fn open(&mut self, origin: &str) {
+    fn open(&mut self, origin: &str) -> bool {
         self.0.push(Happened::AppWindow(origin.into()));
+        true
     }
 }
 
@@ -1477,36 +1649,73 @@ impl PcAudioSeam for PcAudio {
     }
 }
 
-/// Club Log and country-files.com, never reached: no connection.
-struct NoDownload<A>(Sender<A>);
+/// The file a download gives, where the test gives one; else there is no connection.
+#[derive(Clone, Default)]
+pub struct FileToFetch(Arc<Mutex<Option<Vec<u8>>>>);
 
-impl MostWantedListSeam for NoDownload<MostWantedDownload> {
+impl FileToFetch {
+    /// From now on the download gives this text.
+    pub fn is(&self, text: &str) {
+        *lock(&self.0) = Some(text.as_bytes().to_vec());
+    }
+
+    /// The status and the body of an answer now.
+    fn answer(&self) -> (Option<i64>, Option<AnswerBody>) {
+        match lock(&self.0).clone() {
+            Some(bytes) => (Some(200), Some(AnswerBody { bytes })),
+            None => (None, None),
+        }
+    }
+}
+
+/// Club Log and country-files.com, never reached: the test's file, else no connection.
+pub struct TestDownload<A> {
+    answers: Sender<A>,
+    file: FileToFetch,
+}
+
+impl<A> TestDownload<A> {
+    pub fn new(answers: Sender<A>, file: FileToFetch) -> Self {
+        TestDownload { answers, file }
+    }
+}
+
+impl MostWantedListSeam for TestDownload<MostWantedDownload> {
     fn most_wanted_query(&mut self, query: MostWantedQuery) {
+        let (status, body) = self.file.answer();
         let download = MostWantedDownload {
             query: query.query,
-            status: None,
-            body: None,
+            status,
+            body,
         };
-        let _ = self.0.send(download);
+        let _ = self.answers.send(download);
     }
 }
 
-impl CountryFileSeam for NoDownload<CountryFileDownload> {
+impl CountryFileSeam for TestDownload<CountryFileDownload> {
     fn country_file_query(&mut self, query: CountryFileQuery) {
+        let (status, body) = self.file.answer();
         let download = CountryFileDownload {
             query: query.query,
-            status: None,
-            body: None,
+            status,
+            body,
         };
-        let _ = self.0.send(download);
+        let _ = self.answers.send(download);
     }
 }
 
-struct NoNames;
+/// The names of the network: none resolves, but that of the collector of the ReceptionReports where
+/// the test gives its own address for it ('Start::reports_to').
+struct TestNames {
+    collector: Option<SocketAddr>,
+}
 
-impl NameResolutionSeam for NoNames {
+impl NameResolutionSeam for TestNames {
     fn resolve(&self, host: &str, _port: u16) -> io::Result<Vec<SocketAddr>> {
-        Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned()))
+        match self.collector {
+            Some(collector) if host == reception_report_link::COLLECTOR_HOST => Ok(vec![collector]),
+            _ => Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned())),
+        }
     }
 }
 
@@ -1536,22 +1745,70 @@ impl UdpOpening for NoUdpOpening {
     }
 }
 
-/// TQSL: its upload runs until the test lets it end.
+/// TQSL: its upload runs until the test lets it end. With `simulator` the program tqslPath names is
+/// run instead, the TQSL simulator of the shack log.
 #[derive(Clone)]
 pub struct TestTqsl {
     pub ends: Arc<AtomicBool>,
     /// The file each upload gave TQSL, its last argument.
     pub given: Arc<Mutex<Vec<PathBuf>>>,
+    /// The program tqslPath names is run by the PC, as the product runs it.
+    pub simulator: Arc<AtomicBool>,
+    /// The runs of the simulator so far.
+    pub runs: Arc<Mutex<Vec<TqslSimulatorRun>>>,
     record: Record,
 }
 
+/// What the TQSL simulator wrote down of one run.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TqslSimulatorRun {
+    pub arguments: Vec<String>,
+    /// The content of the file it was given.
+    pub file: String,
+}
+
 struct TqslRun(TestTqsl);
+
+impl TestTqsl {
+    pub fn new(record: Record) -> Self {
+        TestTqsl {
+            ends: Arc::default(),
+            given: Arc::default(),
+            simulator: Arc::default(),
+            runs: Arc::default(),
+            record,
+        }
+    }
+
+    /// Runs the simulator to its end, and keeps what it wrote before a next run writes over it.
+    fn run_simulator(&self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
+        let TqslProgram::Path(path) = &command.program else {
+            panic!("no TQSL but the simulator tqslPath names is run");
+        };
+        let mut process = OperatingSystemTqsl::new().start(command)?;
+        wait_until("the end of the TQSL simulator", || {
+            process.exit_code().is_some()
+        });
+        let folder = path.parent().expect("the simulator's folder");
+        let read =
+            |name| std::fs::read_to_string(folder.join(name)).expect("the simulator's record");
+        let arguments = read("tqsl-simulator-arguments.txt");
+        lock(&self.runs).push(TqslSimulatorRun {
+            arguments: arguments.lines().map(str::to_owned).collect(),
+            file: read("tqsl-simulator-file.adi"),
+        });
+        Ok(process)
+    }
+}
 
 impl TqslSeam for TestTqsl {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
         let file = command.arguments.last().expect("the file for TQSL");
         lock(&self.given).push(file.into());
         self.record.push(Happened::TqslStarted);
+        if self.simulator.load(Ordering::SeqCst) {
+            return self.run_simulator(command);
+        }
         Ok(Box::new(TqslRun(self.clone())))
     }
 }
@@ -1705,7 +1962,7 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
         flex_register_port: None,
         udp_targets: Vec::new(),
         tqsl_path: None,
-        lotw_station_location: None,
+        lotw_station_locations: Vec::new(),
         web_bind,
         web_origin: None,
         selected_contest: None,
@@ -1715,22 +1972,49 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
 
 /// The product's settings files in the dataDirectory. A read of shackSettings has the
 /// test's listener port; where the directory holds none, or none that can be used, the settings of
-/// `first_settings`, so that no test listens on the product's own port. A keeping's end waits while the test holds it, and `ends_held` counts each end that waited so.
+/// `first_settings`, so that no test listens on the product's own port. The settings ask then all
+/// the same ('CL-005-24'), and a CreateSettings keeps those. A keeping's end waits while the test
+/// holds it, and `ends_held` counts each end that waited so.
 pub struct TestStorage {
     files: FileStorage,
     web_bind: String,
+    /// The callsign of the settings of `first_settings` it gives; the operator's first start has none.
+    pub first_callsign: String,
     pub hold: Arc<AtomicBool>,
     keepings: Arc<Keepings>,
 }
 
-/// How many keepings the settings have asked for, and how many of them the files have ended.
+/// How many keepings the settings have asked for, how many of them the files have ended, the ends of
+/// how many the settings were given, and how often anything was read of the files.
 #[derive(Default)]
 pub struct Keepings {
     begun: AtomicUsize,
     ended: AtomicUsize,
+    given: AtomicUsize,
+    read: AtomicUsize,
 }
 
 impl Keepings {
+    /// The keepings whose end the settings were not given yet.
+    pub fn open(&self) -> usize {
+        // Read in this order, so that one that goes on meanwhile never counts below none.
+        let given = self.given.load(Ordering::SeqCst);
+        self.begun.load(Ordering::SeqCst) - given
+    }
+
+    /// Whether the PC is still at a keeping. None is under way while the test holds an end back
+    /// (`hold`): that one, and what waits behind it, goes on only when the test says so.
+    pub fn under_way(&self, hold: bool) -> bool {
+        let given = self.given.load(Ordering::SeqCst);
+        let is_held = hold && self.ended.load(Ordering::SeqCst) > given;
+        self.begun.load(Ordering::SeqCst) > given && !is_held
+    }
+
+    /// Whether the settings files were neither read nor asked to keep anything so far.
+    pub fn untouched(&self) -> bool {
+        self.begun.load(Ordering::SeqCst) == 0 && self.read.load(Ordering::SeqCst) == 0
+    }
+
     /// What `read` gives of the files where no keeping ran from its beginning to its end; none
     /// where one did.
     pub fn read_between<T>(&self, read: impl FnOnce() -> T) -> Option<T> {
@@ -1759,13 +2043,17 @@ impl TestStorage {
         thread::spawn(move || {
             for end in kept {
                 counted.ended.fetch_add(1, Ordering::SeqCst);
-                if held.load(Ordering::SeqCst) {
-                    ends_held.fetch_add(1, Ordering::SeqCst);
-                }
+                let mut waited = false;
                 while held.load(Ordering::SeqCst) {
+                    if !waited {
+                        waited = true;
+                        ends_held.fetch_add(1, Ordering::SeqCst);
+                    }
                     thread::sleep(Duration::from_millis(5));
                 }
-                if ends.send(end).is_err() {
+                let is_taken = ends.send(end).is_ok();
+                counted.given.fetch_add(1, Ordering::SeqCst);
+                if !is_taken {
                     return;
                 }
             }
@@ -1773,6 +2061,7 @@ impl TestStorage {
         TestStorage {
             files: FileStorage::new(data_directory, own),
             web_bind: web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port())),
+            first_callsign: CALLSIGN.into(),
             hold,
             keepings,
         }
@@ -1781,14 +2070,21 @@ impl TestStorage {
 
 impl StorageSeam for TestStorage {
     fn named_directory(&self) -> NamedDirectory {
+        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         self.files.named_directory()
     }
 
     fn holds_settings(&self, directory: Option<&str>) -> bool {
+        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         self.files.holds_settings(directory)
     }
 
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        self.files.absolute_path(directory)
+    }
+
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
+        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         let read = self.files.read(directory, part);
         if part != KeptPartKind::ShackSettings {
             return read;
@@ -1799,7 +2095,8 @@ impl StorageSeam for TestStorage {
                 KeptRead::Read(KeptPart::ShackSettings(kept))
             }
             KeptRead::Absent | KeptRead::Unreadable => {
-                let first = first_settings(self.web_bind.clone());
+                let mut first = first_settings(self.web_bind.clone());
+                first.callsign = self.first_callsign.clone();
                 KeptRead::Read(KeptPart::ShackSettings(Box::new(first)))
             }
             other => other,
@@ -1859,6 +2156,58 @@ pub enum RadioSetup {
     Flex(i64),
 }
 
+/// By what the PC of the test opens a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Browser {
+    /// A TestFake at AppWindowSeam, which opens every page ('Happened::AppWindow').
+    #[default]
+    AppWindow,
+    /// The product's OperatingSystemAppWindow on a PC with Edge.
+    Edge,
+    /// The same on a PC without Edge, which has a default browser.
+    NoEdge,
+    /// The same on a PC where neither can be started.
+    Neither,
+}
+
+/// A stop of the shack at one place of its way, passed anew by each of its runs.
+#[derive(Default)]
+pub struct Gate {
+    held: AtomicBool,
+    reached: AtomicBool,
+    waiting: AtomicBool,
+}
+
+impl Gate {
+    /// Waits here while the gate is held.
+    pub fn pass(&self) {
+        self.reached.store(true, Ordering::SeqCst);
+        while self.held.load(Ordering::SeqCst) {
+            self.waiting.store(true, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.waiting.store(false, Ordering::SeqCst);
+    }
+
+    /// Whether a shack stands at it now, held.
+    pub fn is_waiting(&self) -> bool {
+        self.waiting.load(Ordering::SeqCst)
+    }
+
+    pub fn hold(&self) {
+        self.held.store(true, Ordering::SeqCst);
+    }
+
+    pub fn release(&self) {
+        self.held.store(false, Ordering::SeqCst);
+    }
+
+    /// Whether a shack has come to it, in any of its runs.
+    pub fn is_reached(&self) -> bool {
+        self.reached.load(Ordering::SeqCst)
+    }
+}
+
 /// What a test starts the program with; the folder and the lock file outlive a start, so that a
 /// second start meets the first's files.
 pub struct Start {
@@ -1871,18 +2220,26 @@ pub struct Start {
     pub file_moves: FileMoves,
     /// The file by which a shack claims the PC.
     pub lock_file: PathBuf,
+    /// The callsign the shack has while the settings ask, and after a CreateSettings.
+    pub first_callsign: String,
     /// The threads held from the program's first moment, until the test releases them.
     pub hold_at_start: Vec<ShackThread>,
     /// The listener's address; none, a free port of the loopback.
     pub web_bind: Option<String>,
     /// WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY as the environment gives them.
     pub tls: Option<(OsString, OsString)>,
-    /// The app window is the product's OperatingSystemAppWindow over a PC whose programs the test
-    /// gives: Some(true) a PC without Edge. None: a TestFake at AppWindowSeam.
-    pub edge_missing: Option<bool>,
+    pub browser: Browser,
+    /// The shack waits at 'TestProgram::listen_gate' until the test releases it.
+    pub hold_before_listening: bool,
+    /// The lines go to the standard output and error of this process, in place of a Text.
+    pub process_output: bool,
     /// The end of the PC's session comes by the product's own window
     /// ('TestProgram::session_window'), in place of the TestSession.
     pub product_session: bool,
+    /// The test's own collector of the ReceptionReports, at an address of the loopback: the
+    /// collector's name resolves to it, and the settings put there once it is given
+    /// ('settings_there') allow the reports.
+    pub reports_to: Option<SocketAddr>,
 }
 
 impl Start {
@@ -1901,29 +2258,63 @@ impl Start {
             program_directory,
             file_moves: FileMoves::Made,
             lock_file: folder.join("shack.lock"),
+            first_callsign: CALLSIGN.into(),
             hold_at_start: Vec::new(),
             web_bind: None,
             tls: None,
-            edge_missing: None,
+            browser: Browser::AppWindow,
+            hold_before_listening: false,
+            process_output: false,
             product_session: false,
+            reports_to: None,
+        }
+    }
+
+    /// The dataDirectory holds the settings of `first_settings`, so that the settings ask nothing
+    /// ('CL-005-24') and the shack comes into service by itself.
+    pub fn with_settings(self) -> Start {
+        self.settings_there();
+        self
+    }
+
+    /// Puts the settings of `first_settings` where the directory holds none yet. They allow the
+    /// ReceptionReports only where the test gives its own collector.
+    fn settings_there(&self) {
+        let (ends, _) = mpsc::channel();
+        let files = FileStorage::new(self.data_directory.clone(), ends);
+        if !files.holds_settings(None) {
+            // The listener's address is the test's at each read ('TestStorage').
+            let mut first = first_settings("127.0.0.1:8080".into());
+            first.reception_reports_sent = self.reports_to.is_some();
+            put_settings(&self.data_directory, first);
         }
     }
 }
 
-/// The programs of the PC as OperatingSystemAppWindow starts them: each start is recorded; Edge
-/// cannot be started where it is missing.
+/// The programs of the PC as OperatingSystemAppWindow starts them: each that starts is recorded.
 pub struct TestStartProgram {
-    pub edge_missing: bool,
+    /// Edge can be started.
+    pub edge: bool,
+    /// The default browser can be started.
+    pub default_browser: bool,
     pub record: Record,
 }
 
 impl StartProgramSeam for TestStartProgram {
     fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()> {
-        if self.edge_missing && program == "msedge" {
+        if !self.edge && program == "msedge" {
             return Err(io::Error::new(io::ErrorKind::NotFound, "no Edge"));
         }
         let started = Happened::ProgramStarted(program.into(), arguments.to_vec());
         self.record.push(started);
+        Ok(())
+    }
+
+    fn open_in_default_browser(&mut self, origin: &str) -> io::Result<()> {
+        if !self.default_browser {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no browser"));
+        }
+        self.record.push(Happened::DefaultBrowser(origin.into()));
         Ok(())
     }
 }
@@ -1948,12 +2339,21 @@ pub struct TestProgram {
     pub audio: TestAudio,
     pub pace: Arc<TestPace>,
     pub session: TestSession,
-    window: Arc<Mutex<Option<SessionWindow>>>,
+    window: Arc<Mutex<Option<MadeSession>>>,
     pub tqsl: TestTqsl,
     pub storage_hold: Arc<AtomicBool>,
     /// The ends of keepings that waited for `storage_hold`, so far.
     pub storage_ends_held: Arc<AtomicUsize>,
-    keepings: Arc<Keepings>,
+    /// What the download of the MostWantedList gives, and that of the CountryFile.
+    pub most_wanted_file: FileToFetch,
+    pub country_file: FileToFetch,
+    pub keepings: Arc<Keepings>,
+    /// Where the shack holds the PC and has its dataDirectory ready, before it reads its settings and
+    /// listens.
+    pub listen_gate: Arc<Gate>,
+    /// Between two runs: the run before has ended with its threads, and nothing of the new one has
+    /// begun. The first start passes it before the test can hold it.
+    pub restart_gate: Arc<Gate>,
     pub standard_output: Text,
     pub standard_error: Text,
     pub data_directory: PathBuf,
@@ -1971,6 +2371,28 @@ struct Shown {
 }
 
 impl Shown {
+    /// Follows the UIs of one run of the shack, until that run ends or the `Sender` is dropped.
+    fn follow(uis: &dyn UisSeam) -> (Arc<Mutex<Shown>>, Sender<()>) {
+        let (changes, coming) = mpsc::channel();
+        let first = uis.follow(changes);
+        let shown = Arc::new(Mutex::new(Shown {
+            changes: first,
+            coming,
+        }));
+        let (stop, stopped) = mpsc::channel::<()>();
+        let kept = Arc::clone(&shown);
+        thread::spawn(move || loop {
+            if !lock(&kept).take_in() {
+                return;
+            }
+            if !matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        });
+        (shown, stop)
+    }
+
     /// Takes in what has come; false once the program has closed the channel.
     fn take_in(&mut self) -> bool {
         loop {
@@ -2013,20 +2435,29 @@ impl TestProgram {
             ends: Arc::default(),
             record: record.clone(),
         };
-        let tqsl = TestTqsl {
-            ends: Arc::default(),
-            given: Arc::default(),
-            record: record.clone(),
-        };
-        let window: Arc<Mutex<Option<SessionWindow>>> = Arc::default();
+        let tqsl = TestTqsl::new(record.clone());
+        let window: Arc<Mutex<Option<MadeSession>>> = Arc::default();
         let storage_hold: Arc<AtomicBool> = Arc::default();
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
         let keepings: Arc<Keepings> = Arc::default();
+        let most_wanted_file = FileToFetch::default();
+        let country_file = FileToFetch::default();
+        let listen_gate: Arc<Gate> = Arc::default();
+        let restart_gate: Arc<Gate> = Arc::default();
+        if start.hold_before_listening {
+            listen_gate.hold();
+        }
         let standard_output = Text::default();
         let standard_error = Text::default();
         let directory = start.data_directory.clone();
+        if let Some(collector) = start.reports_to {
+            assert!(collector.ip().is_loopback(), "a collector of the test");
+        }
         let program_directory = start.program_directory.clone();
-        let file_moves = start.file_moves;
+        let file_move = TestFileMove::new(start.file_moves, record.clone());
+        // One for every start of the shack in this program, which listens there again.
+        let web_bind = start.web_bind.clone();
+        let web_bind = web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port()));
         let lock_file = start.lock_file.clone();
         for &thread in &start.hold_at_start {
             pace.hold(thread);
@@ -2038,93 +2469,103 @@ impl TestProgram {
             let ends_held = storage_ends_held.clone();
             let counted = keepings.clone();
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
-            let moves_record = record.clone();
+            let pc_time = clock.clone();
             let storage_directory = directory.clone();
-            let web_bind = start.web_bind.clone();
+            let first_callsign = start.first_callsign.clone();
             let (tls_cert, tls_key) = match start.tls.clone() {
                 Some((cert, key)) => (Some(cert), Some(key)),
                 None => (None, None),
             };
-            let edge_missing = start.edge_missing;
+            let (most_wanted, country) = (most_wanted_file.clone(), country_file.clone());
+            let browser = start.browser;
+            let (gate, between_runs) = (listen_gate.clone(), restart_gate.clone());
             let (product_session, made) = (start.product_session, window.clone());
+            let (output, error): (Box<dyn Write + Send>, Box<dyn Write + Send>) =
+                match start.process_output {
+                    true => (Box::new(io::stdout()), Box::new(io::stderr())),
+                    false => (
+                        Box::new(standard_output.clone()),
+                        Box::new(standard_error.clone()),
+                    ),
+                };
             ProgramSeams {
                 data_directory: directory.clone(),
                 program_directory,
-                file_move: Box::new(move || Box::new(TestFileMove::new(file_moves, moves_record))),
+                file_move: Arc::new(move || Box::new(file_move.clone())),
                 tls_cert,
                 tls_key,
-                standard_output: Box::new(standard_output.clone()),
-                standard_error: Box::new(standard_error.clone()),
-                pc_time: Box::new(clock.clone()),
+                standard_output: output,
+                standard_error: error,
+                // The first that a new run is made of.
+                pc_time: Arc::new(move || {
+                    between_runs.pass();
+                    Box::new(pc_time.clone())
+                }),
                 passed_time: Arc::new(clock.clone()),
                 thread_pace: pace.clone(),
-                other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
-                pc_session: Box::new(move || -> Box<dyn PcSessionSeam> {
+                decoder_pace: pace.clone(),
+                other_shack: Arc::new(move || {
+                    Box::new(OperatingSystemOtherShack::at(lock_file.clone()))
+                }),
+                pc_session: Arc::new(move || -> Box<dyn PcSessionSeam> {
+                    let test = session.clone();
                     if !product_session {
-                        return Box::new(session);
+                        return Box::new(test);
                     }
                     let (product, window) = SessionWindow::made_by_the_product();
-                    *lock(&made) = Some(window);
-                    let test = session;
+                    let product = Arc::new(Mutex::new(product));
+                    *lock(&made) = Some((window, Arc::downgrade(&product)));
                     Box::new(ProductSession { product, test })
                 }),
-                start_error: Box::new(move || Box::new(TestStartError(r1))),
-                app_window: Box::new(move || -> Box<dyn AppWindowSeam> {
-                    match edge_missing {
-                        None => Box::new(TestAppWindow(r2)),
-                        Some(edge_missing) => {
-                            let programs = TestStartProgram {
-                                edge_missing,
-                                record: r2,
-                            };
-                            Box::new(OperatingSystemAppWindow::new(Box::new(programs)))
-                        }
+                start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
+                app_window: Arc::new(move || -> Box<dyn AppWindowSeam> {
+                    if browser == Browser::AppWindow {
+                        return Box::new(TestAppWindow(r2.clone()));
                     }
+                    let programs = TestStartProgram {
+                        edge: browser == Browser::Edge,
+                        default_browser: browser != Browser::Neither,
+                        record: r2.clone(),
+                    };
+                    Box::new(OperatingSystemAppWindow::new(Box::new(programs)))
                 }),
-                settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
-                settings_storage: Box::new(move |ends| {
-                    Box::new(TestStorage::new(
-                        storage_directory,
+                settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
+                settings_storage: Arc::new(move |ends| {
+                    gate.pass();
+                    let mut storage = TestStorage::new(
+                        storage_directory.clone(),
                         ends,
-                        hold,
-                        ends_held,
-                        counted,
-                        web_bind,
-                    ))
+                        hold.clone(),
+                        ends_held.clone(),
+                        counted.clone(),
+                        Some(web_bind.clone()),
+                    );
+                    storage.first_callsign = first_callsign.clone();
+                    Box::new(storage)
                 }),
-                pc_audio: Box::new(|answers| Box::new(PcAudio(answers))),
-                most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
-                country_file: Box::new(|answers| Box::new(NoDownload(answers))),
-                hamlib: Box::new(move || Box::new(cat)),
-                serial_ports: Box::new(move || Box::new(OnlyPort::new(COM4, r3))),
-                flex_session: Box::new(move || Box::new(flex)),
-                audio_input: Box::new(move || Box::new(audio_in)),
-                audio_output: Box::new(move || Box::new(audio_out)),
-                name_resolution: Arc::new(NoNames),
+                pc_audio: Arc::new(|answers| Box::new(PcAudio(answers))),
+                most_wanted_list: Arc::new(move |answers| {
+                    Box::new(TestDownload::new(answers, most_wanted.clone()))
+                }),
+                country_file: Arc::new(move |answers| {
+                    Box::new(TestDownload::new(answers, country.clone()))
+                }),
+                hamlib: Arc::new(move || Box::new(cat.linked_anew())),
+                serial_ports: Arc::new(move || Box::new(OnlyPort::new(COM4, r3.clone()))),
+                flex_session: Arc::new(move || Box::new(flex.linked_anew())),
+                audio_input: Arc::new(move || Box::new(audio_in.clone())),
+                audio_output: Arc::new(move || Box::new(audio_out.clone())),
+                name_resolution: Arc::new(TestNames {
+                    collector: start.reports_to,
+                }),
                 fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
-                udp: Box::new(|| Box::new(NoUdp)),
-                tqsl: Box::new(move || Box::new(tqsl)),
+                udp: Arc::new(|| Box::new(NoUdp)),
+                tqsl: Arc::new(move || Box::new(tqsl.clone())),
             }
         };
         let program = ShackProgram::start(seams);
         let uis = program.uis();
-        let (changes, coming) = mpsc::channel();
-        let first = uis.follow(changes);
-        let shown = Arc::new(Mutex::new(Shown {
-            changes: first,
-            coming,
-        }));
-        let (stop, stopped) = mpsc::channel::<()>();
-        let kept = Arc::clone(&shown);
-        thread::spawn(move || loop {
-            if !lock(&kept).take_in() {
-                return;
-            }
-            if !matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Empty)) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(20));
-        });
+        let (shown, stop) = Shown::follow(uis.as_ref());
         TestProgram {
             program: Some(program),
             uis,
@@ -2141,6 +2582,10 @@ impl TestProgram {
             storage_hold,
             storage_ends_held,
             keepings,
+            most_wanted_file,
+            country_file,
+            listen_gate,
+            restart_gate,
             standard_output,
             standard_error,
             data_directory: directory,
@@ -2150,12 +2595,26 @@ impl TestProgram {
         }
     }
 
-    /// Starts the program, names the radio and waits until every station it offers is active.
+    /// Starts the program over settings, those of `first_settings` where there are none, names the
+    /// radio and waits until every station it offers is active.
     pub fn start_active(start: &Start) -> TestProgram {
+        start.settings_there();
         let program = Self::start(start);
         program.wait_in_service();
         program.name_radio();
         program.wait_stations_active();
+        program
+    }
+
+    /// Starts the program over a directory without settings, whose question the operator answers
+    /// with new ones, and waits until it is in service.
+    #[track_caller]
+    pub fn start_new(start: &Start) -> TestProgram {
+        let program = Self::start(start);
+        program.wait_asking();
+        let answer = program.create_settings();
+        assert!(taken(&answer), "the settings created: {answer:?}");
+        program.wait_in_service();
         program
     }
 
@@ -2170,21 +2629,72 @@ impl TestProgram {
     /// The product's session window of a start with `product_session`, once it is made.
     #[track_caller]
     pub fn session_window(&self) -> SessionWindow {
-        wait_for("the session window", || *lock(&self.window))
+        self.made_session().0
+    }
+
+    #[track_caller]
+    fn made_session(&self) -> MadeSession {
+        wait_for("the session window", || lock(&self.window).clone())
+    }
+
+    /// The PC's session ends by the product's window ('SessionWindow::session_ends').
+    #[track_caller]
+    pub fn session_ends(&self) -> Receiver<()> {
+        let (window, session) = self.made_session();
+        // Kept until the end has reached it, also where the shack ends at once.
+        let session = session.upgrade().expect("the shack has its session");
+        window.session_ends(&session)
     }
 
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
         self.program().start_refusal()
     }
 
+    /// The texts the operator was shown on the PC so far.
+    pub fn texts(&self) -> Vec<String> {
+        let all = self.record.all().into_iter();
+        all.filter_map(|h| match h {
+            Happened::Told(text) => Some(text),
+            _ => None,
+        })
+        .collect()
+    }
+
+    /// Waits until this second start has looked at the shack that holds the PC, the clock as it is
+    /// now, and waits on ('CL-005-22').
+    #[track_caller]
+    pub fn waits_for_the_pc(&self) {
+        let before = self.pace.rounds(ShackThread::Shack);
+        // A round begins before its look: the second one says that the look of the first is over.
+        wait_until("another look of the second start", || {
+            assert_eq!(self.life(), ShackLife::Startup, "{:?}", self.record.all());
+            self.pace.rounds(ShackThread::Shack) >= before + 2
+        });
+        assert_eq!(self.life(), ShackLife::Startup);
+    }
+
+    /// Waits until the start has ended, the clock standing still; then waits for the program's
+    /// threads.
+    #[track_caller]
+    pub fn ends_at_once(&mut self) -> ExitCode {
+        wait_until("the start ended", || self.life() == ShackLife::Ended);
+        self.run_to_end()
+    }
+
     /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
-    /// shack has begun a round after it ('TestPace'). The threads wait in real time between their
-    /// rounds, so a wait of the product in real time stays shorter than a step on the clock.
+    /// shack has begun a round after it and no decoder run is at work ('TestPace'). The threads
+    /// wait in real time between their rounds, so a wait of the product in real time stays shorter
+    /// than a step on the clock. Before each step the clock stands until no keeping of the settings
+    /// is under way ('Keepings::under_way'), as long as the shack has not ended.
     #[track_caller]
     pub fn run(&self, ms: i64) {
         let over = || self.life() == ShackLife::Ended;
         let mut left = ms;
         while left > 0 {
+            wait_until("the end of the settings' keeping under way", || {
+                let hold = self.storage_hold.load(Ordering::SeqCst);
+                !self.keepings.under_way(hold) || over()
+            });
             let step = left.min(STEP_MS);
             self.pace.follow(step, || self.clock.step(step), over);
             left -= step;
@@ -2199,6 +2709,45 @@ impl TestProgram {
             assert!(self.clock.now() < limit, "{what} did not come");
             self.run(STEP_MS);
         }
+    }
+
+    /// What the end of the shack waits for now, of the radio over CAT and the settings, for the
+    /// message of a test that fails.
+    pub fn waits_for(&self) -> String {
+        let link = match self.cat.open() {
+            true => "open",
+            false => "closed",
+        };
+        let waits_for = match (self.life(), self.keepings.open()) {
+            (ShackLife::Finishing, 0) => {
+                "it waits for the radio link or an upload to LoTW".to_owned()
+            }
+            (ShackLife::Finishing, open) => format!("it waits for {open} open keepings"),
+            (life, open) => format!("it is in {life:?}, with {open} open keepings"),
+        };
+        format!("{waits_for}; the radio has the link {link}")
+    }
+
+    /// Another station gives these signals from the next period on ('Calls'), and the clock goes on
+    /// until `holds`, which is given the starts of the periods called in so far.
+    #[track_caller]
+    pub fn called_until(
+        &self,
+        what: &str,
+        mode: OperatingMode,
+        signals: &[Signal],
+        mut holds: impl FnMut(&Self, &[i64]) -> bool,
+    ) {
+        let next = self.period_start() + PERIOD_MS;
+        let mut calls = Calls::begin(&self.band, next, mode, signals);
+        self.run_until(what, |p| {
+            let answered = holds(p, calls.periods());
+            if !answered {
+                calls.unanswered(p.clock.now());
+            }
+            answered
+        });
+        calls.answered(self.clock.now());
     }
 
     /// The start of the period the clock stands in.
@@ -2453,8 +3002,13 @@ impl TestProgram {
     /// Names this radio with as many slices as it has stations.
     ///
     /// A sliceCount is judged against the slices of the radio the radio controller gives now
-    /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's.
+    /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's. Like
+    /// the operator, it names them only once the ShackUI shows slicesOffered ('CL-010-31'); the
+    /// radio list has the FlexRadio models before that.
     pub fn name_radio_as(&self, radio: RadioSetup) {
+        self.run_until("the slices offered shown", |p| {
+            p.shack_value(ShackValueName::SlicesOffered).is_some()
+        });
         let slices = match radio {
             RadioSetup::Cat => 1,
             RadioSetup::Flex(n) => n,
@@ -2489,12 +3043,44 @@ impl TestProgram {
         }
     }
 
-    /// Waits until the shack is in service; fails at once where its start was refused.
+    /// Waits until the shack awaits its settings, and gives the directory it asks for.
+    #[track_caller]
+    pub fn wait_asking(&self) -> String {
+        self.run_until("the shack awaiting its settings", |p| {
+            p.life() == ShackLife::AwaitingSettings
+        });
+        assert_eq!(self.settings_question(), Some(SettingsQuestion::Open));
+        match self.shack_value(ShackValueName::QuestionDirectory) {
+            Some(ShackValue::QuestionDirectory(Some(directory))) => directory,
+            other => panic!("questionDirectory given: {other:?}"),
+        }
+    }
+
+    /// What the settings ask, as the ShackUI has it.
+    pub fn settings_question(&self) -> Option<SettingsQuestion> {
+        match self.shack_value(ShackValueName::SettingsQuestion) {
+            Some(ShackValue::SettingsQuestion(question)) => Some(question),
+            _ => None,
+        }
+    }
+
+    /// The operator's word for new settings ('CL-005-24').
+    pub fn create_settings(&self) -> ActAnswer {
+        self.shack_act(ShackAct::CreateSettings(CreateSettings))
+    }
+
+    /// Waits until the shack is in service; fails at once where its start was refused or asks for
+    /// settings.
     #[track_caller]
     pub fn wait_in_service(&self) {
         let program = self.program();
-        self.run_until("the shack in service", |_| {
+        self.run_until("the shack in service", |p| {
             let life = program.life();
+            assert!(
+                life != ShackLife::AwaitingSettings
+                    || p.settings_question() == Some(SettingsQuestion::None),
+                "the shack waits for the answer to its question for settings"
+            );
             assert!(
                 life != ShackLife::Ended,
                 "the shack ended before it was in service, its start refused: {:?}",
@@ -2512,12 +3098,22 @@ impl TestProgram {
     /// Waits until the stations of this radio are there, as many as it offers slices, and those
     /// of the slice count `name_radio_as` gives are active and no other ('CL-005-09').
     pub fn wait_stations_active_of(&self, radio: RadioSetup) {
+        self.wait_stations_live_of(radio);
+        self.wait_tx_levels_kept();
+    }
+
+    /// The same in a run whose settings asked at its start: a level the transmitter twin took
+    /// meanwhile is kept only with its next change of one ('CL-005-24'), so none is waited for.
+    pub fn wait_stations_active_after_asking(&self) {
+        self.wait_stations_live_of(self.radio);
+    }
+
+    fn wait_stations_live_of(&self, radio: RadioSetup) {
         let (offered, count) = match radio {
             RadioSetup::Cat => (1, 1),
             RadioSetup::Flex(n) => (flex_model(n).1, n),
         };
         self.wait_stations_live(offered, count);
-        self.wait_tx_levels_kept();
     }
 
     /// Waits until the transmitter twin's txLevels are kept: a band without an entry takes
@@ -2658,19 +3254,31 @@ impl TestProgram {
     /// send.
     pub fn qso_started(&self, letter: StationLetter) {
         self.calls_cq_on_air(letter);
-        let reply_period = self.period_start() + PERIOD_MS;
-        let reply = format!("{CALLSIGN} {OTHER} {OTHER_GRID}");
+        let own = self.own_callsign();
+        let reply = format!("{own} {OTHER} {OTHER_GRID}");
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        self.band.put(
-            reply_period,
-            mode,
-            &[signal::signal(&reply, 1200.0).snr(-5.0)],
-        );
-        let ours = format!("{OTHER} {CALLSIGN}");
-        self.run_until("the QSO started", |p| {
+        let reply = [signal::signal(&reply, 1200.0).snr(-5.0)];
+        let ours = format!("{OTHER} {own}");
+        self.called_until("the QSO started", mode, &reply, |p, _| {
             p.message_to_send(letter)
                 .is_some_and(|m| m.starts_with(&ours))
         });
+    }
+
+    /// The clock goes on until a message that `is_it` is on the air. A reply decoded late finds
+    /// the station's message before it on the air again: that one is not awaited.
+    #[track_caller]
+    pub fn on_air_with(&self, letter: StationLetter, what: &str, is_it: impl Fn(&str) -> bool) {
+        self.run_until(what, |p| {
+            p.on_air(letter) && p.sent(letter).last().is_some_and(|m| is_it(m))
+        });
+    }
+
+    /// The clock goes on until our report to OTHER is on the air, in a QSO of `qso_started`.
+    #[track_caller]
+    pub fn report_on_air(&self, letter: StationLetter) {
+        let ours = format!("{OTHER} {}", self.own_callsign());
+        self.on_air_with(letter, "our report on the air", |m| m.starts_with(&ours));
     }
 
     /// A QSO with OTHER from our CQ to its end.
@@ -2683,40 +3291,65 @@ impl TestProgram {
     /// OTHER gives its 73, and the QSO is logged.
     pub fn qso_goes_to_its_end(&self, letter: StationLetter) {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        self.run_until("our report on the air", |p| p.on_air(letter));
-        let at = self.period_start() + PERIOD_MS;
-        let report = format!("{CALLSIGN} {OTHER} R-10");
-        self.band
-            .put(at, mode, &[signal::signal(&report, 1200.0).snr(-5.0)]);
+        self.report_on_air(letter);
+        let own = self.own_callsign();
+        let report = format!("{own} {OTHER} R-10");
+        let report = [signal::signal(&report, 1200.0).snr(-5.0)];
         // Tx4: RRR in a new FT8 QSO, RR73 in FT4 ('CL-010-12').
-        self.run_until("our Tx4", |p| {
-            p.message_to_send(letter)
-                .is_some_and(|m| m.ends_with(" RRR") || m.ends_with(" RR73"))
+        let is_tx4 = |m: &str| m.ends_with(" RRR") || m.ends_with(" RR73");
+        self.called_until("our Tx4", mode, &report, |p, _| {
+            p.message_to_send(letter).is_some_and(|m| is_tx4(&m))
         });
-        self.run_until("our Tx4 on the air", |p| p.on_air(letter));
-        let at = self.period_start() + PERIOD_MS;
-        let end = format!("{CALLSIGN} {OTHER} 73");
-        self.band
-            .put(at, mode, &[signal::signal(&end, 1200.0).snr(-5.0)]);
-        self.run_until("the QSO ended", |p| {
+        self.on_air_with(letter, "our Tx4 on the air", is_tx4);
+        let end = format!("{own} {OTHER} 73");
+        let end = [signal::signal(&end, 1200.0).snr(-5.0)];
+        self.called_until("the QSO ended", mode, &end, |p, _| {
             p.message_to_send(letter).is_none() && !p.on_air(letter)
         });
+    }
+
+    /// The station works the other station of a QSO it has started, until that QSO is logged: each
+    /// step names how our message begins after the two callsigns, and what the other station says
+    /// once that message is on the air ('Calls').
+    #[track_caller]
+    pub fn worked_by_steps(&self, letter: StationLetter, other: &str, steps: &[(&str, &str)]) {
+        let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
+        let before = self.logged_calls(letter).len();
+        let own = self.own_callsign();
+        for (at, (ours, his)) in steps.iter().enumerate() {
+            let ours = format!("{other} {own} {ours}");
+            self.on_air_with(letter, &format!("{ours} on the air"), |m| {
+                m.starts_with(&ours)
+            });
+            let his = [signal::signal(&format!("{own} {other} {his}"), 1200.0).snr(-5.0)];
+            let what = format!("the answer to {}", his[0].text);
+            match steps.get(at + 1) {
+                Some((next, _)) => {
+                    let next = format!("{other} {own} {next}");
+                    self.called_until(&what, mode, &his, |p, _| {
+                        p.message_to_send(letter)
+                            .is_some_and(|m| m.starts_with(&next))
+                    });
+                }
+                None => self.called_until("the QSO logged", mode, &his, |p, _| {
+                    p.logged_calls(letter).len() > before
+                }),
+            }
+        }
     }
 
     pub fn halt_qso(&self, letter: StationLetter) -> ActAnswer {
         self.station_act(letter, StationAct::HaltQso(HaltQSO))
     }
 
-    /// OTHER calls CQ in the next period, and the clock goes on until the station ranks it; the
-    /// RankedMessage as an act names it.
+    /// OTHER calls CQ from the next period on, and the clock goes on until the station ranks it;
+    /// the RankedMessage as an act names it.
     pub fn hears_cq(&self, letter: StationLetter) -> RankedMessageRef {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        let at = self.period_start() + PERIOD_MS;
         let cq = format!("CQ {OTHER} {OTHER_GRID}");
-        self.band
-            .put(at, mode, &[signal::signal(&cq, 1200.0).snr(-5.0)]);
+        let signals = [signal::signal(&cq, 1200.0).snr(-5.0)];
         let mut found = None;
-        self.run_until("OTHER's CQ ranked", |p| {
+        self.called_until("OTHER's CQ ranked", mode, &signals, |p, _| {
             found = p.ranked(letter, &cq);
             found.is_some()
         });
@@ -2748,6 +3381,27 @@ impl TestProgram {
             matches!(&**change, UiChange::StationItem(at, sourced)
                 if *at == letter && matches!(sourced.item, StationItem::QsoKept(_)))
         })
+    }
+
+    /// The callsigns of the station's QSOs logged, one for each QsoKept, in order.
+    pub fn logged_calls(&self, letter: StationLetter) -> Vec<String> {
+        let shown = self.seen();
+        let kept = shown.iter().filter_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::QsoKept(kept) => Some(kept.qso.call.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        kept.collect()
+    }
+
+    /// What the ShackUI shows as radioNotReady.
+    pub fn radio_not_ready(&self) -> Vec<RadioNotReady> {
+        match self.shack_value(ShackValueName::RadioNotReady) {
+            Some(ShackValue::RadioNotReady(reasons)) => reasons,
+            other => panic!("radioNotReady given: {other:?}"),
+        }
     }
 
     /// The station's Tune is switched on or off.
@@ -2914,14 +3568,118 @@ impl TestProgram {
         self.act_later(UiAct::Shack(ShackAct::ShackCloseAnswer(ShackCloseAnswer)))
     }
 
-    /// The clock goes on until the shack has ended; then waits for the program's threads.
+    /// The clock goes on until the shack has ended; then waits for the program's threads. A shack
+    /// that starts again instead of ending the program is a failure ('CL-005-09').
+    #[track_caller]
     pub fn run_to_end(&mut self) -> ExitCode {
         let limit = self.clock.now() + 4 * PERIOD_MS;
         while self.life() != ShackLife::Ended {
             assert!(self.clock.now() < limit, "the shack did not end");
             self.run(STEP_MS);
         }
-        self.program.take().expect("the program").wait()
+        self.ends_within(HANGS)
+    }
+
+    /// The program ends within this real time, the clock standing still.
+    #[track_caller]
+    pub fn ends_within(&mut self, max: Duration) -> ExitCode {
+        let ended = waited_for(self.program.take().expect("the program"));
+        ended.recv_timeout(max).unwrap_or_else(|_| {
+            // The run that goes on is ended, so that it holds nothing of the test's.
+            self.end_what_runs(&ended);
+            panic!("the program did not end with the shack")
+        })
+    }
+
+    /// Whether the run whose UIs `uis` gives has ended.
+    pub fn run_ended(&self) -> bool {
+        !lock(&self.shown).take_in()
+    }
+
+    /// The clock goes on until the shack has ended and started again in the same program, which a
+    /// change of the callsign makes it do ('CL-005-09'). `uis` and what the test reads as shown are
+    /// then those of the new run; returns once it runs, or once its start is refused.
+    #[track_caller]
+    pub fn runs_again(&mut self) {
+        self.run_until("the end of the run before", |p| p.run_ended());
+        let started = Instant::now();
+        loop {
+            // Only a run that has not ended takes a follower, so one that is taken is the new run's.
+            let uis = self.program().uis();
+            let (shown, stop) = Shown::follow(uis.as_ref());
+            let runs = lock(&shown).take_in();
+            if runs || self.start_refusal().is_some() {
+                (self.uis, self.shown, self._follow) = (uis, shown, Some(stop));
+                return;
+            }
+            assert!(
+                started.elapsed() < HANGS,
+                "the shack did not start again after its end"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Another callsign is kept, or none, as the operator gives it, and the shack starts again.
+    #[track_caller]
+    pub fn callsign_changed(&mut self, callsign: &str) {
+        let answer = self.save(vec![SettingChange::Callsign(callsign.into())]);
+        assert!(taken(&answer), "the callsign {callsign:?}: {answer:?}");
+        self.runs_again();
+    }
+
+    /// Another callsign is kept, and the shack stands between its two runs until `restart_gate` is
+    /// released.
+    #[track_caller]
+    pub fn stops_between_two_runs(&self, callsign: &str) {
+        self.restart_gate.hold();
+        let answer = self.save(vec![SettingChange::Callsign(callsign.into())]);
+        assert!(taken(&answer), "the callsign {callsign:?}: {answer:?}");
+        self.run_until("the end of the run before", |p| p.run_ended());
+        wait_until("the shack between its runs", || {
+            self.restart_gate.is_waiting()
+        });
+    }
+
+    /// The callsign the UIs show.
+    pub fn callsign(&self) -> Option<String> {
+        match self.shack_value(ShackValueName::Callsign) {
+            Some(ShackValue::Callsign(callsign)) => Some(callsign),
+            _ => None,
+        }
+    }
+
+    /// The callsign the shack has now, by which the other stations answer it.
+    #[track_caller]
+    fn own_callsign(&self) -> String {
+        self.callsign().expect("the shack's callsign")
+    }
+
+    /// Ends the program by the end of the PC's session, everything the test held let go, and steps
+    /// the clock until `ended` has its end, for a minute on the clock at most.
+    fn end_what_runs(&self, ended: &Receiver<ExitCode>) {
+        self.pace.release_all();
+        self.listen_gate.release();
+        self.restart_gate.release();
+        self.session.ends.store(true, Ordering::SeqCst);
+        self.tqsl.ends.store(true, Ordering::SeqCst);
+        self.storage_hold.store(false, Ordering::SeqCst);
+        self.cat.call_returns();
+        let is_over = Cell::new(false);
+        let over = || {
+            is_over.set(is_over.get() || ended.try_recv().is_ok());
+            is_over.get()
+        };
+        for _ in 0..600 {
+            if over() {
+                return;
+            }
+            let step = || self.clock.step(STEP_MS);
+            let followed = self.pace.try_follow(STEP_MS, step, over, HANGS);
+            if followed.is_err() {
+                return;
+            }
+        }
     }
 
     /// The operator closes the program, and it ends.
@@ -2945,6 +3703,17 @@ pub fn wait_answer(program: &TestProgram, answered: &Receiver<ActAnswer>) -> Act
             Err(mpsc::RecvTimeoutError::Disconnected) => panic!("the act was dropped"),
         }
     }
+}
+
+/// A BrowserPage of the program, open: its socket has given the whole opening.
+#[track_caller]
+pub fn page(program: &TestProgram) -> web::Socket {
+    let origin = program.program().origin().expect("the origin");
+    let address = origin.trim_start_matches("http://").to_owned();
+    let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
+    let socket = web::Socket::open(&address, &opening).expect("the page's socket");
+    socket.message_of("values.whole");
+    socket
 }
 
 /// The refusal of the settings the answer is, if it is one.
@@ -2993,31 +3762,23 @@ impl Drop for TestProgram {
     fn drop(&mut self) {
         // A test that failed leaves a program that runs: it is closed so that its threads end and
         // its folder can go. Each step lets the threads see the time go on. A thread the test held
-        // when it failed goes on, else the program could not end and the wait would not return.
+        // when it failed goes on, else the program could not end.
         self.pace.release_all();
-        let Some(program) = self.program.take() else {
-            return;
-        };
-        if program.life() != ShackLife::Ended {
-            self.session.ends.store(true, Ordering::SeqCst);
-            self.tqsl.ends.store(true, Ordering::SeqCst);
-            self.storage_hold.store(false, Ordering::SeqCst);
-            self.cat.call_returns();
-            let over = || program.life() == ShackLife::Ended;
-            for _ in 0..600 {
-                if over() {
-                    break;
-                }
-                let step = || self.clock.step(STEP_MS);
-                if self.pace.try_follow(STEP_MS, step, over).is_err() {
-                    break;
-                }
-            }
-        }
-        if program.life() == ShackLife::Ended {
-            let _ = program.wait();
+        self.listen_gate.release();
+        self.restart_gate.release();
+        if let Some(program) = self.program.take() {
+            self.end_what_runs(&waited_for(program));
         }
     }
+}
+
+/// Waits for the program's end on a thread of its own: the receiver has its exit code then.
+fn waited_for(program: ShackProgram) -> Receiver<ExitCode> {
+    let (ended, end) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = ended.send(program.wait());
+    });
+    end
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3081,24 +3842,32 @@ pub struct OnThePc {
     pub pc_session_ends: Arc<AtomicBool>,
 }
 
-/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
-/// `hamlib` and written down, and the list of serial ports that holds COM4 alone. Nothing reaches
-/// the network, and the settings are the product's files in the dataDirectory, which the test
-/// fills before; the program's directory is an empty folder beside it.
+/// The seams of `on_the_pc_at` at COM4, with the band simulator's `sound` in place of the PC's
+/// audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound device is opened.
 pub fn on_the_pc(
+    sound: &BandSound,
     data_directory: PathBuf,
     lock_file: PathBuf,
-    hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
+    hamlib: impl Fn() -> Box<dyn HamlibSeam> + Send + Sync + 'static,
 ) -> OnThePc {
-    on_the_pc_at(COM4, data_directory, lock_file, hamlib)
+    let mut on = on_the_pc_at(COM4, data_directory, lock_file, hamlib);
+    let (input, output) = (sound.clone(), sound.clone());
+    on.seams.pc_audio = Arc::new(|answers| Box::new(PcAudio(answers)));
+    on.seams.audio_input = Arc::new(move || Box::new(input.clone()));
+    on.seams.audio_output = Arc::new(move || Box::new(output.clone()));
+    on
 }
 
-/// `on_the_pc` with the list of serial ports holding `port` alone, the one port Hamlib may open.
+/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
+/// `hamlib` and written down, and the list of serial ports that holds `port` alone, the one port
+/// Hamlib may open. Nothing reaches the network, and the settings are the product's files in the
+/// dataDirectory, which the test fills before; the program's directory is an empty folder beside
+/// it.
 pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,
     lock_file: PathBuf,
-    hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
+    hamlib: impl Fn() -> Box<dyn HamlibSeam> + Send + Sync + 'static,
 ) -> OnThePc {
     let program_directory = data_directory.with_file_name("program");
     std::fs::create_dir_all(&program_directory).expect("the program's directory");
@@ -3110,11 +3879,7 @@ pub fn on_the_pc_at(
         ends: Arc::default(),
         record: record.clone(),
     };
-    let tqsl = TestTqsl {
-        ends: Arc::default(),
-        given: Arc::default(),
-        record: record.clone(),
-    };
+    let tqsl = TestTqsl::new(record.clone());
     let pc_session_ends = Arc::clone(&session.ends);
     let (r1, r2, r3) = (record.clone(), record.clone(), record);
     let ends = Arc::clone(&hamlib_ends);
@@ -3123,38 +3888,47 @@ pub fn on_the_pc_at(
     let seams = ProgramSeams {
         data_directory,
         program_directory,
-        file_move: Box::new(|| Box::new(OperatingSystemFileMove)),
+        file_move: Arc::new(|| Box::new(OperatingSystemFileMove)),
         tls_cert: None,
         tls_key: None,
         standard_output: Box::new(standard_output.clone()),
         standard_error: Box::new(standard_error.clone()),
-        pc_time: Box::new(wsjt_rust_shacktime::OperatingSystemPcTime),
+        pc_time: Arc::new(|| Box::new(wsjt_rust_shacktime::OperatingSystemPcTime)),
         passed_time: Arc::new(wsjt_rust_shack::OperatingSystemPassedTime::new()),
         thread_pace: Arc::new(TestPace::default()),
-        other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
-        pc_session: Box::new(move || Box::new(session)),
-        start_error: Box::new(move || Box::new(TestStartError(r1))),
-        app_window: Box::new(move || Box::new(TestAppWindow(r2))),
-        settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
-        settings_storage: Box::new(move |ends| Box::new(FileStorage::new(storage_directory, ends))),
-        pc_audio: Box::new(|answers| {
+        decoder_pace: Arc::new(OperatingSystemDecoderPace),
+        other_shack: Arc::new(move || Box::new(OperatingSystemOtherShack::at(lock_file.clone()))),
+        pc_session: Arc::new(move || Box::new(session.clone())),
+        start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
+        app_window: Arc::new(move || Box::new(TestAppWindow(r2.clone()))),
+        settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
+        settings_storage: Arc::new(move |ends| {
+            Box::new(FileStorage::new(storage_directory.clone(), ends))
+        }),
+        pc_audio: Arc::new(|answers| {
             Box::new(wsjt_rust_settings::OperatingSystemPcAudio::new(answers))
         }),
-        most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
-        country_file: Box::new(|answers| Box::new(NoDownload(answers))),
-        hamlib: Box::new(move || Box::new(WrittenDown::new(&hamlib_port, hamlib(), ends))),
-        serial_ports: Box::new(move || Box::new(OnlyPort::new(&port, r3))),
+        most_wanted_list: Arc::new(|answers| {
+            Box::new(TestDownload::new(answers, FileToFetch::default()))
+        }),
+        country_file: Arc::new(|answers| {
+            Box::new(TestDownload::new(answers, FileToFetch::default()))
+        }),
+        hamlib: Arc::new(move || {
+            Box::new(WrittenDown::new(&hamlib_port, hamlib(), Arc::clone(&ends)))
+        }),
+        serial_ports: Arc::new(move || Box::new(OnlyPort::new(&port, r3.clone()))),
         // No FlexRadio on the network: a search finds none at once.
-        flex_session: Box::new(|| {
+        flex_session: Arc::new(|| {
             let none = FlexStandIn::new(0, TestClock::at(T0), Band::default(), Record::default());
             Box::new(none)
         }),
-        audio_input: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
-        audio_output: Box::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
-        name_resolution: Arc::new(NoNames),
+        audio_input: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
+        audio_output: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
+        name_resolution: Arc::new(TestNames { collector: None }),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
-        udp: Box::new(|| Box::new(NoUdp)),
-        tqsl: Box::new(move || Box::new(tqsl)),
+        udp: Arc::new(|| Box::new(NoUdp)),
+        tqsl: Arc::new(move || Box::new(tqsl.clone())),
     };
     OnThePc {
         seams,
@@ -3191,9 +3965,24 @@ pub fn save_anew_on_the_pc(
     }
 }
 
-/// The path of the shack log's file in the directory.
+/// The change of the settings that gives each of these callsigns its station location of TQSL, and
+/// no other callsign one.
+pub fn station_locations(of: &[(&str, &str)]) -> SettingChange {
+    let locations = of.iter().map(|(callsign, name)| LoTWStationLocation {
+        callsign: (*callsign).into(),
+        name: (*name).into(),
+    });
+    SettingChange::LotwStationLocations(locations.collect())
+}
+
+/// The path of the file of our callsign's shack log in the directory.
 pub fn log_file(directory: &Path) -> PathBuf {
-    LogFolder::new(directory.to_owned()).log_file()
+    log_file_of(directory, CALLSIGN)
+}
+
+/// The path of the file of this callsign's shack log in the directory.
+pub fn log_file_of(directory: &Path, callsign: &str) -> PathBuf {
+    LogFolder::new(directory.to_owned()).path(&ShackLogFile::OfCallsign(callsign.into()))
 }
 
 /// A file name the test's OsString form of.

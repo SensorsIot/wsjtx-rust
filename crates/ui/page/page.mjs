@@ -8,7 +8,8 @@
 //   data-ui="shack" | data-ui="station" data-station="<letter>"   a UI
 //   data-part="band_activity | rx_frequency | waterfall | controls"   a part of a StationUI
 //   data-value="<name>"                 the place that shows a value, by its name on the link
-//   data-stale                          on a UI, while the socket is lost
+//   data-stale                          on a UI, while the socket is lost; in a tab of Settings on
+//                                       what shows a value that waits for the tab's answer
 //   data-layout="wide | stacked"        on the body (WsjtRustUI::ScreenLayout)
 //   data-theme="dark | day | night"     on the body, also on that of a detached StationUI
 //   data-state="green | red | error"    the fixed colours of CL-010-16, on the period bar, Tune, the
@@ -33,14 +34,19 @@
 //   data-overlay="<name>"               an open overlay or question: settings (the ShackUI's or the
 //                                       station's, as the UI it stands in), help, ignored, alerts,
 //                                       shack_close, slice_lost with data-station, answer_anyway,
-//                                       row_choices (those on a row), factory_reset, leave_edited
+//                                       row_choices (those on a row), factory_reset, leave_edited,
+//                                       settings_question (that for new settings, CL-010-40)
 //   data-section="<name>"               a section of Settings (ShackSettingsSection,
-//                                       StationSettingsSection)
+//                                       StationSettingsSection); of the ShackUI's that of the tab
+//                                       shown alone
+//   data-unknown                        on what shows a setting that is not known: its control takes
+//                                       no change
 //   data-setting="<path>"               the control of a setting, by the path a refusal names it with
 //                                       (callsign, display_settings.zero_db, udp_targets[2].address,
 //                                       working_frequencies[<n>].dial_frequency with n from 1 in the
 //                                       order the settings give the rows)
-//   data-refusal="<path>"               the reason of a refusal, at the control of that path
+//   data-refusal="<path>"               the reason of a refusal, at the control of that path; in the
+//                                       question for new settings settings_question
 // Controls
 //   data-act="<name>"                   the control that gives an act, by its name on the link. Where
 //                                       several give one act, data-choice="<value>" tells them apart
@@ -52,7 +58,13 @@
 //                                       data-act set_rx_offset and set_tx_offset too), rx_minus, rx_plus,
 //                                       tx_minus, tx_plus, tx_equals_rx, rx_equals_tx; zero, gain,
 //                                       speed, divider; import_log, export_adif, export_cabrillo,
-//                                       refresh_audio, copy, delete, save, factory_reset
+//                                       refresh_audio, copy, delete, save, factory_reset; section,
+//                                       a tab of the ShackUI's Settings with data-choice="<section>",
+//                                       aria-selected on the one shown and data-waiting on one asked
+//                                       for that waits for the answer to a change;
+//                                       other_directory (it shows the field of the path, whose
+//                                       confirmation is the save beside it) and close in the question
+//                                       for new settings
 // The waterfall (waterfall.mjs says what its canvas shows)
 //   data-canvas="waterfall | spectrum_line"   the canvases
 //   data-line="rx | tx"                 the Rx and the Tx line over the waterfall, each with its
@@ -61,7 +73,7 @@
 //   data-pointer data-hz="<Hz>" data-level="<level>"   the pointer's read-out; data-level absent
 //                                       where no row lies under it
 
-import { answerTo, ask, button, closeByEscape, helpOnFocus, make, tell } from "./dom.mjs";
+import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, make, tell } from "./dom.mjs";
 import { getRadioList, giveAct, openLink, SUBPROTOCOL, uploadLogFile } from "./link.mjs";
 import { buildShackUI } from "./shack_ui.mjs";
 import { buildStationUI } from "./station_ui.mjs";
@@ -90,6 +102,9 @@ export const RELOADED_BUILD_KEY = "wsjt-rust.reloaded_build";
  * timer, since no event tells of a move, and gives window_place as the features window.open takes:
  * "left=<x>,top=<y>,width=<w>,height=<h>". */
 export const WINDOW_STILL_MS = 500;
+
+/** How often the UIs look at the seconds they count by themselves ('CL-010-16'), in ms. */
+const SECONDS_LOOK_MS = 200;
 
 /** The browser's own sounds, notifications, windows, reload and downloads.
  * @param {Document} document
@@ -187,6 +202,7 @@ const DETAILS = Object.freeze({ detailed: "detail", thin: "thin", off: "off" });
  * @returns {{close(): void}} close ends its socket and its timers and closes its windows */
 export function start(document, window, browser) {
   const fetch = window.fetch.bind(window);
+  const now = () => window.performance.now();
   const ownBuild = document.body.dataset.build ?? "";
   const takeAway = [];
   const stations = new Map();
@@ -196,12 +212,11 @@ export function start(document, window, browser) {
   let isConnected = false;
   /** The build station.status named, while it is another than the page's own. */
   let otherBuild = null;
-  let isAfterStatus = false;
   let isClosing = false;
 
   const shackPlace = make(document, "div", { class: "shack-place" });
   document.body.append(shackPlace);
-  const shackUI = buildShackUI(shackPlace, (name, features) => giveAct(fetch, null, name, features));
+  const shackUI = buildShackUI(shackPlace, (name, features) => giveAct(fetch, null, name, features), now);
   prepare(document, window);
   answerAll(document.body);
 
@@ -228,6 +243,12 @@ export function start(document, window, browser) {
     if (doc.body.dataset.theme !== theme) doc.body.dataset.theme = theme;
   }
 
+  /** The document of the page and those of its open windows. */
+  function documents() {
+    const open = [...windows.values()].filter((one) => !one.window.closed);
+    return [document, ...open.map((one) => one.window.document)];
+  }
+
   /** Answers what the UIs inside an element ask. */
   function answerAll(element) {
     answerTo(element, "say", ({ text }) => {
@@ -235,6 +256,8 @@ export function start(document, window, browser) {
     });
     answerTo(element, "reload", () => browser.reload());
     answerTo(element, "radio_list", () => getRadioList(fetch));
+    answerTo(element, "settings_tab", ({ section }) => link.settings(section));
+    answerTo(element, "drop_typed", () => documents().forEach(dropTyped));
     answerTo(element, "upload_log", ({ file, progress }) => uploadLogFile(fetch, file, progress));
     answerTo(element, "save_file", ({ name, text }) => browser.saveFile(name, text));
     answerTo(element, "play_sound", ({ name }) => browser.playSound(name));
@@ -259,21 +282,29 @@ export function start(document, window, browser) {
       const timer = window.setTimeout(call, ms);
       return () => window.clearTimeout(timer);
     },
+    now,
     changed,
     connected(isOpen) {
       isConnected = isOpen;
+      // Of the socket before nothing decides: the whole opening of the next one does.
+      otherBuild = null;
       shackUI.stale(!isOpen);
       for (const station of stations.values()) station.ui.stale(!isOpen);
-      if (!isOpen) isAfterStatus = false;
     },
-    status(status) {
-      isAfterStatus = true;
+    opened(status) {
       otherBuild = status.build !== ownBuild ? status.build : null;
+      shackUI.wsjtRustStatus = status;
       for (const station of stations.values()) tell(station.place, "status", status);
       tellUpdated();
-      shackUI.wsjtRustStatus = status;
+      maybeReload();
     },
   });
+
+  const seconds = window.setInterval(() => {
+    shackUI.tick();
+    for (const station of stations.values()) station.ui.tick();
+  }, SECONDS_LOOK_MS);
+  takeAway.push(() => window.clearInterval(seconds));
 
   function tellUpdated() {
     const isUpdated = otherBuild !== null;
@@ -295,7 +326,7 @@ export function start(document, window, browser) {
       const isRow = names[0] === "spectrum_row" || names[0] === "detailed_spectrum_row" || names[0] === "qso_kept";
       if (one && shackShown && !(item && isRow)) one.ui.show(link.shown(station), shackShown, names);
     }
-    if (isAfterStatus) maybeReload();
+    maybeReload();
   }
 
   // --- The StationUIs ---------------------------------------------------------------------------
@@ -320,7 +351,7 @@ export function start(document, window, browser) {
       if (known?.place === where) continue;
       if (known) known.place.replaceChildren();
       const place = where;
-      const ui = buildStationUI(place, letter, (name, features) => giveAct(fetch, letter, name, features));
+      const ui = buildStationUI(place, letter, (name, features) => giveAct(fetch, letter, name, features), now);
       stations.set(letter, { letter, place, ui });
       if (!isConnected) ui.stale(true);
       if (shackUI.wsjtRustStatus) tell(place, "status", shackUI.wsjtRustStatus);
@@ -420,14 +451,11 @@ export function start(document, window, browser) {
       const values = link.shown(letter).values;
       return values.get("on_air") === true || values.get("tune_on") === true || Boolean(values.get("message_to_send"));
     });
-    const docs = [document, ...[...windows.values()].map((open) => open.window.document)];
-    const isAsking = docs.some((doc) => doc.querySelector("[data-question]") !== null);
-    const isTyping = docs.some((doc) =>
-      [...doc.querySelectorAll("[data-overlay] input[type=text], [data-overlay] input[type=number]")].some(
-        (input) => input.wsjtRustShown !== undefined && input.value !== input.wsjtRustShown,
-      ),
-    );
-    if (isBusy || isAsking || isTyping) return;
+    // The question for new settings comes again after the load; a path typed in it does not
+    // ('CL-010-40').
+    const docs = documents();
+    const isAsking = docs.some((doc) => doc.querySelector("[data-question]:not([data-overlay=settings_question])") !== null);
+    if (isBusy || isAsking || docs.some(hasTyped)) return;
     storage?.setItem(RELOADED_BUILD_KEY, otherBuild);
     browser.reload();
   }

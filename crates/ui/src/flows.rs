@@ -42,17 +42,18 @@ use wsjt_rust_receive::{
 };
 use wsjt_rust_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
-    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry,
-    DisplaySettings, ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice,
-    RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart,
-    SelectContest, SelectionEnd, SettingsFailed, SettingsRefused, SettingsTaken, SplitOperation,
-    StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
+    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth,
+    DeleteEntry, DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode,
+    OperatingStrategy, RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies,
+    RunDirectory, SaveShack, SavedPart, SelectContest, SelectionEnd, SettingsFailed,
+    SettingsQuestion, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
+    StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
     UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
     ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
-    QSOKept, UDPTargetCondition,
+    LogWithoutStationLocation, QSOKept, UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
@@ -130,6 +131,7 @@ flows! {
         export_log => ExportLog(ExportLog),
         log_import => LogImport(LogImport),
         list_audio_endpoints => ListAudioEndpoints(ListAudioEndpoints),
+        create_settings => CreateSettings(CreateSettings),
         save_shack => SaveShack(SaveShack),
         create_entry => CreateEntry(Box<CreateEntry>),
         update_entry => UpdateEntry(Box<UpdateEntry>),
@@ -200,8 +202,10 @@ flows! {
         slices_lost => SlicesLost(Vec<StationLetter>),
         current_time_ms => CurrentTimeMs(CurrentTimeMs),
         time_condition => TimeCondition(ShackTimeCondition),
-        lotw_upload_failure => LotwUploadFailure(Option<LoTWUploadFailure>),
+        lotw_upload_failures => LotwUploadFailures(Vec<LoTWUploadFailure>),
+        logs_without_station_location => LogsWithoutStationLocation(Vec<LogWithoutStationLocation>),
         log_file_read => LogFileRead(Option<LogFileRead>),
+        unreadable_callsign_logs => UnreadableCallsignLogs(Vec<String>),
         not_logged_qs_os => NotLoggedQsos(Vec<LogQSO>),
         callsign => Callsign(String),
         grid_locator => GridLocator(String),
@@ -237,6 +241,8 @@ flows! {
         station_ui_shown => StationUIShown(Option<String>),
         settings_directory => SettingsDirectory(Option<String>),
         run_directory => RunDirectory(RunDirectory),
+        settings_question => SettingsQuestion(SettingsQuestion),
+        question_directory => QuestionDirectory(Option<String>),
         display_settings => DisplaySettings(DisplaySettings),
         psk_spots_read => PskSpotsRead(bool),
         psk_spots_used => PskSpotsUsed(bool),
@@ -259,7 +265,7 @@ flows! {
         flex_register_port => FlexRegisterPort(Option<i64>),
         udp_targets => UdpTargets(Vec<UDPTarget>),
         tqsl_path => TqslPath(Option<String>),
-        lotw_station_location => LotwStationLocation(Option<String>),
+        lotw_station_locations => LotwStationLocations(Vec<LoTWStationLocation>),
         web_bind => WebBind(String),
         web_origin => WebOrigin(Option<String>),
     }
@@ -380,6 +386,7 @@ impl ShackActName {
             Self::ReplaceContestFile => BodyLimit::Upload,
             Self::LogImport
             | Self::ListAudioEndpoints
+            | Self::CreateSettings
             | Self::SaveShack
             | Self::CreateEntry
             | Self::UpdateEntry

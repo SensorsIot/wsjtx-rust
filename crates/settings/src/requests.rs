@@ -66,6 +66,8 @@ pub(crate) enum Action {
     },
     /// Read the AudioEndpoints anew.
     List,
+    /// Answer the question for new settings ('CL-005-24').
+    Create,
     /// Fetch the MostWantedList.
     FetchMostWanted,
     /// Fetch the CountryFile.
@@ -95,6 +97,7 @@ pub(crate) fn decide(
     let operator_only = |action: Action| operator_connection(connection).map(|()| action);
     match request {
         SettingsRequest::ListAudioEndpoints(_) => operator_only(Action::List),
+        SettingsRequest::CreateSettings(_) => operator_only(Action::Create),
         SettingsRequest::UpdateMostWanted(_) => operator_only(Action::FetchMostWanted),
         SettingsRequest::UpdateCountryFile(_) => operator_only(Action::FetchCountryFile),
         SettingsRequest::SaveShack(save) => save_shack(ctx, connection, save),
@@ -269,7 +272,7 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::FlexRegisterPort(_) => "flexRegisterPort",
         C::UdpTargets(_) => "udpTargets",
         C::TqslPath(_) => "tqslPath",
-        C::LotwStationLocation(_) => "lotwStationLocation",
+        C::LotwStationLocations(_) => "lotwStationLocations",
     };
     name.to_owned()
 }
@@ -360,7 +363,7 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::FlexRegisterPort(_) => 40,
         C::UdpTargets(_) => 41,
         C::TqslPath(_) => 42,
-        C::LotwStationLocation(_) => 43,
+        C::LotwStationLocations(_) => 43,
     };
     (major, 0)
 }
@@ -549,7 +552,8 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::FlexRadioAddress(a) | C::FlexDiscoveryAddress(a) => at(present(a, rules::ipv4_ok)),
         C::FlexRegisterPort(p) => at(rules::flex_register_port_ok(*p)),
         C::UdpTargets(targets) => rules::udp_targets(targets, &name),
-        C::TqslPath(p) | C::LotwStationLocation(p) => at(present(p, not_empty)),
+        C::TqslPath(p) => at(present(p, not_empty)),
+        C::LotwStationLocations(locations) => rules::lotw_station_locations(locations, &name),
         C::SettingsDirectory(d) => at(present(d, rules::settings_directory_ok)),
         C::RetainQsoComment(_)
         | C::RetainTxPower(_)
@@ -632,7 +636,7 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::FlexRegisterPort(x) => v.flex_register_port = x,
         C::UdpTargets(x) => v.udp_targets = x,
         C::TqslPath(x) => v.tqsl_path = x,
-        C::LotwStationLocation(x) => v.lotw_station_location = x,
+        C::LotwStationLocations(x) => v.lotw_station_locations = x,
     }
 }
 

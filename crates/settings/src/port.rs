@@ -8,9 +8,9 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice,
-    RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord, StationUIPlace, Theme,
-    UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
+    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, StationLetter,
+    StationRecord, StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where
@@ -125,6 +125,10 @@ pub struct SettingsValues {
     pub settings_directory: Option<String>,
     /// runDirectory ('CL-005-01'); no request changes it.
     pub run_directory: RunDirectory,
+    /// settingsQuestion.
+    pub settings_question: SettingsQuestion,
+    /// questionDirectory; absent exactly while settingsQuestion is none.
+    pub question_directory: Option<String>,
     /// displaySettings.
     pub display_settings: DisplaySettings,
     /// pskSpotsRead.
@@ -171,8 +175,8 @@ pub struct SettingsValues {
     pub udp_targets: Vec<UDPTarget>,
     /// tqslPath.
     pub tqsl_path: Option<String>,
-    /// lotwStationLocation.
-    pub lotw_station_location: Option<String>,
+    /// lotwStationLocations.
+    pub lotw_station_locations: Vec<LoTWStationLocation>,
     /// webBind.
     pub web_bind: String,
     /// webOrigin.
@@ -184,6 +188,8 @@ pub struct SettingsValues {
 pub enum SettingsRequest {
     /// ListAudioEndpoints.
     ListAudioEndpoints(ListAudioEndpoints),
+    /// CreateSettings.
+    CreateSettings(CreateSettings),
     /// SaveShack.
     SaveShack(SaveShack),
     /// WantedWorked.
@@ -211,6 +217,10 @@ pub enum SettingsRequest {
 /// WsjtRustSettings::ListAudioEndpoints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ListAudioEndpoints;
+
+/// WsjtRustSettings::CreateSettings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CreateSettings;
 
 /// WsjtRustSettings::SaveShack.
 #[derive(Debug, Clone, PartialEq)]
@@ -313,8 +323,8 @@ pub enum SettingChange {
     UdpTargets(Vec<UDPTarget>),
     /// TQSLPathChange.
     TqslPath(Option<String>),
-    /// LoTWStationLocationChange.
-    LotwStationLocation(Option<String>),
+    /// LoTWStationLocationsChange.
+    LotwStationLocations(Vec<LoTWStationLocation>),
 }
 
 /// WsjtRustSettings::DisplaySettingChange: one value of displaySettings, by its kind with its new
@@ -541,4 +551,10 @@ pub enum SettingsFailure {
     DownloadFailed,
     /// invalidCountryFile.
     InvalidCountryFile,
+    /// settingsNotCreated.
+    SettingsNotCreated,
+    /// settingsFound.
+    SettingsFound,
+    /// directoryNotFound.
+    DirectoryNotFound,
 }

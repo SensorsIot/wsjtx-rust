@@ -4,6 +4,7 @@ The program is a small one that rustc builds here under the name wsjt-rust.exe: 
 sleeps. The registry, the scheduled task and the certificate are stand-ins; the tests read and write none of
 this PC's.
 """
+import ctypes
 import http.server
 import json
 import os
@@ -15,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+from ctypes import wintypes
 from pathlib import Path
 from unittest import mock
 
@@ -48,6 +50,17 @@ def wait_for(holds, seconds=30):
     return found
 
 
+def read_when_whole(path):
+    """The text of a file that another program renames into place, once Windows lets it be read: the
+    renaming program still holds the file for a moment when its new name is already there."""
+    def text():
+        try:
+            return path.read_text(encoding="utf-8")
+        except (FileNotFoundError, PermissionError):
+            return None
+    return wait_for(text)
+
+
 class Folder(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp(prefix="wsjt-rust-install-"))
@@ -57,6 +70,28 @@ class Folder(unittest.TestCase):
                              start_menu=self.folder / "menu" / "wsjt-rust.lnk", former=local / "WstxRust",
                              work=self.folder / "work", local=local)
         self.places.data.mkdir(parents=True)
+
+
+class ReadWhenWhole(Folder):
+    def test_a_file_still_held_by_its_renaming_is_read_once_it_is_let_go(self):
+        path = self.folder / "started.txt"
+        path.write_text("said", encoding="utf-8")
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateFileW.restype = wintypes.HANDLE
+        kernel.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+        kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+        delete, share_all, open_existing = 0x10000, 7, 3        # as a rename opens the file
+        held = kernel.CreateFileW(str(path), delete, share_all, None, open_existing, 0, None)
+        self.assertNotEqual(held, wintypes.HANDLE(-1).value)
+        let_go = threading.Timer(0.3, kernel.CloseHandle, (held,))
+        self.addCleanup(let_go.join)
+        try:
+            with self.assertRaises(PermissionError):
+                path.read_text(encoding="utf-8")
+        finally:
+            let_go.start()
+        self.assertEqual(read_when_whole(path), "said")
 
 
 class InstalledProgram(Folder):
@@ -85,9 +120,7 @@ class InstalledProgram(Folder):
 
     def start(self):
         self.windows.start_program(self.places)
-        started = self.places.program_folder / "started.txt"
-        wait_for(started.is_file)
-        return started.read_text(encoding="utf-8").split("\n")
+        return read_when_whole(self.places.program_folder / "started.txt").split("\n")
 
     def uninstall(self):
         entry = self.folder / "app entry"
@@ -375,7 +408,21 @@ class SameAsTheProgram(unittest.TestCase):
         # A journal on its way to its name, and one of a step that has ended, hold nothing of the operator.
         passing = {"settings_step.json", "settings_step.ended.json"}
         self.assertEqual({name for name in named if not kept_files.is_kept(name)}, passing)
-        self.assertIn(f'"{kept_files.SHACK_LOG}"', self.source("shacklog/src/limits.rs"))
+
+    def test_the_names_of_the_logs(self):
+        named = dict(re.findall(r'const (FILE_NAME\w*): &str = "([^"]+)"', self.source("shacklog/src/limits.rs")))
+        self.assertEqual(named, {"FILE_NAME": kept_files.CALLSIGN_LOG,
+                                 "FILE_NAME_WITHOUT_CALLSIGN": kept_files.SHACK_LOG})
+        without = named["FILE_NAME_WITHOUT_CALLSIGN"]
+        logs = [without, *(named["FILE_NAME"].replace("<callsign>", own)
+                           for own in ("N0CALL", "ea8_n0call", "A", "A" * 32))]
+        beside = [without.replace(".adi", ".aside-12.adi"), *(log.replace(".adi", ".form-2-1.adi") for log in logs)]
+        others = [*(named["FILE_NAME"].replace("<callsign>", own) for own in ("", "A" * 33, "N0CALL copy", "N0-CALL")),
+                  *(log + ".new" for log in logs), *(log.replace("shacklog", "shacklogs") for log in logs)]
+        for names, is_log, is_kept in ((logs, True, True), (beside, False, True), (others, False, False)):
+            for name in (*names, *map(str.upper, names)):
+                with self.subTest(name):
+                    self.assertEqual((kept_files.is_log(name), kept_files.is_kept(name)), (is_log, is_kept))
 
     def test_the_form_number_is_found(self):
         self.assertTrue(builder.FORM.search(self.source("settings/src/kept_form.rs")))
@@ -408,7 +455,11 @@ class Words(unittest.TestCase):
         one = b"text\n<EOH><CALL:6>DL1AAA<QSO_DATE:8>20250102<TIME_ON:6>120030<BAND:3>20M<MODE:3>FT8<EOR>"
         same = b"<eoh><call:6>dl1aaa<band:3>20m<qso_date:8:D>20250102<time_on:4>1200<mode:3>FT8<comment:5><eor><eor>"
         self.assertEqual((len(adif.records(one)), len(adif.records(same))), (1, 1))
-        self.assertEqual((adif.lacking(one, same), adif.lacking(one)), (0, 1))
+        own = one.replace(b"<EOR>", b"<STATION_CALLSIGN:6>N0CALL<EOR>")
+        other = one.replace(b"DL1AAA", b"F1BBBB")
+        for logs, others, lacking in (([one], [same], 0), ([one], [], 1), ([one, same, own], [], 1), ([own], [one], 0),
+                                      ([one, other], [], 2), ([one, other], [other, same], 0), ([], [one], 0)):
+            self.assertEqual(adif.lacking(logs, others), lacking, (logs, others))
 
 
 if __name__ == "__main__":

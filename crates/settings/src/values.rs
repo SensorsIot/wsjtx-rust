@@ -240,6 +240,15 @@ pub struct UDPTarget {
     pub multicast_interface: Option<String>,
 }
 
+/// WsjtRustSettings::LoTWStationLocation.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LoTWStationLocation {
+    /// callsign.
+    pub callsign: String,
+    /// name.
+    pub name: String,
+}
+
 /// WsjtRustSettings::UDPMessage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum UDPMessage {
@@ -329,6 +338,17 @@ pub struct RunDirectory {
     pub path: Option<String>,
     /// missing.
     pub missing: bool,
+}
+
+/// WsjtRustSettings::SettingsQuestion ('CL-005-24').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SettingsQuestion {
+    /// none.
+    None,
+    /// open.
+    Open,
+    /// otherDirectoryNamed.
+    OtherDirectoryNamed,
 }
 
 /// WsjtRustSettings::RenamedStrategy.

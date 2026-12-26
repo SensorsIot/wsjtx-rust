@@ -87,15 +87,16 @@ package WsjtRustCarriers {
 
     connection def TQSL {
         doc /* ARRL's program TQSL on the shack's PC, run in batch mode: it signs the QSOs of an
-               ADIF file with the callsign certificate of a station location, writes them to a
+               ADIF file for a station location with a callsign certificate, writes them to a
                signed file or, where asked, uploads them to LoTW over HTTPS, and says by its exit
-               code how it went. */
+               code how it went. Its messages come in the language of the PC and in no encoding one
+               can rely on, so nothing is read from them. */
         @FollowsSource {
             reference = "ARRL, TQSL's command line (lotw.arrl.org/lotw-help/cmdline); its exit "
                 + "codes as apps/tqslapp.h of TQSL 2.8 names them; the form of its signed file as "
-                + "TQSL 2.8.1 writes it: src/location.cpp (tqsl_getGABBItCONTACTData), "
-                + "src/tqslconvert.cpp (tqsl_getConverterGABBI), apps/tqsl.cpp "
-                + "(MyFrame::ConvertLogFile)";
+                + "TQSL 2.8.1 and 2.8.8 write it, in the source of 2.8.1: src/location.cpp "
+                + "(tqsl_getGABBItCONTACTData), src/tqslconvert.cpp (tqsl_getConverterGABBI), "
+                + "apps/tqsl.cpp (MyFrame::ConvertLogFile)";
         }
         end port shackSide;
         end port farSide;

@@ -3,8 +3,10 @@
 //!
 //! The dataDirectory, the program's directory and the directories elsewhere are folders of the
 //! test. The moves of the files are the PC's own, until the test lets one fail or the program end
-//! ('FileMoves'). What the taking over left is read while the shack's thread is held before its
-//! first round: then the shack is ready, and nothing of its run has changed a file yet.
+//! ('FileMoves'). What the taking over left is read while the shack's thread and the shack log's are
+//! held before their first rounds: then the shack is ready, and nothing of its run has changed a file
+//! yet, not even the shack log, which divides the file without a callsign at its start
+//! ('CL-010-38').
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -20,7 +22,7 @@ use wsjt_rust_shacklog::log_limits::FILE_WAIT_SECONDS;
 use wsjt_rust_shacklog::ExportLog;
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, ShackValueName};
 
-use crate::common::json::{beside, quoted, write_record, Changed, LEFT_RECORD, OPEN_RECORD};
+use crate::common::json::{beside, quoted, write_record, Changed, Json, LEFT_RECORD, OPEN_RECORD};
 use crate::common::program::{
     first_settings, is_key, kept_settings, put_settings, taken, FileMoves, Happened, RadioSetup,
     Start, TestProgram, CALLSIGN,
@@ -31,7 +33,14 @@ const SMALL_FILE: &str = "settings_directory.json";
 const SHACK_SETTINGS: &str = "shack_settings.json";
 const WANTED_LIST: &str = "wanted_list.json";
 const CONTEST_FILE: &str = "contest_file.json";
+/// The file of the shack log without a callsign, the only one an earlier version kept.
 const LOG_FILE: &str = "wsjt-rust-shacklog.adi";
+/// The file of a callsign log, that of the callsign the records of LOG_FILE name but one.
+pub(super) const CALLSIGN_LOG: &str = "wsjt-rust-shacklog-Q0SHK.adi";
+const CALLSIGN_LOG_COPY: &str = "wsjt-rust-shacklog-Q0SHK.form-2-1.adi";
+const LOG_ASIDE: &str = "wsjt-rust-shacklog.aside-1.adi";
+/// The next free name of a file kept aside ('CL-010-38').
+const NEXT_LOG_ASIDE: &str = "wsjt-rust-shacklog.aside-2.adi";
 const LINK_LOG: &str = "link-traffic.log";
 const OLDER_LINK_LOG: &str = "link-traffic.1.log";
 /// Where an unfinished taking over leaves its files and its record.
@@ -46,9 +55,9 @@ const UNFINISHED: &str = "Q2ABC";
 
 /// The files below a directory by their paths in it, "/" between two names, with their bytes; a
 /// directory ends with "/" and has none.
-type Tree = BTreeMap<String, Vec<u8>>;
+pub(super) type Tree = BTreeMap<String, Vec<u8>>;
 
-fn tree(directory: &Path) -> Tree {
+pub(super) fn tree(directory: &Path) -> Tree {
     let mut tree = Tree::new();
     add_to(&mut tree, directory, "");
     tree
@@ -70,11 +79,36 @@ fn add_to(tree: &mut Tree, directory: &Path, before: &str) {
     }
 }
 
-/// A file of form 1 of the frozen files of the settings' or the shack log's tests.
-fn of_form_1(of: &str, name: &str) -> Vec<u8> {
+/// The frozen files of the settings' or the shack log's tests, a directory for each form.
+fn forms(of: &str) -> PathBuf {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let file = crates.join(of).join("tests/forms/form-1").join(name);
+    crates.join(of).join("tests/forms")
+}
+
+/// A frozen file of form 1.
+fn of_form_1(of: &str, name: &str) -> Vec<u8> {
+    let file = forms(of).join("form-1").join(name);
     fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+}
+
+/// The header of a callsign log in the present form, the newest one frozen, up to its form number.
+fn present_log_header() -> String {
+    let entries = fs::read_dir(forms("shacklog")).expect("the frozen forms");
+    let numbers = entries.filter_map(|entry| {
+        let name = entry.expect("an entry").file_name();
+        name.to_str()?.strip_prefix("form-")?.parse::<u32>().ok()
+    });
+    let newest = numbers.max().expect("a frozen form");
+    let file = forms("shacklog")
+        .join(format!("form-{newest}"))
+        .join(CALLSIGN_LOG);
+    let text = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let number = format!(">{newest}\n");
+    let start = text
+        .find("<app_wsjtrust_form_number:")
+        .expect("its form number");
+    let length = text[start..].find(&number).expect("the number of its form") + number.len();
+    text[..start + length].to_owned()
 }
 
 /// The settings with this callsign, in the place of the directory's own, in form 1.
@@ -84,9 +118,24 @@ fn put_settings_of(directory: &Path, callsign: &str) {
     put_settings(directory, settings);
     let file = directory.join(SHACK_SETTINGS);
     let text = fs::read_to_string(&file).expect("the settings of the test");
-    let form_1 = text.replace(r#""form_number":2,"#, "");
-    assert_ne!(form_1, text, "{text}");
-    fs::write(&file, form_1).expect("a file of the test");
+    // Form 1 has no form number, and no list of station locations but one of them, absent here
+    // ('CL-005-21').
+    let mut json = Json::read(&text);
+    let number = json.members().remove("form_number");
+    assert!(matches!(number, Some(Json::Number(_))), "{number:?}");
+    let locations = json.members().remove("lotw_station_locations");
+    assert_eq!(locations, Some(Json::Array(Vec::new())));
+    fs::write(&file, json.write()).expect("a file of the test");
+}
+
+/// A callsign log of Q0SHK with one record, of Q7ABC: the last record of LOG_FILE under another call
+/// and another contact id.
+pub(super) fn callsign_log() -> Vec<u8> {
+    let earlier = String::from_utf8(of_form_1("shacklog", LOG_FILE)).expect("a text");
+    let last = earlier.lines().last().expect("its last record");
+    let record = last.replace("Q6ABC", "Q7ABC").replace("0006 ", "0007 ");
+    assert!(record.contains("<call:5>Q7ABC") && !record.contains("0006 "));
+    format!("{}<eoh>\n{record}\n", present_log_header()).into_bytes()
 }
 
 /// The text of a file of the settings with this callsign.
@@ -122,10 +171,13 @@ fn put_every_file(start: &Start) {
         put(name, &of_form_1("settings", name));
     }
     put(LOG_FILE, &of_form_1("shacklog", LOG_FILE));
+    put(CALLSIGN_LOG, &callsign_log());
     // Files that are never read again, each with bytes of its own that are no text.
     put("wanted_list.aside-1.json", b"\xff\x00 kept aside\r\n");
     put("shack_settings.form-1-1.json", b"\xfe a copy");
     put("wsjt-rust-shacklog.form-1-1.adi", b"\xfd a copy of the log");
+    put(CALLSIGN_LOG_COPY, b"\xfc a copy of a callsign log");
+    put(LOG_ASIDE, b"\xfb a log kept aside");
     put(LINK_LOG, b"1797249600000 1 300\n");
     put(OLDER_LINK_LOG, b"1797249500000 1 20\n");
     put("cert.pem", b"a TLS file");
@@ -168,7 +220,7 @@ pub(super) fn hold(path: &Path) -> File {
 }
 
 /// Another program reads the file: everybody reads it, and nobody renames or removes it.
-fn hold_against_renaming(path: &Path) -> File {
+pub(super) fn hold_against_renaming(path: &Path) -> File {
     const FILE_SHARE_READ: u32 = 1;
     OpenOptions::new()
         .read(true)
@@ -186,17 +238,17 @@ fn new_start(folder: &TestFolder) -> Start {
 }
 
 /// A start with everything of an earlier version in the program's directory.
-fn start_with_every_file(folder: &TestFolder) -> Start {
+pub(super) fn start_with_every_file(folder: &TestFolder) -> Start {
     let start = new_start(folder);
     put_every_file(&start);
     start
 }
 
-/// The program started, the shack's thread held before its first round: the dataDirectory is ready
-/// and read.
+/// The program started, the shack's thread and the shack log's held before their first rounds: the
+/// dataDirectory is ready and the settings are read.
 #[track_caller]
 fn started_and_held(start: &mut Start) -> TestProgram {
-    start.hold_at_start = vec![ShackThread::Shack];
+    start.hold_at_start = vec![ShackThread::Shack, ShackThread::Log];
     let program = TestProgram::start(start);
     wait_for("the shack ready", || {
         assert_ne!(
@@ -209,13 +261,21 @@ fn started_and_held(start: &mut Start) -> TestProgram {
         program.program().origin()
     });
     program.pace.wait_held(ShackThread::Shack);
+    program.pace.wait_held(ShackThread::Log);
     program
 }
 
-/// The held program goes on until it is in service.
+/// The held program goes on until it is in service; where the settings ask, for want of any
+/// ('CL-005-24'), the operator creates them.
 #[track_caller]
 fn goes_on(program: &TestProgram) {
-    program.pace.release(ShackThread::Shack);
+    program.pace.release_all();
+    program.run_until("the start over", |p| p.life() != ShackLife::Startup);
+    if program.life() == ShackLife::AwaitingSettings {
+        program.wait_asking();
+        let answer = program.create_settings();
+        assert!(taken(&answer), "the settings created: {answer:?}");
+    }
     program.wait_in_service();
 }
 
@@ -249,19 +309,20 @@ pub(super) fn not_ready(start: &Start) -> PathBuf {
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
     let ended = program.record.first(|h| *h == Happened::PcReleased);
     let mut told = all.iter().enumerate().filter_map(|(at, h)| match h {
-        Happened::DataFolderNotReady(path) => Some((at, path.clone())),
+        Happened::Told(text) => Some((at, text.clone())),
         _ => None,
     });
-    let (at, path) = told.next().expect("the operator is told");
+    let (at, text) = told.next().expect("the operator is told");
     assert!(told.next().is_none(), "told once: {all:?}");
     let ended = ended.expect("the PC released at the end");
     assert!(at < ended, "told before the end: {all:?}");
-    path
+    let path = text.strip_prefix("Data folder not ready \u{b7} ");
+    path.unwrap_or_else(|| panic!("{text}")).into()
 }
 
 /// The program ends in the middle of the taking over, once `after` files are moved.
 #[track_caller]
-fn ends_in_the_middle(start: &mut Start, after: usize) {
+pub(super) fn ends_in_the_middle(start: &mut Start, after: usize) {
     start.file_moves = FileMoves::ProgramEnds { after };
     let mut program = TestProgram::start(start);
     // A program that does not end there runs on, so its end is waited for only once it has come.
@@ -324,16 +385,9 @@ fn want_callsign(program: &TestProgram, pattern: &str) {
     assert!(taken(&answer), "the entry added: {answer:?}");
 }
 
-/// The callsigns of the QSOs of the shack log, by its export.
-fn calls(program: &TestProgram) -> Vec<String> {
-    let answer = program.shack_act(ShackAct::ExportLog(ExportLog));
-    let ActAnswer::Item(item) = &answer else {
-        panic!("the export: {answer:?}");
-    };
-    let AnswerItem::AdifFile(file) = &**item else {
-        panic!("the export: {item:?}");
-    };
-    let lines = file.text.lines().filter(|l| l.starts_with("<call:"));
+/// The other callsigns of the QSOs in the text of a log.
+fn calls_in(text: &str) -> Vec<String> {
+    let lines = text.lines().filter(|l| l.starts_with("<call:"));
     lines
         .map(|line| {
             let value = line.split_once('>').expect("a field").1;
@@ -342,9 +396,21 @@ fn calls(program: &TestProgram) -> Vec<String> {
         .collect()
 }
 
+/// The callsigns of the QSOs of the present callsign log, by its export.
+pub(super) fn calls(program: &TestProgram) -> Vec<String> {
+    let answer = program.shack_act(ShackAct::ExportLog(ExportLog));
+    let ActAnswer::Item(item) = &answer else {
+        panic!("the export: {answer:?}");
+    };
+    let AnswerItem::AdifFile(file) = &**item else {
+        panic!("the export: {item:?}");
+    };
+    calls_in(&file.text)
+}
+
 /// The shack works on with the settings and the QSOs of the earlier version, in the dataDirectory.
 #[track_caller]
-fn works_on_with_every_file(program: &TestProgram) {
+pub(super) fn works_on_with_every_file(program: &TestProgram) {
     assert_eq!(callsign(program), EARLIER);
     assert_eq!(wanted(program), ["Q3ABC", "Q4*"]);
     let strategies = program.strategies();
@@ -355,9 +421,23 @@ fn works_on_with_every_file(program: &TestProgram) {
         program.shack_value(ShackValueName::UnusableSaved),
         Some(ShackValue::UnusableSaved(Vec::new()))
     );
+    // Of the file without a callsign each record is in the log of the callsign it names, the one that
+    // names none in that of the shack's callsign; the file is kept aside as it was ('CL-010-38').
+    assert_eq!(calls(program), ["Q2ABC"]);
+    let read = |name: &str| {
+        let file = program.data_directory.join(name);
+        fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+    };
+    let other = String::from_utf8(read(CALLSIGN_LOG)).expect("a text");
     assert_eq!(
-        calls(program),
-        ["Q1ABC", "Q2ABC", "Q3ABC", "Q4ABC", "Q5ABC", "Q6ABC"]
+        calls_in(&other),
+        ["Q7ABC", "Q1ABC", "Q3ABC", "Q4ABC", "Q5ABC", "Q6ABC"]
+    );
+    assert!(!program.data_directory.join(LOG_FILE).exists());
+    assert_eq!(read(NEXT_LOG_ASIDE), of_form_1("shacklog", LOG_FILE));
+    assert_eq!(
+        program.shack_value(ShackValueName::UnreadableCallsignLogs),
+        Some(ShackValue::UnreadableCallsignLogs(Vec::new()))
     );
 }
 
@@ -391,8 +471,14 @@ fn takes_everything_over(start: &mut Start, more: &[(&str, &str)]) {
 fn without_a_file_anywhere_the_shack_starts_empty() {
     let folder = TestFolder::new();
     let mut start = new_start(&folder);
-    let (program, data) = in_service(&mut start);
-    assert_eq!(data, only_logs());
+    let program = started_and_held(&mut start);
+    assert_eq!(tree(&start.data_directory), only_logs());
+    program.pace.release_all();
+    let asked = program.wait_asking();
+    assert_eq!(Some(asked.as_str()), start.data_directory.to_str());
+    let answer = program.create_settings();
+    assert!(taken(&answer), "{answer:?}");
+    program.wait_in_service();
     started_empty(&program);
     assert!(tree(&start.program_directory).is_empty());
 }
@@ -449,6 +535,21 @@ fn files_of_an_unfinished_change_are_taken_over_as_before_it() {
     assert_eq!(tree(&program_directory), earlier, "unchanged");
 }
 
+/// The settings before the change are not in their place yet, and what the change wrote is lost
+/// nowhere: it stands there still or is kept aside ('CL-005-02').
+#[track_caller]
+fn assert_not_put_back(settings: &Path) {
+    let before = fs::read(beside(settings, "before-1")).expect("the settings before the change");
+    assert_ne!(fs::read(settings).ok(), Some(before), "not put back yet");
+    let there = tree(settings.parent().expect("its directory"));
+    let unfinished = settings_text(UNFINISHED);
+    assert!(
+        there.values().any(|bytes| bytes == unfinished.as_bytes()),
+        "what the change wrote is kept: {:?}",
+        there.keys()
+    );
+}
+
 /// The settings stand in a directory elsewhere, which the small file of this directory names, and
 /// a change there ended in the middle, its record in this directory. The directory elsewhere.
 fn unfinished_elsewhere(directory: &Path) -> PathBuf {
@@ -478,11 +579,7 @@ fn settings_elsewhere_count_as_before_an_unfinished_change_at_this_start_and_the
     assert_eq!(data[SMALL_FILE], earlier[SMALL_FILE]);
     assert_eq!(callsign(&program), EARLIER);
     program.close();
-    assert_eq!(
-        fs::read_to_string(&settings).expect("the settings there"),
-        settings_text(UNFINISHED),
-        "not put back yet"
-    );
+    assert_not_put_back(&settings);
     assert!(!elsewhere.join(LEFT_RECORD).exists() && !elsewhere.join(OPEN_RECORD).exists());
 
     let (program, _) = in_service(&mut start);
@@ -517,7 +614,8 @@ fn kept_settings_of(program: &TestProgram, directory: &Path) -> (String, bool) {
 #[test]
 fn with_a_file_of_its_own_in_the_data_directory_nothing_is_taken_over() {
     let log = of_form_1("shacklog", LOG_FILE);
-    let rows: [(&str, &[u8]); 13] = [
+    let of_a_callsign = callsign_log();
+    let rows: [(&str, &[u8]); 17] = [
         (SMALL_FILE, b"unusable"),
         (SHACK_SETTINGS, b"unusable"),
         ("operating_strategies.json", b"unusable"),
@@ -530,6 +628,10 @@ fn with_a_file_of_its_own_in_the_data_directory_nothing_is_taken_over() {
         ("shack_settings.form-1-1.json", b"a copy"),
         (LOG_FILE, &log),
         ("wsjt-rust-shacklog.form-1-3.adi", b"a copy"),
+        (CALLSIGN_LOG, &of_a_callsign),
+        (CALLSIGN_LOG, b"unusable"),
+        (CALLSIGN_LOG_COPY, b"a copy"),
+        (LOG_ASIDE, b"kept aside"),
         // A name without regard to letter case, as Windows takes it.
         ("Wanted_List.JSON", b"unusable"),
     ];
@@ -545,7 +647,9 @@ fn with_a_file_of_its_own_in_the_data_directory_nothing_is_taken_over() {
         let (program, data) = in_service(&mut start);
         assert_eq!(data, expected, "{name}");
         assert_eq!(callsign(&program), CALLSIGN, "{name}");
-        assert_eq!(calls(&program).len(), 6 * usize::from(name == LOG_FILE));
+        // Of its own QSOs those of the shack's callsign: the one of LOG_FILE that names none.
+        let own: &[&str] = if name == LOG_FILE { &["Q2ABC"] } else { &[] };
+        assert_eq!(calls(&program), own, "{name}");
         assert_eq!(tree(&start.program_directory), earlier, "{name}");
     }
 }
@@ -854,10 +958,7 @@ fn an_unfinished_change_in_a_program_directory_the_small_file_names_is_put_back_
     want_callsign(&program, "Q7ABC");
     assert!(directory.join(WANTED_LIST).is_file(), "kept there");
     assert!(!directory.join(CONTEST_FILE).exists(), "this one put back");
-    assert_eq!(
-        fs::read_to_string(&settings).unwrap(),
-        settings_text(UNFINISHED)
-    );
+    assert_not_put_back(&settings);
     drop(held);
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");

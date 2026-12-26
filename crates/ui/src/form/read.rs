@@ -11,7 +11,7 @@ use wsjt_rust_radiocontroller::{ChooseBand, SetTxLevel, SetTxPower, SliceLostAns
 use wsjt_rust_ranking::{ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand};
 use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::{
-    CreateEntry, DeleteEntry, DisplaySettingChange, FaultyField, FromJson, Json,
+    CreateEntry, CreateSettings, DeleteEntry, DisplaySettingChange, FaultyField, FromJson, Json,
     ListAudioEndpoints, ReplaceContestFile, ResetFrequencies, SaveShack, SelectContest,
     SettingChange, SettingsCollection, StationLetter, ToJson, UpdateCountryFile, UpdateEntry,
     UpdateMostWanted, UseShippedContests,
@@ -202,6 +202,10 @@ pub(super) fn shack_act(name: ShackActName, given: Features) -> Read<ShackAct> {
         ShackActName::ListAudioEndpoints => {
             none(given)?;
             ShackAct::ListAudioEndpoints(ListAudioEndpoints)
+        }
+        ShackActName::CreateSettings => {
+            none(given)?;
+            ShackAct::CreateSettings(CreateSettings)
         }
         ShackActName::SaveShack => ShackAct::SaveShack(save_shack(given)?),
         ShackActName::CreateEntry => ShackAct::CreateEntry(Box::new(create_entry(given)?)),
@@ -578,7 +582,7 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
         "flex_register_port" => C::FlexRegisterPort(may_be_absent(json)?),
         "udp_targets" => C::UdpTargets(value(json)?),
         "tqsl_path" => C::TqslPath(may_be_absent(json)?),
-        "lotw_station_location" => C::LotwStationLocation(may_be_absent(json)?),
+        "lotw_station_locations" => C::LotwStationLocations(value(json)?),
         _ => C::OtherName(name.to_owned()),
     })
 }

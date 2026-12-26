@@ -43,6 +43,7 @@ package WsjtRustShack {
     private import WsjtRustShackLog::LogFileRead;
     private import WsjtRustSettings::ShackSettings;
     private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustSettings::SettingsQuestion;
     private import WsjtRustSettings::OperatingMode;
     private import WsjtRustSettings::OperatingModePort;
     private import WsjtRustSettings::SetOperatingMode;
@@ -102,8 +103,16 @@ package WsjtRustShack {
         port emergencyHaltPort : EmergencyHaltPort;
         port shackLifePort : ~ShackLifePort;
         attribute shackClosing : Boolean default false {
-            doc /* The operator has confirmed the closing: false before, true from the entry into
-                   ending on. The shack owns it; the ShackUI reads it. */
+            doc /* The shack closes, at a confirmed closing or for a new start: false before, true
+                   from the entry into ending on. The shack owns it; the ShackUI reads it. */
+        }
+        attribute callsignAtStart : String {
+            doc /* The callsign the settings held at the shack's start, the same for the whole run.
+                   The shack owns it. */
+        }
+        attribute startsAgain : Boolean default false {
+            doc /* The shack starts again once it has ended, since its callsign changed
+                   ('CL-005-09'). The shack owns it. */
         }
         bind shackLifePort.shackClosing = shackClosing;
         attribute shackInService : Boolean default false {
@@ -273,16 +282,17 @@ package WsjtRustShack {
         connection shackLogSettings connect [1] settings.settingsPort to [1] shackLog.settingsPort {
             doc /* The settings give the shack log the run's directory (runDirectory), the shack's
                    callsign, the contest selected with the moment of its selection, the Cabrillo
-                   header, the UDPTargets, the TQSL path and the LoTW station location. */
+                   header, the UDPTargets, the TQSL path and the LoTWStationLocations. */
         }
         connection logFiles connect [1] shackUI.logFilePort to [1] shackLog.logFilePort {
             doc /* The operator's Export Cabrillo in the ShackUI asks the shack log for the
                    Cabrillo file of a contest since its latest selection, his ADIF export for an
                    ADIF file of every record, and his log import gives it another log program's
                    ADIF file; the shack log gives the file, the result or its refusal, how its read
-                   at the shack's start ended (logFileRead), the QSOs not logged (notLoggedQSOs),
-                   why its last upload to LoTW failed and the QSOs TQSL cannot sign
-                   (lotwNotSigned). It flows both ways. */
+                   at the shack's start ended (logFileRead), the files of other callsigns it could
+                   not use, the QSOs not logged (notLoggedQSOs), why the last upload of a callsign
+                   log to LoTW failed, the callsign logs without a LoTWStationLocation and the QSOs
+                   TQSL cannot sign (lotwNotSigned, lotwNotSignedQSOs). It flows both ways. */
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
@@ -356,10 +366,11 @@ package WsjtRustShack {
         connection shackSettingsUI connect [1] settings.settingsPort
             to [1] shackUI.settingsPort {
             doc /* The settings give the ShackUI every setting of the shack, its revision, what
-                   could not be used at the start, the CountryFile's status and the attribution of
-                   the MostWantedList; the operator's change there asks the settings for it, a
-                   fetch among them, and the settings answer that they took, refused or failed it.
-                   It flows both ways. */
+                   could not be used at the start, whether they wait for the operator's word to
+                   write new settings and for which directory, the CountryFile's status and the
+                   attribution of the MostWantedList; the operator's change there asks the
+                   settings for it, a fetch and the writing of new settings among them, and the
+                   settings answer that they took, refused or failed it. It flows both ways. */
         }
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {
@@ -370,20 +381,28 @@ package WsjtRustShack {
         exhibit state life {
             doc /* A PortSignal in a state that has no transition for it changes nothing.
                    The end of the PC's session, a logoff or a shutdown of the PC, is a confirmed
-                   closing in inService; one that comes in startup is taken as soon as startup is
-                   left. */
+                   closing in awaitingSettings, inService, ending and finishing; one that comes in
+                   startup is taken as soon as startup is left. */
             @DiffersFromSource {
                 what = "WSJT-X ends at once when its main window is closed "
                     + "(MainWindow::closeEvent); closing a BrowserPage ends nothing "
-                    + "('CL-005-09'), and the closing asks the operator to confirm first "
+                    + "('CL-005-09'), and the operator's closing asks him to confirm first "
                     + "('CL-010-31'), since it shuts down every station (life).";
             }
             entry; then startup;
             state startup {
-                doc /* The shack finds whether another shack runs on the PC ('CL-005-09'), makes the
-                       dataDirectory ready ('CL-005-19', 'CL-005-20') and waits for the shack log's
-                       read at its start. The shack and its stations take up the state they kept
-                       ('CL-045-04'). */
+                doc /* The starting shack finds whether another shack holds the PC. While one does,
+                       the starting shack waits, and ends once it has opened that shack's page for
+                       the operator or told him why not ('CL-005-22'). Once it holds the PC itself,
+                       it makes the dataDirectory ready ('CL-005-19', 'CL-005-20'), then waits for
+                       the shack log's read at its start ('CL-005-09'), and it and its stations take
+                       up the state they kept ('CL-045-04'). */
+            }
+            state awaitingSettings {
+                doc /* The start is not refused, and the settings wait for the operator's word to
+                       write new settings, or he has named another directory for the next start
+                       (settingsQuestion, 'CL-005-24'). The shack is not in service: no radio is
+                       searched, nothing is set at a radio and nothing transmits ('CL-005-09'). */
             }
             state inService {
                 doc /* The shack works with its stations: the radio controller finds the radio and
@@ -391,16 +410,22 @@ package WsjtRustShack {
                        its letter. */
             }
             state ending {
-                doc /* The closing is confirmed. The stations' shutdown, the transmitter's halt and
-                       the radio controller's ShackEnds wait for nothing. The shack waits until
-                       every station is in shutdown, so that what a station hands over last is
-                       logged and kept. */
+                doc /* The closing is confirmed, or the callsign has changed. The stations'
+                       shutdown, the transmitter's halt and the radio controller's ShackEnds wait
+                       for nothing. The shack waits until every station is in shutdown, so that what
+                       a station hands over last is logged and kept. */
                 entry action {
                     assign shackClosing := true;
                     send new ShutDownStation() to stations;
                     send new HaltTransmitter() via radioHaltPort;
                     send new ShackEnds() to radioController;
                 }
+                then stationsEnding;
+                state stationsEnding;
+                transition closeConfirmedInEnding first stationsEnding
+                    accept ShackCloseAnswer via shackLifePort
+                    do action { assign startsAgain := false; }
+                    then stationsEnding;
             }
             state finishing {
                 doc /* Every station is in shutdown, and the shack log has its ShackEnds. The shack
@@ -409,13 +434,41 @@ package WsjtRustShack {
                        shack log to carry out all that was handed to it and end its upload to LoTW
                        (lotwUploadDone). */
             }
-            state ended;
+            state ended {
+                doc /* The run is over. While startsAgain is true a new run follows, which begins in
+                       startup with every part new. */
+            }
 
             transition started first startup
                 accept when size(startRefusal) == 0 and size(shackLog.logFileRead) == 1
                     and shackLog.logFileRead != LogFileRead::readError
+                    and settings.settingsQuestion == SettingsQuestion::none
                 do action { assign shackInService := true; }
                 then inService;
+            transition startedWithoutSettings first startup
+                accept when size(startRefusal) == 0 and size(shackLog.logFileRead) == 1
+                    and shackLog.logFileRead != LogFileRead::readError
+                    and settings.settingsQuestion != SettingsQuestion::none
+                then awaitingSettings;
+            transition settingsCreated first awaitingSettings
+                accept when settings.settingsQuestion == SettingsQuestion::none
+                do action { assign shackInService := true; }
+                then inService;
+            transition haltAskedAwaitingSettings first awaitingSettings
+                accept EmergencyHaltRequest via haltRequestPort
+                do action {
+                    send new HaltTransmitter() via radioHaltPort;
+                    send new EmergencyHalt(haltCause = HaltCause::operatorAsked)
+                        via emergencyHaltPort;
+                }
+                then awaitingSettings;
+            transition causeSeenAwaitingSettings first awaitingSettings
+                accept seen : HaltCauseSeen via radioHaltPort
+                do send new EmergencyHalt(haltCause = seen.haltCause) via emergencyHaltPort
+                then awaitingSettings;
+            transition closeConfirmedAwaitingSettings first awaitingSettings
+                accept ShackCloseAnswer via shackLifePort
+                then ending;
             transition startRefused first startup
                 accept when size(startRefusal) == 1
                 then ended;
@@ -451,6 +504,14 @@ package WsjtRustShack {
             transition closeConfirmed first inService
                 accept ShackCloseAnswer via shackLifePort
                 then ending;
+            transition callsignChanged first inService
+                accept when settings.callsign != callsignAtStart
+                do action { assign startsAgain := true; }
+                then ending;
+            transition closeConfirmedInFinishing first finishing
+                accept ShackCloseAnswer via shackLifePort
+                do action { assign startsAgain := false; }
+                then finishing;
             transition stationsShutDown first ending
                 accept when stations->forAll { in station : OwnStation; station.inShutdown }
                 do send new ShackEnds() to shackLog
@@ -464,17 +525,17 @@ package WsjtRustShack {
     }
 
     item def ShutDownStation {
-        doc /* The shack's order to every station to shut down, given at the confirmed closing: its
+        doc /* The shack's order to every station to shut down, given when the shack closes: its
                transmission and its Tune end at once and its QSO in progress is halted and not
                logged; each stays in shutdown until the shack ends, and the ShackUI shows the
                closing ('CL-010-31'). */
     }
 
     item def ShackEnds {
-        doc /* The shack's order to a part of it to end: the radio controller, at the confirmed
-               closing, releases the transmitter, closes the shack's slices and the radio link; the
-               shack log, once every station is in shutdown, carries out all that was handed to it
-               and then uploads its records not yet sent to LoTW. */
+        doc /* The shack's order to a part of it to end, given when the shack closes: the radio
+               controller releases the transmitter, closes the shack's slices and the radio link;
+               the shack log, once every station is in shutdown, carries out all that was handed to
+               it and then uploads its records not yet sent to LoTW. */
     }
 
     attribute def ShackEndLimits {
@@ -486,15 +547,16 @@ package WsjtRustShack {
     enum def ShackStartRefusal {
         doc /* Why a start of the shack ended. */
         enum otherShack {
-            doc /* Another shack runs on the PC. */
+            doc /* Another shack holds the PC: the program started second ends once it has opened
+                   the page of that other shack, or has told the operator why not ('CL-005-22'). */
         }
         enum dataDirectoryNotReady {
             doc /* The dataDirectory could not be created ('CL-005-19') or is not ready for one of
                    the reasons of 'CL-005-20'. */
         }
         enum shackLogUnusable {
-            doc /* The shack log's read of its file at the start ended with readError
-                   ('CL-010-23'). */
+            doc /* The shack log's read of its files at the start ended with readError
+                   ('CL-010-23', 'CL-010-38'). */
         }
         enum listenerRefused {
             doc /* The operator link cannot listen ('CL-003-07'). */
@@ -621,9 +683,10 @@ package WsjtRustShack {
         }
         connection lotwUpload : LoTWUploadLink connect [1] shack.shackLog.lotwUploadPort
             to [1] lotw.lotwUploadPort {
-            doc /* At the shack's end the shack log uploads its records not yet sent to LoTW in
-                   parts, carried by TQSL on the shack's PC, whose exit code says how each run
-                   ended; what follows for the records says 'CL-010-33'. */
+            doc /* At the shack's end the shack log uploads the records not yet sent to LoTW, each
+                   callsign log by itself and in parts, carried by TQSL on the shack's PC, whose
+                   exit code says how each run ended; what follows for the records says
+                   'CL-010-33'. */
         }
     }
 
@@ -640,13 +703,14 @@ package WsjtRustShack {
                 + "crates/shack/src/operator_link/requests.rs; "
                 + "crates/shack/src/operator_link/websocket.rs; "
                 + "crates/shack/src/operator_link/wire.rs; "
-                + "crates/shack/src/socket.rs; crates/shack/src/log_import.rs; "
-                + "crates/shack/src/log_import/base64.rs";
+                + "crates/shack/src/socket.rs; crates/shack/src/socket/section.rs; "
+                + "crates/shack/src/log_import.rs; crates/shack/src/log_import/base64.rs";
         }
         doc /* The operator link: every flow between the operator and the ShackUI and each
                StationUI, carried by HTTP between the shack and each BrowserPage: the operator's
                acts as requests and their answers, the BrowserPage's own files, and one socket for
-               each BrowserPage over which every change of an owner is pushed. */
+               each BrowserPage over which the values it is given are pushed, with every change
+               of them, and the events ('CL-003-08'). */
         end operator : ~UIPort :>> farSide;
         end ui : UIPort :>> shackSide;
         attribute linkLimits : LinkLimits;
@@ -795,14 +859,21 @@ package WsjtRustShack {
                subprotocol wsjt-rust.v1; text messages of one JSON object each, at most
                LinkLimits::controlBytes from the BrowserPage; a binary message closes it with
                1003. At the socket's opening the shack sends station.status with the program's
-               version and build, then every value whole. The BrowserPage sends {v, type, id,
-               station}: spectrum.off, spectrum.thin and spectrum.detail, each for the station of
-               that letter and answered by spectrum.subscription. The shack sends heartbeat and a
-               ping every heartbeatMs, and closes at the next heartbeat a socket that answered no
-               ping for silentMs. A socket has a detail for each station, off at first, and what
-               follows of a station goes by that station's. It gets each change within
-               eventDelayMs, a value that changes faster at most once per eventDelayMs with its
-               latest; a change of the Tune's seconds left alone goes at most once per
+               version and build, then what 'CL-003-08' gives at the opening, and last that the
+               opening is whole. The BrowserPage sends {v, type, id, station}: spectrum.off,
+               spectrum.thin and spectrum.detail, each for the station of that letter and answered
+               by spectrum.subscription. It sends {v, type, id} for a tab of Settings:
+               settings.<section>, the section of ShackSettingsSection in snake case, opens that
+               tab in place of the one before, and settings.off closes it; at the socket's opening
+               no tab is open. The shack answers each with settings.subscription: the id and the
+               section, with every value of the tab whole, or the id and the section off. The shack
+               sends heartbeat and a ping every heartbeatMs, each waiting for the end of a message
+               that is going out, and closes at the next heartbeat a socket that answered no ping
+               for silentMs, the time a message was going out not counted. A socket has a detail
+               for each station, off at first, and what follows of a station goes by that
+               station's. It gets each change within eventDelayMs, but while a message is going out
+               only after its end; a value that changes faster goes at most once per eventDelayMs
+               with its latest; a change of the Tune's seconds left alone goes at most once per
                countdownThinMs at thin and off; a station.tick goes once per tickDetailMs at detail
                and tickThinMs at thin and off; a station's rows go not at all at off, at most once
                per thinRowMs at thin and each detailed row at detail, waiting for a slow socket up

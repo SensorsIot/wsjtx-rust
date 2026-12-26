@@ -165,6 +165,20 @@ pub struct StorageState {
 }
 
 impl StorageState {
+    /// Files whose dataDirectory holds settings, so that a start asks nothing ('CL-005-24') and
+    /// its changes are kept, and whose values are those of a first start: the file of
+    /// operatingStrategies alone, as a change of settingsDirectory writes it where the operator has
+    /// no strategy of his own.
+    pub fn with_first_values() -> Rc<RefCell<Self>> {
+        let mut state = StorageState::default();
+        let strategies = KeptPart::OperatingStrategies {
+            strategies: Vec::new(),
+            strategies_revision: ShackSettings::STRATEGIES_REVISION,
+        };
+        state.put(None, strategies);
+        Rc::new(RefCell::new(state))
+    }
+
     pub fn put(&mut self, directory: Option<&str>, part: KeptPart) {
         let kind = kind_of(&part);
         self.parts
@@ -228,6 +242,14 @@ impl StorageState {
                     self.put(directory.as_deref(), part.clone());
                 }
             }
+            KeepStep::NewSettings {
+                directory,
+                shack_settings,
+            } => {
+                let part = KeptPart::ShackSettings(shack_settings.clone());
+                self.put(directory.as_deref(), part);
+            }
+            KeepStep::DirectoryName { directory } => self.named_directory = directory.clone(),
         }
     }
 }
@@ -246,6 +268,9 @@ pub fn kind_of(part: &KeptPart) -> KeptPartKind {
 
 pub struct FakeStorage(pub Rc<RefCell<StorageState>>);
 
+/// The path of the dataDirectory of a FakeStorage.
+pub const FAKE_DATA_DIRECTORY: &str = "C:\\test\\wsjt-rust";
+
 impl StorageSeam for FakeStorage {
     /// A small file that can be used, or none, and a directory that is there: the tests over
     /// real files show the others.
@@ -258,13 +283,16 @@ impl StorageSeam for FakeStorage {
             },
         }
     }
+    /// AudioLastNames are no settings (SettingsFiles).
     fn holds_settings(&self, directory: Option<&str>) -> bool {
         let state = self.0.borrow();
         let dir = directory.map(String::from);
-        state
-            .parts
-            .iter()
-            .any(|((d, _), read)| *d == dir && *read != KeptRead::Absent)
+        state.parts.iter().any(|((d, kind), read)| {
+            *d == dir && *kind != KeptPartKind::AudioLastNames && *read != KeptRead::Absent
+        })
+    }
+    fn absolute_path(&self, directory: Option<&str>) -> String {
+        directory.unwrap_or(FAKE_DATA_DIRECTORY).to_string()
     }
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
         self.0.borrow().get(directory, part)
@@ -341,16 +369,19 @@ pub struct Bench {
 const KEEPING_HANGS: Duration = Duration::from_secs(60);
 
 impl Bench {
-    /// The first start of the shack: nothing kept.
+    /// A start of the shack with the values of a first start, whose changes are kept
+    /// ('StorageState::with_first_values').
     pub fn new() -> Self {
-        Self::start(
-            Setup::default(),
-            Rc::new(RefCell::new(StorageState::default())),
-        )
+        Self::with(Setup::default())
+    }
+
+    /// The first start of the shack: nothing kept, and the settings ask ('CL-005-24').
+    pub fn asking() -> Self {
+        Self::start(Setup::default(), Rc::default())
     }
 
     pub fn with(setup: Setup) -> Self {
-        Self::start(setup, Rc::new(RefCell::new(StorageState::default())))
+        Self::start(setup, StorageState::with_first_values())
     }
 
     /// A start of the shack over these files.
@@ -1411,7 +1442,7 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         flex_register_port: v.flex_register_port,
         udp_targets: v.udp_targets.clone(),
         tqsl_path: v.tqsl_path.clone(),
-        lotw_station_location: v.lotw_station_location.clone(),
+        lotw_station_locations: v.lotw_station_locations.clone(),
         web_bind: v.web_bind.clone(),
         web_origin: v.web_origin.clone(),
     }

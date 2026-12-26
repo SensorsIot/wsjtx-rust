@@ -17,6 +17,7 @@
   - project-settings/tests/install_simulator.py
   - project-settings/tools/ic7300_simulator.py
   - project-settings/tools/band_simulator.py
+  - project-settings/tools/band_sound.py
   - project-settings/mcp/station.json
   - crates/shack/Cargo.toml
   - crates/shack/src/
@@ -60,4 +61,4 @@
   - Cargo.toml
   - Cargo.lock
   select: *inputs
-  needs: "Rust (cargo) with the MSVC tools and Python 3.12 on the Windows PC; the IC-7300 simulator and the FT-8 Band Simulator as the suite shack-simulator needs them, in FT8. The one test of the test target install of crates/shack: project-settings/tests/install_simulator.py builds the test target installed_program twice and has the install tool install one after the other in a temporary folder, with a free port of 127.0.0.1 and COM4 alone. The Start menu, Installed apps and the scheduled task are stand-ins, and the tool sees only the programs of that folder: an installed wsjt-rust that runs on the PC is neither asked nor ended. No real radio is reached. A simulator the tools cannot prepare makes the run INCONCLUSIVE."
+  needs: "Rust (cargo) with the MSVC tools and Python 3.12 on the Windows PC; the IC-7300 simulator and the FT-8 Band Simulator as the suite shack-simulator needs them, in FT8. The one test of the test target install of crates/shack: project-settings/tests/install_simulator.py builds the test target installed_program twice and has the install tool install one after the other in a temporary folder, with a free port of 127.0.0.1 and COM4 alone. Each program joins the band's sound over the loopback socket, opens no sound device, and fails the run where a block is lost. The Start menu, Installed apps and the scheduled task are stand-ins, and the tool sees only the programs of that folder: an installed wsjt-rust that runs on the PC is neither asked nor ended. No real radio is reached. A simulator the tools cannot prepare makes the run INCONCLUSIVE."

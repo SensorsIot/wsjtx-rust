@@ -31,6 +31,10 @@ fn a_call_of_the_form_is_read() {
         call(Tool::Read, r#"{"view":"radio_list"}"#),
         Ok(Call::Read(View::RadioList))
     );
+    assert_eq!(
+        call(Tool::Read, r#"{"view":"contest_names"}"#),
+        Ok(Call::Read(View::MadeNames("contest_names")))
+    );
     let items = View::Items(StationLetter::B, StationItemName::RankedList);
     assert_eq!(
         call(Tool::Read, r#"{"station":"B","view":"ranked_list"}"#),

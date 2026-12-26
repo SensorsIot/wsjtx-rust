@@ -14,7 +14,9 @@ use crate::port::{SelectionEnd, SettingsValues};
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::storage::{KeptPart, KeptPartKind, KeptRead, KeptShackSettings};
 use crate::strategy::{builtin_operating_strategies, strategy_limits, OperatingStrategy};
-use crate::values::{CabrilloHeader, RenamedStrategy, RunDirectory, SavedPart, WantedEntry};
+use crate::values::{
+    CabrilloHeader, RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, WantedEntry,
+};
 
 /// What the settings hold: the values of the port and what they are made of.
 #[derive(Debug, Clone)]
@@ -84,6 +86,8 @@ impl Store {
                 path: None,
                 missing: false,
             },
+            settings_question: SettingsQuestion::None,
+            question_directory: None,
             display_settings: defaults::display_settings(),
             psk_spots_read: ShackSettings::PSK_SPOTS_READ,
             psk_spots_used: ShackSettings::PSK_SPOTS_USED,
@@ -107,7 +111,7 @@ impl Store {
             flex_register_port: None,
             udp_targets: defaults::udp_targets(),
             tqsl_path: None,
-            lotw_station_location: None,
+            lotw_station_locations: Vec::new(),
             web_bind: ShackSettings::WEB_BIND.to_owned(),
             web_origin: None,
         };
@@ -214,7 +218,7 @@ impl Store {
         Store::first_start(String::new(), &[]).kept_shack_settings()
     }
 
-    fn kept_shack_settings(&self) -> KeptShackSettings {
+    pub(crate) fn kept_shack_settings(&self) -> KeptShackSettings {
         let v = self.values.clone();
         KeptShackSettings {
             callsign: v.callsign,
@@ -263,7 +267,7 @@ impl Store {
             flex_register_port: v.flex_register_port,
             udp_targets: v.udp_targets,
             tqsl_path: v.tqsl_path,
-            lotw_station_location: v.lotw_station_location,
+            lotw_station_locations: v.lotw_station_locations,
             web_bind: v.web_bind,
             web_origin: v.web_origin,
             selected_contest: self.selected_contest.clone(),
@@ -324,7 +328,7 @@ impl Store {
         v.flex_register_port = k.flex_register_port;
         v.udp_targets = k.udp_targets;
         v.tqsl_path = k.tqsl_path;
-        v.lotw_station_location = k.lotw_station_location;
+        v.lotw_station_locations = k.lotw_station_locations;
         v.web_bind = k.web_bind;
         v.web_origin = k.web_origin;
         self.selected_contest = k.selected_contest;
@@ -630,12 +634,7 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
         k.tqsl_path.as_deref().map_or(true, |p| !p.is_empty()),
         || "tqslPath".into(),
     )?;
-    rule(
-        k.lotw_station_location
-            .as_deref()
-            .map_or(true, |p| !p.is_empty()),
-        || "lotwStationLocation".into(),
-    )?;
+    rules::lotw_station_locations(&k.lotw_station_locations, "lotwStationLocations")?;
     rule(rules::web_bind_ok(&k.web_bind), || "webBind".into())?;
     rule(
         k.web_origin.as_deref().map_or(true, rules::web_origin_ok),

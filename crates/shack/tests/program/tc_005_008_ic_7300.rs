@@ -1,9 +1,9 @@
 //! TC-005-008 'Every part up with the shack and ended before it ends', radioKind cat, on the real
 //! IC-7300: the assembled program in the PC's own time, receiving only.
 //!
-//! A LiveTest, run by the tester under the reservation `IC-7300` with the principal present. The
-//! program is given COM3 alone as its serial ports and the radio's USB Audio CODEC as the band's
-//! input and output. It keys nothing: Auto stays off and Hold Tx on, no CQ and no Tune is given.
+//! A LiveTest, run by the tester under the reservation `IC-7300`. The program is given COM3 alone
+//! as its serial ports and the radio's USB Audio CODEC as the band's input and output. It keys
+//! nothing: Auto stays off and Hold Tx on, no CQ and no Tune is given.
 //! It lets four FT8 periods on 20 m pass and prints each decode, so that the run can be compared
 //! with another receiver (the principal's WSJT-X).
 //!
@@ -60,9 +60,9 @@ const LIVE_FOLDER: &str = "WSJT_RUST_TEST_LIVE_FOLDER";
 const RECORD: &str = "WSJT_RUST_TEST_IC7300_RECORD";
 const PLAY: &str = "WSJT_RUST_TEST_IC7300_PLAY";
 
-const PREPARE: &str = "inconclusive: prepare, under the reservation IC-7300 and with the \
-    principal present, the IC-7300 switched on at COM3 (CI-V at WSJT_RUST_TEST_RADIO_BAUD baud, 115200 \
-    when unset), nothing else holding COM3, and the variables WSJT_RUST_TEST_LIVE_FOLDER (an existing folder the live run may write \
+const PREPARE: &str = "inconclusive: prepare, under the reservation IC-7300, the IC-7300 switched \
+    on at COM3 (CI-V at WSJT_RUST_TEST_RADIO_BAUD baud, 115200 when unset), nothing else holding \
+    COM3, and the variables WSJT_RUST_TEST_LIVE_FOLDER (an existing folder the live run may write \
     below), WSJT_RUST_TEST_IC7300_RECORD (the capture AudioEndpoint id of its USB Audio CODEC) and \
     WSJT_RUST_TEST_IC7300_PLAY (its render AudioEndpoint id)";
 
@@ -525,7 +525,7 @@ fn receive_four_periods(uis: &Arc<dyn UisSeam>, shown: &Shown, ends: &Mutex<Vec<
 // Proves: TC-005-008-P
 // Factor: radioKind=cat
 #[test]
-#[ignore = "needs the real IC-7300 at COM3 and the principal; skipped without WSJT_RUST_TEST_IC7300_*"]
+#[ignore = "needs the real IC-7300 at COM3; skipped without WSJT_RUST_TEST_IC7300_*"]
 fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     let Some((live_folder, record_from, play_to)) = prepared() else {
         println!("skipped: not the real IC-7300's run (no {LIVE_FOLDER}, {RECORD}, {PLAY}); COM3 untouched");
@@ -538,7 +538,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     assert_eq!(
         before.transmitting,
         Some(false),
-        "the IC-7300 transmits before the run: the principal operates it"
+        "the IC-7300 transmits before the run: somebody operates it"
     );
 
     let folder = TestFolder::below(&live_folder);
@@ -550,7 +550,7 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
     settings.hold_tx = true;
     assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
     assert!(!settings.psk_spots_used && settings.psk_spots_broker.is_none());
-    assert!(settings.udp_targets.is_empty() && settings.lotw_station_location.is_none());
+    assert!(settings.udp_targets.is_empty() && settings.lotw_station_locations.is_empty());
     assert!(settings.tqsl_path.is_none());
     put_settings(&directory, settings);
 

@@ -3,12 +3,10 @@
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::channel;
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
-use std::time::Duration;
 
 use super::json::Json;
 use super::HANGS;
@@ -130,6 +128,8 @@ pub struct Connection {
     wire: Box<dyn Wire>,
     host: String,
     waiting: Vec<u8>,
+    /// How many bytes have come over it.
+    came: u64,
 }
 
 impl Connection {
@@ -145,6 +145,7 @@ impl Connection {
             wire,
             host: host.into(),
             waiting: Vec::new(),
+            came: 0,
         }
     }
 
@@ -251,6 +252,7 @@ impl Connection {
         let mut bytes = [0; 16_384];
         let count = self.wire.read(&mut bytes)?;
         self.waiting.extend_from_slice(&bytes[..count]);
+        self.came += count as u64;
         Ok(count)
     }
 
@@ -334,6 +336,7 @@ struct PageEnd {
     stream: Mutex<TcpStream>,
     answers_pings: AtomicBool,
     pings: AtomicU64,
+    worked_off: AtomicU64,
     inbox: Mutex<Inbox>,
     came: Condvar,
 }
@@ -450,22 +453,55 @@ impl Socket {
     /// Opens a socket; else the answer that refuses it.
     #[track_caller]
     pub fn open(address: &str, request: &Request) -> Result<Self, Answer> {
-        let (stream, waiting) = upgrade(address, request)?;
-        let mut from = stream.try_clone().expect("the reading end");
+        Ok(Self::over(upgrade(address, request, |_| ())?))
+    }
+
+    /// Opens a socket over a link that carries only while the test runs it: `run` is called until
+    /// the answer has come.
+    #[track_caller]
+    pub fn open_while(address: &str, request: &Request, mut run: impl FnMut()) -> Self {
+        let opened = upgrade(address, request, |stream| {
+            while !head_has_come(stream) {
+                run();
+            }
+        });
+        Self::over(opened.expect("the socket opens"))
+    }
+
+    fn over((stream, waiting, came): (TcpStream, Vec<u8>, u64)) -> Self {
+        let from = stream.try_clone().expect("the reading end");
         from.set_read_timeout(None).expect("no time limit");
         let end = Arc::new(PageEnd {
             stream: Mutex::new(stream),
             answers_pings: AtomicBool::new(true),
             pings: AtomicU64::new(0),
+            worked_off: AtomicU64::new(0),
             inbox: Mutex::default(),
             came: Condvar::new(),
         });
-        let reads = end.clone();
+        let page = end.clone();
         thread::spawn(move || {
+            let mut from = Reading {
+                stream: from,
+                came,
+                page: page.clone(),
+            };
             let mut incoming = Incoming::new(waiting);
-            while reads.take(read_frame(&mut from, &mut incoming)) {}
+            while page.take(read_frame(&mut from, &mut incoming)) {}
         });
-        Ok(Socket(end))
+        Socket(end)
+    }
+
+    /// How many bytes of its connection the page has worked off, the answer that opened it among
+    /// them: what they bring has arrived, and the pings among them are answered.
+    pub fn worked_off(&self) -> u64 {
+        self.0.worked_off.load(Ordering::SeqCst)
+    }
+
+    /// Everything that has arrived so far.
+    pub fn arrived(&self) -> Vec<Arrived> {
+        let mut inbox = self.0.inbox.lock().expect("the inbox");
+        inbox.waiting.drain(..).collect()
     }
 
     /// From now on a ping gets no answer, or gets one again.
@@ -519,8 +555,7 @@ impl Socket {
     #[track_caller]
     pub fn arrived_settled(&self) -> Vec<Arrived> {
         self.settle();
-        let mut inbox = self.0.inbox.lock().expect("the inbox");
-        inbox.waiting.drain(..).collect()
+        self.arrived()
     }
 
     /// The next text message, as JSON; the pings before it are passed over.
@@ -582,14 +617,14 @@ impl Drop for Socket {
     }
 }
 
-/// A socket whose BrowserPage takes nothing: it is open, and nothing of it is read but by
-/// `send_taken`.
+/// A socket whose BrowserPage takes nothing by itself: it is open, and nothing of it is read but by
+/// `send_taken`, `take_some` and `message_of`.
 pub struct StuckSocket(TcpStream, Incoming);
 
 impl StuckSocket {
     #[track_caller]
     pub fn open(address: &str, request: &Request) -> Self {
-        let (stream, waiting) = upgrade(address, request).expect("the socket opens");
+        let (stream, waiting, _) = upgrade(address, request, |_| ()).expect("the socket opens");
         StuckSocket(stream, Incoming::new(waiting))
     }
 
@@ -603,6 +638,41 @@ impl StuckSocket {
             let frame = read_frame(&mut self.0, &mut self.1).expect("the socket stays open");
             if frame == (PONG, b"taken".to_vec()) {
                 return;
+            }
+        }
+    }
+
+    /// Sends a message and reads nothing.
+    #[track_caller]
+    pub fn send(&mut self, text: &str) {
+        write_frame(&mut self.0, TEXT, text.as_bytes()).expect("the message goes out");
+    }
+
+    /// Takes this many bytes more off the connection, and leaves the rest where it is.
+    #[track_caller]
+    pub fn take_some(&mut self, count: usize) {
+        let mut bytes = vec![0; count];
+        self.0.read_exact(&mut bytes).expect("so much more comes");
+        self.1.waiting.extend(bytes);
+    }
+
+    /// Takes all that comes up to the next message of this type and answers each ping before it.
+    #[track_caller]
+    pub fn message_of(&mut self, kind: &str) -> Json {
+        loop {
+            let frame = read_frame(&mut self.0, &mut self.1).expect("the socket stays open");
+            match frame {
+                (PING, payload) => {
+                    write_frame(&mut self.0, PONG, &payload).expect("the pong goes out");
+                }
+                (TEXT, payload) => {
+                    let mut message = Json::read(&String::from_utf8(payload).expect("UTF-8"));
+                    if *message.at(&["type"]) == Json::text(kind) {
+                        return message;
+                    }
+                }
+                (PONG, _) => {}
+                (opcode, _) => panic!("no message: opcode {opcode}"),
             }
         }
     }
@@ -624,17 +694,52 @@ impl StuckSocket {
     }
 }
 
+/// The connection of a socket that has opened, what of it is read already, and how many bytes were
+/// read so far. `wait` runs before the answer is read.
 #[track_caller]
-fn upgrade(address: &str, request: &Request) -> Result<(TcpStream, Vec<u8>), Answer> {
+fn upgrade(
+    address: &str,
+    request: &Request,
+    wait: impl FnOnce(&TcpStream),
+) -> Result<(TcpStream, Vec<u8>, u64), Answer> {
     let stream = connect(address);
     let wire = stream.try_clone().expect("the same connection");
     let mut http = Connection::over(Box::new(wire), address);
-    let answer = http.ask(request);
+    http.send(request).expect("the request goes out");
+    wait(&stream);
+    let answer = http.answer(&request.method).expect("an answer");
+    let answer = answer.expect("an answer before the connection ends");
     if answer.status != 101 {
         return Err(answer);
     }
     assert_eq!(answer.one("Sec-WebSocket-Accept"), ACCEPT);
-    Ok((stream, http.waiting))
+    Ok((stream, http.waiting, http.came))
+}
+
+/// Whether a whole head of an answer, or the end, has come; nothing of it is taken.
+fn head_has_come(stream: &TcpStream) -> bool {
+    let mut bytes = [0; 4096];
+    match without_wait(stream, |stream| stream.peek(&mut bytes)) {
+        Ok(count) => count == 0 || find(&bytes[..count], b"\r\n\r\n").is_some(),
+        Err(e) => e.kind() != io::ErrorKind::WouldBlock,
+    }
+}
+
+/// The reading end of a page. It tells the page how much it has worked off: all it had read once
+/// it reads again.
+struct Reading {
+    stream: TcpStream,
+    came: u64,
+    page: Arc<PageEnd>,
+}
+
+impl Read for Reading {
+    fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+        self.page.worked_off.store(self.came, Ordering::SeqCst);
+        let count = self.stream.read(into)?;
+        self.came += count as u64;
+        Ok(count)
+    }
 }
 
 fn write_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> io::Result<()> {
@@ -714,64 +819,216 @@ fn exactly(stream: &mut impl Read, waiting: &mut Vec<u8>, count: usize) -> Optio
     Some(std::mem::replace(waiting, rest))
 }
 
-/// A link of `bits_per_second` each way and `delay` on each way, to `address`: what two
-/// BrowserPages share. Returns the address to connect to.
-pub fn thin_link(address: &str, bits_per_second: i64, delay: Duration) -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
-    let own = listener.local_addr().expect("its address").to_string();
-    let to = address.to_string();
-    let ways = [0, 1].map(|_| Arc::new(Mutex::new(std::time::Instant::now())));
-    thread::spawn(move || {
-        for near in listener.incoming() {
-            let (near, far) = (near.expect("a connection"), connect(&to));
-            far.set_read_timeout(None).expect("no time limit");
-            let pairs = [
-                (
-                    near.try_clone().expect("near"),
-                    far.try_clone().expect("far"),
-                ),
-                (far, near),
-            ];
-            for ((from, into), way) in pairs.into_iter().zip(&ways) {
-                carry(from, into, way.clone(), bits_per_second, delay);
-            }
-        }
-    });
-    own
+/// A link of `bits_per_second` each way and `delay` on each way, to `to`: what two BrowserPages
+/// share. It has no thread and reads no clock: it carries what is due whenever the test runs it, by
+/// the time the test gives, so how long the PC takes changes neither its rate nor its delay.
+pub struct ThinLink {
+    listener: TcpListener,
+    to: String,
+    /// To the shack, and to the pages.
+    ways: [Way; 2],
+    ran_at_ms: Option<i64>,
 }
 
-/// Carries one way of a connection: each piece waits for the way to be free, takes its time and
-/// comes `delay` later.
-fn carry(
-    mut from: TcpStream,
-    mut into: TcpStream,
-    way: Arc<Mutex<std::time::Instant>>,
+/// One way of the link, which its connections share. Its times are in microseconds.
+struct Way {
     bits_per_second: i64,
-    delay: Duration,
-) {
-    let (give, take) = channel::<(std::time::Instant, Vec<u8>)>();
-    thread::spawn(move || {
+    delay: i64,
+    /// When all it has begun to send is sent.
+    free: i64,
+    pieces_sent: u64,
+    carried: Vec<Carried>,
+}
+
+/// One way of one connection. A piece without bytes is the end of the connection.
+struct Carried {
+    from: TcpStream,
+    into: TcpStream,
+    /// What the link has taken in, each piece with the time it came.
+    waiting: VecDeque<(i64, Vec<u8>)>,
+    /// What is sent, each piece with the time it arrives.
+    flying: VecDeque<(i64, Vec<u8>)>,
+    /// The number of its piece sent last: the connections take turns.
+    turn: u64,
+    ended: bool,
+    /// How many bytes have arrived.
+    given: u64,
+}
+
+impl ThinLink {
+    /// The most the time may go on between two runs: the link takes in as much as it sends then.
+    pub const STEP_MAX_MS: i64 = 1000;
+
+    pub fn new(to: &str, bits_per_second: i64, delay_ms: i64) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        listener.set_nonblocking(true).expect("no wait");
+        let way = || Way {
+            bits_per_second,
+            delay: delay_ms * 1000,
+            free: 0,
+            pieces_sent: 0,
+            carried: Vec::new(),
+        };
+        ThinLink {
+            listener,
+            to: to.into(),
+            ways: [way(), way()],
+            ran_at_ms: None,
+        }
+    }
+
+    /// The address to connect to.
+    pub fn address(&self) -> String {
+        let own = self.listener.local_addr().expect("its address");
+        own.to_string()
+    }
+
+    /// Does all that is due until `now_ms`; whether there was anything to do.
+    #[track_caller]
+    pub fn run(&mut self, now_ms: i64) -> bool {
+        let passed = now_ms - self.ran_at_ms.replace(now_ms).unwrap_or(now_ms);
+        assert!(
+            (0..=Self::STEP_MAX_MS).contains(&passed),
+            "{passed} ms since the last run"
+        );
+        let mut did = false;
+        while let Ok((near, _)) = self.listener.accept() {
+            near.set_nodelay(true).expect("no delay");
+            let far = connect(&self.to);
+            let clone = |stream: &TcpStream| stream.try_clone().expect("the same connection");
+            let [to_shack, to_pages] = &mut self.ways;
+            to_shack
+                .carried
+                .push(Carried::new(clone(&near), clone(&far)));
+            to_pages.carried.push(Carried::new(far, near));
+            did = true;
+        }
+        for way in &mut self.ways {
+            did |= way.run(now_ms * 1000);
+        }
+        did
+    }
+
+    /// How many pieces are on the link.
+    pub fn carries(&self) -> usize {
+        let carried = self.ways.iter().flat_map(|way| &way.carried);
+        carried.map(|c| c.waiting.len() + c.flying.len()).sum()
+    }
+
+    /// How many bytes have arrived at the page of this connection, counted from 0 in the order they
+    /// were opened.
+    pub fn given_to_page(&self, connection: usize) -> u64 {
+        self.ways[1].carried[connection].given
+    }
+
+    /// Whether the shack has ended one of the connections.
+    pub fn shack_ended_one(&self) -> bool {
+        self.ways[1].carried.iter().any(|c| c.ended)
+    }
+}
+
+impl Way {
+    fn run(&mut self, now: i64) -> bool {
+        let bytes_max = (self.bits_per_second * ThinLink::STEP_MAX_MS / 8000) as usize;
+        let mut did = false;
+        loop {
+            let mut did_now = false;
+            for carried in &mut self.carried {
+                did_now |= carried.take_in(now, bytes_max);
+            }
+            while self.send_one(now) {
+                did_now = true;
+            }
+            for carried in &mut self.carried {
+                did_now |= carried.arrive(now);
+            }
+            if !did_now {
+                return did;
+            }
+            did = true;
+        }
+    }
+
+    /// Sends the next piece, where its sending has begun by now: it waits for the way to be free
+    /// and takes its time.
+    fn send_one(&mut self, now: i64) -> bool {
+        let came = |c: &Carried| c.waiting.front().map(|(came, _)| *came);
+        let Some(first) = self.carried.iter().filter_map(came).min() else {
+            return false;
+        };
+        let begins = first.max(self.free);
+        if begins > now {
+            return false;
+        }
+        let waits = |c: &&mut Carried| came(c).is_some_and(|came| came <= begins);
+        let next = self.carried.iter_mut().filter(waits);
+        let next = next.min_by_key(|c| c.turn).expect("the first at least");
+        let (_, piece) = next.waiting.pop_front().expect("a piece");
+        self.free = begins + piece.len() as i64 * 8_000_000 / self.bits_per_second;
+        self.pieces_sent += 1;
+        next.turn = self.pieces_sent;
+        next.flying.push_back((self.free + self.delay, piece));
+        true
+    }
+}
+
+impl Carried {
+    fn new(from: TcpStream, into: TcpStream) -> Self {
+        Carried {
+            from,
+            into,
+            waiting: VecDeque::new(),
+            flying: VecDeque::new(),
+            turn: 0,
+            ended: false,
+            given: 0,
+        }
+    }
+
+    /// Takes in what has come, up to `bytes_max` waiting; the rest stays with its sender.
+    fn take_in(&mut self, now: i64, bytes_max: usize) -> bool {
+        let mut did = false;
+        let mut waiting: usize = self.waiting.iter().map(|(_, piece)| piece.len()).sum();
         let mut bytes = [0; 256];
-        while let Ok(count @ 1..) = from.read(&mut bytes) {
-            let takes = Duration::from_secs_f64(count as f64 * 8.0 / bits_per_second as f64);
-            let sent = {
-                let mut free = way.lock().expect("the way");
-                *free = (*free).max(std::time::Instant::now()) + takes;
-                *free
+        while !self.ended && waiting < bytes_max {
+            let count = match without_wait(&self.from, |mut from| from.read(&mut bytes)) {
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Ok(count) => count,
+                Err(_) => 0,
             };
-            thread::sleep(sent.saturating_duration_since(std::time::Instant::now()));
-            if give.send((sent + delay, bytes[..count].to_vec())).is_err() {
-                return;
-            }
+            self.ended = count == 0;
+            self.waiting.push_back((now, bytes[..count].to_vec()));
+            waiting += count;
+            did = true;
         }
-    });
-    thread::spawn(move || {
-        for (at, bytes) in take {
-            thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
-            if into.write_all(&bytes).is_err() {
-                break;
+        did
+    }
+
+    /// Gives on what has arrived by now.
+    fn arrive(&mut self, now: i64) -> bool {
+        let mut did = false;
+        while self.flying.front().is_some_and(|(at, _)| *at <= now) {
+            let (_, piece) = self.flying.pop_front().expect("a piece");
+            // An end that has closed takes nothing; its own way tells it.
+            let taken = self.into.write_all(&piece).is_ok();
+            if piece.is_empty() {
+                let _ = self.into.shutdown(Shutdown::Both);
+            } else if taken {
+                self.given += piece.len() as u64;
             }
+            did = true;
         }
-        let _ = into.shutdown(Shutdown::Both);
-    });
+        did
+    }
+}
+
+/// One look at a connection that does not wait for its far end.
+fn without_wait<T>(
+    stream: &TcpStream,
+    look: impl FnOnce(&TcpStream) -> io::Result<T>,
+) -> io::Result<T> {
+    stream.set_nonblocking(true).expect("no wait");
+    let looked = look(stream);
+    stream.set_nonblocking(false).expect("a wait again");
+    looked
 }
