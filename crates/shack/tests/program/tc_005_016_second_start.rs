@@ -545,6 +545,7 @@ fn started_by_a_shortcut(folder: &Path) {
 
 /// A window of the test that covers the main window, and the shortcut that the test starts from it.
 mod covering {
+    use std::cell::Cell;
     use std::fs;
     use std::os::windows::process::CommandExt;
     use std::path::{Path, PathBuf};
@@ -553,18 +554,28 @@ mod covering {
     use std::sync::mpsc;
     use std::thread;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, RECT, WAIT_OBJECT_0};
+    use windows_sys::Win32::Foundation::{CloseHandle, POINT, RECT, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::System::Threading::{WaitForSingleObject, CREATE_NO_WINDOW};
     use windows_sys::Win32::UI::HiDpi::{
         SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, GetLastInputInfo, SendInput, INPUT, INPUT_0, INPUT_MOUSE, LASTINPUTINFO,
+        MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE,
+        MOUSEEVENTF_VIRTUALDESK, MOUSEINPUT, MOUSE_EVENT_FLAGS,
     };
     use windows_sys::Win32::UI::Shell::{
         ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowRect,
-        SetWindowPos, TranslateMessage, HWND_NOTOPMOST, HWND_TOPMOST, MSG, SWP_NOACTIVATE,
-        SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNORMAL, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        CreateWindowExW, DispatchMessageW, GetClipCursor, GetCursorPos, GetForegroundWindow,
+        GetGUIThreadInfo, GetMessageW, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId,
+        SetCursorPos, SetForegroundWindow, SetWindowPos, TranslateMessage, WindowFromPoint,
+        GUITHREADINFO, GUI_INMENUMODE, GUI_INMOVESIZE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE,
+        HWND_NOTOPMOST, HWND_TOPMOST, MSG, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SW_SHOWNORMAL, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
     use super::super::stand_in;
@@ -574,6 +585,8 @@ mod covering {
     const PROGRAM_MS: u32 = 60_000;
     /// How far the window reaches over the main window on each side.
     const MARGIN: i32 = 40;
+    /// How long the operator has used neither the mouse nor the keyboard in a quiet moment.
+    const QUIET_MS: u32 = 5_000;
 
     fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain([0]).collect()
@@ -599,14 +612,197 @@ mod covering {
             && over.bottom >= under.bottom
     }
 
-    /// The window, above all others without the focus, which only the operator can give it. It goes
-    /// with the process.
+    pub fn middle(window: isize) -> POINT {
+        let at = rect(window);
+        POINT {
+            x: (at.left + at.right) / 2,
+            y: (at.top + at.bottom) / 2,
+        }
+    }
+
+    /// Whether a click at this point is one on this window.
+    pub fn is_at(window: isize, point: POINT) -> bool {
+        // SAFETY: the call takes any point.
+        unsafe { WindowFromPoint(point) as isize == window }
+    }
+
+    /// When the mouse or the keyboard was last used, by the operator or by a program, in the ms of
+    /// GetTickCount.
+    pub fn last_input() -> u32 {
+        let mut last = LASTINPUTINFO {
+            cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+            dwTime: 0,
+        };
+        // SAFETY: the structure lives through the call and tells its size.
+        let told = unsafe { GetLastInputInfo(&mut last) };
+        assert_ne!(told, 0, "inconclusive: Windows tells no last input");
+        last.dwTime
+    }
+
+    /// The operator uses nothing: no input for QUIET_MS, no key or button held, and in the window he
+    /// works in no menu, no moving and no dragging, which a click elsewhere would end.
+    pub fn is_quiet() -> bool {
+        // SAFETY: the calls take these values, zero is a value of every field of the structure, and
+        // it lives through its call and tells its size.
+        unsafe {
+            let mut works_in: GUITHREADINFO = std::mem::zeroed();
+            works_in.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
+            let busy = GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE;
+            GetTickCount().wrapping_sub(last_input()) >= QUIET_MS
+                && (0x01..=0xFE).all(|key| GetAsyncKeyState(key) >= 0)
+                && GetGUIThreadInfo(0, &mut works_in) != 0
+                && works_in.flags & busy == 0
+                && works_in.hwndCapture.is_null()
+        }
+    }
+
+    /// A pixel as SendInput takes it, of 65536 over all screens, which begin at `from`.
+    fn absolute(pixel: i32, from: i32, size: i32) -> i32 {
+        let (pixel, size) = (i64::from(pixel) - i64::from(from), i64::from(size));
+        ((pixel * 65_536 + size - 1) / size) as i32
+    }
+
+    #[test]
+    fn a_pixel_goes_into_the_scale_of_the_screens_and_back() {
+        for (from, size) in [(0, 1920), (-2560, 6400), (-1080, 2520)] {
+            for pixel in from..from + size {
+                let given = i64::from(absolute(pixel, from, size));
+                assert!((0..65_536).contains(&given));
+                assert_eq!(given * i64::from(size) / 65_536, i64::from(pixel - from));
+            }
+        }
+    }
+
+    fn cursor() -> Option<POINT> {
+        let mut at = POINT::default();
+        // SAFETY: the structure lives through the call.
+        (unsafe { GetCursorPos(&mut at) } != 0).then_some(at)
+    }
+
+    /// What the operator had before the test: the window in front, and the place of his mouse. He has
+    /// both again when it is dropped, unless he has gone elsewhere himself.
+    pub struct Operators {
+        front: isize,
+        /// Where the mouse was, and where the click has put it.
+        mouse: Cell<Option<(POINT, POINT)>>,
+        /// The address in the title of each window of the shack.
+        address: String,
+    }
+
+    impl Operators {
+        /// Before the shack opens its window.
+        pub fn now(origin: &str) -> Self {
+            Operators {
+                front: in_front(),
+                mouse: Cell::new(None),
+                address: origin.trim_start_matches("http://").to_owned(),
+            }
+        }
+
+        /// Clicks once in the middle of this window of the test, and only in a quiet moment in which
+        /// that window is the one there; says whether it did. Windows lets no input of the operator
+        /// between the move and the click.
+        pub fn clicks(&self, window: isize) -> bool {
+            let to = middle(window);
+            let mut within = RECT::default();
+            // SAFETY: the structure lives through the call, and the others take these values.
+            let (told, [left, top, width, height]) = unsafe {
+                let of_all = [
+                    SM_XVIRTUALSCREEN,
+                    SM_YVIRTUALSCREEN,
+                    SM_CXVIRTUALSCREEN,
+                    SM_CYVIRTUALSCREEN,
+                ];
+                (
+                    GetClipCursor(&mut within),
+                    of_all.map(|of| GetSystemMetrics(of)),
+                )
+            };
+            // Another program can keep the mouse in an area of its own.
+            let can_go_there = told != 0
+                && (within.left..within.right).contains(&to.x)
+                && (within.top..within.bottom).contains(&to.y);
+            let Some(from) = cursor().filter(|_| can_go_there && width > 0 && height > 0) else {
+                return false;
+            };
+            let event = |dx, dy, flags: MOUSE_EVENT_FLAGS| INPUT {
+                r#type: INPUT_MOUSE,
+                Anonymous: INPUT_0 {
+                    mi: MOUSEINPUT {
+                        dx,
+                        dy,
+                        mouseData: 0,
+                        dwFlags: flags,
+                        time: 0,
+                        dwExtraInfo: 0,
+                    },
+                },
+            };
+            let click = [
+                event(
+                    absolute(to.x, left, width),
+                    absolute(to.y, top, height),
+                    MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+                ),
+                event(0, 0, MOUSEEVENTF_LEFTDOWN),
+                event(0, 0, MOUSEEVENTF_LEFTUP),
+            ];
+            // The last looks before it is sent.
+            if !is_quiet() || !is_at(window, to) {
+                return false;
+            }
+            // SAFETY: the events live through the call, which is told their number and size.
+            let sent = unsafe {
+                SendInput(
+                    click.len() as u32,
+                    click.as_ptr(),
+                    std::mem::size_of::<INPUT>() as i32,
+                )
+            };
+            self.mouse.set(Some((from, to)));
+            assert_eq!(
+                sent as usize,
+                click.len(),
+                "inconclusive: Windows did not take the click"
+            );
+            true
+        }
+
+        /// Whether no window is in front, or one of this test or of its shack.
+        fn front_is_the_tests(&self) -> bool {
+            let front = in_front();
+            let mut process = 0;
+            // SAFETY: the call takes any handle, and the number lives through it.
+            unsafe { GetWindowThreadProcessId(front as _, &mut process) };
+            let is_the_shacks =
+                |seen: &edge::Seen| seen.window == front && seen.title.contains(&self.address);
+            front == 0 || process == std::process::id() || edge::windows().iter().any(is_the_shacks)
+        }
+    }
+
+    impl Drop for Operators {
+        fn drop(&mut self) {
+            if let (Some((from, to)), Some(at)) = (self.mouse.get(), cursor()) {
+                if (at.x - to.x).abs() <= 1 && (at.y - to.y).abs() <= 1 {
+                    // SAFETY: the call takes any place.
+                    unsafe { SetCursorPos(from.x, from.y) };
+                }
+            }
+            if self.front != 0 && self.front_is_the_tests() {
+                // SAFETY: the call takes any handle, also of a window that has gone.
+                unsafe { SetForegroundWindow(self.front as _) };
+            }
+        }
+    }
+
+    /// The window, above all others without the focus, which only a click gives it. It goes with the
+    /// process.
     pub fn opens_over(main: isize) -> isize {
         let (made, window) = mpsc::channel();
         thread::spawn(move || {
             let (class, text) = (
                 wide("STATIC"),
-                wide("Test TC-005-016: click here once, then touch nothing for some seconds"),
+                wide("Test TC-005-016: please touch nothing for some seconds"),
             );
             // SAFETY: the texts and the structures live through the calls, null is allowed where it
             // is given, and the window belongs to this thread, which works off its messages.
@@ -721,21 +917,38 @@ fn covering_works(folder: &Path) {
     let link = covering::shortcut(folder, BY_A_SHORTCUT);
     let over = covering::opens_over(main.window);
     assert!(covering::covers(over, main.window) && !covering::covers(main.window, over));
+    // A click there is one on the window of the test, and not on the one it covers.
+    let middle = covering::middle(over);
+    assert!(covering::is_at(over, middle) && !covering::is_at(main.window, middle));
     starts_by(&link, folder);
     assert_eq!(shack.one_main_window_at(&first, edge::PLACE), main);
     edge::ends_in_order(first);
 }
 
-/// The self-test of what the test by hand works with; the focus and the front alone are his.
+/// The self-test of what the test by hand works with; the click, the focus and the front show only on
+/// the operator's desktop.
 #[test]
 fn the_window_that_covers_and_the_shortcut_of_the_test_by_hand_work() {
     edge::on_a_desktop_of_its_own("the way by the shortcut");
 }
 
+/// Waits until it holds, the program going on; where it does not come, the run shows nothing.
+#[track_caller]
+fn comes_or_inconclusive(first: &TestProgram, missing: &str, mut holds: impl FnMut() -> bool) {
+    let begun = Instant::now();
+    while !holds() {
+        assert!(begun.elapsed() < HANGS, "inconclusive: {missing}");
+        edge::goes_on_for(first, Duration::from_millis(100));
+    }
+}
+
 /// On the operator's desktop: his own windows are there too, so that only those of this shack's
-/// origin count.
+/// origin count. The click of the test gives its own window the focus, as one of the operator would;
+/// the test asks for the front of no window until it has read which one has it.
 fn covered_before(folder: &Path) {
     let shack = edge::Shack::in_folder(folder);
+    // Dropped after the program, also where the test fails.
+    let operators = covering::Operators::now(&shack.origin);
     let first = shack.starts();
     let one_main = |what: &str, place: Option<[i32; 4]>| {
         edge::waits(&first, what, || match &shack.main_windows()[..] {
@@ -746,15 +959,14 @@ fn covered_before(folder: &Path) {
     one_main("the main window", None).move_to(edge::PLACE);
     let main = one_main("the main window at its place", Some(edge::PLACE));
     let link = covering::shortcut(folder, BY_A_SHORTCUT);
+    let no_quiet = "no quiet moment at the mouse and the keyboard";
+    comes_or_inconclusive(&first, no_quiet, covering::is_quiet);
     let over = covering::opens_over(main.window);
-    let begun = Instant::now();
-    while covering::in_front() != over {
-        assert!(
-            begun.elapsed() < HANGS,
-            "inconclusive: the window of the test did not get the focus"
-        );
-        edge::goes_on_for(&first, Duration::from_millis(100));
-    }
+    let no_click = "no quiet moment in which the window of the test was the one at its middle";
+    comes_or_inconclusive(&first, no_click, || operators.clicks(over));
+    let no_focus = "the window of the test did not get the focus";
+    comes_or_inconclusive(&first, no_focus, || covering::in_front() == over);
+    let clicked = covering::last_input();
     // The click is over.
     edge::goes_on_for(&first, Duration::from_secs(1));
     assert!(
@@ -764,6 +976,12 @@ fn covered_before(folder: &Path) {
     starts_by(&link, folder);
     edge::goes_on_for(&first, Duration::from_secs(1));
     let front = covering::in_front();
+    // An input of the operator could have brought a window to the front, or kept one from it.
+    assert_eq!(
+        covering::last_input(),
+        clicked,
+        "inconclusive: the mouse or the keyboard was used after the click of the test"
+    );
     assert_ne!(front, over, "the window of the test is still in front");
     assert_eq!(front, main.window, "a third window is in front");
     assert_eq!(shack.main_windows(), [main], "one, as it was");
@@ -772,13 +990,14 @@ fn covered_before(folder: &Path) {
 }
 
 /// The front that Windows grants a second start is the operator's: this is started by hand, with
-/// `--ignored`, and asks for one click on the window it opens.
+/// `--ignored`, while nobody uses the mouse or the keyboard. It clicks once in the window it opens.
 // Proves: TC-005-016-P
 // Factor: mainWindow=covered
-// Manual: it needs the desktop the operator works at, where alone Windows gives a window the front,
-// and his click; a Windows session of the test's own, with its own input, would automate it.
+// Manual: it needs the desktop the operator works at, where alone Windows gives a window the front;
+// it takes the focus there, and his input can spoil it. A Windows session of the test's own, with
+// its own input, would automate it.
 #[test]
-#[ignore = "started by hand: it takes the focus on the operator's desktop and needs his click"]
+#[ignore = "started by hand: it takes the focus and clicks once on the operator's desktop"]
 fn by_hand_a_second_start_by_a_shortcut_brings_a_covered_main_window_to_the_front() {
     edge::on_the_operators_desktop("second start, covered");
 }
