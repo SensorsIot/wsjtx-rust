@@ -2,6 +2,7 @@
 //! level come over the socket as the shack gives them; what the waterfall draws is read from its
 //! canvas, its marks by the names page.mjs gives them.
 
+use crate::prelude::fit::*;
 use crate::prelude::*;
 use crate::spectrum::*;
 use wsjt_rust_receive::{LevelMark, ReceiveNotReady};
@@ -39,7 +40,7 @@ fn runs_of(column: &[Rgb], colour: Rgb) -> Vec<usize> {
 /// The order of these colours in a column from the top down, each run once, whatever its height:
 /// a gap row is one row high, at the base speed less than two pixels, so `bands` would drop it.
 /// Pixels of any other colour (the thin line of a period, an edge between rows) are passed over.
-fn order_of(column: &[Rgb], colours: &[Rgb]) -> Vec<Rgb> {
+pub fn order_of(column: &[Rgb], colours: &[Rgb]) -> Vec<Rgb> {
     let mut out: Vec<Rgb> = Vec::new();
     for (colour, _) in runs(column) {
         if colours.contains(&colour) && out.last() != Some(&colour) {
@@ -49,15 +50,6 @@ fn order_of(column: &[Rgb], colours: &[Rgb]) -> Vec<Rgb> {
     out
 }
 
-/// The self-test of `order_of`: a one-pixel run counts, other colours are passed over.
-#[test]
-fn order_of_keeps_one_pixel_runs_of_its_colours() {
-    let (n, g, o, line) = ([1, 1, 1], [2, 2, 2], [3, 3, 3], [9, 9, 9]);
-    let column = [n, n, line, n, g, n, n, o, o, line];
-    assert_eq!(order_of(&column, &[n, g, o]), [n, g, n, o]);
-    assert_eq!(bands(&column), [n, o], "bands drops the gap");
-}
-
 /// The base: the setting detailed, rows in their time, the same source, free slots, a normal level,
 /// no spectrum line, no drag. The page asks for detailed rows; the newest rows stand on top, each
 /// level in its own colour, without a gap; the pointer reads the frequency and the level under it;
@@ -65,6 +57,7 @@ fn order_of_keeps_one_pixel_runs_of_its_colours() {
 /// range, without text; the receive level stands beside it without a mark and nothing says receive
 /// is not ready; the strip lies below; the span fits the width.
 // Proves: TC-010-003-P
+// Factor: base
 #[test]
 fn the_detailed_rows_stand_newest_on_top_with_their_marks() {
     let mut page = open(base_with(free_slots(&[(800, 850), (1500, 1550)])));
@@ -110,7 +103,7 @@ fn the_detailed_rows_stand_newest_on_top_with_their_marks() {
         &member(&page.words("FREE_SLOT_MARKS"), "BAR_HEIGHT_PX")
             .cloned()
             .expect("BAR_HEIGHT_PX"),
-    );
+    ) * fraction(&mut page);
     for (lo, hi) in [(800, 850), (1500, 1550)] {
         let [bar_left, bar_top, bar_right, bar_bottom] = place(&mut page, &slot(lo, hi));
         assert!(
@@ -186,23 +179,89 @@ fn off_asks_for_no_rows_and_shows_neither_rows_nor_free_slots() {
 // Factor: rowFlow=gap
 #[test]
 fn a_row_not_given_in_its_time_is_one_grey_gap() {
-    let mut page = open_base();
+    assert_one_gap(open_base());
+}
+
+/// A row that is not given leaves one gap of its height between the rows on either side of it.
+#[track_caller]
+fn assert_one_gap(mut page: Page) {
     let at = give_detailed(&mut page, FIRST, 3, NEWER, false);
     page.advance(DETAILED_MS);
     give_detailed(&mut page, at + samples(DETAILED_MS), 3, NEWER, false);
     let gap = fixed_colour(&mut page, "GAP_COLOUR");
     let newer = colour_of(&mut page, NEWER);
-    let height = row_height(
-        &mut page,
-        DETAILED_MS,
-        wsjt_rust_settings::DisplaySettings::SPEED,
-    );
+    let height = detailed_height(&mut page);
     let column = column(&mut page, 0.5);
     let gaps = runs_of(&column, gap);
     assert_eq!(gaps.len(), 1, "one gap: {:?}", runs(&column));
     assert!((gaps[0] as f64 - height).abs() <= 1.0, "one row high");
     let shown = order_of(&column, &[newer, gap]);
     assert_eq!(shown, [newer, gap, newer], "between the rows");
+}
+
+/// The height of a detailed row at the base speed in pixels of the window.
+fn detailed_height(page: &mut Page) -> f64 {
+    let speed = wsjt_rust_settings::DisplaySettings::SPEED;
+    row_height(page, DETAILED_MS, speed) * fraction(page)
+}
+
+/// The base station in the smallest window, where a detailed row is lower than a pixel.
+#[track_caller]
+fn open_smallest() -> Page {
+    let mut page = Window::Smallest.open();
+    let height = detailed_height(&mut page);
+    assert!(height < 1.0, "a row of {height} px");
+    page
+}
+
+/// A gap shows also where a row is lower than a pixel, wherever it falls between two pixels: the
+/// rows that come after it move it down by a part of a pixel each.
+// Proves: TC-010-003-E
+// Factor: rowFlow=gap; in a window of 800x600, from the requirement
+#[test]
+fn in_the_smallest_window_a_gap_shows_wherever_it_falls() {
+    let mut page = open_smallest();
+    let gap = fixed_colour(&mut page, "GAP_COLOUR");
+    let newer = colour_of(&mut page, NEWER);
+    let at = give_detailed(&mut page, FIRST, 6, NEWER, false);
+    page.advance(DETAILED_MS);
+    let mut at = at + samples(DETAILED_MS);
+    for after in 1..=12 {
+        at = give_detailed(&mut page, at, 1, NEWER, false);
+        let column = column(&mut page, 0.5);
+        let gaps = runs_of(&column, gap);
+        assert_eq!(gaps.len(), 1, "{after} rows after it: {:?}", runs(&column));
+        // Until the rows above it fill a pixel the gap may be the first that shows.
+        let shown = order_of(&column, &[newer, gap]);
+        assert!(shown.ends_with(&[gap, newer]), "{after}: {shown:?}");
+    }
+}
+
+/// The thin line at a period's start shows also where a row is lower than a pixel, wherever it falls.
+// Proves: TC-010-003-E
+// Factor: rowFlow=continuous; the line of a period in a window of 800x600, from the requirement
+#[test]
+fn in_the_smallest_window_the_line_of_a_period_shows_wherever_it_falls() {
+    let mut page = open_smallest();
+    let newer = colour_of(&mut page, NEWER);
+    // The last second of the base period.
+    let mut at = give_detailed(&mut page, 14 * SAMPLES_PER_SECOND, 5, NEWER, false);
+    let before = column(&mut page, 0.5);
+    let ground = *before.last().expect("the empty waterfall below the rows");
+    let lines = |column: &[Rgb]| -> usize {
+        runs(column)
+            .iter()
+            .filter(|(colour, _)| *colour != newer && *colour != ground)
+            .count()
+    };
+    assert_eq!(lines(&before), 0, "no period has started: {before:?}");
+    for after in 0..12 {
+        page.advance(DETAILED_MS);
+        page.item(A, detailed_row_of(at, NEWER, false, T0 + 15_000));
+        at += samples(DETAILED_MS);
+        let now = column(&mut page, 0.5);
+        assert_eq!(lines(&now), 1, "{after} rows after it: {:?}", runs(&now));
+    }
 }
 
 // Proves: TC-010-003-P
@@ -305,11 +364,7 @@ fn after_a_loss_of_the_slice_audio_the_rows_stay_with_one_gap_row() {
     let gap = fixed_colour(&mut page, "GAP_COLOUR");
     let older = colour_of(&mut page, OLDER);
     let newer = colour_of(&mut page, NEWER);
-    let height = row_height(
-        &mut page,
-        DETAILED_MS,
-        wsjt_rust_settings::DisplaySettings::SPEED,
-    );
+    let height = detailed_height(&mut page);
     let column = column(&mut page, 0.5);
     let gaps = runs_of(&column, gap);
     assert_eq!(gaps.len(), 1, "one gap for the loss: {:?}", runs(&column));
@@ -409,10 +464,67 @@ fn a_drag_of_the_divider_gives_one_save_shack_of_the_height_at_its_end() {
     let DisplaySettingChange::SignalHeightPx(Some(height)) = display_change(&post) else {
         panic!("one signalHeightPx: {post:?}");
     };
-    let expected = bottom - top + 60.0;
+    // The setting is the height at full size.
+    let expected = (bottom - top + 60.0) / fraction(&mut page);
     assert!(
         (height as f64 - expected).abs() <= 2.0,
-        "{height} px after a drag of 60 px from {} px",
+        "{height} px after a drag of 60 px from {} px, not {expected}",
         bottom - top
+    );
+}
+
+/// While the button is down the divider stays under the pointer, everything keeps its size and the
+/// page does not scroll. Once the settings give the height, the waterfall has it at full size and
+/// everything is smaller, whole and at once.
+// Proves: TC-010-003-P, TC-010-003-E
+// Factor: window=smallest, dividerDragged=true
+#[test]
+fn in_the_smallest_window_a_drag_holds_the_size_and_gives_the_height_at_full_size() {
+    let window = Window::Smallest;
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    let before = heights(&mut page, window);
+    let fraction_before = fraction(&mut page);
+    let divider = a(&control("divider"));
+    let middle = |page: &mut Page| {
+        let [left, top, right, bottom] = place(page, &divider);
+        ((left + right) / 2.0, (top + bottom) / 2.0)
+    };
+    let (x, y) = middle(&mut page);
+    page.press_at(x, y, "left", 0);
+    for down in [20.0, 60.0, 45.0] {
+        page.move_held_to(x, y + down);
+        page.settle();
+        let (_, now) = middle(&mut page);
+        assert!(
+            (now - y - down).abs() <= 1.0,
+            "{down} px down: the divider stands at {now}, pressed at {y}"
+        );
+        assert_same_size(&heights(&mut page, window), &before, "during the drag");
+        assert_eq!(page.eval("__wsjtRust.scrollsDown()"), Json::Bool(false));
+        page.assert_no_post();
+    }
+    let [_, top, _, bottom] = place(&mut page, &canvas());
+    let released = (bottom - top) / fraction_before;
+    page.release_at(x, y + 45.0, "left", 0);
+    let post = page.one_post();
+    let DisplaySettingChange::SignalHeightPx(Some(height)) = display_change(&post) else {
+        panic!("one signalHeightPx: {post:?}");
+    };
+    // A half for the rounding to whole pixels, and a half for the box's own.
+    assert!(
+        (height as f64 - released).abs() <= 1.0,
+        "{height} px for {released} px at full size"
+    );
+    page.shack(vec![display_with(|d| d.signal_height_px = Some(height))]);
+    page.settle();
+    let after = share_of(&heights(&mut page, window), &before);
+    assert!(after < 1.0, "a higher waterfall needs room: {after}");
+    assert_all_whole(&mut page, window, "after the drag");
+    let [_, top, _, bottom] = place(&mut page, &canvas());
+    let shown = (bottom - top) / fraction(&mut page);
+    assert!(
+        (shown - height as f64).abs() <= 1.0,
+        "{shown} px at full size, set {height}"
     );
 }

@@ -16,6 +16,7 @@ pub mod adif;
 pub mod folder;
 pub mod import;
 pub mod real;
+mod real_port;
 pub mod wire;
 
 use std::cell::{Cell, RefCell};
@@ -23,8 +24,6 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
-use std::sync::Arc;
 
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
@@ -34,6 +33,8 @@ use wsjt_rust_shacktime::CurrentTimeMs;
 
 use adif::*;
 use folder::TestFolder;
+
+pub use real::SharedMs;
 
 /// Every message a UDPTarget can select.
 pub const ALL_MESSAGES: [UDPMessage; 7] = [
@@ -123,19 +124,6 @@ pub fn status(letter: &str) -> bp::StationStatus {
         grid_locator: SHACK_GRID.into(),
         activity_in_force: bp::Activity::None,
         message_to_send: None,
-    }
-}
-
-/// A time in ms that the test moves, read from any thread.
-#[derive(Clone)]
-pub struct SharedMs(Arc<AtomicI64>);
-
-impl SharedMs {
-    pub fn get(&self) -> i64 {
-        self.0.load(SeqCst)
-    }
-    pub fn set(&self, ms: i64) {
-        self.0.store(ms, SeqCst);
     }
 }
 
@@ -1100,7 +1088,7 @@ impl Bench {
             run_directory: folder.path().to_path_buf(),
             folder,
             reports: Reports(Rc::new(RefCell::new(vec![status("A")]))),
-            clock: ShackClock(SharedMs(Arc::new(AtomicI64::new(T0 + 120 * MINUTE_MS)))),
+            clock: ShackClock(SharedMs::new(T0 + 120 * MINUTE_MS)),
             passed: passed.clone(),
             controls: Controls::default(),
             ui: Ui::default(),
@@ -1213,7 +1201,7 @@ impl Bench {
         assert!(self.log.is_none(), "one shack log at a time");
         let seams = ShackLogSeams {
             settings: match &self.pc.settings {
-                Some(real) => Box::new(real::RealSettingsPort(real.clone())),
+                Some(real) => Box::new(real_port::RealSettingsPort(real.clone())),
                 None => Box::new(self.settings.clone()),
             },
             station_reports: Box::new(self.reports.clone()),

@@ -3,12 +3,11 @@
 use super::Features;
 use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
-use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
+use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, WaitReason};
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
-use wsjt_rust_manualselector::{HeldStartRefused, NotForStation, WaitingStart};
 use wsjt_rust_qso::{
-    FoxCheckResult, FoxVerificationResult, Message, NoFreeSlot, RepetitionCount, StartRefusal,
-    StartRefused, TxChoice,
+    FoxCheckResult, FoxVerificationResult, Message, NoFreeSlot, StartRefusal, StartRefused,
+    TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
@@ -17,7 +16,8 @@ use wsjt_rust_radiocontroller::{
 use wsjt_rust_ranking::{
     band_picture as ranked, ContestRankingResult, ContestTally, DXpeditionAddressee,
     DisplayedDXCCEntity, GridDistance, NotWorkedBeforeFlag, OperatorAlertEntry, RankedList,
-    RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind, WorkedBeforeResult,
+    RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind, RetryPause,
+    WorkedBeforeResult,
 };
 use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlot, FreeSlotGridOffset, FreeSlotStatus, LevelMark, ReceiveNotReady,
@@ -385,15 +385,6 @@ item!(FoxVerificationResult {
     period_start_ms,
     offset_hz
 });
-item!(RepetitionCount {
-    transmissions,
-    limit
-});
-item!(WaitingStart { other_callsign });
-item!(HeldStartRefused {
-    other_callsign,
-    reason
-});
 choice!(StartRefusal {
     SliceNotLive,
     CallsignOrGridUnusable,
@@ -402,6 +393,8 @@ choice!(StartRefusal {
     NoQsoExchange,
     ContestSerialTooHigh,
     CallsignsNotSendable,
+    ReceiveNotReady,
+    AlreadyLogged,
 });
 item!(OperatorAlertEntry {
     id,
@@ -899,7 +892,6 @@ choice!(RankingRefusalReason {
     InvalidEntry,
     IgnoreListFull
 });
-item!(NotForStation {});
 item!(NoFreeSlot {});
 item!(StartRefused { reason });
 item!(OperatingModeRefused { what_runs });

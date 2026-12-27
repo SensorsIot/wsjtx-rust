@@ -7,9 +7,9 @@ use std::mem;
 use std::rc::Rc;
 
 use wsjt_rust_radiocontroller::{
-    audio_drive, output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
-    AudioOutputState, AudioOutputStream, NativeBuffer, NativeFormat, PcSerialPort, SampleEncoding,
-    SerialPortsSeam, SerialPortsUnreadable,
+    audio_drive, capture_stream, output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream,
+    AudioOutputSeam, AudioOutputState, AudioOutputStream, NativeBuffer, NativeFormat, PcSerialPort,
+    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable,
 };
 
 use super::{Event, Events};
@@ -380,6 +380,35 @@ pub fn same(heard: &[f32], samples: &[f32], scale: f32) {
         let off = (heard - sample * scale).abs();
         assert!(off < 1e-6, "sample {n}: {heard}, not {}", sample * scale);
     }
+}
+
+/// The peak of the tone of `hz` in the samples, by least squares.
+pub fn peak_of(samples: &[f64], hz: f64) -> f64 {
+    let (mut ss, mut sc, mut cc, mut xs, mut xc) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for (n, x) in samples.iter().enumerate() {
+        let turn = n as f64 * hz / f64::from(capture_stream::RATE_HZ) * std::f64::consts::TAU;
+        let (s, c) = turn.sin_cos();
+        ss += s * s;
+        sc += s * c;
+        cc += c * c;
+        xs += x * s;
+        xc += x * c;
+    }
+    let of = ss * cc - sc * sc;
+    let a = (xs * cc - xc * sc) / of;
+    let b = (xc * ss - xs * sc) / of;
+    a.hypot(b)
+}
+
+/// Every frame written to the last opening, played or not, is silence on both channels.
+pub fn only_silence_written(output: &FakeOutput) -> bool {
+    output.last(|s| {
+        let played = s.played;
+        s.played = s.frames();
+        let silent = [0, 1].iter().all(|c| s.heard(*c).iter().all(|x| *x == 0.0));
+        s.played = played;
+        silent
+    })
 }
 
 // ---------------------------------------------------------------------------------------------

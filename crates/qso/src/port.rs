@@ -16,16 +16,27 @@ pub struct StartRefused {
     pub reason: StartRefusal,
 }
 
-/// WsjtRustQSO::StartRefusal; 'CL-111-02' says when each applies.
+/// WsjtRustQSO::StartRefusal; 'CL-111-02' says when each applies, and for ReceiveNotReady, which
+/// the manual selector alone gives, 'CL-010-29'.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StartRefusal {
     SliceNotLive,
     CallsignOrGridUnusable,
     HoundCallsNoCq,
     StationNotCallable,
+    AlreadyLogged,
     NoQsoExchange,
     ContestSerialTooHigh,
     CallsignsNotSendable,
+    ReceiveNotReady,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct KeptCallsign {
+    pub callsign: String,
+    pub was_logged: bool,
+    /// answers; None while his QSO ended unlogged.
+    pub answers: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -38,12 +49,6 @@ pub struct MoveToFreeSlot;
 pub struct NoFreeSlot {
     /// moveToFreeSlot, the request it refuses.
     pub move_to_free_slot: MoveToFreeSlot,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct RepetitionCount {
-    pub transmissions: u32,
-    pub limit: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

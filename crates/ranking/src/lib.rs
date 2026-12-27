@@ -20,7 +20,6 @@ mod sets;
 mod types;
 mod worked;
 
-pub use callsign::calls_the_station;
 pub use part::{Ranking, RankingSeams};
 pub use seams::{
     AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RxFrequencySeam,
@@ -30,6 +29,6 @@ pub use types::{
     ClearIgnoreList, ClearOperatorAlerts, ContestRankingResult, ContestTally, DXpeditionAddressee,
     DisplayedDXCCEntity, GridDistance, IgnoreCommand, NotWorkedBeforeFlag, OperatingModeNames,
     OperatorAlertEntry, QSOValueOrder, RankedList, RankedMessage, RankingLimits,
-    RankingRefusalReason, RankingRefused, RankingRequest, RankingResultKind, WhyText,
+    RankingRefusalReason, RankingRefused, RankingRequest, RankingResultKind, RetryPause, WhyText,
     WorkedBeforeResult, WorkedBeforeThingNames,
 };

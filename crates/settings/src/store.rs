@@ -49,9 +49,7 @@ impl Store {
             contest_selected_at: None,
             selection_end: None,
             working_frequencies: defaults::working_frequencies(),
-            call_first: ShackSettings::CALL_FIRST,
             hold_tx: ShackSettings::HOLD_TX,
-            repetition_limit: ShackSettings::REPETITION_LIMIT,
             fox_verification_url: ShackSettings::FOX_VERIFICATION_URL.to_owned(),
             enable_ap: ShackSettings::ENABLE_AP,
             decode_depth: ShackSettings::DECODE_DEPTH,
@@ -246,9 +244,7 @@ impl Store {
             cq_words: v.cq_words,
             cabrillo_header: v.cabrillo_header,
             working_frequencies: v.working_frequencies,
-            call_first: v.call_first,
             hold_tx: v.hold_tx,
-            repetition_limit: v.repetition_limit,
             fox_verification_url: v.fox_verification_url,
             enable_ap: v.enable_ap,
             decode_depth: v.decode_depth,
@@ -307,9 +303,7 @@ impl Store {
         v.cq_words = k.cq_words;
         v.cabrillo_header = k.cabrillo_header;
         v.working_frequencies = k.working_frequencies;
-        v.call_first = k.call_first;
         v.hold_tx = k.hold_tx;
-        v.repetition_limit = k.repetition_limit;
         v.fox_verification_url = k.fox_verification_url;
         v.enable_ap = k.enable_ap;
         v.decode_depth = k.decode_depth;
@@ -586,9 +580,6 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
         rules::working_frequency(row, &at)?;
         rule(keys.insert(rules::frequency_key(row)), || at.clone())?;
     }
-    rule(rules::repetition_limit_ok(k.repetition_limit), || {
-        "repetitionLimit".into()
-    })?;
     rule(rules::url_ok(&k.fox_verification_url), || {
         "foxVerificationURL".into()
     })?;

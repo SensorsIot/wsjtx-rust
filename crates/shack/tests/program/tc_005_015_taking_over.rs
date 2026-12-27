@@ -572,8 +572,7 @@ fn unfinished_elsewhere(directory: &Path) -> PathBuf {
 
 /// The file of E that holds the settings before the change is read all the while and cannot be put
 /// back in the first run, so that the second has them only by the record carried over.
-// Factor: programDirectory=unfinishedChangeElsewhere
-// Proves: TC-005-015-P
+// Proves: TC-005-015
 #[test]
 fn settings_elsewhere_count_as_before_an_unfinished_change_at_this_start_and_the_next() {
     let folder = TestFolder::new();
@@ -598,14 +597,14 @@ fn settings_elsewhere_count_as_before_an_unfinished_change_at_this_start_and_the
         "in the settingsDirectory"
     );
     drop(held);
-    let answer = program.save(vec![SettingChange::CallFirst(false)]);
+    let answer = program.save(vec![SettingChange::HoldTx(true)]);
     assert!(taken(&answer), "{answer:?}");
     let kept = kept_settings_of(&program, &elsewhere);
-    assert_eq!((kept.0.as_str(), kept.1), (EARLIER, false));
+    assert_eq!((kept.0.as_str(), kept.1), (EARLIER, true));
     assert_eq!(tree(&start.program_directory), earlier, "unchanged");
 }
 
-/// The callsign and callFirst the directory keeps once the shack has kept them.
+/// The callsign and holdTx the directory keeps once the shack has kept them.
 fn kept_settings_of(program: &TestProgram, directory: &Path) -> (String, bool) {
     let mut found = None;
     program.run_until("the settings files readable", |_| {
@@ -613,7 +612,7 @@ fn kept_settings_of(program: &TestProgram, directory: &Path) -> (String, bool) {
         found.is_some()
     });
     let kept = found.expect("the settings read");
-    (kept.callsign, kept.call_first)
+    (kept.callsign, kept.hold_tx)
 }
 
 /// Each of the files the dataDirectory can hold is one of its own, usable or not.
@@ -940,8 +939,7 @@ fn with_a_record_not_of_its_form_the_files_go_as_they_stand() {
 
 /// The small file names the program's directory itself, so the shack works on there, as a directory
 /// the operator named, and the record of the unfinished change there goes along.
-// Factor: programDirectory=unfinishedChangeThere
-// Proves: TC-005-015-E
+// Proves: TC-005-015
 #[test]
 fn an_unfinished_change_in_a_program_directory_the_small_file_names_is_put_back_by_the_next() {
     let folder = TestFolder::new();
@@ -968,10 +966,10 @@ fn an_unfinished_change_in_a_program_directory_the_small_file_names_is_put_back_
     assert!(!directory.join(CONTEST_FILE).exists(), "this one put back");
     assert_not_put_back(&settings);
     drop(held);
-    let answer = program.save(vec![SettingChange::CallFirst(false)]);
+    let answer = program.save(vec![SettingChange::HoldTx(true)]);
     assert!(taken(&answer), "{answer:?}");
     let kept = kept_settings_of(&program, &directory);
-    assert_eq!((kept.0.as_str(), kept.1), (EARLIER, false));
+    assert_eq!((kept.0.as_str(), kept.1), (EARLIER, true));
 }
 
 /// Nothing elsewhere is looked at: a directory that is missing or a file that is held there ends no

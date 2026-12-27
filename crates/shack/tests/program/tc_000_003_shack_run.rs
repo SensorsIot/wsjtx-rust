@@ -13,7 +13,7 @@ use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
 use wsjt_rust_settings::SettingChange;
 use wsjt_rust_settings::StationLetter::{self, A, B, C, D};
 use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread};
-use wsjt_rust_ui::{ShackAct, ShackValue, ShackValueName, StationAct, StationChosen};
+use wsjt_rust_ui::{ShackAct, ShackValue, ShackValueName};
 
 use crate::common::program::{
     is_key, log_file, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, DIAL_20M_FT4,
@@ -175,13 +175,8 @@ fn slice_of_b_goes_during_its_qso(program: &TestProgram) {
     program.run_until("B's strategy", |p| {
         p.selected_strategy(B).as_deref() == Some(STRATEGY)
     });
-    let chosen = StationChosen {
-        ranked_message: program.hears_cq(B),
-        cq_directive_confirmed: false,
-    };
-    assert!(taken(
-        &program.station_act(B, StationAct::StationChosen(chosen))
-    ));
+    let cq = program.hears_cq(B);
+    assert!(taken(&program.double_click(B, cq)));
     let ours = format!("{OTHER} {CALLSIGN}");
     program.run_until("B's QSO with OTHER in progress", |p| {
         p.message_to_send(B).is_some_and(|m| m.starts_with(&ours))

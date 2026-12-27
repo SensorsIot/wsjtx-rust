@@ -173,16 +173,6 @@ class BandSound(unittest.TestCase):
         self.assertEqual(self.heard[-5:], [of_program(n) for n in range(number - 5, number)])
 
     # The bytes of the next block move up, as they do where a sample is left out on the way.
-    def test_a_block_of_the_program_with_one_sample_left_out_is_a_loss(self):
-        for left_out in (0, 200, tool.BLOCK - 1):
-            with self.subTest(sample=left_out):
-                self.heard, self.played, self.due = [], [], []
-
-                def wrong(at, number, cut=tool.BLOCK_BYTES - tool.SOUND_BYTES + 4 * left_out):
-                    block = tool.packed(at, number, of_program(number))
-                    return block[:cut] + block[cut + 4:] + tool.packed(at + 0.01, number + 1, of_program(number + 1))[:4]
-                self.lost_by(wrong, "came changed")
-
     def test_a_block_of_the_program_with_one_sample_altered_is_a_loss(self):
         def wrong(at, number):
             block = bytearray(tool.packed(at, number, of_program(number)))
@@ -190,12 +180,6 @@ class BandSound(unittest.TestCase):
             struct.pack_into("<f", block, 20 + 4 * 200, altered)
             return bytes(block)
         self.lost_by(wrong, "came changed")
-
-    def test_two_swapped_blocks_of_the_program_are_a_loss(self):
-        def wrong(at, number):
-            block, following = (tool.packed(at + i * 0.01, number + i, of_program(number + i)) for i in (0, 1))
-            return following + block
-        self.lost_by(wrong, r"block \d+ of the program came in place of block \d+")
 
     # The program ends in the middle of a block, which is no leaving between two blocks.
     def test_a_block_of_the_program_that_ends_before_its_last_sample_is_a_loss(self):

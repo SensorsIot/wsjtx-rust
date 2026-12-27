@@ -348,8 +348,8 @@ package WsjtRustBandPicture {
 
     port def BandPicturePort {
         doc /* Written from the band picture's side: each decoded message it takes, the end of each
-               period's decoding, a new source, receive's readiness and who hears the station go
-               out. Ranking uses the conjugate. */
+               period's decoding, a new source, receive's readiness, who hears the station and who
+               sends spots go out. Ranking uses the conjugate. */
         out item decodedMessage : DecodedMessage;
         out item periodDecoded : PeriodDecoded;
         out item newSource : NewSource;

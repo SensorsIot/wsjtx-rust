@@ -101,7 +101,7 @@ fn a_hash_names_a_station_only_when_filled_in() {
 }
 
 #[test]
-fn a_call_and_the_signoffs() {
+fn the_kinds_and_the_signoffs() {
     let m = message(
         "HB9BLA K1ABC RR73",
         standard(
@@ -113,10 +113,7 @@ fn a_call_and_the_signoffs() {
     );
     let v = &views(&m)[0];
     assert!(v.to("HB9BLA"));
-    assert!(!v.calls("HB9BLA", &[]));
-    assert!(!v.calls("HB9BLA", &["W9XYZ".to_string()]));
-    assert!(v.calls("HB9BLA", &["K1ABC".to_string()]));
-    assert!(!v.calls("W9XYZ", &["K1ABC".to_string()]));
+    assert_eq!(v.kind(Activity::None), MessageKind::Rogers);
     let m = message(
         "HB9BLA K1ABC -05",
         standard(
@@ -126,7 +123,7 @@ fn a_call_and_the_signoffs() {
             "-05",
         ),
     );
-    assert!(views(&m)[0].calls("HB9BLA", &[]));
+    assert_eq!(views(&m)[0].kind(Activity::None), MessageKind::Report);
     let m = message(
         "W9XYZ K1ABC RRR",
         standard(
@@ -156,10 +153,23 @@ fn a_dxpedition_message_gives_two_views_of_the_fox() {
     assert_eq!(v[0].addressee, Some(DXpeditionAddressee::FirstCallsign));
     assert_eq!(v[0].signoff, Some(Signoff::Rr73));
     assert_eq!(v[1].addressee, Some(DXpeditionAddressee::SecondCallsign));
-    assert!(v[1].calls("HB9BLA", &[]));
-    // Its RR73 lets no QSO go on, whoever is kept.
-    assert!(!v[0].calls("K1ABC", &["KH1/KH7Z".to_string()]));
+    assert_eq!(v[1].kind(Activity::Hound), MessageKind::Report);
     assert!(v.iter().all(|x| x.other.as_deref() == Some("KH1/KH7Z")));
+}
+
+#[test]
+fn a_grid_is_an_exchange_where_the_activity_exchanges_grids() {
+    let mut fields = standard(call("HB9BLA"), call("K1ABC"), QSOExchangeKind::Grid, "FN42");
+    let kind = |fields: &PayloadFields, activity| {
+        views(&message("HB9BLA K1ABC FN42", fields.clone()))[0].kind(activity)
+    };
+    assert_eq!(kind(&fields, Activity::None), MessageKind::Grid);
+    assert_eq!(kind(&fields, Activity::WwDigi), MessageKind::Report);
+    if let PayloadFields::Standard(standard) = &mut fields {
+        standard.ack = true;
+    }
+    assert_eq!(kind(&fields, Activity::None), MessageKind::Grid);
+    assert_eq!(kind(&fields, Activity::WwDigi), MessageKind::RogerReport);
 }
 
 #[test]

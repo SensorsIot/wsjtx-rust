@@ -25,6 +25,7 @@ package WsjtRustUI {
     private import WsjtRustRadioController::RadioControllerPort;
     private import WsjtRustRadioController::HaltCause;
     private import WsjtRustRanking::RankingPort;
+    private import WsjtRustRanking::RetryPause;
     private import WsjtRustManualSelector::ManualChoicePort;
     private import WsjtRustManualSelector::ManualCQPort;
     private import WsjtRustBandPicture::RxFrequencyPort;
@@ -145,6 +146,7 @@ package WsjtRustUI {
         port logAgainPort : ~LogAgainPort;
         port settingsPort : ~SettingsPort;
         port bandChoicePort : ~BandChoicePort;
+        attribute retryPauses : RetryPause[0..*];
         attribute emergencyHaltCause : HaltCause[0..1];
         attribute sliceLive : Boolean;
         attribute activityInForce : Activity;
@@ -216,6 +218,8 @@ package WsjtRustUI {
         attribute minWidthPx : Integer = 1366;
         attribute minHeightPx : Integer = 800;
         attribute phoneWidthPx : Integer = 360;
+        attribute fullSizeWidthPx : Integer = 2560;
+        attribute fullSizeHeightPx : Integer = 1372;
     }
 
     attribute def TxLine {

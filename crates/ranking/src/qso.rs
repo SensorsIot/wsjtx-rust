@@ -13,6 +13,14 @@ pub enum Activity {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct KeptCallsign {
+    pub callsign: String,
+    pub was_logged: bool,
+    /// Present exactly when was_logged is true.
+    pub answers: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct QSOExchange {
     pub exchange_kind: QSOExchangeKind,
     pub text_value: Option<String>,

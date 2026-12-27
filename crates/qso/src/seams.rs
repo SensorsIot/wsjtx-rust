@@ -19,19 +19,10 @@ pub trait SettingsSeam {
     fn grid_locator(&self) -> String;
     fn operator_callsign(&self) -> Option<String>;
     fn qso_comment(&self) -> Option<String>;
-    fn call_first(&self) -> bool;
     fn hold_tx(&self) -> bool;
-    fn repetition_limit(&self) -> i64;
     fn fox_verification_url(&self) -> String;
     fn selected_contest(&self) -> Option<Contest>;
     fn contest_selected_at(&self) -> Option<String>;
-}
-
-/// The attributes of SettingsSeam whose changes the QSO is told. It reads the others when it needs
-/// them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SettingsAttribute {
-    RepetitionLimit,
 }
 
 /// The attributes of QSO the station binds (WsjtRustShack, the station's binds of qso), and those
@@ -63,7 +54,6 @@ pub trait StationSeam {
 pub enum StationAttribute {
     ActivityInForce,
     QsoExchange,
-    AutoOn,
 }
 
 /// QSO::startPort (~StartPort), its qsoEnded. It goes to the selector the station has when the
@@ -135,7 +125,8 @@ pub trait FoxVerificationSeam {
 }
 
 /// The PC's random source, from which the QSO draws a Hound's Tx offset ('CL-024-04') and the
-/// random bits of the UUID that is its identity ('CL-085-02'). OperatingSystemRandom fills it.
+/// random bits of the UUID that is its identity ('CL-085-02'). The SysmlModel has no port or part
+/// for it. OperatingSystemRandom fills it.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely.
     fn random_u64(&mut self) -> u64;

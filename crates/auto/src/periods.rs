@@ -27,29 +27,37 @@ pub(crate) fn parity(period_start_ms: i64, mode: OperatingMode) -> PeriodParity 
 /// station's next transmission has started; lastTransmissionStartMs then tells of that one and not
 /// of the period before the list's.
 #[derive(Debug, Default)]
-pub(crate) struct Transmissions {
+pub struct Transmissions {
     starts_ms: VecDeque<i64>,
+    /// lastTransmissionStartMs as noted last.
+    last_ms: Option<i64>,
 }
 
 impl Transmissions {
     const KEPT: usize = 4;
 
     /// Takes lastTransmissionStartMs as it reads now.
-    pub(crate) fn note(&mut self, last_start_ms: Option<i64>) {
+    pub fn note(&mut self, last_start_ms: Option<i64>) {
         let Some(start_ms) = last_start_ms else {
             return;
         };
-        if self.starts_ms.back() == Some(&start_ms) {
+        if self.last_ms == Some(start_ms) {
             return;
         }
+        self.last_ms = Some(start_ms);
         if self.starts_ms.len() == Self::KEPT {
             self.starts_ms.pop_front();
         }
         self.starts_ms.push_back(start_ms);
     }
 
+    /// Lets the transmissions noted so far count no more.
+    pub fn forget(&mut self) {
+        self.starts_ms.clear();
+    }
+
     /// Whether a transmission started in the period before the one that starts then.
-    pub(crate) fn before(&self, period_start_ms: i64, mode: OperatingMode) -> bool {
+    pub fn before(&self, period_start_ms: i64, mode: OperatingMode) -> bool {
         let previous = period_start_ms - period_ms(mode)..period_start_ms;
         self.starts_ms.iter().any(|start| previous.contains(start))
     }

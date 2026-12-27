@@ -20,7 +20,8 @@ pub trait ShackTimeSeam {
 }
 
 /// The passed time of the waits that no change of the PC clock or of the shack time moves
-/// ('CL-009-02', 'CL-009-03', 'CL-111-06'). OperatingSystemPassedTime fills it.
+/// ('CL-009-02', 'CL-009-03', 'CL-111-06'). The SysmlModel has no port or part for it.
+/// OperatingSystemPassedTime fills it.
 pub trait PassedTimeSeam {
     /// The passed time, read now.
     fn read(&self) -> PassedTimeMs;

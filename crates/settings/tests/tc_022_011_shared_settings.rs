@@ -11,7 +11,7 @@ use wsjt_rust_settings::*;
 use SettingsConnection as C;
 use StationLetter::A;
 
-// Proves: TC-022-011-P
+// Proves: TC-022-011
 #[test]
 fn asked_change_counts_once_for_every_station_and_revision_is_kept() {
     let mut bench = Bench::new();
@@ -20,7 +20,7 @@ fn asked_change_counts_once_for_every_station_and_revision_is_kept() {
         ShackSettings::REVISION,
         "0 while never kept"
     );
-    assert_taken(&bench.save(vec![SettingChange::CallFirst(false)]));
+    assert_taken(&bench.save(vec![SettingChange::EnableAp(true)]));
     assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
     let v = bench.values();
     assert_eq!(
@@ -29,7 +29,7 @@ fn asked_change_counts_once_for_every_station_and_revision_is_kept() {
         "one higher with each change"
     );
     assert!(
-        !v.call_first && v.hold_tx,
+        v.enable_ap && v.hold_tx,
         "every reader finds the change at once"
     );
     assert_eq!(

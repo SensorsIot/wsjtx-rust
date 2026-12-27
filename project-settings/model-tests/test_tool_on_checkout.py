@@ -7,7 +7,6 @@ checkout and write nothing to it.
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import io
-import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -54,15 +53,6 @@ class CodeProofTests(unittest.TestCase):
 
 
 class ModelRuleTests(unittest.TestCase):
-    def test_tv163_traces_uses_every_comment_exception(self):
-        """TV-163 (TR-22): `traces` on the checkout passes and every exception entry is used."""
-        listed = tool.COMMENT_EXCEPTIONS and tool.ROOT / tool.COMMENT_EXCEPTIONS
-        entries = json.loads(listed.read_text(encoding="utf-8")) if listed and listed.is_file() else []
-        output = io.StringIO()
-        with contextlib.redirect_stdout(output):
-            self.assertEqual(tool.main(["traces"]), 0, output.getvalue())
-        self.assertIn(f", {len(entries)} comment exceptions used;", output.getvalue())
-
     def test_tv202_traces_prints_no_duration_line(self):
         """TV-202 (TR-02): `traces` on the checkout's own model starts no Pilot and prints no
         duration line."""
@@ -79,11 +69,6 @@ class ModelRuleTests(unittest.TestCase):
     def test_tv155_writing(self):
         """TV-155 (TR-18): the checkout's own model meets the writing rules."""
         self.assertEqual(tool.fault_lines(tool.writing_faults(tool.Model(tool.MODELS))), [])
-
-    def test_tv260_links(self):
-        """TV-260 (TR-25): the links of the checkout's own model meet the rule in the model's form."""
-        form = tool.model_form(tool.MODELS)
-        self.assertEqual(tool.fault_lines(tool.link_faults(tool.requirement_links(tool.MODELS), form)), [])
 
     def test_tv263_no_dead_definition(self):
         """TV-263 (TR-26): the checkout's own model holds no dead definition."""

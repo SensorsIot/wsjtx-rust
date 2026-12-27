@@ -46,7 +46,6 @@ pub(crate) fn contest(
                 excluded: Vec::new(),
             },
             order: Vec::new(),
-            calling_stations_first: true,
         },
         auto_keys: AutoKeys {
             leave_mode: LeaveMode::Contest,

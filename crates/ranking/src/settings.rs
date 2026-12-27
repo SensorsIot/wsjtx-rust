@@ -47,7 +47,6 @@ pub struct RankingKeys {
     pub states: USStateFilter,
     pub cq_directives: CQDirectiveList,
     pub order: Vec<QSOValueCriterion>,
-    pub calling_stations_first: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

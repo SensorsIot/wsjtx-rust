@@ -1,22 +1,19 @@
-"""What the install tool does with Windows: processes, the Start menu, "Installed apps", the scheduled task and the
-key of the former station.
+"""What the install tool does with Windows: processes, the Start menu and "Installed apps".
 
 Task: reach Windows for an install
 Used by: module
 
 Tests put a stand-in in the place of `Windows`.
 """
-import base64
 import ctypes
 import os
 import subprocess
-import sys
 import winreg
 from ctypes import wintypes
 from dataclasses import dataclass
 from pathlib import Path
 
-from .outcome import Failed, Unreadable
+from .outcome import Failed
 from .places import START_SCRIPT, UNINSTALL_SCRIPT
 
 APP_ENTRY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\wsjt-rust"
@@ -52,12 +49,6 @@ class Process:
     pid: int
     created: int            # with the pid it names one process, also after the pid is used again
     path: Path              # None where Windows does not tell it
-
-
-@dataclass(frozen=True)
-class Task:
-    enabled: bool
-    running: bool
 
 
 def _process(pid):
@@ -128,11 +119,6 @@ class Windows:
         if done.returncode:
             raise Failed(f"Windows does not start the program ({START_SCRIPT} ended with {done.returncode})")
 
-    def ctrl_c(self, process):
-        """Give Ctrl+C to the console of the process."""
-        subprocess.run([sys.executable, str(Path(__file__).with_name("ctrl_c.py")), str(process.pid)],
-                       creationflags=subprocess.DETACHED_PROCESS, timeout=SCRIPT_LIMIT, check=False)
-
     # The entries
 
     def write_entries(self, places, version):
@@ -161,48 +147,6 @@ class Windows:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, self.app_entry)
         except FileNotFoundError:
             pass
-
-    # The scheduled task
-
-    def task(self, name):
-        """The Task, None where there is none of this name."""
-        said = self._powershell(
-            "$t = Get-ScheduledTask | Where-Object TaskName -eq $env:TASK | Select-Object -First 1;"
-            " if ($t) { $s = New-Object -ComObject Schedule.Service; $s.Connect();"
-            " $n = @($s.GetRunningTasks(1) | Where-Object Name -eq $env:TASK).Count;"
-            " '{0} {1}' -f $t.Settings.Enabled, $n }", TASK=name).split()
-        return Task(said[0] == "True", int(said[1]) > 0) if said else None
-
-    def switch_task(self, name, on):
-        """Whether the task is on, or off, after Windows was asked for it. Windows may refuse a user without
-        administrator rights."""
-        act = "Enable" if on else "Disable"
-        try:
-            self._powershell(f"Get-ScheduledTask | Where-Object TaskName -eq $env:TASK | {act}-ScheduledTask | Out-Null",
-                             TASK=name)
-        except Failed:
-            pass
-        task = self.task(name)
-        return task is not None and task.enabled == on
-
-    def start_task(self, name):
-        self._powershell("Get-ScheduledTask | Where-Object TaskName -eq $env:TASK | Start-ScheduledTask", TASK=name)
-
-    # The key
-
-    def sign(self, key, data):
-        """The signature (ECDSA P-256, SHA-256) of the bytes with the user's key of this name."""
-        try:
-            said = self._powershell(
-                "Add-Type -AssemblyName System.Core;"
-                " $k = [Security.Cryptography.CngKey]::Open($env:KEY_NAME);"
-                " $e = New-Object Security.Cryptography.ECDsaCng $k;"
-                " $e.HashAlgorithm = [Security.Cryptography.CngAlgorithm]::Sha256;"
-                " [Convert]::ToBase64String($e.SignData([Convert]::FromBase64String($env:SIGNED)))",
-                KEY_NAME=key, SIGNED=base64.b64encode(data).decode("ascii"))
-            return base64.b64decode(said, validate=True)
-        except (Failed, ValueError) as e:
-            raise Unreadable("Windows does not sign with the station's key") from e
 
     @staticmethod
     def _powershell(script, **values):

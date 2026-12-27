@@ -20,7 +20,7 @@ fn record(letter: &str, band: Option<&str>) -> StationRecord {
         station_letter: letter.into(),
         band: band.map(str::to_owned),
         operating_mode: Ft8,
-        selected_strategy: builtin_operating_strategies().remove(0),
+        selected_strategy_name: builtin_operating_strategies::DEFAULT_NAME.into(),
         special_activity: Activity::None,
         qso_exchange: None,
         rx_offset_hz: None,

@@ -254,7 +254,9 @@ fn the_ranked_list_of_a_hidden_period_gives_the_contest_line_its_tally() {
 }
 
 /// Two sources have given a period of the same start each. The empty RankedList of a third one is of
-/// the later of the two ('CL-057-03'), so its tally is the latest. A DetailTest.
+/// the later of the two ('CL-057-03'), so its tally is the latest.
+// Factor: selection=contest; from the requirement: an empty list of a third source
+// Proves: TC-039-006-E
 #[test]
 fn an_empty_list_of_a_third_source_gives_the_contest_line_its_tally() {
     let given = |source, messages, score| {

@@ -70,8 +70,8 @@ fn an_item_without_a_code_goes_by_its_name_with_every_feature() {
 #[test]
 fn the_name_of_every_item_is_made_from_its_snake_case() {
     assert_eq!(
-        first_small(AnswerItemName::NotForStation.as_str()),
-        "notForStation"
+        first_small(AnswerItemName::OperatingModeRefused.as_str()),
+        "operatingModeRefused"
     );
     assert_eq!(first_small(""), "");
 }

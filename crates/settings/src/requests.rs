@@ -116,31 +116,28 @@ pub(crate) fn decide(
         }
         SettingsRequest::ReplaceContestFile(replace) => {
             operator_connection(connection)?;
-            if ctx.store.selected_contest.is_some() {
-                return Err(refused(SettingsRefusal::ContestInForce));
-            }
+            no_contest_selected(ctx.store)?;
             invalid_at(rules::contest_file(&replace.contests, "contests"))?;
             let mut after = ctx.store.clone();
             after.contest_file = Some(replace.contests.clone());
-            after.derive();
             Ok(keep(after, KeptPartKind::ContestFile))
         }
         SettingsRequest::UseShippedContests(_) => {
             operator_connection(connection)?;
+            no_contest_selected(ctx.store)?;
             let mut after = ctx.store.clone();
             after.contest_file = None;
-            after.derive();
-            let mut parts = vec![KeptPartKind::ContestFile];
-            if after.selected_contest != ctx.store.selected_contest {
-                parts.push(KeptPartKind::ShackSettings);
-            }
-            Ok(Action::Keep {
-                after: Box::new(after),
-                parts,
-                directory: None,
-            })
+            Ok(keep(after, KeptPartKind::ContestFile))
         }
         SettingsRequest::SelectContest(select) => select_contest(ctx, connection, select),
+    }
+}
+
+/// The contest selected keeps the ContestFile it is of ('CL-005-18').
+fn no_contest_selected(store: &Store) -> Result<(), Refusal> {
+    match store.selected_contest {
+        Some(_) => Err(refused(SettingsRefusal::ContestInForce)),
+        None => Ok(()),
     }
 }
 
@@ -251,9 +248,7 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::ShackContinent(_) => "shackContinent",
         C::CqWords(_) => "cqWords",
         C::CabrilloHeader(_) => "cabrilloHeader",
-        C::CallFirst(_) => "callFirst",
         C::HoldTx(_) => "holdTx",
-        C::RepetitionLimit(_) => "repetitionLimit",
         C::FoxVerificationUrl(_) => "foxVerificationURL",
         C::EnableAp(_) => "enableAP",
         C::DecodeDepth(_) => "decodeDepth",
@@ -341,9 +336,7 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::ShackContinent(_) => 19,
         C::CqWords(_) => 20,
         C::CabrilloHeader(_) => 21,
-        C::CallFirst(_) => 22,
         C::HoldTx(_) => 23,
-        C::RepetitionLimit(_) => 24,
         C::FoxVerificationUrl(_) => 25,
         C::EnableAp(_) => 26,
         C::DecodeDepth(_) => 27,
@@ -539,7 +532,6 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::PskSpotsBroker(b) => at(present(b, rules::host_port_ok)),
         C::CqWords(words) => rules::cq_words(words, &name),
         C::CabrilloHeader(header) => rules::cabrillo_header(header, &name),
-        C::RepetitionLimit(n) => at(rules::repetition_limit_ok(*n)),
         C::FoxVerificationUrl(url) => at(rules::url_ok(url)),
         C::SuperFoxTolerance(n) => at(rules::super_fox_tolerance_ok(*n)),
         C::KeptAudioDrives(levels) | C::KeptTuneLevels(levels) => rules::band_levels(levels, &name),
@@ -562,7 +554,6 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         | C::PskSpotsUsed(_)
         | C::ReceptionReportsSent(_)
         | C::ShackContinent(_)
-        | C::CallFirst(_)
         | C::HoldTx(_)
         | C::EnableAp(_)
         | C::DecodeDepth(_)
@@ -615,9 +606,7 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::ShackContinent(x) => v.shack_continent = x,
         C::CqWords(x) => v.cq_words = x,
         C::CabrilloHeader(x) => v.cabrillo_header = *x,
-        C::CallFirst(x) => v.call_first = x,
         C::HoldTx(x) => v.hold_tx = x,
-        C::RepetitionLimit(x) => v.repetition_limit = x,
         C::FoxVerificationUrl(x) => v.fox_verification_url = x,
         C::EnableAp(x) => v.enable_ap = x,
         C::DecodeDepth(x) => v.decode_depth = x,

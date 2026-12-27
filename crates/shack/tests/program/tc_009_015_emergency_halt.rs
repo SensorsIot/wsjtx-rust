@@ -521,18 +521,13 @@ fn a_cq_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     dropped_as_taken(&program, StationAct::StartCq(StartCQ));
 }
 
-// Proves: TC-009-015-P
-// Factor: waitingAct=stationChosen
-// Factor: stationAtHalt=inReceive
+// Proves: TC-009-015
 #[test]
 fn a_station_chosen_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Cat);
     let ranked_message = program.hears_cq(A);
-    let chosen = StationChosen {
-        ranked_message,
-        cq_directive_confirmed: false,
-    };
+    let chosen = StationChosen { ranked_message };
     dropped_as_taken(&program, StationAct::StationChosen(chosen));
 }
 

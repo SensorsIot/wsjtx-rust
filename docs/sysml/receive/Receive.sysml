@@ -174,7 +174,8 @@ package WsjtRustReceive {
         attribute otherGrid : String[0..1];
         attribute step : Integer;
         attribute qsoActive : Boolean {
-            doc /* The QSO is in its state active: it calls CQ or works a station. */
+            doc /* The QSO is in its state active: it calls CQ or works a station; or an answer to
+                   a repeat after a logged QSO waits for its transmission ('CL-010-42'). */
         }
     }
 

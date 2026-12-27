@@ -5,8 +5,8 @@
   product. The list declares no product path; the gate cannot see that, so the list changes on the principal's
   word only.
 - **4.4** The experiment folder is `machine:scratch/experiments/<issue>/`, never committed. Its
-  scripts read the recordings under `.git/migration-data/recordings/`, the logs, the old
-  software at `../wsjtx-rust-old` and WSJT-X at `../wsjtx`;
+  scripts read the recordings under `.git/migration-data/recordings/`, the logs
+  and WSJT-X at `../wsjtx`;
   one without a RealDevice or a simulator opens no COM port, uses no station client and keys no radio.
 - **4.5** The planner may read the station data under `%LOCALAPPDATA%/WstxRust/` and
   `%LOCALAPPDATA%/wsjt-rust/` and changes nothing there; no secret in it is printed and nothing private

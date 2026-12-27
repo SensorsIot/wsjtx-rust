@@ -4,7 +4,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use wsjt_rust_bandpicture as band_picture;
-use wsjt_rust_manualselector::NotForStation;
 use wsjt_rust_qso::{HaltQSO, QSOEnded, QSOExchange, SetTxOffset, StartCQ, StartRefused};
 use wsjt_rust_receive as receive;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
@@ -24,6 +23,7 @@ use crate::threads::{LogEvent, ShackEvent, TransmitEvent};
 /// ranking as it writes its neighbours' definitions.
 mod ranking {
     pub use wsjt_rust_ranking::band_picture::DecodedMessage;
+    pub use wsjt_rust_ranking::qso::{Activity, KeptCallsign};
     pub use wsjt_rust_ranking::settings::*;
     pub use wsjt_rust_ranking::shack_log::ShackLogRecord;
     pub use wsjt_rust_ranking::{RankedList, RankedMessage};
@@ -71,16 +71,21 @@ impl Ends {
         Context::read(&self.0.band_picture, BandPicture::psk_spots_in_use).unwrap_or(false)
     }
 
-    fn started(&self) -> bool {
-        Context::read(&self.0.qso, QSO::started).unwrap_or(false)
-    }
-
     fn message_to_send(&self) -> Option<String> {
         Context::read(&self.0.qso, |qso| qso.message_to_send().map(str::to_owned)).flatten()
     }
 
-    fn kept_callsigns(&self) -> Vec<String> {
-        Context::read(&self.0.qso, QSO::kept_callsigns).unwrap_or_default()
+    fn busy_with(&self) -> Option<String> {
+        Context::read(&self.0.qso, |qso| qso.busy_with().map(str::to_owned)).flatten()
+    }
+
+    /// StartPort::qsoActive, which an answer to a repeat after a logged QSO does not raise.
+    fn qso_in_progress(&self) -> bool {
+        Context::read(&self.0.qso, QSO::qso_in_progress).unwrap_or(false)
+    }
+
+    fn halt_qso(&self, halt_qso: HaltQSO) {
+        Context::call(&self.0.qso, |qso| qso.halt_qso(halt_qso));
     }
 
     fn call_station(&self, received_message: ranking::DecodedMessage) -> Option<StartRefused> {
@@ -143,7 +148,7 @@ impl crate::station::StationQsoSeam for Ends {
     }
 
     fn started(&self) -> bool {
-        self.started()
+        Context::read(&self.0.qso, QSO::started).unwrap_or(false)
     }
 
     /// Before all that waits: nothing of this call is told before the QSO has halted.
@@ -651,14 +656,31 @@ impl wsjt_rust_ranking::StationSeam for Ends {
         self.0.a_priori_context().other_callsign
     }
 
-    fn kept_callsigns(&self) -> Vec<String> {
-        self.kept_callsigns()
+    fn activity_in_force(&self) -> ranking::Activity {
+        self.0.own(|own| own.activity_in_force.convert())
+    }
+
+    fn kept_callsigns(&self) -> Vec<ranking::KeptCallsign> {
+        Context::read(&self.0.qso, QSO::kept_callsigns)
+            .unwrap_or_default()
+            .convert()
+    }
+
+    fn callsign_callable(&self, other_callsign: &str) -> bool {
+        let own_callsign = self
+            .0
+            .settings(|settings| settings.values.callsign.trim().to_ascii_uppercase());
+        let activity = self.0.own(|own| own.activity_in_force);
+        wsjt_rust_qso::callsign_callable(activity, &own_callsign, other_callsign)
     }
 }
 
 impl wsjt_rust_ranking::AutoSeam for Ends {
     fn ranked_list(&mut self, ranked_list: ranking::RankedList) {
-        self.step(|station| station.at_auto(|auto| auto.ranked_list(ranked_list)));
+        self.step(|station| {
+            station.at_manual_selector(|manual_selector| manual_selector.ranked_list(&ranked_list));
+            station.at_auto(|auto| auto.ranked_list(ranked_list));
+        });
     }
 }
 
@@ -708,16 +730,8 @@ impl wsjt_rust_qso::SettingsSeam for Ends {
             .settings(|settings| settings.values.qso_comment.clone())
     }
 
-    fn call_first(&self) -> bool {
-        self.0.settings(|settings| settings.values.call_first)
-    }
-
     fn hold_tx(&self) -> bool {
         self.0.settings(|settings| settings.values.hold_tx)
-    }
-
-    fn repetition_limit(&self) -> i64 {
-        self.0.settings(|settings| settings.values.repetition_limit)
     }
 
     fn fox_verification_url(&self) -> String {
@@ -904,15 +918,11 @@ impl wsjt_rust_auto::QsoSeam for Ends {
     }
 
     fn halt_qso(&mut self, halt_qso: HaltQSO) {
-        Context::call(&self.0.qso, |qso| qso.halt_qso(halt_qso));
+        Ends::halt_qso(self, halt_qso);
     }
 
     fn qso_active(&self) -> bool {
-        self.0.a_priori_context().qso_active
-    }
-
-    fn started(&self) -> bool {
-        self.started()
+        self.qso_in_progress()
     }
 
     fn other_callsign(&self) -> Option<String> {
@@ -924,7 +934,7 @@ impl wsjt_rust_auto::QsoSeam for Ends {
     }
 
     fn busy_with(&self) -> Option<String> {
-        Context::read(&self.0.qso, |qso| qso.busy_with().map(str::to_owned)).flatten()
+        self.busy_with()
     }
 
     fn qso_exchange_rcvd(&self) -> Option<QSOExchange> {
@@ -987,10 +997,6 @@ impl wsjt_rust_auto::StationSeam for Ends {
         self.0.own(|own| own.operating_mode)
     }
 
-    fn band(&self) -> Option<String> {
-        self.0.own(|own| own.band.clone())
-    }
-
     fn activity_in_force(&self) -> Activity {
         self.0.own(|own| own.activity_in_force)
     }
@@ -1018,10 +1024,6 @@ impl wsjt_rust_auto::StationSeam for Ends {
     fn sending_psk_spots(&self) -> Vec<String> {
         self.sending_psk_spots()
     }
-
-    fn kept_callsigns(&self) -> Vec<String> {
-        self.kept_callsigns()
-    }
 }
 
 impl wsjt_rust_manualselector::QsoSeam for Ends {
@@ -1033,20 +1035,77 @@ impl wsjt_rust_manualselector::QsoSeam for Ends {
         Ends::start_cq(self, start_cq)
     }
 
+    fn halt_qso(&mut self, halt_qso: HaltQSO) {
+        Ends::halt_qso(self, halt_qso);
+    }
+
     fn qso_active(&self) -> bool {
-        self.0.a_priori_context().qso_active
+        self.qso_in_progress()
     }
 
     fn other_callsign(&self) -> Option<String> {
         self.0.a_priori_context().other_callsign
     }
+
+    fn message_to_send(&self) -> Option<String> {
+        self.message_to_send()
+    }
+
+    fn busy_with(&self) -> Option<String> {
+        self.busy_with()
+    }
+}
+
+impl wsjt_rust_manualselector::SettingsSeam for Ends {
+    fn selected_contest(&self) -> Option<Contest> {
+        self.0
+            .settings(|settings| settings.values.selected_contest.clone())
+    }
+
+    fn callsign(&self) -> String {
+        self.0.settings(|settings| settings.values.callsign.clone())
+    }
+}
+
+impl wsjt_rust_manualselector::StationSeam for Ends {
+    fn selected_strategy(&self) -> OperatingStrategy {
+        self.0.own(|own| own.selected_strategy.clone())
+    }
+
+    fn operating_mode(&self) -> OperatingMode {
+        self.0.own(|own| own.operating_mode)
+    }
+
+    fn activity_in_force(&self) -> Activity {
+        self.0.own(|own| own.activity_in_force)
+    }
+
+    fn own_parity(&self) -> PeriodParity {
+        self.0.own(|own| own.own_parity)
+    }
+
+    fn last_transmission_start_ms(&self) -> Option<i64> {
+        self.0.own(|own| own.last_transmission_start_ms)
+    }
+
+    fn receive_ready(&self) -> bool {
+        self.0.receive_ready.get()
+    }
+
+    fn psk_spots_in_use(&self) -> bool {
+        self.psk_spots_in_use()
+    }
+
+    fn heard_by(&self) -> Vec<String> {
+        self.heard_by()
+    }
+
+    fn sending_psk_spots(&self) -> Vec<String> {
+        self.sending_psk_spots()
+    }
 }
 
 impl wsjt_rust_manualselector::ManualChoiceSeam for Ends {
-    fn not_for_station(&mut self, not_for_station: NotForStation) {
-        self.answer_choice(AnswerItem::NotForStation(Box::new(not_for_station)));
-    }
-
     fn start_refused(&mut self, start_refused: StartRefused) {
         self.answer_choice(AnswerItem::StartRefused(start_refused));
     }

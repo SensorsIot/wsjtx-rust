@@ -882,14 +882,10 @@ dependencies = [
 name = "wsjt-rust-manualselector"
 version = "0.1.0"
 dependencies = [
- "wsjt-rust-bandpicture",
+ "wsjt-rust-auto",
  "wsjt-rust-qso",
- "wsjt-rust-radiocontroller",
  "wsjt-rust-ranking",
- "wsjt-rust-receive",
  "wsjt-rust-settings",
- "wsjt-rust-shacklog",
- "wsjt-rust-shacktime",
 ]
 
 [[package]]

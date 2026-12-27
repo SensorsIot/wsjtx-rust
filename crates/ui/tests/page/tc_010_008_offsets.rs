@@ -1,6 +1,7 @@
 //! TC-010-008: the offsets from the pointer and the strip ('CL-050-01'). Each act is read back as
 //! the operator link reads it; the offsets the owners give come over the socket.
 
+use crate::prelude::fit::{fraction, Window};
 use crate::prelude::*;
 use crate::spectrum::*;
 use crate::tc_073_001_request::hold;
@@ -503,6 +504,11 @@ fn click(page: &mut Page, (x, y): Spot) {
     page.click_at(x, y, "left", 0);
 }
 
+/// The base station with these free slots on a touch device.
+fn on_touch_device(slots: &[(i64, i64)]) -> Page {
+    Page::open(Opening::new(shack_base(), base_with(free_slots(slots))).touch())
+}
+
 /// The first button goes down at one place and up at another, without a key.
 fn press_and_release(page: &mut Page, from: Spot, to: Spot) {
     page.press_at(from.0, from.1, "left", 0);
@@ -576,6 +582,36 @@ fn a_click_at_either_end_of_a_bar_gives_one_set_tx_offset_of_its_low_end() {
     );
     let field = a(&control("tx_offset"));
     assert_eq!(control_value(&mut page, &field).as_deref(), Some("1500"));
+}
+
+/// Everything is smaller than at full size. A click and a Shift-click near either end of the waterfall
+/// and in its middle give the frequency under the pointer; a click near each end of a bar the slot of
+/// the bar.
+// Proves: TC-010-008-P, TC-010-008-E
+// Factor: window=smallest
+// Factor: window=smallest, input=shiftClick; from the requirement
+// Factor: window=smallest, input=slotClicked; from the requirement
+#[test]
+fn in_the_smallest_window_the_pointer_gives_what_lies_under_it() {
+    let mut page = Window::Smallest.open();
+    page.station(A, vec![free_slots(&[(800, 1000)])]);
+    page.settle();
+    assert!(fraction(&mut page) < 0.99, "smaller than at full size");
+    let mut wanted = Vec::new();
+    for share in [0.03, 0.5, 0.97] {
+        let (x, y, hz) = spot(&mut page, share);
+        page.click_at(x, y, "left", 0);
+        page.click_at(x, y, "left", SHIFT);
+        wanted.extend([rx(hz), tx(hz)]);
+        assert_eq!(acts(&mut page), wanted, "at {share} of the width");
+    }
+    let [left, _, right, _] = place(&mut page, &slot(800, 1000));
+    let (middle_x, y) = middle(&mut page, (800, 1000));
+    for x in [left + 1.5, middle_x, right - 1.5] {
+        click(&mut page, (x, y));
+        wanted.push(tx(800.0));
+        assert_eq!(acts(&mut page), wanted, "on the bar at {x}");
+    }
 }
 
 /// With Auto off again the same click gives its request: it was Auto that kept it back.
@@ -778,7 +814,7 @@ fn a_key_held_or_the_other_button_on_a_bar_gives_nothing() {
 // Factor: input=slotClicked
 #[test]
 fn a_tap_on_a_bar_gives_one_set_tx_offset_of_its_low_end() {
-    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let mut page = on_touch_device(&[(800, 1000)]);
     let (x, y) = middle(&mut page, (800, 1000));
     page.touch_start(x, y);
     page.touch_end();
@@ -863,7 +899,7 @@ fn a_click_on_a_bar_after_a_press_without_a_release_gives_one_request() {
 // Factor: input=slotClicked
 #[test]
 fn a_redraw_during_a_tap_gives_the_slot_under_its_end() {
-    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let mut page = on_touch_device(&[(800, 1000)]);
     let (x, y) = middle(&mut page, (800, 1000));
     redraw_at_press(&mut page, &[(700, 1100)], (700, 1100));
     page.touch_start(x, y);
@@ -885,7 +921,7 @@ fn a_tap_in_the_waterfall_close_under_a_bar_or_the_ruler_gives_the_frequency_und
     let mut wrong = Vec::new();
     for (under, beside_px) in [("the bar", 0.0), ("the ruler beside the bar", 100.0)] {
         for below_px in [1.0, 2.0, 4.0, 8.0] {
-            let mut page = open(base_with(free_slots(&[(800, 1000)])));
+            let mut page = on_touch_device(&[(800, 1000)]);
             let [left, _, right, bottom] = place(&mut page, &slot(800, 1000));
             let x = ((left + right) / 2.0).round() + beside_px;
             let hz = hz_at(&mut page, x).round();
@@ -904,7 +940,7 @@ fn a_tap_in_the_waterfall_close_under_a_bar_or_the_ruler_gives_the_frequency_und
 // Factor: input=besideSlotClicked
 #[test]
 fn a_tap_in_the_ruler_beside_a_bar_gives_nothing() {
-    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let mut page = on_touch_device(&[(800, 1000)]);
     let [left, _, right, _] = place(&mut page, &slot(800, 1000));
     let (x, y) = middle(&mut page, (800, 1000));
     for beside_px in [2.0, 8.0, 200.0] {
@@ -923,7 +959,7 @@ fn a_tap_in_the_ruler_beside_a_bar_gives_nothing() {
 // Factor: input=besideSlotClicked
 #[test]
 fn a_tap_in_the_ruler_close_above_a_bar_gives_nothing() {
-    let mut page = open(base_with(free_slots(&[(800, 1000)])));
+    let mut page = on_touch_device(&[(800, 1000)]);
     let [_, top, _, _] = place(&mut page, &slot(800, 1000));
     let (x, y) = middle(&mut page, (800, 1000));
     let above = top - 1.0;

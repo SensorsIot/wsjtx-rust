@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::rc::Rc;
 
+use common::core_audio::{place_of, stop_file, Place, Script, Watch};
 use common::files::BlockedAside;
 use common::json::{beside, record_text, Changed, Json};
 use common::*;
@@ -401,4 +402,95 @@ fn most_bytes_of_an_answer_are_read_with_and_without_a_status_line() {
         assert!(answer_body_max_bytes(end) > without, "{end:?}");
     }
     assert!(without > CTY_TEXT.len());
+}
+
+// ---------------------------------------------------------------------------------------------
+// The ExpectedValues of the reading of the AudioEndpoints (common::core_audio).
+
+/// The own test of place_of: each rule of RadioPlace::container and RadioPlace::usbParent.
+#[test]
+fn place_of_follows_the_rules_of_radio_place() {
+    let hub = r"USB\VID_0BDA&PID_5411\7&1";
+    let root_hub = r"USB\ROOT_HUB30\4&5";
+    let composite = [
+        r"USB\VID_08BB&PID_2901&MI_00\8&2",
+        r"usb\VID_08BB&PID_2901\7&3",
+        hub,
+        root_hub,
+    ];
+    let ftdi = [
+        r"FTDIBUS\VID_0403\0000",
+        r"USB\VID_0403&PID_6001\A5",
+        root_hub,
+    ];
+    let rows: [(&[&str], Option<&str>); 5] = [
+        (&composite, Some(hub)),
+        (&ftdi, Some(root_hub)),
+        (&[r"USB\VID_08BB&PID_2901&mi_00\8&2", hub], None),
+        (&[r"HDAUDIO\FUNC_01\4&1", r"PCI\VEN_8086\3&1"], None),
+        (&[], None),
+    ];
+    for (chain, usb_parent) in rows {
+        let place = place_of("", chain);
+        assert_eq!(place.usb_parent.as_deref(), usb_parent, "{chain:?}");
+    }
+    let containers = [
+        ("{00000000-0000-0000-FFFF-FFFFFFFFFFFF}", None),
+        ("{00000000-0000-0000-0000-000000000000}", None),
+        ("", None),
+        (
+            "{3C9A7A6E-0D5B-5F2C-8E11-0A1B2C3D4E5F}",
+            Some("{3c9a7a6e-0d5b-5f2c-8e11-0a1b2c3d4e5f}"),
+        ),
+    ];
+    for (given, container) in containers {
+        let place = place_of(given, &[]);
+        assert_eq!(place.container.as_deref(), container, "{given}");
+    }
+}
+
+/// The own test of Place::is: only the letter case of the USB parent is set aside.
+#[test]
+fn place_is_the_same_whatever_the_case_of_its_usb_parent() {
+    let place = |container: &str, usb_parent: Option<&str>| Place {
+        container: Some(container.into()),
+        usb_parent: usb_parent.map(String::from),
+    };
+    let parent = r"USB\VID_0451&PID_2046\b&105b71f3&0&2";
+    let known = place("{3c9a}", Some(parent));
+    let rows = [
+        (
+            "{3c9a}",
+            Some(r"USB\VID_0451&PID_2046\B&105B71F3&0&2"),
+            true,
+        ),
+        (
+            "{3c9a}",
+            Some(r"USB\VID_0451&PID_2046\B&105B71F3&0&3"),
+            false,
+        ),
+        ("{3c9a}", None, false),
+        ("{3C9A}", Some(parent), false),
+    ];
+    for (container, usb_parent, same) in rows {
+        let read = place(container, usb_parent);
+        assert_eq!(read.is(&known), same, "{read:?}");
+    }
+}
+
+/// The watch's own test: an AudioEndpoint opened by a process this one started is seen.
+#[test]
+fn watch_sees_an_opened_endpoint() {
+    let watch = Watch::begin("control");
+    let stop = stop_file("opener");
+    let mut opener = Script::run(&["open", stop.to_str().unwrap()]);
+    let open = opener.line();
+    let process = open
+        .strip_prefix("OPEN ")
+        .expect("an AudioEndpoint is open");
+    let opened = watch.end();
+    std::fs::write(&stop, "").unwrap();
+    let _ = opener.child.wait();
+    let _ = std::fs::remove_file(&stop);
+    assert_eq!(opened, vec![format!("OPENED {process}")]);
 }

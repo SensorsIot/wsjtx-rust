@@ -3,7 +3,6 @@
 use super::written::snake_case;
 use super::*;
 use crate::port::RankedMessageRef;
-use wsjt_rust_qso::RepetitionCount;
 use wsjt_rust_radiocontroller::{BandOffer, ChooseBand};
 use wsjt_rust_ranking::band_picture as ranked;
 use wsjt_rust_ranking::{
@@ -11,8 +10,8 @@ use wsjt_rust_ranking::{
     RankedMessage, RankingRefusalReason, RankingRefused, RankingRequest, RankingResultKind,
 };
 use wsjt_rust_settings::{
-    DisplaySettingChange, ListAudioEndpoints, SettingChange, SettingsRefusal, SettingsRefused,
-    SettingsRequest, WhatRuns,
+    BandLevel, DisplaySettingChange, ListAudioEndpoints, SettingChange, SettingsRefusal,
+    SettingsRefused, SettingsRequest, WhatRuns,
 };
 
 /// The JSON of a text, by the reader the settings have for their files.
@@ -56,31 +55,20 @@ fn a_name_in_snake_case_keeps_the_steps_of_a_path() {
 #[test]
 fn the_first_fault_is_the_unknown_member_then_the_missing_then_the_wrong_kind() {
     let chosen = StationActName::StationChosen;
-    let named = r#""ranked_message":{"source":1,"message_number":7}"#;
     for (text, fault) in [
+        (r#"{"extra":1}"#, "extra"),
+        ("{}", "ranked_message"),
+        (r#"{"ranked_message":"no"}"#, "ranked_message"),
         (
-            r#"{"extra":1,"cq_directive_confirmed":"no"}"#.to_owned(),
-            "extra",
-        ),
-        (
-            r#"{"cq_directive_confirmed":"no"}"#.to_owned(),
-            "ranked_message",
-        ),
-        (
-            format!(r#"{{{named},"cq_directive_confirmed":"no"}}"#),
-            "cq_directive_confirmed",
-        ),
-        (
-            r#"{"ranked_message":{"source":-1,"message_number":7},"cq_directive_confirmed":true}"#
-                .to_owned(),
+            r#"{"ranked_message":{"source":-1,"message_number":7}}"#,
             "ranked_message.source",
         ),
         (
-            r#"{"ranked_message":{"source":1},"cq_directive_confirmed":true}"#.to_owned(),
+            r#"{"ranked_message":{"source":1}}"#,
             "ranked_message.message_number",
         ),
     ] {
-        assert_eq!(station(chosen, &text), Err(fault.to_owned()), "{text}");
+        assert_eq!(station(chosen, text), Err(fault.to_owned()), "{text}");
     }
 }
 
@@ -99,7 +87,7 @@ fn a_station_chosen_names_its_ranked_message() {
     let read = station(
         StationActName::StationChosen,
         r#"{"ranked_message":{"source":3,"message_number":7,
-            "dxpedition_addressee":"second_callsign"},"cq_directive_confirmed":false}"#,
+            "dxpedition_addressee":"second_callsign"}}"#,
     );
     let Ok(StationAct::StationChosen(chosen)) = read else {
         panic!("{read:?}");
@@ -208,17 +196,6 @@ fn a_band_offer_is_written_with_its_frequency_under_the_name_of_its_feature() {
 }
 
 #[test]
-fn a_repetition_count_is_an_object_and_an_absent_one_null() {
-    let count = |count| StationValue::RepetitionCount(count).json();
-    let given = RepetitionCount {
-        transmissions: 3,
-        limit: 6,
-    };
-    assert_eq!(count(Some(given)), json(r#"{"transmissions":3,"limit":6}"#));
-    assert_eq!(count(None), Json::Null);
-}
-
-#[test]
 fn each_change_of_a_save_shack_has_one_name() {
     let read = shack(
         ShackActName::SaveShack,
@@ -254,13 +231,28 @@ fn a_fault_in_a_change_names_its_place() {
             r#"{"changes":[{"callsign":"HB9BLA","hold_tx":true}]}"#,
             "changes[1]",
         ),
-        (
-            r#"{"changes":[{"kept_audio_drives":[{"band":"20m","drive_db":-3,"colour":1}]}]}"#,
-            "changes[1].kept_audio_drives[1].colour",
-        ),
     ] {
         assert_eq!(saved(text), Err(path.to_owned()), "{text}");
     }
+}
+
+/// SettingsFiles: a value has one form in the files and in a request.
+#[test]
+fn a_member_a_setting_does_not_name_is_passed_over() {
+    let read = shack(
+        ShackActName::SaveShack,
+        r#"{"changes":[{"kept_audio_drives":[{"band":"20m","drive_db":-3,"call_first":1}]}]}"#,
+    );
+    let Ok(ShackAct::SaveShack(save)) = read else {
+        panic!("{read:?}");
+    };
+    assert_eq!(
+        save.changes,
+        [SettingChange::KeptAudioDrives(vec![BandLevel {
+            band: "20m".to_owned(),
+            drive_db: -3,
+        }])]
+    );
 }
 
 #[test]

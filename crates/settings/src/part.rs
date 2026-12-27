@@ -134,9 +134,7 @@ impl ShackSettings {
     pub const WANTED_LIST_REVISION: i64 = 0;
     pub const MOST_WANTED_ATTRIBUTION: &str =
         "Club Log Most Wanted list, Club Log (c) Michael Wells G7VJR, clublog.org";
-    pub const CALL_FIRST: bool = true;
     pub const HOLD_TX: bool = false;
-    pub const REPETITION_LIMIT: i64 = 6;
     pub const FOX_VERIFICATION_URL: &str = "https://www.9dx.cc";
     pub const ENABLE_AP: bool = false;
     pub const DECODE_DEPTH: DecodeDepth = DecodeDepth::Deep;

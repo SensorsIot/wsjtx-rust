@@ -6,9 +6,7 @@ use wsjt_rust_ranking::RankingRefusalReason;
 use wsjt_rust_settings::{SettingsFailure, SettingsRefusal, WhatRuns};
 use wsjt_rust_shacklog::ImportRefusalReason;
 
-/// The code and the text of a refusal or a failure; none for an item that is neither. A
-/// NotForStation asks the operator instead of refusing him, and its code lets the page tell it from
-/// a StationChosen taken.
+/// The code and the text of a refusal or a failure; none for an item that is neither.
 pub(super) fn refusal(item: &AnswerItem) -> Option<(&'static str, &'static str)> {
     Some(match item {
         AnswerItem::SettingsTaken(_)
@@ -25,10 +23,6 @@ pub(super) fn refusal(item: &AnswerItem) -> Option<(&'static str, &'static str)>
         ),
         AnswerItem::ImportRefused(refused) => import_refused(&refused.reason),
         AnswerItem::RankingRefused(refused) => ranking_refused(refused.refusal_reason),
-        AnswerItem::NotForStation(_) => (
-            "notForStation",
-            "This CQ is not for your station. Confirm to answer it anyway.",
-        ),
         AnswerItem::NoFreeSlot(_) => (
             "noFreeSlot",
             "No free slot to move to: Tx stays. Press Free again later or set Tx by hand.",
@@ -213,6 +207,15 @@ fn start_refused(reason: StartRefusal) -> (&'static str, &'static str) {
             "callsignsNotSendable",
             "Nothing was started: the messages of this activity cannot carry these callsigns. \
              Choose another station or another activity.",
+        ),
+        StartRefusal::ReceiveNotReady => (
+            "receiveNotReady",
+            "Nothing was started: the station does not receive. Start again once it does.",
+        ),
+        StartRefusal::AlreadyLogged => (
+            "alreadyLogged",
+            "Nothing was started: the QSO with this station is complete and in the log. Choose \
+             another.",
         ),
     }
 }

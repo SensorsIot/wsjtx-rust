@@ -6,6 +6,8 @@ export const SCREEN_LAYOUT = Object.freeze({
   MIN_WIDTH_PX: 1366,
   MIN_HEIGHT_PX: 800,
   PHONE_WIDTH_PX: 360,
+  FULL_SIZE_WIDTH_PX: 2560,
+  FULL_SIZE_HEIGHT_PX: 1372,
 });
 
 /** WsjtRustUI::TxLine. */
@@ -20,11 +22,8 @@ export const TX_LINE = Object.freeze({
 /** WsjtRustUI::MessageLines. */
 export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
 
-/** What stands in the place of the message to send once the repetition limit has halted the sending
+/** What stands in the place of the message to send once a limit of the Hound has halted the sending
  * ('CL-050-05'). */
-export const REPETITION_LIMIT_TEXT = "Repetition limit reached · not sending";
-
-/** The same once a limit of the Hound has halted it ('CL-050-05'). */
 export const HOUND_LIMIT_TEXT = "Hound limit reached · not sending";
 
 /** WsjtRustUI::FreeSlotMarks, in CSS pixels. */
@@ -167,19 +166,6 @@ const WORDS = {
       "This is no working frequency for this mode. Choose another, or add it in the shack's Settings.",
     outside_radio: "The radio cannot transmit on this frequency. Choose another.",
   },
-  /** Why a held start began nothing: HeldStartRefused::reason. */
-  held_start_refused: {
-    slice_not_live: "the slice was not live; start again once it is",
-    callsign_or_grid_unusable:
-      "the callsign or the grid locator is missing or does not fit the activity; check both in the shack's Settings",
-    hound_calls_no_cq: "a Hound calls no CQ; double-click the Fox to call it",
-    station_not_callable: "the station cannot be called; choose another",
-    no_qso_exchange: "the QSO exchange is missing or not one of the activity; enter it beside the activity",
-    contest_serial_too_high:
-      "the contest serial is higher than the messages of this activity can carry; choose another activity",
-    callsigns_not_sendable:
-      "the messages of this activity cannot carry these callsigns; choose another station or another activity",
-  },
   time_condition: { synchronized: "synchronized", unsynchronized: "not synchronized" },
   audio_condition: {
     audio_running: "running",
@@ -205,7 +191,7 @@ const WORDS = {
   },
   left: {
     repetitions: "no answer to its calls",
-    gone: "not decoded any more",
+    gone: "not decoded any more, or no progress",
     tx_changes_used: "no answer after the Tx offset changes",
     calling_station: "left to answer a station calling",
   },

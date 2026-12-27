@@ -433,10 +433,6 @@ impl Names {
     pub fn asked(&self) -> Vec<(String, u16)> {
         self.asked.lock().unwrap().clone()
     }
-    /// How often this host was asked for.
-    pub fn count(&self, host: &str) -> usize {
-        self.asked().iter().filter(|(h, _)| h == host).count()
-    }
     /// Every resolution from now on waits until `release`.
     pub fn hold(&self) {
         *self.held.lock().unwrap() = true;

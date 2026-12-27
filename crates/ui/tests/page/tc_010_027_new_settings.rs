@@ -957,7 +957,6 @@ fn what_was_typed_is_dropped_also_when_the_question_comes_on_the_open_socket() {
     assert_dropped_and_created(&mut page);
     page.click(&tab("strategies"));
     editor::choose_entry(&mut page, editor::OWN);
-    assert!(!page.exists(&shack_at(&overlay("leave_edited"))));
     assert_eq!(
         control_value(&mut page, &setting("name")).as_deref(),
         Some(editor::OWN),
@@ -968,69 +967,90 @@ fn what_was_typed_is_dropped_also_when_the_question_comes_on_the_open_socket() {
 
 const EDITED_NAME: &str = "My DX hunt";
 
-/// The name of the operator's own strategy is edited and not saved.
+/// Another name of the operator's own strategy is typed and not given.
 fn rename_own_strategy(page: &mut Page) {
     editor::choose_entry(page, editor::OWN);
     page.fill(&setting("name"), EDITED_NAME);
-    assert!(asks_before_leaving(page), "inconclusive: not edited");
+    assert!(asks_before_leaving(page), "inconclusive: not typed");
 }
 
-/// The control of a strategy's OperatorAlert in the editor.
-fn alert_sound() -> String {
-    setting("operator_alert_sound")
+const RETRY: &str = "auto_keys.retry_minutes";
+const CQ_CALLS: &str = "auto_keys.cq_calls";
+
+/// A change of Default is given, and its answer is open.
+fn change_awaited(page: &mut Page) {
+    editor::choose_entry(page, "Default");
+    hold_with(page, "update_entry", &editor::taken());
+    editor::enter(page, RETRY, "12");
+    assert_posts(page, &["update_entry"]);
 }
 
-/// The edits in the editor that are not saved: of an own strategy, which the new settings lack, of a
-/// built-in, which they have too, and a copy.
-const EDITS: [(&str, Change); 3] = [
-    ("an own strategy", rename_own_strategy),
-    ("a built-in", |page| {
-        editor::choose_entry(page, "Default");
-        let own = chosen_text(page, &alert_sound());
-        let offered = option_texts(page, &alert_sound());
-        let other = offered.iter().find(|o| **o != own).expect("another sound");
-        pick(page, &alert_sound(), other);
-        assert!(asks_before_leaving(page), "inconclusive: not edited");
-    }),
-    ("a copy", |page| {
-        editor::choose_entry(page, "Default");
-        page.click(&editor::editor_control("copy"));
-        assert_eq!(
-            control_value(page, &setting("name")).as_deref(),
-            Some("Default copy")
-        );
-    }),
+/// What the editor holds that is not given or not taken, with the acts given before: a name typed in
+/// an own strategy, which the new settings lack; of a built-in, which they have too, a change, and
+/// then a Copy, that waits for the change before it; and a value that was refused.
+const EDITS: [(&str, Change, &[&str]); 4] = [
+    ("a typed text", rename_own_strategy, &[]),
+    (
+        "a change that waits",
+        |page| {
+            change_awaited(page);
+            editor::enter(page, CQ_CALLS, "7");
+            assert!(asks_before_leaving(page), "inconclusive: nothing waits");
+        },
+        &["update_entry"],
+    ),
+    (
+        "a Copy that waits",
+        |page| {
+            change_awaited(page);
+            page.click(&editor::editor_control("copy"));
+        },
+        &["update_entry"],
+    ),
+    (
+        "a refused value",
+        |page| {
+            editor::choose_entry(page, "Default");
+            answer_with(
+                page,
+                "update_entry",
+                &editor::refused_at("autoKeys.cqCalls"),
+            );
+            editor::enter(page, CQ_CALLS, "0");
+            assert_posts(page, &["update_entry"]);
+            assert_ne!(editor::reason_at(page, CQ_CALLS), "", "inconclusive");
+        },
+        &["update_entry"],
+    ),
 ];
 
+/// The question comes on a new socket; what was given before is answered only after it, and the
+/// settings are then created.
 // Proves: TC-010-027-N
-// Factor: course=settingsTypedBefore; an edit in the strategies' editor, from the requirement
+// Factor: course=settingsTypedBefore; in the strategies' editor, from the requirement
 #[test]
-fn an_edit_not_saved_is_dropped_when_the_question_comes() {
+fn what_the_editor_holds_is_dropped_when_the_question_comes() {
     let mut page = editor::opened();
-    editor::choose_entry(&mut page, "Default");
-    let sound = chosen_text(&mut page, &alert_sound());
+    let own = [RETRY, CQ_CALLS].map(|path| control_value(&mut page, &setting(path)));
     drop(page);
-    for (what, edit) in EDITS {
+    for (what, edit, given) in EDITS {
         let mut page = editor::opened();
         edit(&mut page);
-        page.assert_no_post();
         ask_on_a_new_socket(&mut page);
-        assert_dropped_and_created(&mut page);
+        assert_open(&mut page);
+        assert!(!asks_before_leaving(&mut page), "{what}: nothing is left");
+        release(&mut page);
+        assert_posts(&mut page, given);
+        create(&mut page);
+        assert_settings_at_shack(&mut page);
+        assert_eq!(result_line(&mut page), "", "{what}");
 
         page.click(&tab("strategies"));
-        let shown = control_value(&mut page, &setting("name")).unwrap_or_default();
-        assert!(
-            shown != EDITED_NAME && shown != "Default copy",
-            "{what}: {shown}"
-        );
         editor::choose_entry(&mut page, "Default");
-        assert!(
-            !page.exists(&shack_at(&overlay("leave_edited"))),
-            "{what}: no edit is left"
-        );
-        assert_eq!(chosen_text(&mut page, &alert_sound()), sound, "{what}");
-        assert!(!asks_before_leaving(&mut page), "{what}");
-        assert_posts(&mut page, &["create_settings"]);
+        let shown = [RETRY, CQ_CALLS].map(|path| control_value(&mut page, &setting(path)));
+        assert_eq!(shown, own, "{what}: the settings' values");
+        assert_eq!(editor::reason_at(&mut page, CQ_CALLS), "", "{what}");
+        assert_posts(&mut page, &[given, &["create_settings"]].concat());
     }
 }
 
@@ -1292,15 +1312,15 @@ fn a_new_build_loads_the_page_also_once_a_directory_is_named() {
 }
 
 /// The page loads itself at the opening that brings the question and another build, and asks after
-/// it; what was typed or edited is not given.
+/// it; what was typed or waits is not given, only these acts were before.
 #[track_caller]
-fn assert_dropped_and_loaded(page: &mut Page) {
-    page.assert_no_post();
+fn assert_dropped_and_loaded(page: &mut Page, given: &[&str]) {
+    assert_posts(page, given);
     assert_eq!(loads(page), 0.0);
     new_build_seen(page);
     assert_open(page);
     assert_eq!(loads(page), 1.0, "nothing typed holds the load");
-    page.assert_no_post();
+    assert_posts(page, given);
     let asks = opening_of_other_build(asking(SettingsQuestion::Open, DIRECTORY));
     load_again(page, &asks);
     assert_open(page);
@@ -1311,20 +1331,19 @@ fn assert_dropped_and_loaded(page: &mut Page) {
 // Factor: course=newBuildSeen; a text typed in Settings before, from the requirement
 #[test]
 fn a_text_typed_in_settings_holds_no_load_when_the_question_comes_with_a_new_build() {
-    assert_dropped_and_loaded(&mut callsign_typed());
+    assert_dropped_and_loaded(&mut callsign_typed(), &[]);
 }
 
-/// The operator chose another entry, and the page asks whether to leave the edit.
+/// Without the question it would hold the load, as a typed change does.
 // Proves: TC-010-027-E
-// Factor: course=newBuildSeen; an edit whose leaving is asked before, from the requirement
+// Factor: course=newBuildSeen; a change of the editor waits before, from the requirement
 #[test]
-fn an_edit_whose_leaving_is_asked_holds_no_load_when_the_question_comes_with_a_new_build() {
+fn a_change_that_waits_holds_no_load_when_the_question_comes_with_a_new_build() {
     let mut page = editor::opened();
-    rename_own_strategy(&mut page);
-    editor::choose_entry(&mut page, "Default");
-    let leaving = shack_at(&overlay("leave_edited"));
-    assert!(page.visible(&leaving), "inconclusive: nothing asks");
-    assert_dropped_and_loaded(&mut page);
+    change_awaited(&mut page);
+    editor::enter(&mut page, CQ_CALLS, "7");
+    assert!(asks_before_leaving(&mut page), "inconclusive: none waits");
+    assert_dropped_and_loaded(&mut page, &["update_entry"]);
 }
 
 /// The program of another build comes while the settings still ask.

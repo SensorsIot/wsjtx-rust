@@ -149,7 +149,7 @@ structs! { s, k;
     RankingKeys {
         bands, worked_before_thing, worked_before_scope, worked_before_basis, region,
         region_continents, minimum_snr_db, skip_worked, worked_since, treat73_as_cq,
-        dxcc_entities, states, cq_directives, order, calling_stations_first,
+        dxcc_entities, states, cq_directives, order,
     }
     WorkedSince { kind, first_date, last_date }
     OperatingStrategyBands { bands }

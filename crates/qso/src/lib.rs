@@ -37,17 +37,17 @@ pub use limits::{
     busy_other_station_limits, dialogue_limits, fox_verification_limits, free_slot_choice_limits,
     hound_limits, signal_report_range, tu_window, unlogged_qso_limits,
 };
-pub use messages::qso_exchange_sendable;
+pub use messages::{callsign_callable, qso_exchange_sendable};
 pub use operating_system::OperatingSystemRandom;
 pub use part::{QSOSeams, QSO};
 pub use port::{
     CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
-    FoxVerificationResult, HaltQSO, Message, MoveToFreeSlot, NoFreeSlot, QSOEnded, RepetitionCount,
+    FoxVerificationResult, HaltQSO, KeptCallsign, Message, MoveToFreeSlot, NoFreeSlot, QSOEnded,
     SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionStarted,
 };
 pub use seams::{
-    FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,
-    ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
+    FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam, ShackLogSeam,
+    ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
 pub use tx_offset_choice::{tx_offset_choice, ChoicePurpose, TxChoice};
 

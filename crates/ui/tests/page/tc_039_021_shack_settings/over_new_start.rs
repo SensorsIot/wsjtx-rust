@@ -5,7 +5,8 @@ use super::*;
 use crate::tc_039_021_tabs::waiting;
 use crate::tc_073_001_request::{add_log, detach, fail_held, hold, two_stations};
 use crate::tc_097_020_editor::{
-    choose_entry, editor, editor_control, strategies_with_own, updated, OWN,
+    answer_so, assert_shows, choose_entry, close_settings, editor_control, enter, field, given,
+    not_taken, own, reason_at, refused_at, strategies_with_own, updated, Settings, OWN,
 };
 use wsjt_rust_settings::{CabrilloHeader, UDPMessage};
 
@@ -32,19 +33,6 @@ fn starts_again(page: &mut Page, shack: Vec<ShackValue>) {
     loses_the_socket(page);
     new_socket_with(page, with_shack(shack, ShackValue::ShackClosing(false)));
     assert!(page.visible(&drawer()), "the drawer is still open");
-}
-
-/// The page has given exactly this many acts; the last of them.
-#[track_caller]
-fn given(page: &mut Page, count: usize) -> Post {
-    page.wait(
-        &format!("__wsjtRust.records.posts.length >= {count}"),
-        "the page gives the act",
-    );
-    page.settle();
-    let mut posts = page.posts();
-    assert_eq!(posts.len(), count, "{posts:?}");
-    posts.pop().expect("the last act")
 }
 
 #[track_caller]
@@ -620,33 +608,17 @@ fn a_typed_text_that_loses_the_focus_while_the_server_stops_stays_and_is_not_giv
     assert_eq!(act, save(SettingChange::GridLocator("JN37".into())));
 }
 
-/// The question Factory reset of a built-in, and the one whether to leave the unsaved draft for
-/// another entry: each with its answer that gives the request or drops the draft.
-const QUESTIONS: [(&str, &str); 2] = [("factory_reset", "factory_reset"), ("leave_edited", "yes")];
-
-const DRAFT_NAME: &str = "My DX hunt";
-
-fn draft_name() -> String {
-    format!("{} [data-setting=name]", editor())
-}
-
-/// The page of the server that stops while this question of the editor is open; the question, and the
-/// help its answer had before.
-fn stops_at_question(name: &str, answer: &str) -> (Page, String, Option<String>) {
+/// The page of the server that stops while the question Factory reset of Default is open; the
+/// question, and the help its answer had before.
+fn stops_at_the_reset() -> (Page, String, Option<String>) {
     let mut page = opened("strategies", full_shack(LevelMode::Manual));
-    if name == "factory_reset" {
-        choose_entry(&mut page, "Default");
-        page.click(&editor_control("factory_reset"));
-    } else {
-        choose_entry(&mut page, OWN);
-        page.fill(&draft_name(), DRAFT_NAME);
-        choose_entry(&mut page, "Default");
-    }
-    let question = shack_at(&overlay(name));
-    assert!(page.visible(&question), "{name} asks");
-    let help = page.help(&format!("{question} {}", control(answer)));
+    choose_entry(&mut page, "Default");
+    page.click(&editor_control("factory_reset"));
+    let question = shack_at(&overlay("factory_reset"));
+    assert!(page.visible(&question), "it asks");
+    let help = page.help(&format!("{question} {}", control("factory_reset")));
     stops(&mut page);
-    assert!(page.visible(&question), "{name} stays open");
+    assert!(page.visible(&question), "it stays open");
     (page, question, help)
 }
 
@@ -656,69 +628,52 @@ fn stops_at_question(name: &str, answer: &str) -> (Page, String, Option<String>)
 // Factor: section=strategies; a question of the editor is open when the shack closes, from the requirement
 #[test]
 fn the_answer_of_an_open_question_of_the_editor_is_disabled_until_the_new_start() {
-    for (name, answer) in QUESTIONS {
-        let (mut page, question, help) = stops_at_question(name, answer);
-        let answer = format!("{question} {}", control(answer));
-        for when in ["the shack closes", "the socket is lost"] {
-            assert_eq!(page.disabled(&answer), Some(true), "{name}: {when}");
-            let why = page.help(&answer).unwrap_or_default().to_lowercase();
-            assert!(why.contains("server") && why.contains("stop"), "{why}");
-            page.click(&answer);
-            page.assert_no_post();
-            assert!(page.visible(&question), "{name}: {when}: still open");
-            if when == "the shack closes" {
-                loses_the_socket(&mut page);
-            }
-        }
-        new_socket_with(&mut page, full_shack(LevelMode::Manual));
-        assert!(page.visible(&question), "{name}: open after the new start");
-        assert_eq!(page.disabled(&answer), Some(false), "{name}");
-        assert_eq!(page.help(&answer), help, "{name}: as before the closing");
-        page.assert_no_post();
-
+    let (mut page, question, help) = stops_at_the_reset();
+    let answer = format!("{question} {}", control("factory_reset"));
+    for when in ["the shack closes", "the socket is lost"] {
+        assert_eq!(page.disabled(&answer), Some(true), "{when}");
+        let why = page.help(&answer).unwrap_or_default().to_lowercase();
+        assert!(why.contains("server") && why.contains("stop"), "{why}");
         page.click(&answer);
-        if name == "factory_reset" {
-            let ShackAct::DeleteEntry(entry) = page.one_post().shack_act() else {
-                panic!("a DeleteEntry");
-            };
-            assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
-            assert_eq!(entry.key, "Default");
-        } else {
-            page.assert_no_post();
-            assert_text(&mut page, &draft_name(), "Default");
-            assert!(!asks_before_leaving(&mut page), "the draft is dropped");
+        page.assert_no_post();
+        assert!(page.visible(&question), "{when}: still open");
+        if when == "the shack closes" {
+            loses_the_socket(&mut page);
         }
-        assert!(!page.visible(&question), "{name}: answered");
     }
+    new_socket_with(&mut page, full_shack(LevelMode::Manual));
+    assert!(page.visible(&question), "open after the new start");
+    assert_eq!(page.disabled(&answer), Some(false));
+    assert_eq!(page.help(&answer), help, "as before the closing");
+    page.assert_no_post();
+
+    page.click(&answer);
+    let ShackAct::DeleteEntry(entry) = page.one_post().shack_act() else {
+        panic!("a DeleteEntry");
+    };
+    assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
+    assert_eq!(entry.key, "Default");
+    assert!(!page.visible(&question), "answered");
 }
 
-/// Cancel closes the question and keeps the draft, which is still not saved after the new start.
 // Proves: TC-039-021-P
 // Factor: section=strategies; a question of the editor is open when the shack closes, from the requirement
 #[test]
 fn the_cancel_and_the_halt_of_an_open_question_stay_usable_while_the_server_stops() {
-    for (name, answer) in QUESTIONS {
-        let (mut page, question, _) = stops_at_question(name, answer);
-        page.click(&format!("{question} {}", act("emergency_halt_request")));
-        let halt = page.one_post().shack_act();
-        assert!(
-            matches!(halt, ShackAct::EmergencyHaltRequest(_)),
-            "{name}: {halt:?}"
-        );
-        assert!(page.visible(&question), "{name}: open after the halt");
+    let (mut page, question, _) = stops_at_the_reset();
+    page.click(&format!("{question} {}", act("emergency_halt_request")));
+    let halt = page.one_post().shack_act();
+    assert!(
+        matches!(halt, ShackAct::EmergencyHaltRequest(_)),
+        "{halt:?}"
+    );
+    assert!(page.visible(&question), "open after the halt");
 
-        page.click(&format!("{question} {}", control("cancel")));
-        page.settle();
-        assert!(!page.visible(&question), "{name}: cancelled");
-        assert!(page.visible(&drawer()), "{name}: the drawer stays open");
-        given(&mut page, 1);
-        if name == "leave_edited" {
-            assert_text(&mut page, &draft_name(), DRAFT_NAME);
-            starts_again(&mut page, full_shack(LevelMode::Manual));
-            assert_text(&mut page, &draft_name(), DRAFT_NAME);
-            assert!(asks_before_leaving(&mut page), "the draft is kept");
-        }
-    }
+    page.click(&format!("{question} {}", control("cancel")));
+    page.settle();
+    assert!(!page.visible(&question), "cancelled");
+    assert!(page.visible(&drawer()), "the drawer stays open");
+    given(&mut page, 1);
 }
 
 /// The window loses the browser's focus to a new tab, or has it again, as the browser itself tells
@@ -944,67 +899,96 @@ fn a_typed_drive_goes_where_the_levels_are_automatic_after_the_new_start() {
     }
 }
 
-/// The draft holds a typed name and a choice; after the new start a second choice joins them, and
-/// one Save gives all three.
-// Proves: TC-039-021-E
-// Factor: section=strategies, change=typedOverNewStart
-#[test]
-fn an_unsaved_draft_of_a_strategy_stands_over_the_new_start_and_is_edited_and_saved() {
-    let mut page = opened("strategies", full_shack(LevelMode::Automatic));
-    choose_entry(&mut page, OWN);
-    let name = format!("{} [data-setting=name]", editor());
-    let sound = format!("{} [data-setting=operator_alert_sound]", editor());
-    let first = format!(
-        "{} [data-setting=\"ranking_keys.calling_stations_first\"]",
-        editor()
-    );
-    page.fill(&name, "My DX hunt");
-    let mut chosen = option_texts(&mut page, &sound).into_iter();
-    let chosen = chosen.rfind(|o| o != "Off").expect("a sound");
-    pick(&mut page, &sound, &chosen);
-
+/// The page at the own strategy with this text typed in a field of the editor, which stands over the
+/// stop and the new start of the server and is not given.
+#[track_caller]
+fn typed_in_the_editor(settings: &Settings, path: &str, text: &str) -> Page {
+    let mut page = settings.open_at_own();
+    page.fill(&field(path), text);
     stops(&mut page);
-    starts_again(&mut page, full_shack(LevelMode::Automatic));
+    assert_shows(&mut page, path, text);
+    starts_again(&mut page, settings.in_shack(shack_base()));
     page.assert_no_post();
-    assert_text(&mut page, &name, "My DX hunt");
-    assert_eq!(chosen_text(&mut page, &sound), chosen);
-    assert!(asks_before_leaving(&mut page), "not saved");
-
-    page.click(&first);
-    page.click(&editor_control("save"));
-    let saved = updated(page.one_post().shack_act(), OWN);
-    let ShackValue::OperatingStrategies(strategies) = strategies_with_own() else {
-        panic!("the strategies");
-    };
-    let own = strategies.last().expect("the own strategy");
-    assert_eq!(saved.name, "My DX hunt");
-    assert!(saved.operator_alert_sound.is_some());
-    assert_ne!(saved.operator_alert_sound, own.operator_alert_sound);
-    let was_first = own.ranking_keys.calling_stations_first;
-    assert_eq!(saved.ranking_keys.calling_stations_first, !was_first);
-    page.settle();
-    assert!(!asks_before_leaving(&mut page), "saved");
+    assert_shows(&mut page, path, text);
+    assert!(asks_before_leaving(&mut page), "{path}: not given");
+    page
 }
 
-/// Typed and not left: the Save after the new start is what finishes it.
-// Proves: TC-039-021-E
-// Factor: section=strategies, change=typedOverNewStart; a text area, from the requirement
+/// Enter gives it, and so does leaving the field after having been in it again.
+// Proves: TC-039-021-P
+// Factor: section=strategies, change=typedOverNewStart
 #[test]
-fn a_text_typed_in_a_text_area_of_the_editor_stands_over_the_new_start_and_is_saved() {
-    let mut page = opened("strategies", full_shack(LevelMode::Automatic));
-    choose_entry(&mut page, OWN);
-    let area = format!("{} textarea", editor());
+fn a_text_typed_in_the_editor_stands_over_the_new_start_and_is_given_once_finished() {
+    for key in [Key::Enter, Key::Tab] {
+        let mut settings = Settings::with_own();
+        let mut page = typed_in_the_editor(&settings, RETRY, "12");
+        page.click(&field(RETRY));
+        page.assert_no_post();
+        page.key(key, 0);
+        settings.take(&mut page, 1, &own(), |k| k.auto_keys.retry_minutes = 12);
+        assert!(!asks_before_leaving(&mut page), "{key:?}: given");
+    }
+}
+
+/// Enter begins a new line there too, so leaving the field alone gives the text.
+// Proves: TC-039-021-E
+// Factor: section=strategies, change=typedOverNewStart; a field of several lines, from the requirement
+#[test]
+fn a_text_of_several_lines_kept_over_the_new_start_is_given_by_leaving_its_field_alone() {
+    let path = "ranking_keys.dxcc_entities";
     let text = r#"{"included":[{"kind":"prefix","value":"HB"}],"excluded":[]}"#;
-    page.fill(&area, text);
-    stops(&mut page);
-    assert_text(&mut page, &area, text);
-    starts_again(&mut page, full_shack(LevelMode::Automatic));
+    let mut page = typed_in_the_editor(&Settings::with_own(), path, text);
+    page.click(&field(path));
+    // After the first brace, where a new line leaves the list as it is.
+    page.eval("document.activeElement.setSelectionRange(1, 1)");
+    page.key(Key::Enter, 0);
     page.assert_no_post();
-    assert_text(&mut page, &area, text);
-    assert!(asks_before_leaving(&mut page), "not saved");
-    page.click(&editor_control("save"));
-    let saved = updated(page.one_post().shack_act(), OWN);
-    let included = saved.ranking_keys.dxcc_entities.included;
+    page.key(Key::Tab, 0);
+    let strategy = updated(given(&mut page, 1).shack_act(), OWN);
+    let included = strategy.ranking_keys.dxcc_entities.included;
     let values: Vec<&str> = included.iter().map(|e| e.value.as_str()).collect();
     assert_eq!(values, ["HB"]);
+}
+
+/// The operator has not been in the field again when he opens another entry or closes Settings.
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=typedOverNewStart; left unfinished, from the requirement
+#[test]
+fn a_text_kept_over_the_new_start_goes_unfinished_with_another_entry_or_the_closing() {
+    let settings = Settings::with_own();
+    for is_closed in [false, true] {
+        let mut page = typed_in_the_editor(&settings, "name", "My DX hunt");
+        if is_closed {
+            close_settings(&mut page);
+            open_tab(&mut page, "strategies");
+        } else {
+            choose_entry(&mut page, "Default");
+        }
+        assert_shows(&mut page, "name", "Default");
+        assert!(!asks_before_leaving(&mut page), "it is gone");
+        choose_entry(&mut page, OWN);
+        assert_shows(&mut page, "name", OWN);
+        page.assert_no_post();
+    }
+}
+
+/// Unlike a typed text it counts as given, and stands with its reason.
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=refused; the shack closes and starts again, from the requirement
+#[test]
+fn a_value_the_editor_keeps_after_a_refusal_stands_over_the_new_start() {
+    for (answer, reason) in not_taken(refused_at("autoKeys.retryMinutes")) {
+        let settings = Settings::with_own();
+        let mut page = settings.open_at_own();
+        answer_so(&mut page, "update_entry", answer.as_ref());
+        enter(&mut page, RETRY, "0");
+        given(&mut page, 1);
+        stops(&mut page);
+        assert_shows(&mut page, RETRY, "0");
+        starts_again(&mut page, settings.in_shack(shack_base()));
+        assert_shows(&mut page, RETRY, "0");
+        assert_eq!(reason_at(&mut page, RETRY), reason);
+        assert!(!asks_before_leaving(&mut page), "{reason}");
+        given(&mut page, 1);
+    }
 }

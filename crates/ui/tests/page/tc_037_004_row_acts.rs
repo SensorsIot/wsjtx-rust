@@ -1,7 +1,7 @@
 //! TC-037-004 'A row's actions' (CL-037-05), in Band Activity.
 
+use crate::prelude::fit::*;
 use crate::prelude::*;
-use wsjt_rust_manualselector::{NotForStation, StationChosen};
 use wsjt_rust_ranking::band_picture::PayloadFields;
 use wsjt_rust_ranking::RankedMessage;
 use wsjt_rust_settings::{
@@ -54,16 +54,12 @@ fn assert_dx_call(post: &Post, callsign: &str) {
 
 /// The act is a station_chosen of this message of the first source.
 #[track_caller]
-fn assert_chosen(post: &Post, number: u32, confirmed: bool) {
+fn assert_chosen(post: &Post, number: u32) {
     assert_eq!(post.name, "station_chosen");
     assert_eq!(post.station.as_deref(), Some("A"));
     let (source, message, _) = named_message(post);
     assert_eq!(source.as_deref(), Some("1"));
     assert_eq!(message, Some(number.to_string()));
-    assert_eq!(
-        body_text(post, "cq_directive_confirmed").as_deref(),
-        Some(if confirmed { "true" } else { "false" })
-    );
 }
 
 /// The base run: a click on a CQ's row gives its callsign as the DX call, and nothing else.
@@ -80,6 +76,27 @@ fn a_click_on_a_row_gives_its_callsign_as_the_dx_call() {
         1,
         "it changes no QSO and no transmission"
     );
+}
+
+/// Everything is smaller than at full size: a click on each row in view, near its upper and its lower
+/// edge, gives the callsign of that row.
+// Proves: TC-037-004-P, TC-037-004-E
+// Factor: window=smallest
+#[test]
+fn in_the_smallest_window_a_click_gives_the_callsign_of_the_row_under_the_pointer() {
+    let mut page = Window::Smallest.open();
+    give_many_rows(&mut page, T0);
+    assert!(fraction(&mut page) < 0.99, "smaller than at full size");
+    for number in [1, 2, 13, LEAST_ROWS as u32] {
+        let [left, top, right, bottom] = place(&mut page, &row(number));
+        let x = (left + right) / 2.0;
+        // Nearer to its edge the pointer's pixel can be shared with the next row, which then has it.
+        for y in [top + 2.0, bottom - 2.0] {
+            page.click_at(x, y, "left", 0);
+            assert_dx_call(&page.one_post(), &format!("K{number}AA"));
+            page.eval("__wsjtRust.records.posts.length = 0");
+        }
+    }
 }
 
 // Proves: TC-037-004-P
@@ -105,20 +122,30 @@ fn enter_on_a_row_with_the_focus_gives_the_dx_call() {
     assert_dx_call(&page.one_post(), "JA1AAA");
 }
 
-// Proves: TC-037-004-P
-// Factor: input=doubleClick
+/// Also on a CQ that is not for the station, which is grey, and on a row without a rank; nothing is
+/// asked.
+// Proves: TC-037-004
 #[test]
 fn a_double_click_gives_the_dx_call_at_the_first_and_station_chosen_at_the_second() {
-    let mut page = cqs(station_base(A));
-    page.double_click(&row(2));
-    let posts = posts(&mut page, 2);
-    assert_eq!(posts.len(), 2, "{posts:?}");
-    assert_dx_call(&posts[0], "DL1XYZ");
-    assert_chosen(&posts[1], 2, false);
+    let mut messages = three_cqs(T0, 1);
+    let mut grey = ranked(4, "CQ NA W1AW FN31", T0);
+    (grey.rank, grey.result_kind, grey.grey) = (None, None, true);
+    grey.why = Some("CQ NA: not for EU".into());
+    let mut without_rank = ranked(5, "CQ VE3ABC FN03", T0);
+    (without_rank.rank, without_rank.result_kind) = (None, None);
+    messages.extend([grey, without_rank]);
+    for (number, callsign) in [(2, "DL1XYZ"), (4, "W1AW"), (5, "VE3ABC")] {
+        let mut page = shown(station_base(A), messages.clone());
+        page.double_click(&row(number));
+        let posts = posts(&mut page, 2);
+        assert_eq!(posts.len(), 2, "{posts:?}");
+        assert_dx_call(&posts[0], callsign);
+        assert_chosen(&posts[1], number);
+        assert!(!page.exists("[data-overlay]"), "{callsign}: nothing asks");
+    }
 }
 
-// Proves: TC-037-004-P
-// Factor: input=doubleTap
+// Proves: TC-037-004
 #[test]
 fn a_double_tap_acts_as_a_double_click() {
     let mut page = cqs(station_base(A));
@@ -126,7 +153,7 @@ fn a_double_tap_acts_as_a_double_click() {
     let posts = posts(&mut page, 2);
     assert_eq!(posts.len(), 2, "{posts:?}");
     assert_dx_call(&posts[0], "JA1AAA");
-    assert_chosen(&posts[1], 3, false);
+    assert_chosen(&posts[1], 3);
 }
 
 // Proves: TC-037-004-P
@@ -173,10 +200,19 @@ fn wanted_values(patterns: &[&str], revision: i64) -> Vec<ShackValue> {
 
 /// The base period in a shack whose wanted list has these patterns, at this revision.
 fn with_wanted(patterns: &[&str], revision: i64) -> Page {
+    with_wanted_and(patterns, revision, station_base(A))
+}
+
+/// The same while Auto is on.
+fn with_wanted_under_auto(patterns: &[&str], revision: i64) -> Page {
+    with_wanted_and(patterns, revision, base_with(StationValue::AutoOn(true)))
+}
+
+fn with_wanted_and(patterns: &[&str], revision: i64, station: Vec<StationValue>) -> Page {
     let shack = wanted_values(patterns, revision)
         .into_iter()
         .fold(shack_base(), with_shack);
-    Page::open(Opening::new(shack, station_base(A)).items(period(T0, three_cqs(T0, 1))))
+    Page::open(Opening::new(shack, station).items(period(T0, three_cqs(T0, 1))))
 }
 
 /// The choices the other button opened on a row.
@@ -333,6 +369,73 @@ fn choices_open_when_auto_goes_on_close_and_give_nothing() {
     page.assert_no_post();
 }
 
+// Proves: TC-037-004-P
+// Factor: input=wantedChoiceUnderAuto, autoOn=true
+#[test]
+fn while_auto_is_on_the_other_button_offers_wanted_alone_and_it_gives_one_create_entry() {
+    let mut page = with_wanted_under_auto(&["W1AW"], 7);
+    page.right_click(&row(1));
+    assert_eq!(offered(&mut page), ["Wanted K1ABC"]);
+    page.assert_no_post();
+    page.click(&choice("create_entry"));
+    assert_created(&page.one_post(), "K1ABC", 7);
+}
+
+// Proves: TC-037-004-P
+// Factor: input=wantedChoiceUnderAuto, autoOn=true, wantedStanding=exactListed
+#[test]
+fn while_auto_is_on_the_other_button_offers_not_wanted_alone_and_it_gives_one_delete_entry() {
+    let mut page = with_wanted_under_auto(&["K1*", "K1ABC"], 7);
+    page.right_click(&row(1));
+    assert_eq!(offered(&mut page), ["Not wanted K1ABC"]);
+    page.assert_no_post();
+    page.click(&choice("delete_entry"));
+    assert_deleted(&page.one_post(), "K1ABC", 7);
+}
+
+// Proves: TC-037-004-P
+// Factor: input=longPress, autoOn=true
+#[test]
+fn while_auto_is_on_a_long_press_offers_wanted_alone_and_it_gives_one_create_entry() {
+    let mut page = with_wanted_under_auto(&["W1AW"], 7);
+    page.long_press(&row(1));
+    assert_eq!(offered(&mut page), ["Wanted K1ABC"]);
+    page.assert_no_post();
+    page.click(&choice("create_entry"));
+    assert_created(&page.one_post(), "K1ABC", 7);
+}
+
+/// The values that come put the callsign on the wanted list, change the station's message and take
+/// the row away; then Auto goes off and on again.
+// Proves: TC-037-004-E
+// Factor: input=wantedChoiceUnderAuto, autoOn=true
+#[test]
+fn a_choice_opened_while_auto_is_on_stays_as_it_was_when_values_come_and_auto_goes_off_and_on() {
+    let mut page = with_wanted_under_auto(&[], 7);
+    page.right_click(&row(1));
+    page.shack(wanted_values(&["K1ABC"], 8));
+    page.station(
+        A,
+        vec![StationValue::MessageToSend(Some(
+            "DL1XYZ HB9BLA -07".into(),
+        ))],
+    );
+    for item in period(T0 + 30_000, vec![ranked(9, "CQ W1AW FN31", T0 + 30_000)]) {
+        page.item(A, item);
+    }
+    page.settle();
+    assert!(!page.exists(&row(1)), "the row has gone");
+    assert_eq!(offered(&mut page), ["Wanted K1ABC"], "values came");
+    for auto_on in [false, true] {
+        page.station(A, vec![StationValue::AutoOn(auto_on)]);
+        page.settle();
+        assert_eq!(offered(&mut page), ["Wanted K1ABC"], "Auto on: {auto_on}");
+    }
+    page.assert_no_post();
+    page.click(&choice("create_entry"));
+    assert_created(&page.one_post(), "K1ABC", 8);
+}
+
 /// The settings' refusal of a request for the wanted list.
 fn refused(request: SettingsRequest, reason: SettingsRefusal) -> AnswerItem {
     AnswerItem::SettingsRefused(SettingsRefused {
@@ -445,8 +548,7 @@ fn a_row_without_a_callsign_that_transmitted_it_gives_and_offers_nothing() {
     page.assert_no_post();
 }
 
-// Proves: TC-037-004-E
-// Factor: input=redrawnBetweenClicks
+// Proves: TC-037-004
 #[test]
 fn the_second_click_chooses_the_row_the_first_met_though_it_moved() {
     let messages = three_cqs(T0, 1);
@@ -481,60 +583,7 @@ fn the_second_click_chooses_the_row_the_first_met_though_it_moved() {
     let posts = posts(&mut page, 2);
     assert_eq!(posts.len(), 2, "{posts:?}");
     assert_dx_call(&posts[0], "K1ABC");
-    assert_chosen(&posts[1], 1, false);
-}
-
-/// A CQ directed elsewhere, number 4, with ranking's why.
-fn cq_not_for_station() -> RankedMessage {
-    let mut message = ranked(4, "CQ NA W1AW FN31", T0);
-    message.why = Some("CQ NA: not for EU".into());
-    message
-}
-
-/// The page with that CQ, double-clicked, and the manual selector's NotForStation come back.
-fn not_for_station() -> Page {
-    let message = cq_not_for_station();
-    let mut page = shown(station_base(A), vec![message.clone()]);
-    let answer = AnswerItem::NotForStation(Box::new(NotForStation {
-        station_chosen: StationChosen {
-            ranked_message: message,
-            cq_directive_confirmed: false,
-        },
-    }));
-    answer_with(&mut page, "station_chosen", &answer);
-    page.double_click(&row(4));
-    posts(&mut page, 2);
-    page.settle();
-    page
-}
-
-// Proves: TC-037-004-P
-// Factor: row=cqNotForStation
-#[test]
-fn not_for_station_asks_in_one_line_with_its_why() {
-    let mut page = not_for_station();
-    let question = a(&overlay("answer_anyway"));
-    let text = page.shown_text(&question);
-    assert!(
-        text.contains("CQ NA: not for EU") && text.contains("Answer anyway?"),
-        "{text}"
-    );
-    page.click(&format!("{question} {}", control("cancel")));
-    page.settle();
-    assert_eq!(page.posts().len(), 2, "Cancel gives nothing");
-    assert!(!page.visible(&question));
-}
-
-// Proves: TC-037-004-P
-// Factor: input=answerAnyway
-#[test]
-fn answer_anyway_gives_station_chosen_again_confirmed() {
-    let mut page = not_for_station();
-    let question = a(&overlay("answer_anyway"));
-    page.click(&format!("{question} {}", control("yes")));
-    let posts = posts(&mut page, 3);
-    assert_eq!(posts.len(), 3, "{posts:?}");
-    assert_chosen(&posts[2], 4, true);
+    assert_chosen(&posts[1], 1);
 }
 
 // Proves: TC-037-004-P
@@ -549,13 +598,12 @@ fn a_row_of_a_qso_between_others_gives_the_callsign_that_transmitted() {
 // Proves: TC-037-004-N
 // Factor: autoOn=true
 #[test]
-fn while_auto_is_on_no_act_on_a_row_gives_anything() {
+fn while_auto_is_on_a_click_a_double_click_enter_and_a_double_tap_on_a_row_give_nothing() {
     let mut page = cqs(base_with(StationValue::AutoOn(true)));
     page.click(&row(1));
     page.double_click(&row(2));
-    page.right_click(&row(3));
-    assert!(!page.exists(&a("[data-overlay]")), "neither choice");
     page.eval(&format!("__wsjtRust.one({}).focus()", quoted(&row(1))));
     page.key(Key::Enter, 0);
+    page.double_tap(&row(3));
     page.assert_no_post();
 }

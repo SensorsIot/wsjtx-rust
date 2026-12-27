@@ -7,14 +7,17 @@
 use std::time::Instant;
 
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{builtin_operating_strategies, Json, SettingsCollection, StationUIPlace};
+use wsjt_rust_settings::{
+    builtin_operating_strategies, Json, SelectContest, SettingsCollection, SettingsFailed,
+    SettingsFailure, SettingsRefusal, SettingsRefused, SettingsRequest, StationUIPlace,
+    UpdateEntry,
+};
 use wsjt_rust_shack::UiAct;
 use wsjt_rust_shacklog::{ImportRefusalReason, ImportRefused, ImportResult, LogImport};
 use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, StationValue};
 
 use crate::browser::object;
-use crate::common::values::own_strategy;
-use crate::common::HANGS;
+use crate::common::{wait_for, HANGS};
 use crate::{meters, shows, swr_text, LinkedPage, CHANGED_SWR, FIRST_SWR, SHACK_TIME_SHOWN};
 
 const UPDATED: &str = "document.querySelector('[data-entry=\"shack_updated\"]') !== null";
@@ -94,17 +97,6 @@ fn reloads(page: &mut LinkedPage, what: &str) {
         assert!(start.elapsed() < HANGS, "{what}");
         time_goes_on(page);
     }
-}
-
-/// `marked` tells a reload from its beginning, while the page still stands.
-#[test]
-fn a_reload_begun_takes_the_mark() {
-    let mut page = LinkedPage::open();
-    page.mark();
-    assert!(page.marked());
-    let begun = page.eval("window.location.reload(); window.wsjtRustTestLeaves === true");
-    assert_eq!(begun, Json::Bool(true));
-    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
 }
 
 /// The page shows what its new socket gave: the SWR of `socket_lost`. The link counts the time to
@@ -305,41 +297,168 @@ fn editor_open(page: &mut LinkedPage) {
     assert!(!asks_before_leaving(page), "nothing changed yet");
 }
 
-/// The operator saves the draft of the editor, and the owner of the settings gets it.
-fn saves_the_draft(page: &mut LinkedPage) {
+const CQ_CALLS: &str = "auto_keys.cq_calls";
+
+/// The operator chooses the other of the first two sounds of the OperatorAlert.
+fn another_sound_chosen(page: &mut LinkedPage) {
     page.eval(&format!(
-        "document.activeElement?.blur(); \
-         {EDITOR}.querySelector('[data-control=\"save\"]').click()"
+        "(() => {{ const e = {EDITOR}.querySelector('[data-setting=\"operator_alert_sound\"]'); \
+         e.selectedIndex = e.selectedIndex === 0 ? 1 : 0; \
+         for (const type of ['input', 'change']) \
+         e.dispatchEvent(new Event(type, {{ bubbles: true }})); }})()"
     ));
-    let UiAct::Shack(ShackAct::UpdateEntry(entry)) = page.link.uis.request() else {
-        panic!("one UpdateEntry");
-    };
-    assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
 }
 
-/// A draft of the strategies' editor made with a choice alone: no field holds a typed text.
+/// The operator types this number of CQ calls and leaves the field.
+fn cq_calls_typed_and_left(page: &mut LinkedPage, calls: i64) {
+    page.eval(&format!(
+        "(() => {{ const e = {EDITOR}.querySelector('[data-setting=\"{CQ_CALLS}\"]'); \
+         e.focus(); e.select(); }})()"
+    ));
+    let typed = object(vec![("text", Json::String(calls.to_string()))]);
+    page.browser.page("Input.insertText", typed);
+    page.eval("document.activeElement.blur()");
+}
+
+fn update_entry(act: UiAct) -> Box<UpdateEntry> {
+    let UiAct::Shack(ShackAct::UpdateEntry(entry)) = act else {
+        panic!("an UpdateEntry: {act:?}");
+    };
+    assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
+    entry
+}
+
+/// The newest act the owners got, once they have got this many.
+fn newest_of(page: &LinkedPage, count: usize) -> Box<UpdateEntry> {
+    let mut requests = wait_for("the act at its owner", || {
+        let requests = page.link.uis.requests();
+        (requests.len() >= count).then_some(requests)
+    });
+    assert_eq!(requests.len(), count, "{requests:?}");
+    update_entry(requests.pop().expect("an act"))
+}
+
+/// The first change loses its answer with the socket, the second is given with the values of the new
+/// one and stays at its owner, and the third waits for it ('CL-097-12').
 // Proves: TC-051-006-P
-// Factor: hold=settingsTyped
+// Factor: hold=settingsTyped; a change of the editor that waits for the one before it, from the requirement
 #[test]
-fn an_unsaved_draft_made_with_a_choice_holds_the_reload_and_brings_the_question() {
-    waits_for_the_act(
-        |page| {
-            editor_open(page);
-            page.eval(&format!(
-                "(() => {{ const e = {EDITOR}.querySelector('[data-setting=\"operator_alert_sound\"]'); \
-                 e.selectedIndex = e.selectedIndex === 0 ? 1 : 0; \
-                 for (const type of ['input', 'change']) \
-                 e.dispatchEvent(new Event(type, {{ bubbles: true }})); }})()"
-            ));
-            assert!(asks_before_leaving(page), "not saved");
-        },
-        saves_the_draft,
+fn a_change_of_the_editor_that_waits_holds_the_reload_until_it_is_given() {
+    const CALLS: i64 = 7;
+    let mut page = LinkedPage::open();
+    editor_open(&mut page);
+    page.link.uis.hold();
+    another_sound_chosen(&mut page);
+    newest_of(&page, 1);
+    page.eval(&format!(
+        "{EDITOR}.querySelector('[data-setting=\"auto_keys.cq_when_idle\"]').click()"
+    ));
+    cq_calls_typed_and_left(&mut page, CALLS);
+    page.mark();
+    lost_to_the_other_build(&mut page, "operator_alert_sound");
+    connected(&mut page, CHANGED_SWR);
+    let second = newest_of(&page, 2);
+    let changed = second.operating_strategy.expect("the whole strategy");
+    assert_ne!(changed.auto_keys.cq_calls, CALLS, "the third waits");
+    page.wait("the entry shackUpdated", UPDATED);
+    assert!(asks_before_leaving(&mut page), "the third is not given");
+    stays(&mut page);
+
+    page.link.uis.release();
+    let mut strategies = builtin_operating_strategies();
+    let place = strategies.iter().position(|s| s.name == changed.name);
+    strategies[place.expect("the strategy changed")] = changed;
+    page.link.uis.shack_values(vec![
+        ShackValue::OperatingStrategies(strategies),
+        ShackValue::StrategiesRevision(2),
+    ]);
+    let third = newest_of(&page, 3);
+    assert_eq!(third.expected_revision, Some(2));
+    let changed = third.operating_strategy.expect("the whole strategy");
+    assert_eq!(changed.auto_keys.cq_calls, CALLS);
+    reloads(&mut page, "reloaded once no change waits");
+}
+
+/// A reason stands at this control of the editor.
+fn reason_shown(page: &mut LinkedPage, path: &str) {
+    page.wait(
+        "the reason at the control",
+        &format!(
+            "({EDITOR}.querySelector('[data-refusal=\"{path}\"]')?.textContent ?? '').trim() !== ''"
+        ),
     );
 }
 
-/// The text is typed as the operator types it, and the focus stays in the text area.
+/// The socket is lost with the request in work, and the next one names the other build. No
+/// connection is taken until the reason of the lost answer stands at this control, as the browser
+/// may send a request whose connection was cut once more by itself.
+fn lost_to_the_other_build(page: &mut LinkedPage, path: &str) {
+    let (own, other) = builds(page);
+    page.relay.swap_on_sockets(&own, &other);
+    page.lose_while(|page| {
+        page.link.uis.shack_value(meters(CHANGED_SWR));
+        reason_shown(page, path);
+    });
+}
+
+/// A refusal or a failure of the settings, for the next act.
+fn not_taken(fails: bool) -> AnswerItem {
+    let request = SettingsRequest::SelectContest(SelectContest { contest_id: None });
+    if fails {
+        AnswerItem::SettingsFailed(SettingsFailed {
+            request,
+            reason: SettingsFailure::StorageUnavailable,
+            detail: None,
+        })
+    } else {
+        AnswerItem::SettingsRefused(SettingsRefused {
+            request,
+            reason: SettingsRefusal::InvalidSettings,
+            field: Some(CQ_CALLS.into()),
+            what_runs: None,
+        })
+    }
+}
+
+/// The value stays at its control with its reason, and was given: it is no typed change not given.
+// Proves: TC-051-006-N
+// Factor: hold=settingsTyped; a value refused or failed in the editor, from the requirement
+#[test]
+fn a_value_the_editor_keeps_after_a_refusal_or_a_failure_holds_no_reload() {
+    for fails in [false, true] {
+        let mut page = LinkedPage::open();
+        editor_open(&mut page);
+        let answer = ActAnswer::Item(Box::new(not_taken(fails)));
+        page.link.uis.answer_next(answer);
+        cq_calls_typed_and_left(&mut page, 7);
+        reason_shown(&mut page, CQ_CALLS);
+        page.mark();
+        other_build_seen(&mut page);
+        page.wait("reloaded", "window.wsjtRustTestMark === undefined");
+        newest_of(&page, 1);
+    }
+}
+
+/// The answer is lost with the socket, and the next one names the other build.
+// Proves: TC-051-006-N
+// Factor: hold=settingsTyped; a value without an answer in the editor, from the requirement
+#[test]
+fn a_value_the_editor_keeps_without_an_answer_holds_no_reload() {
+    let mut page = LinkedPage::open();
+    editor_open(&mut page);
+    page.link.uis.hold();
+    cq_calls_typed_and_left(&mut page, 7);
+    newest_of(&page, 1);
+    page.mark();
+    lost_to_the_other_build(&mut page, CQ_CALLS);
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
+    newest_of(&page, 1);
+}
+
+/// The text is typed as the operator types it, and the focus stays in the text area until the
+/// operator leaves it.
 // Proves: TC-051-006-E
-// Factor: hold=settingsTyped
+// Factor: hold=settingsTyped; a field of several lines in the editor, from the requirement
 #[test]
 fn a_text_typed_in_a_text_area_holds_the_reload_and_brings_the_question() {
     waits_for_the_act(
@@ -353,57 +472,12 @@ fn a_text_typed_in_a_text_area_holds_the_reload_and_brings_the_question() {
             page.browser.page("Input.insertText", typed);
             let shown = page.eval(&format!("{EDITOR}.querySelector('textarea').value"));
             assert_eq!(shown, Json::String(text.into()));
-            assert!(asks_before_leaving(page), "not saved");
-        },
-        saves_the_draft,
-    );
-}
-
-/// An edit in the strategies' editor is a typed change until it is saved ('CL-227-01').
-// Proves: TC-051-006-P
-// Factor: build=other, hold=settingsTyped
-#[test]
-fn an_edit_of_a_strategy_not_saved_holds_the_reload() {
-    const EDITOR: &str = "document.querySelector('[data-section=\"strategies\"]')";
-    waits_for_the_act(
-        |page| {
-            page.link.uis.shack_values(vec![
-                ShackValue::OperatingStrategies(vec![
-                    own_strategy("Default"),
-                    own_strategy("My DX"),
-                ]),
-                ShackValue::Contests(Vec::new()),
-                ShackValue::StrategiesRevision(1),
-            ]);
-            page.eval(
-                "document.querySelector('[data-ui=\"shack\"] [data-control=\"settings\"]').click()",
-            );
-            page.wait(
-                "the tabs",
-                "document.querySelector('[data-control=\"section\"]') !== null",
-            );
-            page.eval(
-                "document.querySelector('[data-control=\"section\"][data-choice=\"strategies\"]').click()",
-            );
-            let entry = format!(
-                "[...({EDITOR}?.querySelectorAll('*') ?? [])]\
-                 .find((e) => e.children.length === 0 && e.textContent.trim() === 'My DX')"
-            );
-            page.wait("the strategy", &format!("({entry}) !== undefined"));
-            page.eval(&format!("({entry}).click()"));
-            page.wait(
-                "its name",
-                &format!("{EDITOR}.querySelector('[data-setting=\"name\"]')?.value === 'My DX'"),
-            );
-            page.eval(&format!(
-                "(() => {{ const field = {EDITOR}.querySelector('[data-setting=\"name\"]');\
-                 field.value = 'My DX hunt';\
-                 field.dispatchEvent(new Event('input', {{bubbles: true}}));\
-                 field.dispatchEvent(new Event('change', {{bubbles: true}})); }})()"
-            ));
+            assert!(asks_before_leaving(page), "not given");
         },
         |page| {
-            page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"close\"]').click()");
+            page.link.uis.assert_no_request();
+            page.eval("document.activeElement.blur()");
+            update_entry(page.link.uis.request());
         },
     );
 }

@@ -2,8 +2,8 @@
 
 use crate::band_picture::{CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields};
 use crate::geo::grid4;
-use crate::qso::QSOExchangeKind;
-use crate::types::{DXpeditionAddressee, RankedMessage};
+use crate::qso::{Activity, QSOExchangeKind};
+use crate::types::{DXpeditionAddressee, RetryPause};
 
 /// The parts of a callsign the prefix key drops ('CL-010-13').
 const PREFIX_DROPPED_PARTS: [&str; 10] = ["P", "M", "MM", "AM", "A", "E", "J", "QRP", "B", "R"];
@@ -11,7 +11,7 @@ const PREFIX_DROPPED_PARTS: [&str; 10] = ["P", "M", "MM", "AM", "A", "E", "J", "
 /// The longest entry of the ignore list and the wanted list (WantedEntry::pattern).
 const ENTRY_MAX_CHARS: usize = 13;
 
-/// The end of a message that is no call: RRR, RR73 or 73.
+/// The end of a message: RRR, RR73 or 73.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Signoff {
     Rrr,
@@ -19,8 +19,56 @@ pub(crate) enum Signoff {
     SeventyThree,
 }
 
-/// One decoded message as one RankedMessage reads it; a DXpedition message gives two.
+/// The QSO exchange of a message; `roger`: with R before it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Exchanged {
+    #[default]
+    Nothing,
+    Grid {
+        roger: bool,
+    },
+    Report {
+        roger: bool,
+    },
+    /// That of the messages of a contest's activity.
+    Contest {
+        activity: Activity,
+        roger: bool,
+    },
+}
+
+/// The kinds of a message to the shack's callsign, by the classing of 'CL-010-02'.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MessageKind {
+    /// Also a message of no other kind ('CL-097-02').
+    Grid,
+    Report,
+    RogerReport,
+    Rogers,
+    SeventyThree,
+}
+
+/// A QSO with a station that has ended: his retry pause, and what tells a call of his from a
+/// message of that QSO ('CL-097-02', 'CL-097-15').
 #[derive(Debug, Clone, PartialEq)]
+pub(crate) struct EndedQSO {
+    pub pause: RetryPause,
+    /// The newest period at its end.
+    pub newest_period_ms: i64,
+    /// Of an unlogged one, the kind of his newest message to the shack's callsign in it.
+    pub last_kind: Option<MessageKind>,
+}
+
+impl EndedQSO {
+    /// Whether a message of his of the period of `period_start_ms` is of that QSO still, or says in
+    /// his retry pause what he said last in it. `in_pause`: the pause holds for that message.
+    pub(crate) fn takes(&self, kind: MessageKind, period_start_ms: i64, in_pause: bool) -> bool {
+        period_start_ms <= self.newest_period_ms || (in_pause && self.last_kind == Some(kind))
+    }
+}
+
+/// One decoded message as one RankedMessage reads it; a DXpedition message gives two.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct View {
     pub addressee: Option<DXpeditionAddressee>,
     /// The other station's callsign, in capitals.
@@ -32,6 +80,7 @@ pub(crate) struct View {
     pub cq: bool,
     pub cq_directive: Option<String>,
     pub signoff: Option<Signoff>,
+    pub exchanged: Exchanged,
     /// The first four characters of the grid locator in the message.
     pub grid: Option<String>,
     /// The state or province of a QSO exchange.
@@ -39,20 +88,35 @@ pub(crate) struct View {
 }
 
 impl View {
-    /// The message goes to the shack's callsign and is no RR73 and no 73, or is one of a station in
-    /// keptCallsigns, whose unlogged QSO it lets go on; an RR73 of a DXpedition message lets none
-    /// ('CL-097-02').
-    pub(crate) fn calls(&self, my_call: &str, kept_callsigns: &[String]) -> bool {
-        let is_kept = || {
-            self.addressee.is_none()
-                && self.other.as_deref().is_some_and(|other| {
-                    kept_callsigns
-                        .iter()
-                        .any(|kept| kept.trim().eq_ignore_ascii_case(other))
-                })
+    /// The kind of the message under an activity.
+    pub(crate) fn kind(&self, activity: Activity) -> MessageKind {
+        match self.signoff {
+            Some(Signoff::Rrr | Signoff::Rr73) => return MessageKind::Rogers,
+            Some(Signoff::SeventyThree) => return MessageKind::SeventyThree,
+            None => {}
+        }
+        let report = |roger: bool| {
+            if roger {
+                MessageKind::RogerReport
+            } else {
+                MessageKind::Report
+            }
         };
-        self.to(my_call)
-            && (!matches!(self.signoff, Some(Signoff::Rr73 | Signoff::SeventyThree)) || is_kept())
+        let exchanges_grids = matches!(
+            activity,
+            Activity::NaVhf | Activity::WwDigi | Activity::ArrlDigi
+        );
+        match self.exchanged {
+            Exchanged::Report { roger } => report(roger),
+            Exchanged::Grid { roger } if exchanges_grids => report(roger),
+            Exchanged::Contest {
+                activity: own,
+                roger,
+            } if own == activity => report(roger),
+            Exchanged::Nothing | Exchanged::Grid { .. } | Exchanged::Contest { .. } => {
+                MessageKind::Grid
+            }
+        }
     }
 
     /// The message goes to the shack's callsign.
@@ -71,41 +135,15 @@ impl View {
     }
 }
 
-/// Whether a RankedMessage is of a station that calls the station: its decoded message, as this
-/// RankedMessage reads it, goes to the shack's callsign and is no RR73 and no 73, or is one of a
-/// station in `kept_callsigns` (QSO::keptCallsigns) ('CL-097-02').
-pub fn calls_the_station(
-    ranked: &RankedMessage,
-    callsign: &str,
-    kept_callsigns: &[String],
-) -> bool {
-    let callsign = callsign.trim().to_ascii_uppercase();
-    views(&ranked.decoded_message)
-        .iter()
-        .find(|view| view.addressee == ranked.dxpedition_addressee)
-        .is_some_and(|view| view.calls(&callsign, kept_callsigns))
-}
-
 /// The views of a decoded message: one, or two for a DXpedition message, in the order of
 /// their DXpeditionAddressee.
 pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
-    let empty = View {
-        addressee: None,
-        other: None,
-        first: None,
-        named: Vec::new(),
-        cq: false,
-        cq_directive: None,
-        signoff: None,
-        grid: None,
-        state: None,
-    };
     let Some(fields) = &message.fields else {
-        return vec![empty];
+        return vec![View::default()];
     };
     let content_signoff = signoff_word(message.content.split_whitespace().last());
     match fields {
-        PayloadFields::FreeText(_) | PayloadFields::Telemetry(_) => vec![empty],
+        PayloadFields::FreeText(_) | PayloadFields::Telemetry(_) => vec![View::default()],
         PayloadFields::Standard(f) => {
             let other = field_call(&f.from_callsign);
             let (cq, cq_directive) = cq_of(&f.to_callsign, &message.content, other.as_deref());
@@ -123,15 +161,19 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
                     .and_then(|t| grid4(t.trim_start_matches("R "))),
                 _ => None,
             };
-            vec![pair_view(
-                &f.to_callsign,
-                &f.from_callsign,
+            let exchanged = match f.exchange.exchange_kind {
+                QSOExchangeKind::Grid => Exchanged::Grid { roger: f.ack },
+                QSOExchangeKind::Report => Exchanged::Report { roger: f.ack },
+                _ => Exchanged::Nothing,
+            };
+            vec![View {
                 cq,
                 cq_directive,
                 signoff,
+                exchanged,
                 grid,
-                None,
-            )]
+                ..pair_view(&f.to_callsign, &f.from_callsign)
+            }]
         }
         PayloadFields::RttyRoundup(f) => {
             let state = match f.exchange.exchange_kind {
@@ -142,34 +184,30 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
                     .map(|s| s.trim().to_ascii_uppercase()),
                 _ => None,
             };
-            vec![pair_view(
-                &f.to_callsign,
-                &f.from_callsign,
-                false,
-                None,
-                None,
-                None,
+            vec![View {
+                exchanged: Exchanged::Contest {
+                    activity: Activity::Rtty,
+                    roger: f.ack,
+                },
                 state,
-            )]
+                ..pair_view(&f.to_callsign, &f.from_callsign)
+            }]
         }
-        PayloadFields::FieldDay(f) => vec![pair_view(
-            &f.to_callsign,
-            &f.from_callsign,
-            false,
-            None,
-            None,
-            None,
-            None,
-        )],
-        PayloadFields::EuVhf(f) => vec![pair_view(
-            &f.to_callsign,
-            &f.from_callsign,
-            false,
-            None,
-            None,
-            grid4(&f.locator),
-            None,
-        )],
+        PayloadFields::FieldDay(f) => vec![View {
+            exchanged: Exchanged::Contest {
+                activity: Activity::FieldDay,
+                roger: f.ack,
+            },
+            ..pair_view(&f.to_callsign, &f.from_callsign)
+        }],
+        PayloadFields::EuVhf(f) => vec![View {
+            exchanged: Exchanged::Contest {
+                activity: Activity::EuVhf,
+                roger: f.ack,
+            },
+            grid: grid4(&f.locator),
+            ..pair_view(&f.to_callsign, &f.from_callsign)
+        }],
         PayloadFields::Nonstandard(f) => {
             let (sender, to) = if f.cq {
                 (&f.full_callsign, None)
@@ -188,15 +226,13 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
             named.extend(to.and_then(field_call));
             named.extend(other.clone());
             vec![View {
-                addressee: None,
                 other,
                 first: to.and_then(field_call),
                 named,
                 cq: f.cq,
                 cq_directive,
                 signoff: signoff_word(Some(f.roger_word.as_str())),
-                grid: None,
-                state: None,
+                ..View::default()
             }]
         }
         PayloadFields::Dxpedition(f) => {
@@ -207,39 +243,29 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
                 .into_iter()
                 .flatten()
                 .collect();
-            let view = |addressee, to: Option<String>, signoff| View {
+            let view = |addressee, to: &Option<String>| View {
                 addressee: Some(addressee),
                 other: other.clone(),
-                first: to,
+                first: to.clone(),
                 named: named.clone(),
-                cq: false,
-                cq_directive: None,
-                signoff,
-                grid: None,
-                state: None,
+                ..View::default()
             };
             vec![
-                view(
-                    DXpeditionAddressee::FirstCallsign,
-                    first.clone(),
-                    Some(Signoff::Rr73),
-                ),
-                view(DXpeditionAddressee::SecondCallsign, second.clone(), None),
+                View {
+                    signoff: Some(Signoff::Rr73),
+                    ..view(DXpeditionAddressee::FirstCallsign, &first)
+                },
+                View {
+                    exchanged: Exchanged::Report { roger: false },
+                    ..view(DXpeditionAddressee::SecondCallsign, &second)
+                },
             ]
         }
     }
 }
 
 /// A view of a message with a callsign it goes to and one that sends it.
-fn pair_view(
-    to: &CallsignField,
-    from: &CallsignField,
-    cq: bool,
-    cq_directive: Option<String>,
-    signoff: Option<Signoff>,
-    grid: Option<String>,
-    state: Option<String>,
-) -> View {
+fn pair_view(to: &CallsignField, from: &CallsignField) -> View {
     let other = field_call(from);
     let first = field_call(to);
     let named = [first.clone(), other.clone()]
@@ -247,15 +273,10 @@ fn pair_view(
         .flatten()
         .collect();
     View {
-        addressee: None,
         other,
         first,
         named,
-        cq,
-        cq_directive,
-        signoff,
-        grid,
-        state,
+        ..View::default()
     }
 }
 

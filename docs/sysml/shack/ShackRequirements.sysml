@@ -39,9 +39,8 @@ package WsjtRustShackRequirements {
              A station in transmit is in receive from then; a station in startup or in receive
              stays there. Each gives its transmit transmitAllowed false, also when it was false
              already, so that a transmission and a Tune end at once ('CL-009-16'). Its Auto goes
-             off with offByEmergencyHalt ('CL-081-01'): the manual selector takes Auto's place, and
-             drops a start it holds ('CL-010-29'). Its QSO in progress ends as by a HaltQSO, not
-             logged ('CL-011-04').
+             off with offByEmergencyHalt ('CL-081-01'): the manual selector takes Auto's place. Its
+             QSO in progress ends as by a HaltQSO, not logged ('CL-011-04').
              It keeps the cause (emergencyHaltCause), which its controls show, until its life
              is transmit again.
              An act given to a station before an EmergencyHalt and not yet carried out is dropped
@@ -814,11 +813,11 @@ package WsjtRustShackRequirements {
              goes out on the band chosen.
              A value the stations share is refused while it is used at any station. What uses
              each such value: Auto uses the contest selected for the shack, so no contest is
-             selected or ended while Auto is on at any station ('CL-063-10'), but for the selection
-             a UseShippedContests ends when the shipped file lacks that contest; a station uses its
+             selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
              operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
              selection, 'CL-039-01'); a selected contest uses the contest file, so a
-             ReplaceContestFile is refused while one is selected ('CL-005-18'); the radio settings
+             ReplaceContestFile and a UseShippedContests are refused while one is selected
+             ('CL-005-18'); the radio settings
              ('CL-005-02') are refused while at any station Auto is on, a QSO is active, a
              transmission is on the air or a Tune, a level finding among them, runs, since no slice
              stays live at such a change ('CL-008-04'): the QSO, the transmission and the Tune would
@@ -834,10 +833,9 @@ package WsjtRustShackRequirements {
              or of a contest's keys ('CL-216-01'), each applied at once: they hurt nothing that
              runs, the next period uses them, and an edit of the highlights shows at once
              ('CL-055-02'); a change of the working frequencies, which moves no dial ('CL-008-11');
-             a UseShippedContests, also while Auto is on and while a contest is selected
-             ('CL-005-18'); and a part's own request, which is no request of the operator: Auto's
-             starts and its requests for a Tx offset, the transmitter twin keeping an audio drive
-             it found, a station's update of its StationRecord. */
+             and a part's own request, which is no request of the operator: Auto's starts and its
+             requests for a Tx offset, the transmitter twin keeping an audio drive it found, a
+             station's update of its StationRecord. */
         @DiffersFromSource {
             what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
                 + "(MainWindow::nominalFrequencyChangeAllowed) and reopens the rig at a change of "
@@ -1039,11 +1037,12 @@ package WsjtRustShackRequirements {
              of its route (invalidRequest with the field station_letter), a SetLogFields with a
              value outside the rule of the station's txPower or propagationMode (invalidRequest
              with its field); 6. the checks of a log_import (CL-003-13); 7. the station's letter,
-             of no station of the shack, and a StationChosen whose RankedMessage is of an earlier
-             source or of a decoded message the band picture does not keep ('CL-008-03')
-             (notFound). Steps 6 and 7 cannot both apply. Every other
-             two neighbouring steps can both apply, and the first decides. A refused request
-             changes nothing.
+             of no station of the shack, and, while the station's receive is ready ('CL-006-02'),
+             a StationChosen whose RankedMessage is of an earlier source or of a decoded message
+             the band picture does not keep ('CL-008-03') (notFound); while it is not ready every
+             StationChosen passes this step, and the manual selector refuses it ('CL-010-29').
+             Steps 6 and 7 cannot both apply. Every other two neighbouring steps can both apply,
+             and the first decides. A refused request changes nothing.
              Every request that passes goes to its owner as the operator's request. An answer with a
              ref item answers the request it refers to; its owner gives one without a ref item at
              once, before it takes the next request over that port, and it answers the request just

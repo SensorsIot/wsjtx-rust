@@ -92,8 +92,7 @@ fn at_a_list_with_his_answer_the_tx_offset_stays() {
     assert_eq!(b.asked(), [MOVED], "at the next one without an answer");
 }
 
-// Factor: moveHeld=otherMove
-// Proves: TC-097-024-N
+// Proves: TC-097-024
 #[test]
 fn at_a_list_with_another_move_or_a_leaving_there_is_no_second_move() {
     let mut b = calling(AutoKeys {
@@ -112,8 +111,10 @@ fn at_a_list_with_another_move_or_a_leaving_there_is_no_second_move() {
     // The call of the next station brings the one change, clear of that station.
     let mut b = calling(leave_at_once);
     b.round(vec![cq(OTHER).at(1740.0)]);
+    assert_eq!(b.asked(), [Asked::Halt]);
+    b.list_again(vec![cq(OTHER)]);
     let clear_of_other = Asked::TxOffset(1640.0);
-    assert_eq!(b.asked(), [Asked::Halt, clear_of_other, called(OTHER)]);
+    assert_eq!(b.asked(), [clear_of_other, called(OTHER)]);
 }
 
 // Factor: duringCQ=true

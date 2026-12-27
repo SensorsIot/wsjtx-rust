@@ -7,6 +7,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use support::adif::*;
+use support::import::{call, time, DATE};
 use support::wire::{self, Message};
 use support::*;
 use wsjt_rust_shacklog::*;
@@ -463,4 +464,14 @@ fn upload_fake_keeps_the_text_and_a_part_that_stands() {
     upload.remove(&part).unwrap();
     upload.remove(&path).unwrap();
     assert!(upload.standing().is_empty());
+}
+
+/// The fixtures give each QSO of a file a start of its own, so that none is present by another.
+#[test]
+fn the_qsos_of_the_files_are_further_apart_than_one_qso() {
+    assert_eq!(
+        (call(1), time(1), DATE.len()),
+        ("DL1XYZ".into(), "121000".into(), 8)
+    );
+    assert_eq!((call(7), time(7)), ("DL7XYZ".into(), "131000".into()));
 }

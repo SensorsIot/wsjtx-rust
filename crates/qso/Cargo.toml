@@ -32,3 +32,7 @@ path = "tests/with_tls/tc_024_016_fox_code.rs"
 [[test]]
 name = "with_tls_fakes"
 path = "tests/with_tls/fakes.rs"
+
+# What the code (inputs) and the tests read beside the crates this one depends on.
+[package.metadata.harness]
+test_inputs = ["crates/transmit/tests/common/around_receive.rs"]

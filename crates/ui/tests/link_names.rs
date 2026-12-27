@@ -1,5 +1,6 @@
-//! DetailTest: the lists of what crosses WsjtRustUI::UIPort hold exactly what the ports of the UIs
+//! TC-003-001: the lists of what crosses WsjtRustUI::UIPort hold exactly what the ports of the UIs
 //! in the SysmlModel carry, by the naming rule of CL-003-08; and the page uses no other name.
+//! TC-003-007: the program holds each file of the page and each icon its manifest names.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -153,6 +154,8 @@ fn set<'a>(names: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
     names.map(str::to_owned).collect()
 }
 
+// Factor: base; from the requirement: one rule of names
+// Proves: TC-003-001-P
 #[test]
 fn the_lists_hold_what_the_ports_of_the_uis_carry() {
     let model = model();
@@ -212,6 +215,8 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
     assert_eq!(set(items), shack.items);
 }
 
+// Factor: base; from the requirement: one rule of names
+// Proves: TC-003-001-P
 #[test]
 fn the_page_uses_only_names_of_the_lists() {
     let acts = set(ShackActName::ALL
@@ -244,6 +249,8 @@ fn the_page_uses_only_names_of_the_lists() {
     }
 }
 
+// Factor: served=manifest
+// Proves: TC-003-007-P
 #[test]
 fn every_icon_the_manifest_names_is_served() {
     let file = |name: &str| PAGE_FILES.iter().find(|file| file.name == name);
@@ -273,6 +280,8 @@ fn every_icon_the_manifest_names_is_served() {
     }
 }
 
+// Factor: served=file
+// Proves: TC-003-007-P
 #[test]
 fn every_file_of_the_page_is_built_into_the_program() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("page");

@@ -27,7 +27,6 @@ pub struct RankingKeys {
     pub states: USStateFilter,
     pub cq_directives: CQDirectiveList,
     pub order: Vec<QSOValueCriterion>,
-    pub calling_stations_first: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -286,7 +285,6 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
                 excluded: Vec::new(),
             },
             order: order.to_vec(),
-            calling_stations_first: true,
         },
         auto_keys: AutoKeys {
             leave_mode: LeaveMode::Calls,

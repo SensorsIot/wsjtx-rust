@@ -268,18 +268,17 @@ fn an_emptied_callsign_starts_the_shack_again_without_one() {
     assert_eq!(fs::read(&log).expect("the log stays"), before);
 }
 
-// Proves: TC-005-004-N
-// Factor: callsignKept=unchanged
+// Proves: TC-005-004
 #[test]
 fn a_callsign_kept_with_the_value_it_has_changes_nothing() {
     let folder = TestFolder::new();
     let mut program = active(&folder);
     let answer = program.save(vec![
         SettingChange::Callsign(CALLSIGN.into()),
-        SettingChange::CallFirst(false),
+        SettingChange::HoldTx(true),
     ]);
     assert!(taken(&answer), "{answer:?}");
-    program.run_until("the change kept", |p| !p.settings_kept().call_first);
+    program.run_until("the change kept", |p| p.settings_kept().hold_tx);
     program.run(2 * PERIOD_MS);
     assert!(!program.run_ended(), "the same run goes on");
     in_service(&program);
